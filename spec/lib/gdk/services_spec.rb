@@ -15,6 +15,7 @@ RSpec.describe GDK::Services do
       OpenLDAP
       Postgresql
       PostgresqlReplica
+      RailsBackgroundJobs
       RailsWeb
       Redis
       RedisCluster
@@ -50,6 +51,7 @@ RSpec.describe GDK::Services do
         GDK::Services::GitlabHttpRouter,
         GDK::Services::GitlabWorkhorse,
         GDK::Services::Postgresql,
+        GDK::Services::RailsBackgroundJobs,
         GDK::Services::RailsWeb,
         GDK::Services::Redis
       ]

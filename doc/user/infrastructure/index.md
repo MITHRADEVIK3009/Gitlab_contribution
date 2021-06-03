@@ -74,6 +74,10 @@ Neither Terraform nor GitLab encrypts the plan file by default. If your Terrafor
 includes sensitive data such as passwords, access tokens, or certificates, GitLab strongly
 recommends encrypting plan output or modifying the project visibility settings.
 
+You can enable encryption with age by running age-keygen, setting
+TF_PLAN_RECIPIENTS to the public key and TF_PLAN_IDENTITY to the private
+key (mask and protect it!).
+
 ## Terraform module registry
 
 GitLab can be used as a [Terraform module registry](../packages/terraform_module_registry/index.md)

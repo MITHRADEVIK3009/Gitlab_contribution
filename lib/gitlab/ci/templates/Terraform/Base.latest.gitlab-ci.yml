@@ -39,6 +39,7 @@ cache:
     - cd ${TF_ROOT}
     - gitlab-terraform plan
     - gitlab-terraform plan-json
+    - gitlab-terraform encrypt
   artifacts:
     paths:
       - ${TF_ROOT}/plan.cache
@@ -49,6 +50,7 @@ cache:
   stage: deploy
   script:
     - cd ${TF_ROOT}
+    - gitlab-terraform decrypt
     - gitlab-terraform apply
   when: manual
   only:

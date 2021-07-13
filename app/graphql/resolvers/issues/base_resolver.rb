@@ -70,6 +70,9 @@ module Resolvers
       argument :or, Types::Issues::UnionedIssueFilterInputType,
                description: 'List of arguments with inclusive OR.',
                required: false
+      argument :subscribed, GraphQL::Types::Boolean,
+               description: 'Issues the current user is subscribed to.',
+               required: false
       argument :types, [Types::IssueTypeEnum],
                as: :issue_types,
                description: 'Filter issues by the given issue types.',

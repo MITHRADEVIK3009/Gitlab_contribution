@@ -455,6 +455,24 @@ RSpec.describe Issue, feature_category: :team_planning do
     end
   end
 
+  context 'with subscriptions' do
+    let_it_be(:unsubscribed_issue) { create(:issue, project: reusable_project) }
+    let_it_be(:subscribed_issue) { create(:issue, project: reusable_project) }
+    let_it_be(:subscription) { create(:subscription, subscribable: subscribed_issue, user: user) }
+
+    describe '.subscribed' do
+      it 'returns subscribed issues' do
+        expect(Issue.subscribed(user)).to contain_exactly(subscribed_issue)
+      end
+    end
+
+    describe '.unsubscribed' do
+      it 'returns unsubscribed issues' do
+        expect(Issue.unsubscribed).to contain_exactly(unsubscribed_issue)
+      end
+    end
+  end
+
   describe '.order_severity' do
     let_it_be(:issue_high_severity) { create(:issuable_severity, severity: :high).issue }
     let_it_be(:issue_low_severity) { create(:issuable_severity, severity: :low).issue }

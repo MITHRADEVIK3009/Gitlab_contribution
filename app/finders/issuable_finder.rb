@@ -72,6 +72,7 @@ class IssuableFinder
         my_reaction_emoji
         search
         in
+        subscribed
       ]
     end
 
@@ -147,6 +148,7 @@ class IssuableFinder
     items = by_label(items)
     items = by_my_reaction_emoji(items)
     items = by_crm_contact(items)
+    items = by_subscribed(items)
     by_crm_organization(items)
   end
 
@@ -161,6 +163,12 @@ class IssuableFinder
     items = by_negated_release(items)
     items = by_negated_my_reaction_emoji(items)
     by_negated_iids(items)
+  end
+
+  def by_subscribed(items)
+    return items if params[:subscribed].nil?
+    return items.subscribed(current_user) if params[:subscribed] && current_user
+    return items.unsubscribed unless params[:subscribed]
   end
 
   def row_count

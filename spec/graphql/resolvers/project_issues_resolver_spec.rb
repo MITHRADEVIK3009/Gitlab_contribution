@@ -52,6 +52,21 @@ RSpec.describe Resolvers::ProjectIssuesResolver do
         expect(resolve_issues(milestone_title: [started_milestone.title])).to contain_exactly(issue1)
       end
 
+      context 'with subscribed issue' do
+        let_it_be(:subscribed_issue) { create(:issue, project: project) }
+        let_it_be(:subscription) { create(:subscription, subscribable: subscribed_issue, user: current_user) }
+
+        it 'filters to subscribed issues' do
+          expect(resolve_issues(subscribed: true)).to contain_exactly(subscribed_issue)
+        end
+
+        it 'filters out subscribed issues' do
+          issues = resolve_issues(subscribed: false)
+
+          expect(issues).not_to contain_exactly(subscribed_issue)
+        end
+      end
+
       describe 'filtering by milestone wildcard id' do
         let_it_be(:upcoming_milestone) { create(:milestone, project: project, title: "upcoming milestone", start_date: 1.day.ago, due_date: 1.day.from_now) }
         let_it_be(:past_milestone) { create(:milestone, project: project, title: "past milestone", due_date: 1.day.ago) }

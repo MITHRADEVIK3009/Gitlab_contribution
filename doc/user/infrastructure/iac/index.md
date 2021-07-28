@@ -39,9 +39,7 @@ This template includes some opinionated decisions, which you can override:
   `init`, `validate`, `build`, `deploy` and `cleanup`. These stages
   [run the Terraform commands](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Terraform/Base.latest.gitlab-ci.yml)
   `init`, `validate`, `plan`, `plan-json`, `apply` and `destroy`. The `apply` command only runs on the default branch.
-
-NOTE:
-The stages `apply` and `destroy` need to be executed manually when the previous stages suceed.
+The stages `apply` and `destroy` must be executed manually when the previous stages succeed.
 
 This video from January 2021 walks you through all the GitLab Terraform integration features:
 

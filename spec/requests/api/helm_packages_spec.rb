@@ -177,11 +177,11 @@ RSpec.describe API::HelmPackages, feature_category: :package_registry do
 
     context 'with valid project' do
       where(:visibility_level, :user_role, :shared_examples_name, :expected_status) do
-        :public  | :developer     | 'process helm upload'          | :created
+        :public  | :developer     | 'process helm upload'          | :accepted
         :public  | :reporter      | 'rejects helm packages access' | :forbidden
         :public  | :not_a_member  | 'rejects helm packages access' | :forbidden
         :public  | :anonymous     | 'rejects helm packages access' | :unauthorized
-        :private | :developer     | 'process helm upload'          | :created
+        :private | :developer     | 'process helm upload'          | :accepted
         :private | :guest         | 'rejects helm packages access' | :forbidden
         :private | :not_a_member  | 'rejects helm packages access' | :not_found
         :private | :anonymous     | 'rejects helm packages access' | :unauthorized

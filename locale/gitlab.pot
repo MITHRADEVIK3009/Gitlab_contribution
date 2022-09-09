@@ -19206,6 +19206,9 @@ msgstr ""
 msgid "Email notification for unknown sign-ins"
 msgstr ""
 
+msgid "Email notifications"
+msgstr ""
+
 msgid "Email patch"
 msgstr ""
 
@@ -24716,6 +24719,9 @@ msgstr ""
 msgid "GroupSettings|Enable email notifications"
 msgstr ""
 
+msgid "GroupSettings|Emails are not encrypted, so groups with high security needs may want to disable diff previews."
+msgstr ""
+
 msgid "GroupSettings|Enable overview background aggregation for Value Streams Dashboard"
 msgstr ""
 
@@ -24759,6 +24765,9 @@ msgid "GroupSettings|If not specified at the group or instance level, the defaul
 msgstr ""
 
 msgid "GroupSettings|If the parent group's visibility is lower than the group's current visibility, visibility levels for subgroups and projects will be changed to match the new parent group's visibility."
+msgstr ""
+
+msgid "GroupSettings|Include diff previews"
 msgstr ""
 
 msgid "GroupSettings|Members cannot invite groups outside of %{group} and its subgroups"
@@ -39915,6 +39924,12 @@ msgstr ""
 msgid "ProjectSettings|Do not allow"
 msgstr ""
 
+msgid "ProjectSettings|Email notifications"
+msgstr ""
+
+msgid "ProjectSettings|Emails are not encrypted, so groups with high security needs may want to disable diff previews."
+msgstr ""
+
 msgid "ProjectSettings|Enable \"Delete source branch\" option by default"
 msgstr ""
 
@@ -40000,6 +40015,9 @@ msgid "ProjectSettings|If GitLab manages your cluster, then GitLab retains your 
 msgstr ""
 
 msgid "ProjectSettings|If merge trains are enabled, merging is only possible if the branch can be rebased without conflicts."
+msgstr ""
+
+msgid "ProjectSettings|Include diff previews"
 msgstr ""
 
 msgid "ProjectSettings|Infrastructure"

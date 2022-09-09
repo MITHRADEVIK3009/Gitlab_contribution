@@ -125,6 +125,11 @@ export default {
       required: false,
       default: false,
     },
+    canEnableDiffPreview: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
     canChangeVisibilityLevel: {
       type: Boolean,
       required: false,
@@ -282,6 +287,7 @@ export default {
       enforceAuthChecksOnUploads: true,
       highlightChangesClass: false,
       emailsEnabled: true,
+      showDiffPreviewInEmail: true,
       cveIdRequestEnabled: true,
       featureAccessLevelEveryone,
       featureAccessLevelMembers,
@@ -381,6 +387,9 @@ export default {
     },
     monitorOperationsFeatureAccessLevelOptions() {
       return this.featureAccessLevelOptions.filter(([value]) => value <= this.monitorAccessLevel);
+    },
+    findDiffPreviewValue() {
+      return !this.emailsDisabled && this.showDiffPreviewInEmail;
     },
   },
 
@@ -1021,6 +1030,8 @@ export default {
         />
       </project-setting-row>
     </div>
+
+    <b>{{ s__('ProjectSettings|Email notifications') }} </b>
     <project-setting-row v-if="canDisableEmails" ref="email-settings" class="mb-3">
       <label class="js-emails-enabled">
         <input
@@ -1035,6 +1046,21 @@ export default {
           }}</template>
         </gl-form-checkbox>
       </label>
+    </project-setting-row>
+    <project-setting-row v-if="canEnableDiffPreview" class="mb-3 gl-px-7">
+      <input
+        :value="showDiffPreviewInEmail"
+        type="hidden"
+        name="project[project_setting_attributes][show_diff_preview_in_email]"
+      />
+      <gl-form-checkbox v-model="showDiffPreviewInEmail" :disabled="emailsDisabled">
+        {{ s__('ProjectSettings|Include diff previews') }}
+        <template #help>{{
+          s__(
+            'ProjectSettings|Emails are not encrypted, so groups with high security needs may want to disable diff previews.',
+          )
+        }}</template>
+      </gl-form-checkbox>
     </project-setting-row>
     <project-setting-row class="mb-3">
       <input

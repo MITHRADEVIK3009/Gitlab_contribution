@@ -26,8 +26,6 @@
 <%    discussion.truncated_diff_lines(highlight: false, diff_limit: diff_limit).each do |line| -%>
  <%=     "> #{line.text}\n" -%>
  <%  end -%>
-<% else -%>
-  <%= "Diff previews have been disabled for this Merge Request.  Visit GitLab for more information about this discussion" -%>
 <%  end -%>
 
 <%= note.note -%>

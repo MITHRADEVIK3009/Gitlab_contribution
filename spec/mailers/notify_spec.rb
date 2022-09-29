@@ -1476,6 +1476,17 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
           end
         end
 
+        context 'when the project does not show diffs in emails' do
+          before do
+            allow(project).to receive(:show_diff_preview_in_email?).and_return(false)
+          end
+
+          it "does not show diff and displays a separate message" do
+            is_expected.to have_body_text 'This project does not include diff previews in email notifications'
+            is_expected.not_to have_body_text '<span class="p">}</span></span>'
+          end
+        end
+
         it 'includes diffs with character-level highlighting' do
           is_expected.to have_body_text '<span class="p">}</span></span>'
         end

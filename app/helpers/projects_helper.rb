@@ -195,7 +195,7 @@ module ProjectsHelper
   end
 
   def can_set_diff_preview_in_email?(project, current_user)
-    return false unless project.group&.show_diff_preview_in_email? || project.group&.show_diff_preview_in_email?.nil?
+    return false if project.group&.show_diff_preview_in_email?.equal?(false)
 
     can?(current_user, :set_show_diff_preview_in_email, project)
   end

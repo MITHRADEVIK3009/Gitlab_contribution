@@ -22,7 +22,7 @@ module GroupsHelper
   end
 
   def can_set_group_diff_preview_in_email?(group)
-    return false unless group.parent&.show_diff_preview_in_email? || group.parent&.show_diff_preview_in_email?.nil?
+    return false if group.parent&.show_diff_preview_in_email?.equal?(false)
 
     can?(current_user, :set_show_diff_preview_in_email, group)
   end

@@ -84,7 +84,7 @@ export default {
     emailsLabel: s__('ProjectSettings|Email notifications'),
     showDiffPreviewLabel: s__('ProjectSettings|Include diff previews'),
     showDiffPreviewHelpText: s__(
-      'ProjectSettings|Emails are not encrypted, so groups with high security needs may want to disable diff previews.',
+      'ProjectSettings|Emails are not encrypted, concerned administrators may want to disable diff previews.',
     ),
   },
   VISIBILITY_LEVEL_PRIVATE_INTEGER,
@@ -393,8 +393,13 @@ export default {
     monitorOperationsFeatureAccessLevelOptions() {
       return this.featureAccessLevelOptions.filter(([value]) => value <= this.monitorAccessLevel);
     },
-    findDiffPreviewValue() {
-      return !this.emailsDisabled && this.showDiffPreviewInEmail;
+    findDiffPreviewValue: {
+      get() {
+        return !this.emailsDisabled && this.showDiffPreviewInEmail;
+      },
+      set(newValue) {
+        this.showDiffPreviewInEmail = newValue;
+      },
     },
   },
 
@@ -1038,25 +1043,29 @@ export default {
 
     <h5>{{ $options.i18n.emailsLabel }}</h5>
     <project-setting-row v-if="canDisableEmails" ref="email-settings" class="mb-3">
-      <label class="js-emails-disabled">
-        <input :value="emailsDisabled" type="hidden" name="project[emails_disabled]" />
-        <input v-model="emailsDisabled" type="checkbox" />
-        {{ s__('ProjectSettings|Disable email notifications') }}
-      </label>
-      <span class="form-text text-muted">{{
-        s__('ProjectSettings|Override user notification preferences for all project members.')
-      }}</span>
-    </project-setting-row>
-    <project-setting-row v-if="canEnableDiffPreview" class="mb-3 gl-px-7">
       <input
-        :value="showDiffPreviewInEmail"
+        class="js-emails-disabled"
+        :value="emailsDisabled"
         type="hidden"
-        name="project[project_setting_attributes][show_diff_preview_in_email]"
+        name="project[emails_disabled]"
       />
-      <gl-form-checkbox v-model="showDiffPreviewInEmail" :disabled="emailsDisabled">
-        {{ $options.i18n.showDiffPreviewLabel }}
-        <template #help>{{ $options.i18n.showDiffPreviewHelpText }}</template>
+      <gl-form-checkbox v-model="emailsDisabled">
+        {{ s__('ProjectSettings|Disable email notifications') }}
+        <template #help>{{
+          s__('ProjectSettings|Override user notification preferences for all project members.')
+        }}</template>
       </gl-form-checkbox>
+      <div v-if="canEnableDiffPreview" class="gl-px-7">
+        <input
+          :value="findDiffPreviewValue"
+          type="hidden"
+          name="project[project_setting_attributes][show_diff_preview_in_email]"
+        />
+        <gl-form-checkbox v-model="findDiffPreviewValue" :disabled="emailsDisabled">
+          {{ $options.i18n.showDiffPreviewLabel }}
+          <template #help>{{ $options.i18n.showDiffPreviewHelpText }}</template>
+        </gl-form-checkbox>
+      </div>
     </project-setting-row>
     <project-setting-row class="mb-3">
       <input

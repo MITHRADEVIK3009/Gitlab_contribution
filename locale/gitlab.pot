@@ -24719,7 +24719,7 @@ msgstr ""
 msgid "GroupSettings|Enable email notifications"
 msgstr ""
 
-msgid "GroupSettings|Emails are not encrypted, so groups with high security needs may want to disable diff previews."
+msgid "GroupSettings|Emails are not encrypted, concerned administrators may want to disable diff previews."
 msgstr ""
 
 msgid "GroupSettings|Enable overview background aggregation for Value Streams Dashboard"
@@ -39927,7 +39927,7 @@ msgstr ""
 msgid "ProjectSettings|Email notifications"
 msgstr ""
 
-msgid "ProjectSettings|Emails are not encrypted, so groups with high security needs may want to disable diff previews."
+msgid "ProjectSettings|Emails are not encrypted, concerned administrators may want to disable diff previews."
 msgstr ""
 
 msgid "ProjectSettings|Enable \"Delete source branch\" option by default"

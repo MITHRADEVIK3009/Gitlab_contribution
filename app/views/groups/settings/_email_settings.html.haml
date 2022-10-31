@@ -1,19 +1,13 @@
 %h5= _('Email notifications')
-.form-group.gl-mb-3
-  = f.gitlab_ui_checkbox_component :mentions_disabled,
-      s_('GroupSettings|Group mentions are disabled'),
-      checkbox_options: { checked: @group.mentions_disabled? },
-      help_text: s_('GroupSettings|Group members are not notified if the group is mentioned.')
 
 .form-group.gl-mb-3
   = f.gitlab_ui_checkbox_component :emails_enabled,
       s_('GroupSettings|Enable email notifications'),
       checkbox_options: { checked: @group.emails_enabled?, disabled: !can_disable_group_emails?(@group) },
       help_text: s_('GroupSettings|Enable sending email notifications for this group and all its subgroups and projects')
-
-.form-group.gl-mb-3.gl-px-7
-  = f.gitlab_ui_checkbox_component :show_diff_preview_in_email,
-      s_('GroupSettings|Include diff previews'),
-      checkbox_options: { checked: @group.show_diff_preview_in_email?,
+  .gl-px-7
+    = f.gitlab_ui_checkbox_component :show_diff_preview_in_email,
+        s_('GroupSettings|Include diff previews'),
+        checkbox_options: { checked: @group.show_diff_preview_in_email?,
                           disabled: !@group.emails_enabled? || !can_set_group_diff_preview_in_email?(@group) },
-      help_text: s_('GroupSettings|Emails are not encrypted, so groups with high security needs may want to disable diff previews.')
+        help_text: s_('GroupSettings|Emails are not encrypted, concerned administrators may want to disable diff previews.')

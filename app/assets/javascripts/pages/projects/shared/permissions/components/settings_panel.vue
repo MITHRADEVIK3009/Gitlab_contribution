@@ -1055,7 +1055,11 @@ export default {
           s__('ProjectSettings|Override user notification preferences for all project members.')
         }}</template>
       </gl-form-checkbox>
-      <div v-if="canEnableDiffPreview" class="gl-px-7">
+      <project-setting-row
+        v-if="canEnableDiffPreview"
+        ref="enable-diff-preview-settings"
+        class="gl-px-7"
+      >
         <input
           :value="findDiffPreviewValue"
           type="hidden"
@@ -1065,7 +1069,7 @@ export default {
           {{ $options.i18n.showDiffPreviewLabel }}
           <template #help>{{ $options.i18n.showDiffPreviewHelpText }}</template>
         </gl-form-checkbox>
-      </div>
+      </project-setting-row>
     </project-setting-row>
     <project-setting-row class="mb-3">
       <input

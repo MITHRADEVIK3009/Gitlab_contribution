@@ -5,6 +5,30 @@ RSpec.shared_examples 'ci_cd_settings delegation' do
 
   context 'when ci_cd_settings is destroyed but project is not' do
     it 'allows methods delegated to ci_cd_settings to be nil', :aggregate_failures do
+
+      # Rails doesn't maintain a table of delegated methods, so it needs to be
+      # reconstructed. We parse source of project methods to find delegations.
+      delegated = Hash.new
+      for symname in project.methods
+        method = project.method(symname)
+        if method.source_location
+          if method.source.match(/^\s*delegate.*:ci_cd_settings/mx)
+            name = symname.to_s
+            # Example for `Project.last.method("ci_opt_in_jwt").source``
+            # "  delegate :opt_in_jwt, :opt_in_jwt=, to: :ci_cd_settings, prefix: :ci, allow_nil: true\n"
+            prefix_match = method.source.match /prefix: \s+ :(\w+)/mx
+            if prefix_match
+              delegated[name] = name.delete_prefix(prefix_match[1] + '_')
+            else
+              delegated[name] = name
+            end
+          end
+        #attributes.map {|name| project.respond_to?(name)}
+        end
+      end
+
+      puts delegated
+
       attributes = project.ci_cd_settings.attributes.keys - %w(id project_id) - exclude_attributes
 
       expect(attributes).to match_array(attributes_with_prefix.keys)

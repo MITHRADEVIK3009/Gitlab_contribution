@@ -34,8 +34,9 @@ RSpec.shared_examples 'ci_cd_settings delegation' do
       end
 
       delegated_map = delegates(project, :ci_cd_settings)
-      delegated = delegated_map.values - exclude_attributes
 
+      # filter out methods ending with =
+      delegated = delegated_map.values.grep(/[^=]$/) - exclude_attributes
       expect(delegated).to match_array(attributes_with_prefix.keys)
 
       project.ci_cd_settings.destroy!

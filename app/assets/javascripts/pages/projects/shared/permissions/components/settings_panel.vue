@@ -1043,13 +1043,8 @@ export default {
 
     <h5>{{ $options.i18n.emailsLabel }}</h5>
     <project-setting-row v-if="canDisableEmails" ref="email-settings" class="mb-3">
-      <input
-        class="js-emails-disabled"
-        :value="emailsDisabled"
-        type="hidden"
-        name="project[emails_disabled]"
-      />
-      <gl-form-checkbox v-model="emailsDisabled">
+      <input :value="emailsDisabled" type="hidden" name="project[emails_disabled]" />
+      <gl-form-checkbox v-model="emailsDisabled" class="js-emails-disabled">
         {{ s__('ProjectSettings|Disable email notifications') }}
         <template #help>{{
           s__('ProjectSettings|Override user notification preferences for all project members.')

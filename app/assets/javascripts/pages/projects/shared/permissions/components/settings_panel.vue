@@ -84,7 +84,7 @@ export default {
     emailsLabel: s__('ProjectSettings|Email notifications'),
     showDiffPreviewLabel: s__('ProjectSettings|Include diff previews'),
     showDiffPreviewHelpText: s__(
-      'ProjectSettings|Emails are not encrypted, concerned administrators may want to disable diff previews.',
+      'ProjectSettings|Emails are not encrypted. Concerned administrators may want to disable diff previews.',
     ),
   },
   VISIBILITY_LEVEL_PRIVATE_INTEGER,

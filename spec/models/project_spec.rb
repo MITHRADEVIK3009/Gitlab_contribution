@@ -1095,6 +1095,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
           'keep_latest_artifact' => '',
           'restrict_user_defined_variables' => '',
           'runner_token_expiration_interval' => '',
+          'runner_token_expiration_interval_human_readable' => '',
           'separated_caches' => 'ci_',
           'allow_fork_pipelines_to_run_in_parent_project' => 'ci_',
           'inbound_job_token_scope_enabled' => 'ci_',

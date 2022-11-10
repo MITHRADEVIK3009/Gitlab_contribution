@@ -22,7 +22,7 @@ RSpec.shared_examples 'ci_cd_settings delegation' do
           name = symname.to_s
           # Example for `Project.last.method("ci_opt_in_jwt").source``
           # "  delegate :opt_in_jwt, :opt_in_jwt=, to: :ci_cd_settings, prefix: :ci, allow_nil: true\n"
-          prefix_match = method.source.match /prefix: \s+ :(\w+)/mx
+          prefix_match = method.source.match(/prefix: \s+ :(\w+)/mx)
           delegated[name] =
             if prefix_match
               name.delete_prefix("#{prefix_match[1]}_")

@@ -696,17 +696,45 @@ describe('Settings Panel', () => {
     });
 
     it('should hide the diff preview toggle if diff previews cannot be disabled', () => {
-      wrapper = mountComponent({ canDisableEmails: false, canEnableDiffPreview: true });
+      wrapper = mountComponent({ canDisableEmails: true, canEnableDiffPreview: false });
+
+      expect(findShowDiffPreviewSetting().exists()).toBe(false);
+    });
+    it('should hide the diff preview toggle if emails cannot be disabled', () => {
+      wrapper = mountComponent({ canDisableEmails: true, canEnableDiffPreview: false });
 
       expect(findShowDiffPreviewSetting().exists()).toBe(false);
     });
 
+    it('disables the checkbox when emails are disabled', async () => {
+      wrapper = mountComponent(
+        {
+          canDisableEmails: true,
+          canEnableDiffPreview: true,
+        },
+        mount,
+      );
+
+      // It seems like we need the "interactivity" to ensure that the disabled
+      // attribute appears.
+      await findEmailSettings().findComponent(GlFormCheckbox).find('input').setChecked(true);
+      expect(
+        findShowDiffPreviewSetting()
+          .findComponent(GlFormCheckbox)
+          .find('input')
+          .attributes('disabled'),
+      ).toBe('disabled');
+    });
+
     it('Updates the hidden value when toggled', async () => {
-      wrapper = mountComponent({
-        canDisableEmails: true,
-        canEnableDiffPreview: true,
-        emailsDisabled: false,
-      });
+      wrapper = mountComponent(
+        {
+          canDisableEmails: true,
+          canEnableDiffPreview: true,
+          emailsDisabled: false,
+        },
+        mount,
+      );
       const originalHiddenInputValue = findShowDiffPreviewSetting()
         .find('input[type="hidden"]')
         .attributes('value');

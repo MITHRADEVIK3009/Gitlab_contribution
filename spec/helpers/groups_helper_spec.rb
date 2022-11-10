@@ -328,13 +328,13 @@ RSpec.describe GroupsHelper, feature_category: :groups_and_projects do
       end
 
       it 'returns false if parent group is disabling diff previews' do
-        allow(group).to receive(:show_diff_preview_in_email?).and_return(false)
+        group.update_attribute(:show_diff_preview_in_email, false)
 
         expect(helper.can_set_group_diff_preview_in_email?(subgroup)).to be_falsey
       end
 
       it 'returns true if parent group is not disabling diff previews' do
-        allow(group).to receive(:show_diff_preview_in_email?).and_return(true)
+        group.update_attribute(:show_diff_preview_in_email, true)
 
         expect(helper.can_set_group_diff_preview_in_email?(subgroup)).to be_truthy
       end

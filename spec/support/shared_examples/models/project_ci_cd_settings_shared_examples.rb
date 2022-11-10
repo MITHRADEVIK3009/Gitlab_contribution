@@ -33,21 +33,19 @@ RSpec.shared_examples 'ci_cd_settings delegation' do
         delegated
       end
 
-      delegated = delegates(project, :ci_cd_settings)
-      puts delegated
-      puts delegated.length
+      delegated_map = delegates(project, :ci_cd_settings)
+      delegated = delegated_map.values - exclude_attributes
 
-      attributes = project.ci_cd_settings.attributes.keys - %w(id project_id) - exclude_attributes
-
-      expect(delegated.keys).to match_array(attributes_with_prefix.keys)
-
-      expect(attributes).to match_array(attributes_with_prefix.keys)
+      expect(delegated).to match_array(attributes_with_prefix.keys)
 
       project.ci_cd_settings.destroy!
       project.reload
-      attributes_with_prefix.each do |attr, prefix|
-        method = "#{prefix}#{attr}"
-        expect(project.send(method)).to be_nil, "#{attr} was not nil"
+      delegated_map.each_key do |method|
+        if method[-1] == '='
+          expect(project.send(method, 1)).to be_nil, "#{method} was not nil"
+        else
+          expect(project.send(method)).to be_nil, "#{method} was not nil"
+        end
       end
     end
   end

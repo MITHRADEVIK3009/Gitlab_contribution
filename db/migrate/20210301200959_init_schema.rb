@@ -4,7 +4,7 @@ class InitSchema < ActiveRecord::Migration[6.0]
   DOWNTIME = false
 
   def up
-    execute(IO.read("db/init_structure.sql"))
+    execute(File.read("db/init_structure.sql"))
   end
 
   def down

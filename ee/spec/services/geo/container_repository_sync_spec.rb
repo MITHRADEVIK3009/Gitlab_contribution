@@ -27,7 +27,7 @@ RSpec.describe Geo::ContainerRepositorySync, :geo do
   end
 
   let(:manifest_list) do
-    %Q(
+    %(
       {
         "schemaVersion":2,
         "mediaType":"application/vnd.docker.distribution.manifest.list.v2+json",
@@ -141,7 +141,7 @@ RSpec.describe Geo::ContainerRepositorySync, :geo do
 
     context 'oci manifest list' do
       let(:oci_manifest) do
-        %Q(
+        %(
           {
             "schemaVersion":2,
             "mediaType":"application/vnd.oci.image.manifest.v1+json",
@@ -155,7 +155,7 @@ RSpec.describe Geo::ContainerRepositorySync, :geo do
       end
 
       let(:oci_manifest_list) do
-        %Q(
+        %(
           {
             "schemaVersion":2,
             "mediaType":"application/vnd.oci.image.index.v1+json",
@@ -191,7 +191,7 @@ RSpec.describe Geo::ContainerRepositorySync, :geo do
 
     context 'buildkit cache images' do
       let(:buildcache_manifest_list) do
-        %Q(
+        %(
           {
             "schemaVersion":2,
             "mediaType":"application/vnd.oci.image.index.v1+json",

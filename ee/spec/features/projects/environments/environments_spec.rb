@@ -137,7 +137,7 @@ RSpec.describe 'Environments page', :js, feature_category: :environment_manageme
 
       it 'show a disabled play button' do
         find(actions_button_selector).click
-        disabled_play_button = %Q{#{action_link_selector}[disabled="disabled"]}
+        disabled_play_button = %{#{action_link_selector}[disabled="disabled"]}
 
         expect(page).to have_selector(disabled_play_button)
       end

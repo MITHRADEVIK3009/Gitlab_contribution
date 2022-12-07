@@ -111,14 +111,25 @@ class Project < ApplicationRecord
                                  encrypted: -> { Feature.enabled?(:projects_tokens_optional_encryption) ? :optional : :required },
                                  prefix: RunnersTokenPrefixable::RUNNERS_TOKEN_PREFIX
 
+  # Storage specific hooks
+  after_initialize :use_hashed_storage
   before_validation :mark_remote_mirrors_for_removal, if: -> { RemoteMirror.table_exists? }
 
-  before_save :ensure_runners_token
   before_validation :ensure_project_namespace_in_sync
-
   before_validation :set_package_registry_access_level, if: :packages_enabled_changed?
   before_validation :remove_leading_spaces_on_name
+  after_validation :check_pending_delete
+  before_save :ensure_runners_token
 
+  after_create -> { create_or_load_association(:project_feature) }
+  after_create -> { create_or_load_association(:ci_cd_settings) }
+  after_create -> { create_or_load_association(:container_expiration_policy) }
+  after_create -> { create_or_load_association(:pages_metadatum) }
+  after_create :set_timestamps_for_create
+  after_create :check_repository_absence!
+  after_update :update_forks_visibility_level
+  before_destroy :remove_private_deploy_keys
+  after_destroy :remove_exports
   after_save :update_project_statistics, if: :saved_change_to_namespace_id?
 
   after_save :schedule_sync_event_worker, if: -> { saved_change_to_id? || saved_change_to_namespace_id? }
@@ -129,28 +140,7 @@ class Project < ApplicationRecord
 
   after_save :reload_project_namespace_details
 
-  after_create -> { create_or_load_association(:project_feature) }
-
-  after_create -> { create_or_load_association(:ci_cd_settings) }
-
-  after_create -> { create_or_load_association(:container_expiration_policy) }
-
-  after_create -> { create_or_load_association(:pages_metadatum) }
-
-  after_create :set_timestamps_for_create
-  after_update :update_forks_visibility_level
-
-  before_destroy :remove_private_deploy_keys
-
   use_fast_destroy :build_trace_chunks
-
-  after_destroy :remove_exports
-
-  after_validation :check_pending_delete
-
-  # Storage specific hooks
-  after_initialize :use_hashed_storage
-  after_create :check_repository_absence!
 
   has_many :project_topics, -> { order(:id) }, class_name: 'Projects::ProjectTopic'
   has_many :topics, through: :project_topics, class_name: 'Projects::Topic'
@@ -196,6 +186,7 @@ class Project < ApplicationRecord
   has_one :emails_on_push_integration, class_name: 'Integrations::EmailsOnPush'
   has_one :ewm_integration, class_name: 'Integrations::Ewm'
   has_one :external_wiki_integration, class_name: 'Integrations::ExternalWiki'
+  has_one :flowdock_integration, class_name: 'Integrations::Flowdock'
   has_one :hangouts_chat_integration, class_name: 'Integrations::HangoutsChat'
   has_one :harbor_integration, class_name: 'Integrations::Harbor'
   has_one :irker_integration, class_name: 'Integrations::Irker'
@@ -265,23 +256,9 @@ class Project < ApplicationRecord
   has_many :incident_management_issuable_escalation_statuses, through: :issues, inverse_of: :project, class_name: 'IncidentManagement::IssuableEscalationStatus'
   has_many :incident_management_timeline_event_tags, inverse_of: :project, class_name: 'IncidentManagement::TimelineEventTag'
   has_many :labels, class_name: 'ProjectLabel'
+  has_many :integrations
   has_many :events
   has_many :milestones
-
-  has_many :integrations
-  has_many :alert_hooks_integrations, -> { alert_hooks }, class_name: 'Integration'
-  has_many :archive_trace_hooks_integrations, -> { archive_trace_hooks }, class_name: 'Integration'
-  has_many :confidential_issue_hooks_integrations, -> { confidential_issue_hooks }, class_name: 'Integration'
-  has_many :confidential_note_hooks_integrations, -> { confidential_note_hooks }, class_name: 'Integration'
-  has_many :deployment_hooks_integrations, -> { deployment_hooks }, class_name: 'Integration'
-  has_many :issue_hooks_integrations, -> { issue_hooks }, class_name: 'Integration'
-  has_many :job_hooks_integrations, -> { job_hooks }, class_name: 'Integration'
-  has_many :merge_request_hooks_integrations, -> { merge_request_hooks }, class_name: 'Integration'
-  has_many :note_hooks_integrations, -> { note_hooks }, class_name: 'Integration'
-  has_many :pipeline_hooks_integrations, -> { pipeline_hooks }, class_name: 'Integration'
-  has_many :push_hooks_integrations, -> { push_hooks }, class_name: 'Integration'
-  has_many :tag_push_hooks_integrations, -> { tag_push_hooks }, class_name: 'Integration'
-  has_many :wiki_page_hooks_integrations, -> { wiki_page_hooks }, class_name: 'Integration'
 
   # Projects with a very large number of notes may time out destroying them
   # through the foreign key. Additionally, the deprecated attachment uploader
@@ -754,29 +731,6 @@ class Project < ApplicationRecord
             Gitlab::VisibilityLevel.levels_for_user(user))
     end
   end
-
-  # Defines instance methods:
-  #
-  # - only_allow_merge_if_pipeline_succeeds?(inherit_group_setting: false)
-  # - allow_merge_on_skipped_pipeline?(inherit_group_setting: false)
-  # - only_allow_merge_if_all_discussions_are_resolved?(inherit_group_setting: false)
-  # - only_allow_merge_if_pipeline_succeeds_locked?
-  # - allow_merge_on_skipped_pipeline_locked?
-  # - only_allow_merge_if_all_discussions_are_resolved_locked?
-  def self.cascading_with_parent_namespace(attribute)
-    # method overriden in EE
-    define_method("#{attribute}?") do |inherit_group_setting: false|
-      self.public_send(attribute) # rubocop:disable GitlabSecurity/PublicSend
-    end
-
-    define_method("#{attribute}_locked?") do
-      false
-    end
-  end
-
-  cascading_with_parent_namespace :only_allow_merge_if_pipeline_succeeds
-  cascading_with_parent_namespace :allow_merge_on_skipped_pipeline
-  cascading_with_parent_namespace :only_allow_merge_if_all_discussions_are_resolved
 
   def self.with_feature_available_for_user(feature, user)
     with_project_feature.merge(ProjectFeature.with_feature_available_for_user(feature, user))
@@ -1727,14 +1681,8 @@ class Project < ApplicationRecord
   def execute_integrations(data, hooks_scope = :push_hooks)
     # Call only service hooks that are active for this scope
     run_after_commit_or_now do
-      if use_integration_relations?
-        association("#{hooks_scope}_integrations").reader.each do |integration|
-          integration.async_execute(data)
-        end
-      else
-        integrations.public_send(hooks_scope).each do |integration| # rubocop:disable GitlabSecurity/PublicSend
-          integration.async_execute(data)
-        end
+      integrations.public_send(hooks_scope).each do |integration| # rubocop:disable GitlabSecurity/PublicSend
+        integration.async_execute(data)
       end
     end
   end
@@ -3365,12 +3313,6 @@ class Project < ApplicationRecord
       ProjectFeature::ENABLED
     else
       ProjectFeature::PRIVATE
-    end
-  end
-
-  def use_integration_relations?
-    strong_memoize(:use_integration_relations) do
-      Feature.enabled?(:cache_project_integrations, self)
     end
   end
 end

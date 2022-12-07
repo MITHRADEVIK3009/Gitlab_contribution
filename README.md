@@ -86,3 +86,5 @@ Please refer to our [Lefthook Howto page](doc/howto/lefthook.md).
 
 The GitLab Development Kit is distributed under the MIT license; see the
 [LICENSE](LICENSE) file.
+
+.

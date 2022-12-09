@@ -12,7 +12,7 @@ module Diffs
 
     def message
       Kernel.format(html_escape(message_text), display_size: @diff_files.size, real_size: @diffs.real_size,
-                                        strong_open: '<strong>'.html_safe, strong_close: '</strong>'.html_safe)
+                                               strong_open: '<strong>'.html_safe, strong_close: '</strong>'.html_safe)
     end
 
     def diff_link

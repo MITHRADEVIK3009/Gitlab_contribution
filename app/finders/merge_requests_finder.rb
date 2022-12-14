@@ -28,6 +28,7 @@
 #     created_before: datetime
 #     updated_after: datetime
 #     updated_before: datetime
+#     source_project_id: integer
 #
 class MergeRequestsFinder < IssuableFinder
   extend ::Gitlab::Utils::Override

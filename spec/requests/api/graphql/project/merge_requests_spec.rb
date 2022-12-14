@@ -179,6 +179,15 @@ RSpec.describe 'getting merge request listings nested in a project', feature_cat
     it_behaves_like 'when searching with parameters'
   end
 
+  context 'when searching by source_project_id' do
+    let!(:fork_mr) { create(:merge_request, source_project: create(:project)) }
+
+    let(:search_params) { { source_project_id: mrs.map(&:source_project_id) } }
+    let(:mrs) { [fork_mr] }
+
+    it_behaves_like 'when searching with parameters'
+  end
+
   context 'when searching by label' do
     let(:search_params) { { labels: [label.title] } }
     let(:mrs) { [merge_request_a, merge_request_c] }

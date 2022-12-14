@@ -86,6 +86,10 @@ module Resolvers
              required: false,
              default_value: :created_desc
 
+    argument :source_project_id, GraphQL::Types::Int,
+              required: false,
+              description: 'ID of the source project.'
+
     negated do
       argument :labels, [GraphQL::Types::String],
                required: false,

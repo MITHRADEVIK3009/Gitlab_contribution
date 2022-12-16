@@ -1,19 +1,5 @@
 # frozen_string_literal: true
 
-RSpec.shared_examples 'web-hook API endpoints test hook' do |prefix|
-  describe "POST #{prefix}/:hook_id" do
-    it 'tests the hook' do
-      expect(WebHookService)
-        .to receive(:new).with(hook, anything, String, force: false)
-        .and_return(instance_double(WebHookService, execute: nil))
-
-      post api(hook_uri, user)
-
-      expect(response).to have_gitlab_http_status(:created)
-    end
-  end
-end
-
 RSpec.shared_examples 'web-hook API endpoints with branch-filter' do |prefix|
   describe "POST #{prefix}/hooks" do
     it "returns a 422 error if branch filter is not valid" do

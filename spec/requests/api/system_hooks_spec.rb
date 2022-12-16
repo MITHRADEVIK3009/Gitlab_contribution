@@ -54,7 +54,5 @@ RSpec.describe API::SystemHooks, feature_category: :integrations do
     let(:default_values) do
       { repository_update_events: true }
     end
-
-    it_behaves_like 'web-hook API endpoints test hook', ''
   end
 end

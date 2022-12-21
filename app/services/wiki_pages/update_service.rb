@@ -4,6 +4,8 @@ module WikiPages
   class UpdateService < WikiPages::BaseService
     UpdateError = Class.new(StandardError)
 
+    MAX_WIKI_CONTENT_SIZE = 5.megabytes.freeze
+
     def execute(page)
       # this class is not thread safe!
       @old_slug = page.slug
@@ -11,6 +13,8 @@ module WikiPages
       if page.wiki.capture_git_error(event_action) { page.update(@params) }
         execute_hooks(page)
         ServiceResponse.success(payload: { page: page })
+      elsif page.wiki.content.size >= MAX_WIKI_CONTENT_SIZE
+        raise UpdateError, s_('Could not update wiki page because the content is larger than 5MB')
       else
         raise UpdateError, s_('Could not update wiki page')
       end

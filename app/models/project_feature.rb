@@ -65,7 +65,11 @@ class ProjectFeature < ApplicationRecord
 
   default_value_for :builds_access_level, value: ENABLED, allows_nil: false
   default_value_for :issues_access_level, value: ENABLED, allows_nil: false
-  default_value_for :forking_access_level, value: ENABLED, allows_nil: false
+
+  default_value_for(:forking_access_level, allows_nil: false) do |feature|     
+    default_access_level(feature)
+  end
+  
   default_value_for :merge_requests_access_level, value: ENABLED, allows_nil: false
   default_value_for :snippets_access_level, value: ENABLED, allows_nil: false
   default_value_for :wiki_access_level, value: ENABLED, allows_nil: false
@@ -189,6 +193,10 @@ class ProjectFeature < ApplicationRecord
   override :resource_member?
   def resource_member?(user, feature)
     project.team.member?(user, ProjectFeature.required_minimum_access_level(feature))
+  end
+
+  def self.default_access_level(feature)
+    @default_access_level ||= feature.project&.public? ? ENABLED : PRIVATE
   end
 end
 

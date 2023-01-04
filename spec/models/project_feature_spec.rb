@@ -382,4 +382,14 @@ RSpec.describe ProjectFeature do
     end
   end
   # rubocop:enable Gitlab/FeatureAvailableUsage
+
+  describe 'features_access_level' do
+    context 'with private project' do
+      let_it_be(:project) { create(:project, :private) }
+
+      it 'creates project features with correct access_level' do
+        expect(project.project_feature.forking_access_level).to eq(described_class::PRIVATE)
+      end
+    end
+  end
 end

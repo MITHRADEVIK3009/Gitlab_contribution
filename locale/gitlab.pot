@@ -31089,6 +31089,9 @@ msgstr ""
 msgid "Please add a comment in the text area above"
 msgstr ""
 
+msgid "Please address errors."
+msgstr ""
+
 msgid "Please check the configuration file for this chart"
 msgstr ""
 
@@ -44139,6 +44142,9 @@ msgid "URL"
 msgstr ""
 
 msgid "URL cannot be blank"
+msgstr ""
+
+msgid "URL is Invalid"
 msgstr ""
 
 msgid "URL is invalid"

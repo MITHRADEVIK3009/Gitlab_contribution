@@ -130,7 +130,7 @@ export default {
         :description="s__('Incidents|Must start with http or https')"
       >
         <gl-form-input id="upload-url-input" v-model.lazy="modalUrl" />
-        <gl-alert variant="danger" v-show="!isValidUrl" :dismissible="false">{{
+        <gl-alert v-show="!isValidUrl" variant="danger" :dismissible="false">{{
           $options.i18n.modalUrlErrorMessage
         }}</gl-alert>
       </gl-form-group>

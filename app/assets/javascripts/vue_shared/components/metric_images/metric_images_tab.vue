@@ -21,6 +21,7 @@ export default {
       modalVisible: false,
       modalUrl: '',
       modalUrlText: '',
+      isValidUrl: true
     };
   },
   computed: {
@@ -41,6 +42,12 @@ export default {
     this.setInitialData({ modelIid: this.iid, projectId: this.projectId });
     this.fetchImages();
   },
+  watch: {
+    modalUrl(value) {
+      this.modalUrl = value;
+      this.validateUrl(value);
+    }
+  },
   methods: {
     ...mapActions(['fetchImages', 'uploadImage', 'setInitialData']),
     clearInputs() {
@@ -48,21 +55,35 @@ export default {
       this.modalUrl = '';
       this.modalUrlText = '';
       this.currentFile = false;
+      this.isValidUrl = true;
     },
     openMetricDialog(files) {
       this.modalVisible = true;
       this.currentFiles = files;
     },
+    validateUrl(url) {
+      if (url === ''){
+        this.isValidUrl = true;
+      } else {
+        var httpRegex = /^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$/;
+        this.isValidUrl = httpRegex.test(url)
+      }
+
+    },
     async onUpload() {
-      try {
-        await this.uploadImage({
-          files: this.currentFiles,
-          url: this.modalUrl,
-          urlText: this.modalUrlText,
-        });
+      if (this.isValidUrl) {
+        try {
+          await this.uploadImage({
+            files: this.currentFiles,
+            url: this.modalUrl,
+            urlText: this.modalUrlText,
+          });
         // Error case handled within action
-      } finally {
-        this.clearInputs();
+        } finally {
+          this.clearInputs();
+        }
+      } else {
+        alert("Please address errors.")
       }
     },
   },
@@ -107,7 +128,8 @@ export default {
         label-for="upload-url-input"
         :description="s__('Incidents|Must start with http or https')"
       >
-        <gl-form-input id="upload-url-input" v-model="modalUrl" />
+        <gl-form-input id="upload-url-input" v-model.lazy="modalUrl" />
+        <div class="error" style="color:red;" v-show="!isValidUrl">URL is Invalid</div>
       </gl-form-group>
     </gl-modal>
     <metric-images-table v-for="metric in metricImages" :key="metric.id" v-bind="metric" />

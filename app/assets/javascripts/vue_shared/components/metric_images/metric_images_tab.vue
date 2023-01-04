@@ -1,5 +1,5 @@
 <script>
-import { GlAlert, GlFormGroup, GlFormInput, GlLoadingIcon, GlModal, GlToast } from '@gitlab/ui';
+import { GlAlert, GlFormGroup, GlFormInput, GlLoadingIcon, GlModal } from '@gitlab/ui';
 import { mapState, mapActions } from 'vuex';
 import { __, s__ } from '~/locale';
 import UploadDropzone from '~/vue_shared/components/upload_dropzone/upload_dropzone.vue';
@@ -12,7 +12,6 @@ export default {
     GlFormInput,
     GlLoadingIcon,
     GlModal,
-    GlToast,
     MetricImagesTable,
     UploadDropzone,
   },
@@ -40,15 +39,15 @@ export default {
       };
     },
   },
-  mounted() {
-    this.setInitialData({ modelIid: this.iid, projectId: this.projectId });
-    this.fetchImages();
-  },
   watch: {
     modalUrl(value) {
       this.modalUrl = value;
       this.validateUrl(value);
     },
+  },
+  mounted() {
+    this.setInitialData({ modelIid: this.iid, projectId: this.projectId });
+    this.fetchImages();
   },
   methods: {
     ...mapActions(['fetchImages', 'uploadImage', 'setInitialData']),
@@ -67,7 +66,7 @@ export default {
       if (url === '') {
         this.isValidUrl = true;
       } else {
-        const httpRegex = /^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$/;
+        const httpRegex = /^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_+.~#?&/=]*)$/;
         this.isValidUrl = httpRegex.test(url);
       }
     },
@@ -131,7 +130,7 @@ export default {
         :description="s__('Incidents|Must start with http or https')"
       >
         <gl-form-input id="upload-url-input" v-model.lazy="modalUrl" />
-        <gl-alert variant="danger" :dismissible="false" v-show="!isValidUrl">{{
+        <gl-alert variant="danger" v-show="!isValidUrl" :dismissible="false">{{
           $options.i18n.modalUrlErrorMessage
         }}</gl-alert>
       </gl-form-group>

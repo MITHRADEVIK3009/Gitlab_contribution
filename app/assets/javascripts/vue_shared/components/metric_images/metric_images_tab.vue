@@ -1,5 +1,5 @@
 <script>
-import { GlFormGroup, GlFormInput, GlLoadingIcon, GlModal } from '@gitlab/ui';
+import { GlAlert, GlFormGroup, GlFormInput, GlLoadingIcon, GlModal, GlToast } from '@gitlab/ui';
 import { mapState, mapActions } from 'vuex';
 import { __, s__ } from '~/locale';
 import UploadDropzone from '~/vue_shared/components/upload_dropzone/upload_dropzone.vue';
@@ -7,10 +7,12 @@ import MetricImagesTable from '~/vue_shared/components/metric_images/metric_imag
 
 export default {
   components: {
+    GlAlert,
     GlFormGroup,
     GlFormInput,
     GlLoadingIcon,
     GlModal,
+    GlToast,
     MetricImagesTable,
     UploadDropzone,
   },
@@ -21,7 +23,7 @@ export default {
       modalVisible: false,
       modalUrl: '',
       modalUrlText: '',
-      isValidUrl: true
+      isValidUrl: true,
     };
   },
   computed: {
@@ -46,7 +48,7 @@ export default {
     modalUrl(value) {
       this.modalUrl = value;
       this.validateUrl(value);
-    }
+    },
   },
   methods: {
     ...mapActions(['fetchImages', 'uploadImage', 'setInitialData']),
@@ -62,13 +64,12 @@ export default {
       this.currentFiles = files;
     },
     validateUrl(url) {
-      if (url === ''){
+      if (url === '') {
         this.isValidUrl = true;
       } else {
-        var httpRegex = /^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$/;
-        this.isValidUrl = httpRegex.test(url)
+        const httpRegex = /^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$/;
+        this.isValidUrl = httpRegex.test(url);
       }
-
     },
     async onUpload() {
       if (this.isValidUrl) {
@@ -78,12 +79,12 @@ export default {
             url: this.modalUrl,
             urlText: this.modalUrlText,
           });
-        // Error case handled within action
+          // Error case handled within action
         } finally {
           this.clearInputs();
         }
       } else {
-        alert("Please address errors.")
+        this.$toast.show(__('Please address errors.'));
       }
     },
   },
@@ -91,6 +92,7 @@ export default {
     modalUpload: __('Upload'),
     modalCancel: __('Cancel'),
     modalTitle: s__('Incidents|Add image details'),
+    modalUrlErrorMessage: __('URL is Invalid'),
     modalDescription: s__(
       "Incidents|Add text or a link to display with your image. If you don't add either, the file name displays instead.",
     ),
@@ -129,7 +131,9 @@ export default {
         :description="s__('Incidents|Must start with http or https')"
       >
         <gl-form-input id="upload-url-input" v-model.lazy="modalUrl" />
-        <div class="error" style="color:red;" v-show="!isValidUrl">URL is Invalid</div>
+        <gl-alert variant="danger" :dismissible="false" v-show="!isValidUrl">{{
+          $options.i18n.modalUrlErrorMessage
+        }}</gl-alert>
       </gl-form-group>
     </gl-modal>
     <metric-images-table v-for="metric in metricImages" :key="metric.id" v-bind="metric" />

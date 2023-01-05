@@ -91,6 +91,19 @@ RSpec.describe 'getting an issue list at root level', feature_category: :team_pl
     QUERY
   end
 
+  shared_examples 'avoids N+1 queries' do
+    it do
+      post_query # warm-up
+
+      control = ActiveRecord::QueryRecorder.new { post_query }
+
+      new_private_project = create(:project, :private).tap { |project| project.add_developer(current_user) }
+      create(:issue, project: new_private_project)
+
+      expect { post_query }.not_to exceed_query_limit(control)
+    end
+  end
+
   before_all do
     group2.add_reporter(reporter)
   end
@@ -165,16 +178,7 @@ RSpec.describe 'getting an issue list at root level', feature_category: :team_pl
   end
 
   context 'when fetching issues from multiple projects' do
-    it 'avoids N+1 queries' do
-      post_query # warm-up
-
-      control = ActiveRecord::QueryRecorder.new { post_query }
-
-      new_private_project = create(:project, :private).tap { |project| project.add_developer(current_user) }
-      create(:issue, project: new_private_project)
-
-      expect { post_query }.not_to exceed_query_limit(control)
-    end
+    it_behaves_like 'avoids N+1 queries'
   end
 
   context 'with rate limiting' do
@@ -201,6 +205,21 @@ RSpec.describe 'getting an issue list at root level', feature_category: :team_pl
         post_graphql(query({ search: 'test' }))
       end
     end
+  end
+
+  context 'when selecting `related_merge_requests`' do
+    let(:fields) do
+      <<~QUERY
+        nodes {
+          id
+          relatedMergeRequests {
+            nodes { id }
+          }
+        }
+      QUERY
+    end
+
+    it_behaves_like 'avoids N+1 queries'
   end
 
   def execute_query

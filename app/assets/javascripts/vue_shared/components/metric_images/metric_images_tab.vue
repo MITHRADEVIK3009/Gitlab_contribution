@@ -32,7 +32,7 @@ export default {
         text: this.$options.i18n.modalUpload,
         attributes: {
           loading: this.isUploadingImage,
-          disabled: this.isUploadingImage,
+          disabled: !this.isValidUrl,
           category: 'primary',
           variant: 'confirm',
         },
@@ -130,9 +130,6 @@ export default {
         :description="s__('Incidents|Must start with http or https')"
       >
         <gl-form-input id="upload-url-input" v-model.lazy="modalUrl" />
-        <gl-alert v-show="!isValidUrl" variant="danger" :dismissible="false">{{
-          $options.i18n.modalUrlErrorMessage
-        }}</gl-alert>
       </gl-form-group>
     </gl-modal>
     <metric-images-table v-for="metric in metricImages" :key="metric.id" v-bind="metric" />

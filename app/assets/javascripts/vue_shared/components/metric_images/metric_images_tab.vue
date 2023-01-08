@@ -1,5 +1,5 @@
 <script>
-import { GlAlert, GlFormGroup, GlFormInput, GlLoadingIcon, GlModal } from '@gitlab/ui';
+import { GlFormGroup, GlFormInput, GlLoadingIcon, GlModal } from '@gitlab/ui';
 import { mapState, mapActions } from 'vuex';
 import { __, s__ } from '~/locale';
 import UploadDropzone from '~/vue_shared/components/upload_dropzone/upload_dropzone.vue';
@@ -7,7 +7,6 @@ import MetricImagesTable from '~/vue_shared/components/metric_images/metric_imag
 
 export default {
   components: {
-    GlAlert,
     GlFormGroup,
     GlFormInput,
     GlLoadingIcon,

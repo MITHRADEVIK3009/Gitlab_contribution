@@ -22,6 +22,7 @@ export default {
       modalVisible: false,
       modalUrl: '',
       modalUrlText: '',
+      isValidUrl: true,
     };
   },
   computed: {
@@ -31,7 +32,7 @@ export default {
         text: this.$options.i18n.modalUpload,
         attributes: {
           loading: this.isUploadingImage,
-          disabled: !this.validUrl,
+          disabled: !this.isValidUrl,
           category: 'primary',
           variant: 'confirm',
         },
@@ -39,11 +40,9 @@ export default {
     },
   },
   watch: {
-    validUrl() {
-      if (this.modalUrl === '' || isAbsolute(this.modalUrl)) {
-        return true;
-      }
-      return false;
+    modalUrl(value) {
+      this.modalUrl = value;
+      this.validateUrl(value);
     },
   },
   mounted() {
@@ -57,13 +56,21 @@ export default {
       this.modalUrl = '';
       this.modalUrlText = '';
       this.currentFile = false;
+      this.isValidUrl = true;
     },
     openMetricDialog(files) {
       this.modalVisible = true;
       this.currentFiles = files;
     },
+    validateUrl(url) {
+      if (url === '') {
+        this.isValidUrl = true;
+      } else {
+        this.isValidUrl = isAbsolute(url);
+      }
+    },
     async onUpload() {
-      if (this.validUrl) {
+      if (this.isValidUrl) {
         try {
           await this.uploadImage({
             files: this.currentFiles,
@@ -119,7 +126,7 @@ export default {
         label-for="upload-url-input"
         :description="s__('Incidents|Must start with http or https')"
       >
-        <gl-form-input id="upload-url-input" v-model.lazy="modalUrl" @change="validUrl()" />
+        <gl-form-input id="upload-url-input" v-model="modalUrl" />
       </gl-form-group>
     </gl-modal>
     <metric-images-table v-for="metric in metricImages" :key="metric.id" v-bind="metric" />

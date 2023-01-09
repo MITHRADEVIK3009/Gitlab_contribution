@@ -1,5 +1,6 @@
 <script>
 import { GlFormGroup, GlFormInput, GlLoadingIcon, GlModal } from '@gitlab/ui';
+import { isAbsolute } from '~/lib/utils/url_utility';
 import { mapState, mapActions } from 'vuex';
 import { __, s__ } from '~/locale';
 import UploadDropzone from '~/vue_shared/components/upload_dropzone/upload_dropzone.vue';
@@ -21,7 +22,6 @@ export default {
       modalVisible: false,
       modalUrl: '',
       modalUrlText: '',
-      isValidUrl: true,
     };
   },
   computed: {
@@ -31,7 +31,7 @@ export default {
         text: this.$options.i18n.modalUpload,
         attributes: {
           loading: this.isUploadingImage,
-          disabled: !this.isValidUrl,
+          disabled: !this.validUrl,
           category: 'primary',
           variant: 'confirm',
         },
@@ -39,9 +39,12 @@ export default {
     },
   },
   watch: {
-    modalUrl(value) {
-      this.modalUrl = value;
-      this.validateUrl(value);
+    validUrl() {
+      if (this.modalUrl === '' || isAbsolute(this.modalUrl)) {
+        return true
+      } else {
+        return false
+      }
     },
   },
   mounted() {
@@ -55,22 +58,13 @@ export default {
       this.modalUrl = '';
       this.modalUrlText = '';
       this.currentFile = false;
-      this.isValidUrl = true;
     },
     openMetricDialog(files) {
       this.modalVisible = true;
       this.currentFiles = files;
     },
-    validateUrl(url) {
-      if (url === '') {
-        this.isValidUrl = true;
-      } else {
-        const httpRegex = /^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_+.~#?&/=]*)$/;
-        this.isValidUrl = httpRegex.test(url);
-      }
-    },
     async onUpload() {
-      if (this.isValidUrl) {
+      if (this.validUrl) {
         try {
           await this.uploadImage({
             files: this.currentFiles,
@@ -81,8 +75,6 @@ export default {
         } finally {
           this.clearInputs();
         }
-      } else {
-        this.$toast.show(__('Please address errors.'));
       }
     },
   },
@@ -128,7 +120,7 @@ export default {
         label-for="upload-url-input"
         :description="s__('Incidents|Must start with http or https')"
       >
-        <gl-form-input id="upload-url-input" v-model.lazy="modalUrl" />
+        <gl-form-input id="upload-url-input" v-model.lazy="modalUrl" @change="validUrl()" />
       </gl-form-group>
     </gl-modal>
     <metric-images-table v-for="metric in metricImages" :key="metric.id" v-bind="metric" />

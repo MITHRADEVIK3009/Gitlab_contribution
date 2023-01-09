@@ -41,9 +41,9 @@ export default {
   watch: {
     validUrl() {
       if (this.modalUrl === '' || isAbsolute(this.modalUrl)) {
-        return true
+        return true;
       } else {
-        return false
+        return false;
       }
     },
   },

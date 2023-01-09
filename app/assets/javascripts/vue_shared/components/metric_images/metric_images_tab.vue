@@ -1,8 +1,8 @@
 <script>
 import { GlFormGroup, GlFormInput, GlLoadingIcon, GlModal } from '@gitlab/ui';
-import { isAbsolute } from '~/lib/utils/url_utility';
 import { mapState, mapActions } from 'vuex';
 import { __, s__ } from '~/locale';
+import { isAbsolute } from '~/lib/utils/url_utility';
 import UploadDropzone from '~/vue_shared/components/upload_dropzone/upload_dropzone.vue';
 import MetricImagesTable from '~/vue_shared/components/metric_images/metric_images_table.vue';
 
@@ -42,9 +42,8 @@ export default {
     validUrl() {
       if (this.modalUrl === '' || isAbsolute(this.modalUrl)) {
         return true;
-      } else {
-        return false;
       }
+      return false;
     },
   },
   mounted() {

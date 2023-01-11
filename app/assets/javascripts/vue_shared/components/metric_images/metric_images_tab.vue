@@ -125,9 +125,9 @@ export default {
         :label="__('Link (optional)')"
         label-for="upload-url-input"
         :description="s__('Incidents|Must start with http or https')"
-        :invalid-feedback= "__('Invalid URL provided')"
+        :invalid-feedback="__('Invalid URL provided')"
       >
-        <gl-form-input :state="isValidUrl" id="upload-url-input" v-model="modalUrl" />
+        <gl-form-input id="upload-url-input" v-model="modalUrl" :state="isValidUrl" />
       </gl-form-group>
     </gl-modal>
     <metric-images-table v-for="metric in metricImages" :key="metric.id" v-bind="metric" />

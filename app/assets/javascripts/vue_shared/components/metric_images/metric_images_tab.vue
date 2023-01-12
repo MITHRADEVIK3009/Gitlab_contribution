@@ -124,7 +124,7 @@ export default {
       <gl-form-group
         :label="__('Link (optional)')"
         label-for="upload-url-input"
-        :description="s__('Incidents|Must start with http or https')"
+        :description="s__('Incidents|Must start with http:// or https://')"
         :invalid-feedback="__('Invalid URL provided')"
       >
         <gl-form-input id="upload-url-input" v-model="modalUrl" :state="isValidUrl" />

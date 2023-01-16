@@ -32,6 +32,7 @@ RSpec.describe Group, feature_category: :subgroups do
     it { is_expected.to have_many(:container_repositories) }
     it { is_expected.to have_many(:milestones) }
     it { is_expected.to have_many(:group_deploy_keys) }
+    it { is_expected.to have_many(:group_encryption_keys).class_name('Ci::GroupEncryptionKey') }
     it { is_expected.to have_many(:integrations) }
     it { is_expected.to have_one(:dependency_proxy_setting) }
     it { is_expected.to have_one(:dependency_proxy_image_ttl_policy) }
@@ -3751,6 +3752,16 @@ RSpec.describe Group, feature_category: :subgroups do
       create(:project, :repository, namespace: group)
 
       expect(group.group_readme).to be(nil)
+    end
+  end
+
+  describe '#latest_encryption_key' do
+    it 'findest latest key' do
+      create(:ci_group_encryption_key, group: group, created_at: 1.minute.ago)
+      latest = create(:ci_group_encryption_key, group: group, created_at: 1.second.ago)
+      create(:ci_group_encryption_key, group: group, created_at: 1.month.ago)
+
+      expect(group.latest_encryption_key).to eq(latest)
     end
   end
 end

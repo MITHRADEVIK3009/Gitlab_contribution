@@ -4,6 +4,7 @@ module Ci
   class PipelineScheduleVariable < Ci::ApplicationRecord
     include Ci::HasVariable
     include Ci::RawVariable
+    include Ci::HasGroupEncryptionKey
 
     belongs_to :pipeline_schedule
 

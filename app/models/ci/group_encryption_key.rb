@@ -1,0 +1,21 @@
+# frozen_string_literal: true
+
+module Ci
+  class GroupEncryptionKey < Ci::ApplicationRecord
+    belongs_to :group, class_name: "::Group", inverse_of: :group_encryption_keys
+
+    has_many :variables, class_name: 'Ci::Variable'
+    has_many :group_variables, class_name: 'Ci::GroupVariable'
+    has_many :job_variables, class_name: 'Ci::JobVariable'
+    has_many :pipeline_variables, class_name: 'Ci::PipelineVariable'
+    has_many :pipeline_schedule_variables, class_name: 'Ci::PipelineScheduleVariable'
+
+    attr_encrypted :secret,
+      mode: :per_attribute_iv,
+      key: Settings.attr_encrypted_db_key_base_32,
+      algorithm: 'aes-256-gcm',
+      insecure_mode: false,
+      encode: false,
+      encode_iv: false
+  end
+end

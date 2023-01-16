@@ -5,6 +5,7 @@ module Ci
     include Ci::Partitionable
     include Ci::HasVariable
     include Ci::RawVariable
+    include Ci::HasGroupEncryptionKey
 
     belongs_to :pipeline
 

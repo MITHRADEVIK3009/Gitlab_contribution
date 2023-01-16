@@ -1,0 +1,10 @@
+---
+table_name: ci_group_encryption_keys
+classes:
+  - Ci::GroupEncryptionKey
+feature_categories:
+  - pipeline_composition
+description: Custom encryption keys for groups
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/112679
+milestone: 15.10
+gitlab_schema: gitlab_ci

@@ -1,0 +1,33 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+
+RSpec.describe Ci::GroupEncryptionKey, feature_category: :pipeline_composition do
+  let(:group) { create(:group) }
+
+  subject { build(:ci_group_encryption_key, group: group) }
+
+  it { is_expected.to have_many(:variables).class_name('Ci::Variable') }
+  it { is_expected.to have_many(:group_variables).class_name('Ci::GroupVariable') }
+  it { is_expected.to have_many(:job_variables).class_name('Ci::JobVariable') }
+  it { is_expected.to have_many(:pipeline_variables).class_name('Ci::PipelineVariable') }
+  it { is_expected.to have_many(:pipeline_schedule_variables).class_name('Ci::PipelineScheduleVariable') }
+
+  it 'encrypts and decrypts secret' do
+    subject.secret = 'my_secret'
+    expect(subject.secret).to eq('my_secret')
+    expect(subject.encrypted_secret).not_to eq('my_secret')
+  end
+
+  it 'accepts nil secret' do
+    subject.secret = nil
+    expect(subject.secret).to be_nil
+    expect(subject.encrypted_secret).to be_nil
+  end
+
+  it 'accepts empty secret' do
+    subject.secret = ''
+    expect(subject.secret).to eq('')
+    expect(subject.encrypted_secret).to eq('')
+  end
+end

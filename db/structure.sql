@@ -13071,6 +13071,23 @@ CREATE SEQUENCE ci_freeze_periods_id_seq
 
 ALTER SEQUENCE ci_freeze_periods_id_seq OWNED BY ci_freeze_periods.id;
 
+CREATE TABLE ci_group_encryption_keys (
+    id bigint NOT NULL,
+    group_id integer NOT NULL,
+    encrypted_secret bytea,
+    encrypted_secret_iv bytea,
+    created_at timestamp with time zone NOT NULL
+);
+
+CREATE SEQUENCE ci_group_encryption_keys_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE ci_group_encryption_keys_id_seq OWNED BY ci_group_encryption_keys.id;
+
 CREATE TABLE ci_group_variables (
     id integer NOT NULL,
     key character varying NOT NULL,
@@ -13086,6 +13103,7 @@ CREATE TABLE ci_group_variables (
     variable_type smallint DEFAULT 1 NOT NULL,
     environment_scope text DEFAULT '*'::text NOT NULL,
     raw boolean DEFAULT false NOT NULL,
+    group_encryption_key_id bigint,
     CONSTRAINT check_dfe009485a CHECK ((char_length(environment_scope) <= 255))
 );
 
@@ -13189,7 +13207,8 @@ CREATE TABLE ci_job_variables (
     variable_type smallint DEFAULT 1 NOT NULL,
     source smallint DEFAULT 0 NOT NULL,
     raw boolean DEFAULT false NOT NULL,
-    partition_id bigint DEFAULT 100 NOT NULL
+    partition_id bigint DEFAULT 100 NOT NULL,
+    group_encryption_key_id bigint
 );
 
 CREATE SEQUENCE ci_job_variables_id_seq
@@ -13380,7 +13399,8 @@ CREATE TABLE ci_pipeline_schedule_variables (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
     variable_type smallint DEFAULT 1 NOT NULL,
-    raw boolean DEFAULT false NOT NULL
+    raw boolean DEFAULT false NOT NULL,
+    group_encryption_key_id bigint
 );
 
 CREATE SEQUENCE ci_pipeline_schedule_variables_id_seq
@@ -13425,7 +13445,8 @@ CREATE TABLE ci_pipeline_variables (
     pipeline_id integer NOT NULL,
     variable_type smallint DEFAULT 1 NOT NULL,
     partition_id bigint DEFAULT 100 NOT NULL,
-    raw boolean DEFAULT false NOT NULL
+    raw boolean DEFAULT false NOT NULL,
+    group_encryption_key_id bigint
 );
 
 CREATE SEQUENCE ci_pipeline_variables_id_seq
@@ -13930,7 +13951,8 @@ CREATE TABLE ci_variables (
     environment_scope character varying DEFAULT '*'::character varying NOT NULL,
     masked boolean DEFAULT false NOT NULL,
     variable_type smallint DEFAULT 1 NOT NULL,
-    raw boolean DEFAULT false NOT NULL
+    raw boolean DEFAULT false NOT NULL,
+    group_encryption_key_id bigint
 );
 
 CREATE SEQUENCE ci_variables_id_seq
@@ -24368,6 +24390,8 @@ ALTER TABLE ONLY ci_deleted_objects ALTER COLUMN id SET DEFAULT nextval('ci_dele
 
 ALTER TABLE ONLY ci_freeze_periods ALTER COLUMN id SET DEFAULT nextval('ci_freeze_periods_id_seq'::regclass);
 
+ALTER TABLE ONLY ci_group_encryption_keys ALTER COLUMN id SET DEFAULT nextval('ci_group_encryption_keys_id_seq'::regclass);
+
 ALTER TABLE ONLY ci_group_variables ALTER COLUMN id SET DEFAULT nextval('ci_group_variables_id_seq'::regclass);
 
 ALTER TABLE ONLY ci_instance_variables ALTER COLUMN id SET DEFAULT nextval('ci_instance_variables_id_seq'::regclass);
@@ -26170,6 +26194,9 @@ ALTER TABLE ONLY ci_deleted_objects
 
 ALTER TABLE ONLY ci_freeze_periods
     ADD CONSTRAINT ci_freeze_periods_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY ci_group_encryption_keys
+    ADD CONSTRAINT ci_group_encryption_keys_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ci_group_variables
     ADD CONSTRAINT ci_group_variables_pkey PRIMARY KEY (id);
@@ -29373,6 +29400,10 @@ CREATE INDEX index_ci_deleted_objects_on_pick_up_at ON ci_deleted_objects USING 
 
 CREATE INDEX index_ci_freeze_periods_on_project_id ON ci_freeze_periods USING btree (project_id);
 
+CREATE INDEX index_ci_group_encryption_keys_on_group_id ON ci_group_encryption_keys USING btree (group_id);
+
+CREATE INDEX index_ci_group_variables_on_group_encryption_key_id ON ci_group_variables USING btree (group_encryption_key_id);
+
 CREATE UNIQUE INDEX index_ci_group_variables_on_group_id_and_key_and_environment ON ci_group_variables USING btree (group_id, key, environment_scope);
 
 CREATE UNIQUE INDEX index_ci_instance_variables_on_key ON ci_instance_variables USING btree (key);
@@ -29408,6 +29439,8 @@ CREATE INDEX index_ci_job_artifacts_on_project_id_for_security_reports ON ci_job
 CREATE INDEX index_ci_job_token_project_scope_links_on_added_by_id ON ci_job_token_project_scope_links USING btree (added_by_id);
 
 CREATE INDEX index_ci_job_token_project_scope_links_on_target_project_id ON ci_job_token_project_scope_links USING btree (target_project_id);
+
+CREATE INDEX index_ci_job_variables_on_group_encryption_key_id ON ci_job_variables USING btree (group_encryption_key_id);
 
 CREATE INDEX index_ci_job_variables_on_job_id ON ci_job_variables USING btree (job_id);
 
@@ -29459,6 +29492,8 @@ CREATE INDEX index_ci_pipeline_messages_on_pipeline_id ON ci_pipeline_messages U
 
 CREATE INDEX index_ci_pipeline_metadata_on_project_id ON ci_pipeline_metadata USING btree (project_id);
 
+CREATE INDEX index_ci_pipeline_schedule_variables_on_group_encryption_key_id ON ci_pipeline_schedule_variables USING btree (group_encryption_key_id);
+
 CREATE UNIQUE INDEX index_ci_pipeline_schedule_variables_on_schedule_id_and_key ON ci_pipeline_schedule_variables USING btree (pipeline_schedule_id, key);
 
 CREATE INDEX index_ci_pipeline_schedules_on_id_and_next_run_at_and_active ON ci_pipeline_schedules USING btree (id, next_run_at) WHERE (active = true);
@@ -29470,6 +29505,8 @@ CREATE INDEX index_ci_pipeline_schedules_on_owner_id ON ci_pipeline_schedules US
 CREATE INDEX index_ci_pipeline_schedules_on_owner_id_and_id_and_active ON ci_pipeline_schedules USING btree (owner_id, id) WHERE (active = true);
 
 CREATE INDEX index_ci_pipeline_schedules_on_project_id ON ci_pipeline_schedules USING btree (project_id);
+
+CREATE INDEX index_ci_pipeline_variables_on_group_encryption_key_id ON ci_pipeline_variables USING btree (group_encryption_key_id);
 
 CREATE UNIQUE INDEX index_ci_pipeline_variables_on_pipeline_id_and_key ON ci_pipeline_variables USING btree (pipeline_id, key);
 
@@ -29644,6 +29681,8 @@ CREATE INDEX index_ci_unit_test_failures_on_build_id ON ci_unit_test_failures US
 CREATE INDEX index_ci_unit_test_failures_on_partition_id_build_id ON ci_unit_test_failures USING btree (partition_id, build_id);
 
 CREATE UNIQUE INDEX index_ci_unit_tests_on_project_id_and_key_hash ON ci_unit_tests USING btree (project_id, key_hash);
+
+CREATE INDEX index_ci_variables_on_group_encryption_key_id ON ci_variables USING btree (group_encryption_key_id);
 
 CREATE INDEX index_ci_variables_on_key ON ci_variables USING btree (key);
 
@@ -34083,6 +34122,9 @@ ALTER TABLE ONLY epics
 ALTER TABLE ONLY ci_pipelines
     ADD CONSTRAINT fk_3d34ab2e06 FOREIGN KEY (pipeline_schedule_id) REFERENCES ci_pipeline_schedules(id) ON DELETE SET NULL;
 
+ALTER TABLE ONLY ci_variables
+    ADD CONSTRAINT fk_3fe2e29f65 FOREIGN KEY (group_encryption_key_id) REFERENCES ci_group_encryption_keys(id) ON DELETE SET NULL;
+
 ALTER TABLE ONLY protected_environment_approval_rules
     ADD CONSTRAINT fk_405568b491 FOREIGN KEY (group_id) REFERENCES namespaces(id) ON DELETE CASCADE;
 
@@ -34338,6 +34380,9 @@ ALTER TABLE ONLY issues
 ALTER TABLE ONLY ci_build_trace_chunks
     ADD CONSTRAINT fk_89e29fa5ee_p FOREIGN KEY (partition_id, build_id) REFERENCES ci_builds(partition_id, id) ON UPDATE CASCADE ON DELETE CASCADE;
 
+ALTER TABLE ONLY ci_pipeline_schedule_variables
+    ADD CONSTRAINT fk_89e8c05191 FOREIGN KEY (group_encryption_key_id) REFERENCES ci_group_encryption_keys(id) ON DELETE SET NULL;
+
 ALTER TABLE ONLY sbom_vulnerable_component_versions
     ADD CONSTRAINT fk_8a2a1197f9 FOREIGN KEY (sbom_component_version_id) REFERENCES sbom_component_versions(id) ON DELETE CASCADE;
 
@@ -34404,6 +34449,9 @@ ALTER TABLE ONLY ci_unit_test_failures
 ALTER TABLE ONLY protected_environments
     ADD CONSTRAINT fk_9e112565b7 FOREIGN KEY (group_id) REFERENCES namespaces(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY ci_job_variables
+    ADD CONSTRAINT fk_9e1efac50b FOREIGN KEY (group_encryption_key_id) REFERENCES ci_group_encryption_keys(id) ON DELETE SET NULL;
+
 ALTER TABLE ONLY alert_management_alerts
     ADD CONSTRAINT fk_9e49e5c2b7 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
 
@@ -34454,6 +34502,9 @@ ALTER TABLE ONLY boards
 
 ALTER TABLE ONLY member_tasks
     ADD CONSTRAINT fk_ab636303dd FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY ci_pipeline_variables
+    ADD CONSTRAINT fk_ab99a936a0 FOREIGN KEY (group_encryption_key_id) REFERENCES ci_group_encryption_keys(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY merge_requests
     ADD CONSTRAINT fk_ad525e1f87 FOREIGN KEY (merge_user_id) REFERENCES users(id) ON DELETE SET NULL;
@@ -34691,6 +34742,9 @@ ALTER TABLE ONLY issues
 
 ALTER TABLE ONLY approval_project_rules
     ADD CONSTRAINT fk_e1372c912e FOREIGN KEY (scan_result_policy_id) REFERENCES scan_result_policies(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY ci_group_variables
+    ADD CONSTRAINT fk_e0c6169bde FOREIGN KEY (group_encryption_key_id) REFERENCES ci_group_encryption_keys(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY ci_resources
     ADD CONSTRAINT fk_e169a8e3d5_p FOREIGN KEY (partition_id, build_id) REFERENCES ci_builds(partition_id, id) ON UPDATE CASCADE ON DELETE SET NULL;

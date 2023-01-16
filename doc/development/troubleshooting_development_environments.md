@@ -24,7 +24,7 @@ printenv | grep BUNDLE
 
 If we see the `BUNDLE_GEMFILE` environment variable set, we have to make sure it's right.
 For example, if we are trying to run spec tests for the triage-ops project but `BUNDLE_GEMFILE`
-points to a `Gemfile` file path inside the GDK or GitLab project folder, bundle won't work.
+points to a `Gemfile` file path inside the GDK or GitLab project folder, bundle doesn't work.
 
 Possible solutions to that are:
 

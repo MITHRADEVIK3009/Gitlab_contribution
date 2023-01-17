@@ -29,5 +29,9 @@ module Ci
     def audit_details
       key
     end
+
+    def group
+      project.group
+    end
   end
 end

@@ -17,5 +17,18 @@ module Ci
     validates :key, uniqueness: { scope: :job_id }, unless: :dotenv_source?
 
     enum source: { internal: 0, dotenv: 1 }, _suffix: true
+
+    def group
+      job.project.group
+    end
+
+    private
+
+    def encryption_key
+      # Ci::NewHasVariable uses aes-256-gcm, which requires passing in the
+      # exact required length for OpenSSL keys.
+      # Also see comment in Settings.attr_encrypted_db_key_base_32
+      Gitlab::Utils.ensure_utf8_size(super, bytes: 32.bytes)
+    end
   end
 end

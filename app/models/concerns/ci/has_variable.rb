@@ -23,8 +23,8 @@ module Ci
       attr_encrypted :value,
         mode: :per_attribute_iv_and_salt,
         insecure_mode: true,
-        key: Settings.attr_encrypted_db_key_base,
-        algorithm: 'aes-256-cbc'
+        algorithm: 'aes-256-cbc',
+        key: :encryption_key
 
       def key=(new_key)
         super(new_key.to_s.strip)
@@ -60,6 +60,10 @@ module Ci
 
       variable_id = read_attribute(self.class.primary_key)
       "#{self.class}#to_runner_variable:#{variable_id}:#{key}"
+    end
+
+    def encryption_key
+      Settings.attr_encrypted_db_key_base
     end
   end
 end

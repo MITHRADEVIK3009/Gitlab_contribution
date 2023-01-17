@@ -60,4 +60,18 @@ RSpec.describe Ci::Variable, feature_category: :pipeline_composition do
       expect(subject.audit_details).to eq(subject.key)
     end
   end
+
+  describe 'group encryption key' do
+    it 'is null for personal project' do
+      expect(subject.group_encryption_key).to be_nil
+    end
+
+    it 'is set for group project' do
+      group = create(:group)
+      key = create(:ci_group_encryption_key, group: group)
+      variable = create(:ci_variable, project: create(:project, namespace: group))
+
+      expect(variable.group_encryption_key).to eq(key)
+    end
+  end
 end

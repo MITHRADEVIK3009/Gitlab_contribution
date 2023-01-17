@@ -17,5 +17,14 @@ module Ci
       insecure_mode: false,
       encode: false,
       encode_iv: false
+
+    validates :secret, length: { minimum: 32, allow_blank: true }
+    validate :ensure_root_group, on: :create
+
+    private
+
+    def ensure_root_group
+      errors.add(:group, :invalid) if group.subgroup?
+    end
   end
 end

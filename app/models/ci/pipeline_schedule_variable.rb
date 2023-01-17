@@ -11,5 +11,9 @@ module Ci
     alias_attribute :secret_value, :value
 
     validates :key, presence: true, uniqueness: { scope: :pipeline_schedule_id }
+
+    def group
+      pipeline_schedule.project.group
+    end
   end
 end

@@ -13,6 +13,8 @@ RSpec.describe Ci::GroupEncryptionKey, feature_category: :pipeline_composition d
   it { is_expected.to have_many(:pipeline_variables).class_name('Ci::PipelineVariable') }
   it { is_expected.to have_many(:pipeline_schedule_variables).class_name('Ci::PipelineScheduleVariable') }
 
+  it { is_expected.to validate_length_of(:secret).is_at_least(32).allow_blank }
+
   it 'encrypts and decrypts secret' do
     subject.secret = 'my_secret'
     expect(subject.secret).to eq('my_secret')
@@ -36,5 +38,11 @@ RSpec.describe Ci::GroupEncryptionKey, feature_category: :pipeline_composition d
     subject.save!
 
     expect(group.latest_encryption_key).to eq(subject)
+  end
+
+  it 'is invalid for subgroups' do
+    subject.group = build(:group, parent: group)
+
+    is_expected.not_to be_valid
   end
 end

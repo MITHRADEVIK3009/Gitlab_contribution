@@ -18,5 +18,9 @@ module Ci
     def hook_attrs
       { key: key, value: value }
     end
+
+    def group
+      pipeline.project.group
+    end
   end
 end

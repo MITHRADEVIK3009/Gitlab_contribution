@@ -101,6 +101,8 @@
   - 1
 - - ci_parse_secure_file_metadata
   - 1
+- - ci_rotate_group_encryption_keys
+  - 1
 - - ci_runners_process_runner_version_update
   - 1
 - - ci_upstream_projects_subscriptions_cleanup

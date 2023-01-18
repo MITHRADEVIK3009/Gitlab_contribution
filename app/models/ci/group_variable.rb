@@ -23,6 +23,7 @@ module Ci
     scope :unprotected, -> { where(protected: false) }
     scope :by_environment_scope, -> (environment_scope) { where(environment_scope: environment_scope) }
     scope :for_groups, ->(group_ids) { where(group_id: group_ids) }
+    scope :for_group_and_descendants, ->(group) { where(group_id: group.self_and_descendant_ids.to_a) }
 
     self.limit_name = 'group_ci_variables'
     self.limit_scope = :group

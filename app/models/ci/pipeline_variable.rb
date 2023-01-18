@@ -15,6 +15,10 @@ module Ci
 
     validates :key, :pipeline, presence: true
 
+    scope :for_group_and_descendants, ->(group) do
+      joins(:pipeline).where(ci_pipelines: { project_id: group.all_projects.pluck(:id) })
+    end
+
     def hook_attrs
       { key: key, value: value }
     end

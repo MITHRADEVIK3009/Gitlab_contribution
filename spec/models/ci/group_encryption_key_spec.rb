@@ -38,4 +38,24 @@ RSpec.describe Ci::GroupEncryptionKey, feature_category: :pipeline_composition d
 
     is_expected.not_to be_valid
   end
+
+  it 'schedules worker after creation' do
+    expect { subject.save! }.to change { Ci::RotateGroupEncryptionKeysWorker.jobs.size }.by(1)
+  end
+
+  describe '#used?' do
+    before do
+      subject.save!
+    end
+
+    it 'is true when variables exist' do
+      create(:ci_group_variable, group: group)
+
+      is_expected.to be_used
+    end
+
+    it 'is false when no variables exist' do
+      is_expected.not_to be_used
+    end
+  end
 end

@@ -4,10 +4,22 @@ module Ci
   module HasGroupEncryptionKey
     extend ActiveSupport::Concern
 
+    include EachBatch
+
     included do
       belongs_to :group_encryption_key, class_name: 'Ci::GroupEncryptionKey', optional: true
 
       before_create :init_group_encryption_key
+
+      scope :with_group_encryption_key, -> { includes(:group_encryption_key) }
+      scope :with_previous_group_encryption_keys, ->(group_encryption_key) do
+        left_joins(:group_encryption_key)
+          .where('ci_group_encryption_keys.id IS NULL OR ci_group_encryption_keys.created_at < ?',
+                 group_encryption_key.created_at)
+      end
+
+      # Prevent "FOR UPDATE cannot be applied to the nullable side of an outer join"
+      scope :lock_with_subquery, -> { unscoped.where(id: select(:id)).lock }
     end
 
     def group_encryption_key=(key)

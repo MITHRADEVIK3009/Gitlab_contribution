@@ -21,10 +21,24 @@ module Ci
     validates :secret, length: { minimum: 32, allow_blank: true }
     validate :ensure_root_group, on: :create
 
+    after_create_commit :enqueue_rotate_encryption_keys_job
+
+    def used?
+      variables.exists? ||
+        group_variables.exists? ||
+        job_variables.exists? ||
+        pipeline_variables.exists? ||
+        pipeline_schedule_variables.exists?
+    end
+
     private
 
     def ensure_root_group
       errors.add(:group, :invalid) if group.subgroup?
+    end
+
+    def enqueue_rotate_encryption_keys_job
+      Ci::RotateGroupEncryptionKeysWorker.perform_async(group_id)
     end
   end
 end

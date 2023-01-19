@@ -1,0 +1,19 @@
+
+= render Pajamas::AlertComponent.new(variant: :info, show_icon: false, dismissible: false,
+  alert_options: { class: 'gl-mb-3'}) do |c|
+  = c.body do
+    - if @encryption_key&.secret?
+      = s_('GroupSettings|A custom encryption key is used. It was created at %{datetime}.') % { datetime: l(@encryption_key.created_at, format: :timeago_tooltip) }
+    - else
+      = s_('GroupSettings|The global encryption key is used.')
+
+.row.gl-mt-3
+  .col-lg-12
+    = gitlab_ui_form_with url: group_encryption_keys_path(group, anchor: 'encryption-key'), method: :put do |f|
+      %fieldset
+        .form-group
+          = f.label :encryption_key, s_('GroupSettings|New encryption key'), class: 'label-bold'
+          = f.text_field :encryption_key, class: 'form-control', autocomplete: 'off'
+          %p.form-text.text-muted
+            = s_('GroupSettings|Set a new encryption key or leave empty to use the global key. A key must have a minimum length of 32 characters.')
+        = f.submit s_('GroupSettings|Set encryption key'), pajamas_button: true

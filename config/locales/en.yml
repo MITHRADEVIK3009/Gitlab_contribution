@@ -17,6 +17,8 @@ en:
         target: Target issue
       group:
         path: Group URL
+      group_encryption_key:
+        secret: 'Encryption key'
       namespace_setting:
         unique_project_download_limit: "Number of projects"
         unique_project_download_limit_interval_in_seconds: "Interval (seconds)"

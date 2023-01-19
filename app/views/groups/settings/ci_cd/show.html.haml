@@ -18,6 +18,18 @@
     .settings-content
       = render 'groups/settings/ci_cd/form', group: @group
 
+- unless @group.subgroup?
+  %section.settings#encryption-key.no-animate{ class: ('expanded' if expanded) }
+    .settings-header
+      %h4.settings-title.js-settings-toggle.js-settings-toggle-trigger-only
+        = _("Encryption Key")
+      = render Pajamas::ButtonComponent.new(button_options: { class: 'js-settings-toggle' }) do
+        = expanded ? _('Collapse') : _('Expand')
+      %p
+        = _("Set a custom database encryption key for all variables in this group, in its subgroups and in their projects.")
+    .settings-content
+      = render 'ci/group_encryption_keys/form', group: @group
+
 %section.settings#ci-variables.no-animate{ class: ('expanded' if expanded) }
   .settings-header
     = render 'ci/variables/header', expanded: expanded

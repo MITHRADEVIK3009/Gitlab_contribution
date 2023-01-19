@@ -17,6 +17,7 @@ module Groups
       def show
         @entity = :group
         @variable_limit = ::Plan.default.actual_limits.group_ci_variables
+        @encryption_key = group.latest_encryption_key unless group.subgroup?
       end
 
       def update

@@ -31,7 +31,7 @@ RSpec.shared_examples 'can highlight results' do |search_term|
     expect(page).to have_css(selector)
 
     page.find_all(selector) do |element|
-      expect(element).to have_content(search_term)
+      expect(element).to have_content(/#{search_term}/i)
     end
   end
 end

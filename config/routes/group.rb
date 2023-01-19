@@ -65,6 +65,8 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resources :usage_quotas, only: [:index]
 
+    resource :encryption_keys, only: [:update]
+
     resource :variables, only: [:show, :update]
 
     resources :children, only: [:index]

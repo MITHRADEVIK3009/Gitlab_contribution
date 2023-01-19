@@ -28,7 +28,7 @@ module Gitlab
 
           def base_scope
             strong_memoize(:base_scope) do
-              ::Ci::GroupVariable.for_groups(list_of_ids)
+              ::Ci::GroupVariable.for_groups(list_of_ids).with_group_encryption_key
             end
           end
 

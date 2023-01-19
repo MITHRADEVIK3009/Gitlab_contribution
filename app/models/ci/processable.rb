@@ -188,7 +188,7 @@ module Ci
       return [] if all_dependencies.empty?
 
       Gitlab::Ci::Variables::Collection.new.concat(
-        Ci::JobVariable.where(job: all_dependencies).dotenv_source
+        Ci::JobVariable.where(job: all_dependencies).dotenv_source.with_group_encryption_key
       )
     end
 

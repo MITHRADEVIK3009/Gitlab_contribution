@@ -65,6 +65,7 @@ To create a merge request:
 1. Push the commits to your working branch in your fork.
 1. Submit a merge request (MR) against the default branch of the upstream project.
 1. The MR title should describe the change you want to make.
+   1. The MR title must not be longer than 72 characters.
 1. The MR description should give a reason for your change.
    1. If you are contributing code, fill in the description according to the default
       template already provided in the "Description" field.

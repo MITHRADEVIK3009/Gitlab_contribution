@@ -13,9 +13,13 @@ module Ci
 
       scope :with_group_encryption_key, -> { includes(:group_encryption_key) }
       scope :with_previous_group_encryption_keys, ->(group_encryption_key) do
-        left_joins(:group_encryption_key)
-          .where('ci_group_encryption_keys.id IS NULL OR ci_group_encryption_keys.created_at < ?',
-                 group_encryption_key.created_at)
+        if group_encryption_key
+          left_joins(:group_encryption_key)
+            .where('ci_group_encryption_keys.id IS NULL OR ci_group_encryption_keys.created_at < ?',
+              group_encryption_key.created_at)
+        else
+          where.not(group_encryption_key_id: nil)
+        end
       end
 
       # Prevent "FOR UPDATE cannot be applied to the nullable side of an outer join"

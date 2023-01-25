@@ -4,7 +4,7 @@ module Ci
   class RotateGroupEncryptionKeysWorker
     include ::ApplicationWorker
 
-    feature_category :pipeline_authoring
+    feature_category :pipeline_composition
     idempotent!
 
     def perform(group_id)

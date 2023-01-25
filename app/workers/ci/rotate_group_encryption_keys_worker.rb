@@ -9,7 +9,7 @@ module Ci
 
     def perform(group_id)
       group = ::Group.find(group_id)
-      Ci::RotateGroupEncryptionKeysService.new(group: group).execute
+      Ci::RotateGroupEncryptionKeysService.new(group).execute
     end
   end
 end

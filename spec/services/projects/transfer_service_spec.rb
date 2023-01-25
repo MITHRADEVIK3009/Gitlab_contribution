@@ -132,6 +132,12 @@ RSpec.describe Projects::TransferService do
       execute_transfer
     end
 
+    it 'rotates encryption keys' do
+      expect(::Ci::RotateProjectEncryptionKeysWorker).to receive(:perform_async).with(project.id)
+
+      execute_transfer
+    end
+
     context 'the owner of the namespace does not have a direct membership in the project residing in the group' do
       it 'creates a project membership record for the owner of the namespace, with OWNER access level, after the transfer' do
         execute_transfer
@@ -230,6 +236,15 @@ RSpec.describe Projects::TransferService do
         disk_path: "#{group.full_path}/#{project.path}",
         shard_name: project.repository_storage
       )
+    end
+
+    it 'rotates encryption keys', :sidekiq_inline do
+      variable = create(:ci_variable, project: project)
+      key = create(:ci_group_encryption_key, group: group)
+
+      execute_transfer
+
+      expect(variable.reload.group_encryption_key).to eq(key)
     end
 
     context 'with a project integration' do

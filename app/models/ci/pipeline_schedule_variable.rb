@@ -12,9 +12,10 @@ module Ci
 
     validates :key, presence: true, uniqueness: { scope: :pipeline_schedule_id }
 
-    scope :for_group_and_descendants, ->(group) do
-      joins(:pipeline_schedule).where(ci_pipeline_schedules: { project_id: group.all_projects.pluck(:id) })
+    scope :for_projects, ->(project_ids) do
+      joins(:pipeline_schedule).where(ci_pipeline_schedules: { project_id: project_ids })
     end
+    scope :for_group_and_descendants, ->(group) { for_projects(group.all_projects.pluck(:id)) }
 
     def group
       pipeline_schedule.project.group

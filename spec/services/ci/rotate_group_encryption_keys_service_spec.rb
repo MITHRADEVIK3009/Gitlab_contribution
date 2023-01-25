@@ -5,7 +5,7 @@ require 'spec_helper'
 # rubocop:disable RSpec/MultipleMemoizedHelpers
 
 RSpec.describe Ci::RotateGroupEncryptionKeysService, feature_category: :pipeline_composition do
-  let(:service) { described_class.new(group: group) }
+  let(:service) { described_class.new(group) }
 
   describe '#execute' do
     let_it_be(:group, reload: true) { create(:group) }
@@ -117,7 +117,7 @@ RSpec.describe Ci::RotateGroupEncryptionKeysService, feature_category: :pipeline
     end
 
     describe 'after move' do
-      let(:service) { described_class.new(group: sub_group) }
+      let(:service) { described_class.new(sub_group) }
 
       let!(:affected_variables) do
         [
@@ -327,7 +327,7 @@ RSpec.describe Ci::RotateGroupEncryptionKeysService, feature_category: :pipeline
 
   describe 'parallel', :delete do
     it 'uses latest key in multiple runs' do
-      stub_const("#{described_class}::BATCH_SIZE", 4)
+      stub_const("Ci::BaseRotateEncryptionKeysService::BATCH_SIZE", 4)
 
       group = create(:group)
       project = create(:project, group: group)
@@ -340,7 +340,7 @@ RSpec.describe Ci::RotateGroupEncryptionKeysService, feature_category: :pipeline
       variables += Array.new(10) { create(:ci_variable, project: rand > 0.5 ? project : sub_project) }
       variables += create_list(:ci_pipeline_variable, 8, pipeline: pipeline)
 
-      work = -> { described_class.new(group: ::Group.find(group.id)).execute }
+      work = -> { described_class.new(::Group.find(group.id)).execute }
 
       create(:ci_group_encryption_key, group: group, created_at: 20.seconds.ago)
       t1 = Thread.start(&work)

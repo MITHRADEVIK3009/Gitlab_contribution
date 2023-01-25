@@ -109,6 +109,7 @@ module Projects
       end
 
       update_pending_builds
+      update_group_encryption_keys
 
       post_update_hooks(project)
     rescue Exception # rubocop:disable Lint/RescueException
@@ -275,6 +276,12 @@ module Projects
         namespace_id: new_namespace.id,
         namespace_traversal_ids: new_namespace.traversal_ids
       }
+    end
+
+    def update_group_encryption_keys
+      return if @old_group&.root_ancestor == @new_namespace&.root_ancestor
+
+      ::Ci::RotateProjectEncryptionKeysWorker.perform_async(project.id)
     end
 
     def remove_issue_contacts

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Ci::RotateGroupEncryptionKeysWorker, feature_category: :pipeline_authoring do
+RSpec.describe ::Ci::RotateGroupEncryptionKeysWorker, feature_category: :pipeline_composition do
   let_it_be(:group_encryption_key) { create(:ci_group_encryption_key) }
   let(:group) { group_encryption_key.group }
 

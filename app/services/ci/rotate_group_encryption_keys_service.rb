@@ -5,13 +5,18 @@ module Ci
     BATCH_SIZE = 100
 
     def execute
-      variable_classes.each do |klass|
-        update_variable_encryption_keys(klass)
-      end
+      update_variable_keys
       clean_up_old_keys
+      clean_up_subgroup_keys
     end
 
     private
+
+    def update_variable_keys
+      variable_classes.each do |klass|
+        update_variable_encryption_keys(klass)
+      end
+    end
 
     # All classes that use a group_encryption_key
     def variable_classes
@@ -25,7 +30,7 @@ module Ci
     end
 
     def update_variable_encryption_keys(klass)
-      encryption_key = group.latest_encryption_key
+      encryption_key = root_group.latest_encryption_key
       batched(variables_with_old_keys(klass, encryption_key)) do |variable|
         variable.group_encryption_key = encryption_key
         variable.save(validate: false)
@@ -47,10 +52,24 @@ module Ci
     end
 
     def clean_up_old_keys
-      latest_key = group.latest_encryption_key
-      group.group_encryption_keys.each do |key|
+      latest_key = root_group.latest_encryption_key
+      return unless latest_key
+
+      root_group.group_encryption_keys.each do |key|
         key.destroy if key.created_at < latest_key.created_at && !key.used?
       end
+    end
+
+    def clean_up_subgroup_keys
+      return unless group.subgroup?
+
+      group.group_encryption_keys.each do |key|
+        key.destroy unless key.used?
+      end
+    end
+
+    def root_group
+      @root_group ||= group.root_ancestor
     end
   end
 end

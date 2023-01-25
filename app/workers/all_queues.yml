@@ -2345,7 +2345,7 @@
   :tags: []
 - :name: ci_rotate_group_encryption_keys
   :worker_name: Ci::RotateGroupEncryptionKeysWorker
-  :feature_category: :pipeline_authoring
+  :feature_category: :pipeline_composition
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown

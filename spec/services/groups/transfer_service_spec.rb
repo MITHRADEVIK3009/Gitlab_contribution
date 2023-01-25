@@ -816,6 +816,34 @@ RSpec.describe Groups::TransferService, :sidekiq_inline, feature_category: :subg
           expect(unrelated_pending_build.namespace_traversal_ids).to eq(other_project.namespace.traversal_ids)
         end
       end
+
+      context 'when new_parent_group has encryption keys', :sidekiq_inline do
+        let!(:group_variable) { create(:ci_group_variable, group: group.reload) }
+        let!(:key) { create(:ci_group_encryption_key, group: new_parent_group.root_ancestor) }
+
+        before do
+          group.clear_memoization(:root_ancestor)
+          create(:group_member, :owner, group: new_parent_group, user: user)
+        end
+
+        it 'updates encryption keys for the group' do
+          transfer_service.execute(new_parent_group)
+
+          expect(group_variable.reload.group_encryption_key).to eq(key)
+        end
+
+        context 'in same root ancestor' do
+          let_it_be(:root) { create(:group, :public) }
+          let_it_be(:group) { create(:group, :public, parent: root) }
+          let_it_be(:new_parent_group) { create(:group, :public, parent: root) }
+
+          it 'does nothing' do
+            expect(::Ci::RotateGroupEncryptionKeysWorker).not_to receive(:perform_async)
+
+            transfer_service.execute(new_parent_group)
+          end
+        end
+      end
     end
 
     context 'when transferring a subgroup into root group' do

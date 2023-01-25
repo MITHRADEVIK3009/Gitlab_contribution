@@ -40,6 +40,7 @@ module Groups
       post_update_hooks(@updated_project_ids, old_root_ancestor_id)
       propagate_integrations
       update_pending_builds
+      update_group_encryption_keys(old_root_ancestor_id)
 
       true
     end
@@ -253,6 +254,12 @@ module Groups
         namespace_traversal_ids: group.traversal_ids,
         namespace_id: group.id
       }
+    end
+
+    def update_group_encryption_keys(old_root_ancestor_id)
+      return if old_root_ancestor_id == @group.root_ancestor.id
+
+      ::Ci::RotateGroupEncryptionKeysWorker.perform_async(group.id)
     end
 
     def update_crm_objects(was_root_group)

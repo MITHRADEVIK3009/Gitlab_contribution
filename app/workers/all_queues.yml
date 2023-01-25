@@ -2352,6 +2352,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: ci_rotate_project_encryption_keys
+  :worker_name: Ci::RotateProjectEncryptionKeysWorker
+  :feature_category: :pipeline_composition
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: ci_runners_process_runner_version_update
   :worker_name: Ci::Runners::ProcessRunnerVersionUpdateWorker
   :feature_category: :runner_fleet

@@ -18,9 +18,8 @@ module Ci
 
     enum source: { internal: 0, dotenv: 1 }, _suffix: true
 
-    scope :for_group_and_descendants, ->(group) do
-      joins(:job).where(ci_builds: { project_id: group.all_projects.pluck(:id) })
-    end
+    scope :for_projects, ->(project_ids) { joins(:job).where(ci_builds: { project_id: project_ids }) }
+    scope :for_group_and_descendants, ->(group) { for_projects(group.all_projects.pluck(:id)) }
 
     def group
       job.project.group

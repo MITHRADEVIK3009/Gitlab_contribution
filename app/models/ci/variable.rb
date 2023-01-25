@@ -22,7 +22,8 @@ module Ci
 
     scope :unprotected, -> { where(protected: false) }
     scope :by_environment_scope, -> (environment_scope) { where(environment_scope: environment_scope) }
-    scope :for_group_and_descendants, -> (group) { where(project_id: group.all_projects.pluck(:id)) }
+    scope :for_projects, ->(project_ids) { where(project_id: project_ids) }
+    scope :for_group_and_descendants, ->(group) { for_projects(group.all_projects.pluck(:id)) }
 
     self.limit_name = 'project_ci_variables'
     self.limit_scope = :project

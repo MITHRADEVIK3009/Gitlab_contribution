@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe ::Ci::RotateGroupEncryptionKeysWorker, feature_category: :pipeline_composition do
   let_it_be(:group_encryption_key) { create(:ci_group_encryption_key) }
-  let(:group) { group_encryption_key.group }
+  let_it_be(:group) { group_encryption_key.group }
 
   subject { described_class.new.perform(group.id) }
 
@@ -12,7 +12,7 @@ RSpec.describe ::Ci::RotateGroupEncryptionKeysWorker, feature_category: :pipelin
     it 'executes rotate group encryption keys service' do
       expect(Ci::RotateGroupEncryptionKeysService)
         .to receive(:new)
-        .with(group: group)
+        .with(group)
         .and_call_original
 
       subject

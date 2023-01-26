@@ -47,7 +47,7 @@ To configure project insights, either:
 - Create a `.gitlab/insights.yml` file in the UI:
   1. On the top bar, select **Main menu > Projects** and find your project.
   1. Above the file list, select the branch you want to commit to, select the plus icon, then select **New file**.
-  1. In the **File name** text box, enter `.gitlab/insights.yml`.
+  1. In the `File name` text box, enter `.gitlab/insights.yml`.
   1. In the large text box, update the file contents.
   1. Select **Commit changes**.
 

@@ -2680,9 +2680,6 @@ msgstr ""
 msgid "AdminArea|Sign up for the GitLab newsletter"
 msgstr ""
 
-msgid "AdminArea|Stop all jobs"
-msgstr ""
-
 msgid "AdminArea|Total Billable users"
 msgstr ""
 
@@ -24054,7 +24051,13 @@ msgstr ""
 msgid "Jobs|No jobs to show"
 msgstr ""
 
+msgid "Jobs|Pending"
+msgstr ""
+
 msgid "Jobs|Raw text search is not currently supported for the jobs filtered search feature. Please use the available search tokens."
+msgstr ""
+
+msgid "Jobs|Running"
 msgstr ""
 
 msgid "Jobs|There was a problem fetching the failed jobs."

@@ -1,37 +1,40 @@
 import Vue from 'vue';
-import { BV_SHOW_MODAL } from '~/lib/utils/constants';
+import VueApollo from 'vue-apollo';
 import Translate from '~/vue_shared/translate';
-import { CANCEL_JOBS_MODAL_ID } from './components/constants';
-import CancelJobsModal from './components/cancel_jobs_modal.vue';
+import cacheConfig from '~/jobs/components/table/graphql/cache_config';
+import JobsTableApp from '~/jobs/components/table/jobs_table_app.vue';
+import createDefaultClient from '~/lib/graphql';
 
 Vue.use(Translate);
+Vue.use(VueApollo);
 
-function initJobs() {
-  const buttonId = 'js-stop-jobs-button';
-  const cancelJobsButton = document.getElementById(buttonId);
-  if (cancelJobsButton) {
-    // eslint-disable-next-line no-new
-    new Vue({
-      el: `#js-${CANCEL_JOBS_MODAL_ID}`,
-      components: {
-        CancelJobsModal,
-      },
-      mounted() {
-        cancelJobsButton.classList.remove('disabled');
-        cancelJobsButton.addEventListener('click', () => {
-          this.$root.$emit(BV_SHOW_MODAL, CANCEL_JOBS_MODAL_ID, `#${buttonId}`);
-        });
-      },
-      render(createElement) {
-        return createElement(CANCEL_JOBS_MODAL_ID, {
-          props: {
-            url: cancelJobsButton.dataset.url,
-            modalId: CANCEL_JOBS_MODAL_ID,
-          },
-        });
-      },
-    });
-  }
+const client = createDefaultClient({}, { cacheConfig });
+
+const apolloProvider = new VueApollo({
+  defaultClient: client,
+});
+
+export function initAdminJobsTable() {
+  const containerEl = document.getElementById('js-jobs-table');
+
+  if (!containerEl) return false;
+
+  const { jobStatuses, emptyStateSvgPath, url, scope } = containerEl.dataset;
+
+  return new Vue({
+    el: containerEl,
+    apolloProvider,
+    provide: {
+      emptyStateSvgPath,
+      jobStatuses: JSON.parse(jobStatuses),
+      admin: true,
+      url,
+      jobScope: scope,
+    },
+    render(createElement) {
+      return createElement(JobsTableApp);
+    },
+  });
 }
 
-initJobs();
+initAdminJobsTable();

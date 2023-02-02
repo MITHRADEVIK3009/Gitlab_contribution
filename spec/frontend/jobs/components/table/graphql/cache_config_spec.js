@@ -3,10 +3,14 @@ import {
   CIJobConnectionExistingCache,
   CIJobConnectionIncomingCache,
   CIJobConnectionIncomingCacheRunningStatus,
+  CIJobConnectionIncomingFINISHED,
+  CIJobConnectionIncomingPENDING,
 } from '../../../mock_data';
 
 const firstLoadArgs = { first: 3, statuses: 'PENDING' };
 const runningArgs = { first: 3, statuses: 'RUNNING' };
+const pendingCountArgs = { statuses: 'PENDING' };
+const finishedCountArgs = { statuses: ['SUCCESS', 'PENDING', 'RUNNING'] };
 
 describe('jobs/components/table/graphql/cache_config', () => {
   describe('when fetching data with the same statuses', () => {
@@ -82,6 +86,38 @@ describe('jobs/components/table/graphql/cache_config', () => {
 
       expect(res.nodes).not.toEqual(CIJobConnectionExistingCache.nodes);
       expect(res.nodes).toHaveLength(CIJobConnectionIncomingCacheRunningStatus.nodes.length);
+    });
+  });
+
+  describe('when the number of jobs with a certain status is queried', () => {
+    it('should contain the count of PENDING jobs', () => {
+      const res = cacheConfig.typePolicies.CiJobConnection.merge(
+        {},
+        CIJobConnectionIncomingPENDING,
+        {
+          args: pendingCountArgs,
+        },
+      );
+
+      expect(res.count).toBe(CIJobConnectionIncomingPENDING.count);
+      expect(res.nodes).toBeUndefined();
+      expect(res.statuses).toBeUndefined();
+      expect(res.pageInfo).toBeUndefined();
+    });
+
+    it('should contain the count of FINISHED jobs', () => {
+      const res = cacheConfig.typePolicies.CiJobConnection.merge(
+        {},
+        CIJobConnectionIncomingFINISHED,
+        {
+          args: finishedCountArgs,
+        },
+      );
+
+      expect(res.count).toBe(CIJobConnectionIncomingFINISHED.count);
+      expect(res.nodes).toBeUndefined();
+      expect(res.statuses).toBeUndefined();
+      expect(res.pageInfo).toBeUndefined();
     });
   });
 });

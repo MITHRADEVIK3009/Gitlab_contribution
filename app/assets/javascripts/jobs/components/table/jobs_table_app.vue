@@ -6,10 +6,11 @@ import { setUrlParams, updateHistory, queryToObject } from '~/lib/utils/url_util
 import JobsFilteredSearch from '../filtered_search/jobs_filtered_search.vue';
 import { validateQueryString } from '../filtered_search/utils';
 import GetJobs from './graphql/queries/get_jobs.query.graphql';
+import GetAllJobs from './graphql/queries/get_all_jobs.query.graphql';
 import JobsTable from './jobs_table.vue';
 import JobsTableEmptyState from './jobs_table_empty_state.vue';
 import JobsTableTabs from './jobs_table_tabs.vue';
-import { RAW_TEXT_WARNING } from './constants';
+import { RAW_TEXT_WARNING, DEFAULT_FIELDS_ADMIN } from './constants';
 
 export default {
   i18n: {
@@ -32,22 +33,39 @@ export default {
     fullPath: {
       default: '',
     },
+    admin: {
+      required: true,
+    },
+    jobStatuses: {
+      required: true,
+    },
+    jobScope: {
+      default: null,
+    },
   },
   apollo: {
     jobs: {
-      query: GetJobs,
+      query() {
+        return this.admin ? GetAllJobs : GetJobs;
+      },
       variables() {
-        return {
-          fullPath: this.fullPath,
-          ...this.validatedQueryString,
-        };
+        return this.variables;
       },
       update(data) {
-        const { jobs: { nodes: list = [], pageInfo = {}, count } = {} } = data.project || {};
+        const {
+          jobs: { nodes: list = [], pageInfo = {}, count } = {},
+          pendingJobs,
+          runningJobs,
+          finishedJobs,
+        } = data.project || data || {};
+
         return {
           list,
           pageInfo,
           count,
+          pendingJobs,
+          runningJobs,
+          finishedJobs,
         };
       },
       error() {
@@ -66,9 +84,23 @@ export default {
       infiniteScrollingTriggered: false,
       filterSearchTriggered: false,
       count: 0,
+      pendingJobs: undefined,
+      finishedJobs: undefined,
+      runningJobs: undefined,
+      DEFAULT_FIELDS_ADMIN,
     };
   },
   computed: {
+    variables() {
+      if (this.admin) {
+        return { ...this.validatedQueryString };
+      }
+
+      return {
+        fullPath: this.fullPath,
+        ...this.validatedQueryString,
+      };
+    },
     loading() {
       return this.$apollo.queries.jobs.loading;
     },
@@ -98,24 +130,63 @@ export default {
     jobsCount() {
       return this.jobs.count;
     },
+    jobsPendingCount() {
+      return this.jobs.pendingJobs?.count;
+    },
+    jobsFinishedCount() {
+      return this.jobs.finishedJobs?.count;
+    },
+    jobsRunningCount() {
+      return this.jobs.runningJobs?.count;
+    },
     validatedQueryString() {
       const queryStringObject = queryToObject(window.location.search);
 
       return validateQueryString(queryStringObject);
     },
+    showStopAllJobsButton() {
+      return this.admin && (this.jobsRunningCount > 0 || this.jobsPendingCount > 0);
+    },
   },
   watch: {
     // this watcher ensures that the count on the all tab
     //  is not updated when switching to the finished tab
-    jobsCount(newCount, oldCount) {
-      if (this.scope) {
-        this.count = oldCount;
-      } else {
-        this.count = newCount;
+    jobsCount(newCount) {
+      if (this.scope) return;
+
+      this.count = newCount;
+    },
+    jobsPendingCount(newCount) {
+      if (this.tabIsOpen([this.jobStatuses.pending]) || this.pendingJobs === undefined) {
+        this.pendingJobs = newCount;
+      }
+    },
+    jobsFinishedCount(newCount) {
+      if (
+        this.tabIsOpen([
+          this.jobStatuses.success,
+          this.jobStatuses.failed,
+          this.jobStatuses.canceled,
+        ]) ||
+        this.finishedJobs === undefined
+      ) {
+        this.finishedJobs = newCount;
+      }
+    },
+    jobsRunningCount(newCount) {
+      if (this.tabIsOpen([this.jobStatuses.running]) || this.runningJobs === undefined) {
+        this.runningJobs = newCount;
       }
     },
   },
   methods: {
+    tabIsOpen(tab) {
+      return (
+        tab.length === this.scope?.length &&
+        (tab.every((value) => value === this.scope) ||
+          tab.every((value, index) => value === this.scope[index]))
+      );
+    },
     fetchJobsByStatus(scope) {
       this.infiniteScrollingTriggered = false;
 
@@ -153,11 +224,11 @@ export default {
       if (!this.loading) {
         this.infiniteScrollingTriggered = true;
 
+        const parameters = this.variables;
+        parameters.after = this.jobs?.pageInfo?.endCursor;
+
         this.$apollo.queries.jobs.fetchMore({
-          variables: {
-            fullPath: this.fullPath,
-            after: this.jobs?.pageInfo?.endCursor,
-          },
+          variables: parameters,
         });
       }
     },
@@ -180,7 +251,12 @@ export default {
 
     <jobs-table-tabs
       :all-jobs-count="count"
+      :finished-jobs-count="finishedJobs"
+      :pending-jobs-count="pendingJobs"
+      :running-jobs-count="runningJobs"
+      :show-stop-all-jobs-button="showStopAllJobsButton"
       :loading="loading"
+      :scope="jobScope"
       @fetchJobsByStatus="fetchJobsByStatus"
     />
     <div v-if="showFilteredSearch" :class="$options.filterSearchBoxStyles">
@@ -209,7 +285,7 @@ export default {
 
     <jobs-table-empty-state v-else-if="showEmptyState" />
 
-    <jobs-table v-else :jobs="jobs.list" />
+    <jobs-table v-else :jobs="jobs.list" :table-fields="admin ? DEFAULT_FIELDS_ADMIN : undefined" />
 
     <gl-intersection-observer v-if="hasNextPage" @appear="fetchMoreJobs">
       <gl-loading-icon

@@ -10,132 +10,60 @@ RSpec.describe 'Admin Jobs', feature_category: :continuous_integration do
   end
 
   describe 'GET /admin/jobs' do
-    let(:pipeline) { create(:ci_pipeline) }
+    let_it_be(:filter_selector) { '[data-testid="filtered-search-input"]' }
+    let_it_be(:pipeline) { create(:ci_pipeline) }
 
-    context 'All tab' do
-      context 'when have jobs' do
-        it 'shows all jobs', :js do
-          create(:ci_build, pipeline: pipeline, status: :pending)
-          create(:ci_build, pipeline: pipeline, status: :running)
-          create(:ci_build, pipeline: pipeline, status: :success)
-          create(:ci_build, pipeline: pipeline, status: :failed)
+    shared_examples 'switch tab' do |path, tab_selector, tab_text, links_count, is_all_tab|
+      context 'when there are jobs' do
+        let_it_be(:pending_job) { create(:ci_build, pipeline: pipeline, status: :pending) }
+        let_it_be(:running_job) { create(:ci_build, pipeline: pipeline, status: :running) }
+        let_it_be(:success_job) { create(:ci_build, pipeline: pipeline, status: :success) }
+        let_it_be(:failed_job) { create(:ci_build, pipeline: pipeline, status: :failed) }
+        let_it_be(:canceled_job) { create(:ci_build, pipeline: pipeline, status: :canceled) }
 
-          visit admin_jobs_path
+        it 'shows the jobs', :js do
+          visit admin_jobs_path(**path)
 
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'All')
-          expect(page).to have_selector('.row-content-block', text: 'All jobs')
-          expect(page.all('.build-link').size).to eq(4)
-          expect(page).to have_button 'Stop all jobs'
+          expect(page).to have_selector(tab_selector, text: tab_text)
+          expect(page.all('[data-testid="job-id-link"]').size).to eq(links_count)
+          expect(page).to have_button 'Cancel all jobs'
 
-          click_button 'Stop all jobs'
+          click_button 'Cancel all jobs'
           expect(page).to have_button 'Yes, proceed'
           expect(page).to have_content 'Are you sure?'
         end
       end
 
-      context 'when have no jobs' do
-        it 'shows a message' do
-          visit admin_jobs_path
+      context 'when there are no jobs in tab "all"', if: is_all_tab do
+        it 'shows a message', :js do
+          visit admin_jobs_path(path)
 
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'All')
-          expect(page).to have_content 'No jobs to show'
-          expect(page).not_to have_button 'Stop all jobs'
+          expect(page).to have_selector(tab_selector, text: tab_text)
+          expect(page).to have_content('Use jobs to automate your tasks')
+          expect(page).to have_selector(filter_selector)
+          expect(page).not_to have_button 'Cancel all jobs'
+        end
+      end
+
+      context 'when there are no jobs in any other tab', if: !is_all_tab do
+        let_it_be(:other_job) { create(:ci_build, pipeline: pipeline, status: :scheduled) }
+
+        it 'shows a message', :js do
+          visit admin_jobs_path(path)
+
+          expect(page).to have_selector(tab_selector, text: tab_text)
+          expect(page).to have_content('No jobs to show')
+          expect(page).to have_no_selector(filter_selector)
+          expect(page).not_to have_button 'Cancel all jobs'
         end
       end
     end
 
-    context 'Pending tab' do
-      context 'when have pending jobs' do
-        it 'shows pending jobs' do
-          build1 = create(:ci_build, pipeline: pipeline, status: :pending)
-          build2 = create(:ci_build, pipeline: pipeline, status: :running)
-          build3 = create(:ci_build, pipeline: pipeline, status: :success)
-          build4 = create(:ci_build, pipeline: pipeline, status: :failed)
-
-          visit admin_jobs_path(scope: :pending)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Pending')
-          expect(page.find('.build-link')).to have_content(build1.id)
-          expect(page.find('.build-link')).not_to have_content(build2.id)
-          expect(page.find('.build-link')).not_to have_content(build3.id)
-          expect(page.find('.build-link')).not_to have_content(build4.id)
-          expect(page).to have_button 'Stop all jobs'
-        end
-      end
-
-      context 'when have no jobs pending' do
-        it 'shows a message' do
-          create(:ci_build, pipeline: pipeline, status: :success)
-
-          visit admin_jobs_path(scope: :pending)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Pending')
-          expect(page).to have_content 'No jobs to show'
-          expect(page).not_to have_button 'Stop all jobs'
-        end
-      end
-    end
-
-    context 'Running tab' do
-      context 'when have running jobs' do
-        it 'shows running jobs' do
-          build1 = create(:ci_build, pipeline: pipeline, status: :running)
-          build2 = create(:ci_build, pipeline: pipeline, status: :success)
-          build3 = create(:ci_build, pipeline: pipeline, status: :failed)
-          build4 = create(:ci_build, pipeline: pipeline, status: :pending)
-
-          visit admin_jobs_path(scope: :running)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Running')
-          expect(page.find('.build-link')).to have_content(build1.id)
-          expect(page.find('.build-link')).not_to have_content(build2.id)
-          expect(page.find('.build-link')).not_to have_content(build3.id)
-          expect(page.find('.build-link')).not_to have_content(build4.id)
-          expect(page).to have_button 'Stop all jobs'
-        end
-      end
-
-      context 'when have no jobs running' do
-        it 'shows a message' do
-          create(:ci_build, pipeline: pipeline, status: :success)
-
-          visit admin_jobs_path(scope: :running)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Running')
-          expect(page).to have_content 'No jobs to show'
-          expect(page).not_to have_button 'Stop all jobs'
-        end
-      end
-    end
-
-    context 'Finished tab' do
-      context 'when have finished jobs' do
-        it 'shows finished jobs' do
-          build1 = create(:ci_build, pipeline: pipeline, status: :pending)
-          build2 = create(:ci_build, pipeline: pipeline, status: :running)
-          build3 = create(:ci_build, pipeline: pipeline, status: :success)
-
-          visit admin_jobs_path(scope: :finished)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Finished')
-          expect(page.find('.build-link')).not_to have_content(build1.id)
-          expect(page.find('.build-link')).not_to have_content(build2.id)
-          expect(page.find('.build-link')).to have_content(build3.id)
-          expect(page).to have_button 'Stop all jobs'
-        end
-      end
-
-      context 'when have no jobs finished' do
-        it 'shows a message' do
-          create(:ci_build, pipeline: pipeline, status: :running)
-
-          visit admin_jobs_path(scope: :finished)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Finished')
-          expect(page).to have_content 'No jobs to show'
-          expect(page).to have_button 'Stop all jobs'
-        end
-      end
+    context 'tabs and jobs' do
+      it_behaves_like 'switch tab', {}, '[data-testid="jobs-all-tab"]', 'All', 5, true
+      it_behaves_like 'switch tab', { scope: :pending }, '[data-testid="jobs-pending-tab"]', 'Pending', 1, false
+      it_behaves_like 'switch tab', { scope: :running }, '[data-testid="jobs-running-tab"]', 'Running', 1, false
+      it_behaves_like 'switch tab', { scope: :finished }, '[data-testid="jobs-finished-tab"]', 'Finished', 3, false
     end
   end
 end

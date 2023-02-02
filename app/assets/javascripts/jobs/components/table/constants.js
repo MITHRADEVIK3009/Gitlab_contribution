@@ -74,4 +74,15 @@ export const DEFAULT_FIELDS = [
   },
 ];
 
+/* Admin Table constants */
+export const DEFAULT_FIELDS_ADMIN = [
+  ...DEFAULT_FIELDS.slice(0, 2),
+  { key: 'project', label: __('Project'), columnClass: 'gl-w-20p' },
+  { key: 'runner', label: __('Runner'), columnClass: 'gl-w-15p' },
+  ...DEFAULT_FIELDS.slice(2),
+];
+
+export const WATCHABLE_JOB_STATUS_TABS = [['SUCCESS', 'FAILED', 'CANCELED'], 'PENDING', 'RUNNING'];
+export const FINISHED_JOB_STATE = ['SUCCESS', 'FAILED', 'CANCELED'];
+export const POSSIBLE_TABS = ['pending', 'running', 'finished'];
 export const JOBS_TAB_FIELDS = DEFAULT_FIELDS.filter((field) => field.key !== 'pipeline');

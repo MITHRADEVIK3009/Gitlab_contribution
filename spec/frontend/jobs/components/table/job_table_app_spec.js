@@ -23,6 +23,7 @@ import {
   mockJobsResponsePaginated,
   mockJobsResponseEmpty,
   mockFailedSearchToken,
+  statuses,
 } from '../../mock_data';
 
 const projectPath = 'gitlab-org/gitlab';
@@ -67,14 +68,12 @@ describe('Job table app', () => {
       },
       provide: {
         fullPath: projectPath,
+        admin: false,
+        jobStatuses: statuses,
       },
       apolloProvider: createMockApolloProvider(handler),
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('loading state', () => {
     it('should display skeleton loader when loading', () => {

@@ -1,5 +1,5 @@
 <script>
-import { GlTable } from '@gitlab/ui';
+import { GlTable, GlLink } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import CiBadgeLink from '~/vue_shared/components/ci_badge_link.vue';
 import ActionsCell from './cells/actions_cell.vue';
@@ -13,12 +13,19 @@ export default {
     emptyText: s__('Jobs|No jobs to show'),
   },
   components: {
+    GlLink,
     ActionsCell,
     CiBadgeLink,
     DurationCell,
     GlTable,
     JobCell,
     PipelineCell,
+  },
+  inject: {
+    admin: {
+      type: Boolean,
+      required: true,
+    },
   },
   props: {
     jobs: {
@@ -64,6 +71,18 @@ export default {
 
     <template #cell(pipeline)="{ item }">
       <pipeline-cell :job="item" />
+    </template>
+
+    <template v-if="admin" #cell(project)="{ item }">
+      <div class="gl-display-flex gl-align-items-center">
+        <gl-link :href="item.pipeline.project.webUrl" data-testid="job-project">
+          {{ item.pipeline.project.fullPath }}
+        </gl-link>
+      </div>
+    </template>
+
+    <template v-if="admin" #cell(runner)="{ item }">
+      <pipeline-cell data-testid="job-runner" :job="item" />
     </template>
 
     <template #cell(stage)="{ item }">

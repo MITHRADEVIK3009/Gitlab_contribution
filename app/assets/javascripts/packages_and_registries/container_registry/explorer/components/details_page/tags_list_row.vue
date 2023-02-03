@@ -18,6 +18,8 @@ import {
   DIGEST_LABEL,
   CREATED_AT_LABEL,
   PUBLISHED_DETAILS_ROW_TEXT,
+  TAG_PULL_COMMAND_DETAILS_ROW_TEXT,
+  TAG_DOCKERFILE_DETAILS_ROW_TEXT,
   MANIFEST_DETAILS_ROW_TEST,
   CONFIGURATION_DETAILS_ROW_TEST,
   MISSING_MANIFEST_WARNING_TOOLTIP,
@@ -67,6 +69,8 @@ export default {
     DIGEST_LABEL,
     CREATED_AT_LABEL,
     PUBLISHED_DETAILS_ROW_TEXT,
+    TAG_PULL_COMMAND_DETAILS_ROW_TEXT,
+    TAG_DOCKERFILE_DETAILS_ROW_TEXT,
     MANIFEST_DETAILS_ROW_TEST,
     CONFIGURATION_DETAILS_ROW_TEST,
     MISSING_MANIFEST_WARNING_TOOLTIP,
@@ -216,6 +220,40 @@ export default {
             {{ publishedDate }}
           </template>
         </gl-sprintf>
+      </details-row>
+    </template>
+    <template v-if="!isInvalidTag" #details-published-pull-command>
+      <details-row icon="terminal" data-testid="pull-command-detail">
+        <gl-sprintf :message="$options.i18n.TAG_PULL_COMMAND_DETAILS_ROW_TEXT">
+          <template #tagLocation>
+            {{ tag.location }}
+          </template>
+        </gl-sprintf>
+        <clipboard-button
+          v-if="tag.location"
+          :title="'docker pull ' + tag.location"
+          :text="'docker pull ' + tag.location"
+          category="tertiary"
+          size="small"
+          :disabled="disabled"
+        />
+      </details-row>
+    </template>
+    <template v-if="!isInvalidTag" #details-published-dockerfile-from>
+      <details-row icon="container-image" data-testid="dockerfile-detail">
+        <gl-sprintf :message="$options.i18n.TAG_DOCKERFILE_DETAILS_ROW_TEXT">
+          <template #tagLocation>
+            {{ tag.location }}
+          </template>
+        </gl-sprintf>
+        <clipboard-button
+          v-if="tag.location"
+          :title="'FROM ' + tag.location"
+          :text="'FROM ' + tag.location"
+          category="tertiary"
+          size="small"
+          :disabled="disabled"
+        />
       </details-row>
     </template>
     <template v-if="!isInvalidTag" #details-manifest-digest>

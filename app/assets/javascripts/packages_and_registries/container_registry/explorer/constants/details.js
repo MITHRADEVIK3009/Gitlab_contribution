@@ -25,6 +25,12 @@ export const CREATED_AT_LABEL = s__('ContainerRegistry|Published %{timeInfo}');
 export const PUBLISHED_DETAILS_ROW_TEXT = s__(
   'ContainerRegistry|Published to the %{repositoryPath} image repository at %{time} on %{date}',
 );
+export const TAG_PULL_COMMAND_DETAILS_ROW_TEXT = s__(
+  'ContainerRegistry|Install from the command line: docker pull %{tagLocation}',
+);
+export const TAG_DOCKERFILE_DETAILS_ROW_TEXT = s__(
+  'ContainerRegistry|Use as base image in Dockerfile: FROM %{tagLocation}',
+);
 export const MANIFEST_DETAILS_ROW_TEST = s__('ContainerRegistry|Manifest digest: %{digest}');
 export const CONFIGURATION_DETAILS_ROW_TEST = s__(
   'ContainerRegistry|Configuration digest: %{digest}',

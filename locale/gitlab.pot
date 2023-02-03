@@ -12871,6 +12871,9 @@ msgstr ""
 msgid "ContainerRegistry|Image tags"
 msgstr ""
 
+msgid "ContainerRegistry|Install from the command line: docker pull %{tagLocation}"
+msgstr ""
+
 msgid "ContainerRegistry|Invalid tag: missing manifest digest"
 msgstr ""
 
@@ -13051,6 +13054,9 @@ msgid "ContainerRegistry|This project's cleanup policy for tags is not enabled."
 msgstr ""
 
 msgid "ContainerRegistry|To widen your search, change or remove the filters above."
+msgstr ""
+
+msgid "ContainerRegistry|Use as base image in Dockerfile: FROM %{tagLocation}"
 msgstr ""
 
 msgid "ContainerRegistry|We are having trouble connecting to the Container Registry. Please try refreshing the page. If this error persists, please review  %{docLinkStart}the troubleshooting documentation%{docLinkEnd}."

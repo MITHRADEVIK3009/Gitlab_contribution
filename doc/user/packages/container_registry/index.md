@@ -46,6 +46,7 @@ You can use the Container Registry **Tag Details** page to view a list of tags a
 
 You can view details about each tag, such as when it was published, how much storage it consumes,
 and the manifest and configuration digests.
+You can also view the command line to pull the tag and the Dockerfile `FROM` line to use the tag as base image.
 
 You can search, sort (by tag name), filter, and [delete](delete_container_registry_images.md#use-the-gitlab-ui)
 tags on this page. You can share a filtered view by copying the URL from your browser.

@@ -40,6 +40,8 @@ describe('tags list row', () => {
   const findTimeAgoTooltip = () => wrapper.findComponent(TimeAgoTooltip);
   const findDetailsRows = () => wrapper.findAllComponents(DetailsRow);
   const findPublishedDateDetail = () => wrapper.find('[data-testid="published-date-detail"]');
+  const findPullCommandDetail = () => wrapper.find('[data-testid="pull-command-detail"]');
+  const findDockerfileDetail = () => wrapper.find('[data-testid="dockerfile-detail"]');
   const findManifestDetail = () => wrapper.find('[data-testid="manifest-detail"]');
   const findConfigurationDetail = () => wrapper.find('[data-testid="configuration-detail"]');
   const findWarningIcon = () => wrapper.findComponent(GlIcon);
@@ -339,14 +341,16 @@ describe('tags list row', () => {
         mountComponent();
         await nextTick();
 
-        expect(findDetailsRows().length).toBe(3);
+        expect(findDetailsRows().length).toBe(5);
       });
 
       describe.each`
-        name                       | finderFunction             | text                                                                                                    | icon            | clipboard
-        ${'published date detail'} | ${findPublishedDateDetail} | ${'Published to the gitlab-org/gitlab-test/rails-12009 image repository at 13:29:38 UTC on 2020-11-03'} | ${'clock'}      | ${false}
-        ${'manifest detail'}       | ${findManifestDetail}      | ${'Manifest digest: sha256:2cf3d2fdac1b04a14301d47d51cb88dcd26714c74f91440eeee99ce399089062'}           | ${'log'}        | ${true}
-        ${'configuration detail'}  | ${findConfigurationDetail} | ${'Configuration digest: sha256:c2613843ab33aabf847965442b13a8b55a56ae28837ce182627c0716eb08c02b'}      | ${'cloud-gear'} | ${true}
+        name                       | finderFunction             | text                                                                                                                    | icon                 | clipboard
+        ${'published date detail'} | ${findPublishedDateDetail} | ${'Published to the gitlab-org/gitlab-test/rails-12009 image repository at 13:29:38 UTC on 2020-11-03'}                 | ${'clock'}           | ${false}
+        ${'pull command detail'}   | ${findPullCommandDetail}   | ${'Install from the command line: docker pull host.docker.internal:5000/gitlab-org/gitlab-test/rails-12009:beta-24753'} | ${'terminal'}        | ${true}
+        ${'dockerfile detail'}     | ${findDockerfileDetail}    | ${'Use as base image in Dockerfile: FROM host.docker.internal:5000/gitlab-org/gitlab-test/rails-12009:beta-24753'}      | ${'container-image'} | ${true}
+        ${'manifest detail'}       | ${findManifestDetail}      | ${'Manifest digest: sha256:2cf3d2fdac1b04a14301d47d51cb88dcd26714c74f91440eeee99ce399089062'}                           | ${'log'}             | ${true}
+        ${'configuration detail'}  | ${findConfigurationDetail} | ${'Configuration digest: sha256:c2613843ab33aabf847965442b13a8b55a56ae28837ce182627c0716eb08c02b'}                      | ${'cloud-gear'}      | ${true}
       `('$name details row', ({ finderFunction, text, icon, clipboard }) => {
         it(`has ${text} as text`, async () => {
           mountComponent();

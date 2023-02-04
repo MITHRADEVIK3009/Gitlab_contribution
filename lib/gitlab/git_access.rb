@@ -230,7 +230,7 @@ module Gitlab
           raise ForbiddenError, error_message(:auth_download)
         end
       when *PUSH_COMMANDS
-        unless authentication_abilities.include?(:push_code)
+        unless authentication_abilities.include?(:push_code) || authentication_abilities.include?(:build_push_code)
           raise ForbiddenError, error_message(:auth_upload)
         end
       end
@@ -340,7 +340,8 @@ module Gitlab
       if changes == ANY
         can_push = deploy_key? ||
           user_can_push? ||
-          project&.any_branch_allows_collaboration?(user_access.user)
+          project&.any_branch_allows_collaboration?(user_access.user) ||
+          authentication_abilities.include?(:build_push_code) && user_can_push?
 
         unless can_push
           raise ForbiddenError, error_message(:push_code)

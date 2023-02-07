@@ -2255,6 +2255,55 @@ The returned `url` is relative to the project path. The returned `full_path` is
 the absolute path to the file. In Markdown contexts, the link is expanded when
 the format in `markdown` is used.
 
+
+## Get a list of all uploaded files
+
+Returns a list of all uploaded files for a specific project identified by its project id. The returned list contains information such as the file's id, creation date, file name, and its corresponding path. This information can be used to easily identify and access the required file.
+
+```plaintext
+GET /projects/:id/uploads
+```
+
+| Attribute | Type           | Required               | Description |
+|-----------|----------------|------------------------|-------------|
+| `id`      | integer or string | **{check-circle}** Yes | The ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding). |
+
+To upload a file from your file system, use the `--form` argument. This causes
+cURL to post data using the header `Content-Type: multipart/form-data`. The
+`file=` parameter must point to a file on your file system and be preceded by
+`@`. For example:
+
+```shell
+curl --request GET --header 'PRIVATE-TOKEN:  <your_access_token>' https://gitlab.example.com/api/v4/projects/7/uploads
+```
+
+Returned object:
+
+```json
+[
+	{
+		"id": 8,
+		"created_at": "2023-02-07T18:33:08.359Z",
+		"name": "attachment1.pdf",
+		"path": "https://gitlab.example.com/project_id/secret/filename.extension"
+	},
+	{
+		"id": 9,
+		"created_at": "2023-02-07T21:26:08.187Z",
+		"name": "Privacy_Cliente_Persone_Fisiche_Dicembre2022_FCA.pdf",
+		"path": "https://gitlab.example.com/project_id/secret/filename.extension"
+	}
+]
+```
+
+The returned object is an array with each item contains the following properties:
+
+- id: a unique identifier for the file.
+- created_at: a timestamp indicating when the file was uploaded.
+- name: the name of the file.
+- path: the URL of the file, hosted on the GitLab server.
+
+
 ### Max attachment size enforcement
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/57250) in GitLab 13.11.

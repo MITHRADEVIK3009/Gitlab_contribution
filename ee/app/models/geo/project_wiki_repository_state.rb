@@ -7,8 +7,7 @@ module Geo
 
     self.primary_key = :project_id
 
-    belongs_to :project,
-                inverse_of: :wiki_repository_state
+    belongs_to :project
 
     belongs_to :project_wiki_repository,
                class_name: 'Projects::WikiRepository',

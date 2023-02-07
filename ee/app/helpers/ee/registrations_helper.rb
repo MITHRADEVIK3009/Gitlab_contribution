@@ -3,23 +3,12 @@
 module EE
   module RegistrationsHelper
     include ::Gitlab::Utils::StrongMemoize
+    extend ::Gitlab::Utils::Override
 
     def shuffled_registration_objective_options
       options = registration_objective_options
       other = options.extract!(:other).to_a.flatten
       options.to_a.shuffle.append(other).map { |option| option.reverse }
-    end
-
-    def registration_verification_data
-      url = if params[:learn_gitlab_project_id].present?
-              trial_getting_started_users_sign_up_welcome_path(params.slice(:learn_gitlab_project_id).permit!)
-            elsif params[:project_id].present?
-              continuous_onboarding_getting_started_users_sign_up_welcome_path(params.slice(:project_id).permit!)
-            else
-              root_path
-            end
-
-      { next_step_url: url }
     end
 
     def credit_card_verification_data
@@ -30,9 +19,12 @@ module EE
       }
     end
 
-    def arkose_labs_data
-      return {} unless ::Feature.enabled?(:arkose_labs_signup_challenge)
+    override :arkose_labs_challenge_enabled?
+    def arkose_labs_challenge_enabled?
+      ::Arkose::Settings.enabled_for_signup?
+    end
 
+    def arkose_labs_data
       {
         api_key: Arkose::Settings.arkose_public_api_key,
         domain: Arkose::Settings.arkose_labs_domain
@@ -43,6 +35,8 @@ module EE
 
     def redirect_path
       strong_memoize(:redirect_path) do
+        # we use direct session here since stored_location_for
+        # will delete the value upon fetching
         redirect_to = session['user_return_to']
         URI.parse(redirect_to).path if redirect_to
       end

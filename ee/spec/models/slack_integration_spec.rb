@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe SlackIntegration do
+RSpec.describe SlackIntegration, feature_category: :integrations do
   describe "Associations" do
     it { is_expected.to belong_to(:integration) }
   end
@@ -53,10 +53,10 @@ RSpec.describe SlackIntegration do
       it { is_expected.not_to be_upgrade_needed }
     end
 
-    %w[chat:write.public chat:write commands].each do |scope_name|
+    %w[chat:write.public chat:write].each do |scope_name|
       context "without #{scope_name}" do
         before do
-          scopes = %w[chat:write.public chat:write commands] - [scope_name]
+          scopes = %w[chat:write.public chat:write] - [scope_name]
           slack_integration.update!(authorized_scope_names: scopes)
         end
 
@@ -70,8 +70,11 @@ RSpec.describe SlackIntegration do
     subject(:slack_integration) { create(:slack_integration) }
 
     context 'without any scopes' do
-      it 'is always false' do
-        expect(slack_integration).not_to be_feature_available(:commands)
+      it 'is always true for :commands' do
+        expect(slack_integration).to be_feature_available(:commands)
+      end
+
+      it 'is always false for others' do
         expect(slack_integration).not_to be_feature_available(:notifications)
         expect(slack_integration).not_to be_feature_available(:foo)
       end
@@ -83,7 +86,7 @@ RSpec.describe SlackIntegration do
       end
 
       it 'only has the correct features' do
-        expect(slack_integration).not_to be_feature_available(:commands)
+        expect(slack_integration).to be_feature_available(:commands)
         expect(slack_integration).to be_feature_available(:notifications)
         expect(slack_integration).not_to be_feature_available(:foo)
       end
@@ -130,15 +133,6 @@ RSpec.describe SlackIntegration do
         team_slack_integration = create(:slack_integration, team_id: team_id)
 
         expect(described_class.by_team(team_id)).to contain_exactly(slack_integration, team_slack_integration)
-      end
-    end
-
-    describe '#legacy_by_team' do
-      it 'returns records with shared team_id and no bot data' do
-        team_id = legacy_slack_integration.team_id
-        create(:slack_integration, team_id: team_id)
-
-        expect(described_class.legacy_by_team(team_id)).to contain_exactly(legacy_slack_integration)
       end
     end
   end

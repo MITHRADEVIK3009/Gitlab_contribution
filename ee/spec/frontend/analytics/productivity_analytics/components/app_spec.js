@@ -20,7 +20,11 @@ import { chartKeys } from 'ee/analytics/productivity_analytics/constants';
 import { getStoreConfig } from 'ee/analytics/productivity_analytics/store';
 import Scatterplot from 'ee/analytics/shared/components/scatterplot.vue';
 import { TEST_HOST } from 'helpers/test_constants';
-import httpStatusCodes from '~/lib/utils/http_status';
+import {
+  HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_INTERNAL_SERVER_ERROR,
+  HTTP_STATUS_OK,
+} from '~/lib/utils/http_status';
 import { mockFilters } from '../mock_data';
 
 Vue.use(Vuex);
@@ -128,18 +132,18 @@ describe('ProductivityApp component', () => {
           },
         });
         mockStore.dispatch('filters/setGroupNamespace', 'gitlab-org');
-        mock.onGet(mockStore.state.endpoint).replyOnce(200);
+        mock.onGet(mockStore.state.endpoint).replyOnce(HTTP_STATUS_OK);
       });
 
       describe('user has no access to the group', () => {
         beforeEach(() => {
           createComponent();
-          const error = { response: { status: 403 } };
+          const error = { response: { status: HTTP_STATUS_FORBIDDEN } };
           mockStore.dispatch('charts/receiveChartDataError', {
             chartKey: chartKeys.main,
             error,
           });
-          mockStore.state.charts.charts[chartKeys.main].errorCode = 403;
+          mockStore.state.charts.charts[chartKeys.main].errorCode = HTTP_STATUS_FORBIDDEN;
         });
 
         it('renders the no access illustration', () => {
@@ -503,7 +507,7 @@ describe('ProductivityApp component', () => {
               });
               mockStore.dispatch('charts/receiveChartDataError', {
                 chartKey: chartKeys.main,
-                error: { response: { status: httpStatusCodes.INTERNAL_SERVER_ERROR } },
+                error: { response: { status: HTTP_STATUS_INTERNAL_SERVER_ERROR } },
               });
             });
 
@@ -513,7 +517,7 @@ describe('ProductivityApp component', () => {
 
             it('passes a 500 status code to the metric chart', () => {
               expect(findMainMetricChart().props('errorCode')).toBe(
-                httpStatusCodes.INTERNAL_SERVER_ERROR,
+                HTTP_STATUS_INTERNAL_SERVER_ERROR,
               );
             });
 

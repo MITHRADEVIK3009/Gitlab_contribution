@@ -8,6 +8,7 @@ import Project from 'ee/operations/components/dashboard/project.vue';
 import createStore from 'ee/vue_shared/dashboards/store';
 import waitForPromises from 'helpers/wait_for_promises';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import { mockProjectData, mockText } from '../../mock_data';
 
 Vue.use(Vuex);
@@ -42,7 +43,7 @@ describe('dashboard component', () => {
 
   beforeEach(() => {
     mockAxios = new MockAdapter(axios);
-    mockAxios.onGet(mockListEndpoint).replyOnce(200, { projects: mockProjectData(1) });
+    mockAxios.onGet(mockListEndpoint).replyOnce(HTTP_STATUS_OK, { projects: mockProjectData(1) });
     wrapper = mountComponent();
   });
 
@@ -71,8 +72,10 @@ describe('dashboard component', () => {
     describe('when a project is added', () => {
       it('immediately requests the project list again', async () => {
         mockAxios.reset();
-        mockAxios.onGet(mockListEndpoint).replyOnce(200, { projects: mockProjectData(2) });
-        mockAxios.onPost(mockAddEndpoint).replyOnce(200, { added: [1], invalid: [] });
+        mockAxios
+          .onGet(mockListEndpoint)
+          .replyOnce(HTTP_STATUS_OK, { projects: mockProjectData(2) });
+        mockAxios.onPost(mockAddEndpoint).replyOnce(HTTP_STATUS_OK, { added: [1], invalid: [] });
 
         await nextTick();
         wrapper.vm.projectClicked({ id: 1 });
@@ -120,8 +123,8 @@ describe('dashboard component', () => {
       describe('when a project is removed', () => {
         it('immediately requests the project list again', () => {
           mockAxios.reset();
-          mockAxios.onDelete(store.state.projects[0].remove_path).reply(200);
-          mockAxios.onGet(mockListEndpoint).replyOnce(200, { projects: [] });
+          mockAxios.onDelete(store.state.projects[0].remove_path).reply(HTTP_STATUS_OK);
+          mockAxios.onGet(mockListEndpoint).replyOnce(HTTP_STATUS_OK, { projects: [] });
 
           wrapper.find('[data-testid="remove-project-button"]').vm.$emit('click');
 
@@ -140,7 +143,7 @@ describe('dashboard component', () => {
       });
 
       it('clears state when adding a valid project', async () => {
-        mockAxios.onPost(mockAddEndpoint).replyOnce(200, { added: [1], invalid: [] });
+        mockAxios.onPost(mockAddEndpoint).replyOnce(HTTP_STATUS_OK, { added: [1], invalid: [] });
 
         await nextTick();
         wrapper.vm.onOk();
@@ -150,7 +153,7 @@ describe('dashboard component', () => {
       });
 
       it('clears state when adding an invalid project', async () => {
-        mockAxios.onPost(mockAddEndpoint).replyOnce(200, { added: [], invalid: [1] });
+        mockAxios.onPost(mockAddEndpoint).replyOnce(HTTP_STATUS_OK, { added: [], invalid: [1] });
 
         await nextTick();
         wrapper.vm.onOk();
@@ -168,7 +171,7 @@ describe('dashboard component', () => {
       });
 
       it('clears state on error', async () => {
-        mockAxios.onPost(mockAddEndpoint).replyOnce(500, {});
+        mockAxios.onPost(mockAddEndpoint).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
 
         await nextTick();
         expect(store.state.projectSearchResults.length).not.toBe(0);

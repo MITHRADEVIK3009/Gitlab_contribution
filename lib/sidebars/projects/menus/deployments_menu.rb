@@ -10,7 +10,7 @@ module Sidebars
           add_item(feature_flags_menu_item)
           add_item(releases_menu_item)
 
-          if Feature.enabled?(:show_pages_in_deployments_menu, context.project, type: :experiment)
+          if Feature.enabled?(:show_pages_in_deployments_menu, context.current_user, type: :experiment)
             add_item(pages_menu_item)
           end
 
@@ -80,7 +80,9 @@ module Sidebars
         end
 
         def pages_menu_item
-          return ::Sidebars::NilMenuItem.new(item_id: :pages) unless context.project.pages_available?
+          unless context.project.pages_available? && context.current_user&.can?(:update_pages, context.project)
+            return ::Sidebars::NilMenuItem.new(item_id: :pages)
+          end
 
           ::Sidebars::MenuItem.new(
             title: _('Pages'),

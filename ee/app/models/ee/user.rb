@@ -247,8 +247,11 @@ module EE
       ::Gitlab::CurrentSettings.elasticsearch_search?
     end
 
+    override :maintaining_elasticsearch?
     def maintaining_elasticsearch?
-      ::Gitlab::CurrentSettings.elasticsearch_indexing?
+      ::Gitlab::CurrentSettings.elasticsearch_indexing? &&
+        ::Feature.enabled?(:advanced_user_index, type: :ops) &&
+        ::Elastic::DataMigrationService.migration_has_finished?(:create_user_index)
     end
 
     # override
@@ -262,7 +265,7 @@ module EE
     end
 
     def search_membership_ancestry
-      members.includes(:source).flat_map do |member|
+      members.flat_map do |member|
         member.source&.elastic_namespace_ancestry
       end
     end
@@ -487,8 +490,6 @@ module EE
     end
 
     def read_code_for?(project)
-      return unless ::Feature.enabled?(:customizable_roles_per_user, self)
-
       roles = preloaded_member_roles_for_projects([project])[project.id]
       roles&.include?(:read_code)
     end
@@ -508,7 +509,7 @@ module EE
       end
     end
 
-    def can_get_two_factor_disabled?(group, user)
+    def can_group_owner_disable_two_factor?(group, user)
       return false unless group && user
 
       group.root? &&

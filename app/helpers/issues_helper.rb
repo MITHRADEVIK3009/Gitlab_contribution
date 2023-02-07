@@ -35,18 +35,6 @@ module IssuesHelper
     end
   end
 
-  def status_box_variant(item)
-    if item.try(:expired?)
-      'warning'
-    elsif item.closed?
-      'danger'
-    elsif item.try(:upcoming?)
-      'neutral'
-    else
-      'success'
-    end
-  end
-
   def issue_status_visibility(issue, status_box:)
     case status_box
     when :open
@@ -69,15 +57,13 @@ module IssuesHelper
   end
 
   def issue_hidden?(issue)
-    Feature.enabled?(:ban_user_feature_flag) && issue.hidden?
+    issue.hidden?
   end
 
   def hidden_issue_icon(issue)
     return unless issue_hidden?(issue)
 
-    content_tag(:span, class: 'has-tooltip', title: _('This issue is hidden because its author has been banned')) do
-      sprite_icon('spam', css_class: 'gl-vertical-align-text-bottom')
-    end
+    hidden_issuable_icon(issue)
   end
 
   def award_user_list(awards, current_user, limit: 10)
@@ -195,7 +181,9 @@ module IssuesHelper
       issue_type: issuable_display_type(issuable),
       new_issue_path: new_project_issue_path(project, new_issuable_params),
       project_path: project.full_path,
-      report_abuse_path: new_abuse_report_path(user_id: issuable.author.id, ref_url: issue_url(issuable)),
+      report_abuse_path: add_category_abuse_reports_path,
+      reported_user_id: issuable.author.id,
+      reported_from_url: issue_url(issuable),
       submit_as_spam_path: mark_as_spam_project_issue_path(project, issuable)
     }
   end
@@ -207,7 +195,6 @@ module IssuesHelper
       empty_state_svg_path: image_path('illustrations/issues.svg'),
       full_path: namespace.full_path,
       initial_sort: current_user&.user_preference&.issues_sort,
-      is_anonymous_search_disabled: Feature.enabled?(:disable_anonymous_search, type: :ops).to_s,
       is_issue_repositioning_disabled: issue_repositioning_disabled?.to_s,
       is_public_visibility_restricted:
         Gitlab::CurrentSettings.restricted_visibility_levels&.include?(Gitlab::VisibilityLevel::PUBLIC).to_s,

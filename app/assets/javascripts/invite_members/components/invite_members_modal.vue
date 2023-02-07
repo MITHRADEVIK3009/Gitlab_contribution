@@ -1,8 +1,7 @@
 <script>
 import {
   GlAlert,
-  GlDropdown,
-  GlDropdownItem,
+  GlCollapsibleListbox,
   GlLink,
   GlSprintf,
   GlFormCheckboxGroup,
@@ -18,8 +17,6 @@ import { BV_SHOW_MODAL, BV_HIDE_MODAL } from '~/lib/utils/constants';
 import { getParameterValues } from '~/lib/utils/url_utility';
 import { n__, sprintf } from '~/locale';
 import {
-  CLOSE_TO_LIMIT_VARIANT,
-  REACHED_LIMIT_VARIANT,
   USERS_FILTER_ALL,
   INVITE_MEMBERS_FOR_TASK,
   MEMBER_MODAL_LABELS,
@@ -42,8 +39,7 @@ export default {
   components: {
     GlAlert,
     GlLink,
-    GlDropdown,
-    GlDropdownItem,
+    GlCollapsibleListbox,
     GlSprintf,
     GlFormCheckboxGroup,
     GlButton,
@@ -111,6 +107,11 @@ export default {
       required: false,
       default: () => ({}),
     },
+    activeTrialDataset: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
     reloadPageOnSubmit: {
       type: Boolean,
       required: false,
@@ -126,6 +127,7 @@ export default {
       invalidMembers: {},
       selectedTasksToBeDone: [],
       selectedTaskProject: this.projects[0],
+      selectedTaskProjectId: this.projects[0]?.id,
       source: 'unknown',
       mode: 'default',
       // Kept in sync with "base"
@@ -133,6 +135,7 @@ export default {
       errorsLimit: 2,
       isErrorsSectionExpanded: false,
       shouldShowEmptyInvitesAlert: false,
+      projectsForDropdown: this.projects.map((p) => ({ value: p.id, text: p.title, ...p })),
     };
   },
   computed: {
@@ -189,10 +192,10 @@ export default {
       return this.source === LEARN_GITLAB;
     },
     showUserLimitNotification() {
-      return this.usersLimitDataset.reachedLimit || this.usersLimitDataset.closeToDashboardLimit;
+      return !isEmpty(this.usersLimitDataset.alertVariant);
     },
     limitVariant() {
-      return this.usersLimitDataset.reachedLimit ? REACHED_LIMIT_VARIANT : CLOSE_TO_LIMIT_VARIANT;
+      return this.usersLimitDataset.alertVariant;
     },
     errorList() {
       return Object.entries(this.invalidMembers).map(([member, error]) => {
@@ -349,8 +352,8 @@ export default {
       this.selectedTasksToBeDone = [];
       [this.selectedTaskProject] = this.projects;
     },
-    changeSelectedTaskProject(project) {
-      this.selectedTaskProject = project;
+    changeSelectedTaskProject(projectId) {
+      this.selectedTaskProject = this.projects.find((project) => project.id === projectId);
     },
     onInviteSuccess() {
       if (this.reloadPageOnSubmit) {
@@ -403,9 +406,11 @@ export default {
     :form-group-description="formGroupDescription"
     :invalid-feedback-message="invalidFeedbackMessage"
     :is-loading="isLoading"
+    :is-celebration="isCelebration"
     :new-users-to-invite="newUsersToInvite"
     :root-group-id="rootId"
     :users-limit-dataset="usersLimitDataset"
+    :active-trial-dataset="activeTrialDataset"
     :full-path="fullPath"
     @reset="resetFields"
     @submit="sendInvite"
@@ -479,6 +484,7 @@ export default {
         </gl-alert>
         <user-limit-notification
           v-else-if="showUserLimitNotification"
+          class="gl-mb-5"
           :limit-variant="limitVariant"
           :users-limit-dataset="usersLimitDataset"
         />
@@ -514,23 +520,14 @@ export default {
             <label class="gl-mt-5 gl-display-block">
               {{ $options.labels.tasksProject.title }}
             </label>
-            <gl-dropdown
+            <gl-collapsible-listbox
+              v-model="selectedTaskProjectId"
+              :items="projectsForDropdown"
+              :block="true"
               class="gl-w-half gl-xs-w-full"
-              :text="selectedTaskProject.title"
               data-testid="invite-members-modal-project-select"
-            >
-              <template v-for="project in projects">
-                <gl-dropdown-item
-                  :key="project.id"
-                  active-class="is-active"
-                  is-check-item
-                  :is-checked="project.id === selectedTaskProject.id"
-                  @click="changeSelectedTaskProject(project)"
-                >
-                  {{ project.title }}
-                </gl-dropdown-item>
-              </template>
-            </gl-dropdown>
+              @select="changeSelectedTaskProject"
+            />
           </template>
         </template>
         <gl-alert

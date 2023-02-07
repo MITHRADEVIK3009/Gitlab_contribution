@@ -84,9 +84,9 @@ The following features are not found in standard Markdown.
 
 ### Colors
 
-[View this topic in GitLab](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/user/markdown.md#colors).
+Markdown does not support changing text color.
 
-You can write a color in the formats: `HEX`, `RGB`, or `HSL`.
+You can write a color code in the formats: `HEX`, `RGB`, or `HSL`.
 
 - `HEX`: `` `#RGB[A]` `` or `` `#RRGGBB[AA]` ``
 - `RGB`: `` `RGB[A](R, G, B[, A])` ``
@@ -94,7 +94,8 @@ You can write a color in the formats: `HEX`, `RGB`, or `HSL`.
 
 Named colors are not supported.
 
-Colors in backticks are followed by a color indicator:
+In the GitLab application (but not the GitLab documentation) color codes in backticks
+display a color chip next to the color code. For example:
 
 ```markdown
 - `#F00`
@@ -107,6 +108,9 @@ Colors in backticks are followed by a color indicator:
 - `HSL(540,70%,50%)`
 - `HSLA(540,70%,50%,0.3)`
 ```
+
+[View this topic in GitLab](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/user/markdown.md#colors)
+to see the color chips next to the color code:
 
 - `#F00`
 - `#F00A`
@@ -343,6 +347,9 @@ backslash <code>&#92;</code>. Otherwise the diff highlight does not render corre
 
 ### Math
 
+> - LaTeX-compatible fencing [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/21757) in GitLab 15.4 [with a flag](../administration/feature_flags.md) named `markdown_dollar_math`. Disabled by default. Enabled on GitLab.com.
+> - LaTeX-compatible fencing [generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/371180) in GitLab 15.8. Feature flag `markdown_dollar_math` removed.
+
 [View this topic in GitLab](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/user/markdown.md#math).
 
 Math written in LaTeX syntax is rendered with [KaTeX](https://github.com/KaTeX/KaTeX).
@@ -350,8 +357,10 @@ _KaTeX only supports a [subset](https://katex.org/docs/supported.html) of LaTeX.
 This syntax also works for the Asciidoctor `:stem: latexmath`. For details, see
 the [Asciidoctor user manual](https://asciidoctor.org/docs/user-manual/#activating-stem-support).
 
-Math written between dollar signs with backticks (``$`...`$``) is rendered
-inline with the text. Math written in a [code block](#code-spans-and-blocks) with
+Math written between dollar signs with backticks (``$`...`$``) or single dollar signs (`$...$`)
+is rendered inline with the text.
+
+Math written between double dollar signs (`$$...$$`) or in a [code block](#code-spans-and-blocks) with
 the language declared as `math` is rendered on a separate line:
 
 ````markdown
@@ -362,6 +371,14 @@ This math is on a separate line:
 ```math
 a^2+b^2=c^2
 ```
+
+This math is on a separate line: $$a^2+b^2=c^2$$
+
+This math is on a separate line:
+
+$$
+a^2+b^2=c^2
+$$
 ````
 
 This math is inline: $`a^2+b^2=c^2`$.
@@ -372,24 +389,13 @@ This math is on a separate line:
 a^2+b^2=c^2
 ```
 
-#### LaTeX-compatible fencing
+This math is on a separate line: $$a^2+b^2=c^2$$
 
-> Introduced in GitLab 15.4 [with a flag](../administration/feature_flags.md) named `markdown_dollar_math`. Disabled by default. Enabled on GitLab.com.
+This math is on a separate line:
 
-[View this topic in GitLab](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/user/markdown.md#latex-compatible-fencing).
-
-FLAG:
-On self-managed GitLab, by default this feature is not available. To make it available per group,
-ask an administrator to [enable the feature flag](../administration/feature_flags.md) named `markdown_dollar_math`.
-On GitLab.com, this feature is available.
-The feature is not ready for production use.
-
-Math written between dollar signs (`$...$`) is rendered
-inline with the text. Math written between double dollar signs (`$$...$$`) is rendered
-on a separate line:
-
-````markdown
-This math is inline: $a^2+b^2=c^2$.
+$$
+a^2+b^2=c^2
+$$
 
 This math is on a separate line: $$a^2+b^2=c^2$$
 
@@ -398,18 +404,6 @@ This math is on a separate line:
 $$
 a^2+b^2=c^2
 $$
-````
-
-<!-- Uncomment the example below when the flag is enabled on GitLab.com -->
-<!-- This math is inline: $a^2+b^2=c^2$.
-
-This math is on a separate line: $$a^2+b^2=c^2$$
-
-This math is on a separate line:
-
-$$
-a^2+b^2=c^2
-$$ -->
 
 ### Task lists
 
@@ -1017,11 +1011,12 @@ Do not change to a reference style link.
 
 ![alt text](img/markdown_logo.png "Title Text")
 
-#### Change the image dimensions
+#### Change the image or video dimensions
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/28118) in GitLab 15.7.
+> - Support for images [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/28118) in GitLab 15.7.
+> - Support for videos [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17139) in GitLab 15.9.
 
-You can control the width and height of an image by following the image with
+You can control the width and height of an image or video by following the image with
 an attribute list.
 The value must an integer with a unit of either `px` (default) or `%`.
 
@@ -1668,7 +1663,7 @@ Watch the following video walkthrough of this feature:
   See the video: <a href="https://www.youtube.com/watch?v=12yWKw1AdKY">Demo: JSON Tables in Markdown</a>.
 </div>
 <figure class="video-container">
-  <iframe src="https://www.youtube.com/embed/12yWKw1AdKY" frameborder="0" allowfullscreen="true"> </iframe>
+  <iframe src="https://www.youtube-nocookie.com/embed/12yWKw1AdKY" frameborder="0" allowfullscreen> </iframe>
 </figure>
 
 The `items` attribute is a list of objects representing the data points.

@@ -152,7 +152,7 @@ module IssuablesHelper
     end
 
     if issuable.is_a?(Issue) && issuable.service_desk_reply_to
-      output << "#{html_escape(issuable.service_desk_reply_to)} via "
+      output << "#{html_escape(issuable.present(current_user: current_user).service_desk_reply_to)} via "
     end
 
     output << content_tag(:strong) do
@@ -207,14 +207,10 @@ module IssuablesHelper
   def assigned_issuables_count(issuable_type)
     case issuable_type
     when :issues
-      if Feature.enabled?(:limit_assigned_issues_count)
-        ::Users::AssignedIssuesCountService.new(
-          current_user: current_user,
-          max_limit: User::MAX_LIMIT_FOR_ASSIGNEED_ISSUES_COUNT
-        ).count
-      else
-        current_user.assigned_open_issues_count
-      end
+      ::Users::AssignedIssuesCountService.new(
+        current_user: current_user,
+        max_limit: User::MAX_LIMIT_FOR_ASSIGNEED_ISSUES_COUNT
+      ).count
     when :merge_requests
       current_user.assigned_open_merge_requests_count
     else
@@ -225,7 +221,7 @@ module IssuablesHelper
   def assigned_open_issues_count_text
     count = assigned_issuables_count(:issues)
 
-    if Feature.enabled?(:limit_assigned_issues_count) && count > User::MAX_LIMIT_FOR_ASSIGNEED_ISSUES_COUNT - 1
+    if count > User::MAX_LIMIT_FOR_ASSIGNEED_ISSUES_COUNT - 1
       "#{count - 1}+"
     else
       count.to_s
@@ -246,7 +242,6 @@ module IssuablesHelper
       updateEndpoint: "#{issuable_path(issuable)}.json",
       canUpdate: can?(current_user, :"update_#{issuable.to_ability_name}", issuable),
       canDestroy: can?(current_user, :"destroy_#{issuable.to_ability_name}", issuable),
-      canUpdateTimelineEvent: can?(current_user, :admin_incident_management_timeline_event, issuable),
       issuableRef: issuable.to_reference,
       markdownPreviewPath: preview_markdown_path(parent, target_type: issuable.model_name, target_id: issuable.iid),
       markdownDocsPath: help_page_path('user/markdown'),
@@ -276,7 +271,17 @@ module IssuablesHelper
       sentryIssueIdentifier: SentryIssue.find_by(issue: issuable)&.sentry_issue_identifier, # rubocop:disable CodeReuse/ActiveRecord
       iid: issuable.iid.to_s,
       isHidden: issue_hidden?(issuable),
-      canCreateIncident: create_issue_type_allowed?(issuable.project, :incident)
+      canCreateIncident: create_issue_type_allowed?(issuable.project, :incident),
+      **incident_only_initial_data(issuable)
+    }
+  end
+
+  def incident_only_initial_data(issue)
+    return {} unless issue.incident?
+
+    {
+      hasLinkedAlerts: issue.alert_management_alerts.any?,
+      canUpdateTimelineEvent: can?(current_user, :admin_incident_management_timeline_event, issue)
     }
   end
 
@@ -303,7 +308,7 @@ module IssuablesHelper
   end
 
   def issuables_count_for_state(issuable_type, state)
-    Gitlab::IssuablesCountForState.new(finder, store_in_redis_cache: true)[state]
+    Gitlab::IssuablesCountForState.new(finder, fast_fail: true, store_in_redis_cache: true)[state]
   end
 
   def close_issuable_path(issuable)
@@ -369,6 +374,14 @@ module IssuablesHelper
       [_("Open"), "issues"]
     else
       [_("Closed"), "issue-closed"]
+    end
+  end
+
+  def hidden_issuable_icon(issuable)
+    title = format(_('This %{issuable} is hidden because its author has been banned'),
+                   issuable: issuable.is_a?(Issue) ? _('issue') : _('merge request'))
+    content_tag(:span, class: 'has-tooltip', title: title) do
+      sprite_icon('spam', css_class: 'gl-vertical-align-text-bottom')
     end
   end
 

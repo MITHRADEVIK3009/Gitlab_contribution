@@ -760,7 +760,7 @@ RSpec.describe Ci::CreatePipelineService, :yaml_processor_feature_flag_corectnes
         stub_ci_pipeline_yaml_file(config)
       end
 
-      it 'creates the environment with tags' do
+      it 'creates the environment with tags', :sidekiq_inline do
         result = execute_service.payload
 
         expect(result).to be_persisted
@@ -863,7 +863,7 @@ RSpec.describe Ci::CreatePipelineService, :yaml_processor_feature_flag_corectnes
         stub_ci_pipeline_yaml_file(YAML.dump(ci_yaml))
       end
 
-      it 'creates a pipeline with the environment' do
+      it 'creates a pipeline with the environment', :sidekiq_inline do
         result = execute_service.payload
 
         expect(result).to be_persisted
@@ -1312,8 +1312,9 @@ RSpec.describe Ci::CreatePipelineService, :yaml_processor_feature_flag_corectnes
           }
         end
 
-        it 'has a job with environment' do
+        it 'has a job with environment', :sidekiq_inline do
           expect(pipeline.builds.count).to eq(1)
+          expect(pipeline.builds.first.persisted_environment.name).to eq('review/master')
           expect(pipeline.builds.first.persisted_environment.name).to eq('review/master')
           expect(pipeline.builds.first.deployment).to be_created
         end

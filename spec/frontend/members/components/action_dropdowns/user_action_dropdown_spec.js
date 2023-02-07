@@ -5,6 +5,10 @@ import LeaveGroupDropdownItem from '~/members/components/action_dropdowns/leave_
 import RemoveMemberDropdownItem from '~/members/components/action_dropdowns/remove_member_dropdown_item.vue';
 import UserActionDropdown from '~/members/components/action_dropdowns/user_action_dropdown.vue';
 import { I18N } from '~/members/components/action_dropdowns/constants';
+import {
+  MEMBER_MODEL_TYPE_GROUP_MEMBER,
+  MEMBER_MODEL_TYPE_PROJECT_MEMBER,
+} from '~/members/constants';
 import { parseUserDeletionObstacles } from '~/vue_shared/components/user_deletion_obstacles/utils';
 import { member, orphanedMember } from '../../mock_data';
 
@@ -55,7 +59,7 @@ describe('UserActionDropdown', () => {
     it('sets props correctly', () => {
       expect(findRemoveMemberDropdownItem().props()).toEqual({
         memberId: member.id,
-        memberType: 'GroupMember',
+        memberModelType: MEMBER_MODEL_TYPE_GROUP_MEMBER,
         modalMessage: sprintf(
           I18N.confirmNormalUserRemoval,
           {
@@ -70,6 +74,7 @@ describe('UserActionDropdown', () => {
           name: member.user.name,
           obstacles: parseUserDeletionObstacles(member.user),
         },
+        preventRemoval: false,
       });
     });
 
@@ -116,12 +121,69 @@ describe('UserActionDropdown', () => {
     });
   });
 
+  describe('when user can remove but it is blocked by last owner', () => {
+    const permissions = {
+      canRemove: false,
+      canRemoveBlockedByLastOwner: true,
+    };
+
+    it('renders remove member dropdown', () => {
+      createComponent({
+        permissions,
+      });
+
+      expect(findRemoveMemberDropdownItem().exists()).toBe(true);
+    });
+
+    describe('when member model type is `GroupMember`', () => {
+      it('passes correct message to the modal', () => {
+        createComponent({
+          permissions,
+        });
+
+        expect(findRemoveMemberDropdownItem().props('modalMessage')).toBe(
+          I18N.lastGroupOwnerCannotBeRemoved,
+        );
+      });
+    });
+
+    describe('when member model type is `ProjectMember`', () => {
+      it('passes correct message to the modal', () => {
+        createComponent({
+          member: {
+            ...member,
+            type: MEMBER_MODEL_TYPE_PROJECT_MEMBER,
+          },
+          permissions,
+        });
+
+        expect(findRemoveMemberDropdownItem().props('modalMessage')).toBe(
+          I18N.personalProjectOwnerCannotBeRemoved,
+        );
+      });
+    });
+
+    describe('when member is the current user', () => {
+      it('renders leave dropdown with correct props', () => {
+        createComponent({
+          isCurrentUser: true,
+          permissions,
+        });
+
+        expect(wrapper.findComponent(LeaveGroupDropdownItem).props()).toEqual({
+          member,
+          permissions,
+        });
+      });
+    });
+  });
+
   describe('when group member', () => {
     beforeEach(() => {
       createComponent({
         member: {
           ...member,
-          type: 'GroupMember',
+          type: MEMBER_MODEL_TYPE_GROUP_MEMBER,
         },
         permissions: {
           canRemove: true,
@@ -130,7 +192,9 @@ describe('UserActionDropdown', () => {
     });
 
     it('sets member type correctly', () => {
-      expect(findRemoveMemberDropdownItem().props().memberType).toBe('GroupMember');
+      expect(findRemoveMemberDropdownItem().props().memberModelType).toBe(
+        MEMBER_MODEL_TYPE_GROUP_MEMBER,
+      );
     });
   });
 
@@ -139,7 +203,7 @@ describe('UserActionDropdown', () => {
       createComponent({
         member: {
           ...member,
-          type: 'ProjectMember',
+          type: MEMBER_MODEL_TYPE_PROJECT_MEMBER,
         },
         permissions: {
           canRemove: true,
@@ -148,7 +212,9 @@ describe('UserActionDropdown', () => {
     });
 
     it('sets member type correctly', () => {
-      expect(findRemoveMemberDropdownItem().props().memberType).toBe('ProjectMember');
+      expect(findRemoveMemberDropdownItem().props().memberModelType).toBe(
+        MEMBER_MODEL_TYPE_PROJECT_MEMBER,
+      );
     });
   });
 });

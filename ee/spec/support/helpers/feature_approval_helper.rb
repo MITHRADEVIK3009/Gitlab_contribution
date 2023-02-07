@@ -13,19 +13,6 @@ module FeatureApprovalHelper
     end
   end
 
-  def open_approver_select
-    within(modal_selector) do
-      find('.select2-input').click
-    end
-    wait_for_requests
-  end
-
-  def close_approver_select
-    within(modal_selector) do
-      find('.select2-input').send_keys :escape
-    end
-  end
-
   def remove_approver(name)
     el = page.find("#{modal_selector} .content-list li", text: /#{name}/i)
     el.find('button').click

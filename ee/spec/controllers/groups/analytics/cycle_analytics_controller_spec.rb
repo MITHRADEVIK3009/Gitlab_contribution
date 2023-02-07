@@ -67,19 +67,14 @@ RSpec.describe Groups::Analytics::CycleAnalyticsController, feature_category: :p
           get(:show, params: { group_id: group })
         end
 
-        it_behaves_like 'Snowplow event tracking' do
+        it_behaves_like 'Snowplow event tracking with RedisHLL context' do
           subject(:show_request) { get(:show, params: { group_id: group }) }
 
-          let(:feature_flag_name) { :route_hll_to_snowplow }
           let(:category) { 'Groups::Analytics::CycleAnalyticsController' }
           let(:action) { 'perform_analytics_usage_action' }
           let(:project) { nil }
           let(:namespace) { group }
           let(:property) { event }
-          let(:context) do
-            [Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: event).to_context.to_json]
-          end
-
           let(:label) { 'redis_hll_counters.analytics.g_analytics_valuestream_monthly' }
         end
       end
@@ -102,7 +97,7 @@ RSpec.describe Groups::Analytics::CycleAnalyticsController, feature_category: :p
     end
 
     context 'with group and value stream params' do
-      let(:value_stream) { create(:cycle_analytics_group_value_stream, group: group) }
+      let(:value_stream) { create(:cycle_analytics_value_stream, namespace: group) }
 
       it 'builds request params with group and value stream' do
         expect_next_instance_of(Gitlab::Analytics::CycleAnalytics::RequestParams) do |instance|
@@ -110,51 +105,6 @@ RSpec.describe Groups::Analytics::CycleAnalyticsController, feature_category: :p
         end
 
         get(:show, params: { group_id: group, value_stream_id: value_stream })
-      end
-    end
-  end
-
-  context 'GET use_aggregated_backend' do
-    context 'when the license is not available' do
-      it 'renders 403 error' do
-        put(:use_aggregated_backend, params: { group_id: group, enabled: false })
-
-        expect(response).to have_gitlab_http_status(:forbidden)
-      end
-    end
-
-    context 'when the license is available' do
-      before do
-        stub_licensed_features(cycle_analytics_for_groups: true)
-      end
-
-      context 'when non-existent group is given' do
-        it 'renders 404 error' do
-          get(:use_aggregated_backend, params: { group_id: 'unknown' })
-
-          expect(response).to have_gitlab_http_status(:not_found)
-        end
-      end
-
-      it 'succeeds' do
-        put(:use_aggregated_backend, params: { group_id: group, enabled: false })
-
-        expect(response).to be_successful
-        expect(json_response['enabled']).to eq(false)
-      end
-
-      context 'when the aggregation record is already created' do
-        before do
-          aggregation = Analytics::CycleAnalytics::Aggregation.safe_create_for_group(group)
-          aggregation.update!(enabled: false)
-        end
-
-        it 'succeeds' do
-          put(:use_aggregated_backend, params: { group_id: group, enabled: true })
-
-          expect(response).to be_successful
-          expect(json_response['enabled']).to eq(true)
-        end
       end
     end
   end

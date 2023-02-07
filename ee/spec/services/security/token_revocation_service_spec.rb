@@ -34,25 +34,54 @@ RSpec.describe Security::TokenRevocationService, '#execute' do
     stub_application_setting(secret_detection_revocation_token_types_url: revocation_token_types_url)
     stub_application_setting(secret_detection_token_revocation_token: 'token1')
     stub_application_setting(secret_detection_token_revocation_url: token_revocation_url)
-    stub_feature_flags(gitlab_pat_auto_revocation: false)
   end
 
   context 'when revoking a glpat token' do
     let_it_be(:glpat_token) { create(:personal_access_token) }
 
-    let_it_be(:revocable_keys) do
-      [{
-        'type': 'gitleaks_rule_id_gitlab_personal_access_token',
-        'token': glpat_token.token,
-        'location': 'https://example.com/some-repo/blob/abcdefghijklmnop/compromisedfile1.java'
-      }]
+    let_it_be(:vulnerability) do
+      double('Vulnerability') # rubocop:disable RSpec/VerifiedDoubles
     end
 
-    before do
-      stub_feature_flags(gitlab_pat_auto_revocation: true)
+    let_it_be(:revocable_keys) do
+      [
+        {
+          'type': 'gitleaks_rule_id_gitlab_personal_access_token',
+          'token': glpat_token.token,
+          'location': 'https://example.com/some-repo/blob/abcdefghijklmnop/compromisedfile1.java#L21',
+          'vulnerability': vulnerability
+        },
+        {
+          'type': 'gitleaks_rule_id_gitlab_personal_access_token',
+          'token': glpat_token.token,
+          'location': 'https://example.com/some-repo/blob/abcdefghijklmnop/compromisedfile1.java#L41',
+          'vulnerability': vulnerability
+        }
+      ]
     end
 
     it 'returns success' do
+      expect(PersonalAccessTokens::RevokeService).to receive(:new).once.and_call_original
+
+      audit_context = {
+        name: 'personal_access_token_revoked',
+        author: User.security_bot,
+        scope: User.security_bot,
+        target: glpat_token.user,
+        message: "Revoked personal access token with id #{glpat_token.id}"
+      }
+
+      expect(::Gitlab::Audit::Auditor).to receive(:audit).with(audit_context).and_call_original
+
+      expect(SystemNoteService)
+        .to receive(:change_vulnerability_state)
+        .with(
+          vulnerability,
+          User.security_bot,
+          s_("TokenRevocation|This Personal Access Token has been automatically revoked on detection. " \
+             "Consider investigating and rotating before marking this vulnerability as resolved.")
+        )
+
       expect(subject[:status]).to be(:success)
     end
   end

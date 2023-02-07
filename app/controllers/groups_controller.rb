@@ -36,6 +36,7 @@ class GroupsController < Groups::ApplicationController
 
   before_action only: :issues do
     push_frontend_feature_flag(:or_issuable_queries, group)
+    push_frontend_feature_flag(:frontend_caching, group)
     push_force_frontend_feature_flag(:work_items, group.work_items_feature_flag_enabled?)
   end
 
@@ -55,7 +56,7 @@ class GroupsController < Groups::ApplicationController
   ]
 
   feature_category :team_planning, [:issues, :issues_calendar, :preview_markdown]
-  feature_category :code_review, [:merge_requests, :unfoldered_environment_names]
+  feature_category :code_review_workflow, [:merge_requests, :unfoldered_environment_names]
   feature_category :projects, [:projects]
   feature_category :importers, [:export, :download_export]
   urgency :low, [:export, :download_export]
@@ -256,7 +257,7 @@ class GroupsController < Groups::ApplicationController
 
   def determine_layout
     if [:new, :create].include?(action_name.to_sym)
-      'application'
+      'dashboard'
     elsif [:edit, :update, :projects].include?(action_name.to_sym)
       'group_settings'
     else

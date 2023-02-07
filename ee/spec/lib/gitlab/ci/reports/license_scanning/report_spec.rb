@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report do
+RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report, feature_category: :license_compliance do
   include LicenseScanningReportHelpers
 
   describe '#by_license_name' do
@@ -23,56 +23,6 @@ RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report do
       let(:name) { 'TIM' }
 
       it { is_expected.to be_nil }
-    end
-  end
-
-  describe '#merge_dependencies_info!' do
-    subject { report.merge_dependencies_info!(dependencies) }
-
-    let(:report) { build(:ci_reports_license_scanning_report, :report_2) }
-    let(:dependency_list_report) { Gitlab::Ci::Reports::DependencyList::Report.new }
-
-    context 'without licensed dependencies' do
-      let(:library1) { build(:dependency, name: 'Library1') }
-      let(:library3) { build(:dependency, name: 'Library3') }
-      let(:dependencies) { [library3, library1] }
-
-      before do
-        subject
-      end
-
-      it 'does not merge dependency path' do
-        paths = all_dependency_paths(report)
-
-        expect(paths).to be_empty
-      end
-    end
-
-    context 'with licensed dependencies' do
-      let(:library1) { build(:dependency, :with_licenses, name: 'Library1') }
-      let(:library3) { build(:dependency, :with_licenses, name: 'Library3') }
-      let(:library4) { build(:dependency, :with_licenses, name: 'Library4') }
-      let(:dependencies) { [library1, library3, library4] }
-
-      let(:mit_license) { report.by_license_name('MIT') }
-      let(:apache_license) { report.by_license_name('Apache 2.0') }
-
-      before do
-        mit_license.add_dependency(name: 'Library4')
-        apache_license.add_dependency(name: 'Library3')
-
-        subject
-      end
-
-      it 'merge path to matched dependencies' do
-        dep1 = dependency_by_name(mit_license, 'Library1')
-        dep4 = dependency_by_name(mit_license, 'Library4')
-        dep3 = dependency_by_name(apache_license, 'Library3')
-
-        expect(dep1.path).to eq(library1.dig(:location, :blob_path))
-        expect(dep4.path).to eq(library4.dig(:location, :blob_path))
-        expect(dep3.path).to be_nil
-      end
     end
   end
 
@@ -275,25 +225,5 @@ RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report do
 
     it { expect(empty_report).to be_empty }
     it { expect(completed_report).not_to be_empty }
-  end
-
-  describe '.parse_from' do
-    context 'when parsing a v1 report' do
-      subject { described_class.parse_from(v1_json) }
-
-      let(:v1_json) { fixture_file('security_reports/master/gl-license-scanning-report.json', dir: 'ee') }
-
-      it { expect(subject.version).to eql('1.0') }
-      it { expect(subject.licenses.count).to eq(4) }
-    end
-
-    context 'when parsing a v2 report' do
-      subject { described_class.parse_from(v2_json) }
-
-      let(:v2_json) { fixture_file('security_reports/license_compliance/gl-license-scanning-report-v2.json', dir: 'ee') }
-
-      it { expect(subject.version).to eql('2.0') }
-      it { expect(subject.licenses.count).to eq(3) }
-    end
   end
 end

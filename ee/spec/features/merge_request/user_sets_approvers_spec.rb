@@ -2,14 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :code_review do
+RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :code_review_workflow do
   include ProjectForksHelper
   include FeatureApprovalHelper
+  include ListboxHelpers
 
   let(:user) { create(:user) }
   let(:project) { create(:project, :public, :repository) }
-  let!(:config_selector) { '.js-approval-rules' }
-  let!(:modal_selector) { '#mr-edit-approvals-create-modal' }
+  let(:config_selector) { '.js-approval-rules' }
+  let(:modal_selector) { '#mr-edit-approvals-create-modal' }
 
   context 'when editing an MR with a different author' do
     let(:author) { create(:user) }
@@ -25,10 +26,10 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
 
     it 'does not allow setting the author as an approver but allows setting the current user as an approver' do
       open_modal(text: 'Add approval rule')
-      open_approver_select
+      click_button 'Search users or groups'
 
-      expect(find('.select2-results')).not_to have_content(author.name)
-      expect(find('.select2-results')).to have_content(user.name)
+      expect_no_listbox_item(author.name)
+      expect_listbox_item(user.name)
     end
   end
 
@@ -47,16 +48,16 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
 
     it 'allows setting other users as approvers but does not allow setting the current user as an approver, and filters non members from approvers list', :sidekiq_might_not_need_inline do
       open_modal(text: 'Add approval rule')
-      open_approver_select
+      click_button 'Search users or groups'
 
-      expect(find('.select2-results')).to have_content(other_user.name)
-      expect(find('.select2-results')).not_to have_content(non_member.name)
+      expect_listbox_item(other_user.name)
+      expect_no_listbox_item(non_member.name)
     end
   end
 
   context "Group approvers" do
-    let(:project) { create(:project, :public, :repository, group: group) }
-    let(:group) { create(:group) }
+    let_it_be(:project) { create(:project, :public, :repository) }
+    let_it_be(:group) { create(:group) }
 
     context 'when creating an MR' do
       let(:other_user) { create(:user) }
@@ -73,18 +74,19 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
         visit project_new_merge_request_path(project, merge_request: { target_branch: 'master', source_branch: 'feature' })
 
         open_modal(text: 'Add approval rule')
-        open_approver_select
+        click_button 'Search users or groups'
 
-        expect(find('.select2-results')).not_to have_content(group.name)
+        expect_no_listbox_item(group.name)
 
-        close_approver_select
         group.add_developer(user) # only display groups that user has access to
-        open_approver_select
 
-        expect(find('.select2-results')).to have_content(group.name)
+        visit project_new_merge_request_path(project, merge_request: { target_branch: 'master', source_branch: 'feature' })
+        open_modal(text: 'Add approval rule')
+        click_button 'Search users or groups'
 
-        find('.select2-results .user-result', text: group.name).click
-        close_approver_select
+        expect_listbox_item(group.name)
+
+        select_listbox_item(group.name)
 
         within('.modal-content') do
           click_button 'Add approval rule'
@@ -143,12 +145,11 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
         visit edit_project_merge_request_path(group_project, group_project_merge_request)
 
         open_modal(text: 'Add approval rule')
-        open_approver_select
+        click_button 'Search users or groups'
 
-        expect(find('.select2-results')).to have_content(group.name)
+        expect_listbox_item(group.name)
 
-        find('.select2-results .user-result', text: group.name).click
-        close_approver_select
+        select_listbox_item(group.name)
         within('.modal-content') do
           click_button 'Add approval rule'
         end
@@ -205,11 +206,9 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
         find('.detail-page-header-actions').click_on 'Edit'
         open_modal
 
-        within_fieldset('Approvals required') do
-          expect(find_field.value).to eq '2'
+        expect(page).to have_field 'Approvals required', with: '2'
 
-          fill_in with: '3'
-        end
+        fill_in 'Approvals required', with: '3'
 
         click_button 'Update approval rule'
         click_on('Save changes')
@@ -224,9 +223,7 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
 
         open_modal
 
-        within_fieldset('Approvals required') do
-          expect(find_field.value).to eq '3'
-        end
+        expect(page).to have_field 'Approvals required', with: '3'
       end
     end
   end

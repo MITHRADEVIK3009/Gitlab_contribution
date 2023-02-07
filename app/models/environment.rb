@@ -74,7 +74,11 @@ class Environment < ApplicationRecord
   # Currently, the tier presence is validaed for newly created environments.
   # After the `BackfillEnvironmentTiers` background migration has been completed, we should remove `on: :create`.
   # See https://gitlab.com/gitlab-org/gitlab/-/issues/385253.
-  validates :tier, presence: true, on: :create
+  # Todo: Remove along with FF `validate_environment_tier_presence`.
+  validates :tier, presence: true, on: :create, unless: :validate_environment_tier_present?
+
+  validates :tier, presence: true, if: :validate_environment_tier_present?
+
   validate :safe_external_url
   validate :merge_request_not_changed
 
@@ -97,6 +101,27 @@ class Environment < ApplicationRecord
   scope :preload_project, -> { preload(:project) }
   scope :auto_stoppable, -> (limit) { available.where('auto_stop_at < ?', Time.zone.now).limit(limit) }
   scope :auto_deletable, -> (limit) { stopped.where('auto_delete_at < ?', Time.zone.now).limit(limit) }
+
+  scope :deployed_and_updated_before, -> (project_id, before) do
+    # this query joins deployments and filters out any environment that has recent deployments
+    joins = %{
+    LEFT JOIN "deployments" on "deployments".environment_id = "environments".id
+        AND "deployments".project_id = #{project_id}
+        AND "deployments".updated_at >= #{connection.quote(before)}
+    }
+    Environment.joins(joins)
+               .where(project_id: project_id, updated_at: ...before)
+               .group('id', 'deployments.id')
+               .having('deployments.id IS NULL')
+  end
+  scope :without_protected, -> (project) {} # no-op when not in EE mode
+
+  scope :without_names, -> (names) do
+    where.not(name: names)
+  end
+  scope :without_tiers, -> (tiers) do
+    where.not(tier: tiers)
+  end
 
   ##
   # Search environments which have names like the given query.
@@ -578,6 +603,10 @@ class Environment < ApplicationRecord
     else
       self.class.tiers[:other]
     end
+  end
+
+  def validate_environment_tier_present?
+    Feature.enabled?(:validate_environment_tier_presence, self.project)
   end
 end
 

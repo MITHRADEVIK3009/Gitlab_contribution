@@ -8,7 +8,11 @@ import { createAlert } from '~/flash';
 import axios from '~/lib/utils/axios_utils';
 import { formatDate } from '~/lib/utils/datetime_utility';
 import downloader from '~/lib/utils/downloader';
-import statusCodes, { HTTP_STATUS_ACCEPTED } from '~/lib/utils/http_status';
+import {
+  HTTP_STATUS_ACCEPTED,
+  HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_OK,
+} from '~/lib/utils/http_status';
 
 jest.mock('~/flash');
 jest.mock('~/lib/utils/downloader');
@@ -35,7 +39,7 @@ describe('Csv Button Export', () => {
       .onPost(vulnerabilitiesExportEndpoint)
       .reply(HTTP_STATUS_ACCEPTED, { _links: { self: 'status/url' } });
 
-    mock.onGet('status/url').reply(statusCodes.OK, { _links: { download }, status });
+    mock.onGet('status/url').reply(HTTP_STATUS_OK, { _links: { download }, status });
   };
 
   afterEach(() => {
@@ -81,7 +85,7 @@ describe('Csv Button Export', () => {
     });
 
     it('shows the flash error when backend fails to generate the export', async () => {
-      mock.onPost(vulnerabilitiesExportEndpoint).reply(statusCodes.NOT_FOUND, {});
+      mock.onPost(vulnerabilitiesExportEndpoint).reply(HTTP_STATUS_NOT_FOUND, {});
 
       findCsvExportButton().vm.$emit('click');
       await axios.waitForAll();

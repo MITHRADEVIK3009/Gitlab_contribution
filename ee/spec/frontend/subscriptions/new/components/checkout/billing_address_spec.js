@@ -69,7 +69,7 @@ describe('Billing Address', () => {
     });
 
     it('should display the select prompt', () => {
-      expect(countrySelect().html()).toContain('<option value="">Please select a country</option>');
+      expect(countrySelect().html()).toContain('<option value="">Select a country</option>');
     });
 
     it('should display the countries returned from the server', () => {
@@ -145,6 +145,22 @@ describe('Billing Address', () => {
       await nextTick();
 
       expect(isStepValid()).toBe(false);
+    });
+
+    it('should be invalid when state is undefined for countries that require state', async () => {
+      store.commit(types.UPDATE_COUNTRY, 'US');
+      store.commit(types.UPDATE_COUNTRY_STATE, null);
+      await nextTick();
+
+      expect(isStepValid()).toBe(false);
+    });
+
+    it(`should be valid when state is undefined for countries that don't require state`, async () => {
+      store.commit(types.UPDATE_COUNTRY, 'NZL');
+      store.commit(types.UPDATE_COUNTRY_STATE, null);
+      await nextTick();
+
+      expect(isStepValid()).toBe(true);
     });
 
     it('should be invalid when streetAddressLine1 is undefined', async () => {

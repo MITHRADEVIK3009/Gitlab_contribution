@@ -2,16 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Groups > Settings > User configures Insights', :js, feature_category: :subgroups do
-  include Select2Helper
+RSpec.describe 'Groups > Settings > User configures Insights', :js, feature_category: :value_stream_management do
+  include ListboxHelpers
 
-  let(:user) { create(:user) }
-  let(:group) { create(:group) }
-  let(:subgroup) { create(:group, parent: group) }
-  let(:project) { create(:project, namespace: subgroup) }
+  let_it_be(:group) { create(:group) }
+  let_it_be(:subgroup) { create(:group, parent: group) }
+  let_it_be(:project) { create(:project, namespace: subgroup) }
+  let_it_be(:user) { create(:user).tap { |u| group.add_owner(u) } }
 
   before do
-    group.add_owner(user)
     sign_in(user)
   end
 
@@ -38,7 +37,7 @@ RSpec.describe 'Groups > Settings > User configures Insights', :js, feature_cate
       expect(page).to have_content 'Insights'
 
       page.within '.insights-settings form' do
-        select2(project.id, from: '#group_insight_attributes_project_id')
+        select_from_listbox(project.full_name, from: "Search for project")
 
         click_button 'Save changes'
 

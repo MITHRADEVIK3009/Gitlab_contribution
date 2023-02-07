@@ -1,5 +1,5 @@
 import { GlSprintf, GlLink } from '@gitlab/ui';
-import { getSourceUrl } from 'ee/security_orchestration/components/utils';
+import { getPolicyListUrl } from 'ee/security_orchestration/components/utils';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import PolicyDrawerLayout from 'ee/security_orchestration/components/policy_drawer/policy_drawer_layout.vue';
 import {
@@ -14,7 +14,7 @@ import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import {
   mockGroupScanExecutionPolicy,
   mockProjectScanExecutionPolicy,
-} from '../../mocks/mock_data';
+} from '../../mocks/mock_scan_execution_policy_data';
 
 describe('PolicyDrawerLayout component', () => {
   let wrapper;
@@ -47,10 +47,6 @@ describe('PolicyDrawerLayout component', () => {
       },
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe.each`
     context                 | propsData                                                               | enabled  | hasDescription
@@ -90,7 +86,7 @@ describe('PolicyDrawerLayout component', () => {
       factory({ propsData: { policy: mockGroupScanExecutionPolicy } });
       expect(findSprintf().text()).toMatchInterpolatedText(INHERITED_LABEL);
       expect(findLink().attributes('href')).toBe(
-        getSourceUrl(mockGroupScanExecutionPolicy.source.namespace.fullPath),
+        getPolicyListUrl({ namespacePath: mockGroupScanExecutionPolicy.source.namespace.fullPath }),
       );
     });
 

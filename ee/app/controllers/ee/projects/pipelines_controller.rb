@@ -10,8 +10,6 @@ module EE
         before_action :authorize_read_licenses!, only: [:licenses]
         before_action do
           push_frontend_feature_flag(:pipeline_security_dashboard_graphql, project, type: :development)
-          push_frontend_feature_flag(:graphql_code_quality_full_report, project, type: :development)
-          push_frontend_feature_flag(:use_api_for_payment_validation, project)
         end
 
         feature_category :license_compliance, [:licenses]
@@ -30,8 +28,8 @@ module EE
       end
 
       def licenses
-        report_exists = ::Gitlab::LicenseScanning::Report.new(project, pipeline).expose_license_scanning_data?
-        return access_to_licenses_denied! unless report_exists
+        report = ::Gitlab::LicenseScanning.scanner_for_pipeline(pipeline)
+        return access_to_licenses_denied! unless report.has_data?
 
         respond_to do |format|
           format.html do

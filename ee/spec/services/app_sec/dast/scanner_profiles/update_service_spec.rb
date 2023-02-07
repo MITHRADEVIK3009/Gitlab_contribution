@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
+RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService, :dynamic_analysis,
+                                                             feature_category: :dynamic_application_security_testing do
   let_it_be(:user) { create(:user) }
   let_it_be(:dast_profile, reload: true) { create(:dast_scanner_profile, target_timeout: 200, spider_timeout: 5000) }
   let_it_be(:dast_profile_2, reload: true) { create(:dast_scanner_profile) }
@@ -17,22 +18,24 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
   let(:new_use_ajax_spider) { !dast_profile.use_ajax_spider }
   let(:new_show_debug_messages) { !dast_profile.show_debug_messages }
 
+  let(:params) do
+    {
+      id: dast_scanner_profile_id,
+      profile_name: new_profile_name,
+      target_timeout: new_target_timeout,
+      spider_timeout: new_spider_timeout,
+      scan_type: new_scan_type,
+      use_ajax_spider: new_use_ajax_spider,
+      show_debug_messages: new_show_debug_messages
+    }
+  end
+
   before do
     stub_licensed_features(security_on_demand_scans: true)
   end
 
   describe '#execute' do
-    subject do
-      described_class.new(project, user).execute(
-        id: dast_scanner_profile_id,
-        profile_name: new_profile_name,
-        target_timeout: new_target_timeout,
-        spider_timeout: new_spider_timeout,
-        scan_type: new_scan_type,
-        use_ajax_spider: new_use_ajax_spider,
-        show_debug_messages: new_show_debug_messages
-      )
-    end
+    subject { described_class.new(project: project, current_user: user, params: params).execute }
 
     let(:dast_scanner_profile_id) { dast_profile.id }
     let(:status) { subject.status }
@@ -55,8 +58,8 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
         project_2.add_developer(user)
       end
 
-      subject do
-        described_class.new(project_2, user).execute(
+      let(:params) do
+        {
           id: dast_profile.id,
           profile_name: new_profile_name,
           target_timeout: new_target_timeout,
@@ -64,8 +67,10 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
           scan_type: new_scan_type,
           use_ajax_spider: new_use_ajax_spider,
           show_debug_messages: new_show_debug_messages
-        )
+        }
       end
+
+      subject { described_class.new(project: project_2, current_user: user, params: params).execute }
 
       it 'returns an error status' do
         expect(status).to eq(:error)
@@ -107,14 +112,16 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
       end
 
       context 'when the user omits unrequired elements' do
-        subject do
-          described_class.new(project, user).execute(
+        let(:params) do
+          {
             id: dast_scanner_profile_id,
             profile_name: new_profile_name,
             target_timeout: new_target_timeout,
             spider_timeout: new_spider_timeout
-          )
+          }
         end
+
+        subject { described_class.new(project: project, current_user: user, params: params).execute }
 
         it 'does not update those elements' do
           updated_dast_scanner_profile = payload.reload

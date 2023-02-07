@@ -6,8 +6,11 @@ Object {
   "isDirectMember": false,
   "memberType": "user",
   "permissions": Object {
+    "canBan": undefined,
+    "canDisableTwoFactor": false,
     "canOverride": false,
     "canRemove": false,
+    "canRemoveBlockedByLastOwner": false,
     "canResend": false,
     "canUnban": false,
     "canUpdate": false,

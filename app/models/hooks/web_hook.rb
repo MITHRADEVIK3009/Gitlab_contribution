@@ -41,6 +41,7 @@ class WebHook < ApplicationRecord
   after_initialize :initialize_url_variables
 
   before_validation :reset_token
+  before_validation :reset_url_variables, unless: ->(hook) { hook.is_a?(ServiceHook) }
   before_validation :set_branch_filter_nil, if: :branch_filter_strategy_all_branches?
   validates :push_events_branch_filter, untrusted_regexp: true, if: :branch_filter_strategy_regex?
   validates :push_events_branch_filter, "web_hooks/wildcard_branch_filter": true, if: :branch_filter_strategy_wildcard?
@@ -54,31 +55,6 @@ class WebHook < ApplicationRecord
     regex: 1,
     all_branches: 2
   }, _prefix: true
-
-  scope :executable, -> do
-    where('recent_failures <= ? AND (disabled_until IS NULL OR disabled_until < ?)', FAILURE_THRESHOLD, Time.current)
-  end
-
-  # Inverse of executable
-  scope :disabled, -> do
-    where('recent_failures > ? OR disabled_until >= ?', FAILURE_THRESHOLD, Time.current)
-  end
-
-  def executable?
-    !temporarily_disabled? && !permanently_disabled?
-  end
-
-  def temporarily_disabled?
-    return false if recent_failures <= FAILURE_THRESHOLD
-
-    disabled_until.present? && disabled_until >= Time.current
-  end
-
-  def permanently_disabled?
-    return false if disabled_until.present?
-
-    recent_failures > FAILURE_THRESHOLD
-  end
 
   # rubocop: disable CodeReuse/ServiceClass
   def execute(data, hook_name, force: false)
@@ -111,8 +87,6 @@ class WebHook < ApplicationRecord
   end
 
   def disable!
-    return if permanently_disabled?
-
     update_attribute(:recent_failures, EXCEEDED_FAILURE_THRESHOLD)
   end
 
@@ -126,8 +100,6 @@ class WebHook < ApplicationRecord
   # Don't actually back-off until FAILURE_THRESHOLD failures have been seen
   # we mark the grace-period using the recent_failures counter
   def backoff!
-    return if permanently_disabled? || (backoff_count >= MAX_FAILURES && temporarily_disabled?)
-
     attrs = { recent_failures: next_failure_count }
 
     if recent_failures >= FAILURE_THRESHOLD
@@ -136,7 +108,7 @@ class WebHook < ApplicationRecord
     end
 
     assign_attributes(attrs)
-    save(validate: false)
+    save(validate: false) if changed?
   end
 
   def failed!
@@ -164,16 +136,6 @@ class WebHook < ApplicationRecord
   # Custom attributes to be included in the worker context.
   def application_context
     { related_class: type }
-  end
-
-  def alert_status
-    if temporarily_disabled?
-      :temporarily_disabled
-    elsif permanently_disabled?
-      :disabled
-    else
-      :executable
-    end
   end
 
   # Exclude binary columns by default - they have no sensible JSON encoding
@@ -211,6 +173,10 @@ class WebHook < ApplicationRecord
 
   def reset_token
     self.token = nil if url_changed? && !encrypted_token_changed?
+  end
+
+  def reset_url_variables
+    self.url_variables = {} if url_changed? && !encrypted_url_variables_changed?
   end
 
   def next_failure_count

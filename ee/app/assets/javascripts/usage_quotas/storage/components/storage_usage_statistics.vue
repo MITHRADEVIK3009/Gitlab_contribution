@@ -1,8 +1,8 @@
 <script>
 import { GlIcon, GlLink, GlButton } from '@gitlab/ui';
 import StorageStatisticsCard from 'ee/usage_quotas/storage/components/storage_statistics_card.vue';
+import { projectHelpPaths } from '~/usage_quotas/storage/constants';
 import {
-  projectHelpPaths,
   BUY_STORAGE,
   STORAGE_STATISTICS_USAGE_QUOTA_LEARN_MORE,
   STORAGE_STATISTICS_NAMESPACE_STORAGE_USED,
@@ -120,7 +120,7 @@ export default {
       :show-progress-bar="storageLimitEnforced"
       :loading="loading"
       data-testid="purchased-usage-card"
-      data-qa-selector="purchased_usage_total_free"
+      data-qa-selector="purchased_usage_total"
       class="gl-flex-grow-1"
     >
       <template #actions>

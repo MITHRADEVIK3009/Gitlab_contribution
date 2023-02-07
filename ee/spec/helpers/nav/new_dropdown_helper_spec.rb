@@ -18,13 +18,17 @@ RSpec.describe Nav::NewDropdownHelper do
     context 'with group and can create_epic' do
       it 'shows create epic menu item' do
         expect(subject[:menu_sections][0]).to eq({
-          title: 'This group',
+          title: 'In this group',
           menu_items: [
             ::Gitlab::Nav::TopNavMenuItem.build(
               id: 'create_epic',
               title: 'New epic',
               href: "/groups/#{group.path}/-/epics/new",
-              data: { track_action: 'click_link_new_epic', track_label: 'plus_menu_dropdown' }
+              data: {
+                track_action: 'click_link_new_epic',
+                track_label: 'plus_menu_dropdown',
+                track_property: 'navigation_top'
+              }
             )
           ]
         })

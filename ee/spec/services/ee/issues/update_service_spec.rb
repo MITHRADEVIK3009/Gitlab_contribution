@@ -2,11 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Issues::UpdateService do
+RSpec.describe Issues::UpdateService, feature_category: :team_planning do
   let_it_be(:group) { create(:group) }
   let_it_be_with_reload(:project) { create(:project, group: group) }
   let_it_be_with_reload(:issue) { create(:issue, project: project) }
   let_it_be(:epic) { create(:epic, group: group) }
+  let_it_be(:non_member) { create(:user) }
 
   let(:author) { issue.author }
   let(:user) { author }
@@ -54,6 +55,40 @@ RSpec.describe Issues::UpdateService do
       end
     end
 
+    context 'update health_status' do
+      before do
+        stub_licensed_features(issuable_health_status: true)
+
+        project.add_developer(user)
+
+        issue.update!(health_status: :needs_attention)
+      end
+
+      context 'when health_status has changed' do
+        it "triggers 'issuableHealthStatusUpdated' subscription" do
+          expect(GraphqlTriggers).to receive(:issuable_health_status_updated).with(issue).and_call_original
+
+          update_issue(health_status: :on_track)
+        end
+      end
+
+      context 'when health_status remains unchanged' do
+        it "does not trigger 'issuableHealthStatusUpdated' subscription" do
+          expect(GraphqlTriggers).not_to receive(:issuable_health_status_updated)
+
+          update_issue(health_status: :needs_attention)
+        end
+      end
+
+      context 'when health_status param is not provided' do
+        it "does not trigger 'issuableHealthStatusUpdated' subscription" do
+          expect(GraphqlTriggers).not_to receive(:issuable_health_status_updated)
+
+          update_issue(title: "foobar")
+        end
+      end
+    end
+
     context 'refresh epic dates' do
       let_it_be(:cadence) { create(:iterations_cadence, group: group) }
 
@@ -67,7 +102,7 @@ RSpec.describe Issues::UpdateService do
         it 'calls UpdateDatesService' do
           expect(Epics::UpdateDatesService).to receive(:new).with([epic]).and_call_original.twice
 
-          update_issue(milestone: milestone)
+          update_issue(milestone_id: milestone.id)
           update_issue(milestone_id: nil)
         end
       end
@@ -308,9 +343,7 @@ RSpec.describe Issues::UpdateService do
       subject { update_issue(params) }
 
       context 'when a user does not have permissions to assign an epic' do
-        before do
-          project.add_guest(author)
-        end
+        let(:user) { non_member }
 
         it 'raises an exception' do
           expect { subject }.to raise_error(Gitlab::Access::AccessDeniedError)
@@ -413,7 +446,7 @@ RSpec.describe Issues::UpdateService do
           let_it_be(:milestone) { create(:milestone, project: project) }
           let_it_be(:assignee_user1) { create(:user) }
 
-          let(:params) { { epic: epic, milestone: milestone, assignee_ids: [assignee_user1.id] } }
+          let(:params) { { epic: epic, milestone_id: milestone.id, assignee_ids: [assignee_user1.id] } }
 
           before do
             project.add_guest(assignee_user1)
@@ -567,6 +600,15 @@ RSpec.describe Issues::UpdateService do
           expect(service_double).to receive(:execute)
           expect(project).to receive(:execute_hooks).with(expected_full_payload, :issue_hooks)
           expect(project).to receive(:execute_integrations).with(expected_full_payload, :issue_hooks)
+
+          # For incident specific actions
+          expected_full_payload = include(
+            expected_payload.merge(
+              event_type: 'incident',
+              object_kind: 'incident'
+            )
+          )
+          expect(project).to receive(:execute_integrations).with(expected_full_payload, :incident_hooks)
 
           update_issue(opts)
         end

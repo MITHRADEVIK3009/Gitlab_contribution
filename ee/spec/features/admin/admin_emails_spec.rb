@@ -25,7 +25,7 @@ RSpec.describe 'Admin::Emails', :clean_gitlab_redis_shared_state do
     end
   end
 
-  context 'when usage ping is enabled', feature_category: :rvice_ping do
+  context 'when usage ping is enabled', feature_category: :service_ping do
     before do
       stub_licensed_features(send_emails_from_admin_area: false)
       stub_application_setting(usage_ping_enabled: true)
@@ -57,13 +57,13 @@ RSpec.describe 'Admin::Emails', :clean_gitlab_redis_shared_state do
   end
 
   context 'when `send_emails_from_admin_area` feature is licensed',
-  feature_category: :authentication_and_authorization do
+  :js, feature_category: :authentication_and_authorization do
     let(:rate_limited_alert) do
       'An email notification was recently sent from the admin panel. '\
       'Please wait 10 minutes before attempting to send another message.'
     end
 
-    let(:submit_button) { find('input[type="submit"]') }
+    let(:submit_button) { find('button[type="submit"]') }
 
     before do
       stub_licensed_features(send_emails_from_admin_area: true)

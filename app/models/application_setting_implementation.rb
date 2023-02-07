@@ -33,7 +33,7 @@ module ApplicationSettingImplementation
   DEFAULT_MINIMUM_PASSWORD_LENGTH = 8
 
   class_methods do
-    def defaults
+    def defaults # rubocop:disable Metrics/AbcSize
       {
         admin_mode: false,
         after_sign_up_text: nil,
@@ -41,6 +41,7 @@ module ApplicationSettingImplementation
         akismet_api_key: nil,
         allow_local_requests_from_system_hooks: true,
         allow_local_requests_from_web_hooks_and_services: false,
+        allow_possible_spam: false,
         asset_proxy_enabled: false,
         authorized_keys_enabled: true, # TODO default to false if the instance is configured to use AuthorizedKeysCommand
         commit_email_hostname: default_commit_email_hostname,
@@ -246,8 +247,15 @@ module ApplicationSettingImplementation
         users_get_by_id_limit_allowlist: [],
         can_create_group: true,
         bulk_import_enabled: false,
-        allow_runner_registration_token: true
-      }
+        allow_runner_registration_token: true,
+        user_defaults_to_private_profile: false
+      }.tap do |hsh|
+        hsh.merge!(non_production_defaults) unless Rails.env.production?
+      end
+    end
+
+    def non_production_defaults
+      {}
     end
 
     def default_commit_email_hostname
@@ -295,11 +303,11 @@ module ApplicationSettingImplementation
   end
 
   def domain_allowlist_raw
-    array_to_string(self.domain_allowlist)
+    array_to_string(domain_allowlist)
   end
 
   def domain_denylist_raw
-    array_to_string(self.domain_denylist)
+    array_to_string(domain_denylist)
   end
 
   def domain_allowlist_raw=(values)
@@ -315,7 +323,7 @@ module ApplicationSettingImplementation
   end
 
   def outbound_local_requests_allowlist_raw
-    array_to_string(self.outbound_local_requests_whitelist)
+    array_to_string(outbound_local_requests_whitelist)
   end
 
   def outbound_local_requests_allowlist_raw=(values)
@@ -348,7 +356,7 @@ module ApplicationSettingImplementation
   end
 
   def protected_paths_raw
-    array_to_string(self.protected_paths)
+    array_to_string(protected_paths)
   end
 
   def protected_paths_raw=(values)
@@ -356,7 +364,7 @@ module ApplicationSettingImplementation
   end
 
   def notes_create_limit_allowlist_raw
-    array_to_string(self.notes_create_limit_allowlist)
+    array_to_string(notes_create_limit_allowlist)
   end
 
   def notes_create_limit_allowlist_raw=(values)
@@ -364,7 +372,7 @@ module ApplicationSettingImplementation
   end
 
   def users_get_by_id_limit_allowlist_raw
-    array_to_string(self.users_get_by_id_limit_allowlist)
+    array_to_string(users_get_by_id_limit_allowlist)
   end
 
   def users_get_by_id_limit_allowlist_raw=(values)
@@ -515,12 +523,6 @@ module ApplicationSettingImplementation
     static_objects_external_storage_url.present?
   end
 
-  # This will eventually be configurable
-  # https://gitlab.com/gitlab-org/gitlab/issues/208161
-  def web_ide_clientside_preview_bundler_url
-    'https://sandbox-prod.gitlab-static.net'
-  end
-
   def ensure_key_restrictions!
     return if Gitlab::Database.read_only?
     return unless Gitlab::FIPS.enabled?
@@ -534,7 +536,7 @@ module ApplicationSettingImplementation
 
   def set_max_key_restriction!(key_type)
     attr_name = "#{key_type}_key_restriction"
-    current = self.attributes[attr_name].to_i
+    current = attributes[attr_name].to_i
 
     return if current == KeyRestrictionValidator::FORBIDDEN
 
@@ -547,7 +549,7 @@ module ApplicationSettingImplementation
         [min_size, current].max
       end
 
-    self.assign_attributes({ attr_name => new_value })
+    assign_attributes({ attr_name => new_value })
   end
 
   def separate_allowlists(string_array)

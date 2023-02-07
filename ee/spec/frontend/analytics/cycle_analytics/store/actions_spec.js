@@ -14,7 +14,12 @@ import {
   I18N_VSA_ERROR_STAGE_MEDIAN,
 } from '~/analytics/cycle_analytics/constants';
 import { createAlert } from '~/flash';
-import httpStatusCodes, { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
+import {
+  HTTP_STATUS_BAD_REQUEST,
+  HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_INTERNAL_SERVER_ERROR,
+  HTTP_STATUS_OK,
+} from '~/lib/utils/http_status';
 import { allowedStages as stages, valueStreams, endpoints, groupLabels } from '../mock_data';
 
 const group = { fullPath: 'fake_group_full_path' };
@@ -203,7 +208,7 @@ describe('Value Stream Analytics actions', () => {
 
   describe('receiveCycleAnalyticsDataError', () => {
     it(`commits the ${types.RECEIVE_VALUE_STREAM_DATA_ERROR} mutation on a 403 response`, () => {
-      const response = { status: 403 };
+      const response = { status: HTTP_STATUS_FORBIDDEN };
       return testAction(
         actions.receiveCycleAnalyticsDataError,
         { response },
@@ -219,7 +224,7 @@ describe('Value Stream Analytics actions', () => {
     });
 
     it(`commits the ${types.RECEIVE_VALUE_STREAM_DATA_ERROR} mutation on a non 403 error response`, () => {
-      const response = { status: 500 };
+      const response = { status: HTTP_STATUS_INTERNAL_SERVER_ERROR };
       return testAction(
         actions.receiveCycleAnalyticsDataError,
         { response },
@@ -235,7 +240,7 @@ describe('Value Stream Analytics actions', () => {
     });
 
     it('will flash an error when the response is not 403', () => {
-      const response = { status: 500 };
+      const response = { status: HTTP_STATUS_INTERNAL_SERVER_ERROR };
       actions.receiveCycleAnalyticsDataError(
         {
           commit: () => {},
@@ -363,7 +368,7 @@ describe('Value Stream Analytics actions', () => {
 
   describe('fetchGroupLabels', () => {
     beforeEach(() => {
-      mock.onGet(endpoints.groupLabels).reply(httpStatusCodes.OK, groupLabels);
+      mock.onGet(endpoints.groupLabels).reply(HTTP_STATUS_OK, groupLabels);
     });
 
     it(`will commit the "REQUEST_GROUP_LABELS" and "RECEIVE_GROUP_LABELS_SUCCESS" mutations`, () => {

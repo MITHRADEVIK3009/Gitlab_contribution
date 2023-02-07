@@ -38,23 +38,35 @@ module Gitlab
 
       SKIP_LOG_METHOD_MISSING_FOR_COMMANDS = %i[info].freeze
 
-      READ_COMMANDS = %i[
-        exists
-        exists?
-        get
-        hexists
-        hget
-        hgetall
-        hlen
-        hmget
-        mapped_hmget
-        mget
-        scard
-        sismember
-        smembers
-        sscan
-        ttl
-      ].freeze
+      # For ENUMERATOR_CACHE_HIT_VALIDATOR and READ_CACHE_HIT_VALIDATOR,
+      # we define procs to validate cache hit. The only other acceptable value is nil,
+      # in the case of errors being raised.
+      #
+      # If a command has no empty response, set ->(val) { true }
+      #
+      # Ref: https://www.rubydoc.info/github/redis/redis-rb/Redis/Commands
+      #
+      READ_CACHE_HIT_VALIDATOR = {
+        exists: ->(val) { val != 0 },
+        exists?: ->(val) { val },
+        get: ->(val) { !val.nil? },
+        hexists: ->(val) { val },
+        hget: ->(val) { !val.nil? },
+        hgetall:  ->(val) { val.is_a?(Hash) && !val.empty? },
+        hlen: ->(val) { val != 0 },
+        hmget: ->(val) { val.is_a?(Array) && !val.compact.empty? },
+        hscan_each: ->(val) { val.is_a?(Enumerator) && !val.first.nil? },
+        mapped_hmget: ->(val) { val.is_a?(Hash) && !val.compact.empty? },
+        mget: ->(val) { val.is_a?(Array) && !val.compact.empty? },
+        scan_each: ->(val) { val.is_a?(Enumerator) && !val.first.nil? },
+        scard: ->(val) { val != 0 },
+        sismember: ->(val) { val },
+        smembers: ->(val) { val.is_a?(Array) && !val.empty? },
+        sscan: ->(val) { val != ['0', []] },
+        sscan_each: ->(val) { val.is_a?(Enumerator) && !val.first.nil? },
+        ttl: ->(val) { val != 0 && val != -2 }, # ttl returns -2 if the key does not exist. See https://redis.io/commands/ttl/
+        zscan_each: ->(val) { val.is_a?(Enumerator) && !val.first.nil? }
+      }.freeze
 
       WRITE_COMMANDS = %i[
         del
@@ -99,12 +111,12 @@ module Gitlab
       end
 
       # rubocop:disable GitlabSecurity/PublicSend
-      READ_COMMANDS.each do |name|
-        define_method(name) do |*args, &block|
+      READ_CACHE_HIT_VALIDATOR.each_key do |name|
+        define_method(name) do |*args, **kwargs, &block|
           if use_primary_and_secondary_stores?
-            read_command(name, *args, &block)
+            read_command(name, *args, **kwargs, &block)
           else
-            default_store.send(name, *args, &block)
+            default_store.send(name, *args, **kwargs, &block)
           end
         end
       end
@@ -157,11 +169,15 @@ module Gitlab
       end
 
       def use_primary_and_secondary_stores?
-        feature_enabled?("use_primary_and_secondary_stores_for")
+        feature_table_exists? &&
+          Feature.enabled?("use_primary_and_secondary_stores_for_#{instance_name.underscore}") && # rubocop:disable Cop/FeatureFlagUsage
+          !same_redis_store?
       end
 
       def use_primary_store_as_default?
-        feature_enabled?("use_primary_store_as_default_for")
+        feature_table_exists? &&
+          Feature.enabled?("use_primary_store_as_default_for_#{instance_name.underscore}") && # rubocop:disable Cop/FeatureFlagUsage
+          !same_redis_store?
       end
 
       def increment_pipelined_command_error_count(command_name)
@@ -188,17 +204,23 @@ module Gitlab
           extra.merge(command_name: command_name, instance_name: instance_name))
       end
 
+      def ping(message = nil)
+        if use_primary_and_secondary_stores?
+          # Both stores have to response success for the ping to be considered success.
+          # We assume both stores cannot return different responses (only both "PONG" or both echo the message).
+          # If either store is not reachable, an Error will be raised anyway thus taking any response works.
+          [primary_store, secondary_store].map { |store| store.ping(message) }.first
+        else
+          default_store.ping(message)
+        end
+      end
+
       private
 
       # @return [Boolean]
-      def feature_enabled?(prefix)
-        feature_table_exists? &&
-          Feature.enabled?("#{prefix}_#{instance_name.underscore}") && # rubocop:disable Cop/FeatureFlagUsage
-          !same_redis_store?
-      end
-
-      # @return [Boolean]
       def feature_table_exists?
+        # Use table_exists? (which uses ActiveRecord's schema cache) instead of Feature.feature_flags_available?
+        # as the latter runs a ';' SQL query which causes a connection to be checked out.
         Feature::FlipperFeature.table_exists?
       rescue StandardError
         false
@@ -217,11 +239,11 @@ module Gitlab
         increment_method_missing_count(command_name)
       end
 
-      def read_command(command_name, *args, &block)
+      def read_command(command_name, *args, **kwargs, &block)
         if @instance
-          send_command(@instance, command_name, *args, &block)
+          send_command(@instance, command_name, *args, **kwargs, &block)
         else
-          read_one_with_fallback(command_name, *args, &block)
+          read_one_with_fallback(command_name, *args, **kwargs, &block)
         end
       end
 
@@ -233,19 +255,28 @@ module Gitlab
         end
       end
 
-      def read_one_with_fallback(command_name, *args, &block)
+      def read_one_with_fallback(command_name, *args, **kwargs, &block)
         begin
-          value = send_command(primary_store, command_name, *args, &block)
+          value = send_command(primary_store, command_name, *args, **kwargs, &block)
         rescue StandardError => e
           log_error(e, command_name,
             multi_store_error_message: FAILED_TO_READ_ERROR_MESSAGE)
         end
 
-        value || fallback_read(command_name, *args, &block)
+        return value if block.nil? && cache_hit?(command_name, value)
+
+        fallback_read(command_name, *args, **kwargs, &block)
       end
 
-      def fallback_read(command_name, *args, &block)
-        value = send_command(secondary_store, command_name, *args, &block)
+      def cache_hit?(command, value)
+        validator = READ_CACHE_HIT_VALIDATOR[command]
+        return false unless validator
+
+        !value.nil? && validator.call(value)
+      end
+
+      def fallback_read(command_name, *args, **kwargs, &block)
+        value = send_command(secondary_store, command_name, *args, **kwargs, &block)
 
         if value
           log_error(ReadFromPrimaryError.new, command_name)

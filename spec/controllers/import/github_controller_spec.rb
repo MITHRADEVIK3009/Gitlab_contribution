@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Import::GithubController do
+RSpec.describe Import::GithubController, feature_category: :importers do
   include ImportSpecHelper
 
   let(:provider) { :github }
@@ -138,7 +138,7 @@ RSpec.describe Import::GithubController do
       it 'calls repos list from provider with expected args' do
         expect_next_instance_of(Gitlab::GithubImport::Clients::Proxy) do |client|
           expect(client).to receive(:repos)
-            .with(expected_filter, expected_pagination_options)
+            .with(expected_filter, expected_options)
             .and_return({ repos: [], page_info: {} })
         end
 
@@ -155,11 +155,16 @@ RSpec.describe Import::GithubController do
     let(:provider_token) { 'asdasd12345' }
     let(:client_auth_success) { true }
     let(:client_stub) { instance_double(Gitlab::GithubImport::Client, user: { login: 'user' }) }
-    let(:expected_pagination_options) { pagination_params.merge(first: 25, page: 1, per_page: 25) }
-    let(:expected_filter) { nil }
     let(:params) { nil }
     let(:pagination_params) { { before: nil, after: nil } }
+    let(:relation_params) { { relation_type: nil, organization_login: '' } }
     let(:provider_repos) { [] }
+    let(:expected_filter) { '' }
+    let(:expected_options) do
+      pagination_params.merge(relation_params).merge(
+        first: 25, page: 1, per_page: 25
+      )
+    end
 
     before do
       allow_next_instance_of(Gitlab::GithubImport::Clients::Proxy) do |proxy|
@@ -277,8 +282,34 @@ RSpec.describe Import::GithubController do
 
       context 'when page is specified' do
         let(:pagination_params) { { before: nil, after: nil, page: 2 } }
-        let(:expected_pagination_options) { pagination_params.merge(first: 25, page: 2, per_page: 25) }
         let(:params) { pagination_params }
+        let(:expected_options) do
+          pagination_params.merge(relation_params).merge(first: 25, page: 2, per_page: 25)
+        end
+
+        it_behaves_like 'calls repos through Clients::Proxy with expected args'
+      end
+    end
+
+    context 'when relation type params present' do
+      let(:organization_login) { 'test-login' }
+      let(:params) { pagination_params.merge(relation_type: 'organization', organization_login: organization_login) }
+      let(:pagination_defaults) { { first: 25, page: 1, per_page: 25 } }
+      let(:expected_options) do
+        pagination_defaults.merge(pagination_params).merge(
+          relation_type: 'organization', organization_login: organization_login
+        )
+      end
+
+      it_behaves_like 'calls repos through Clients::Proxy with expected args'
+
+      context 'when organization_login is too long and with ":"' do
+        let(:organization_login) { ":#{Array.new(270) { ('a'..'z').to_a.sample }.join}" }
+        let(:expected_options) do
+          pagination_defaults.merge(pagination_params).merge(
+            relation_type: 'organization', organization_login: organization_login.slice(1, 254)
+          )
+        end
 
         it_behaves_like 'calls repos through Clients::Proxy with expected args'
       end
@@ -344,7 +375,9 @@ RSpec.describe Import::GithubController do
     it_behaves_like 'a GitHub-ish import controller: GET realtime_changes'
 
     it 'includes stats in response' do
-      create(:project, import_type: provider, namespace: user.namespace, import_status: :finished, import_source: 'example/repo')
+      project = create(:project, import_type: provider, namespace: user.namespace, import_status: :finished, import_source: 'example/repo')
+
+      ::Gitlab::GithubImport::ObjectCounter.increment(project, :issue, :imported, value: 8)
 
       get :realtime_changes
 
@@ -383,6 +416,58 @@ RSpec.describe Import::GithubController do
 
         expect(response).to have_gitlab_http_status(:bad_request)
         expect(json_response['errors']).to eq('The import cannot be canceled because it is finished')
+      end
+    end
+  end
+
+  describe 'POST cancel_all' do
+    context 'when import is in progress' do
+      it 'returns success' do
+        project = create(:project, :import_scheduled, namespace: user.namespace, import_type: 'github', import_url: 'https://fake.url')
+        project2 = create(:project, :import_started, namespace: user.namespace, import_type: 'github', import_url: 'https://fake2.url')
+
+        expect(Import::Github::CancelProjectImportService)
+          .to receive(:new).with(project, user)
+          .and_return(double(execute: { status: :success, project: project }))
+
+        expect(Import::Github::CancelProjectImportService)
+          .to receive(:new).with(project2, user)
+          .and_return(double(execute: { status: :bad_request, message: 'The import cannot be canceled because it is finished' }))
+
+        post :cancel_all
+
+        expect(json_response).to eq([
+          {
+            'id' => project.id,
+            'status' => 'success'
+          },
+          {
+            'id' => project2.id,
+            'status' => 'bad_request',
+            'error' => 'The import cannot be canceled because it is finished'
+          }
+        ])
+      end
+    end
+
+    context 'when there is no imports in progress' do
+      it 'returns an empty array' do
+        create(:project, :import_finished, namespace: user.namespace, import_type: 'github', import_url: 'https://fake.url')
+
+        post :cancel_all
+
+        expect(json_response).to eq([])
+      end
+    end
+
+    context 'when there is no projects created by user' do
+      it 'returns an empty array' do
+        other_user_project = create(:project, :import_started, import_type: 'github', import_url: 'https://fake.url')
+
+        post :cancel_all
+
+        expect(json_response).to eq([])
+        expect(other_user_project.import_status).to eq('started')
       end
     end
   end

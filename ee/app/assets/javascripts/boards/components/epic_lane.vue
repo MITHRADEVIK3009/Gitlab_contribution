@@ -1,10 +1,10 @@
 <script>
 import { GlButton, GlIcon, GlLink, GlLoadingIcon, GlPopover, GlTooltipDirective } from '@gitlab/ui';
 import { mapActions, mapGetters, mapState } from 'vuex';
+import { STATUS_OPEN } from '~/issues/constants';
 import { formatDate } from '~/lib/utils/datetime_utility';
 import { __, n__, sprintf } from '~/locale';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
-import { statusType } from 'ee/epic/constants';
 import IssuesLaneList from './issues_lane_list.vue';
 
 export default {
@@ -29,10 +29,6 @@ export default {
       type: Array,
       required: true,
     },
-    disabled: {
-      type: Boolean,
-      required: true,
-    },
     canAdminList: {
       type: Boolean,
       required: false,
@@ -52,7 +48,7 @@ export default {
     ...mapState(['epicsFlags', 'filterParams']),
     ...mapGetters(['getIssuesByEpic']),
     isOpen() {
-      return this.epic.state === statusType.open;
+      return this.epic.state === STATUS_OPEN;
     },
     chevronTooltip() {
       return this.isCollapsed ? __('Expand') : __('Collapse');
@@ -174,7 +170,6 @@ export default {
         :key="`${list.id}-issues`"
         :list="list"
         :issues="getIssuesByEpic(list.id, epic.id)"
-        :disabled="disabled"
         :epic-id="epic.id"
         :epic-is-confidential="epic.confidential"
         :can-admin-list="canAdminList"

@@ -41,7 +41,7 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
     it 'succeeds for subgroups' do
       subgroup = create(:group, parent: group)
       params[:group_id] = subgroup.full_path
-      params[:value_stream_id] = create(:cycle_analytics_group_value_stream, group: subgroup).id
+      params[:value_stream_id] = create(:cycle_analytics_value_stream, namespace: subgroup).id
 
       subject
 
@@ -49,7 +49,7 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
     end
 
     it 'renders `forbidden` based on the response of the service object' do
-      expect_any_instance_of(Analytics::CycleAnalytics::Stages::ListService).to receive(:can?).and_return(false)
+      stub_licensed_features(cycle_analytics_for_groups: false)
 
       subject
 
@@ -59,133 +59,8 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
     include_examples 'group permission check on the controller level'
   end
 
-  describe 'POST #create' do
-    subject { post :create, params: params }
-
-    include_examples 'group permission check on the controller level'
-
-    context 'when valid parameters are given' do
-      before do
-        params.merge!({
-          name: 'my new stage',
-          start_event_identifier: :merge_request_created,
-          end_event_identifier: :merge_request_merged
-        })
-      end
-
-      it 'creates the stage' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:created)
-        expect(response).to match_response_schema('analytics/cycle_analytics/stage', dir: 'ee')
-      end
-    end
-
-    include_context 'when invalid stage parameters are given'
-  end
-
-  describe 'PUT #update' do
-    let(:stage) { create(:cycle_analytics_group_stage, parent: parent, relative_position: 15) }
-
-    subject { put :update, params: params.merge(id: stage.id) }
-
-    include_examples 'group permission check on the controller level'
-
-    context 'when valid parameters are given' do
-      before do
-        params.merge!({
-          name: 'my updated stage',
-          start_event_identifier: :merge_request_created,
-          end_event_identifier: :merge_request_merged
-        })
-      end
-
-      it 'succeeds' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to match_response_schema('analytics/cycle_analytics/stage', dir: 'ee')
-      end
-
-      it 'updates the name attribute' do
-        subject
-
-        stage.reload
-
-        expect(stage.name).to eq(params[:name])
-      end
-
-      context 'hidden attribute' do
-        before do
-          params[:hidden] = true
-        end
-
-        it 'updates the hidden attribute' do
-          subject
-
-          stage.reload
-
-          expect(stage.hidden).to eq(true)
-        end
-      end
-
-      context 'when positioning parameter is given' do
-        before do
-          params[:move_before_id] = create(:cycle_analytics_group_stage, parent: group, relative_position: 10).id
-        end
-
-        it 'moves the stage before the last place' do
-          subject
-
-          before_last = group.cycle_analytics_stages.ordered[-2]
-          expect(before_last.id).to eq(stage.id)
-        end
-      end
-    end
-
-    include_context 'when invalid stage parameters are given'
-  end
-
-  describe 'DELETE #destroy' do
-    let(:stage) { create(:cycle_analytics_group_stage, parent: group) }
-
-    subject { delete :destroy, params: params }
-
-    before do
-      params[:id] = stage.id
-    end
-
-    include_examples 'group permission check on the controller level'
-
-    context 'when persisted stage id is passed' do
-      it 'succeeds' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-      end
-
-      it 'deletes the record' do
-        subject
-
-        expect(group.reload.cycle_analytics_stages.find_by(id: stage.id)).to be_nil
-      end
-    end
-
-    context 'when default stage id is passed' do
-      before do
-        params[:id] = Gitlab::Analytics::CycleAnalytics::DefaultStages.names.first
-      end
-
-      it 'fails with `forbidden` response' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:forbidden)
-      end
-    end
-  end
-
   describe 'data endpoints' do
-    let(:stage) { create(:cycle_analytics_group_stage, parent: group) }
+    let(:stage) { create(:cycle_analytics_stage, namespace: group) }
 
     before do
       params[:id] = stage.id
@@ -230,21 +105,21 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
           travel_to DateTime.new(2019, 1, 5) do
             event_1 = create(:cycle_analytics_merge_request_stage_event,
                              stage_event_hash_id: stage.stage_event_hash_id,
-                             group_id: stage.group.id,
+                             group_id: stage.namespace.id,
                              merge_request_id: 1,
                              start_event_timestamp: Time.current,
                              end_event_timestamp: 20.days.from_now)
 
             event_2 = create(:cycle_analytics_merge_request_stage_event,
                              stage_event_hash_id: stage.stage_event_hash_id,
-                             group_id: stage.group.id,
+                             group_id: stage.namespace.id,
                              merge_request_id: 2,
                              start_event_timestamp: Time.current,
                              end_event_timestamp: 1.day.from_now)
 
             event_3 = create(:cycle_analytics_merge_request_stage_event,
                              stage_event_hash_id: stage.stage_event_hash_id,
-                             group_id: stage.group.id,
+                             group_id: stage.namespace.id,
                              merge_request_id: 3,
                              start_event_timestamp: Time.current,
                              end_event_timestamp: 3.days.from_now)

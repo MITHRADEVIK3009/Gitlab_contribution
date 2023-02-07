@@ -536,10 +536,11 @@ a.gl-badge.badge-warning:active {
   color: #89888d;
 }
 .gl-search-box-by-type-search-icon {
-  margin: 0.5rem;
   color: #89888d;
   width: 1rem;
   position: absolute;
+  left: 0.5rem;
+  top: calc(50% - 16px / 2);
 }
 .gl-search-box-by-type {
   display: flex;
@@ -591,7 +592,7 @@ svg {
 }
 .toggle-sidebar-button .collapse-text,
 .toggle-sidebar-button .icon-chevron-double-lg-left {
-  color: #89888d;
+  color: #bfbfc3;
 }
 html {
   overflow-y: scroll;
@@ -760,6 +761,9 @@ input {
   color: #ececef;
   background-color: #333238;
 }
+input[type="search"] {
+  appearance: textfield;
+}
 .form-control {
   border-radius: 4px;
   padding: 6px 10px;
@@ -832,9 +836,6 @@ kbd {
 }
 .navbar-gitlab .header-content .navbar-collapse > ul.nav > li:not(.d-none) {
   margin: 0 2px;
-}
-.navbar-gitlab .header-content .header-search-new {
-  max-width: 640px;
 }
 .navbar-gitlab .header-search {
   min-width: 320px;
@@ -984,13 +985,6 @@ kbd {
 .header-new .dropdown-menu {
   margin-top: 4px;
 }
-.btn-sign-in {
-  background-color: #ebebfa;
-  color: #292961;
-  font-weight: 600;
-  line-height: 18px;
-  margin: 4px 0 4px 2px;
-}
 @media (max-width: 575.98px) {
   .navbar-gitlab .container-fluid {
     font-size: 18px;
@@ -1136,15 +1130,13 @@ kbd {
 }
 .nav-sidebar li > a,
 .nav-sidebar li > .fly-out-top-item-container {
+  height: 2rem;
   padding-left: 0.75rem;
   padding-right: 0.75rem;
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
   display: flex;
   align-items: center;
   border-radius: 0.25rem;
   width: auto;
-  line-height: 1rem;
   margin: 1px 8px;
 }
 .nav-sidebar li.active > a {
@@ -1373,19 +1365,18 @@ kbd {
   margin-top: 0.25rem;
 }
 .nav-sidebar-inner-scroll > div.context-header a {
+  height: 2rem;
   padding-left: 0.75rem;
   padding-right: 0.75rem;
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
   display: flex;
   align-items: center;
   border-radius: 0.25rem;
   width: auto;
-  line-height: 1rem;
   margin: 1px 8px;
   padding: 0.25rem;
   margin-bottom: 0.25rem;
   margin-top: 0.125rem;
+  height: auto;
 }
 .nav-sidebar-inner-scroll > div.context-header a .avatar-container {
   font-weight: 400;
@@ -1398,6 +1389,7 @@ kbd {
   padding: 0.25rem;
   margin-bottom: 0.25rem;
   margin-top: 0.125rem;
+  height: auto;
 }
 .sidebar-top-level-items .context-header a .avatar-container {
   font-weight: 400;
@@ -1428,7 +1420,7 @@ kbd {
   padding: 0 16px;
   background-color: #24232a;
   border: 0;
-  color: #89888d;
+  color: #bfbfc3;
   display: flex;
   align-items: center;
   background-color: #1f1e24;
@@ -1822,11 +1814,6 @@ body.gl-dark .navbar-gitlab .search form .search-input {
 }
 .gl-display-none {
   display: none;
-}
-@media (min-width: 576px) {
-  .gl-sm-display-none {
-    display: none;
-  }
 }
 .gl-display-flex {
   display: flex;

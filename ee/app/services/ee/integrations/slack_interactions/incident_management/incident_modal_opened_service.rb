@@ -24,9 +24,21 @@ module EE
             post_modal
           end
 
+          def self.cache_write(view_id, project_id)
+            Rails.cache.write(cache_build_key(view_id), project_id, expires_in: CACHE_EXPIRES_IN)
+          end
+
+          def self.cache_read(view_id)
+            Rails.cache.read(cache_build_key(view_id))
+          end
+
           private
 
           attr_reader :slack_installation, :current_user, :team_id, :response_url, :trigger_id
+
+          def self.cache_build_key(view_id)
+            "slack:incident_modal_opened:#{view_id}"
+          end
 
           def user_projects
             current_user.projects_where_can_admin_issues.limit(MAX_PROJECTS)
@@ -48,11 +60,7 @@ module EE
             end
 
             if response['ok']
-              Rails.cache.write(
-                cache_key(response),
-                project_id(response),
-                expires_in: CACHE_EXPIRES_IN
-              )
+              self.class.cache_write(view_id(response), project_id(response))
 
               return ServiceResponse.success(message: _('Please complete the incident creation form.'))
             end
@@ -85,14 +93,12 @@ module EE
             response.dig(
               'view', 'state', 'values',
               'project_and_severity_selector',
-              'project', 'selected_option',
+              'incident_management_project', 'selected_option',
               'value')
           end
 
-          def cache_key(response)
-            view_id = response.dig('view', 'id')
-
-            ['slack:incident_modal_opened', view_id].join(':')
+          def view_id(response)
+            response.dig('view', 'id')
           end
         end
       end

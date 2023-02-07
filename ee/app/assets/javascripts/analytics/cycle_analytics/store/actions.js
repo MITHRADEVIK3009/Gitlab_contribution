@@ -1,7 +1,7 @@
-import Api from 'ee/api';
+import { getGroupLabels } from 'ee/api/analytics_api';
 import { removeFlash } from '~/analytics/shared/utils';
 import { createAlert } from '~/flash';
-import httpStatus, { HTTP_STATUS_FORBIDDEN } from '~/lib/utils/http_status';
+import { HTTP_STATUS_FORBIDDEN, HTTP_STATUS_INTERNAL_SERVER_ERROR } from '~/lib/utils/http_status';
 import { __ } from '~/locale';
 import * as types from './mutation_types';
 
@@ -24,7 +24,7 @@ export const setFeatureFlags = ({ commit }, featureFlags) =>
 
 export const fetchGroupLabels = ({ commit, getters: { currentGroupPath } }) => {
   commit(types.REQUEST_GROUP_LABELS);
-  return Api.cycleAnalyticsGroupLabels(currentGroupPath, { only_group_labels: true })
+  return getGroupLabels(currentGroupPath, { only_group_labels: true })
     .then(({ data = [] }) => commit(types.RECEIVE_GROUP_LABELS_SUCCESS, data))
     .catch(() => commit(types.RECEIVE_GROUP_LABELS_ERROR));
 };
@@ -37,7 +37,7 @@ export const receiveCycleAnalyticsDataSuccess = ({ commit, dispatch }) => {
 };
 
 export const receiveCycleAnalyticsDataError = ({ commit }, { response = {} }) => {
-  const { status = httpStatus.INTERNAL_SERVER_ERROR } = response;
+  const { status = HTTP_STATUS_INTERNAL_SERVER_ERROR } = response;
 
   commit(types.RECEIVE_VALUE_STREAM_DATA_ERROR, status);
   if (status !== HTTP_STATUS_FORBIDDEN) {

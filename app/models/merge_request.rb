@@ -194,9 +194,7 @@ class MergeRequest < ApplicationRecord
     end
 
     before_transition any => :merged do |merge_request|
-      if ::Feature.enabled?(:reset_merge_error_on_transition, merge_request.project)
-        merge_request.merge_error = nil
-      end
+      merge_request.merge_error = nil
     end
 
     after_transition any => :opened do |merge_request|
@@ -394,6 +392,7 @@ class MergeRequest < ApplicationRecord
   scope :order_closed_at_desc, -> { order_by_metric(:latest_closed_at, 'DESC') }
   scope :preload_source_project, -> { preload(:source_project) }
   scope :preload_target_project, -> { preload(:target_project) }
+  scope :preload_target_project_with_namespace, -> { preload(target_project: [:namespace]) }
   scope :preload_routables, -> do
     preload(target_project: [:route, { namespace: :route }],
             source_project: [:route, { namespace: :route }])
@@ -441,6 +440,14 @@ class MergeRequest < ApplicationRecord
         .not
     )
   end
+
+  scope :without_hidden, -> {
+    if Feature.enabled?(:hide_merge_requests_from_banned_users)
+      where_not_exists(Users::BannedUser.where('merge_requests.author_id = banned_users.user_id'))
+    else
+      all
+    end
+  }
 
   def self.total_time_to_merge
     join_metrics
@@ -1009,7 +1016,6 @@ class MergeRequest < ApplicationRecord
   end
 
   def validate_reviewer_size_length
-    return true unless Feature.enabled?(:limit_reviewer_and_assignee_size)
     return true unless reviewers.size > MAX_NUMBER_OF_ASSIGNEES_OR_REVIEWERS
 
     errors.add :reviewers,
@@ -2005,6 +2011,22 @@ class MergeRequest < ApplicationRecord
 
   def can_suggest_reviewers?
     false # overridden in EE
+  end
+
+  def hidden?
+    Feature.enabled?(:hide_merge_requests_from_banned_users) && author&.banned?
+  end
+
+  def diffs_batch_cache_with_max_age?
+    Feature.enabled?(:diffs_batch_cache_with_max_age, project)
+  end
+
+  def prepared?
+    prepared_at.present?
+  end
+
+  def prepare
+    NewMergeRequestWorker.perform_async(id, author_id)
   end
 
   private

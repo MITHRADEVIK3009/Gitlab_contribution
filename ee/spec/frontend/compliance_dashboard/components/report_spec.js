@@ -4,17 +4,17 @@ import VueApollo from 'vue-apollo';
 import Vue, { nextTick } from 'vue';
 import * as Sentry from '@sentry/browser';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
-import ComplianceReport from 'ee/compliance_dashboard/components/report.vue';
-import MergeRequestDrawer from 'ee/compliance_dashboard/components/drawer.vue';
-import MergeCommitsExportButton from 'ee/compliance_dashboard/components/shared/merge_commits_export_button.vue';
-import ViolationReason from 'ee/compliance_dashboard/components/violations/reason.vue';
-import ViolationFilter from 'ee/compliance_dashboard/components/violations/filter.vue';
+import ComplianceReport from 'ee/compliance_dashboard/components/violations_report/report.vue';
+import MergeRequestDrawer from 'ee/compliance_dashboard/components/violations_report/drawer.vue';
+import MergeCommitsExportButton from 'ee/compliance_dashboard/components/violations_report/shared/merge_commits_export_button.vue';
+import ViolationReason from 'ee/compliance_dashboard/components/violations_report/violations/reason.vue';
+import ViolationFilter from 'ee/compliance_dashboard/components/violations_report/violations/filter.vue';
 import getComplianceViolationsQuery from 'ee/compliance_dashboard/graphql/compliance_violations.query.graphql';
 import SeverityBadge from 'ee/vue_shared/security_reports/components/severity_badge.vue';
 import { mapViolations } from 'ee/compliance_dashboard/graphql/mappers';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import UrlSync from '~/vue_shared/components/url_sync.vue';
+import UrlSync, { URL_SET_PARAMS_STRATEGY } from '~/vue_shared/components/url_sync.vue';
 import { stubComponent } from 'helpers/stub_component';
 import { sortObjectToString } from '~/lib/utils/table_utility';
 import { parseViolationsQueryFilter } from 'ee/compliance_dashboard/utils';
@@ -138,6 +138,10 @@ describe('ComplianceReport component', () => {
         groupPath,
         defaultQuery: defaultFilterParams,
       });
+    });
+
+    it('syncs the URL query with "set" strategy', async () => {
+      expect(findUrlSync().props('urlParamsUpdateStrategy')).toBe(URL_SET_PARAMS_STRATEGY);
     });
   });
 

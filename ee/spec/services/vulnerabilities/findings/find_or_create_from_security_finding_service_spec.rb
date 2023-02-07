@@ -18,7 +18,7 @@ feature_category: :vulnerability_management do
 
   let_it_be(:build_sast) { create(:ci_build, :success, name: 'sast', pipeline: pipeline) }
   let_it_be(:artifact_sast) do
-    create(:ee_ci_job_artifact, :sast_with_signatures_and_vulnerability_flags,
+    create(:ee_ci_job_artifact, :sast_with_signatures_and_vulnerability_flags_with_duplicate_identifiers,
            job: build_sast)
   end
 
@@ -153,6 +153,22 @@ feature_category: :vulnerability_management do
 
     it 'associates the vulnerabilities flags' do
       expect(subject.payload[:vulnerability_finding].vulnerability_flags.first.flag_type).to eq('false_positive')
+    end
+  end
+
+  context 'when the identifier of the finding already exists in the database' do
+    let(:report_finding) { report_sast.findings.first }
+    let(:report_identifier) { report_finding.identifiers.first }
+    let(:persisted_identifier) { subject.payload[:vulnerability_finding].identifiers.reload.first }
+
+    before do
+      create(:vulnerabilities_identifier, project: project, fingerprint: report_identifier.fingerprint)
+    end
+
+    it_behaves_like 'create vulnerability finding'
+
+    it 'associates the correct identifier with the new finding' do
+      expect(persisted_identifier.fingerprint).to eq(report_identifier.fingerprint)
     end
   end
 

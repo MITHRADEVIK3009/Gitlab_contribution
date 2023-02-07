@@ -4,8 +4,6 @@ class DastScannerProfile < ApplicationRecord
   include Sanitizable
 
   belongs_to :project
-  has_many :scanner_profile_runner_tags, class_name: 'Dast::ScannerProfileTag'
-  has_many :tags, through: :scanner_profile_runner_tags, disable_joins: true
 
   validates :project_id, presence: true
   validates :name, length: { maximum: 255 }, uniqueness: { scope: :project_id }, presence: true
@@ -48,8 +46,10 @@ class DastScannerProfile < ApplicationRecord
   def referenced_in_security_policies
     return [] unless project.all_security_orchestration_policy_configurations.present?
 
-    project.all_security_orchestration_policy_configurations.flat_map do |configuration|
-      configuration.active_policy_names_with_dast_scanner_profile(name)
-    end
+    project
+      .all_security_orchestration_policy_configurations
+      .map { |configuration| configuration.active_policy_names_with_dast_scanner_profile(name) }
+      .inject(&:merge)
+      .to_a
   end
 end

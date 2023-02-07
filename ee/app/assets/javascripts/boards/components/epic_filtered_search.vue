@@ -1,8 +1,8 @@
 <script>
 import { orderBy } from 'lodash';
 import BoardFilteredSearch from 'ee/boards/components/board_filtered_search.vue';
-import issueBoardFilter from '~/boards/issue_board_filters';
-import { TYPE_USER } from '~/graphql_shared/constants';
+import issueBoardFilters from '~/boards/issue_board_filters';
+import { TYPENAME_USER } from '~/graphql_shared/constants';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { __ } from '~/locale';
 import {
@@ -17,13 +17,13 @@ import LabelToken from '~/vue_shared/components/filtered_search_bar/tokens/label
 
 export default {
   components: { BoardFilteredSearch },
-  inject: ['fullPath', 'boardType'],
+  inject: ['fullPath', 'boardType', 'isGroupBoard'],
   computed: {
     tokens() {
-      const { fetchLabels, fetchUsers } = issueBoardFilter(
+      const { fetchLabels, fetchUsers } = issueBoardFilters(
         this.$apollo,
         this.fullPath,
-        this.boardType,
+        this.isGroupBoard,
       );
 
       const tokens = [
@@ -59,7 +59,7 @@ export default {
       return gon?.current_user_id
         ? [
             {
-              id: convertToGraphQLId(TYPE_USER, gon.current_user_id),
+              id: convertToGraphQLId(TYPENAME_USER, gon.current_user_id),
               name: gon.current_user_fullname,
               username: gon.current_username,
               avatarUrl: gon.current_user_avatar_url,

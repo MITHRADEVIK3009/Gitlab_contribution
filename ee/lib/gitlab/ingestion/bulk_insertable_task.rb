@@ -40,7 +40,7 @@ module Gitlab
           @klass ||= Class.new(model).tap do |klass|
             remove_validations(klass)
 
-            model.const_set("BulkInsertableProxy", klass)
+            model.const_set(:BulkInsertableProxy, klass)
           end.include(BulkInsertSafe)
         end
 
@@ -93,7 +93,7 @@ module Gitlab
       end
 
       def bulk_upsert
-        klass.bulk_upsert!(insert_objects, unique_by: unique_by, returns: uses, &method(:slice_attributes))
+        klass.bulk_upsert!(insert_objects, unique_by: unique_by, returns: uses) { |attr| slice_attributes(attr) }
       end
 
       def after_ingest

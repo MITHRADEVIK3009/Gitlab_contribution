@@ -1,6 +1,5 @@
 import MockAdapter from 'axios-mock-adapter';
 
-import { statusType } from 'ee/epic/constants';
 import * as actions from 'ee/epic/store/actions';
 import defaultState from 'ee/epic/store/state';
 import epicUtils from 'ee/epic/utils/epic_utils';
@@ -8,7 +7,9 @@ import epicUtils from 'ee/epic/utils/epic_utils';
 import testAction from 'helpers/vuex_action_helper';
 import { createAlert } from '~/flash';
 import { EVENT_ISSUABLE_VUE_APP_CHANGE } from '~/issuable/constants';
+import { STATUS_CLOSED } from '~/issues/constants';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 
 import { mockEpicMeta, mockEpicData } from '../mock_data';
 
@@ -100,7 +101,7 @@ describe('Epic Store Actions', () => {
     });
 
     it('dispatches setEpicData when request is successful', async () => {
-      mock.onPut(/(.*)/).replyOnce(200, {});
+      mock.onPut(/(.*)/).replyOnce(HTTP_STATUS_OK, {});
       jest.spyOn(epicUtils.gqClient, 'query').mockReturnValue(
         Promise.resolve({
           data: gqlQueryResponse,
@@ -122,7 +123,7 @@ describe('Epic Store Actions', () => {
     });
 
     it('dispatches requestEpicParticipantsFailure when request fails', async () => {
-      mock.onPut(/(.*)/).replyOnce(500, {});
+      mock.onPut(/(.*)/).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
       jest.spyOn(epicUtils.gqClient, 'query').mockReturnValue(Promise.resolve({}));
 
       await testAction(
@@ -169,9 +170,9 @@ describe('Epic Store Actions', () => {
     it('should set epic state type', async () => {
       await testAction(
         actions.requestEpicStatusChangeSuccess,
-        { state: statusType.close },
+        { state: STATUS_CLOSED },
         state,
-        [{ type: 'REQUEST_EPIC_STATUS_CHANGE_SUCCESS', payload: { state: statusType.close } }],
+        [{ type: 'REQUEST_EPIC_STATUS_CHANGE_SUCCESS', payload: { state: STATUS_CLOSED } }],
         [],
       );
     });
@@ -229,8 +230,8 @@ describe('Epic Store Actions', () => {
 
     describe('success', () => {
       it('dispatches requestEpicStatusChange and requestEpicStatusChangeSuccess when request is complete', async () => {
-        mock.onPut(/(.*)/).replyOnce(200, {
-          state: statusType.close,
+        mock.onPut(/(.*)/).replyOnce(HTTP_STATUS_OK, {
+          state: STATUS_CLOSED,
         });
 
         await testAction(
@@ -244,7 +245,7 @@ describe('Epic Store Actions', () => {
             },
             {
               type: 'requestEpicStatusChangeSuccess',
-              payload: { state: statusType.close },
+              payload: { state: STATUS_CLOSED },
             },
             {
               type: 'triggerIssuableEvent',
@@ -257,7 +258,7 @@ describe('Epic Store Actions', () => {
 
     describe('failure', () => {
       it('dispatches requestEpicStatusChange and requestEpicStatusChangeFailure when request fails', async () => {
-        mock.onPut(/(.*)/).replyOnce(500, {});
+        mock.onPut(/(.*)/).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
 
         await testAction(
           actions.toggleEpicStatus,
@@ -427,7 +428,7 @@ describe('Epic Store Actions', () => {
 
     describe('when `state.togoExists` is false', () => {
       it('dispatches requestEpicTodoToggle, triggerTodoToggleEvent and requestEpicTodoToggleSuccess when request is successful', async () => {
-        mock.onPost(/(.*)/).replyOnce(200, {
+        mock.onPost(/(.*)/).replyOnce(HTTP_STATUS_OK, {
           count: 5,
           delete_path: '/foo/bar',
         });
@@ -454,7 +455,7 @@ describe('Epic Store Actions', () => {
       });
 
       it('dispatches requestEpicTodoToggle and requestEpicTodoToggleFailure when request fails', async () => {
-        mock.onPost(/(.*)/).replyOnce(500, {});
+        mock.onPost(/(.*)/).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
 
         await testAction(
           actions.toggleTodo,
@@ -475,7 +476,7 @@ describe('Epic Store Actions', () => {
 
     describe('when `state.togoExists` is true', () => {
       it('dispatches requestEpicTodoToggle, triggerTodoToggleEvent and requestEpicTodoToggleSuccess when request is successful', async () => {
-        mock.onDelete(/(.*)/).replyOnce(200, {
+        mock.onDelete(/(.*)/).replyOnce(HTTP_STATUS_OK, {
           count: 5,
         });
 
@@ -501,7 +502,7 @@ describe('Epic Store Actions', () => {
       });
 
       it('dispatches requestEpicTodoToggle and requestEpicTodoToggleFailure when request fails', async () => {
-        mock.onDelete(/(.*)/).replyOnce(500, {});
+        mock.onDelete(/(.*)/).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
 
         await testAction(
           actions.toggleTodo,
@@ -602,7 +603,7 @@ describe('Epic Store Actions', () => {
 
     describe('success', () => {
       it('dispatches requestEpicCreate when request is complete', async () => {
-        mock.onPost(/(.*)/).replyOnce(200, {});
+        mock.onPost(/(.*)/).replyOnce(HTTP_STATUS_OK, {});
 
         await testAction(
           actions.createEpic,
@@ -623,7 +624,7 @@ describe('Epic Store Actions', () => {
 
     describe('failure', () => {
       it('dispatches requestEpicCreate and requestEpicCreateFailure when request fails', async () => {
-        mock.onPost(/(.*)/).replyOnce(500, {});
+        mock.onPost(/(.*)/).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
 
         await testAction(
           actions.createEpic,

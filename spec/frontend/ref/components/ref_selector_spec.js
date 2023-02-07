@@ -9,6 +9,11 @@ import commit from 'test_fixtures/api/commits/commit.json';
 import branches from 'test_fixtures/api/branches/branches.json';
 import tags from 'test_fixtures/api/tags/tags.json';
 import { trimText } from 'helpers/text_helper';
+import {
+  HTTP_STATUS_INTERNAL_SERVER_ERROR,
+  HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_OK,
+} from '~/lib/utils/http_status';
 import { ENTER_KEY } from '~/lib/utils/keys';
 import { sprintf } from '~/locale';
 import RefSelector from '~/ref/components/ref_selector.vue';
@@ -18,6 +23,8 @@ import {
   REF_TYPE_BRANCHES,
   REF_TYPE_TAGS,
   REF_TYPE_COMMITS,
+  BRANCH_REF_TYPE,
+  TAG_REF_TYPE,
 } from '~/ref/constants';
 import createStore from '~/ref/stores/';
 
@@ -34,7 +41,7 @@ describe('Ref selector component', () => {
   let commitApiCallSpy;
   let requestSpies;
 
-  const createComponent = (mountOverrides = {}) => {
+  const createComponent = (mountOverrides = {}, propsData = {}) => {
     wrapper = mount(
       RefSelector,
       merge(
@@ -42,6 +49,7 @@ describe('Ref selector component', () => {
           propsData: {
             projectId,
             value: '',
+            ...propsData,
           },
           listeners: {
             // simulate a parent component v-model binding
@@ -65,9 +73,11 @@ describe('Ref selector component', () => {
 
     branchesApiCallSpy = jest
       .fn()
-      .mockReturnValue([200, fixtures.branches, { [X_TOTAL_HEADER]: '123' }]);
-    tagsApiCallSpy = jest.fn().mockReturnValue([200, fixtures.tags, { [X_TOTAL_HEADER]: '456' }]);
-    commitApiCallSpy = jest.fn().mockReturnValue([200, fixtures.commit]);
+      .mockReturnValue([HTTP_STATUS_OK, fixtures.branches, { [X_TOTAL_HEADER]: '123' }]);
+    tagsApiCallSpy = jest
+      .fn()
+      .mockReturnValue([HTTP_STATUS_OK, fixtures.tags, { [X_TOTAL_HEADER]: '456' }]);
+    commitApiCallSpy = jest.fn().mockReturnValue([HTTP_STATUS_OK, fixtures.commit]);
     requestSpies = { branchesApiCallSpy, tagsApiCallSpy, commitApiCallSpy };
 
     mock
@@ -305,9 +315,11 @@ describe('Ref selector component', () => {
 
     describe('when no results are found', () => {
       beforeEach(() => {
-        branchesApiCallSpy = jest.fn().mockReturnValue([200, [], { [X_TOTAL_HEADER]: '0' }]);
-        tagsApiCallSpy = jest.fn().mockReturnValue([200, [], { [X_TOTAL_HEADER]: '0' }]);
-        commitApiCallSpy = jest.fn().mockReturnValue([404]);
+        branchesApiCallSpy = jest
+          .fn()
+          .mockReturnValue([HTTP_STATUS_OK, [], { [X_TOTAL_HEADER]: '0' }]);
+        tagsApiCallSpy = jest.fn().mockReturnValue([HTTP_STATUS_OK, [], { [X_TOTAL_HEADER]: '0' }]);
+        commitApiCallSpy = jest.fn().mockReturnValue([HTTP_STATUS_NOT_FOUND]);
 
         createComponent();
 
@@ -338,13 +350,14 @@ describe('Ref selector component', () => {
     describe('branches', () => {
       describe('when the branches search returns results', () => {
         beforeEach(() => {
-          createComponent();
+          createComponent({}, { refType: BRANCH_REF_TYPE, useSymbolicRefNames: true });
 
           return waitForRequests();
         });
 
         it('renders the branches section in the dropdown', () => {
           expect(findBranchesSection().exists()).toBe(true);
+          expect(findBranchesSection().props('shouldShowCheck')).toBe(true);
         });
 
         it('renders the "Branches" heading with a total number indicator', () => {
@@ -381,7 +394,9 @@ describe('Ref selector component', () => {
 
       describe('when the branches search returns no results', () => {
         beforeEach(() => {
-          branchesApiCallSpy = jest.fn().mockReturnValue([200, [], { [X_TOTAL_HEADER]: '0' }]);
+          branchesApiCallSpy = jest
+            .fn()
+            .mockReturnValue([HTTP_STATUS_OK, [], { [X_TOTAL_HEADER]: '0' }]);
 
           createComponent();
 
@@ -395,7 +410,7 @@ describe('Ref selector component', () => {
 
       describe('when the branches search returns an error', () => {
         beforeEach(() => {
-          branchesApiCallSpy = jest.fn().mockReturnValue([500]);
+          branchesApiCallSpy = jest.fn().mockReturnValue([HTTP_STATUS_INTERNAL_SERVER_ERROR]);
 
           createComponent();
 
@@ -415,13 +430,14 @@ describe('Ref selector component', () => {
     describe('tags', () => {
       describe('when the tags search returns results', () => {
         beforeEach(() => {
-          createComponent();
+          createComponent({}, { refType: TAG_REF_TYPE, useSymbolicRefNames: true });
 
           return waitForRequests();
         });
 
         it('renders the tags section in the dropdown', () => {
           expect(findTagsSection().exists()).toBe(true);
+          expect(findTagsSection().props('shouldShowCheck')).toBe(true);
         });
 
         it('renders the "Tags" heading with a total number indicator', () => {
@@ -445,7 +461,9 @@ describe('Ref selector component', () => {
 
       describe('when the tags search returns no results', () => {
         beforeEach(() => {
-          tagsApiCallSpy = jest.fn().mockReturnValue([200, [], { [X_TOTAL_HEADER]: '0' }]);
+          tagsApiCallSpy = jest
+            .fn()
+            .mockReturnValue([HTTP_STATUS_OK, [], { [X_TOTAL_HEADER]: '0' }]);
 
           createComponent();
 
@@ -459,7 +477,7 @@ describe('Ref selector component', () => {
 
       describe('when the tags search returns an error', () => {
         beforeEach(() => {
-          tagsApiCallSpy = jest.fn().mockReturnValue([500]);
+          tagsApiCallSpy = jest.fn().mockReturnValue([HTTP_STATUS_INTERNAL_SERVER_ERROR]);
 
           createComponent();
 
@@ -509,7 +527,7 @@ describe('Ref selector component', () => {
 
       describe('when the commit search returns no results (i.e. a 404)', () => {
         beforeEach(() => {
-          commitApiCallSpy = jest.fn().mockReturnValue([404]);
+          commitApiCallSpy = jest.fn().mockReturnValue([HTTP_STATUS_NOT_FOUND]);
 
           createComponent();
 
@@ -525,7 +543,7 @@ describe('Ref selector component', () => {
 
       describe('when the commit search returns an error (other than a 404)', () => {
         beforeEach(() => {
-          commitApiCallSpy = jest.fn().mockReturnValue([500]);
+          commitApiCallSpy = jest.fn().mockReturnValue([HTTP_STATUS_INTERNAL_SERVER_ERROR]);
 
           createComponent();
 
@@ -709,7 +727,7 @@ describe('Ref selector component', () => {
   describe('validation state', () => {
     const invalidClass = 'gl-inset-border-1-red-500!';
     const isInvalidClassApplied = () =>
-      wrapper.findComponent(GlDropdown).props('toggleClass')[invalidClass];
+      wrapper.findComponent(GlDropdown).props('toggleClass')[0][invalidClass];
 
     describe('valid state', () => {
       describe('when the state prop is not provided', () => {

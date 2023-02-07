@@ -7,7 +7,7 @@ require_relative '../../support/shared_examples/lib/gitlab/regex_shared_examples
 
 # All specs that can be run with fast_spec_helper only
 # See regex_requires_app_spec for tests that require the full spec_helper
-RSpec.describe Gitlab::Regex do
+RSpec.describe Gitlab::Regex, feature_category: :tooling do
   shared_examples_for 'project/group name chars regex' do
     it { is_expected.to match('gitlab-ce') }
     it { is_expected.to match('GitLab CE') }
@@ -21,6 +21,7 @@ RSpec.describe Gitlab::Regex do
     it_behaves_like 'project/group name chars regex'
     it { is_expected.not_to match('?gitlab') }
     it { is_expected.not_to match("Users's something") }
+    it { is_expected.not_to match('users/something') }
   end
 
   shared_examples_for 'project name regex' do
@@ -28,6 +29,7 @@ RSpec.describe Gitlab::Regex do
     it { is_expected.to match("Gitlab++") }
     it { is_expected.not_to match('?gitlab') }
     it { is_expected.not_to match("Users's something") }
+    it { is_expected.not_to match('users/something') }
   end
 
   describe '.project_name_regex' do
@@ -70,6 +72,99 @@ RSpec.describe Gitlab::Regex do
     subject { described_class.group_name_regex_message }
 
     it { is_expected.to eq("can contain only letters, digits, emojis, '_', '.', dash, space, parenthesis. It must start with letter, digit, emoji or '_'.") }
+  end
+
+  describe '.bulk_import_destination_namespace_path_regex_message' do
+    subject { described_class.bulk_import_destination_namespace_path_regex_message }
+
+    it {
+      is_expected
+        .to eq("cannot start with a non-alphanumeric character except for periods or underscores, " \
+               "can contain only alphanumeric characters, forward slashes, periods, and underscores, " \
+               "cannot end with a period or forward slash, and has a relative path structure " \
+               "with no http protocol chars or leading or trailing forward slashes")
+    }
+  end
+
+  describe '.bulk_import_destination_namespace_path_regex' do
+    subject { described_class.bulk_import_destination_namespace_path_regex }
+
+    it { is_expected.not_to match('?gitlab') }
+    it { is_expected.not_to match("Users's something") }
+    it { is_expected.not_to match('/source') }
+    it { is_expected.not_to match('http:') }
+    it { is_expected.not_to match('https:') }
+    it { is_expected.not_to match('example.com/?stuff=true') }
+    it { is_expected.not_to match('example.com:5000/?stuff=true') }
+    it { is_expected.not_to match('http://gitlab.example/gitlab-org/manage/import/gitlab-migration-test') }
+    it { is_expected.not_to match('_good_for_me!') }
+    it { is_expected.not_to match('good_for+you') }
+    it { is_expected.not_to match('source/') }
+    it { is_expected.not_to match('.source/full./path') }
+
+    it { is_expected.to match('source') }
+    it { is_expected.to match('.source') }
+    it { is_expected.to match('_source') }
+    it { is_expected.to match('source/full') }
+    it { is_expected.to match('source/full/path') }
+    it { is_expected.to match('.source/.full/.path') }
+    it { is_expected.to match('domain_namespace') }
+    it { is_expected.to match('gitlab-migration-test') }
+    it { is_expected.to match('') } # it is possible to pass an empty string for destination_namespace in bulk_import POST request
+  end
+
+  describe '.bulk_import_source_full_path_regex' do
+    subject { described_class.bulk_import_source_full_path_regex }
+
+    it { is_expected.not_to match('?gitlab') }
+    it { is_expected.not_to match("Users's something") }
+    it { is_expected.not_to match('/source') }
+    it { is_expected.not_to match('http:') }
+    it { is_expected.not_to match('https:') }
+    it { is_expected.not_to match('example.com/?stuff=true') }
+    it { is_expected.not_to match('example.com:5000/?stuff=true') }
+    it { is_expected.not_to match('http://gitlab.example/gitlab-org/manage/import/gitlab-migration-test') }
+    it { is_expected.not_to match('_good_for_me!') }
+    it { is_expected.not_to match('good_for+you') }
+    it { is_expected.not_to match('source/') }
+    it { is_expected.not_to match('.source/full./path') }
+    it { is_expected.not_to match('') }
+
+    it { is_expected.to match('source') }
+    it { is_expected.to match('.source') }
+    it { is_expected.to match('_source') }
+    it { is_expected.to match('source/full') }
+    it { is_expected.to match('source/full/path') }
+    it { is_expected.to match('.source/.full/.path') }
+    it { is_expected.to match('domain_namespace') }
+    it { is_expected.to match('gitlab-migration-test') }
+  end
+
+  describe '.group_path_regex' do
+    subject { described_class.group_path_regex }
+
+    it { is_expected.not_to match('?gitlab') }
+    it { is_expected.not_to match("Users's something") }
+    it { is_expected.not_to match('/source') }
+    it { is_expected.not_to match('http:') }
+    it { is_expected.not_to match('https:') }
+    it { is_expected.not_to match('example.com/?stuff=true') }
+    it { is_expected.not_to match('example.com:5000/?stuff=true') }
+    it { is_expected.not_to match('http://gitlab.example/gitlab-org/manage/import/gitlab-migration-test') }
+    it { is_expected.not_to match('_good_for_me!') }
+    it { is_expected.not_to match('good_for+you') }
+    it { is_expected.not_to match('source/') }
+    it { is_expected.not_to match('.source/full./path') }
+
+    it { is_expected.not_to match('source/full') }
+    it { is_expected.not_to match('source/full/path') }
+    it { is_expected.not_to match('.source/.full/.path') }
+
+    it { is_expected.to match('source') }
+    it { is_expected.to match('.source') }
+    it { is_expected.to match('_source') }
+    it { is_expected.to match('domain_namespace') }
+    it { is_expected.to match('gitlab-migration-test') }
   end
 
   describe '.environment_name_regex' do
@@ -555,6 +650,7 @@ RSpec.describe Gitlab::Regex do
       it { is_expected.to match('1.0') }
       it { is_expected.to match('1.0~alpha1') }
       it { is_expected.to match('2:4.9.5+dfsg-5+deb10u1') }
+      it { is_expected.to match('0.0.0-806aa143-f0bf-4f27-be65-8e4fcb745f37') }
     end
 
     context 'dpkg errors' do
@@ -606,6 +702,22 @@ RSpec.describe Gitlab::Regex do
       it { is_expected.not_to match('1%2e%2e%2f0') }
       it { is_expected.not_to match('1%2e%2e/0') }
     end
+  end
+
+  describe '.debian_direct_upload_filename_regex' do
+    subject { described_class.debian_direct_upload_filename_regex }
+
+    it { is_expected.to match('libsample0_1.2.3~alpha2_amd64.deb') }
+    it { is_expected.to match('sample-dev_1.2.3~binary_amd64.deb') }
+    it { is_expected.to match('sample-udeb_1.2.3~alpha2_amd64.udeb') }
+
+    it { is_expected.not_to match('sample_1.2.3~alpha2_amd64.buildinfo') }
+    it { is_expected.not_to match('sample_1.2.3~alpha2_amd64.changes') }
+    it { is_expected.not_to match('sample_1.2.3~alpha2.dsc') }
+    it { is_expected.not_to match('sample_1.2.3~alpha2.tar.xz') }
+
+    # ensure right anchor
+    it { is_expected.not_to match('libsample0_1.2.3~alpha2_amd64.debu') }
   end
 
   describe '.helm_channel_regex' do
@@ -922,21 +1034,6 @@ RSpec.describe Gitlab::Regex do
     it { is_expected.not_to match('v1./2.3') }
     it { is_expected.not_to match('../../../../../1.2.3') }
     it { is_expected.not_to match('%2e%2e%2f1.2.3') }
-  end
-
-  describe '.saved_reply_name_regex' do
-    subject { described_class.saved_reply_name_regex }
-
-    it { is_expected.to match('test') }
-    it { is_expected.to match('test123') }
-    it { is_expected.to match('test-test') }
-    it { is_expected.to match('test-test_0123') }
-    it { is_expected.not_to match('test test') }
-    it { is_expected.not_to match('test-') }
-    it { is_expected.not_to match('/z/test_') }
-    it { is_expected.not_to match('.xtest_') }
-    it { is_expected.not_to match('.xt.est_') }
-    it { is_expected.not_to match('0test1') }
   end
 
   describe '.sha256_regex' do

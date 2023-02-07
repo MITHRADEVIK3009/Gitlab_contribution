@@ -1,8 +1,51 @@
 import { isNumeric } from '~/lib/utils/number_utils';
 import { formatDate } from '~/lib/utils/datetime_utility';
+import { days, percentHundred } from '~/lib/utils/unit_format';
 import { fetchMetricsData } from '~/analytics/shared/utils';
 import { METRICS_REQUESTS } from '~/analytics/cycle_analytics/constants';
-import { DORA_METRICS } from './constants';
+import { TABLE_METRICS, UNITS, CHART_TOOLTIP_UNITS } from './constants';
+
+/**
+ * Returns the number of fractional digits that should be shown
+ * in the table, based on the value of the given metric.
+ *
+ * @param {Number} value - the metric value
+ * @returns {Number} The number of fractional digits to render
+ */
+const fractionDigits = (value) => {
+  const absVal = Math.abs(value);
+  if (absVal === 0) {
+    return 1;
+  } else if (absVal < 0.01) {
+    return 4;
+  } else if (absVal < 0.1) {
+    return 3;
+  } else if (absVal < 1) {
+    return 2;
+  }
+
+  return 1;
+};
+
+/**
+ * Formats the metric value based on the units provided.
+ *
+ * @param {Number} value - the metric value
+ * @param {String} units - PER_DAY, DAYS or PERCENT
+ * @returns {String} The formatted metric
+ */
+export const formatMetric = (value, units) => {
+  switch (units) {
+    case UNITS.PER_DAY:
+      return days(value, fractionDigits(value), { unitSeparator: '/' });
+    case UNITS.DAYS:
+      return days(value, fractionDigits(value), { unitSeparator: ' ' });
+    case UNITS.PERCENT:
+      return percentHundred(value, fractionDigits(value));
+    default:
+      return value;
+  }
+};
 
 export const percentChange = ({ current, previous }) =>
   previous > 0 && current > 0 ? (current - previous) / previous : 0;
@@ -20,7 +63,7 @@ export const percentChange = ({ current, previous }) =>
  */
 export const extractDoraMetrics = (metrics = []) =>
   metrics
-    .filter(({ identifier }) => Object.keys(DORA_METRICS).includes(identifier))
+    .filter(({ identifier }) => Object.keys(TABLE_METRICS).includes(identifier))
     .reduce((acc, curr) => {
       return {
         ...acc,
@@ -62,7 +105,7 @@ export const hasDoraMetricValues = (timePeriods) =>
     // timePeriod may contain more attributes than just the DORA metrics,
     // so filter out non-metrics before making a list of the raw values
     const metricValues = Object.entries(timePeriod)
-      .filter(([k]) => Object.keys(DORA_METRICS).includes(k))
+      .filter(([k]) => Object.keys(TABLE_METRICS).includes(k))
       .map(([, v]) => v.value);
 
     return metricValues.some((value) => isNumeric(value) && Number(value) > 0);
@@ -76,9 +119,9 @@ export const hasDoraMetricValues = (timePeriods) =>
  * @returns {Array} array comparing each DORA metric between the different time periods
  */
 export const generateDoraTimePeriodComparisonTable = (timePeriods) => {
-  const doraMetrics = Object.entries(DORA_METRICS);
-  return doraMetrics.map(([identifier, { label, formatValue, invertTrendColor }]) => {
-    const data = { metric: { identifier, value: label } };
+  const doraMetrics = Object.entries(TABLE_METRICS);
+  return doraMetrics.map(([identifier, { label, units, invertTrendColor }]) => {
+    const data = { invertTrendColor, metric: { identifier, value: label } };
     timePeriods.forEach((timePeriod, index) => {
       // The last timePeriod is not rendered, we just use it
       // to determine the % change for the 2nd last timePeriod
@@ -90,8 +133,7 @@ export const generateDoraTimePeriodComparisonTable = (timePeriods) => {
       const hasPreviousValue = previous && previous.value !== '-';
 
       data[timePeriod.key] = {
-        value: hasCurrentValue ? formatValue(current.value) : '-',
-        invertTrendColor,
+        value: hasCurrentValue ? formatMetric(current.value, units) : '-',
         change: percentChange({
           current: hasCurrentValue ? current.value : 0,
           previous: hasPreviousValue ? previous.value : 0,
@@ -110,11 +152,11 @@ export const generateDoraTimePeriodComparisonTable = (timePeriods) => {
  * @returns {Object} object containing a timeseries of values for each metric
  */
 export const generateSparklineCharts = (timePeriods) =>
-  Object.entries(DORA_METRICS).reduce(
-    (acc, [identifier, { chartUnits }]) =>
+  Object.entries(TABLE_METRICS).reduce(
+    (acc, [identifier, { units }]) =>
       Object.assign(acc, {
         [identifier]: {
-          tooltipLabel: chartUnits,
+          tooltipLabel: CHART_TOOLTIP_UNITS[units],
           data: timePeriods.map((timePeriod) => [
             `${formatDate(timePeriod.start, 'mmm d')} - ${formatDate(timePeriod.end, 'mmm d')}`,
             timePeriod[identifier].value,

@@ -345,7 +345,7 @@ module Types
           null: true,
           description: "List of the project's CI/CD variables.",
           authorize: :admin_build,
-          method: :variables
+          resolver: Resolvers::Ci::VariablesResolver
 
     field :ci_cd_settings, Types::Ci::CiCdSettingType,
           null: true,
@@ -393,6 +393,10 @@ module Types
 
     field :services, Types::Projects::ServiceType.connection_type,
           null: true,
+          deprecated: {
+            reason: 'This will be renamed to `Project.integrations`',
+            milestone: '15.9'
+          },
           description: 'Project services.',
           resolver: Resolvers::Projects::ServicesResolver
 
@@ -612,6 +616,8 @@ module Types
       project.container_repositories.size
     end
 
+    # Even if the parameter name is `sha`, it is actually a ref name. We always send `ref` to the endpoint.
+    # See: https://gitlab.com/gitlab-org/gitlab/-/issues/389065
     def ci_config_variables(sha:)
       result = ::Ci::ListConfigVariablesService.new(object, context[:current_user]).execute(sha)
 
@@ -630,6 +636,11 @@ module Types
     def sast_ci_configuration
       return unless Ability.allowed?(current_user, :read_code, object)
 
+      if project.repository.empty?
+        raise Gitlab::Graphql::Errors::MutationError,
+              _(format('You must %s before using Security features.', add_file_docs_link.html_safe)).html_safe
+      end
+
       ::Security::CiConfiguration::SastParserService.new(object).configuration
     end
 
@@ -647,6 +658,15 @@ module Types
 
     def project
       @project ||= object.respond_to?(:sync) ? object.sync : object
+    end
+
+    def add_file_docs_link
+      ActionController::Base.helpers.link_to _('add at least one file to the repository'),
+                                               Rails.application.routes.url_helpers.help_page_url(
+                                                 'user/project/repository/index.md',
+                                                 anchor: 'add-files-to-a-repository'),
+                                               target: '_blank',
+                                               rel: 'noopener noreferrer'
     end
   end
 end

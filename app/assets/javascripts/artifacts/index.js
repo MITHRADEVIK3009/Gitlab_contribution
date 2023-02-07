@@ -1,7 +1,8 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
-import JobArtifactsTable from './components/job_artifacts_table.vue';
+import { parseBoolean } from '~/lib/utils/common_utils';
+import App from './components/app.vue';
 
 Vue.use(VueApollo);
 
@@ -16,14 +17,16 @@ export const initArtifactsTable = () => {
     return false;
   }
 
-  const { projectPath } = el.dataset;
+  const { projectPath, canDestroyArtifacts, artifactsManagementFeedbackImagePath } = el.dataset;
 
   return new Vue({
     el,
     apolloProvider,
     provide: {
       projectPath,
+      canDestroyArtifacts: parseBoolean(canDestroyArtifacts),
+      artifactsManagementFeedbackImagePath,
     },
-    render: (createElement) => createElement(JobArtifactsTable),
+    render: (createElement) => createElement(App),
   });
 };

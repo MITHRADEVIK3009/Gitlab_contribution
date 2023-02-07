@@ -59,6 +59,7 @@ module Gitlab
     require_dependency Rails.root.join('lib/gitlab/redis/trace_chunks')
     require_dependency Rails.root.join('lib/gitlab/redis/rate_limiting')
     require_dependency Rails.root.join('lib/gitlab/redis/sessions')
+    require_dependency Rails.root.join('lib/gitlab/redis/repository_cache')
     require_dependency Rails.root.join('lib/gitlab/current_settings')
     require_dependency Rails.root.join('lib/gitlab/middleware/read_only')
     require_dependency Rails.root.join('lib/gitlab/middleware/compressed_json')
@@ -255,6 +256,7 @@ module Gitlab
     config.assets.precompile << "mailers/*.css"
     config.assets.precompile << "page_bundles/_mixins_and_variables_and_functions.css"
     config.assets.precompile << "page_bundles/admin/application_settings_metrics_and_profiling.css"
+    config.assets.precompile << "page_bundles/admin/elasticsearch_form.css"
     config.assets.precompile << "page_bundles/admin/geo_nodes.css"
     config.assets.precompile << "page_bundles/admin/geo_replicable.css"
     config.assets.precompile << "page_bundles/admin/jobs_index.css"
@@ -313,6 +315,7 @@ module Gitlab
     config.assets.precompile << "page_bundles/project.css"
     config.assets.precompile << "page_bundles/projects_edit.css"
     config.assets.precompile << "page_bundles/prometheus.css"
+    config.assets.precompile << "page_bundles/promotions.css"
     config.assets.precompile << "page_bundles/releases.css"
     config.assets.precompile << "page_bundles/reports.css"
     config.assets.precompile << "page_bundles/roadmap.css"
@@ -361,6 +364,7 @@ module Gitlab
     config.assets.precompile << "illustrations/jh/*.svg" if Gitlab.jh?
     config.assets.precompile << "icons.svg"
     config.assets.precompile << "icons.json"
+    config.assets.precompile << "file_icons/file_icons.svg"
     config.assets.precompile << "illustrations/*.svg"
     config.assets.precompile << "illustrations/*.png"
 
@@ -595,6 +599,29 @@ module Gitlab
         Gitlab::Color, # https://gitlab.com/gitlab-org/gitlab/-/issues/368844,
         Hashie::Array # https://gitlab.com/gitlab-org/gitlab/-/issues/378089
       ]
+      #
+      # Restore setting the YAML permitted classes for ActiveRecord
+      #
+      # In [94d81c3c39e3ddc441c3af3f874e53b197cf3f54][0] rails upstream removed
+      # the code that copied the values of
+      # config.active_record.yaml_column_permitted_classes to
+      # ActiveRecord.yaml_column_permitted_classes during the
+      # config.after_initialize stage.
+      #
+      # We can not move the setting of
+      # config.active_record.yaml_column_permitted_classes out of the
+      # after_initialize because then the gitlab classes are not loaded yet
+      #
+      # This change was also ported to the 6.1 branch and released in 6.1.7.
+      # Some distributions like Debian even [backported this change to
+      # 6.1.6.1][1].
+      #
+      # This restores the code needed to have gitlab work in those cases.
+      #
+      # [0]: https://github.com/rails/rails/commit/94d81c3c39e3ddc441c3af3f874e53b197cf3f54
+      # [1]: https://salsa.debian.org/ruby-team/rails/-/commit/5663e598b41dc4e2058db22e1ee0d678e5c483ba
+      #
+      ActiveRecord::Base.yaml_column_permitted_classes = config.active_record.yaml_column_permitted_classes
 
       # on_master_start yields immediately in unclustered environments and runs
       # when the primary process is done initializing otherwise.

@@ -3,16 +3,19 @@ import { GlBadge, GlButton } from '@gitlab/ui';
 import { SEVERITY_LEVELS } from 'ee/security_dashboard/store/constants';
 import MrWidget from '~/vue_merge_request_widget/components/widget/widget.vue';
 import MrWidgetRow from '~/vue_merge_request_widget/components/widget/widget_content_row.vue';
-import { BV_SHOW_MODAL } from '~/lib/utils/constants';
+import toast from '~/vue_shared/plugins/global_toast';
+import { BV_SHOW_MODAL, BV_HIDE_MODAL } from '~/lib/utils/constants';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_UNPROCESSABLE_ENTITY } from '~/lib/utils/http_status';
 import { visitUrl } from '~/lib/utils/url_utility';
-import { s__ } from '~/locale';
+import { s__, sprintf } from '~/locale';
 import FindingModal from 'ee/vue_shared/security_reports/components/modal.vue';
 import { VULNERABILITY_MODAL_ID } from 'ee/vue_shared/security_reports/components/constants';
 import { EXTENSION_ICONS } from '~/vue_merge_request_widget/constants';
 import { capitalizeFirstCharacter, convertToCamelCase } from '~/lib/utils/text_utility';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { CRITICAL, HIGH } from '~/vulnerabilities/constants';
+import { DynamicScroller, DynamicScrollerItem } from 'vendor/vue-virtual-scroller';
 import SummaryText from './summary_text.vue';
 import SummaryHighlights from './summary_highlights.vue';
 import SecurityTrainingPromoWidget from './security_training_promo_widget.vue';
@@ -29,6 +32,8 @@ export default {
     SecurityTrainingPromoWidget,
     GlBadge,
     GlButton,
+    DynamicScroller,
+    DynamicScrollerItem,
   },
   i18n,
   props: {
@@ -41,6 +46,7 @@ export default {
     return {
       isLoading: false,
       isCreatingIssue: false,
+      isDismissingFinding: false,
       modalData: null,
       vulnerabilities: {
         collapsed: null,
@@ -157,6 +163,20 @@ export default {
           this.modalData?.vulnerability?.create_jira_issue_url,
       );
     },
+
+    canDismissFinding() {
+      return Boolean(this.mr.createVulnerabilityFeedbackDismissalPath);
+    },
+
+    actionButtons() {
+      return [
+        {
+          href: `${this.mr.pipeline.path}/security`,
+          text: this.$options.i18n.fullReport,
+          fullReport: true,
+        },
+      ];
+    },
   },
   methods: {
     handleIsLoading(value) {
@@ -190,10 +210,14 @@ export default {
 
         return axios
           .get(path)
-          .then(({ data }) => ({
+          .then(({ data, headers = {}, status }) => ({
+            headers,
+            status,
             data: { ...props, ...data, numberOfNewFindings: data.added?.length || 0 },
           }))
-          .catch(() => ({
+          .catch(({ headers = {}, status = 500 }) => ({
+            headers,
+            status,
             data: { ...props, error: true },
           }));
       });
@@ -236,9 +260,17 @@ export default {
 
     setModalData(finding) {
       this.modalData = {
-        vulnerability: finding,
+        error: null,
         title: finding.name,
+        vulnerability: finding,
+        isShowingDeleteButtons: false,
       };
+
+      // We want to keep a reference to the `finding` object so that whenever
+      // that object is updated, also the `vulnerability.collapsed` state is updated.
+      this.modalData.vulnerability.isDismissed = this.isDismissed(finding);
+      this.isDismissingFinding = false;
+
       this.$root.$emit(BV_SHOW_MODAL, VULNERABILITY_MODAL_ID);
     },
 
@@ -261,14 +293,163 @@ export default {
           visitUrl(response.data.issue_url); // redirect the user to the created issue
         })
         .catch(() => {
-          this.modalData = {
-            ...this.modalData,
-            error: s__('ciReport|There was an error creating the issue. Please try again.'),
-          };
+          this.modalData.error = s__(
+            'ciReport|There was an error creating the issue. Please try again.',
+          );
         })
         .finally(() => {
           this.isCreatingIssue = false;
         });
+    },
+
+    dismissFinding(comment) {
+      const finding = this.modalData?.vulnerability;
+      const toastMsg = sprintf(s__("SecurityReports|Dismissed '%{vulnerabilityName}'"), {
+        vulnerabilityName: finding.name,
+      });
+
+      this.isDismissingFinding = true;
+
+      return axios
+        .post(this.mr.createVulnerabilityFeedbackDismissalPath, {
+          vulnerability_feedback: {
+            category: finding.report_type,
+            comment,
+            feedback_type: 'dismissal',
+            pipeline_id: this.mr.pipelineId,
+            project_fingerprint: finding.project_fingerprint,
+            finding_uuid: finding.uuid,
+            vulnerability_data: finding,
+          },
+        })
+        .then(({ data }) => {
+          this.modalData.vulnerability.state = 'dismissed';
+          this.modalData.vulnerability.isDismissed = true;
+          this.$set(this.modalData.vulnerability, 'dismissal_feedback', data);
+          this.hideModal();
+          toast(toastMsg);
+        })
+        .catch((error) => {
+          const pipelineNoLongerExists =
+            error.response?.status === HTTP_STATUS_UNPROCESSABLE_ENTITY;
+
+          this.modalData.error = pipelineNoLongerExists
+            ? s__(
+                'ciReport|Could not dismiss vulnerability because the associated pipeline no longer exists. Refresh the page and try again.',
+              )
+            : s__('ciReport|There was an error dismissing the vulnerability. Please try again.');
+        })
+        .finally(() => {
+          this.isDismissingFinding = false;
+        });
+    },
+
+    revertDismissVulnerability() {
+      this.isDismissingFinding = true;
+
+      axios
+        .delete(
+          this.modalData.vulnerability.dismissal_feedback
+            .destroy_vulnerability_feedback_dismissal_path,
+        )
+        .then(() => {
+          this.modalData.vulnerability.state = 'detected';
+          this.modalData.vulnerability.isDismissed = false;
+          this.modalData.vulnerability.dismissal_feedback = null;
+          this.hideModal();
+        })
+        .catch(() => {
+          this.modalData.error = s__(
+            'ciReport|There was an error reverting the dismissal. Please try again.',
+          );
+        })
+        .finally(() => {
+          this.isDismissingFinding = false;
+        });
+    },
+
+    openDismissalCommentBox() {
+      this.$set(this.modalData, 'isCommentingOnDismissal', true);
+    },
+
+    closeDismissalCommentBox() {
+      this.$set(this.modalData, 'isCommentingOnDismissal', false);
+    },
+
+    addDismissalComment(comment) {
+      const { vulnerability: finding } = this.modalData;
+      const dismissalFeedback = finding.dismissal_feedback;
+      const url = `${this.mr.createVulnerabilityFeedbackDismissalPath}/${dismissalFeedback.id}`;
+
+      const isEditingDismissalContent =
+        dismissalFeedback.comment_details && dismissalFeedback.comment_details.comment;
+
+      const toastMsg = isEditingDismissalContent
+        ? sprintf(s__("SecurityReports|Comment edited on '%{vulnerabilityName}'"), {
+            vulnerabilityName: finding.name,
+          })
+        : sprintf(s__("SecurityReports|Comment added to '%{vulnerabilityName}'"), {
+            vulnerabilityName: finding.name,
+          });
+
+      // This will cause the spinner to be displayed
+      this.isDismissingFinding = true;
+
+      return axios
+        .patch(url, {
+          project_id: dismissalFeedback.project_id,
+          id: dismissalFeedback.id,
+          comment,
+        })
+        .then(({ data }) => {
+          this.modalData.vulnerability.dismissal_feedback = data;
+          toast(toastMsg);
+          this.hideModal();
+        })
+        .catch(() => {
+          this.modalData.error = s__('SecurityReports|There was an error adding the comment.');
+        })
+        .finally(() => {
+          this.isDismissingFinding = false;
+        });
+    },
+
+    hideDismissalDeleteButtons() {
+      this.modalData.isShowingDeleteButtons = false;
+    },
+
+    showDismissalDeleteButtons() {
+      this.modalData.isShowingDeleteButtons = true;
+    },
+
+    deleteDismissalComment() {
+      const { vulnerability: finding } = this.modalData;
+      const { dismissal_feedback: dismissalFeedback } = finding;
+      const url = `${this.mr.createVulnerabilityFeedbackDismissalPath}/${dismissalFeedback.id}`;
+      const toastMsg = sprintf(s__("SecurityReports|Comment deleted on '%{vulnerabilityName}'"), {
+        vulnerabilityName: finding.name,
+      });
+
+      // This will cause the spinner to be displayed
+      this.isDismissingFinding = true;
+
+      return axios
+        .patch(url, {
+          project_id: dismissalFeedback.project_id,
+          comment: '',
+        })
+        .then(({ data }) => {
+          this.modalData.vulnerability.dismissal_feedback = data;
+          toast(toastMsg);
+          this.hideModal();
+        })
+        .catch(() => {
+          this.modalData.error = s__('SecurityReports|There was an error deleting the comment.');
+        });
+    },
+
+    hideModal() {
+      this.$root.$emit(BV_HIDE_MODAL, VULNERABILITY_MODAL_ID);
     },
   },
   SEVERITY_LEVELS,
@@ -293,6 +474,7 @@ export default {
     :widget-name="$options.name"
     :is-collapsible="isCollapsible"
     :help-popover="$options.widgetHelpPopover"
+    :action-buttons="actionButtons"
     multi-polling
     @is-loading="handleIsLoading"
   >
@@ -308,11 +490,21 @@ export default {
         v-if="modalData"
         :visible="true"
         :modal="modalData"
-        :is-dismissing-vulnerability="false"
+        :is-dismissing-vulnerability="isDismissingFinding"
         :is-creating-merge-request="false"
         :is-creating-issue="isCreatingIssue"
         :can-create-issue="canCreateIssue"
+        :can-dismiss-vulnerability="canDismissFinding"
+        @addDismissalComment="addDismissalComment"
+        @closeDismissalCommentBox="closeDismissalCommentBox"
+        @openDismissalCommentBox="openDismissalCommentBox"
+        @editVulnerabilityDismissalComment="openDismissalCommentBox"
+        @deleteDismissalComment="deleteDismissalComment"
+        @revertDismissVulnerability="revertDismissVulnerability"
         @createNewIssue="createNewIssue"
+        @dismissVulnerability="dismissFinding"
+        @showDismissalDeleteButtons="showDismissalDeleteButtons"
+        @hideDismissalDeleteButtons="hideDismissalDeleteButtons"
       />
       <security-training-promo-widget
         :security-configuration-path="mr.securityConfigurationPath"
@@ -343,27 +535,39 @@ export default {
           </div>
         </template>
         <template #body>
-          <div v-if="report.numberOfNewFindings > 0" class="gl-mt-2">
+          <div v-if="report.numberOfNewFindings > 0" class="gl-mt-2 gl-w-full">
             <strong>{{ $options.i18n.new }}</strong>
             <div class="gl-mt-2">
-              <mr-widget-row
-                v-for="vuln in report.added"
-                :key="vuln.uuid"
-                :level="3"
-                :widget-name="$options.name"
-                :status-icon-name="statusIconNameVulnerability(vuln)"
-                class="gl-mt-2"
+              <dynamic-scroller
+                :items="report.added"
+                :min-item-size="32"
+                :style="{ maxHeight: '170px' }"
+                data-testid="dynamic-content-scroller"
+                key-field="uuid"
+                class="gl-pr-5"
               >
-                <template #body>
-                  {{ $options.SEVERITY_LEVELS[vuln.severity] }}
-                  <gl-button variant="link" class="gl-ml-2" @click="setModalData(vuln)">{{
-                    vuln.name
-                  }}</gl-button>
-                  <gl-badge v-if="isDismissed(vuln)" class="gl-ml-3">{{
-                    $options.i18n.dismissed
-                  }}</gl-badge>
+                <template #default="{ item: vuln, active }">
+                  <dynamic-scroller-item :item="vuln" :active="active">
+                    <mr-widget-row
+                      :key="vuln.uuid"
+                      :level="3"
+                      :widget-name="$options.name"
+                      :status-icon-name="statusIconNameVulnerability(vuln)"
+                      class="gl-mt-2"
+                    >
+                      <template #body>
+                        {{ $options.SEVERITY_LEVELS[vuln.severity] }}
+                        <gl-button variant="link" class="gl-ml-2" @click="setModalData(vuln)">{{
+                          vuln.name
+                        }}</gl-button>
+                        <gl-badge v-if="isDismissed(vuln)" class="gl-ml-3">{{
+                          $options.i18n.dismissed
+                        }}</gl-badge>
+                      </template>
+                    </mr-widget-row>
+                  </dynamic-scroller-item>
                 </template>
-              </mr-widget-row>
+              </dynamic-scroller>
             </div>
           </div>
         </template>

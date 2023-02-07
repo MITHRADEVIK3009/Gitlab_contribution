@@ -103,18 +103,13 @@ class Deployment < ApplicationRecord
       deployment.finished_at = Time.current
     end
 
-    after_transition any => :running do |deployment|
-      next unless deployment.project.ci_forward_deployment_enabled?
-      next if Feature.enabled?(:prevent_outdated_deployment_jobs, deployment.project)
-
-      deployment.run_after_commit do
-        Deployments::DropOlderDeploymentsWorker.perform_async(id)
-      end
-    end
-
     after_transition any => :running do |deployment, transition|
       deployment.run_after_commit do
-        Deployments::HooksWorker.perform_async(deployment_id: id, status: transition.to, status_changed_at: Time.current)
+        perform_params = { deployment_id: id, status: transition.to, status_changed_at: Time.current }
+
+        serialize_params_for_sidekiq!(perform_params)
+
+        Deployments::HooksWorker.perform_async(perform_params)
       end
     end
 
@@ -128,7 +123,11 @@ class Deployment < ApplicationRecord
 
     after_transition any => FINISHED_STATUSES do |deployment, transition|
       deployment.run_after_commit do
-        Deployments::HooksWorker.perform_async(deployment_id: id, status: transition.to, status_changed_at: Time.current)
+        perform_params = { deployment_id: id, status: transition.to, status_changed_at: Time.current }
+
+        serialize_params_for_sidekiq!(perform_params)
+
+        Deployments::HooksWorker.perform_async(perform_params)
       end
     end
 
@@ -303,7 +302,7 @@ class Deployment < ApplicationRecord
   end
 
   def older_than_last_successful_deployment?
-    last_deployment_id = environment.last_deployment&.id
+    last_deployment_id = environment&.last_deployment&.id
 
     return false unless last_deployment_id.present?
     return false if self.id == last_deployment_id
@@ -471,6 +470,11 @@ class Deployment < ApplicationRecord
     else
       raise ArgumentError, "The status #{status.inspect} is invalid"
     end
+  end
+
+  def serialize_params_for_sidekiq!(perform_params)
+    perform_params[:status_changed_at] = perform_params[:status_changed_at].to_s
+    perform_params.stringify_keys!
   end
 
   def self.last_deployment_group_associations

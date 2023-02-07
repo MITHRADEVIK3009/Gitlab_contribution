@@ -13,7 +13,12 @@ import {
 } from '~/vue_merge_request_widget/components/approvals/messages';
 import eventHub from '~/vue_merge_request_widget/event_hub';
 
-jest.mock('~/flash');
+const mockAlertDismiss = jest.fn();
+jest.mock('~/flash', () => ({
+  createAlert: jest.fn().mockImplementation(() => ({
+    dismiss: mockAlertDismiss,
+  })),
+}));
 
 const RULE_NAME = 'first_rule';
 const TEST_HELP_PATH = 'help/path';
@@ -87,6 +92,8 @@ describe('MRWidget approvals', () => {
       approvalRules: [],
       isOpen: true,
       state: 'open',
+      targetProjectFullPath: 'gitlab-org/gitlab',
+      iid: '1',
     };
 
     jest.spyOn(eventHub, '$emit').mockImplementation(() => {});
@@ -267,8 +274,15 @@ describe('MRWidget approvals', () => {
             return nextTick();
           });
 
-          it('flashes error message', () => {
+          it('shows an alert with error message', () => {
             expect(createAlert).toHaveBeenCalledWith({ message: APPROVE_ERROR });
+          });
+
+          it('clears the previous alert', () => {
+            expect(mockAlertDismiss).toHaveBeenCalledTimes(0);
+
+            findAction().vm.$emit('click');
+            expect(mockAlertDismiss).toHaveBeenCalledTimes(1);
           });
         });
       });
@@ -377,15 +391,14 @@ describe('MRWidget approvals', () => {
     });
 
     it('is rendered with props', () => {
-      const expected = testApprovals();
       const summary = findSummary();
 
       expect(findOptionalSummary().exists()).toBe(false);
       expect(summary.exists()).toBe(true);
       expect(summary.props()).toMatchObject({
-        approvalsLeft: expected.approvals_left,
-        rulesLeft: expected.approval_rules_left,
-        approvers: testApprovedBy(),
+        projectPath: 'gitlab-org/gitlab',
+        iid: '1',
+        updatedCount: 0,
       });
     });
   });

@@ -6,8 +6,10 @@ class Appearance < ApplicationRecord
   include WithUploads
 
   attribute :title, default: ''
-  attribute :pwa_short_name, default: ''
   attribute :description, default: ''
+  attribute :pwa_name, default: ''
+  attribute :pwa_short_name, default: ''
+  attribute :pwa_description, default: ''
   attribute :new_project_guidelines, default: ''
   attribute :profile_image_guidelines, default: ''
   attribute :header_message, default: ''
@@ -22,7 +24,20 @@ class Appearance < ApplicationRecord
   cache_markdown_field :header_message, pipeline: :broadcast_message
   cache_markdown_field :footer_message, pipeline: :broadcast_message
 
+  validates :pwa_name,
+            length: { maximum: 255, message: N_("is too long (maximum is %{count} characters)") },
+            allow_blank: true
+
+  validates :pwa_short_name,
+            length: { maximum: 255, message: N_("is too long (maximum is %{count} characters)") },
+            allow_blank: true
+
+  validates :pwa_description,
+            length: { maximum: 2048, message: N_("is too long (maximum is %{count} characters)") },
+            allow_blank: true
+
   validates :logo,        file_size: { maximum: 1.megabyte }
+  validates :pwa_icon,    file_size: { maximum: 1.megabyte }
   validates :header_logo, file_size: { maximum: 1.megabyte }
   validates :message_background_color, allow_blank: true, color: true
   validates :message_font_color, allow_blank: true, color: true
@@ -31,6 +46,7 @@ class Appearance < ApplicationRecord
   validate :single_appearance_row, on: :create
 
   mount_uploader :logo,         AttachmentUploader
+  mount_uploader :pwa_icon,     AttachmentUploader
   mount_uploader :header_logo,  AttachmentUploader
   mount_uploader :favicon,      FaviconUploader
 
@@ -47,6 +63,10 @@ class Appearance < ApplicationRecord
 
   def logo_path
     logo_system_path(logo, 'logo')
+  end
+
+  def pwa_icon_path
+    logo_system_path(pwa_icon, 'pwa_icon')
   end
 
   def header_logo_path

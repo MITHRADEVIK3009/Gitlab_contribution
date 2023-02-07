@@ -10,18 +10,32 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :source_code
   describe 'GET #show' do
     let_it_be(:group) { create(:group) }
     let_it_be(:user) { create(:user) }
-    let_it_be(:project) { create :project, group: group }
+    let_it_be(:project) { create(:project, :public, group: group) }
 
-    let_it_be(:merge_request) { create :merge_request, source_project: project, author: user }
+    let(:merge_request) { create :merge_request, source_project: project, author: user }
 
-    before do
-      login_as(user)
+    context 'when logged in' do
+      before do
+        login_as(user)
+      end
+
+      it_behaves_like "observability csp policy", described_class do
+        let(:tested_path) do
+          project_merge_request_path(project, merge_request)
+        end
+      end
     end
 
-    it_behaves_like "observability csp policy", described_class do
-      let(:tested_path) do
-        project_merge_request_path(project, merge_request)
+    context 'when the author of the merge request is banned', feature_category: :insider_threat do
+      let_it_be(:user) { create(:user, :banned) }
+
+      subject { response }
+
+      before do
+        get project_merge_request_path(project, merge_request)
       end
+
+      it { is_expected.to have_gitlab_http_status(:not_found) }
     end
   end
 
@@ -90,22 +104,6 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :source_code
 
         expect(discussions.count).to eq(1)
         expect(notes).to match([a_hash_including('id' => discussion_2.id.to_s)])
-      end
-
-      context 'when paginated_mr_discussions is disabled' do
-        before do
-          stub_feature_flags(paginated_mr_discussions: false)
-        end
-
-        it 'returns all discussions and ignores per_page param' do
-          get_discussions(per_page: 2)
-
-          discussions = Gitlab::Json.parse(response.body)
-          notes = discussions.flat_map { |d| d['notes'] }
-
-          expect(discussions.count).to eq(4)
-          expect(notes.count).to eq(5)
-        end
       end
     end
   end

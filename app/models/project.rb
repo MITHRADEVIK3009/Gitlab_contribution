@@ -40,6 +40,7 @@ class Project < ApplicationRecord
   include RunnerTokenExpirationInterval
   include BlocksUnsafeSerialization
   include Subquery
+  include IssueParent
 
   extend Gitlab::Cache::RequestCache
   extend Gitlab::Utils::Override
@@ -170,6 +171,7 @@ class Project < ApplicationRecord
   end
 
   # Project integrations
+  has_one :apple_app_store_integration, class_name: 'Integrations::AppleAppStore'
   has_one :asana_integration, class_name: 'Integrations::Asana'
   has_one :assembla_integration, class_name: 'Integrations::Assembla'
   has_one :bamboo_integration, class_name: 'Integrations::Bamboo'
@@ -269,6 +271,7 @@ class Project < ApplicationRecord
 
   has_many :integrations
   has_many :alert_hooks_integrations, -> { alert_hooks }, class_name: 'Integration'
+  has_many :incident_hooks_integrations, -> { incident_hooks }, class_name: 'Integration'
   has_many :archive_trace_hooks_integrations, -> { archive_trace_hooks }, class_name: 'Integration'
   has_many :confidential_issue_hooks_integrations, -> { confidential_issue_hooks }, class_name: 'Integration'
   has_many :confidential_note_hooks_integrations, -> { confidential_note_hooks }, class_name: 'Integration'
@@ -304,6 +307,9 @@ class Project < ApplicationRecord
     primary_key: :project_namespace_id, foreign_key: :member_namespace_id, inverse_of: :project, class_name: 'ProjectMember'
 
   has_many :members_and_requesters, as: :source, class_name: 'ProjectMember'
+  has_many :namespace_members_and_requesters, -> { unscope(where: %i[source_id source_type]) },
+    primary_key: :project_namespace_id, foreign_key: :member_namespace_id, inverse_of: :project,
+    class_name: 'ProjectMember'
 
   has_many :users, through: :project_members
 
@@ -393,9 +399,6 @@ class Project < ApplicationRecord
   has_one :ci_cd_settings, class_name: 'ProjectCiCdSetting', inverse_of: :project, autosave: true, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
 
   has_many :remote_mirrors, inverse_of: :project
-  has_many :cycle_analytics_stages, class_name: 'Analytics::CycleAnalytics::ProjectStage', inverse_of: :project
-  has_many :value_streams, class_name: 'Analytics::CycleAnalytics::ProjectValueStream', inverse_of: :project
-
   has_many :external_pull_requests, inverse_of: :project
 
   has_many :sourced_pipelines, class_name: 'Ci::Sources::Pipeline', foreign_key: :source_project_id
@@ -822,6 +825,7 @@ class Project < ApplicationRecord
   scope :for_group, -> (group) { where(group: group) }
   scope :for_group_and_its_subgroups, ->(group) { where(namespace_id: group.self_and_descendants.select(:id)) }
   scope :for_group_and_its_ancestor_groups, ->(group) { where(namespace_id: group.self_and_ancestors.select(:id)) }
+  scope :is_importing, -> { with_import_state.where(import_state: { status: %w[started scheduled] }) }
 
   class << self
     # Searches for a list of projects based on the query given in `query`.
@@ -987,6 +991,13 @@ class Project < ApplicationRecord
     # is to check if the user is the "holder" of the personal namespace, so need to make this
     # check against only a single user (ie, namespace.owner).
     namespace.owner == user
+  end
+
+  def invalidate_personal_projects_count_of_owner
+    return unless personal?
+    return unless namespace.owner
+
+    namespace.owner.invalidate_personal_projects_count
   end
 
   def project_setting
@@ -1245,6 +1256,10 @@ class Project < ApplicationRecord
 
   def import_status
     import_state&.status || 'none'
+  end
+
+  def import_checksums
+    import_state&.checksums || {}
   end
 
   def jira_import_status
@@ -1613,7 +1628,9 @@ class Project < ApplicationRecord
   end
 
   def disabled_integrations
-    []
+    disabled_integrations = []
+    disabled_integrations << 'apple_app_store' unless Feature.enabled?(:apple_app_store_integration, self)
+    disabled_integrations
   end
 
   def find_or_initialize_integration(name)
@@ -2097,7 +2114,7 @@ class Project < ApplicationRecord
     pages_metadatum&.deployed?
   end
 
-  def pages_group_url
+  def pages_namespace_url
     # The host in URL always needs to be downcased
     Gitlab.config.pages.url.sub(%r{^https?://}) do |prefix|
       "#{prefix}#{pages_subdomain}."
@@ -2105,17 +2122,21 @@ class Project < ApplicationRecord
   end
 
   def pages_url
-    url = pages_group_url
+    url = pages_namespace_url
     url_path = full_path.partition('/').last
+    namespace_url = "#{Settings.pages.protocol}://#{url_path}".downcase
+
+    if Rails.env.development?
+      url_without_port = URI.parse(url)
+      url_without_port.port = nil
+
+      return url if url_without_port.to_s == namespace_url
+    end
 
     # If the project path is the same as host, we serve it as group page
-    return url if url == "#{Settings.pages.protocol}://#{url_path}".downcase
+    return url if url == namespace_url
 
     "#{url}/#{url_path}"
-  end
-
-  def pages_group_root?
-    pages_group_url == pages_url
   end
 
   def pages_subdomain
@@ -2781,6 +2802,18 @@ class Project < ApplicationRecord
     protected_branches.limit(limit)
   end
 
+  def group_protected_branches
+    root_namespace.is_a?(Group) ? root_namespace.protected_branches : ProtectedBranch.none
+  end
+
+  def all_protected_branches
+    if Feature.enabled?(:group_protected_branches)
+      @all_protected_branches ||= ProtectedBranch.from_union([protected_branches, group_protected_branches])
+    else
+      protected_branches
+    end
+  end
+
   def self_monitoring?
     Gitlab::CurrentSettings.self_monitoring_project_id == id
   end
@@ -3035,10 +3068,6 @@ class Project < ApplicationRecord
 
   def work_items_mvc_2_feature_flag_enabled?
     group&.work_items_mvc_2_feature_flag_enabled? || Feature.enabled?(:work_items_mvc_2)
-  end
-
-  def work_items_create_from_markdown_feature_flag_enabled?
-    group&.work_items_create_from_markdown_feature_flag_enabled? || Feature.enabled?(:work_items_create_from_markdown)
   end
 
   def enqueue_record_project_target_platforms

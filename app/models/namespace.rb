@@ -11,16 +11,11 @@ class Namespace < ApplicationRecord
   include FeatureGate
   include FromUnion
   include Gitlab::Utils::StrongMemoize
-  include IgnorableColumns
   include Namespaces::Traversal::Recursive
   include Namespaces::Traversal::Linear
   include EachBatch
   include BlocksUnsafeSerialization
   include Ci::NamespaceSettings
-
-  # Temporary column used for back-filling project namespaces.
-  # Remove it once the back-filling of all project namespaces is done.
-  ignore_column :tmp_project_id, remove_with: '14.7', remove_after: '2022-01-22'
 
   # Tells ActiveRecord not to store the full class name, in order to save some space
   # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/69794
@@ -39,8 +34,6 @@ class Namespace < ApplicationRecord
   SR_ENABLED = 'enabled'
   SHARED_RUNNERS_SETTINGS = [SR_DISABLED_AND_UNOVERRIDABLE, SR_DISABLED_WITH_OVERRIDE, SR_DISABLED_AND_OVERRIDABLE, SR_ENABLED].freeze
   URL_MAX_LENGTH = 255
-
-  PATH_TRAILING_VIOLATIONS = %w[.git .atom .].freeze
 
   # This date is just a placeholder until namespace storage enforcement timeline is confirmed at which point
   # this should be replaced, see https://about.gitlab.com/pricing/faq-efficient-free-tier/#user-limits-on-gitlab-saas-free-tier
@@ -89,6 +82,9 @@ class Namespace < ApplicationRecord
 
   has_many :timelog_categories, class_name: 'TimeTracking::TimelogCategory'
   has_many :achievements, class_name: 'Achievements::Achievement'
+  has_many :namespace_commit_emails, class_name: 'Users::NamespaceCommitEmail'
+  has_many :cycle_analytics_stages, class_name: 'Analytics::CycleAnalytics::Stage', foreign_key: :group_id, inverse_of: :namespace
+  has_many :value_streams, class_name: 'Analytics::CycleAnalytics::ValueStream', foreign_key: :group_id, inverse_of: :namespace
 
   validates :owner, presence: true, if: ->(n) { n.owner_required? }
   validates :name,
@@ -135,6 +131,10 @@ class Namespace < ApplicationRecord
   delegate :show_diff_preview_in_email, :show_diff_preview_in_email?, :show_diff_preview_in_email=,
            to: :namespace_settings
   delegate :runner_registration_enabled, :runner_registration_enabled?, :runner_registration_enabled=,
+           to: :namespace_settings
+  delegate :allow_runner_registration_token,
+           :allow_runner_registration_token?,
+           :allow_runner_registration_token=,
            to: :namespace_settings
   delegate :maven_package_requests_forwarding,
            :pypi_package_requests_forwarding,
@@ -240,27 +240,9 @@ class Namespace < ApplicationRecord
     end
 
     def clean_path(path, limited_to: Namespace.all)
-      path = path.dup
-      # Get the email username by removing everything after an `@` sign.
-      path.gsub!(/@.*\z/,                "")
-      # Remove everything that's not in the list of allowed characters.
-      path.gsub!(/[^a-zA-Z0-9_\-\.]/,    "")
-      # Remove trailing violations ('.atom', '.git', or '.')
-      loop do
-        orig = path
-        PATH_TRAILING_VIOLATIONS.each { |ext| path = path.chomp(ext) }
-        break if orig == path
-      end
-
-      # Remove leading violations ('-')
-      path.gsub!(/\A\-+/, "")
-
-      # Users with the great usernames of "." or ".." would end up with a blank username.
-      # Work around that by setting their username to "blank", followed by a counter.
-      path = "blank" if path.blank?
-
-      uniquify = Uniquify.new
-      uniquify.string(path) { |s| limited_to.find_by_path_or_name(s) }
+      slug = Gitlab::Slug::Path.new(path).generate
+      path = Namespaces::RandomizedSuffixPath.new(slug)
+      Uniquify.new.string(path) { |s| limited_to.find_by_path_or_name(s) }
     end
 
     def clean_name(value)
@@ -678,7 +660,6 @@ class Namespace < ApplicationRecord
 
     groups_requiring_authorizations_refresh.find_each do |group|
       group.refresh_members_authorized_projects(
-        blocking: false,
         priority: priority
       )
     end

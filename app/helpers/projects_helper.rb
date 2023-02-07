@@ -123,6 +123,25 @@ module ProjectsHelper
     end
   end
 
+  def vue_fork_divergence_data(project, ref)
+    source_project = visible_fork_source(project)
+
+    return {} unless source_project
+
+    source_default_branch = source_project.default_branch
+
+    {
+      source_name: source_project.full_name,
+      source_path: project_path(source_project),
+      ahead_compare_path: project_compare_path(
+        project, from: source_default_branch, to: ref, from_project_id: source_project.id
+      ),
+      behind_compare_path: project_compare_path(
+        source_project, from: ref, to: source_default_branch, from_project_id: project.id
+      )
+    }
+  end
+
   def remove_fork_project_warning_message(project)
     _("You are going to remove the fork relationship from %{project_full_name}. Are you ABSOLUTELY sure?") %
       { project_full_name: project.full_name }
@@ -285,11 +304,7 @@ module ProjectsHelper
       current_page?(starred_explore_projects_path)
   end
 
-  def show_merge_request_count?(disabled: false, compact_mode: false)
-    !disabled && !compact_mode
-  end
-
-  def show_issue_count?(disabled: false, compact_mode: false)
+  def show_count?(disabled: false, compact_mode: false)
     !disabled && !compact_mode
   end
 
@@ -420,6 +435,10 @@ module ProjectsHelper
     project.merge_requests_enabled? && can?(user, :read_merge_request, project)
   end
 
+  def able_to_see_forks_count?(project, user)
+    project.forking_enabled? && can?(user, :read_code, project)
+  end
+
   def fork_button_disabled_tooltip(project)
     return unless current_user
 
@@ -479,32 +498,6 @@ module ProjectsHelper
     format_cached_count(1000, number)
   end
 
-  def fork_divergence_message(counts)
-    messages = []
-
-    if counts[:behind].nil? || counts[:ahead].nil?
-      return s_('ForksDivergence|Fork has diverged from upstream repository')
-    end
-
-    if counts[:behind] > 0
-      messages << s_("ForksDivergence|%{behind} %{commit_word} behind") % {
-        behind: counts[:behind], commit_word: n_('commit', 'commits', counts[:behind])
-      }
-    end
-
-    if counts[:ahead] > 0
-      messages << s_("ForksDivergence|%{ahead} %{commit_word} ahead of") % {
-        ahead: counts[:ahead], commit_word: n_('commit', 'commits', counts[:ahead])
-      }
-    end
-
-    if messages.blank?
-      s_('ForksDivergence|Up to date with upstream repository')
-    else
-      s_("ForksDivergence|%{messages} upstream repository") % { messages: messages.join(', ') }
-    end
-  end
-
   private
 
   def localized_access_names
@@ -520,7 +513,7 @@ module ProjectsHelper
   end
 
   def configure_oauth_import_message(provider, help_url)
-    str = if current_user.admin?
+    str = if current_user.can_admin_all_resources?
             'ImportProjects|To enable importing projects from %{provider}, as administrator you need to configure %{link_start}OAuth integration%{link_end}'
           else
             'ImportProjects|To enable importing projects from %{provider}, ask your GitLab administrator to configure %{link_start}OAuth integration%{link_end}'
@@ -658,7 +651,7 @@ module ProjectsHelper
   end
 
   def restricted_levels
-    return [] if current_user.admin?
+    return [] if current_user.can_admin_all_resources?
 
     Gitlab::CurrentSettings.restricted_visibility_levels || []
   end

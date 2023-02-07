@@ -40,7 +40,7 @@ module Vulnerabilities
         .with_states(:detected)
         .with_resolution(true)
         .for_projects(@project_id)
-        .by_identifier_ids(@dropped_identifier_ids)
+        .by_primary_identifier_ids(@dropped_identifier_ids)
     end
 
     def create_state_transitions(vulnerabilities)
@@ -53,9 +53,8 @@ module Vulnerabilities
     end
 
     def create_system_note(vulnerability)
-      SystemNoteService.mark_dropped_vulnerability_as_resolved(
+      SystemNoteService.change_vulnerability_state(
         vulnerability,
-        vulnerability.project,
         User.security_bot,
         resolution_comment
       )

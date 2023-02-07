@@ -46,7 +46,8 @@ RSpec.describe Nav::NewDropdownHelper do
               href: expected_href,
               data: {
                 track_action: 'click_link_invite_members',
-                track_label: 'plus_menu_dropdown'
+                track_label: 'plus_menu_dropdown',
+                track_property: 'navigation_top'
               }
             )
           )
@@ -77,12 +78,17 @@ RSpec.describe Nav::NewDropdownHelper do
         it 'has project menu item' do
           expect(subject[:menu_sections]).to eq(
             expected_menu_section(
-              title: _('GitLab'),
+              title: _('In GitLab'),
               menu_item: ::Gitlab::Nav::TopNavMenuItem.build(
                 id: 'general_new_project',
                 title: 'New project/repository',
                 href: '/projects/new',
-                data: { track_action: 'click_link_new_project', track_label: 'plus_menu_dropdown', qa_selector: 'global_new_project_link' }
+                data: {
+                  track_action: 'click_link_new_project',
+                  track_label: 'plus_menu_dropdown',
+                  track_property: 'navigation_top',
+                  qa_selector: 'global_new_project_link'
+                }
               )
             )
           )
@@ -95,12 +101,17 @@ RSpec.describe Nav::NewDropdownHelper do
         it 'has group menu item' do
           expect(subject[:menu_sections]).to eq(
             expected_menu_section(
-              title: _('GitLab'),
+              title: _('In GitLab'),
               menu_item: ::Gitlab::Nav::TopNavMenuItem.build(
                 id: 'general_new_group',
                 title: 'New group',
                 href: '/groups/new',
-                data: { qa_selector: 'global_new_group_link', track_action: 'click_link_new_group', track_label: 'plus_menu_dropdown' }
+                data: {
+                  track_action: 'click_link_new_group',
+                  track_label: 'plus_menu_dropdown',
+                  track_property: 'navigation_top',
+                  qa_selector: 'global_new_group_link'
+                }
               )
             )
           )
@@ -113,12 +124,17 @@ RSpec.describe Nav::NewDropdownHelper do
         it 'has new snippet menu item' do
           expect(subject[:menu_sections]).to eq(
             expected_menu_section(
-              title: _('GitLab'),
+              title: _('In GitLab'),
               menu_item: ::Gitlab::Nav::TopNavMenuItem.build(
                 id: 'general_new_snippet',
                 title: 'New snippet',
                 href: '/-/snippets/new',
-                data: { track_action: 'click_link_new_snippet_parent', track_label: 'plus_menu_dropdown', qa_selector: 'global_new_snippet_link' }
+                data: {
+                  track_action: 'click_link_new_snippet_parent',
+                  track_label: 'plus_menu_dropdown',
+                  track_property: 'navigation_top',
+                  qa_selector: 'global_new_snippet_link'
+                }
               )
             )
           )
@@ -151,12 +167,16 @@ RSpec.describe Nav::NewDropdownHelper do
         it 'has new project menu item' do
           expect(subject[:menu_sections]).to eq(
             expected_menu_section(
-              title: 'This group',
+              title: 'In this group',
               menu_item: ::Gitlab::Nav::TopNavMenuItem.build(
                 id: 'new_project',
                 title: 'New project/repository',
                 href: "/projects/new?namespace_id=#{group.id}",
-                data: { track_action: 'click_link_new_project_group', track_label: 'plus_menu_dropdown' }
+                data: {
+                  track_action: 'click_link_new_project_group',
+                  track_label: 'plus_menu_dropdown',
+                  track_property: 'navigation_top'
+                }
               )
             )
           )
@@ -169,12 +189,16 @@ RSpec.describe Nav::NewDropdownHelper do
         it 'has new subgroup menu item' do
           expect(subject[:menu_sections]).to eq(
             expected_menu_section(
-              title: 'This group',
+              title: 'In this group',
               menu_item: ::Gitlab::Nav::TopNavMenuItem.build(
                 id: 'new_subgroup',
                 title: 'New subgroup',
                 href: "/groups/new?parent_id=#{group.id}#create-group-pane",
-                data: { track_action: 'click_link_new_subgroup', track_label: 'plus_menu_dropdown' }
+                data: {
+                  track_action: 'click_link_new_subgroup',
+                  track_label: 'plus_menu_dropdown',
+                  track_property: 'navigation_top'
+                }
               )
             )
           )
@@ -184,7 +208,7 @@ RSpec.describe Nav::NewDropdownHelper do
       context 'when can invite members' do
         let(:with_can_admin_in_group) { true }
         let(:with_invite_members_experiment) { true }
-        let(:expected_title) { 'This group' }
+        let(:expected_title) { 'In this group' }
         let(:expected_href) { "/groups/#{group.full_path}/-/group_members" }
 
         it_behaves_like 'invite member link shared example'
@@ -218,12 +242,17 @@ RSpec.describe Nav::NewDropdownHelper do
         it 'shows new issue menu item' do
           expect(subject[:menu_sections]).to eq(
             expected_menu_section(
-              title: 'This project',
+              title: 'In this project',
               menu_item: ::Gitlab::Nav::TopNavMenuItem.build(
                 id: 'new_issue',
                 title: 'New issue',
                 href: "/#{project.path_with_namespace}/-/issues/new",
-                data: { track_action: 'click_link_new_issue', track_label: 'plus_menu_dropdown', qa_selector: 'new_issue_link' }
+                data: {
+                  track_action: 'click_link_new_issue',
+                  track_label: 'plus_menu_dropdown',
+                  track_property: 'navigation_top',
+                  qa_selector: 'new_issue_link'
+                }
               )
             )
           )
@@ -236,12 +265,16 @@ RSpec.describe Nav::NewDropdownHelper do
         it 'shows merge project' do
           expect(subject[:menu_sections]).to eq(
             expected_menu_section(
-              title: 'This project',
+              title: 'In this project',
               menu_item: ::Gitlab::Nav::TopNavMenuItem.build(
                 id: 'new_mr',
                 title: 'New merge request',
                 href: "/#{merge_project.path_with_namespace}/-/merge_requests/new",
-                data: { track_action: 'click_link_new_mr', track_label: 'plus_menu_dropdown' }
+                data: {
+                  track_action: 'click_link_new_mr',
+                  track_label: 'plus_menu_dropdown',
+                  track_property: 'navigation_top'
+                }
               )
             )
           )
@@ -254,12 +287,16 @@ RSpec.describe Nav::NewDropdownHelper do
         it 'shows new snippet' do
           expect(subject[:menu_sections]).to eq(
             expected_menu_section(
-              title: 'This project',
+              title: 'In this project',
               menu_item: ::Gitlab::Nav::TopNavMenuItem.build(
                 id: 'new_snippet',
                 title: 'New snippet',
                 href: "/#{project.path_with_namespace}/-/snippets/new",
-                data: { track_action: 'click_link_new_snippet_project', track_label: 'plus_menu_dropdown' }
+                data: {
+                  track_action: 'click_link_new_snippet_project',
+                  track_label: 'plus_menu_dropdown',
+                  track_property: 'navigation_top'
+                }
               )
             )
           )
@@ -269,7 +306,7 @@ RSpec.describe Nav::NewDropdownHelper do
       context 'when invite members experiment' do
         let(:with_invite_members_experiment) { true }
         let(:with_can_admin_project_member) { true }
-        let(:expected_title) { 'This project' }
+        let(:expected_title) { 'In this project' }
         let(:expected_href) { "/#{project.path_with_namespace}/-/project_members" }
 
         it_behaves_like 'invite member link shared example'

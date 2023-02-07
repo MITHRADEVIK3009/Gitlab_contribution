@@ -198,6 +198,23 @@ class TodoService
     current_user.update_todos_count_cache
   end
 
+  def resolve_access_request_todos(current_user, member)
+    return if current_user.nil? || member.nil?
+
+    target = member.source
+
+    finder_params = {
+      state: :pending,
+      author_id: member.user_id,
+      action_id: ::Todo::MEMBER_ACCESS_REQUESTED,
+      type: target.class.polymorphic_name,
+      target: target.id
+    }
+
+    todos = TodosFinder.new(current_user, finder_params).execute
+    resolve_todos(todos, current_user)
+  end
+
   def restore_todos(todos, current_user)
     todos_ids = todos.batch_update(state: :pending)
 
@@ -220,7 +237,7 @@ class TodoService
     create_todos(reviewers, attributes, project.namespace, project)
   end
 
-  def create_member_access_request(member)
+  def create_member_access_request_todos(member)
     source = member.source
     attributes = attributes_for_access_request_todos(source, member.user, Todo::MEMBER_ACCESS_REQUESTED)
 
@@ -433,7 +450,12 @@ class TodoService
       note: note
     }
 
-    attributes[:group_id] = source.id unless source.instance_of? Project
+    if source.instance_of? Project
+      attributes[:project_id] = source.id
+      attributes[:group_id] = source.group.id if source.group.present?
+    else
+      attributes[:group_id] = source.id
+    end
 
     attributes
   end

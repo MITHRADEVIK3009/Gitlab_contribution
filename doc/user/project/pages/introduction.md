@@ -68,6 +68,9 @@ To remove your pages:
 
 1. On the top bar, select **Main menu > Projects** and find your project.
 1. On the left sidebar, select **Settings > Pages**.
+
+   If this path is not visible, select **Deployments > Pages**.
+   [This location is part of an experiment](index.md#menu-position-test).
 1. Select **Remove pages**.
 
 ## Subdomains of subdomains
@@ -253,7 +256,7 @@ instead. Here are some examples of what happens given the above Pages site:
 | `/info/details`      | `200 OK`: `public/info/details.html` |
 | `/info/details.html` | `200 OK`: `public/info/details.html` |
 
-Note that when `public/data/index.html` exists, it takes priority over the `public/data.html` file
+When `public/data/index.html` exists, it takes priority over the `public/data.html` file
 for both the `/data` and `/data/` URL paths.
 
 ## Known issues

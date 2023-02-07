@@ -115,13 +115,14 @@ class RegistrationsController < Devise::RegistrationsController
   def after_request_hook(user)
     return unless user.persisted?
 
+    track_creation user: user
     Gitlab::Tracking.event(self.class.name, 'successfully_submitted_form', user: user)
   end
 
   def after_sign_up_path_for(user)
     Gitlab::AppLogger.info(user_created_message(confirmed: user.confirmed?))
 
-    users_sign_up_welcome_path(glm_tracking_params)
+    after_sign_up_path
   end
 
   def after_inactive_sign_up_path_for(resource)
@@ -131,7 +132,7 @@ class RegistrationsController < Devise::RegistrationsController
 
     # when email confirmation is enabled, path to redirect is saved
     # after user confirms and comes back, he will be redirected
-    store_location_for(:redirect, users_sign_up_welcome_path(glm_tracking_params))
+    store_location_for(:redirect, after_sign_up_path)
 
     return identity_verification_redirect_path if custom_confirmation_enabled?
 
@@ -140,6 +141,15 @@ class RegistrationsController < Devise::RegistrationsController
   end
 
   private
+
+  def after_sign_up_path
+    users_sign_up_welcome_path(glm_tracking_params)
+  end
+
+  def track_creation(user:)
+    label = user_invited? ? 'invited' : 'signup'
+    Gitlab::Tracking.event(self.class.name, 'create_user', label: label, user: user)
+  end
 
   def ensure_destroy_prerequisites_met
     if current_user.solo_owned_groups.present?
@@ -248,9 +258,15 @@ class RegistrationsController < Devise::RegistrationsController
     end
   end
 
-  def after_pending_invitations_hook
-    member_id = session.delete(:originating_member_id)
+  def user_invited?
+    !!member_id
+  end
 
+  def member_id
+    @member_id ||= session.delete(:originating_member_id)
+  end
+
+  def after_pending_invitations_hook
     return unless member_id
 
     # if invited multiple times to different projects, only the email clicked will be counted as accepted

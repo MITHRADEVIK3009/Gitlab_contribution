@@ -24,6 +24,8 @@ module EE
         before_action do
           push_frontend_feature_flag(:overage_members_modal, @group) if ::Gitlab::CurrentSettings.should_check_namespace_plan?
           push_frontend_feature_flag(:limit_unique_project_downloads_per_namespace_user, @group)
+          push_frontend_feature_flag(:show_overage_on_role_promotion)
+          push_frontend_feature_flag(:group_owners_to_disable_two_factor)
           push_licensed_feature(:unique_project_download_limit, @group)
         end
       end
@@ -63,6 +65,18 @@ module EE
         redirect_to group_group_members_path(group), notice: _('CSV is being generated and will be emailed to you upon completion.')
       end
 
+      def ban
+        member = group_members.find(params[:id])
+
+        result = ::Users::Abuse::NamespaceBans::CreateService.new(user: member.user, namespace: group).execute
+
+        if result.success?
+          redirect_to group_group_members_path, notice: _("User was successfully banned.")
+        else
+          redirect_to group_group_members_path, alert: result.message
+        end
+      end
+
       def unban
         member = banned_members.find(params[:id])
         ban = member.user.namespace_ban_for(group)
@@ -87,12 +101,17 @@ module EE
 
       override :non_invited_members
       def non_invited_members
-        super.non_awaiting
+        members = super.non_awaiting
+
+        if group.unique_project_download_limit_enabled?
+          members.where.not(id: banned_members) # rubocop: disable CodeReuse/ActiveRecord
+        else
+          members
+        end
       end
 
       def presented_banned_members
         return unless group.unique_project_download_limit_enabled?
-        return unless can?(current_user, :admin_group_member, group)
 
         present_members(banned_members(params: filter_params))
       end

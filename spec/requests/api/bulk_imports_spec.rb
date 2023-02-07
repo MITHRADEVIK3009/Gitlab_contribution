@@ -13,6 +13,8 @@ RSpec.describe API::BulkImports, feature_category: :importers do
 
   before do
     stub_application_setting(bulk_import_enabled: true)
+
+    allow(::Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_return(false)
   end
 
   shared_examples 'disabled feature' do
@@ -73,6 +75,24 @@ RSpec.describe API::BulkImports, feature_category: :importers do
   end
 
   describe 'POST /bulk_imports' do
+    let(:request) { post api('/bulk_imports', user), params: params }
+    let(:destination_param) { { destination_slug: 'destination_slug' } }
+    let(:params) do
+      {
+        configuration: {
+          url: 'http://gitlab.example',
+          access_token: 'access_token'
+        },
+        entities: [
+          {
+            source_type: 'group_entity',
+            source_full_path: 'full_path',
+            destination_namespace: 'destination_namespace'
+          }.merge(destination_param)
+        ]
+      }
+    end
+
     before do
       allow_next_instance_of(BulkImports::Clients::HTTP) do |instance|
         allow(instance)
@@ -86,29 +106,42 @@ RSpec.describe API::BulkImports, feature_category: :importers do
     end
 
     shared_examples 'starting a new migration' do
-      let(:request) { post api('/bulk_imports', user), params: params }
-      let(:params) do
-        {
-          configuration: {
-            url: 'http://gitlab.example',
-            access_token: 'access_token'
-          },
-          entities: [
-            {
-              source_type: 'group_entity',
-              source_full_path: 'full_path',
-              destination_namespace: 'destination_namespace'
-            }.merge(destination_param)
-          ]
-        }
-      end
-
       it 'starts a new migration' do
         request
 
         expect(response).to have_gitlab_http_status(:created)
 
         expect(json_response['status']).to eq('created')
+      end
+
+      describe 'migrate projects flag' do
+        context 'when true' do
+          it 'sets true' do
+            params[:entities][0][:migrate_projects] = true
+
+            request
+
+            expect(user.bulk_imports.last.entities.pluck(:migrate_projects)).to contain_exactly(true)
+          end
+        end
+
+        context 'when false' do
+          it 'sets false' do
+            params[:entities][0][:migrate_projects] = false
+
+            request
+
+            expect(user.bulk_imports.last.entities.pluck(:migrate_projects)).to contain_exactly(false)
+          end
+        end
+
+        context 'when unspecified' do
+          it 'sets true' do
+            request
+
+            expect(user.bulk_imports.last.entities.pluck(:migrate_projects)).to contain_exactly(true)
+          end
+        end
       end
     end
 
@@ -174,6 +207,54 @@ RSpec.describe API::BulkImports, feature_category: :importers do
       end
     end
 
+    context 'when the source_full_path is invalid' do
+      it 'returns invalid error' do
+        params[:entities][0][:source_full_path] = 'http://example.com/full_path'
+
+        request
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['error']).to eq("entities[0][source_full_path] must be a relative path and not include protocol, sub-domain, " \
+                                             "or domain information. E.g. 'source/full/path' not 'https://example.com/source/full/path'")
+      end
+    end
+
+    context 'when the destination_namespace is invalid' do
+      it 'returns invalid error' do
+        params[:entities][0][:destination_namespace] = "?not a destination-namespace"
+
+        request
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['error']).to eq("entities[0][destination_namespace] cannot start with a dash or forward slash, " \
+                                             "or end with a period or forward slash. It can only contain alphanumeric " \
+                                             "characters, periods, underscores, forward slashes and dashes. " \
+                                             "E.g. 'destination_namespace' or 'destination/namespace'")
+      end
+    end
+
+    context 'when the destination_namespace is an empty string' do
+      it 'accepts the param and starts a new migration' do
+        params[:entities][0][:destination_namespace] = ''
+
+        request
+        expect(response).to have_gitlab_http_status(:created)
+
+        expect(json_response['status']).to eq('created')
+      end
+    end
+
+    context 'when the destination_slug is invalid' do
+      it 'returns invalid error' do
+        params[:entities][0][:destination_slug] = 'des?tin?atoi-slugg'
+
+        request
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['error']).to include("entities[0][destination_slug] cannot start with a dash " \
+                                                  "or forward slash, or end with a period or forward slash. " \
+                                                  "It can only contain alphanumeric characters, periods, underscores, and dashes. " \
+                                                  "E.g. 'destination_namespace' not 'destination/namespace'")
+      end
+    end
+
     context 'when provided url is blocked' do
       let(:params) do
         {
@@ -200,6 +281,17 @@ RSpec.describe API::BulkImports, feature_category: :importers do
     end
 
     include_examples 'disabled feature'
+
+    context 'when request exceeds rate limits' do
+      it 'prevents user from starting a new migration' do
+        allow(::Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_return(true)
+
+        request
+
+        expect(response).to have_gitlab_http_status(:too_many_requests)
+        expect(json_response['message']['error']).to eq('This endpoint has been requested too many times. Try again later.')
+      end
+    end
   end
 
   describe 'GET /bulk_imports/entities' do

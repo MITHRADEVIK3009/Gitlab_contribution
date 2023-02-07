@@ -102,7 +102,7 @@ targets. Each fuzzing target **must** have a separate job. For example, the
 [go-fuzzing-example project](https://gitlab.com/gitlab-org/security-products/demos/go-fuzzing-example)
 contains one job that extends `.fuzz_base` for its single fuzzing target.
 
-Note that the hidden job `.fuzz_base` uses several YAML keys that you must not override in your own
+The hidden job `.fuzz_base` uses several YAML keys that you must not override in your own
 job. If you include these keys in your own job, you must copy their original content:
 
 - `before_script`
@@ -158,13 +158,6 @@ the default option of one corpus per job.
 
 The corpus registry uses the package registry to store the project's corpuses. Corpuses stored in
 the registry are hidden to ensure data integrity.
-
-In the GitLab UI, with corpus management you can:
-
-- View details of the corpus registry.
-- Download a corpus.
-- Delete a corpus.
-- Create a new corpus.
 
 When you download a corpus, the file is named `artifacts.zip`, regardless of the filename used when
 the corpus was initially uploaded. This file contains only the corpus, which is different to the

@@ -23,8 +23,6 @@ module Gitlab
       def self.curate(settings = {})
         curator = new(settings)
         curator.curate!
-      rescue StandardError => err
-        curator.log_exception(err)
       end
 
       def initialize(settings = {})
@@ -161,7 +159,7 @@ module Gitlab
       def preflight_checks!
         errors = []
 
-        errors << "migration is pending" if helper.pending_migrations?
+        errors << "migration is pending" if pending_migrations?
         errors << "indexing is paused" if helper.indexing_paused?
 
         return unless errors.present?
@@ -169,11 +167,11 @@ module Gitlab
         raise ArgumentError, "preflight checks failed: #{errors.join(', ')}"
       end
 
-      def log_exception(error)
-        logger.error(log_labels.merge(search_curation_status: "error", error: error.message))
-      end
-
       private
+
+      def pending_migrations?
+        Feature.enabled?(:elastic_migration_worker, type: :ops) && helper.pending_migrations?
+      end
 
       def validate_settings!(settings)
         raise ArgumentError, 'max_docs_denominator must be greater than 0' if settings[:max_docs_denominator] <= 0

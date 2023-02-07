@@ -47,7 +47,7 @@ module EE
       belongs_to :deleting_user, foreign_key: 'marked_for_deletion_by_user_id', class_name: 'User'
 
       has_one :repository_state, class_name: 'ProjectRepositoryState', inverse_of: :project
-      has_one :wiki_repository_state, class_name: 'Geo::ProjectWikiRepositoryState', inverse_of: :project, autosave: false
+      has_one :wiki_repository, class_name: 'Projects::WikiRepository', inverse_of: :project
       has_one :project_registry, class_name: 'Geo::ProjectRegistry', inverse_of: :project
       has_one :push_rule, ->(project) { project&.feature_available?(:push_rules) ? all : none }, inverse_of: :project
       has_one :index_status
@@ -123,6 +123,10 @@ module EE
       has_many :vulnerability_hooks_integrations, -> { vulnerability_hooks }, class_name: 'Integration'
 
       has_many :sbom_occurrences, inverse_of: :project, class_name: 'Sbom::Occurrence'
+
+      has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :project_id
+      accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
+      has_one :analytics_dashboards_configuration_project, through: :analytics_dashboards_pointer, source: :target_project
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :merge_requests, on_change: :visibility_level
@@ -248,8 +252,11 @@ module EE
                :suggested_reviewers_enabled,
                :only_allow_merge_if_all_status_checks_passed,
                :only_allow_merge_if_all_status_checks_passed=,
+               :mirror_branch_regex,
+               :mirror_branch_regex=,
+               :allow_pipeline_trigger_approve_deployment,
+               :allow_pipeline_trigger_approve_deployment=,
                to: :project_setting
-      delegate :mirror_branch_regex, :mirror_branch_regex=, to: :project_setting
 
       validates :repository_size_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, allow_nil: true }
@@ -428,6 +435,10 @@ module EE
       ::Feature.enabled?(:okrs_mvc, self)
     end
 
+    def okr_automatic_rollups_enabled?
+      ::Feature.enabled?(:okr_automatic_rollups, self)
+    end
+
     def latest_ingested_security_pipeline
       vulnerability_statistic&.pipeline
     end
@@ -537,12 +548,7 @@ module EE
       if mirror?
         ::Gitlab::Metrics.add_event(:mirrors_scheduled)
 
-        job_id = if ::Feature.enabled?(:delay_for_repository_update_mirror, self)
-                   # Delay won't be necessary when https://gitlab.com/gitlab-org/gitlab/-/issues/364799 is resolved
-                   RepositoryUpdateMirrorWorker.perform_in(20.seconds, self.id)
-                 else
-                   RepositoryUpdateMirrorWorker.perform_async(self.id)
-                 end
+        job_id = RepositoryUpdateMirrorWorker.perform_async(self.id)
 
         log_import_activity(job_id, type: :mirror)
 
@@ -744,6 +750,12 @@ module EE
       ::ProductAnalytics::Dashboard.for_project(self)
     end
 
+    def product_analytics_funnels
+      return [] unless product_analytics_enabled?
+
+      ::ProductAnalytics::Funnel.for_project(self)
+    end
+
     def product_analytics_dashboard(slug)
       return [] unless product_analytics_enabled?
 
@@ -818,6 +830,13 @@ module EE
       # Index the wiki repository after import of non-forked projects only, the project repository is indexed
       # in ProjectImportState so ElasticSearch will get project repository changes when mirrors are updated
       ElasticCommitIndexerWorker.perform_async(id, true) if use_elasticsearch? && !forked?
+    end
+
+    def use_zoekt?
+      # Only use Zoekt for public repositories since right now Zoekt does not support permissions
+      return false unless self.public? && self.repository_access_level > ::ProjectFeature::PRIVATE
+
+      ::Zoekt::IndexedNamespace.enabled_for_project?(self)
     end
 
     def elastic_namespace_ancestry

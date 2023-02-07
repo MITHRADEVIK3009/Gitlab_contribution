@@ -460,9 +460,9 @@ required:
 
 ### Step 4. (Optional) Updating the primary domain DNS record
 
-Updating the DNS records for the primary domain to point to the **secondary** site
-to prevent the need to update all references to the primary domain to the
-secondary domain, like changing Git remotes and API URLs.
+Update DNS records for the primary domain to point to the **secondary** site.
+This removes the need to update all references to the primary domain, for example
+changing Git remotes and API URLs.
 
 1. SSH into the **secondary** site and login as root:
 
@@ -482,6 +482,20 @@ secondary domain, like changing Git remotes and API URLs.
    NOTE:
    Changing `external_url` does not prevent access via the old secondary URL, as
    long as the secondary DNS records are still intact.
+
+1. Update the **secondary**'s SSL certificate:
+
+   - If you use the [Let's Encrypt integration](https://docs.gitlab.com/omnibus/settings/ssl/index.html#enable-the-lets-encrypt-integration),
+     the certificate updates automatically.
+   - If you had [manually set up](https://docs.gitlab.com/omnibus/settings/ssl/index.html#configure-https-manually),
+     the **secondary**'s certificate, copy the certificate from the **primary** to the **secondary**.
+     If you don't have access to the **primary**, issue a new certificate and make sure it contains
+     both the **primary** and **secondary** URLs in the subject alternative names. You can check with:
+
+     ```shell
+     /opt/gitlab/embedded/bin/openssl x509 -noout -dates -subject -issuer \
+         -nameopt multiline -ext subjectAltName -in /etc/gitlab/ssl/new-gitlab.new-example.com.crt
+     ```
 
 1. Reconfigure the **secondary** site for the change to take effect:
 

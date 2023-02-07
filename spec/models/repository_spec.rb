@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Repository do
+RSpec.describe Repository, feature_category: :source_code_management do
   include RepoHelpers
 
   before do
@@ -534,21 +534,38 @@ RSpec.describe Repository do
   end
 
   describe '#find_commits_by_message' do
-    it 'returns commits with messages containing a given string' do
-      commit_ids = repository.find_commits_by_message('submodule').map(&:id)
+    subject(:find_commits_by_message) { repository.find_commits_by_message(query) }
 
-      expect(commit_ids).to include(
-        '5937ac0a7beb003549fc5fd26fc247adbce4a52e',
-        '6f6d7e7ed97bb5f0054f2b1df789b39ca89b6ff9',
-        'cfe32cf61b73a0d5e9f13e774abde7ff789b1660'
-      )
+    let(:commit_ids) { find_commits_by_message.map(&:id) }
+    let(:query) { 'submodule' }
+    let(:expected_commit_ids) do
+      %w[
+        5937ac0a7beb003549fc5fd26fc247adbce4a52e
+        6f6d7e7ed97bb5f0054f2b1df789b39ca89b6ff9
+        cfe32cf61b73a0d5e9f13e774abde7ff789b1660
+      ]
+    end
+
+    it 'returns commits with messages containing a given string' do
+      expect(commit_ids).to include(*expected_commit_ids)
       expect(commit_ids).not_to include('913c66a37b4a45b9769037c55c2d238bd0942d2e')
     end
 
-    it 'is case insensitive' do
-      commit_ids = repository.find_commits_by_message('SUBMODULE').map(&:id)
+    context 'when query is in UPCASE' do
+      let(:query) { 'SUBMODULE' }
 
-      expect(commit_ids).to include('5937ac0a7beb003549fc5fd26fc247adbce4a52e')
+      it 'is case insensitive' do
+        expect(commit_ids).to include(*expected_commit_ids)
+      end
+    end
+
+    context 'when message has surrounding spaces' do
+      let(:query) { '  submodule  ' }
+
+      it 'removes spaces and returns commits by message' do
+        expect(commit_ids).to include(*expected_commit_ids)
+        expect(commit_ids).not_to include('913c66a37b4a45b9769037c55c2d238bd0942d2e')
+      end
     end
 
     describe 'when storage is broken', :broken_storage do
@@ -2553,17 +2570,17 @@ RSpec.describe Repository do
 
     it 'returns the first avatar file found in the repository' do
       expect(repository).to receive(:file_on_head)
-        .with(:avatar)
-        .and_return(double(:tree, path: 'logo.png'))
+                              .with(:avatar)
+                              .and_return(double(:tree, path: 'logo.png'))
 
       expect(repository.avatar).to eq('logo.png')
     end
 
     it 'caches the output' do
       expect(repository).to receive(:file_on_head)
-        .with(:avatar)
-        .once
-        .and_return(double(:tree, path: 'logo.png'))
+                              .with(:avatar)
+                              .once
+                              .and_return(double(:tree, path: 'logo.png'))
 
       2.times { expect(repository.avatar).to eq('logo.png') }
     end
@@ -2758,13 +2775,35 @@ RSpec.describe Repository do
       it 'returns a Tree' do
         expect(repository.head_tree).to be_an_instance_of(Tree)
       end
+
+      context 'when feature flag "optimized_head_tree" is disabled' do
+        before do
+          stub_feature_flags(optimized_head_tree: false)
+        end
+
+        it 'returns a Tree' do
+          expect(repository.head_tree).to be_an_instance_of(Tree)
+        end
+      end
     end
 
     context 'with a non-existing repository' do
       it 'returns nil' do
-        expect(repository).to receive(:head_commit).and_return(nil)
+        expect(repository).to receive(:root_ref).and_return(nil)
 
         expect(repository.head_tree).to be_nil
+      end
+
+      context 'when feature flag "optimized_head_tree" is disabled' do
+        before do
+          stub_feature_flags(optimized_head_tree: false)
+        end
+
+        it 'returns nil' do
+          expect(repository).to receive(:head_commit).and_return(nil)
+
+          expect(repository.head_tree).to be_nil
+        end
       end
     end
   end
@@ -2778,16 +2817,33 @@ RSpec.describe Repository do
     let(:pagination_params) { nil }
 
     context 'using a non-existing repository' do
-      before do
-        allow(repository).to receive(:head_commit).and_return(nil)
-      end
-
-      it { is_expected.to be_nil }
-
-      context 'when path is defined' do
-        let(:path) { 'README.md' }
+      context 'when feature flag "optimized_head_tree" is enabled' do
+        before do
+          allow(repository).to receive(:root_ref).and_return(nil)
+        end
 
         it { is_expected.to be_nil }
+
+        context 'when path is defined' do
+          let(:path) { 'README.md' }
+
+          it { is_expected.to be_nil }
+        end
+      end
+
+      context 'when feature flag "optimized_head_tree" is disabled' do
+        before do
+          stub_feature_flags(optimized_head_tree: false)
+          allow(repository).to receive(:head_commit).and_return(nil)
+        end
+
+        it { is_expected.to be_nil }
+
+        context 'when path is defined' do
+          let(:path) { 'README.md' }
+
+          it { is_expected.to be_nil }
+        end
       end
     end
 

@@ -1,5 +1,6 @@
 <script>
-import { GlForm, GlFormGroup, GlFormInput } from '@gitlab/ui';
+import { GlForm, GlFormGroup, GlFormInput, GlTooltipDirective } from '@gitlab/ui';
+import { isNumber } from 'lodash';
 import * as Sentry from '@sentry/browser';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { __ } from '~/locale';
@@ -14,6 +15,9 @@ import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutati
 import { getWorkItemQuery } from '~/work_items/utils';
 
 export default {
+  directives: {
+    GlTooltip: GlTooltipDirective,
+  },
   inputId: 'progress-widget-input',
   minValue: 0,
   maxValue: 100,
@@ -89,6 +93,9 @@ export default {
         property: `type_${this.workItemType}`,
       };
     },
+    showPercent() {
+      return !this.isEditing && isNumber(this.localProgress);
+    },
     isOkrsEnabled() {
       return this.hasOkrsFeature && this.glFeatures.okrsMvc;
     },
@@ -151,6 +158,13 @@ export default {
           Sentry.captureException(error);
         });
     },
+    getProgressTooltip() {
+      return this.glFeatures.okrAutomaticRollups && this.workItemType === __('Objective')
+        ? __(
+            'This field is auto-calculated based on the Progress score of its direct children. You can overwrite this value but it will be replaced by the auto-calcualtion anytime the Progress score of its direct children is updated.',
+          )
+        : '';
+    },
   },
 };
 </script>
@@ -169,8 +183,11 @@ export default {
         id="progress-widget-input"
         ref="input"
         v-model="localProgress"
+        v-gl-tooltip
+        :title="getProgressTooltip"
         :min="$options.minValue"
         :max="$options.maxValue"
+        data-testid="work-item-progress-input"
         class="gl-hover-border-gray-200! gl-border-solid! gl-border-white!"
         :class="{ 'hide-spinners gl-shadow-none!': !isEditing }"
         :placeholder="placeholder"
@@ -180,6 +197,13 @@ export default {
         @blur="updateProgress"
         @focus="handleFocus"
       />
+      <span
+        v-if="showPercent"
+        class="gl-mx-4 gl-my-3 gl-absolute gl-top-0 gl-bg-white gl-border gl-border-white gl-line-height-normal"
+        data-testid="progress-displayed-value"
+      >
+        {{ localProgress }}%
+      </span>
     </gl-form-group>
   </gl-form>
 </template>

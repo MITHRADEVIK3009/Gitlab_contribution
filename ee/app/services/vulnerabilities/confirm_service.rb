@@ -12,17 +12,13 @@ module Vulnerabilities
           Vulnerabilities::StateTransition.create!(
             vulnerability: @vulnerability,
             from_state: @vulnerability.state,
-            to_state: :confirmed
+            to_state: :confirmed,
+            author: @user
           )
 
-          if Feature.enabled?(:deprecate_vulnerabilities_feedback, @vulnerability.project)
-            update_vulnerability_with(state: :confirmed, confirmed_by: @user,
-                                      confirmed_at: Time.current)
-          else
-            update_vulnerability_with(state: :confirmed, confirmed_by: @user,
-                                      confirmed_at: Time.current) do
-              DestroyDismissalFeedbackService.new(@user, @vulnerability).execute
-            end
+          update_vulnerability_with(state: :confirmed, confirmed_by: @user,
+                                    confirmed_at: Time.current) do
+            DestroyDismissalFeedbackService.new(@user, @vulnerability).execute # we can remove this as part of https://gitlab.com/gitlab-org/gitlab/-/issues/324899
           end
         end
       end

@@ -24,29 +24,26 @@ module Gitlab
         response.exists
       end
 
-      def optimize_repository
-        request = Gitaly::OptimizeRepositoryRequest.new(repository: @gitaly_repo)
+      # Optimize the repository. By default, this will perform heuristical housekeeping in the repository, which
+      # is the recommended approach and will only optimize what needs to be optimized. If `eager = true`, then
+      # Gitaly will instead be asked to perform eager housekeeping. As a consequence the housekeeping run will take a
+      # _lot_ longer. It is not recommended to use eager housekeeping in general, but only in situations where it is
+      # explicitly required.
+      def optimize_repository(eager: false)
+        strategy = if eager
+                     Gitaly::OptimizeRepositoryRequest::Strategy::STRATEGY_EAGER
+                   else
+                     Gitaly::OptimizeRepositoryRequest::Strategy::STRATEGY_HEURISTICAL
+                   end
+
+        request = Gitaly::OptimizeRepositoryRequest.new(repository: @gitaly_repo,
+                                                        strategy: strategy)
         gitaly_client_call(@storage, :repository_service, :optimize_repository, request, timeout: GitalyClient.long_timeout)
       end
 
       def prune_unreachable_objects
         request = Gitaly::PruneUnreachableObjectsRequest.new(repository: @gitaly_repo)
         gitaly_client_call(@storage, :repository_service, :prune_unreachable_objects, request, timeout: GitalyClient.long_timeout)
-      end
-
-      def garbage_collect(create_bitmap, prune:)
-        request = Gitaly::GarbageCollectRequest.new(repository: @gitaly_repo, create_bitmap: create_bitmap, prune: prune)
-        gitaly_client_call(@storage, :repository_service, :garbage_collect, request, timeout: GitalyClient.long_timeout)
-      end
-
-      def repack_full(create_bitmap)
-        request = Gitaly::RepackFullRequest.new(repository: @gitaly_repo, create_bitmap: create_bitmap)
-        gitaly_client_call(@storage, :repository_service, :repack_full, request, timeout: GitalyClient.long_timeout)
-      end
-
-      def repack_incremental
-        request = Gitaly::RepackIncrementalRequest.new(repository: @gitaly_repo)
-        gitaly_client_call(@storage, :repository_service, :repack_incremental, request, timeout: GitalyClient.long_timeout)
       end
 
       def repository_size

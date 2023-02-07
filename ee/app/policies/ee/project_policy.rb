@@ -163,6 +163,20 @@ module EE
       end
 
       with_scope :subject
+      condition(:security_policy_project_available) do
+        @subject.security_orchestration_policy_configuration.present?
+      end
+
+      with_scope :subject
+      condition(:can_commit_to_security_policy_project) do
+        security_orchestration_policy_configuration = @subject.security_orchestration_policy_configuration
+
+        next unless security_orchestration_policy_configuration
+
+        Ability.allowed?(@user, :developer_access, security_orchestration_policy_configuration.security_policy_management_project)
+      end
+
+      with_scope :subject
       condition(:okrs_enabled) do
         @subject.okrs_mvc_feature_flag_enabled? && @subject.feature_available?(:okrs)
       end
@@ -230,7 +244,6 @@ module EE
 
       rule { can?(:reporter_access) }.policy do
         enable :admin_issue_board
-        enable :admin_epic_issue
       end
 
       rule { monitor_disabled }.policy do
@@ -269,11 +282,16 @@ module EE
       end
 
       rule { security_orchestration_policies_enabled & can?(:owner_access) }.policy do
+        enable :modify_security_policy
         enable :update_security_orchestration_policy_project
       end
 
       rule { security_orchestration_policies_enabled & auditor }.policy do
         enable :read_security_orchestration_policies
+      end
+
+      rule { security_orchestration_policies_enabled & security_policy_project_available & can_commit_to_security_policy_project }.policy do
+        enable :modify_security_policy
       end
 
       rule { security_dashboard_enabled & can?(:developer_access) }.policy do
@@ -289,6 +307,7 @@ module EE
       rule { on_demand_scans_enabled & can?(:developer_access) }.policy do
         enable :read_on_demand_dast_scan
         enable :create_on_demand_dast_scan
+        enable :edit_on_demand_dast_scan
       end
 
       rule { can?(:read_merge_request) & can?(:read_pipeline) }.enable :read_merge_train
@@ -552,14 +571,20 @@ module EE
     end
 
     # Available in Core for self-managed but only paid, non-trial for .com to prevent abuse
-    override :resource_access_token_feature_available?
-    def resource_access_token_feature_available?
-      return false if ::Gitlab::CurrentSettings.personal_access_tokens_disabled?
+    override :resource_access_token_create_feature_available?
+    def resource_access_token_create_feature_available?
+      return false unless resource_access_token_feature_available?
       return super unless ::Gitlab.com?
 
       namespace = project.namespace
-
       namespace.feature_available_non_trial?(:resource_access_token)
+    end
+
+    override :resource_access_token_feature_available?
+    def resource_access_token_feature_available?
+      return false if ::Gitlab::CurrentSettings.personal_access_tokens_disabled?
+
+      super
     end
   end
 end

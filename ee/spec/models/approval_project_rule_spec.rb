@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ApprovalProjectRule do
+RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
   subject(:rule) { create(:approval_project_rule) }
 
   describe 'validations' do
@@ -87,10 +87,12 @@ RSpec.describe ApprovalProjectRule do
   end
 
   describe '#protected_branches' do
-    let_it_be(:project) { create(:project) }
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
     let_it_be(:rule_protected_branch) { create(:protected_branch) }
     let_it_be(:rule) { create(:approval_project_rule, protected_branches: [rule_protected_branch], project: project) }
     let_it_be(:protected_branches) { create_list(:protected_branch, 3, project: project) }
+    let_it_be(:group_protected_branches) { create_list(:protected_branch, 2, project: nil, group: group) }
 
     subject { rule.protected_branches }
 
@@ -99,8 +101,24 @@ RSpec.describe ApprovalProjectRule do
         rule.update!(applies_to_all_protected_branches: true)
       end
 
-      it 'returns a collection of all protected branches belonging to the project' do
-        expect(subject).to contain_exactly(*protected_branches)
+      context 'when feature flag `group_protected_branches` disabled' do
+        before do
+          stub_feature_flags(group_protected_branches: false)
+        end
+
+        it 'returns a collection of all protected branches belonging to the project' do
+          expect(subject).to contain_exactly(*protected_branches)
+        end
+      end
+
+      context 'when feature flag `group_protected_branches` enabled' do
+        before do
+          stub_feature_flags(group_protected_branches: true)
+        end
+
+        it 'returns a collection of all protected branches belonging to the project and the group' do
+          expect(subject).to contain_exactly(*protected_branches, *group_protected_branches)
+        end
       end
     end
 
@@ -290,6 +308,12 @@ RSpec.describe ApprovalProjectRule do
       it 'is invalid when name not unique within rule type and project' do
         is_expected.to validate_uniqueness_of(:name).scoped_to([:project_id, :rule_type])
       end
+
+      context 'is valid when protected branches are empty and is applied to all protected branches' do
+        subject { build(:approval_project_rule, :code_coverage, protected_branches: [], applies_to_all_protected_branches: false) }
+
+        it { is_expected.to be_valid }
+      end
     end
 
     context 'for scan_finding report type' do
@@ -297,6 +321,36 @@ RSpec.describe ApprovalProjectRule do
 
       it 'is invalid when name not unique within scan result policy, rule type and project' do
         is_expected.to validate_uniqueness_of(:name).scoped_to([:project_id, :rule_type, :security_orchestration_policy_configuration_id, :orchestration_policy_idx])
+      end
+
+      context 'when no protected branches are selected and is not applied to all protected branches' do
+        subject { build(:approval_project_rule, :scan_finding, protected_branches: [], applies_to_all_protected_branches: false) }
+
+        it { is_expected.not_to be_valid }
+      end
+
+      context 'when protected branches are present and is not applied to all protected branches' do
+        let_it_be(:project) { create(:project) }
+        let_it_be(:protected_branch) { create(:protected_branch, name: 'main', project: project) }
+
+        subject { build(:approval_project_rule, :scan_finding, protected_branches: [protected_branch], applies_to_all_protected_branches: false, project: project) }
+
+        it { is_expected.to be_valid }
+      end
+
+      context 'when protected branches are present and is applied to all protected branches' do
+        let_it_be(:project) { create(:project) }
+        let_it_be(:protected_branch) { create(:protected_branch, name: 'main', project: project) }
+
+        subject { build(:approval_project_rule, :scan_finding, protected_branches: [protected_branch], applies_to_all_protected_branches: true, project: project) }
+
+        it { is_expected.to be_valid }
+      end
+
+      context 'when protected branches are not selected and is applied to all protected branches' do
+        subject { build(:approval_project_rule, :scan_finding, protected_branches: [], applies_to_all_protected_branches: true) }
+
+        it { is_expected.to be_valid }
       end
     end
   end
@@ -322,6 +376,19 @@ RSpec.describe ApprovalProjectRule do
     let_it_be(:new_group) { create(:group, name: 'Avengers') }
 
     let_it_be(:rule, reload: true) { create(:approval_project_rule, name: 'Vulnerability', users: [user], groups: [group]) }
+
+    describe '#track_creation_event tracks count after create' do
+      let_it_be(:approval_project_rule) { build(:approval_project_rule) }
+
+      it 'calls Gitlab::UsageDataCounters::HLLRedisCounter track event' do
+        allow(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
+
+        approval_project_rule.save!
+
+        expect(Gitlab::UsageDataCounters::HLLRedisCounter).to have_received(:track_event)
+                                                                .with('approval_project_rule_created', values: approval_project_rule.id)
+      end
+    end
 
     describe '#audit_add users after :add' do
       let(:action!) { rule.update!(users: [user, new_user]) }

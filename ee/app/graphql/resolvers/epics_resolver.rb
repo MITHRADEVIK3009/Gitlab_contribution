@@ -73,6 +73,13 @@ module Resolvers
              required: false,
              description: 'Negated epic arguments.'
 
+    argument :or, Types::Epics::UnionedEpicFilterInputType,
+             # remove alpha with or_issuable_queries feature flag
+             alpha: { milestone: '15.9' },
+             required: false,
+             description: 'List of arguments with inclusive OR. ' \
+                          'Ignored unless `or_issuable_queries` flag is enabled.'
+
     argument :top_level_hierarchy_only, GraphQL::Types::Boolean,
              required: false,
              description: 'Filter epics with a top-level hierarchy.'
@@ -134,6 +141,8 @@ module Resolvers
 
     def prepare_finder_params(args)
       params = transform_args(args)
+      params[:not] = params[:not].to_h if params[:not]
+      params[:or] = params[:or].to_h if params[:or]
 
       super(params)
     end

@@ -1,4 +1,4 @@
-import { CubejsApi, HttpTransport } from '@cubejs-client/core';
+import { CubejsApi, HttpTransport, __setMockLoad } from '@cubejs-client/core';
 import {
   fetch,
   hasAnalyticsData,
@@ -7,13 +7,6 @@ import {
 import { mockCountResultSet, mockResultSet } from '../mock_data';
 
 const mockLoad = jest.fn().mockImplementation(() => mockResultSet);
-
-jest.mock('@cubejs-client/core', () => ({
-  CubejsApi: jest.fn().mockImplementation(() => ({
-    load: mockLoad,
-  })),
-  HttpTransport: jest.fn(),
-}));
 
 jest.mock('~/lib/utils/csrf', () => ({
   headerKey: 'mock-csrf-header',
@@ -38,10 +31,13 @@ const itSetsUpCube = () => {
 };
 
 describe('Cube Analytics Data Source', () => {
+  beforeEach(() => {
+    __setMockLoad(mockLoad);
+  });
   const projectId = 'TEST_ID';
   const visualizationType = 'LineChart';
-  const query = { measures: ['Jitsu.count'] };
-  const queryOverrides = { measures: ['Jitsu.userLanguage'] };
+  const query = { measures: ['TrackedEvents.count'] };
+  const queryOverrides = { measures: ['TrackedEvents.userLanguage'] };
 
   describe('fetch', () => {
     beforeEach(() => {
@@ -63,7 +59,7 @@ describe('Cube Analytics Data Source', () => {
             ['2022-11-09T00:00:00.000', 55],
             ['2022-11-10T00:00:00.000', 14],
           ],
-          name: 'pageview, Jitsu Count',
+          name: 'pageview, TrackedEvents Count',
         });
       });
 
@@ -84,7 +80,7 @@ describe('Cube Analytics Data Source', () => {
       });
 
       it('returns the expected data format for single stats with custom measure', async () => {
-        const override = { measures: ['Jitsu.url'] };
+        const override = { measures: ['TrackedEvents.url'] };
         const result = await fetch({
           projectId,
           visualizationType: 'SingleStat',

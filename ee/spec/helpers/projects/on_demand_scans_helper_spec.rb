@@ -24,6 +24,7 @@ RSpec.describe Projects::OnDemandScansHelper do
       create_list(:ci_pipeline, 4, :running, project: project, ref: 'master', source: :ondemand_dast_scan)
       allow(helper).to receive(:graphql_etag_project_on_demand_scan_counts_path).and_return(graphql_etag_project_on_demand_scan_counts_path)
       project.add_developer(current_user)
+      stub_licensed_features(security_on_demand_scans: true)
     end
 
     it 'returns proper data' do
@@ -31,6 +32,7 @@ RSpec.describe Projects::OnDemandScansHelper do
         'project-path' => "foo/bar",
         'new-dast-scan-path' => "/#{project.full_path}/-/on_demand_scans/new",
         'empty-state-svg-path' => match_asset_path('/assets/illustrations/empty-state/ondemand-scan-empty.svg'),
+        'can-edit-on-demand-scans' => "true",
         'project-on-demand-scan-counts-etag' => graphql_etag_project_on_demand_scan_counts_path,
         'on-demand-scan-counts' => {
           all: 12,
@@ -45,13 +47,17 @@ RSpec.describe Projects::OnDemandScansHelper do
   end
 
   describe '#on_demand_scans_form_data' do
+    let_it_be(:user) { create(:user) }
+
     before do
       allow(helper).to receive(:timezone_data).with(format: :full).and_return(timezones)
       allow(project).to receive(:default_branch).and_return("default-branch")
+      allow(helper).to receive(:current_user).and_return(user)
     end
 
     it 'returns proper data' do
       expect(helper.on_demand_scans_form_data(project)).to match(
+        'can_edit_runner_tags' => "false",
         'default-branch' => "default-branch",
         'project-path' => "foo/bar",
         'on-demand-scans-path' => "/#{project.full_path}/-/on_demand_scans#saved",

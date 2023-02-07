@@ -15,8 +15,11 @@ import noAccessSvg from '@gitlab/svgs/dist/illustrations/analytics/no-access.svg
 import * as Sentry from '@sentry/browser';
 import { s__ } from '~/locale';
 import { parseBoolean } from '~/lib/utils/common_utils';
-import { getParameterByName } from '~/lib/utils/url_utility';
+import { getParameterByName, updateHistory, setUrlParams } from '~/lib/utils/url_utility';
+import { isPositiveInteger } from '~/lib/utils/number_utils';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { TYPENAME_WORK_ITEM } from '~/graphql_shared/constants';
 import WorkItemTypeIcon from '~/work_items/components/work_item_type_icon.vue';
 import {
   sprintfWorkItem,
@@ -48,12 +51,14 @@ import WorkItemTree from './work_item_links/work_item_tree.vue';
 import WorkItemActions from './work_item_actions.vue';
 import WorkItemState from './work_item_state.vue';
 import WorkItemTitle from './work_item_title.vue';
+import WorkItemCreatedUpdated from './work_item_created_updated.vue';
 import WorkItemDescription from './work_item_description.vue';
 import WorkItemDueDate from './work_item_due_date.vue';
 import WorkItemAssignees from './work_item_assignees.vue';
 import WorkItemLabels from './work_item_labels.vue';
 import WorkItemMilestone from './work_item_milestone.vue';
 import WorkItemNotes from './work_item_notes.vue';
+import WorkItemDetailModal from './work_item_detail_modal.vue';
 
 export default {
   i18n,
@@ -70,6 +75,7 @@ export default {
     GlEmptyState,
     WorkItemAssignees,
     WorkItemActions,
+    WorkItemCreatedUpdated,
     WorkItemDescription,
     WorkItemDueDate,
     WorkItemLabels,
@@ -84,6 +90,7 @@ export default {
     WorkItemMilestone,
     WorkItemTree,
     WorkItemNotes,
+    WorkItemDetailModal,
   },
   mixins: [glFeatureFlagMixin()],
   inject: ['fullPath'],
@@ -110,11 +117,17 @@ export default {
     },
   },
   data() {
+    const workItemId = getParameterByName('work_item_id');
+
     return {
       error: undefined,
       updateError: undefined,
       workItem: {},
       updateInProgress: false,
+      modalWorkItemId: isPositiveInteger(workItemId)
+        ? convertToGraphQLId(TYPENAME_WORK_ITEM, workItemId)
+        : null,
+      modalWorkItemIid: getParameterByName('work_item_iid'),
     };
   },
   apollo: {
@@ -126,7 +139,7 @@ export default {
         return this.queryVariables;
       },
       skip() {
-        return !this.workItemId;
+        return !this.workItemId && !this.workItemIid;
       },
       update(data) {
         const workItem = this.fetchByIid ? data.workspace.workItems.nodes[0] : data.workItem;
@@ -299,6 +312,11 @@ export default {
       return widgetHierarchy.children.nodes;
     },
   },
+  mounted() {
+    if (this.modalWorkItemId || this.modalWorkItemIid) {
+      this.openInModal(undefined, { id: this.modalWorkItemId, iid: this.modalWorkItemIid });
+    }
+  },
   methods: {
     isWidgetPresent(type) {
       return this.workItem?.widgets?.find((widget) => widget.type === type);
@@ -366,9 +384,10 @@ export default {
       });
 
       const newData = produce(sourceData, (draftState) => {
-        const widgetHierarchy = draftState.workItem.widgets.find(
-          (widget) => widget.type === WIDGET_TYPE_HIERARCHY,
-        );
+        const widgets = this.fetchByIid
+          ? draftState.workspace.workItems.nodes[0].widgets
+          : draftState.workItem.widgets;
+        const widgetHierarchy = widgets.find((widget) => widget.type === WIDGET_TYPE_HIERARCHY);
 
         const index = widgetHierarchy.children.nodes.findIndex((child) => child.id === childId);
 
@@ -423,6 +442,35 @@ export default {
         Sentry.captureException(error);
       }
     },
+    updateUrl(modalWorkItem) {
+      const params = this.fetchByIid
+        ? { work_item_iid: modalWorkItem?.iid }
+        : { work_item_id: getIdFromGraphQLId(modalWorkItem?.id) };
+
+      updateHistory({
+        url: setUrlParams(params),
+        replace: true,
+      });
+    },
+    openInModal(event, modalWorkItem) {
+      if (!this.workItemsMvc2Enabled) {
+        return;
+      }
+
+      if (event) {
+        event.preventDefault();
+
+        this.updateUrl(modalWorkItem);
+      }
+
+      if (this.isModal) {
+        this.$emit('update-modal', event, modalWorkItem);
+        return;
+      }
+      this.modalWorkItemId = modalWorkItem.id;
+      this.modalWorkItemIid = modalWorkItem.iid;
+      this.$refs.modal.show();
+    },
   },
   WORK_ITEM_TYPE_VALUE_OBJECTIVE,
 };
@@ -460,6 +508,7 @@ export default {
               category="tertiary"
               :href="parentUrl"
               :title="parentWorkItem.title"
+              @click="openInModal($event, parentWorkItem)"
               >{{ parentWorkItem.title }}</gl-button
             >
             <gl-icon name="chevron-right" :size="16" class="gl-flex-shrink-0" />
@@ -521,6 +570,13 @@ export default {
         :work-item-parent-id="workItemParentId"
         :can-update="canUpdate"
         @error="updateError = $event"
+      />
+      <work-item-created-updated
+        v-if="workItemsMvcEnabled"
+        :work-item-id="workItem.id"
+        :work-item-iid="workItemIid"
+        :full-path="fullPath"
+        :fetch-by-iid="fetchByIid"
       />
       <work-item-state
         :work-item="workItem"
@@ -609,6 +665,9 @@ export default {
         :can-update="canUpdate"
         :work-item-id="workItem.id"
         :work-item-type="workItemType"
+        :fetch-by-iid="fetchByIid"
+        :query-variables="queryVariables"
+        :full-path="fullPath"
         @error="updateError = $event"
       />
       <work-item-description
@@ -631,14 +690,16 @@ export default {
         :confidential="workItem.confidential"
         @addWorkItemChild="addChild"
         @removeChild="removeChild"
+        @show-modal="openInModal"
       />
-      <template v-if="workItemsMvc2Enabled">
+      <template v-if="workItemsMvcEnabled">
         <work-item-notes
           v-if="workItemNotes"
           :work-item-id="workItem.id"
           :query-variables="queryVariables"
           :full-path="fullPath"
           :fetch-by-iid="fetchByIid"
+          :work-item-type="workItemType"
           class="gl-pt-5"
           @error="updateError = $event"
         />
@@ -650,5 +711,13 @@ export default {
         :svg-path="noAccessSvgPath"
       />
     </template>
+    <work-item-detail-modal
+      v-if="!isModal"
+      ref="modal"
+      :work-item-id="modalWorkItemId"
+      :work-item-iid="modalWorkItemIid"
+      :show="true"
+      @close="updateUrl"
+    />
   </section>
 </template>

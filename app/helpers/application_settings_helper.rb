@@ -197,6 +197,7 @@ module ApplicationSettingsHelper
       :allow_local_requests_from_hooks_and_services,
       :allow_local_requests_from_web_hooks_and_services,
       :allow_local_requests_from_system_hooks,
+      :allow_possible_spam,
       :dns_rebinding_protection_enabled,
       :archive_builds_in_human_readable,
       :asset_proxy_enabled,
@@ -273,6 +274,7 @@ module ApplicationSettingsHelper
       :housekeeping_full_repack_period,
       :housekeeping_gc_period,
       :housekeeping_incremental_repack_period,
+      :housekeeping_optimize_repository_period,
       :html_emails_enabled,
       :import_sources,
       :in_product_marketing_emails_enabled,
@@ -382,7 +384,6 @@ module ApplicationSettingsHelper
       :user_default_internal_regex,
       :user_oauth_applications,
       :version_check_enabled,
-      :web_ide_clientside_preview_enabled,
       :diff_max_patch_bytes,
       :diff_max_files,
       :diff_max_lines,
@@ -448,7 +449,8 @@ module ApplicationSettingsHelper
       :invitation_flow_enforcement,
       :can_create_group,
       :bulk_import_enabled,
-      :allow_runner_registration_token
+      :allow_runner_registration_token,
+      :user_defaults_to_private_profile
     ].tap do |settings|
       next if Gitlab.com?
 

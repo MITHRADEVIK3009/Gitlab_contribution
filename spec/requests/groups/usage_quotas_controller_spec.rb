@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::UsageQuotasController, feature_category: :subscription_cost_management do
+RSpec.describe Groups::UsageQuotasController, :with_license, feature_category: :subscription_cost_management do
   let_it_be(:group) { create(:group) }
   let_it_be(:subgroup) { create(:group, parent: group) }
   let_it_be(:user) { create(:user) }
@@ -23,7 +23,7 @@ RSpec.describe Groups::UsageQuotasController, feature_category: :subscription_co
         request
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(response.body).to match(/Placeholder for usage quotas Vue app/)
+        expect(response.body).to match(/js-usage-quotas-view/)
       end
 
       it 'renders 404 page if subgroup' do

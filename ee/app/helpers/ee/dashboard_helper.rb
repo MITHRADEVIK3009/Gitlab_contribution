@@ -24,11 +24,11 @@ module EE
     end
 
     def user_default_dashboard?(user)
-      controller_action_to_child_dashboards.any? { |dashboard| dashboard == user.dashboard }
+      controller_action_to_child_dashboards.any?(user.dashboard)
     end
 
     def has_start_trial?
-      !current_user.has_current_license? && current_user.admin?
+      !current_user.has_current_license? && current_user.can_admin_all_resources?
     end
 
     private

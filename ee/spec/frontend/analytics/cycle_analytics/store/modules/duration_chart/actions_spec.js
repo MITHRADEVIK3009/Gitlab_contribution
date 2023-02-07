@@ -7,7 +7,7 @@ import * as types from 'ee/analytics/cycle_analytics/store/modules/duration_char
 import testAction from 'helpers/vuex_action_helper';
 import { createdAfter, createdBefore, group } from 'jest/analytics/cycle_analytics/mock_data';
 import { createAlert } from '~/flash';
-import httpStatusCodes, { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
+import { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import {
   allowedStages as activeStages,
   transformedDurationData,
@@ -66,12 +66,12 @@ describe('DurationChart actions', () => {
       // The first 2 stages have different duration values
       mock
         .onGet(endpoints.durationData)
-        .replyOnce(200, transformedDurationData[0].data)
+        .replyOnce(HTTP_STATUS_OK, transformedDurationData[0].data)
         .onGet(endpoints.durationData)
-        .replyOnce(200, transformedDurationData[1].data);
+        .replyOnce(HTTP_STATUS_OK, transformedDurationData[1].data);
 
       // all subsequent requests should get the same data
-      mock.onGet(endpoints.durationData).reply(200, transformedDurationData[2].data);
+      mock.onGet(endpoints.durationData).reply(HTTP_STATUS_OK, transformedDurationData[2].data);
     });
 
     it("dispatches the 'requestDurationData' and 'receiveDurationDataSuccess' actions on success", () => {
@@ -108,11 +108,11 @@ describe('DurationChart actions', () => {
         });
     });
 
-    describe(`Status ${httpStatusCodes.OK} and error message in response`, () => {
+    describe(`Status ${HTTP_STATUS_OK} and error message in response`, () => {
       const dataError = 'Too much data';
 
       beforeEach(() => {
-        mock.onGet(endpoints.durationData).reply(httpStatusCodes.OK, { error: dataError });
+        mock.onGet(endpoints.durationData).reply(HTTP_STATUS_OK, { error: dataError });
       });
 
       it(`dispatches the 'receiveDurationDataError' with ${dataError}`, () => {

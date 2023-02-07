@@ -2,7 +2,8 @@
 
 require 'rake_helper'
 
-RSpec.describe 'gitlab:elastic namespace rake tasks', :elastic_clean, :silence_stdout do
+RSpec.describe 'gitlab:elastic namespace rake tasks', :elastic_clean, :silence_stdout,
+feature_category: :global_search do
   before do
     Rake.application.rake_require 'tasks/gitlab/elastic'
   end
@@ -421,7 +422,17 @@ RSpec.describe 'gitlab:elastic namespace rake tasks', :elastic_clean, :silence_s
     end
 
     it 'outputs indexing and search settings' do
-      expect { subject }.to output(/Indexing enabled:\syes\s+Search enabled:\s+yes/).to_stdout
+      expected_regex = Regexp.new([
+        'Indexing enabled:\\s+yes\\s+',
+        'Search enabled:\\s+yes\\s+',
+        'Pause indexing:\\s+no\\s+',
+        'Indexing restrictions enabled:\\s+no\\s+'
+      ].join(''))
+      expect { subject }.to output(expected_regex).to_stdout
+    end
+
+    it 'outputs file size limit' do
+      expect { subject }.to output(/File size limit:\s+\d+ KiB/).to_stdout
     end
 
     it 'outputs queue sizes' do

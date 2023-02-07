@@ -2,10 +2,17 @@ import MockAdapter from 'axios-mock-adapter';
 import * as actions from 'ee/security_dashboard/store/modules/vulnerabilities/actions';
 import * as types from 'ee/security_dashboard/store/modules/vulnerabilities/mutation_types';
 import initialState from 'ee/security_dashboard/store/modules/vulnerabilities/state';
+import { DISMISSAL_STATES } from 'ee/security_dashboard/store/modules/filters/constants';
 import testAction from 'helpers/vuex_action_helper';
 import { TEST_HOST } from 'spec/test_constants';
 
 import axios from '~/lib/utils/axios_utils';
+import {
+  HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_INTERNAL_SERVER_ERROR,
+  HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_OK,
+} from '~/lib/utils/http_status';
 import toast from '~/vue_shared/plugins/global_toast';
 
 import mockDataVulnerabilities from './data/mock_data_vulnerabilities';
@@ -96,9 +103,9 @@ describe('vulnerabilities actions', () => {
       beforeEach(() => {
         mock
           .onGet(state.vulnerabilitiesEndpoint, { params })
-          .replyOnce(200, filteredData, headers)
+          .replyOnce(HTTP_STATUS_OK, filteredData, headers)
           .onGet(state.vulnerabilitiesEndpoint)
-          .replyOnce(200, data, headers);
+          .replyOnce(HTTP_STATUS_OK, data, headers);
       });
 
       it('should dispatch the request and success actions', () => {
@@ -135,10 +142,8 @@ describe('vulnerabilities actions', () => {
     });
 
     describe('on error', () => {
-      const errorCode = 404;
-
       beforeEach(() => {
-        mock.onGet(state.vulnerabilitiesEndpoint).replyOnce(errorCode, {});
+        mock.onGet(state.vulnerabilitiesEndpoint).replyOnce(HTTP_STATUS_NOT_FOUND, {});
       });
 
       it('should dispatch the request and error actions', () => {
@@ -149,7 +154,7 @@ describe('vulnerabilities actions', () => {
           [],
           [
             { type: 'requestVulnerabilities' },
-            { type: 'receiveVulnerabilitiesError', payload: errorCode },
+            { type: 'receiveVulnerabilitiesError', payload: HTTP_STATUS_NOT_FOUND },
           ],
         );
       });
@@ -207,10 +212,8 @@ describe('vulnerabilities actions', () => {
 
   describe('receiveVulnerabilitiesError', () => {
     it('should commit the error mutation', () => {
-      const errorCode = 403;
-
-      return testAction(actions.receiveVulnerabilitiesError, errorCode, state, [
-        { type: types.RECEIVE_VULNERABILITIES_ERROR, payload: errorCode },
+      return testAction(actions.receiveVulnerabilitiesError, HTTP_STATUS_FORBIDDEN, state, [
+        { type: types.RECEIVE_VULNERABILITIES_ERROR, payload: HTTP_STATUS_FORBIDDEN },
       ]);
     });
   });
@@ -320,7 +323,7 @@ describe('issue creation', () => {
       beforeEach(() => {
         mock
           .onPost(vulnerability.create_vulnerability_feedback_issue_path)
-          .replyOnce(200, { data });
+          .replyOnce(HTTP_STATUS_OK, { data });
       });
 
       it('should dispatch the request and success actions', () => {
@@ -342,7 +345,9 @@ describe('issue creation', () => {
 
     describe('on error', () => {
       beforeEach(() => {
-        mock.onPost(vulnerability.create_vulnerability_feedback_issue_path).replyOnce(404, {});
+        mock
+          .onPost(vulnerability.create_vulnerability_feedback_issue_path)
+          .replyOnce(HTTP_STATUS_NOT_FOUND, {});
       });
 
       it('should dispatch the request and error actions', () => {
@@ -416,7 +421,7 @@ describe('merge request creation', () => {
       beforeEach(() => {
         mock
           .onPost(vulnerability.vulnerability_feedback_merge_request_path)
-          .replyOnce(200, { data });
+          .replyOnce(HTTP_STATUS_OK, { data });
       });
 
       it('should dispatch the request and success actions', () => {
@@ -438,7 +443,9 @@ describe('merge request creation', () => {
 
     describe('on error', () => {
       beforeEach(() => {
-        mock.onPost(vulnerability.vulnerability_feedback_merge_request_path).replyOnce(404, {});
+        mock
+          .onPost(vulnerability.vulnerability_feedback_merge_request_path)
+          .replyOnce(HTTP_STATUS_NOT_FOUND, {});
       });
 
       it('should dispatch the request and error actions', () => {
@@ -514,7 +521,7 @@ describe('vulnerability dismissal', () => {
       beforeEach(() => {
         mock
           .onPost(vulnerability.create_vulnerability_feedback_dismissal_path)
-          .replyOnce(200, data);
+          .replyOnce(HTTP_STATUS_OK, data);
       });
 
       it('should dispatch the request and success actions', () => {
@@ -559,7 +566,9 @@ describe('vulnerability dismissal', () => {
 
     describe('on error', () => {
       beforeEach(() => {
-        mock.onPost(vulnerability.create_vulnerability_feedback_dismissal_path).replyOnce(404, {});
+        mock
+          .onPost(vulnerability.create_vulnerability_feedback_dismissal_path)
+          .replyOnce(HTTP_STATUS_NOT_FOUND, {});
       });
 
       it('should dispatch the request and error actions', () => {
@@ -583,12 +592,14 @@ describe('vulnerability dismissal', () => {
         state = {
           ...initialState(),
           filters: {
-            hideDismissed: true,
+            filters: {
+              scope: DISMISSAL_STATES.DISMISSED,
+            },
           },
         };
         mock
           .onPost(vulnerability.create_vulnerability_feedback_dismissal_path)
-          .replyOnce(200, data);
+          .replyOnce(HTTP_STATUS_OK, data);
       });
 
       it('should show the dismissal toast message and refresh vulnerabilities', () => {
@@ -695,7 +706,7 @@ describe('add vulnerability dismissal comment', () => {
 
     describe('on success', () => {
       beforeEach(() => {
-        mock.onPatch(url).replyOnce(200, data);
+        mock.onPatch(url).replyOnce(HTTP_STATUS_OK, data);
       });
 
       it('should dispatch the request and success actions', () => {
@@ -747,7 +758,7 @@ describe('add vulnerability dismissal comment', () => {
 
     describe('on error', () => {
       beforeEach(() => {
-        mock.onPatch(url).replyOnce(404);
+        mock.onPatch(url).replyOnce(HTTP_STATUS_NOT_FOUND);
       });
 
       it('should dispatch the request and error actions', () => {
@@ -803,7 +814,7 @@ describe('add vulnerability dismissal comment', () => {
 
     describe('on success', () => {
       beforeEach(() => {
-        mock.onPatch(url).replyOnce(200, data);
+        mock.onPatch(url).replyOnce(HTTP_STATUS_OK, data);
       });
 
       it('should dispatch the request and success actions', () => {
@@ -860,7 +871,7 @@ describe('add vulnerability dismissal comment', () => {
 
     describe('on error', () => {
       beforeEach(() => {
-        mock.onPatch(url).replyOnce(404);
+        mock.onPatch(url).replyOnce(HTTP_STATUS_NOT_FOUND);
       });
 
       it('should dispatch the request and error actions', () => {
@@ -915,6 +926,7 @@ describe('dismiss multiple vulnerabilities', () => {
       [state.vulnerabilities[1].id]: true,
     };
     state.selectedVulnerabilities = selectedVulnerabilities;
+    state.filters = { filters: { scope: DISMISSAL_STATES.DISMISSED } };
   });
 
   describe('dismissSelectedVulnerabilities', () => {
@@ -928,39 +940,82 @@ describe('dismiss multiple vulnerabilities', () => {
       mock.restore();
     });
 
-    it('should fire the dismissSelected mutations when all is well', () => {
-      mock
-        .onPost(state.vulnerabilities[0].create_vulnerability_feedback_dismissal_path)
-        .replyOnce(200)
-        .onPost(state.vulnerabilities[1].create_vulnerability_feedback_dismissal_path)
-        .replyOnce(200);
+    describe('on success', () => {
+      beforeEach(() => {
+        mock
+          .onPost(state.vulnerabilities[0].create_vulnerability_feedback_dismissal_path)
+          .replyOnce(HTTP_STATUS_OK)
+          .onPost(state.vulnerabilities[1].create_vulnerability_feedback_dismissal_path)
+          .replyOnce(HTTP_STATUS_OK);
+      });
 
-      return testAction(
-        actions.dismissSelectedVulnerabilities,
-        {},
-        state,
-        [],
-        [
-          { type: 'requestDismissSelectedVulnerabilities' },
-          {
-            type: 'receiveDismissSelectedVulnerabilitiesSuccess',
+      it('should fire the dismissSelected mutations and refetch vulnerabilities when all is well', () => {
+        return testAction(
+          actions.dismissSelectedVulnerabilities,
+          {},
+          state,
+          [],
+          [
+            { type: 'requestDismissSelectedVulnerabilities' },
+            {
+              type: 'receiveDismissSelectedVulnerabilitiesSuccess',
+            },
+            { type: 'fetchVulnerabilities', payload: { page: 1, ...state.filters.filters } },
+          ],
+          () => {
+            expect(mock.history.post).toHaveLength(2);
+            expect(mock.history.post[0].url).toEqual(
+              state.vulnerabilities[0].create_vulnerability_feedback_dismissal_path,
+            );
           },
-        ],
-        () => {
-          expect(mock.history.post).toHaveLength(2);
-          expect(mock.history.post[0].url).toEqual(
-            state.vulnerabilities[0].create_vulnerability_feedback_dismissal_path,
-          );
-        },
-      );
+        );
+      });
+
+      it.each`
+        context                                    | expectation                 | hideDismissed | currentPage | expectedPage
+        ${'not showing dismissed vulnerabilities'} | ${'load the previous page'} | ${true}       | ${2}        | ${1}
+        ${'showing all vulnerabilities'}           | ${'load the current page'}  | ${false}      | ${2}        | ${2}
+      `('when $context then $expecation', ({ hideDismissed, currentPage, expectedPage }) => {
+        state.vulnerabilities = [mockDataVulnerabilities[0]];
+        state.selectedVulnerabilities = {
+          [mockDataVulnerabilities[0].id]: true,
+        };
+        state.pageInfo.page = currentPage;
+        state.filters = {
+          filters: { scope: hideDismissed ? DISMISSAL_STATES.DISMISSED : DISMISSAL_STATES.ALL },
+        };
+
+        return testAction(
+          actions.dismissSelectedVulnerabilities,
+          {},
+          state,
+          [],
+          [
+            { type: 'requestDismissSelectedVulnerabilities' },
+            {
+              type: 'receiveDismissSelectedVulnerabilitiesSuccess',
+            },
+            {
+              type: 'fetchVulnerabilities',
+              payload: { page: expectedPage, ...state.filters.filters },
+            },
+          ],
+          () => {
+            expect(mock.history.post).toHaveLength(2);
+            expect(mock.history.post[0].url).toEqual(
+              state.vulnerabilities[0].create_vulnerability_feedback_dismissal_path,
+            );
+          },
+        );
+      });
     });
 
     it('should trigger the error state when something goes wrong', () => {
       mock
         .onPost(state.vulnerabilities[0].create_vulnerability_feedback_dismissal_path)
-        .replyOnce(200)
+        .replyOnce(HTTP_STATUS_OK)
         .onPost(state.vulnerabilities[1].create_vulnerability_feedback_dismissal_path)
-        .replyOnce(500);
+        .replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
       return testAction(
         actions.dismissSelectedVulnerabilities,
@@ -1087,7 +1142,7 @@ describe('revert vulnerability dismissal', () => {
 
     describe('on success', () => {
       beforeEach(() => {
-        mock.onDelete(url).replyOnce(200, {});
+        mock.onDelete(url).replyOnce(HTTP_STATUS_OK, {});
       });
 
       it('should dispatch the request and success actions', () => {
@@ -1106,7 +1161,7 @@ describe('revert vulnerability dismissal', () => {
 
     describe('on error', () => {
       beforeEach(() => {
-        mock.onDelete(url).replyOnce(404, {});
+        mock.onDelete(url).replyOnce(HTTP_STATUS_NOT_FOUND, {});
       });
 
       it('should dispatch the request and error actions', () => {

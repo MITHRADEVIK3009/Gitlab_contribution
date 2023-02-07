@@ -104,7 +104,7 @@ keys must be manually replicated to the **secondary** site.
 1. Make a backup of any existing SSH host keys:
 
    ```shell
-   find /etc/ssh -iname ssh_host_* -exec cp {} {}.backup.`date +%F` \;
+   find /etc/ssh -iname 'ssh_host_*' -exec cp {} {}.backup.`date +%F` \;
    ```
 
 1. Copy OpenSSH host keys from the **primary** site:
@@ -366,7 +366,7 @@ former is ideal for replicating data belonging to a subset of users, while the
 latter is more suited to progressively rolling out Geo to a large GitLab
 instance.
 
-It is important to note that selective synchronization:
+Selective synchronization:
 
 1. Does not restrict permissions from **secondary** sites.
 1. Does not hide project metadata from **secondary** sites.

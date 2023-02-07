@@ -4,7 +4,7 @@ group: Integrations
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Set up a development environment **(FREE)**
+# Set up a development environment
 
 The following are required to install and test the app:
 
@@ -54,7 +54,7 @@ To install the app in Jira:
 
    1. Select **Upload**.
 
-   If the install was successful, you should see the **GitLab.com for Jira Cloud** app under **Manage apps**.
+   If the install was successful, you should see the **GitLab for Jira Cloud** app under **Manage apps**.
    You can also select **Getting Started** to open the configuration page rendered from your GitLab instance.
 
    _Note that any changes to the app descriptor requires you to uninstall then reinstall the app._

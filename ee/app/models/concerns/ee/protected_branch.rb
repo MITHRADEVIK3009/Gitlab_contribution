@@ -18,12 +18,16 @@ module EE
         return false unless project.code_owner_approval_required_available?
 
         ::Gitlab::SafeRequestStore["project-#{project.id}-branch-#{branch_name}".to_sym] ||=
-          project.protected_branches.requiring_code_owner_approval.matching(branch_name).any?
+          if ::Feature.enabled?(:group_protected_branches)
+            project.all_protected_branches.requiring_code_owner_approval.matching(branch_name).any?
+          else
+            project.protected_branches.requiring_code_owner_approval.matching(branch_name).any?
+          end
       end
     end
 
     def code_owner_approval_required
-      super && project.code_owner_approval_required_available?
+      super && entity.code_owner_approval_required_available?
     end
     alias_method :code_owner_approval_required?, :code_owner_approval_required
 
@@ -40,5 +44,10 @@ module EE
 
       project.licensed_feature_available?(:unprotection_restrictions)
     end
+
+    def inherited?
+      !namespace_id.nil?
+    end
+    alias_method :inherited, :inherited?
   end
 end

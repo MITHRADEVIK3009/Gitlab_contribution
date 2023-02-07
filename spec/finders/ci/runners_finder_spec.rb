@@ -60,8 +60,8 @@ RSpec.describe Ci::RunnersFinder, feature_category: :runner_fleet do
               create(:ci_runner_version, version: 'a', status: :recommended)
             end
 
-            let_it_be(:runner_version_not_available) do
-              create(:ci_runner_version, version: 'b', status: :not_available)
+            let_it_be(:runner_version_unavailable) do
+              create(:ci_runner_version, version: 'b', status: :unavailable)
             end
 
             let_it_be(:runner_version_available) do
@@ -77,7 +77,7 @@ RSpec.describe Ci::RunnersFinder, feature_category: :runner_fleet do
                 let(:upgrade_status) { status }
 
                 it "calls with_upgrade_status scope with corresponding :#{status} status" do
-                  if [:available, :not_available, :recommended].include?(status)
+                  if [:available, :unavailable, :recommended].include?(status)
                     expected_result = Ci::Runner.with_upgrade_status(status)
                   end
 
@@ -625,16 +625,6 @@ RSpec.describe Ci::RunnersFinder, feature_category: :runner_fleet do
 
       context 'with nil project_full_path' do
         let(:project_full_path) { nil }
-
-        it 'returns no runners' do
-          expect(subject).to be_empty
-        end
-      end
-
-      context 'when on_demand_scans_runner_tags feature flag is disabled' do
-        before do
-          stub_feature_flags(on_demand_scans_runner_tags: false)
-        end
 
         it 'returns no runners' do
           expect(subject).to be_empty

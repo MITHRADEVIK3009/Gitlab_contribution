@@ -5,6 +5,10 @@ module EE::SecurityOrchestrationHelper
     can?(current_user, :update_security_orchestration_policy_project, container)
   end
 
+  def can_modify_security_policy?(container)
+    can?(current_user, :modify_security_policy, container)
+  end
+
   def assigned_policy_project(container)
     return unless container&.security_orchestration_policy_configuration
 
@@ -22,7 +26,7 @@ module EE::SecurityOrchestrationHelper
   def orchestration_policy_data(container, policy_type = nil, policy = nil, approvers = nil)
     return unless container
 
-    disable_scan_policy_update = !can_update_security_orchestration_policy_project?(container)
+    disable_scan_policy_update = !can_modify_security_policy?(container)
 
     policy_data = {
       assigned_policy_project: assigned_policy_project(container).to_json,
@@ -34,13 +38,13 @@ module EE::SecurityOrchestrationHelper
       policy_editor_empty_state_svg_path: image_path('illustrations/monitoring/unable_to_connect.svg'),
       policy_type: policy_type,
       scan_policy_documentation_path: help_page_path('user/application_security/policies/index'),
-      scan_result_approvers: approvers&.to_json
+      scan_result_approvers: approvers&.to_json,
+      software_licenses: SoftwareLicense.all_license_names
     }
 
     if container.is_a?(::Project)
       policy_data.merge(
-        create_agent_help_path: help_page_url('user/clusters/agent/install/index'),
-        software_licenses: SoftwareLicense.unclassified_licenses_for(container).pluck_names
+        create_agent_help_path: help_page_url('user/clusters/agent/install/index')
       )
     else
       policy_data

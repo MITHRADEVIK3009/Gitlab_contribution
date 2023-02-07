@@ -72,7 +72,9 @@ class Todo < ApplicationRecord
   scope :for_type, -> (type) { where(target_type: type) }
   scope :for_target, -> (id) { where(target_id: id) }
   scope :for_commit, -> (id) { where(commit_id: id) }
-  scope :with_entity_associations, -> { preload(:target, :author, :note, group: :route, project: [:route, { namespace: [:route, :owner] }]) }
+  scope :with_entity_associations, -> do
+    preload(:target, :author, :note, group: :route, project: [:route, { namespace: [:route, :owner] }, :project_setting])
+  end
   scope :joins_issue_and_assignees, -> { left_joins(issue: :assignees) }
   scope :for_internal_notes, -> { joins(:note).where(note: { confidential: true }) }
 
@@ -177,7 +179,7 @@ class Todo < ApplicationRecord
   end
 
   def resource_parent
-    project
+    project || group
   end
 
   def unmergeable?
@@ -204,10 +206,18 @@ class Todo < ApplicationRecord
     action == MEMBER_ACCESS_REQUESTED
   end
 
-  def access_request_url
-    return "" unless self.target_type == 'Namespace'
+  def member_access_type
+    target.class.name.downcase
+  end
 
-    Gitlab::Routing.url_helpers.group_group_members_url(self.target, tab: 'access_requests')
+  def access_request_url(only_path: false)
+    if target.instance_of? Group
+      Gitlab::Routing.url_helpers.group_group_members_url(self.target, tab: 'access_requests', only_path: only_path)
+    elsif target.instance_of? Project
+      Gitlab::Routing.url_helpers.project_project_members_url(self.target, tab: 'access_requests', only_path: only_path)
+    else
+      ""
+    end
   end
 
   def done?
@@ -241,7 +251,7 @@ class Todo < ApplicationRecord
   end
 
   def for_issue_or_work_item?
-    [Issue.name, WorkItem.name].any? { |klass_name| target_type == klass_name }
+    [Issue.name, WorkItem.name].any?(target_type)
   end
 
   # override to return commits, which are not active record

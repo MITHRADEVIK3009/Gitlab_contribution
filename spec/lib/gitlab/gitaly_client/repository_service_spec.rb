@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe Gitlab::GitalyClient::RepositoryService do
   using RSpec::Parameterized::TableSyntax
 
-  let(:project) { create(:project) }
+  let_it_be(:project) { create(:project, :repository) }
   let(:storage_name) { project.repository_storage }
   let(:relative_path) { project.disk_path + '.git' }
   let(:client) { described_class.new(project.repository) }
@@ -21,47 +21,39 @@ RSpec.describe Gitlab::GitalyClient::RepositoryService do
     end
   end
 
-  describe '#garbage_collect' do
-    it 'sends a garbage_collect message' do
-      expect_any_instance_of(Gitaly::RepositoryService::Stub)
-        .to receive(:garbage_collect)
-        .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
-        .and_return(double(:garbage_collect_response))
-
-      client.garbage_collect(true, prune: true)
-    end
-  end
-
-  describe '#repack_full' do
-    it 'sends a repack_full message' do
-      expect_any_instance_of(Gitaly::RepositoryService::Stub)
-        .to receive(:repack_full)
-        .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
-        .and_return(double(:repack_full_response))
-
-      client.repack_full(true)
-    end
-  end
-
-  describe '#repack_incremental' do
-    it 'sends a repack_incremental message' do
-      expect_any_instance_of(Gitaly::RepositoryService::Stub)
-        .to receive(:repack_incremental)
-        .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
-        .and_return(double(:repack_incremental_response))
-
-      client.repack_incremental
-    end
-  end
-
   describe '#optimize_repository' do
-    it 'sends a optimize_repository message' do
-      expect_any_instance_of(Gitaly::RepositoryService::Stub)
-        .to receive(:optimize_repository)
-        .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
-        .and_return(double(:optimize_repository))
+    shared_examples 'a repository optimization' do
+      it 'sends a optimize_repository message' do
+        expect_any_instance_of(Gitaly::RepositoryService::Stub)
+          .to receive(:optimize_repository)
+          .with(gitaly_request_with_params(
+            strategy: expected_strategy
+          ), kind_of(Hash))
+          .and_call_original
 
-      client.optimize_repository
+        client.optimize_repository(**params)
+      end
+    end
+
+    context 'with default parameter' do
+      let(:params) { {} }
+      let(:expected_strategy) { :STRATEGY_HEURISTICAL }
+
+      it_behaves_like 'a repository optimization'
+    end
+
+    context 'with heuristical housekeeping strategy' do
+      let(:params) { { eager: false } }
+      let(:expected_strategy) { :STRATEGY_HEURISTICAL }
+
+      it_behaves_like 'a repository optimization'
+    end
+
+    context 'with eager housekeeping strategy' do
+      let(:params) { { eager: true } }
+      let(:expected_strategy) { :STRATEGY_EAGER }
+
+      it_behaves_like 'a repository optimization'
     end
   end
 

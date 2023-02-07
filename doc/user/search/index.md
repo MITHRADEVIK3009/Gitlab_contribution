@@ -50,7 +50,7 @@ Global search only flags with an error any search that includes more than:
 
 ## Perform a search
 
-To start a search, type your search query in the search bar on the top-right of the screen.
+To start a search, type your search query in the search bar in the upper right of the screen.
 You must type at least two characters.
 
 ![search navbar](img/search_navbar_v15_7.png)
@@ -113,7 +113,7 @@ You can filter issues and merge requests by specific terms included in titles or
     issues for `included in titles` is same as `included titles`
   - Search is limited to 4096 characters and 64 terms per query.
   - When searching issues, partial matches are not allowed. For example: searching for `play` will
-    not return issues that have the word `display`. But variations of words will still match, so searching
+    not return issues that have the word `display`. But variations of words match, so searching
     for `displays` also returns issues that have the word `display`.
 
 ## Retrieve search results as feed

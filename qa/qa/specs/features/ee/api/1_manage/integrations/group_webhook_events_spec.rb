@@ -14,13 +14,13 @@ module QA
       end
 
       after(:context) do
-        Vendor::Smocker::SmockerApi.teardown!
+        Service::DockerRun::Smocker.teardown!
       end
 
       let(:session) { SecureRandom.hex(5) }
 
       it 'sends subgroup events',
-         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/383580' do
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/383580' do
         setup_group_webhook(subgroup: true) do |webhook, smocker|
           group = Resource::Group.fabricate_via_api! do |group|
             group.sandbox = webhook.group
@@ -30,19 +30,59 @@ module QA
 
           expect { history(smocker).size }.to eventually_eq(2)
                                                .within(max_duration: 30, sleep_interval: 2),
-                                              -> { "Should have 2 events, got: #{event_logs(smocker)}" }
+            -> { "Should have 2 events, got: #{event_logs(smocker)}" }
 
           event_names = events(smocker).map(&:event_name)
           expect(event_names).to include(:subgroup_create, :subgroup_destroy),
-                                 -> { "Expected Create/Destroy Subgroup events, got: #{event_logs(smocker)}" }
+            -> { "Expected Create/Destroy Subgroup events, got: #{event_logs(smocker)}" }
+        end
+      end
+
+      context 'when hook fails' do
+        let(:fail_mock) do
+          <<~YAML
+            - request:
+                method: POST
+                path: /default
+              response:
+                status: 500
+                headers:
+                  Content-Type: text/plain
+                body: 'webhook failed'
+          YAML
+        end
+
+        let(:hook_trigger_times) { 6 }
+
+        it 'group hooks do not auto-disable',
+           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/389594' do
+          setup_group_webhook(fail_mock, issues: true) do |webhook, smocker|
+            project = Resource::Project.fabricate_via_api! do |project|
+              project.group = webhook.group
+            end
+
+            hook_trigger_times.times do
+              Resource::Issue.fabricate_via_api! do |issue_init|
+                issue_init.project = project
+              end
+            end
+
+            expect { history(smocker).size }.to eventually_eq(hook_trigger_times)
+                                                  .within(max_duration: 30, sleep_interval: 2),
+              -> { "Should have #{hook_trigger_times} events, got: #{event_logs(smocker)}" }
+
+            webhook.reload!
+
+            expect(webhook.alert_status).to eql('executable')
+          end
         end
       end
 
       private
 
-      def setup_group_webhook(**event_args)
-        Vendor::Smocker::SmockerApi.init(wait: 10) do |smocker|
-          smocker.register(session: session)
+      def setup_group_webhook(mock = Vendor::Smocker::SmockerApi::DEFAULT_MOCK, **event_args)
+        Service::DockerRun::Smocker.init(wait: 10) do |smocker|
+          smocker.register(mock, session: session)
 
           webhook = EE::Resource::GroupWebHook.fabricate_via_api! do |hook|
             hook.url = smocker.url

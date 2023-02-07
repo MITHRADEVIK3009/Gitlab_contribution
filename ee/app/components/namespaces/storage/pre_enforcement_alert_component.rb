@@ -14,6 +14,7 @@ module Namespaces
       def render?
         return false unless user_allowed?
         return false unless ::EE::Gitlab::Namespaces::Storage::Enforcement.show_pre_enforcement_banner?(root_namespace)
+        return true if root_namespace.over_storage_limit?
 
         !dismissed?
       end
@@ -22,6 +23,10 @@ module Namespaces
 
       delegate :storage_counter, to: :helpers
       attr_reader :context, :root_namespace, :user
+
+      def dismissible?
+        !root_namespace.over_storage_limit?
+      end
 
       def content_class
         "container-limited limit-container-width" unless user.layout == "fluid"

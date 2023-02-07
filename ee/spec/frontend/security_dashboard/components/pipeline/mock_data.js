@@ -354,18 +354,98 @@ export const pipelineSecurityReportSummaryEmpty = merge({}, pipelineSecurityRepo
   },
 });
 
+export const vulnerabilityDetails = {
+  url: {
+    type: 'VulnerabilityDetailUrl',
+    href: 'http://google.com',
+    name: 'GitLab',
+  },
+  diff: {
+    type: 'VulnerabilityDetailDiff',
+    name: 'Code Diff',
+    before: '<div>before</div>',
+    after: '<div>after</div>',
+  },
+  code: {
+    type: 'VulnerabilityDetailCode',
+    name: 'vulnerable code snippet',
+    value: '<h1>hello world</h1>',
+  },
+  commit: {
+    type: 'VulnerabilityDetailCommit',
+    name: 'Commit with vulnerability',
+    value: '<h1>some vulnerable code</h1>',
+  },
+  moduleLocation: {
+    type: 'VulnerabilityDetailModuleLocation',
+    name: 'Vulnerable Module',
+    moduleName: 'compiled binary',
+    offset: 100,
+  },
+  fileLocation: {
+    type: 'VulnerabilityDetailFileLocation',
+    name: 'A vulnerable file',
+    fileName: 'vulnerable.js',
+    lineStart: '3',
+    lineEnd: '5',
+  },
+  text: {
+    type: 'VulnerabilityDetailText',
+    name: 'Commit with vulnerability',
+    value: 'text',
+  },
+  markdown: {
+    type: 'VulnerabilityDetailMarkdown',
+    name: 'Markdown value',
+    value: '# heading',
+  },
+  boolean: {
+    type: 'VulnerabilityDetailBoolean',
+    name: 'Boolean value',
+    value: 'true',
+  },
+  value: {
+    type: 'VulnerabilityDetailValue',
+    name: 'Boolean value',
+    value: 'true',
+  },
+  int: {
+    type: 'VulnerabilityDetailInt',
+    name: 'Integer value',
+    value: 'true',
+  },
+  list: {
+    type: 'VulnerabilityDetailList',
+    name: 'List',
+    items: [],
+  },
+};
+
 export const pipelineSecurityReportFinding = {
   uuid: '1',
   title: 'Vulnerability title',
   state: 'CONFIRMED',
   description: 'description',
+  descriptionHtml: 'description <strong>html</strong>',
   severity: 'HIGH',
   solution: 'Some solution',
   reportType: 'reportType',
+  falsePositive: false,
+  mergeRequest: {
+    id: '1',
+  },
+  remediations: [
+    {
+      diff: 'SGVsbG8gR2l0TGFi',
+      summary: 'Upgrade libcurl to 7.79.1-2.amzn2.0.1',
+    },
+  ],
   project: {
     id: '1',
     name: 'project name',
     webUrl: 'project fullName',
+    fullPath: 'project fullPath',
+    nameWithNamespace: 'Secure Ex / Security Reports',
   },
   scanner: {
     id: '1',
@@ -383,6 +463,9 @@ export const pipelineSecurityReportFinding = {
     file: 'location file',
     image: 'location image',
     operatingSystem: 'location operatingSystem',
+  },
+  issueLinks: {
+    nodes: [],
   },
   request: {
     url: 'http://example.com/requestUrl',
@@ -418,6 +501,7 @@ export const pipelineSecurityReportFinding = {
     { url: 'http://example.com/asset-1', name: 'assets name - 1' },
     { url: 'http://example.com/asset-2', name: 'assets name - 2' },
   ],
+  details: Object.values(vulnerabilityDetails),
 };
 
 export const getPipelineSecurityReportFindingResponse = (withoutFindingData = false) => ({

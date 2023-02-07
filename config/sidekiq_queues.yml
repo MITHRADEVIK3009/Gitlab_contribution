@@ -91,6 +91,8 @@
   - 1
 - - ci_cancel_pipeline
   - 1
+- - ci_cancel_redundant_pipelines
+  - 1
 - - ci_delete_objects
   - 1
 - - ci_job_artifacts_expire_project_build_artifacts
@@ -112,6 +114,8 @@
 - - container_repository
   - 1
 - - container_repository_delete
+  - 1
+- - counters_cleanup_refresh
   - 1
 - - create_commit_signature
   - 2
@@ -209,8 +213,6 @@
   - 1
 - - gitlab_shell
   - 2
-- - gitlab_subscriptions_notify_seats_exceeded
-  - 1
 - - gitlab_subscriptions_trials_apply_trial
   - 1
 - - google_cloud_create_cloudsql_instance
@@ -409,6 +411,8 @@
   - 1
 - - projects_delete_branch
   - 1
+- - projects_finalize_project_statistics_refresh
+  - 1
 - - projects_git_garbage_collect
   - 1
 - - projects_import_export_parallel_project_export
@@ -538,4 +542,6 @@
 - - wikis_git_garbage_collect
   - 1
 - - x509_certificate_revoke
+  - 1
+- - zoekt_indexer
   - 1

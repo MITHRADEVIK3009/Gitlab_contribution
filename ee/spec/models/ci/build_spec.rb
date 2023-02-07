@@ -49,7 +49,7 @@ RSpec.describe Ci::Build, :saas do
   end
 
   describe 'associations' do
-    it { is_expected.to have_many(:security_scans).class_name('Security::Scan') }
+    it { is_expected.to have_many(:security_scans).class_name('Security::Scan').with_foreign_key(:build_id) }
     it { is_expected.to have_one(:dast_site_profiles_build).class_name('Dast::SiteProfilesBuild').with_foreign_key(:ci_build_id) }
     it { is_expected.to have_one(:dast_site_profile).class_name('DastSiteProfile').through(:dast_site_profiles_build) }
     it { is_expected.to have_one(:dast_scanner_profiles_build).class_name('Dast::ScannerProfilesBuild').with_foreign_key(:ci_build_id) }
@@ -63,7 +63,7 @@ RSpec.describe Ci::Build, :saas do
       allow(::Gitlab::CurrentSettings).to receive(:shared_runners_minutes) { 400 }
     end
 
-    context 'for shared runner' do
+    context 'with shared runner' do
       before do
         job.runner = create(:ci_runner, :instance)
       end
@@ -71,7 +71,7 @@ RSpec.describe Ci::Build, :saas do
       it { is_expected.to be_truthy }
     end
 
-    context 'with specific runner' do
+    context 'with project runner' do
       before do
         job.runner = create(:ci_runner, :project)
       end
@@ -84,7 +84,7 @@ RSpec.describe Ci::Build, :saas do
     end
   end
 
-  context 'updates pipeline minutes' do
+  describe 'updates pipeline minutes' do
     let(:job) { create(:ci_build, :running, pipeline: pipeline) }
 
     %w(success drop cancel).each do |event|
@@ -125,7 +125,7 @@ RSpec.describe Ci::Build, :saas do
         end
       end
 
-      context 'dast' do
+      describe 'dast' do
         let_it_be(:project) { create(:project, :repository) }
         let_it_be(:user) { create(:user, developer_projects: [project]) }
         let_it_be(:dast_site_profile) { create(:dast_site_profile, project: project) }
@@ -367,7 +367,7 @@ RSpec.describe Ci::Build, :saas do
           end
         end
 
-        context 'vulnerability_finding_signatures' do
+        describe 'vulnerability_finding_signatures' do
           let!(:artifact) { create(:ee_ci_job_artifact, :sast, job: job, project: job.project) }
 
           where(signatures_enabled: [true, false])
@@ -507,40 +507,6 @@ RSpec.describe Ci::Build, :saas do
     end
   end
 
-  describe '#collect_licenses_for_dependency_list!' do
-    let!(:license_scan_artifact) { create(:ee_ci_job_artifact, :license_scanning, job: job, project: job.project) }
-    let(:dependency_list_report) { Gitlab::Ci::Reports::DependencyList::Report.new }
-    let(:dependency) { build(:dependency, :nokogiri) }
-
-    subject { job.collect_licenses_for_dependency_list!(dependency_list_report) }
-
-    before do
-      dependency_list_report.add_dependency(dependency)
-    end
-
-    context 'with available licensed feature' do
-      before do
-        stub_licensed_features(dependency_scanning: true)
-      end
-
-      it 'parses blobs and add found license' do
-        subject
-        nokogiri = dependency_list_report.dependencies.first
-
-        expect(nokogiri&.dig(:licenses, 0, :name)).to eq('MIT')
-      end
-    end
-
-    context 'with unavailable licensed feature' do
-      it 'does not add licenses' do
-        subject
-        nokogiri = dependency_list_report.dependencies.first
-
-        expect(nokogiri[:licenses]).to be_empty
-      end
-    end
-  end
-
   describe '#collect_metrics_reports!' do
     subject { job.collect_metrics_reports!(metrics_report) }
 
@@ -654,9 +620,11 @@ RSpec.describe Ci::Build, :saas do
         subject
 
         aggregate_failures do
-          expect(sbom_reports_list.reports.count).to eq(2)
-          expect(sbom_reports_list.reports.first.components.count).to eq(15)
-          expect(sbom_reports_list.reports.last.components.count).to eq(352)
+          expect(sbom_reports_list.reports.count).to eq(4)
+          expect(sbom_reports_list.reports[0].components.count).to eq(352)
+          expect(sbom_reports_list.reports[1].components.count).to eq(15)
+          expect(sbom_reports_list.reports[2].components.count).to eq(28)
+          expect(sbom_reports_list.reports[3].components.count).to eq(47)
         end
       end
     end

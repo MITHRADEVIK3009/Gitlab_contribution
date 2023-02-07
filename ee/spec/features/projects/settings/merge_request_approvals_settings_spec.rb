@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe 'Project settings > [EE] Merge Request Approvals', :js, feature_category: :code_review do
+RSpec.describe 'Project settings > [EE] Merge Request Approvals', :js, feature_category: :code_review_workflow do
   include GitlabRoutingHelper
   include FeatureApprovalHelper
+  include ListboxHelpers
 
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
@@ -24,21 +25,19 @@ RSpec.describe 'Project settings > [EE] Merge Request Approvals', :js, feature_c
     visit project_settings_merge_requests_path(project)
 
     open_modal(text: 'Add approval rule', expand: false)
-    open_approver_select
+    click_button 'Search users or groups'
 
-    expect(find('.select2-results')).to have_content(user.name)
-    expect(find('.select2-results')).not_to have_content(non_member.name)
+    expect_listbox_item(user.name)
+    expect_no_listbox_item(non_member.name)
 
-    find('.user-result', text: user.name).click
-    close_approver_select
+    select_listbox_item(user.name)
 
     expect(find('.content-list')).to have_content(user.name)
 
-    open_approver_select
+    click_button 'Search users or groups'
 
-    expect(find('.select2-results')).not_to have_content(user.name)
+    expect_no_listbox_item(user.name)
 
-    close_approver_select
     within('.modal-content') do
       click_button 'Add approval rule'
     end
@@ -51,12 +50,11 @@ RSpec.describe 'Project settings > [EE] Merge Request Approvals', :js, feature_c
     visit project_settings_merge_requests_path(project)
 
     open_modal(text: 'Add approval rule', expand: false)
-    open_approver_select
+    click_button 'Search users or groups'
 
-    expect(find('.select2-results')).to have_content(group.name)
+    expect_listbox_item(group.name)
 
-    find('.user-result', text: group.name).click
-    close_approver_select
+    select_listbox_item(group.name)
 
     expect(find('.content-list')).to have_content(group.name)
 

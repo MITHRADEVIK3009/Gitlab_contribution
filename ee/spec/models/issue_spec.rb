@@ -90,19 +90,44 @@ RSpec.describe Issue, feature_category: :team_planning do
 
     describe '.for_requirement_iids' do
       let_it_be(:project) { create(:project) }
-      let_it_be(:requirement_1) { create(:work_item, :requirement, project: project).requirement }
-      let_it_be(:requirement_2) { create(:work_item, :requirement, project: project).requirement }
-      let_it_be(:requirement_3) { create(:work_item, :requirement, project: project).requirement }
-      let_it_be(:requirement_4) { create(:work_item, :requirement, project: project).requirement }
+      let_it_be(:requirement1) { create(:work_item, :requirement, project: project).requirement }
+      let_it_be(:requirement2) { create(:work_item, :requirement, project: project).requirement }
+      let_it_be(:requirement3) { create(:work_item, :requirement, project: project).requirement }
+      let_it_be(:requirement4) { create(:work_item, :requirement, project: project).requirement }
 
       context 'when issue is of type requirement' do
+        let(:iids) { [requirement1.iid, requirement3.iid, requirement4.iid] }
+
         it 'filters requirement issues by associated requirements iids' do
-          iids = [requirement_1.iid, requirement_3.iid, requirement_4.iid]
-          requirement_4.requirement_issue.update!(issue_type: WorkItems::Type.base_types[:issue])
+          issue4 = requirement4.requirement_issue
+          issue4.assign_attributes(
+            issue_type: WorkItems::Type.base_types[:issue],
+            work_item_type: WorkItems::Type.default_by_type(:issue)
+          )
+          # there should be no way to update a requirement to issue type, doing this to test the scope
+          issue4.save!(validate: false)
 
           requirement_issues = Issue.for_requirement_iids(iids)
 
-          expect(requirement_issues).to match_array([requirement_1.requirement_issue, requirement_3.requirement_issue])
+          expect(requirement_issues).to match_array([requirement1.requirement_issue, requirement3.requirement_issue])
+        end
+
+        it 'uses work_item_type_id to filter requirements' do
+          expect { Issue.for_requirement_iids(iids).to_a }.to make_queries_matching(
+            /"work_item_type"\."base_type" = #{WorkItems::Type.base_types[:requirement]}/
+          )
+        end
+
+        context 'when issue_type_uses_work_item_types_table feature flag is disabled' do
+          before do
+            stub_feature_flags(issue_type_uses_work_item_types_table: false)
+          end
+
+          it 'uses the issue_type column to filter requirements' do
+            expect { Issue.for_requirement_iids(iids).to_a }.to make_queries_matching(
+              /"issues"\."issue_type" = #{WorkItems::Type.base_types[:requirement]}/
+            )
+          end
         end
       end
     end
@@ -1307,6 +1332,14 @@ RSpec.describe Issue, feature_category: :team_planning do
 
         issue.save!
       end
+
+      it 'schedules cache update for epic if issue is destroyed' do
+        issue.reload
+
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([epic.id]).once
+
+        issue.destroy!
+      end
     end
   end
 
@@ -1328,46 +1361,31 @@ RSpec.describe Issue, feature_category: :team_planning do
     end
   end
 
-  describe '#exportable_association?' do
+  it_behaves_like 'resource with exportable associations' do
     let_it_be(:user) { create(:user) }
     let_it_be(:group) { create(:group, :private) }
+    let_it_be(:other_group) { create(:group, :private) }
     let_it_be(:project) { create(:project, group: group) }
-    let_it_be_with_reload(:issue) { create(:issue, project: project) }
+    let_it_be_with_reload(:resource) { create(:issue, project: project) }
     let_it_be(:epic) { create(:epic, group: group) }
-    let_it_be(:epic_issue) { create(:epic_issue, issue: issue, epic: epic) }
+    let_it_be(:cross_group_epic) { create(:epic, group: other_group) }
+    let_it_be(:epic_issue) { create(:epic_issue, issue: resource, epic: cross_group_epic) }
 
-    let(:key) { :epic_issue }
-
-    subject { issue.exportable_association?(key, current_user: user) }
-
-    it { is_expected.to be_falsey }
-
-    context 'when epics are available' do
-      before do
-        stub_licensed_features(epics: true)
-      end
-
-      it { is_expected.to be_falsey }
-
-      context 'when user can read epic' do
-        before do
-          group.add_developer(user)
-        end
-
-        it { is_expected.to be_truthy }
-
-        context 'for an unknown key' do
-          let(:key) { :labels }
-
-          it { is_expected.to be_falsey }
-        end
-
-        context 'for an unauthenticated user' do
-          let(:user) { nil }
-
-          it { is_expected.to be_falsey }
-        end
-      end
+    let_it_be(:readable_note) do
+      text = "added epic #{epic.to_reference}"
+      note = create(:system_note, noteable: resource, project: project, note: text)
+      create(:system_note_metadata, note: note, action: 'relate')
+      note
     end
+
+    let_it_be(:restricted_note) do
+      text = "added epic #{cross_group_epic.to_reference(full: true)}"
+      note = create(:system_note, noteable: resource, project: project, note: text)
+      create(:system_note_metadata, note: note, action: 'relate')
+      note
+    end
+
+    let(:single_association) { :epic_issue }
+    let(:stubbed_features) { { epics: true } }
   end
 end

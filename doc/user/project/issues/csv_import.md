@@ -60,6 +60,8 @@ when using [quick actions](../quick_actions.md)), surround the characters with d
 
 When using [quick actions](../quick_actions.md), each action must be on a separate line.
 
+:warning: for some quick actions, like `/label` and `/milestone` the label or milestone needs to exist already within the project. Also, the person you assign the issue to needs to be part of the project. If there is no match, the issue will be added without these values assigned.
+
 Sample CSV data:
 
 ```plaintext

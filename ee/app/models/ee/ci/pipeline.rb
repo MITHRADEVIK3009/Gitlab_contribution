@@ -64,7 +64,6 @@ module EE
           end
 
           after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
-            next unless ::Feature.enabled?(:cyclonedx_sbom_ingestion, pipeline.project)
             next unless pipeline.can_ingest_sbom_reports?
 
             pipeline.run_after_commit do
@@ -116,12 +115,6 @@ module EE
         super(file_types_to_search)
       end
 
-      # Deprecated: use Gitlab::LicenseScanning::Report#expose_license_scanning_data?
-      # More info: https://gitlab.com/groups/gitlab-org/-/epics/8532
-      def expose_license_scanning_data?
-        batch_lookup_report_artifact_for_file_type(:license_scanning).present?
-      end
-
       # Deprecated: use Gitlab::LicenseScanning to generate a scanner and call #report instead.
       # More info: https://gitlab.com/groups/gitlab-org/-/epics/8532
       def license_scanning_report
@@ -137,8 +130,14 @@ module EE
           latest_report_builds(::Ci::JobArtifact.of_report_type(:dependency_list)).success.each do |build|
             build.collect_dependency_list_reports!(dependency_list_report)
           end
-          latest_report_builds(::Ci::JobArtifact.of_report_type(:license_scanning)).success.each do |build|
-            build.collect_licenses_for_dependency_list!(dependency_list_report)
+
+          if project.feature_available?(:dependency_scanning) && project.feature_available?(:license_scanning)
+            license_scanner = ::Gitlab::LicenseScanning.scanner_for_pipeline(self)
+
+            if license_scanner.has_data?
+              dependency_list_parser = ::Gitlab::Ci::Parsers::Security::DependencyList.new(project, sha, self)
+              dependency_list_parser.apply_licenses!(license_scanner.report, dependency_list_report)
+            end
           end
         end
       end

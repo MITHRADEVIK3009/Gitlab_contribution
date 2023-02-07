@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Environment, :use_clean_rails_memory_store_caching do
+RSpec.describe Environment, :use_clean_rails_memory_store_caching, feature_category: :continuous_delivery do
   include ReactiveCachingHelpers
   using RSpec::Parameterized::TableSyntax
   include RepoHelpers
@@ -60,6 +60,33 @@ RSpec.describe Environment, :use_clean_rails_memory_store_caching do
         environment.merge_request = nil
 
         expect(environment).not_to be_valid
+      end
+    end
+
+    context 'tier' do
+      let!(:env) { build(:environment, tier: nil) }
+
+      before do
+        # Disable `before_validation: :ensure_environment_tier` since it always set tier and interfere with tests.
+        # See: https://github.com/thoughtbot/shoulda/issues/178#issuecomment-1654014
+
+        allow_any_instance_of(described_class).to receive(:ensure_environment_tier).and_return(env)
+      end
+
+      context 'presence is checked' do
+        it 'during create and update' do
+          expect(env).to validate_presence_of(:tier).on(:create)
+          expect(env).to validate_presence_of(:tier).on(:update)
+        end
+      end
+
+      context 'when FF is disabled' do
+        before do
+          stub_feature_flags(validate_environment_tier_presence: false)
+        end
+
+        it { expect(env).to validate_presence_of(:tier).on(:create) }
+        it { expect(env).not_to validate_presence_of(:tier).on(:update) }
       end
     end
   end
@@ -145,7 +172,7 @@ RSpec.describe Environment, :use_clean_rails_memory_store_caching do
       environment = create(:environment, name: 'gprd')
       environment.update_column(:tier, nil)
 
-      expect { environment.stop! }.to change { environment.reload.tier }.from(nil).to('production')
+      expect { environment.save! }.to change { environment.reload.tier }.from(nil).to('production')
     end
 
     it 'does not overwrite the existing environment tier' do
@@ -2027,6 +2054,42 @@ RSpec.describe Environment, :use_clean_rails_memory_store_caching do
         .and_return([freeze_period])
 
       subject
+    end
+  end
+
+  describe '#deployed_and_updated_before' do
+    subject do
+      described_class.deployed_and_updated_before(project_id, before)
+    end
+
+    let(:project_id) { project.id }
+    let(:before) { 1.week.ago.to_date.to_s }
+    let(:environment) { create(:environment, project: project, updated_at: 2.weeks.ago) }
+    let!(:stale_deployment) { create(:deployment, environment: environment, updated_at: 2.weeks.ago) }
+
+    it 'excludes environments with recent deployments' do
+      create(:deployment, environment: environment, updated_at: Date.current)
+
+      is_expected.to match_array([])
+    end
+
+    it 'includes environments with no deployments' do
+      environment1 = create(:environment, project: project, updated_at: 2.weeks.ago)
+
+      is_expected.to match_array([environment, environment1])
+    end
+
+    it 'excludes environments that have been recently updated with no deployments' do
+      create(:environment, project: project)
+
+      is_expected.to match_array([environment])
+    end
+
+    it 'excludes environments that have been recently updated with stale deployments' do
+      environment1 = create(:environment, project: project)
+      create(:deployment, environment: environment1, updated_at: 2.weeks.ago)
+
+      is_expected.to match_array([environment])
     end
   end
 end

@@ -11,7 +11,10 @@ module Projects
             **candidate.params.to_h { |p| [p.name, p.value] },
             **candidate.latest_metrics.to_h { |m| [m.name, number_with_precision(m.value, precision: 4)] },
             artifact: link_to_artifact(candidate),
-            details: link_to_details(candidate)
+            details: link_to_details(candidate),
+            name: candidate.name,
+            created_at: candidate.created_at,
+            user: user_info(candidate)
           }
         end
 
@@ -32,13 +35,25 @@ module Projects
             experiment_name: candidate.experiment.name,
             path_to_experiment: link_to_experiment(candidate),
             status: candidate.status
-          }
+          },
+          metadata: candidate.metadata
         }
 
         Gitlab::Json.generate(data)
       end
 
-      private
+      def page_info(paginator)
+        {
+          has_next_page: paginator.has_next_page?,
+          has_previous_page: paginator.has_previous_page?,
+          start_cursor: paginator.cursor_for_previous_page,
+          end_cursor: paginator.cursor_for_next_page
+        }
+      end
+
+      def formatted_page_info(page_info)
+        Gitlab::Json.generate(page_info)
+      end
 
       def link_to_artifact(candidate)
         artifact = candidate.artifact
@@ -56,6 +71,17 @@ module Projects
         experiment = candidate.experiment
 
         project_ml_experiment_path(experiment.project, experiment.iid)
+      end
+
+      def user_info(candidate)
+        user = candidate.user
+
+        return unless user.present?
+
+        {
+          username: user.username,
+          path: user_path(user)
+        }
       end
     end
   end

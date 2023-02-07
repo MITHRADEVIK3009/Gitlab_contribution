@@ -33,12 +33,11 @@ RSpec.describe MergeRequests::PipelineEntity do
       )
       expect(subject[:commit]).to include(:short_id, :commit_path)
       expect(subject[:ref]).to include(:branch)
-      expect(subject[:details]).to include(:artifacts, :name, :event_type_name, :status, :stages, :finished_at)
+      expect(subject[:details]).to include(:artifacts, :event_type_name, :status, :stages, :finished_at)
       expect(subject[:details][:status]).to include(:icon, :favicon, :text, :label, :tooltip)
       expect(subject[:flags]).to include(:merge_request_pipeline)
 
       expect(subject[:details][:event_type_name]).to eq('Merged result pipeline')
-      expect(subject[:details][:name]).to eq('Merged result pipeline')
     end
 
     it 'returns presented coverage' do
@@ -50,16 +49,6 @@ RSpec.describe MergeRequests::PipelineEntity do
         .represent(pipeline, request: request, disable_coverage: true)
 
       expect(entity.as_json).not_to include(:coverage)
-    end
-
-    context 'when pipeline_name feature flag is disabled' do
-      before do
-        stub_feature_flags(pipeline_name: false)
-      end
-
-      it 'does not return name' do
-        is_expected.not_to include(:name)
-      end
     end
   end
 end

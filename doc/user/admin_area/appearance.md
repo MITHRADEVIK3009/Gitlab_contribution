@@ -38,6 +38,8 @@ of the page to activate it in the GitLab instance.
 
 ## System header and footer messages
 
+> **Enable header and footer in emails** checkbox [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/344819) in GitLab 15.9.
+
 You can add a small header message, a small footer message, or both, to the interface
 of your GitLab instance. These messages appear on all projects and pages of the
 instance, including the sign in / sign up page. The default color is white text on
@@ -58,7 +60,7 @@ to activate it in the GitLab instance.
 You can replace the default message on the sign in / sign up page with your own message
 and logo. You can make full use of [Markdown](../markdown.md) in the description.
 
-The optimal size for the logo is 640x360px, but any image can be used (below 1MB)
+The optimal size for the logo is 128 x 128 pixels, but any image can be used (below 1 MB)
 and it is resized automatically. The logo image appears between the title and
 the description, on the left of the sign-up page.
 

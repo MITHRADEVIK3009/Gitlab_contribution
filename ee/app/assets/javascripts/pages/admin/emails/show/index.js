@@ -1,3 +1,3 @@
-import AdminEmailSelect from './admin_email_select';
+import { initAdminEmailsForm } from 'ee/admin/emails';
 
-AdminEmailSelect();
+initAdminEmailsForm();

@@ -264,7 +264,13 @@ RSpec.describe MergeRequest do
             synchronous_reactive_cache(merge_request)
           end
 
-          it { is_expected.to be_truthy }
+          context 'when the license_scanning_sbom_scanner feature flag is false' do
+            before do
+              stub_feature_flags(license_scanning_sbom_scanner: false)
+            end
+
+            it { is_expected.to be_truthy }
+          end
 
           context 'with disabled licensed feature' do
             before do
@@ -282,7 +288,13 @@ RSpec.describe MergeRequest do
                 allow_any_instance_of(ApprovalWrappedRule).to receive(:approved?).and_return(false)
               end
 
-              it { is_expected.to be_truthy }
+              context 'when the license_scanning_sbom_scanner feature flag is false' do
+                before do
+                  stub_feature_flags(license_scanning_sbom_scanner: false)
+                end
+
+                it { is_expected.to be_truthy }
+              end
             end
 
             context 'when rule is approved' do
@@ -708,6 +720,7 @@ RSpec.describe MergeRequest do
     end
 
     before do
+      stub_feature_flags(license_scanning_sbom_scanner: false)
       merge_request.update!(head_pipeline_id: head_pipeline.id)
     end
 
@@ -733,7 +746,7 @@ RSpec.describe MergeRequest do
 
         it 'returns status and data' do
           expect_any_instance_of(Ci::CompareLicenseScanningReportsService)
-              .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
+            .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
 
           subject
         end
@@ -744,7 +757,7 @@ RSpec.describe MergeRequest do
 
           it 'returns key with license information' do
             expect_any_instance_of(Ci::CompareLicenseScanningReportsService)
-                .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
+              .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
 
             expect(subject[:key].last).to include("software_license_policies/query-")
           end
@@ -753,7 +766,7 @@ RSpec.describe MergeRequest do
         context 'when cached results is not latest' do
           before do
             allow_any_instance_of(Ci::CompareLicenseScanningReportsService)
-                .to receive(:latest?).and_return(false)
+              .to receive(:latest?).and_return(false)
           end
 
           it 'raises and InvalidateReactiveCache error' do
@@ -836,8 +849,8 @@ RSpec.describe MergeRequest do
       before do
         merge_request.update!(head_pipeline_id: head_pipeline.id)
 
-        allow_next_found_instance_of(Ci::Pipeline) do |pipeline|
-          allow(pipeline).to receive(:license_scan_completed?).and_return(true)
+        allow_next_instance_of(::Gitlab::LicenseScanning::BaseScanner) do |scanner|
+          allow(scanner).to receive(:results_available?).and_return(true)
         end
       end
 
@@ -1328,6 +1341,33 @@ RSpec.describe MergeRequest do
       it 'returns MRs for projects with security policy project on target project' do
         expect(described_class.for_projects_with_security_policy_project).to eq(
           [merge_request_with_security_policy_project])
+      end
+    end
+  end
+
+  context 'after_update hooks' do
+    describe 'sync_merge_request_compliance_violation' do
+      let_it_be(:merge_request) do
+        create(:merge_request, source_project: project, target_project: project, state: :merged, title: 'old MR title')
+      end
+
+      let_it_be(:compliance_violation) do
+        create(:compliance_violation, :approved_by_committer, severity_level: :low, merge_request: merge_request, title: 'old MR title')
+      end
+
+      it "calls sync_merge_request_compliance_violation when the MR title is updated" do
+        expect(merge_request.compliance_violations.pluck(:title)).to contain_exactly('old MR title')
+        expect(merge_request).to receive(:sync_merge_request_compliance_violation).and_call_original
+
+        merge_request.update_attribute(:title, "new MR title")
+
+        expect(merge_request.compliance_violations.pluck(:title)).to contain_exactly('new MR title')
+      end
+
+      it "does not call sync_merge_request_compliance_violation when the MR title is not updated" do
+        expect(merge_request).not_to receive(:sync_merge_request_compliance_violation)
+
+        merge_request.update_attribute(:milestone, Milestone.last)
       end
     end
   end

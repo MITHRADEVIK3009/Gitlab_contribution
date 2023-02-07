@@ -1,4 +1,4 @@
-import { GlAlert, GlEmptyState, GlIcon, GlLoadingIcon } from '@gitlab/ui';
+import { GlEmptyState, GlIcon, GlLoadingIcon } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
@@ -7,7 +7,7 @@ import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import { createAlert } from '~/flash';
-import { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
+import { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import axios from '~/lib/utils/axios_utils';
 import { STATUSES } from '~/import_entities/constants';
 import { i18n, ROOT_NAMESPACE } from '~/import_entities/import_groups/constants';
@@ -49,6 +49,8 @@ describe('import table', () => {
 
   const findImportSelectedButton = () =>
     wrapper.findAll('button').wrappers.find((w) => w.text() === 'Import selected');
+  const findImportSelectedDropdown = () =>
+    wrapper.findAll('.gl-dropdown').wrappers.find((w) => w.text().includes('Import with projects'));
   const findImportButtons = () =>
     wrapper.findAll('button').wrappers.filter((w) => w.text() === 'Import');
   const findPaginationDropdown = () => wrapper.find('[data-testid="page-size"]');
@@ -57,6 +59,8 @@ describe('import table', () => {
   const findPaginationDropdownText = () => findPaginationDropdown().find('button').text();
   const findSelectionCount = () => wrapper.find('[data-test-id="selection-count"]');
   const findNewPathCol = () => wrapper.find('[data-test-id="new-path-col"]');
+  const findUnavailableFeaturesWarning = () =>
+    wrapper.find('[data-testid="unavailable-features-alert"]');
 
   const triggerSelectAllCheckbox = (checked = true) =>
     wrapper.find('thead input[type=checkbox]').setChecked(checked);
@@ -64,7 +68,12 @@ describe('import table', () => {
   const selectRow = (idx) =>
     wrapper.findAll('tbody td input[type=checkbox]').at(idx).setChecked(true);
 
-  const createComponent = ({ bulkImportSourceGroups, importGroups, defaultTargetNamespace }) => {
+  const createComponent = ({
+    bulkImportSourceGroups,
+    importGroups,
+    defaultTargetNamespace,
+    glFeatures = {},
+  }) => {
     apolloProvider = createMockApollo(
       [
         [
@@ -93,6 +102,9 @@ describe('import table', () => {
       directives: {
         GlTooltip: createMockDirective(),
       },
+      provide: {
+        glFeatures,
+      },
       apolloProvider,
     });
   };
@@ -103,7 +115,7 @@ describe('import table', () => {
 
   beforeEach(() => {
     axiosMock = new MockAdapter(axios);
-    axiosMock.onGet(/.*\/exists$/, () => []).reply(200);
+    axiosMock.onGet(/.*\/exists$/, () => []).reply(HTTP_STATUS_OK);
   });
 
   afterEach(() => {
@@ -530,16 +542,16 @@ describe('import table', () => {
         mutation: importGroupsMutation,
         variables: {
           importRequests: [
-            {
+            expect.objectContaining({
               targetNamespace: AVAILABLE_NAMESPACES[0].fullPath,
               newName: NEW_GROUPS[0].lastImportTarget.newName,
               sourceGroupId: NEW_GROUPS[0].id,
-            },
-            {
+            }),
+            expect.objectContaining({
               targetNamespace: AVAILABLE_NAMESPACES[0].fullPath,
               newName: NEW_GROUPS[1].lastImportTarget.newName,
               sourceGroupId: NEW_GROUPS[1].id,
-            },
+            }),
           ],
         },
       });
@@ -588,8 +600,8 @@ describe('import table', () => {
       });
       await waitForPromises();
 
-      expect(wrapper.findComponent(GlAlert).exists()).toBe(true);
-      expect(wrapper.findComponent(GlAlert).text()).toContain('projects (require v14.8.0)');
+      expect(findUnavailableFeaturesWarning().exists()).toBe(true);
+      expect(findUnavailableFeaturesWarning().text()).toContain('projects (require v14.8.0)');
     });
 
     it('does not renders alert when there are no unavailable features', async () => {
@@ -607,7 +619,86 @@ describe('import table', () => {
       });
       await waitForPromises();
 
-      expect(wrapper.findComponent(GlAlert).exists()).toBe(false);
+      expect(findUnavailableFeaturesWarning().exists()).toBe(false);
+    });
+  });
+
+  describe('when import projects is enabled', () => {
+    const NEW_GROUPS = [
+      generateFakeEntry({ id: 1, status: STATUSES.NONE }),
+      generateFakeEntry({ id: 2, status: STATUSES.NONE }),
+      generateFakeEntry({ id: 3, status: STATUSES.FINISHED }),
+    ];
+
+    beforeEach(() => {
+      createComponent({
+        bulkImportSourceGroups: () => ({
+          nodes: NEW_GROUPS,
+          pageInfo: FAKE_PAGE_INFO,
+          versionValidation: FAKE_VERSION_VALIDATION,
+        }),
+        glFeatures: {
+          bulkImportProjects: true,
+        },
+      });
+      jest.spyOn(apolloProvider.defaultClient, 'mutate');
+      return waitForPromises();
+    });
+
+    it('renders import all dropdown', async () => {
+      expect(findImportSelectedDropdown().exists()).toBe(true);
+    });
+
+    it('includes migrateProjects: true when dropdown is clicked', async () => {
+      await selectRow(0);
+      await selectRow(1);
+      await nextTick();
+      await findImportSelectedDropdown().find('button').trigger('click');
+      expect(apolloProvider.defaultClient.mutate).toHaveBeenCalledWith({
+        mutation: importGroupsMutation,
+        variables: {
+          importRequests: [
+            expect.objectContaining({
+              targetNamespace: AVAILABLE_NAMESPACES[0].fullPath,
+              newName: NEW_GROUPS[0].lastImportTarget.newName,
+              sourceGroupId: NEW_GROUPS[0].id,
+              migrateProjects: true,
+            }),
+            expect.objectContaining({
+              targetNamespace: AVAILABLE_NAMESPACES[0].fullPath,
+              newName: NEW_GROUPS[1].lastImportTarget.newName,
+              sourceGroupId: NEW_GROUPS[1].id,
+              migrateProjects: true,
+            }),
+          ],
+        },
+      });
+    });
+
+    it('includes migrateProjects: false when dropdown item is clicked', async () => {
+      await selectRow(0);
+      await selectRow(1);
+      await nextTick();
+      await findImportSelectedDropdown().find('.gl-dropdown-item button').trigger('click');
+      expect(apolloProvider.defaultClient.mutate).toHaveBeenCalledWith({
+        mutation: importGroupsMutation,
+        variables: {
+          importRequests: [
+            expect.objectContaining({
+              targetNamespace: AVAILABLE_NAMESPACES[0].fullPath,
+              newName: NEW_GROUPS[0].lastImportTarget.newName,
+              sourceGroupId: NEW_GROUPS[0].id,
+              migrateProjects: false,
+            }),
+            expect.objectContaining({
+              targetNamespace: AVAILABLE_NAMESPACES[0].fullPath,
+              newName: NEW_GROUPS[1].lastImportTarget.newName,
+              sourceGroupId: NEW_GROUPS[1].id,
+              migrateProjects: false,
+            }),
+          ],
+        },
+      });
     });
   });
 });

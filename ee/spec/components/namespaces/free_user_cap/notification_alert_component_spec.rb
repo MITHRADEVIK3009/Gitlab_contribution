@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 require "spec_helper"
 
-RSpec.describe Namespaces::FreeUserCap::NotificationAlertComponent, :saas, :aggregate_failures, type: :component do
+RSpec.describe Namespaces::FreeUserCap::NotificationAlertComponent, :saas, :aggregate_failures, type: :component,
+  feature_category: :experimentation_conversion do
   let_it_be(:namespace) { create(:group) }
   let_it_be(:user, refind: true) { create(:user) }
   let_it_be(:content_class) { '_content_class_' }
@@ -9,7 +10,7 @@ RSpec.describe Namespaces::FreeUserCap::NotificationAlertComponent, :saas, :aggr
   let(:preview_free_user_cap_over?) { true }
 
   let(:title) do
-    "Your namespace #{namespace.name} is over the " \
+    "Your top-level group #{namespace.name} is over the " \
     "#{::Namespaces::FreeUserCap.dashboard_limit} user limit"
   end
 
@@ -32,7 +33,7 @@ RSpec.describe Namespaces::FreeUserCap::NotificationAlertComponent, :saas, :aggr
 
         expect(page).to have_css(".gl-overflow-auto.#{content_class}")
         expect(page).to have_content(title)
-        expect(page).to have_link('read-only', href: described_class::READ_ONLY_NAMESPACES_URL)
+        expect(page).to have_link('read-only', href: help_page_path('user/read_only_namespaces'))
         expect(page).to have_link('Manage members', href: group_usage_quotas_path(namespace))
 
         expect(page).to have_link(

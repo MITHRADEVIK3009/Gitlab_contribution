@@ -77,17 +77,6 @@ RSpec.describe Ci::Pipeline do
     end
   end
 
-  describe '#expose_license_scanning_data?' do
-    subject { pipeline.expose_license_scanning_data? }
-
-    before do
-      stub_licensed_features(license_scanning: true)
-      create(:ee_ci_build, :license_scanning, pipeline: pipeline)
-    end
-
-    it { is_expected.to be_truthy }
-  end
-
   describe '#security_reports' do
     subject { pipeline.security_reports }
 
@@ -213,51 +202,21 @@ RSpec.describe Ci::Pipeline do
     end
 
     shared_examples_for 'ingesting sbom reports' do
-      context 'when cyclonedx_sbom_ingestion feature flag is enabled' do
-        before do
-          stub_feature_flags(cyclonedx_sbom_ingestion: true)
-        end
+      context 'when sbom reports can be ingested for the pipeline' do
+        it 'schedules ingest sbom reports job' do
+          transition_pipeline
 
-        context 'when sbom reports can be ingested for the pipeline' do
-          it 'schedules ingest sbom reports job' do
-            transition_pipeline
-
-            expect(::Sbom::IngestReportsWorker).to have_received(:perform_async).with(pipeline.id)
-          end
-        end
-
-        context 'when sbom reports can not be ingested for the pipeline' do
-          let(:can_ingest_sbom_reports) { false }
-
-          it 'does not schedule ingest sbom reports job' do
-            transition_pipeline
-
-            expect(::Sbom::IngestReportsWorker).not_to have_received(:perform_async)
-          end
+          expect(::Sbom::IngestReportsWorker).to have_received(:perform_async).with(pipeline.id)
         end
       end
 
-      context 'when cyclonedx_sbom_ingestion feature flag is disabled' do
-        before do
-          stub_feature_flags(cyclonedx_sbom_ingestion: false)
-        end
+      context 'when sbom reports can not be ingested for the pipeline' do
+        let(:can_ingest_sbom_reports) { false }
 
-        context 'when the sbom reports can be ingested for the pipeline' do
-          it 'does not schedule ingest sbom reports job' do
-            transition_pipeline
+        it 'does not schedule ingest sbom reports job' do
+          transition_pipeline
 
-            expect(::Sbom::IngestReportsWorker).not_to have_received(:perform_async)
-          end
-        end
-
-        context 'when the sbom report can not be ingested for the pipeline' do
-          let(:can_ingest_sbom_reports) { false }
-
-          it 'does not schedule ingest sbom reports job' do
-            transition_pipeline
-
-            expect(::Sbom::IngestReportsWorker).not_to have_received(:perform_async)
-          end
+          expect(::Sbom::IngestReportsWorker).not_to have_received(:perform_async)
         end
       end
     end
@@ -282,10 +241,6 @@ RSpec.describe Ci::Pipeline do
         ]
       end
 
-      before do
-        stub_feature_flags(cyclonedx_sbom_ingestion: true)
-      end
-
       with_them do
         it 'does not ingest sbom reports' do
           transition_pipeline
@@ -296,7 +251,7 @@ RSpec.describe Ci::Pipeline do
     end
   end
 
-  describe '#license_scanning_reports' do
+  describe '#license_scanning_report' do
     subject { pipeline.license_scanning_report }
 
     before do
@@ -308,8 +263,7 @@ RSpec.describe Ci::Pipeline do
       let!(:build_2) { create(:ee_ci_build, :success, :license_scanning_feature_branch, pipeline: pipeline, project: project) }
 
       it 'returns a license scanning report with collected data' do
-        expect(subject.licenses.count).to eq(5)
-        expect(subject.licenses.map(&:name)).to include('WTFPL', 'MIT')
+        expect(subject.licenses.map(&:name)).to match_array(['WTFPL', 'MIT', 'New BSD', 'Apache 2.0', 'unknown'])
       end
 
       context 'when builds are retried' do
@@ -335,7 +289,7 @@ RSpec.describe Ci::Pipeline do
     subject { pipeline.dependency_list_report }
 
     before do
-      stub_licensed_features(dependency_scanning: true)
+      stub_licensed_features(dependency_scanning: true, license_scanning: true)
     end
 
     context 'when pipeline has a build with dependency list reports' do
@@ -343,12 +297,18 @@ RSpec.describe Ci::Pipeline do
       let_it_be(:build1) { create(:ee_ci_build, :success, :dependency_scanning, pipeline: pipeline, project: project) }
       let_it_be(:build2) { create(:ee_ci_build, :success, :license_scanning, pipeline: pipeline, project: project) }
 
-      it 'returns a dependency list report with collected data' do
-        mini_portile2 = subject.dependencies.find { |x| x[:name] == 'mini_portile2' }
+      context 'when the license_scanning_sbom_scanner feature flag is false' do
+        before do
+          stub_feature_flags(license_scanning_sbom_scanner: false)
+        end
 
-        expect(subject.dependencies.count).to eq(21)
-        expect(mini_portile2[:name]).not_to be_empty
-        expect(mini_portile2[:licenses]).not_to be_empty
+        it 'returns a dependency list report with collected data' do
+          mini_portile2 = subject.dependencies.find { |x| x[:name] == 'mini_portile2' }
+
+          expect(subject.dependencies.count).to eq(21)
+          expect(mini_portile2[:name]).not_to be_empty
+          expect(mini_portile2[:licenses]).not_to be_empty
+        end
       end
 
       context 'when builds are retried' do
@@ -422,7 +382,7 @@ RSpec.describe Ci::Pipeline do
       it 'returns a list of sbom reports belonging to the artifact' do
         create(:ee_ci_build, :success, :cyclonedx, pipeline: pipeline, project: project)
 
-        expect(subject.reports.count).to eq(2)
+        expect(subject.reports.count).to eq(4)
       end
     end
 
@@ -431,7 +391,7 @@ RSpec.describe Ci::Pipeline do
         create(:ee_ci_build, :success, :cyclonedx, pipeline: pipeline, project: project)
         create(:ee_ci_build, :success, :cyclonedx, pipeline: pipeline, project: project)
 
-        expect(subject.reports.count).to eq(4)
+        expect(subject.reports.count).to eq(8)
       end
     end
 

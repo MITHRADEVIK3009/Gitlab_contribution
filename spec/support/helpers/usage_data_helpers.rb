@@ -4,7 +4,6 @@ module UsageDataHelpers
   COUNTS_KEYS = %i(
     assignee_lists
     ci_builds
-    ci_internal_pipelines
     ci_external_pipelines
     ci_pipeline_config_auto_devops
     ci_pipeline_config_repository
@@ -110,14 +109,14 @@ module UsageDataHelpers
     gitaly
     database
     prometheus_metrics_enabled
-    web_ide_clientside_preview_enabled
     object_store
     topology
   ).freeze
 
   def stub_usage_data_connections
-    allow(ActiveRecord::Base.connection).to receive(:transaction_open?).and_return(false)
-    allow(::Ci::ApplicationRecord.connection).to receive(:transaction_open?).and_return(false) if ::Ci::ApplicationRecord.connection_class?
+    Gitlab::Database.database_base_models_with_gitlab_shared.each_value do |base_model|
+      allow(base_model.connection).to receive(:transaction_open?).and_return(false)
+    end
 
     allow(Gitlab::Prometheus::Internal).to receive(:prometheus_enabled?).and_return(false)
   end

@@ -4,6 +4,7 @@
 - items = candidates_table_items(@candidates)
 - metrics = unique_logged_names(@candidates, &:latest_metrics)
 - params = unique_logged_names(@candidates, &:params)
+- page_info = formatted_page_info(@page_info)
 
 .page-title-holder.d-flex.align-items-center
   %h1.page-title.gl-font-size-h-display= @experiment.name
@@ -11,4 +12,6 @@
 #js-show-ml-experiment{ data: {
   candidates: items,
   metrics: metrics,
-  params: params } }
+  params: params,
+  page_info: page_info
+} }

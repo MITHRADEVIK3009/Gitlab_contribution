@@ -12,7 +12,8 @@ module Vulnerabilities
       state: nil,
       present_on_default_branch: true,
       comment: nil,
-      dismissal_reason: nil
+      dismissal_reason: nil,
+      skip_permission_check: false
     )
       @project = project
       @author = author
@@ -21,14 +22,17 @@ module Vulnerabilities
       @present_on_default_branch = present_on_default_branch
       @comment = comment
       @dismissal_reason = dismissal_reason
+      @skip_permission_check = skip_permission_check
     end
 
     def execute
-      raise Gitlab::Access::AccessDeniedError unless can?(@author, :create_vulnerability, @project)
+      if !@skip_permission_check && !can?(@author, :create_vulnerability, @project)
+        raise Gitlab::Access::AccessDeniedError
+      end
 
       vulnerability = Vulnerability.new
 
-      Vulnerabilities::Finding.transaction(requires_new: true) do # rubocop:disable Performance/ActiveRecordSubtransactions
+      Vulnerabilities::Finding.transaction do
         save_vulnerability(vulnerability, finding)
       rescue ActiveRecord::RecordNotFound
         vulnerability.errors.add(:base, _('finding is not found or is already attached to a vulnerability'))
@@ -87,7 +91,8 @@ module Vulnerabilities
       state_transition_params = {
         vulnerability: vulnerability,
         from_state: from_state,
-        to_state: @state
+        to_state: @state,
+        author: @author
       }
 
       state_transition_params[:comment] = @comment if @comment

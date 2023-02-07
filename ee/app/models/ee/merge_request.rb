@@ -83,6 +83,12 @@ module EE
         joins(:approval_rules).merge(ApprovalMergeRequestRule.scan_finding)
       end
 
+      after_update :sync_merge_request_compliance_violation, if: :saved_change_to_title?
+
+      def sync_merge_request_compliance_violation
+        compliance_violations.update_all(title: title)
+      end
+
       def merge_requests_author_approval?
         !!target_project&.merge_requests_author_approval?
       end
@@ -251,13 +257,17 @@ module EE
     end
 
     def compare_license_scanning_reports(current_user)
-      return missing_report_error("license scanning") unless actual_head_pipeline&.license_scan_completed?
+      unless ::Gitlab::LicenseScanning.scanner_for_pipeline(actual_head_pipeline).results_available?
+        return missing_report_error("license scanning")
+      end
 
       compare_reports(::Ci::CompareLicenseScanningReportsService, current_user)
     end
 
     def compare_license_scanning_reports_collapsed(current_user)
-      return missing_report_error("license scanning") unless actual_head_pipeline&.license_scan_completed?
+      unless ::Gitlab::LicenseScanning.scanner_for_pipeline(actual_head_pipeline).results_available?
+        return missing_report_error("license scanning")
+      end
 
       compare_reports(
         ::Ci::CompareLicenseScanningReportsCollapsedService,

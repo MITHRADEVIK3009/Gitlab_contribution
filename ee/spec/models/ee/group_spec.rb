@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Group do
+RSpec.describe Group, feature_category: :subgroups do
   using RSpec::Parameterized::TableSyntax
 
   let(:group) { create(:group) }
@@ -16,8 +16,6 @@ RSpec.describe Group do
     # the presence check works, but since this is a private method that
     # method can't be called with a public_send.
     it { is_expected.to belong_to(:file_template_project).class_name('Project').without_validating_presence }
-    it { is_expected.to have_many(:cycle_analytics_stages) }
-    it { is_expected.to have_many(:value_streams) }
     it { is_expected.to have_many(:ip_restrictions) }
     it { is_expected.to have_many(:allowed_email_domains) }
     it { is_expected.to have_many(:compliance_management_frameworks) }
@@ -35,6 +33,8 @@ RSpec.describe Group do
     it { is_expected.to have_many(:iterations_cadences) }
     it { is_expected.to have_many(:epic_board_recent_visits).inverse_of(:group) }
     it { is_expected.to have_many(:external_audit_event_destinations) }
+    it { is_expected.to have_one(:analytics_dashboards_pointer) }
+    it { is_expected.to have_one(:analytics_dashboards_configuration_project) }
 
     it_behaves_like 'model with wiki' do
       let(:container) { create(:group, :nested, :wiki_repo) }
@@ -214,6 +214,24 @@ RSpec.describe Group do
           expect(described_class.invited_groups_in_projects_for_hierarchy(group, true))
             .to match_array([invited_group, sub_invited_group, internal_invited_group])
         end
+      end
+    end
+
+    describe '.with_trial_started_on', :saas do
+      let(:ten_days_ago) { 10.days.ago }
+
+      it 'returns correct group' do
+        create(:group)
+
+        create(:gitlab_subscription, :active_trial,
+               namespace: create(:group),
+               trial_starts_on: 1.day.ago)
+
+        create(:gitlab_subscription, :active_trial,
+               namespace: group,
+               trial_starts_on: ten_days_ago)
+
+        expect(described_class.with_trial_started_on(ten_days_ago)).to match_array([group])
       end
     end
   end
@@ -817,6 +835,53 @@ RSpec.describe Group do
       expect(nested_group.root_ancestor_allowed_email_domains).to contain_exactly(allowed_email_domain)
       expect(deep_nested_group.root_ancestor_allowed_email_domains).to contain_exactly(allowed_email_domain)
       expect(very_deep_nested_group.root_ancestor_allowed_email_domains).to contain_exactly(allowed_email_domain)
+    end
+  end
+
+  describe '#owner_of_email?', :saas do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:subgroup) { create(:group, parent: group) }
+    let_it_be(:project1) { create(:project, group: group) }
+    let_it_be(:project2) { create(:project, group: subgroup) }
+
+    let!(:verified_domain) { create(:pages_domain, project: project1) }
+    let!(:unverified_domain) { create(:pages_domain, :unverified, project: project2) }
+
+    let(:email_with_verified_domain) { "example@#{verified_domain.domain}" }
+    let(:email_with_unverified_domain) { "example@#{unverified_domain.domain}" }
+
+    context 'when domain_verification feature is licensed' do
+      before do
+        stub_licensed_features(domain_verification: true)
+      end
+
+      it 'returns true for email with verified domain' do
+        expect(group.owner_of_email?(email_with_verified_domain)).to eq(true)
+      end
+
+      it 'returns false for email with unverified domain' do
+        expect(group.owner_of_email?(email_with_unverified_domain)).to eq(false)
+      end
+
+      it 'ignores case sensitivity' do
+        verified_domain.update!(domain: verified_domain.domain.capitalize)
+
+        expect(group.owner_of_email?(email_with_verified_domain.upcase)).to eq(true)
+      end
+
+      it 'returns false when the receiver is subgroup' do
+        expect(subgroup.owner_of_email?(email_with_verified_domain)).to eq(false)
+      end
+    end
+
+    context 'when domain_verification feature is not licensed' do
+      before do
+        stub_licensed_features(domain_verification: false)
+      end
+
+      it 'returns false for email with verified domain' do
+        expect(group.owner_of_email?(email_with_verified_domain)).to eq(false)
+      end
     end
   end
 
@@ -1733,14 +1798,16 @@ RSpec.describe Group do
           end
         end
 
-        context 'when a hook is not executable' do
+        context 'when a hook has recent failures' do
           before do
             group_hook.update!(recent_failures: 4)
           end
 
-          it 'does not execute the disabled hook' do
-            expect(WebHookService).to receive(:new).with(parent_group_hook, anything, anything).and_call_original
-            expect(WebHookService).not_to receive(:new).with(group_hook, anything, anything)
+          it 'is still executed' do
+            expect(WebHookService).to receive(:new)
+                                        .with(group_hook, data, 'member_hooks').and_call_original
+            expect(WebHookService).to receive(:new)
+                                        .with(parent_group_hook, data, 'member_hooks').and_call_original
 
             group.execute_hooks(data, :member_hooks)
           end
@@ -2148,6 +2215,27 @@ RSpec.describe Group do
     subject { group.owners_emails }
 
     it { is_expected.to match([user.email]) }
+  end
+
+  describe "#access_level_roles" do
+    let(:group) { create(:group) }
+
+    before do
+      stub_licensed_features(minimal_access_role: true)
+    end
+
+    it "returns the correct roles" do
+      expect(group.access_level_roles).to eq(
+        {
+          "Minimal Access" => 5,
+          "Guest" => 10,
+          "Reporter" => 20,
+          "Developer" => 30,
+          "Maintainer" => 40,
+          "Owner" => 50
+        }
+      )
+    end
   end
 
   describe 'Releases Stats' do

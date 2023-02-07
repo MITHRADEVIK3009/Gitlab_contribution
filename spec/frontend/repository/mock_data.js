@@ -87,8 +87,8 @@ export const applicationInfoMock = { gitpodEnabled: true };
 export const propsMock = { path: 'some_file.js', projectPath: 'some/path' };
 
 export const refMock = 'default-ref';
-export const refWithSpecialCharMock = 'selected-#-ref';
-export const encodedRefWithSpecialCharMock = encodeURIComponent(refWithSpecialCharMock);
+export const refWithSpecialCharMock = 'feat/selected-#-ref-#';
+export const encodedRefWithSpecialCharMock = 'feat/selected-%23-ref-%23';
 
 export const blobControlsDataMock = {
   id: '1234',
@@ -117,3 +117,12 @@ export const graphQLErrors = [
     extensions: { code: 'unavailable', gitaly_code: 14, service: 'git' },
   },
 ];
+
+export const propsForkInfo = {
+  projectPath: 'nataliia/myGitLab',
+  selectedBranch: 'main',
+  sourceName: 'gitLab',
+  sourcePath: 'gitlab-org/gitlab',
+  aheadComparePath: '/nataliia/myGitLab/-/compare/main...ref?from_project_id=1',
+  behindComparePath: 'gitlab-org/gitlab/-/compare/ref...main?from_project_id=2',
+};

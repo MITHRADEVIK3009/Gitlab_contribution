@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe 'Admin updates EE-only settings' do
   include StubENV
   include Spec::Support::Helpers::ModalHelpers
+  include ListboxHelpers
 
   before do
     stub_env('IN_MEMORY_APPLICATION_SETTINGS', 'false')
@@ -125,27 +126,15 @@ RSpec.describe 'Admin updates EE-only settings' do
         expect(page).to have_content('Namespaces to index')
         expect(page).to have_content('Projects to index')
 
-        fill_in 'Namespaces to index', with: namespace.path
+        click_button 'Select namespaces to index'
+        send_keys namespace.path
         wait_for_requests
-      end
+        select_listbox_item namespace.full_path
 
-      page.within('#select2-drop') do
-        expect(page).to have_content(namespace.full_path)
-      end
-
-      page.within('.as-elasticsearch') do
-        find('.js-limit-namespaces .select2-choices input[type=text]').native.send_keys(:enter)
-
-        fill_in 'Projects to index', with: project.path
+        click_button 'Select projects to index'
+        send_keys project.path
         wait_for_requests
-      end
-
-      page.within('#select2-drop') do
-        expect(page).to have_content(project.name_with_namespace)
-      end
-
-      page.within('.as-elasticsearch') do
-        find('.js-limit-projects .select2-choices input[type=text]').native.send_keys(:enter)
+        select_listbox_item project.name_with_namespace
 
         click_button 'Save changes'
       end
@@ -172,8 +161,8 @@ RSpec.describe 'Admin updates EE-only settings' do
         expect(page).to have_content(namespace.full_path)
         expect(page).to have_content(project.full_path)
 
-        find('.js-limit-namespaces .select2-search-choice-close').click
-        find('.js-limit-projects .select2-search-choice-close').click
+        find('.js-limit-namespaces button[data-testid="remove-index-entity"]').click
+        find('.js-limit-projects button[data-testid="remove-index-entity"]').click
 
         expect(page).not_to have_content(namespace.full_path)
         expect(page).not_to have_content(project.full_path)
@@ -350,7 +339,7 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  context 'sign up settings', :js, feature_category: :users do
+  context 'sign up settings', :js, feature_category: :user_profile do
     before do
       visit general_admin_application_settings_path
     end
@@ -574,6 +563,34 @@ RSpec.describe 'Admin updates EE-only settings' do
           { minTimePeriod: 0, maxTimePeriod: 864000 }
         )
         expect(page).to have_button _('Save changes'), disabled: true
+      end
+    end
+  end
+
+  describe 'SCIM token', feature_category: :authentication_and_authorization do
+    context 'when the feature is not licensed' do
+      before do
+        stub_licensed_features(instance_level_scim: false)
+        visit general_admin_application_settings_path
+      end
+
+      it 'does not display the section when not licensed' do
+        expect(page).not_to have_content(s_('SCIM|SCIM Token'))
+      end
+    end
+
+    context 'when the feature is licensed' do
+      before do
+        stub_licensed_features(instance_level_scim: true)
+        visit general_admin_application_settings_path
+      end
+
+      it 'displays the section', :js, :aggregate_failures do
+        expect(page).to have_content(s_('SCIM|SCIM Token'))
+
+        click_button s_('GroupSAML|Generate a SCIM token')
+        expect(page).to have_content s_('GroupSaml|Your SCIM token')
+        expect(page).to have_content s_('GroupSaml|SCIM API endpoint URL')
       end
     end
   end

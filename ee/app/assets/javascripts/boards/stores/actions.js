@@ -13,7 +13,7 @@ import listsIssuesQuery from '~/boards/graphql/lists_issues.query.graphql';
 import projectBoardMembersQuery from '~/boards/graphql/project_board_members.query.graphql';
 import actionsCE from '~/boards/stores/actions';
 import * as typesCE from '~/boards/stores/mutation_types';
-import { TYPE_ITERATIONS_CADENCE } from '~/graphql_shared/constants';
+import { TYPENAME_ITERATIONS_CADENCE } from '~/graphql_shared/constants';
 
 import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
 import { fetchPolicies } from '~/lib/graphql';
@@ -102,7 +102,7 @@ const fetchAndFormatListEpics = (state, { fetchPolicy, ...extraVariables }) => {
       fetchPolicy,
     })
     .then(({ data }) => {
-      const { lists } = data.group.epicBoard;
+      const { lists } = data.group.board;
       return { listItems: formatListEpics(lists), listPageInfo: formatEpicListsPageInfo(lists) };
     });
 };
@@ -250,7 +250,7 @@ export default {
     if (!Number.isNaN(id) && title !== '') {
       variables = {
         fullPath,
-        id: convertToGraphQLId(TYPE_ITERATIONS_CADENCE, id),
+        id: convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, id),
         isProject: boardType === BoardType.project,
       };
     }
@@ -828,5 +828,9 @@ export default {
       prop: 'color',
       value: input.color.color,
     });
+  },
+
+  setFullBoardIssuesCount: ({ commit }, { listId, count }) => {
+    commit(types.UPDATE_FULL_BOARD_ISSUES_COUNT, { listId, count });
   },
 };

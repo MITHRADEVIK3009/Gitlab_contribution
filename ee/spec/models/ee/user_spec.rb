@@ -513,7 +513,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
             groups = user.available_subgroups_with_custom_project_templates(group_1.id)
 
             expect(groups.size).to eq(1)
-            expect(groups.first.name).to eq('subgroup-1')
+            expect(groups.take.name).to eq('subgroup-1')
           end
         end
 
@@ -646,7 +646,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
     context 'with guests' do
       it 'validates the sql matches the specific index we have' do
         expected_sql = <<~SQL
-          SELECT "users".* FROM "users"
+          FROM "users"
           WHERE ("users"."state" IN ('active'))
           AND
           ("users"."user_type" IS NULL OR "users"."user_type" IN (6, 4))
@@ -654,7 +654,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
           ("users"."user_type" IS NULL OR "users"."user_type" IN (4, 5))
         SQL
 
-        expect(users.to_sql.squish).to eq(expected_sql.squish), "query was changed. Please ensure query is covered with an index and adjust this test case"
+        expect(users.to_sql.squish).to end_with(expected_sql.squish), "query was changed. Please ensure query is covered with an index and adjust this test case"
       end
 
       it 'returns users' do
@@ -674,7 +674,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
 
       it 'validates the sql matches the specific index we have' do
         expected_sql = <<~SQL
-          SELECT "users".* FROM "users"
+          FROM "users"
           WHERE ("users"."state" IN ('active'))
           AND
           ("users"."user_type" IS NULL OR "users"."user_type" IN (6, 4))
@@ -687,7 +687,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
             (members.access_level > 10)))
         SQL
 
-        expect(users.to_sql.squish).to eq(expected_sql.squish), "query was changed. Please ensure query is covered with an index and adjust this test case"
+        expect(users.to_sql.squish).to end_with(expected_sql.squish), "query was changed. Please ensure query is covered with an index and adjust this test case"
       end
 
       it 'returns users' do
@@ -1984,19 +1984,9 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
         expect(user.read_code_for?(project)).to be true
       end
     end
-
-    context 'when user based feature flag is disabled' do
-      before do
-        stub_feature_flags(customizable_roles_per_user: false)
-      end
-
-      it 'does not return anything' do
-        expect(user.read_code_for?(project)).to be_nil
-      end
-    end
   end
 
-  describe '#can_get_two_factor_disabled?' do
+  describe '#can_group_owner_disable_two_factor?' do
     let_it_be(:group) { create(:group) }
     let_it_be(:owner) { create(:user) }
 
@@ -2010,7 +2000,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
 
         context 'when group is root group' do
           it 'returns true' do
-            expect(user.can_get_two_factor_disabled?(group, owner)).to eq true
+            expect(user.can_group_owner_disable_two_factor?(group, owner)).to eq true
           end
         end
 
@@ -2023,7 +2013,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
           end
 
           it 'returns false' do
-            expect(user.can_get_two_factor_disabled?(group, owner)).to eq false
+            expect(user.can_group_owner_disable_two_factor?(group, owner)).to eq false
           end
         end
       end
@@ -2032,7 +2022,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
         let_it_be(:user) { create(:user) }
 
         it 'returns false' do
-          expect(user.can_get_two_factor_disabled?(group, owner)).to eq false
+          expect(user.can_group_owner_disable_two_factor?(group, owner)).to eq false
         end
       end
     end
@@ -2045,7 +2035,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
       end
 
       it 'returns false' do
-        expect(user.can_get_two_factor_disabled?(group, owner)).to eq false
+        expect(user.can_group_owner_disable_two_factor?(group, owner)).to eq false
       end
     end
 
@@ -2053,7 +2043,7 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
       let_it_be(:user) { create(:user, :two_factor, provisioned_by_group_id: group.id) }
 
       it 'returns false' do
-        expect(user.can_get_two_factor_disabled?(group, nil)).to eq false
+        expect(user.can_group_owner_disable_two_factor?(group, nil)).to eq false
       end
     end
   end
@@ -2286,16 +2276,18 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
     expect(described_class).to include_module(IdentityVerifiable)
   end
 
-  it 'includes Elastic::ApplicationVersionedSearch' do
+  it 'includes Elastic::ApplicationVersionedSearch', feature_category: :global_search do
     expect(described_class).to include_module(Elastic::ApplicationVersionedSearch)
   end
 
-  describe 'Elastic::ApplicationVersionedSearch' do
+  describe 'Elastic::ApplicationVersionedSearch', :elastic, feature_category: :global_search do
     let_it_be_with_reload(:user) { create(:user) }
     let_it_be(:group) { create(:group) }
 
     before do
-      allow(Gitlab::CurrentSettings).to(receive(:elasticsearch_indexing?)).and_return(true)
+      stub_ee_application_setting(elasticsearch_indexing: true)
+      set_elasticsearch_migration_to(:create_user_index, including: true)
+      stub_feature_flags(advanced_user_search: true)
     end
 
     context 'on create' do
@@ -2332,6 +2324,12 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
           user.update!(user_type: 'automation_bot')
         end
       end
+
+      it 'invokes maintain_elasticsearch_update callback' do
+        expect(user).to receive(:maintain_elasticsearch_update).once
+
+        user.update!(name: 'New Name')
+      end
     end
 
     context 'when a membership is created' do
@@ -2365,43 +2363,48 @@ RSpec.describe User, feature_category: :authentication_and_authorization do
     end
   end
 
-  context 'when elasticsearch_indexing is true' do
-    let_it_be(:user) { create(:user) }
-
-    before do
-      allow(Gitlab::CurrentSettings).to receive(:elasticsearch_indexing?).and_return(true)
-    end
-
-    it 'invokes maintain_elasticsearch_update callback' do
-      expect(user).to receive(:maintain_elasticsearch_update).once
-
-      user.update!(name: 'New Name')
-    end
-  end
-
-  it 'overrides .use_separate_indices? to true' do
+  it 'overrides .use_separate_indices? to true', feature_category: :global_search do
     expect(described_class.use_separate_indices?).to eq(true)
   end
 
-  [true, false].each do |matcher|
-    describe '#use_elasticsearch?' do
-      before do
-        allow(Gitlab::CurrentSettings).to receive(:elasticsearch_search?).and_return(matcher)
-      end
+  describe '#use_elasticsearch?', feature_category: :global_search do
+    [true, false].each do |matcher|
+      describe '#use_elasticsearch?' do
+        before do
+          stub_ee_application_setting(elasticsearch_search: matcher)
+        end
 
-      it 'is equal to elasticsearch_search setting' do
-        expect(subject.use_elasticsearch?).to eq(matcher)
+        it 'is equal to elasticsearch_search setting' do
+          expect(subject.use_elasticsearch?).to eq(matcher)
+        end
       end
     end
+  end
 
-    describe '#maintaining_elasticsearch?' do
+  describe '#maintaining_elasticsearch?', :elastic, feature_category: :global_search do
+    using RSpec::Parameterized::TableSyntax
+
+    subject { user.maintaining_elasticsearch? }
+
+    where(:elasticsearch_indexing, :migration_finished, :feature_enabled, :expected_result) do
+      true | true | true  | true
+      true | true | false | false
+      true | false | false | false
+      false | false | false | false
+      true | false | true | false
+      false | true | true | false
+      true | false | true | false
+      false | true | false | false
+    end
+
+    with_them do
       before do
-        allow(Gitlab::CurrentSettings).to receive(:elasticsearch_indexing?).and_return(matcher)
+        stub_ee_application_setting(elasticsearch_indexing: elasticsearch_indexing)
+        set_elasticsearch_migration_to(:create_user_index, including: migration_finished)
+        stub_feature_flags(advanced_user_index: feature_enabled)
       end
 
-      it 'is equal to elasticsearch_indexing setting' do
-        expect(subject.maintaining_elasticsearch?).to eq(matcher)
-      end
+      it { is_expected.to eq(expected_result) }
     end
   end
 end

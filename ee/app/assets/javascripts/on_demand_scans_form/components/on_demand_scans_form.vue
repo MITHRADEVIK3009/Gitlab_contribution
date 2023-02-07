@@ -44,6 +44,7 @@ import {
   ERROR_MESSAGES,
 } from '../settings';
 import ProfileConflictAlert from './profile_selector/profile_conflict_alert.vue';
+import RunnerTags from './runner_tags.vue';
 import ScanSchedule from './scan_schedule.vue';
 
 export default {
@@ -69,9 +70,13 @@ export default {
     dastConfigurationDescription: s__(
       "OnDemandScans|DAST scans for vulnerabilities in your project's running application, website, or API.  For details of all configuration options, see the %{linkStart}GitLab DAST documentation%{linkEnd}.",
     ),
+    runnerTagsLabel: s__('OnDemandScans|Runner tags'),
+    runnerTagsDescription: s__(
+      'OnDemandScans|Only project owners and maintainers can select runner tags.',
+    ),
     scanConfigurationNameLabel: s__('OnDemandScans|Scan name'),
     scanConfigurationNamePlaceholder: s__('OnDemandScans|My daily scan'),
-    scanConfigurationDescriptionLabel: s__('OnDemandScans|Description (optional)'),
+    scanConfigurationDescriptionLabel: s__('OnDemandScans|Description'),
     scanConfigurationDescriptionPlaceholder: s__(
       `OnDemandScans|For example: Tests the login page for SQL injections`,
     ),
@@ -119,6 +124,7 @@ export default {
     ConfigurationPageLayout,
     DastProfilesConfigurator,
     PreScanVerificationConfigurator,
+    RunnerTags,
     GlPopover,
   },
   directives: {
@@ -127,6 +133,7 @@ export default {
   },
   mixins: [glFeatureFlagMixin()],
   inject: [
+    'canEditRunnerTags',
     'projectPath',
     'onDemandScansPath',
     'siteProfilesLibraryPath',
@@ -161,6 +168,7 @@ export default {
       scannerProfiles: [],
       siteProfiles: [],
       selectedBranch: this.dastScan?.branch?.name ?? this.defaultBranch,
+      selectedTags: this.dastScan?.tagList || [],
       selectedScannerProfileId: this.dastScan?.dastScannerProfile.id || null,
       selectedSiteProfileId: this.dastScan?.dastSiteProfile.id || null,
       profileSchedule: this.dastScan?.dastProfileSchedule,
@@ -216,6 +224,9 @@ export default {
     isFormInvalid() {
       return this.someFieldEmpty || this.hasProfilesConflict;
     },
+    runnerTagsDescription() {
+      return this.canEditRunnerTags ? '' : this.$options.i18n.runnerTagsDescription;
+    },
     isSubmitButtonDisabled() {
       const {
         isFormInvalid,
@@ -231,14 +242,6 @@ export default {
         $options: { saveScanBtnId },
       } = this;
       return isFormInvalid || (loading && loading !== saveScanBtnId);
-    },
-    formFieldValues() {
-      const { selectedBranch, profileSchedule } = this;
-      return {
-        ...serializeFormObject(this.form.fields),
-        selectedBranch,
-        profileSchedule,
-      };
     },
     isDastDrawerOpen() {
       return this.openedDrawer === DAST_PROFILES_DRAWER;
@@ -265,6 +268,7 @@ export default {
         dastProfileSchedule: this.profileSchedule,
         ...(this.isEdit ? { id: this.dastScan.id } : { fullPath: this.projectPath }),
         ...serializeFormObject(this.form.fields),
+        tagList: this.selectedTags,
         [this.isEdit ? 'runAfterUpdate' : 'runAfterCreate']: runAfter,
       };
 
@@ -296,7 +300,7 @@ export default {
     onCancelClicked() {
       redirectTo(this.onDemandScansPath);
     },
-    showConfiguratorErrors(message) {
+    showGeneralErrors(message) {
       this.showErrors(null, [message]);
     },
     showErrors(errorType, errors = []) {
@@ -370,7 +374,11 @@ export default {
             />
           </gl-form-group>
 
-          <gl-form-group class="gl-mb-6" :label="$options.i18n.scanConfigurationDescriptionLabel">
+          <gl-form-group
+            class="gl-mb-6"
+            optional
+            :label="$options.i18n.scanConfigurationDescriptionLabel"
+          >
             <gl-form-textarea
               v-model="form.fields.description.value"
               data-testid="dast-scan-description-input"
@@ -408,6 +416,21 @@ export default {
               {{ $options.i18n.scanConfigurationDefaultBranchLabel }}
             </div>
           </gl-form-group>
+          <gl-form-group
+            v-if="glFeatures.onDemandScansRunnerTags"
+            class="gl-mt-6 gl-mb-3"
+            data-testid="on-demand-scan-runner-tags"
+            optional
+            :label="$options.i18n.runnerTagsLabel"
+            :description="runnerTagsDescription"
+          >
+            <runner-tags
+              v-model="selectedTags"
+              :can-edit-runner-tags="canEditRunnerTags"
+              :project-path="projectPath"
+              @error="showGeneralErrors"
+            />
+          </gl-form-group>
         </template>
       </section-layout>
 
@@ -417,7 +440,7 @@ export default {
         :scanner-profiles-library-path="scannerProfilesLibraryPath"
         :site-profiles-library-path="siteProfilesLibraryPath"
         :open="isDastDrawerOpen"
-        @error="showConfiguratorErrors"
+        @error="showGeneralErrors"
         @profiles-selected="selectProfiles"
         @open-drawer="openDrawer($options.DAST_PROFILES_DRAWER)"
       />

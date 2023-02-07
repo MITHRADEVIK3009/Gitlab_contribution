@@ -48,6 +48,10 @@ FactoryBot.define do
       new(name, description, enabled, actions, rules).to_h
     end
 
+    transient do
+      branches { ['master'] }
+    end
+
     sequence(:name) { |n| "test-policy-#{n}" }
     description { 'This policy considers only container scanning and critical severities' }
     enabled { true }
@@ -55,7 +59,7 @@ FactoryBot.define do
       [
         {
           type: 'scan_finding',
-          branches: %w[master],
+          branches: branches,
           scanners: %w[container_scanning],
           vulnerabilities_allowed: 0,
           severity_levels: %w[critical],
@@ -65,6 +69,20 @@ FactoryBot.define do
     end
 
     actions { [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[admin] }] }
+
+    trait :license_finding do
+      rules do
+        [
+          {
+            type: 'license_finding',
+            branches: branches,
+            match_on_inclusion: true,
+            license_types: %w[BSD MIT],
+            license_states: %w[newly_detected detected]
+          }
+        ]
+      end
+    end
   end
 
   factory :orchestration_policy_yaml, class: Struct.new(:scan_execution_policy, :scan_result_policy) do

@@ -27,7 +27,7 @@ class Integration < ApplicationRecord
   # TODO Shimo is temporary disabled on group and instance-levels.
   # See: https://gitlab.com/gitlab-org/gitlab/-/issues/345677
   PROJECT_SPECIFIC_INTEGRATION_NAMES = %w[
-    jenkins shimo
+    apple_app_store jenkins shimo
   ].freeze
 
   # Fake integrations to help with local development.
@@ -75,6 +75,7 @@ class Integration < ApplicationRecord
 
   attribute :active, default: false
   attribute :alert_events, default: true
+  attribute :incident_events, default: false
   attribute :category, default: 'common'
   attribute :commit_events, default: true
   attribute :confidential_issues_events, default: true
@@ -492,9 +493,9 @@ class Integration < ApplicationRecord
 
   def reencrypt_properties
     unless properties.nil? || properties.empty?
-      alg = self.class.encrypted_attributes[:properties][:algorithm]
+      alg = self.class.attr_encrypted_attributes[:properties][:algorithm]
       iv = generate_iv(alg)
-      ep = self.class.encrypt(:properties, properties, { iv: iv })
+      ep = self.class.attr_encrypt(:properties, properties, { iv: iv })
     end
 
     { 'encrypted_properties' => ep, 'encrypted_properties_iv' => iv }

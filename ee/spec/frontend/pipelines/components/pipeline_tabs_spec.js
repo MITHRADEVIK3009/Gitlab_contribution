@@ -4,7 +4,7 @@ import { shallowMount } from '@vue/test-utils';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import BasePipelineTabs from '~/pipelines/components/pipeline_tabs.vue';
 import PipelineTabs from 'ee/pipelines/components/pipeline_tabs.vue';
-import CodequalityReportAppWrapper from 'ee/pipelines/components/codequality_report_app_wrapper.vue';
+import CodequalityReportApp from 'ee/codequality_report/codequality_report.vue';
 
 describe('The Pipeline Tabs', () => {
   let wrapper;
@@ -18,7 +18,7 @@ describe('The Pipeline Tabs', () => {
   const findSecurityTab = () => wrapper.findByTestId('security-tab');
   const findTestsTab = () => wrapper.findByTestId('tests-tab');
   const getLicenseCount = () => wrapper.findByTestId('license-counter').text();
-  const getCodequalityCount = () => wrapper.findByTestId('codequality-counter').text();
+  const getCodequalityCount = () => wrapper.findByTestId('codequality-counter');
   const findCodeQualityRouterView = () => wrapper.findComponent({ ref: 'router-view-codequality' });
   const findLicensesRouterView = () => wrapper.findComponent({ ref: 'router-view-licenses' });
 
@@ -150,18 +150,26 @@ describe('The Pipeline Tabs', () => {
           canGenerateCodequalityReports: true,
           codequalityReportDownloadPath: '/dsda',
         },
-        stubs: { GlTab, CodequalityReportAppWrapper },
+        stubs: { GlTab, CodequalityReportApp },
       });
     });
 
     it('updates the codequality badge after a new count has been emitted', async () => {
       const newLicenseCount = 100;
-      expect(getCodequalityCount()).toBe('0');
+      expect(getCodequalityCount().exists()).toBe(false);
 
       findCodeQualityRouterView().vm.$emit('updateBadgeCount', newLicenseCount);
       await nextTick();
 
-      expect(getCodequalityCount()).toBe(`${newLicenseCount}`);
+      expect(getCodequalityCount().text()).toBe(`${newLicenseCount}`);
+    });
+
+    it('shows the correct codequality badge when the count is 0', async () => {
+      const newLicenseCount = 0;
+      findCodeQualityRouterView().vm.$emit('updateBadgeCount', newLicenseCount);
+      await nextTick();
+
+      expect(getCodequalityCount().text()).toBe(`${newLicenseCount}`);
     });
   });
 

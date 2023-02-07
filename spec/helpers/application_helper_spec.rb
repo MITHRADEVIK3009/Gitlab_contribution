@@ -163,6 +163,13 @@ RSpec.describe ApplicationHelper do
       expect(timeago_element.attr('class')).to eq 'js-short-timeago'
       expect(timeago_element.next_element).to eq nil
     end
+
+    it 'returns blank if time is nil' do
+      el = helper.time_ago_with_tooltip(nil)
+
+      expect(el).to eq('')
+      expect(el.html_safe).to eq('')
+    end
   end
 
   describe '#active_when' do
@@ -204,7 +211,7 @@ RSpec.describe ApplicationHelper do
 
   describe '#support_url' do
     context 'when alternate support url is specified' do
-      let(:alternate_url) { 'http://company.example.com/getting-help' }
+      let(:alternate_url) { 'http://company.example.com/get-help' }
 
       it 'returns the alternate support url' do
         stub_application_setting(help_page_support_url: alternate_url)
@@ -215,34 +222,49 @@ RSpec.describe ApplicationHelper do
 
     context 'when alternate support url is not specified' do
       it 'builds the support url from the promo_url' do
-        expect(helper.support_url).to eq(helper.promo_url + '/getting-help/')
+        expect(helper.support_url).to eq(helper.promo_url + '/get-help/')
       end
     end
   end
 
   describe '#instance_review_permitted?' do
-    let_it_be(:non_admin_user) { create :user }
-    let_it_be(:admin_user) { create :user, :admin }
+    shared_examples 'returns expected result depending on instance setting' do |instance_setting, expected_result|
+      before do
+        allow(::Gitlab::CurrentSettings).to receive(:instance_review_permitted?).and_return(instance_setting)
+        allow(helper).to receive(:current_user).and_return(current_user)
+      end
 
-    before do
-      allow(::Gitlab::CurrentSettings).to receive(:instance_review_permitted?).and_return(app_setting)
-      allow(helper).to receive(:current_user).and_return(current_user)
+      it { is_expected.to be(expected_result) }
     end
 
     subject { helper.instance_review_permitted? }
 
-    where(app_setting: [true, false], is_admin: [true, false, nil])
+    context 'as admin' do
+      let_it_be(:current_user) { build(:user, :admin) }
 
-    with_them do
-      let(:current_user) do
-        if is_admin.nil?
-          nil
-        else
-          is_admin ? admin_user : non_admin_user
-        end
+      context 'when admin mode setting is disabled', :do_not_mock_admin_mode_setting do
+        it_behaves_like 'returns expected result depending on instance setting', true, true
+        it_behaves_like 'returns expected result depending on instance setting', false, false
       end
 
-      it { is_expected.to be(app_setting && is_admin) }
+      context 'when admin mode setting is enabled' do
+        context 'when in admin mode', :enable_admin_mode do
+          it_behaves_like 'returns expected result depending on instance setting', true, true
+          it_behaves_like 'returns expected result depending on instance setting', false, false
+        end
+
+        context 'when not in admin mode' do
+          it_behaves_like 'returns expected result depending on instance setting', true, false
+          it_behaves_like 'returns expected result depending on instance setting', false, false
+        end
+      end
+    end
+
+    context 'as normal user' do
+      let_it_be(:current_user) { build(:user) }
+
+      it_behaves_like 'returns expected result depending on instance setting', true, false
+      it_behaves_like 'returns expected result depending on instance setting', false, false
     end
   end
 
@@ -518,6 +540,23 @@ RSpec.describe ApplicationHelper do
     end
   end
 
+  describe '#profile_social_links' do
+    context 'when discord is set' do
+      let_it_be(:user) { build(:user) }
+      let(:discord) { discord_url(user) }
+
+      it 'returns an empty string if discord is not set' do
+        expect(discord).to eq('')
+      end
+
+      it 'returns discord url when discord id is set' do
+        user.discord = '1234567890123456789'
+
+        expect(discord).to eq('https://discord.com/users/1234567890123456789')
+      end
+    end
+  end
+
   describe '#gitlab_ui_form_for' do
     let_it_be(:user) { build(:user) }
 
@@ -597,16 +636,6 @@ RSpec.describe ApplicationHelper do
         it 'returns nil' do
           expect(helper.dispensable_render).to be_nil
         end
-
-        context 'when the feature flag is disabled' do
-          before do
-            stub_feature_flags(dispensable_render: false)
-          end
-
-          it 'raises an error' do
-            expect { helper.dispensable_render }.to raise_error(StandardError)
-          end
-        end
       end
     end
 
@@ -651,16 +680,6 @@ RSpec.describe ApplicationHelper do
         it 'returns nil' do
           expect(helper.dispensable_render_if_exists).to be_nil
         end
-
-        context 'when the feature flag is disabled' do
-          before do
-            stub_feature_flags(dispensable_render: false)
-          end
-
-          it 'raises an error' do
-            expect { helper.dispensable_render_if_exists }.to raise_error(StandardError)
-          end
-        end
       end
     end
 
@@ -685,30 +704,6 @@ RSpec.describe ApplicationHelper do
       allow(helper.controller).to receive(:params).and_return({ no_startup_css: '' })
 
       expect(helper.stylesheet_link_tag_defer('test')).to eq( '<link rel="stylesheet" media="screen" href="/stylesheets/test.css" />')
-    end
-  end
-
-  describe '#use_new_fonts?' do
-    subject { helper.use_new_fonts? }
-
-    it { is_expected.to eq true }
-
-    context 'when the feature flag is disabled' do
-      before do
-        stub_feature_flags(new_fonts: false)
-      end
-
-      it { is_expected.to eq false }
-
-      context 'with special request param' do
-        let(:request) { instance_double(ActionController::TestRequest, params: { new_fonts: true }) }
-
-        before do
-          allow(helper).to receive(:request).and_return(request)
-        end
-
-        it { is_expected.to eq true }
-      end
     end
   end
 end

@@ -1711,7 +1711,20 @@ RSpec.describe GroupPolicy do
   it_behaves_like 'update namespace limit policy'
 
   context 'group access tokens', :saas do
-    it_behaves_like 'GitLab.com Core resource access tokens'
+    context 'GitLab.com Core resource access tokens', :saas do
+      before do
+        stub_ee_application_setting(should_check_namespace_plan: true)
+      end
+
+      context 'with owner access' do
+        let(:current_user) { owner }
+
+        it { is_expected.not_to be_allowed(:create_resource_access_tokens) }
+        it { is_expected.not_to be_allowed(:admin_setting_to_allow_resource_access_token_creation) }
+        it { is_expected.to be_allowed(:read_resource_access_tokens) }
+        it { is_expected.to be_allowed(:destroy_resource_access_tokens) }
+      end
+    end
 
     context 'on GitLab.com paid' do
       let_it_be(:group) { create(:group_with_plan, plan: :bronze_plan) }
@@ -1744,6 +1757,10 @@ RSpec.describe GroupPolicy do
             context 'cannot create resource access tokens' do
               it { is_expected.not_to be_allowed(:create_resource_access_tokens) }
             end
+
+            context 'can render admin settings for resource access token' do
+              it { is_expected.to be_allowed(:admin_setting_to_allow_resource_access_token_creation) }
+            end
           end
         end
 
@@ -1753,6 +1770,10 @@ RSpec.describe GroupPolicy do
 
         context 'destroy resource access tokens' do
           it { is_expected.to be_allowed(:destroy_resource_access_tokens) }
+        end
+
+        context 'admin settings `allow resource access token` is allowed' do
+          it { is_expected.to be_allowed(:admin_setting_to_allow_resource_access_token_creation) }
         end
       end
 
@@ -2184,6 +2205,7 @@ RSpec.describe GroupPolicy do
 
           it { is_expected.to be_disallowed(:read_security_orchestration_policies) }
           it { is_expected.to be_disallowed(:update_security_orchestration_policy_project) }
+          it { is_expected.to be_disallowed(:modify_security_policy) }
         end
       end
     end
@@ -2193,25 +2215,49 @@ RSpec.describe GroupPolicy do
         stub_licensed_features(security_orchestration_policies: true)
       end
 
-      context 'with developer or maintainer role' do
-        where(role: %w[maintainer developer])
+      context 'when security_orchestration_policy_configuration is not present' do
+        context 'with developer or maintainer role' do
+          where(role: %w[maintainer developer])
 
-        with_them do
-          let(:current_user) { public_send(role) }
+          with_them do
+            let(:current_user) { public_send(role) }
 
-          it { is_expected.to be_allowed(:read_security_orchestration_policies) }
-          it { is_expected.to be_disallowed(:update_security_orchestration_policy_project) }
+            it { is_expected.to be_allowed(:read_security_orchestration_policies) }
+            it { is_expected.to be_disallowed(:update_security_orchestration_policy_project) }
+          end
+        end
+
+        context 'with owner role' do
+          where(role: %w[owner])
+
+          with_them do
+            let(:current_user) { public_send(role) }
+
+            it { is_expected.to be_allowed(:read_security_orchestration_policies) }
+            it { is_expected.to be_allowed(:update_security_orchestration_policy_project) }
+            it { is_expected.to be_allowed(:modify_security_policy) }
+          end
         end
       end
 
-      context 'with owner role' do
-        where(role: %w[owner])
+      context 'when security_orchestration_policy_configuration is present' do
+        let_it_be(:security_policy_management_project) { create(:project) }
+        let(:current_user) { developer }
 
-        with_them do
-          let(:current_user) { public_send(role) }
+        before do
+          create(:security_orchestration_policy_configuration, project: nil, namespace: group, security_policy_management_project: security_policy_management_project)
+        end
 
-          it { is_expected.to be_allowed(:read_security_orchestration_policies) }
-          it { is_expected.to be_allowed(:update_security_orchestration_policy_project) }
+        context 'when current_user is developer of security_policy_management_project' do
+          before do
+            security_policy_management_project.add_developer(developer)
+          end
+
+          it { is_expected.to be_allowed(:modify_security_policy) }
+        end
+
+        context 'when current_user is not developer of security_policy_management_project' do
+          it { is_expected.to be_disallowed(:modify_security_policy) }
         end
       end
     end
@@ -2382,6 +2428,39 @@ RSpec.describe GroupPolicy do
         end
 
         it { is_expected.to be_allowed(:read_group) }
+      end
+    end
+  end
+
+  describe 'ban_group_member' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:user) { create(:user) }
+
+    let(:group) { create(:group) }
+
+    subject(:policy) { described_class.new(user, group) }
+
+    where(:unique_project_download_limit_enabled, :is_owner, :enabled) do
+      false | false | false
+      false | true  | false
+      true  | false | false
+      true  | true  | true
+    end
+
+    with_them do
+      before do
+        allow(group).to receive(:unique_project_download_limit_enabled?)
+          .and_return(unique_project_download_limit_enabled)
+        group.add_owner(user) if is_owner
+      end
+
+      it 'has the correct value' do
+        if enabled
+          expect(policy).to be_allowed(:ban_group_member)
+        else
+          expect(policy).to be_disallowed(:ban_group_member)
+        end
       end
     end
   end

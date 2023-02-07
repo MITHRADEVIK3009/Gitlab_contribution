@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ProjectPolicy do
+RSpec.describe ProjectPolicy, feature_category: :authentication_and_authorization do
   include ExternalAuthorizationServiceHelpers
   include AdminModeHelper
   include_context 'ProjectPolicy context'
@@ -267,6 +267,8 @@ RSpec.describe ProjectPolicy do
 
   context 'merge requests feature' do
     let(:current_user) { owner }
+    let_it_be(:group) { create(:group, :private) }
+    let_it_be(:project) { create(:project, group: group) }
 
     context 'when the feature is disabled' do
       before do
@@ -951,6 +953,7 @@ RSpec.describe ProjectPolicy do
 
         it { is_expected.to be_allowed(:read_security_orchestration_policies) }
         it { is_expected.to be_allowed(:update_security_orchestration_policy_project) }
+        it { is_expected.to be_allowed(:modify_security_policy) }
       end
     end
 
@@ -981,6 +984,27 @@ RSpec.describe ProjectPolicy do
           it { is_expected.to be_disallowed(:read_security_orchestration_policies) }
           it { is_expected.to be_disallowed(:update_security_orchestration_policy_project) }
         end
+      end
+    end
+
+    context 'when security_orchestration_policy_configuration is present' do
+      let_it_be(:security_policy_management_project) { create(:project) }
+      let(:current_user) { developer }
+
+      before do
+        create(:security_orchestration_policy_configuration, project: project, security_policy_management_project: security_policy_management_project)
+      end
+
+      context 'when current_user is developer of security_policy_management_project' do
+        before do
+          security_policy_management_project.add_developer(developer)
+        end
+
+        it { is_expected.to be_allowed(:modify_security_policy) }
+      end
+
+      context 'when current_user is not developer of security_policy_management_project' do
+        it { is_expected.to be_disallowed(:modify_security_policy) }
       end
     end
   end
@@ -1955,7 +1979,57 @@ RSpec.describe ProjectPolicy do
   end
 
   context 'project access tokens' do
-    it_behaves_like 'GitLab.com Core resource access tokens'
+    context 'GitLab.com Core resource access tokens', :saas do
+      before do
+        stub_ee_application_setting(should_check_namespace_plan: true)
+      end
+
+      context 'with admin access' do
+        let(:current_user) { owner }
+
+        before do
+          project.add_owner(owner)
+        end
+
+        context 'when project belongs to a group' do
+          let_it_be(:group) { create(:group) }
+          let_it_be(:project) { create(:project, group: group) }
+
+          it { is_expected.not_to be_allowed(:create_resource_access_tokens) }
+          it { is_expected.to be_allowed(:read_resource_access_tokens) }
+          it { is_expected.to be_allowed(:destroy_resource_access_tokens) }
+        end
+
+        context 'when project belongs to personal namespace' do
+          it { is_expected.to be_allowed(:create_resource_access_tokens) }
+          it { is_expected.to be_allowed(:read_resource_access_tokens) }
+          it { is_expected.to be_allowed(:destroy_resource_access_tokens) }
+        end
+      end
+
+      context 'with non admin access' do
+        let(:current_user) { developer }
+
+        before do
+          project.add_developer(developer)
+        end
+
+        context 'when project belongs to a group' do
+          let_it_be(:group) { create(:group) }
+          let_it_be(:project) { create(:project, group: group) }
+
+          it { is_expected.not_to be_allowed(:create_resource_access_tokens) }
+          it { is_expected.not_to be_allowed(:read_resource_access_tokens) }
+          it { is_expected.not_to be_allowed(:destroy_resource_access_tokens) }
+        end
+
+        context 'when project belongs to personal namespace' do
+          it { is_expected.not_to be_allowed(:create_resource_access_tokens) }
+          it { is_expected.not_to be_allowed(:read_resource_access_tokens) }
+          it { is_expected.not_to be_allowed(:destroy_resource_access_tokens) }
+        end
+      end
+    end
 
     context 'on GitLab.com paid', :saas do
       let_it_be(:group) { create(:group_with_plan, plan: :bronze_plan) }

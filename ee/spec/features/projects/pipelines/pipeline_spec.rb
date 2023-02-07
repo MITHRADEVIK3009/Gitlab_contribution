@@ -180,10 +180,16 @@ RSpec.describe 'Pipeline', :js, feature_category: :continuous_integration do
         visit licenses_project_pipeline_path(project, pipeline)
       end
 
-      it 'shows license tab pane as active' do
-        expect(page).to have_content('Licenses')
-        expect(page).to have_selector('[data-testid="license-tab"]')
-        expect(find('[data-testid="license-tab"]')).to have_content('4')
+      context 'when the license_scanning_sbom_scanner feature flag is false' do
+        before_all do
+          stub_feature_flags(license_scanning_sbom_scanner: false)
+        end
+
+        it 'shows license tab pane as active' do
+          expect(page).to have_content('Licenses')
+          expect(page).to have_selector('[data-testid="license-tab"]')
+          expect(find('[data-testid="license-tab"]')).to have_content('4')
+        end
       end
 
       it 'shows security report section', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/375026' do
@@ -305,14 +311,6 @@ RSpec.describe 'Pipeline', :js, feature_category: :continuous_integration do
 
       it_behaves_like 'full codequality report'
     end
-
-    context 'with graphql feature flag disabled' do
-      let(:pipeline) { create(:ci_pipeline, project: project, ref: 'master', sha: project.commit.id) }
-
-      stub_feature_flags(graphql_code_quality_full_report: false)
-
-      it_behaves_like 'full codequality report'
-    end
   end
 
   describe 'GET /:project/-/pipelines/:id/validate_account' do
@@ -324,9 +322,19 @@ RSpec.describe 'Pipeline', :js, feature_category: :continuous_integration do
       create(:gitlab_subscription, :active_trial, namespace: namespace, hosted_plan: ultimate_plan)
     end
 
-    context 'with payment validation via CustomersDot iframe' do
+    context 'with payment validation via CustomersDot api' do
       before do
-        stub_feature_flags(use_api_for_payment_validation: false)
+        stub_request(:get, "#{EE::SUBSCRIPTIONS_URL}/payment_forms/payment_method_validation")
+          .with(
+            headers: {
+              'Accept' => 'application/json',
+              'Accept-Encoding' => 'gzip;q=1.0,deflate;q=0.6,identity;q=0.3',
+              'Content-Type' => 'application/json',
+              'User-Agent' => 'Ruby',
+              'X-Admin-Email' => 'gl_com_api@gitlab.com',
+              'X-Admin-Token' => 'customer_admin_token'
+            })
+          .to_return(status: 200, body: "", headers: {})
       end
 
       it 'redirects to pipeline page with account validation modal opened' do

@@ -15,6 +15,8 @@ RSpec.describe 'Dashboard Todos', feature_category: :team_planning do
     project.add_developer(user)
   end
 
+  it_behaves_like 'a dashboard page with sidebar', :dashboard_todos_path, :todos
+
   context 'User does not have todos' do
     before do
       sign_in(user)
@@ -156,11 +158,9 @@ RSpec.describe 'Dashboard Todos', feature_category: :team_planning do
     context 'when todo has a note' do
       let(:note) { create(:note, project: project, note: "Check out stuff", noteable: create(:issue, project: project)) }
       let!(:todo) { create(:todo, :mentioned, user: user, project: project, author: author, note: note, target: note.noteable) }
-      let(:two_line_mention_enabled_enabled) { true }
 
       before do
         sign_in(user)
-        stub_feature_flags(two_line_mention_enabled: two_line_mention_enabled_enabled)
         visit dashboard_todos_path
       end
 
@@ -168,14 +168,6 @@ RSpec.describe 'Dashboard Todos', feature_category: :team_planning do
         expect(page).to have_no_content('mentioned you:')
         expect(page).to have_no_content('"Check out stuff"')
         expect(page).to have_content('Check out stuff')
-      end
-
-      context 'when two_line_mention_enabled_enabled is disabled' do
-        let(:two_line_mention_enabled_enabled) { false }
-
-        it 'shows mention previews on one line' do
-          expect(page).to have_content("#{author.name} mentioned you: \"Check out stuff\"")
-        end
       end
     end
   end
@@ -472,27 +464,30 @@ RSpec.describe 'Dashboard Todos', feature_category: :team_planning do
     end
   end
 
-  context 'User has a todo for an access requested raised for group membership' do
-    let_it_be(:group) { create(:group, :public) }
+  context 'User requested access' do
+    shared_examples 'has todo present with access request content' do
+      specify do
+        create(:todo, :member_access_requested,
+               user: user,
+               target: target,
+               author: author
+        )
+        target.add_owner(user)
 
-    let_it_be(:todo) do
-      create(:todo, :member_access_requested,
-             user: user,
-             target: group,
-             author: author,
-             group: group)
+        sign_in(user)
+        visit dashboard_todos_path
+
+        expect(page).to have_selector('.todos-list .todo', count: 1)
+        expect(page).to have_content "#{author.name} has requested access to #{target.class.name.downcase} #{target.name}"
+      end
     end
 
-    before do
-      group.add_owner(user)
-      sign_in(user)
-
-      visit dashboard_todos_path
-    end
-
-    it 'has todo present with access request content' do
-      expect(page).to have_selector('.todos-list .todo', count: 1)
-      expect(page).to have_content "#{author.name} has requested access to group #{group.name}"
+    context 'when user requests access to project or group' do
+      %i[project group].each do |target_type|
+        it_behaves_like 'has todo present with access request content' do
+          let_it_be(:target) { create(target_type, :public) }
+        end
+      end
     end
   end
 end

@@ -77,13 +77,34 @@ RSpec.describe Projects::OnDemandScansController, type: :request,
   end
 
   describe 'GET #new' do
+    context 'user has auditor role' do
+      let(:user) { create(:user, :auditor) }
+      let(:path) { new_project_on_demand_scan_path(project) }
+
+      before do
+        project.add_developer(user)
+
+        login_as(user)
+      end
+
+      it 'sees a 404 error' do
+        get path
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
     it_behaves_like 'on-demand scans page' do
       let(:path) { new_project_on_demand_scan_path(project) }
     end
   end
 
   describe 'GET #edit' do
-    let_it_be(:dast_profile) { create(:dast_profile, project: project, branch_name: project.default_branch_or_main) }
+    let_it_be(:tags) { [ActsAsTaggableOn::Tag.create!(name: 'ruby'), ActsAsTaggableOn::Tag.create!(name: 'postgres')] }
+    let_it_be(:dast_profile) do
+      create(:dast_profile, project: project, branch_name: project.default_branch_or_main, tags: tags)
+    end
+
     let_it_be(:dast_profile_schedule) { create(:dast_profile_schedule, project: project, dast_profile: dast_profile) }
 
     let(:dast_profile_id) { dast_profile.id }
@@ -110,6 +131,7 @@ RSpec.describe Projects::OnDemandScansController, type: :request,
             **a_graphql_entity_for(dast_profile),
             name: dast_profile.name,
             description: dast_profile.description,
+            tagList: dast_profile.tag_list,
             branch: { name: project.default_branch_or_main },
             dastSiteProfile: a_graphql_entity_for(DastSiteProfile.new(id: dast_profile.dast_site_profile_id)),
             dastScannerProfile: a_graphql_entity_for(DastScannerProfile.new(id: dast_profile.dast_scanner_profile_id)),
@@ -132,6 +154,17 @@ RSpec.describe Projects::OnDemandScansController, type: :request,
 
       context 'dast_profile does not exist in the database' do
         let(:dast_profile_id) { 0 }
+
+        it 'sees a 404 error' do
+          get edit_path
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'user has auditor role' do
+        let(:user) { create(:user, :auditor) }
+        let_it_be(:project) { create(:project, :repository) }
 
         it 'sees a 404 error' do
           get edit_path

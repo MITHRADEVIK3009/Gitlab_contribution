@@ -11,7 +11,6 @@ export const initTrialStatusWidget = () => {
     containerId,
     trialDaysUsed,
     trialDuration,
-    daysRemaining,
     navIconImagePath,
     percentageComplete,
     planName,
@@ -24,7 +23,6 @@ export const initTrialStatusWidget = () => {
       containerId,
       trialDaysUsed: Number(trialDaysUsed) || 0,
       trialDuration: Number(trialDuration) || 0,
-      daysRemaining: Number(daysRemaining),
       navIconImagePath,
       percentageComplete: Number(percentageComplete),
       planName,
@@ -41,11 +39,9 @@ export const initTrialStatusPopover = () => {
 
   const {
     containerId,
-    daysRemaining, // for tracking purposes
-    groupName,
+    daysRemaining,
     planName,
     plansHref,
-    purchaseHref,
     targetId,
     trialEndDate,
     namespaceId,
@@ -60,11 +56,9 @@ export const initTrialStatusPopover = () => {
     el,
     provide: {
       containerId,
-      daysRemaining, // for tracking purposes
-      groupName,
+      daysRemaining,
       planName,
       plansHref,
-      purchaseHref,
       targetId,
       trialEndDate: new Date(trialEndDate),
       user: {

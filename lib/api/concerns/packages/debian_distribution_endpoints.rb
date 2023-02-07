@@ -76,14 +76,14 @@ module API
             end
 
             params do
-              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'unstable' }
+              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'sid' }
               use :optional_distribution_params
             end
             post '/' do
-              authorize_create_package!(project_or_group)
+              authorize_create_package!(project_or_group(:read_project))
 
               distribution_params = declared_params(include_missing: false)
-              result = ::Packages::Debian::CreateDistributionService.new(project_or_group, current_user, distribution_params).execute
+              result = ::Packages::Debian::CreateDistributionService.new(project_or_group(:read_project), current_user, distribution_params).execute
               created_distribution = result.payload[:distribution]
 
               if result.success?
@@ -107,7 +107,7 @@ module API
 
             params do
               use :pagination
-              optional :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'unstable' }
+              optional :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'sid' }
               use :optional_distribution_params
             end
             get '/' do
@@ -132,7 +132,7 @@ module API
             end
 
             params do
-              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'unstable' }
+              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'sid' }
             end
             get '/:codename' do
               authorize_read_package!(project_or_group)
@@ -153,7 +153,7 @@ module API
             end
 
             params do
-              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'unstable' }
+              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'sid' }
             end
             get '/:codename/key.asc' do
               authorize_read_package!(project_or_group)
@@ -179,11 +179,11 @@ module API
             end
 
             params do
-              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'unstable' }
+              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'sid' }
               use :optional_distribution_params
             end
             put '/:codename' do
-              authorize_create_package!(project_or_group)
+              authorize_create_package!(project_or_group(:read_project))
 
               distribution_params = declared_params(include_missing: false).except(:codename)
               result = ::Packages::Debian::UpdateDistributionService.new(distribution, distribution_params).execute
@@ -210,11 +210,11 @@ module API
             end
 
             params do
-              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'unstable' }
+              requires :codename, type: String, regexp: Gitlab::Regex.debian_distribution_regex, desc: 'The Debian Codename', documentation: { example: 'sid' }
               use :optional_distribution_params
             end
             delete '/:codename' do
-              authorize_destroy_package!(project_or_group)
+              authorize_destroy_package!(project_or_group(:read_project))
 
               accepted! if distribution.destroy
 

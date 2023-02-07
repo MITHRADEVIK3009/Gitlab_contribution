@@ -40,7 +40,18 @@ RSpec.describe Vulnerabilities::CreateService, feature_category: :vulnerability_
       expect(state_transition.to_state).to eq("dismissed")
       expect(state_transition.comment).to eq(comment)
       expect(state_transition.dismissal_reason).to eq(dismissal_reason)
+      expect(state_transition.author).to eq(user)
     end
+  end
+
+  # Modification of this class may carry unintended risk for self-managed users by breaking unapplied
+  # Background Migrations.
+  # Please consult https://gitlab.com/gitlab-org/gitlab/-/issues/389600 for further information.
+  it 'matches an expected checksum' do
+    code_file_path = Rails.root.join("ee/app/services/vulnerabilities/create_service.rb")
+    code_definition = File.read(code_file_path)
+    expected_checksum = "dc796744c211cda953789a1133c0688f4fbde6aef5a32f6f27844c679cf0e3f0"
+    expect(Digest::SHA256.hexdigest(code_definition)).to eq(expected_checksum)
   end
 
   context 'with an authorized user with proper permissions' do
@@ -135,13 +146,6 @@ RSpec.describe Vulnerabilities::CreateService, feature_category: :vulnerability_
         expect { subject }.to change { project.vulnerabilities.count }.by(1)
         expect(vulnerability.present_on_default_branch).to eq(false)
       end
-    end
-
-    it 'starts a new transaction for the create sequence' do
-      allow(Vulnerabilities::Finding).to receive(:transaction).and_call_original
-
-      subject
-      expect(Vulnerabilities::Finding).to have_received(:transaction).with(requires_new: true).once
     end
 
     context 'when finding id is unknown' do

@@ -30,7 +30,7 @@ RSpec.describe 'Product Analytics Dashboard', :js, feature_category: :product_an
     end
   end
 
-  shared_examples 'renders the onboarding view' do
+  shared_examples 'renders the onboarding empty state' do
     before do
       visit_page
     end
@@ -50,6 +50,12 @@ RSpec.describe 'Product Analytics Dashboard', :js, feature_category: :product_an
     end
   end
 
+  shared_examples 'renders the dashboards view' do
+    it do
+      expect(page).to have_content('Understand your audience')
+    end
+  end
+
   context 'without the required application settings' do
     it_behaves_like 'renders product analytics 404'
   end
@@ -61,7 +67,7 @@ RSpec.describe 'Product Analytics Dashboard', :js, feature_category: :product_an
       stub_application_setting(jitsu_project_xid: '123')
       stub_application_setting(jitsu_administrator_email: 'test@example.com')
       stub_application_setting(jitsu_administrator_password: 'password')
-      stub_application_setting(clickhouse_connection_string: 'clickhouse://localhost:9000')
+      stub_application_setting(product_analytics_clickhouse_connection_string: 'clickhouse://localhost:9000')
       stub_application_setting(cube_api_base_url: 'https://cube.example.com')
       stub_application_setting(cube_api_key: '123')
     end
@@ -93,7 +99,38 @@ RSpec.describe 'Product Analytics Dashboard', :js, feature_category: :product_an
         end
 
         context 'without the Jitsu key' do
-          it_behaves_like 'renders the onboarding view'
+          it_behaves_like 'renders the onboarding empty state'
+
+          context 'when setting up a new instance' do
+            before do
+              stub_cube_proxy_zero_count
+              visit_page
+            end
+
+            it 'renders the creating instance loading screen and then the setup page' do
+              click_button s_('Product Analytics|Set up product analytics')
+
+              expect(page).to have_content(s_('Product Analytics|Creating your product analytics instance...'))
+
+              wait_for_requests
+
+              project.project_setting.update!(jitsu_key: '123')
+              project.reload
+
+              travel_to(1.minute.from_now) do
+                expect(page).to have_content(s_('Product Analytics|Instrument your application'))
+              end
+            end
+
+            context 'when a new instance has already been initialized' do
+              it 'renders an error alert when setting up a new instance' do
+                click_button s_('Product Analytics|Set up product analytics')
+
+                expect(find('[data-testid="alert-danger"]'))
+                  .to have_text(/Product analytics initialization is already (completed|in progress)/)
+              end
+            end
+          end
         end
 
         context 'with the Jitsu key' do
@@ -137,8 +174,25 @@ RSpec.describe 'Product Analytics Dashboard', :js, feature_category: :product_an
               visit_page
             end
 
-            it 'renders the dashboards view' do
-              expect(page).to have_content('Understand your audience')
+            it_behaves_like 'renders the dashboards view'
+          end
+
+          context 'when the cube API returns data while onboarding' do
+            before do
+              stub_cube_proxy_zero_count
+              visit_page
+            end
+
+            it 'renders the dashboard view after polling' do
+              travel_to(1.minute.from_now) do
+                expect(page).to have_content(s_('Product Analytics|Instrument your application'))
+              end
+
+              stub_cube_proxy_success
+
+              travel_to(1.minute.from_now) do
+                expect(page).to have_content('Understand your audience')
+              end
             end
           end
         end
@@ -160,7 +214,7 @@ RSpec.describe 'Product Analytics Dashboard', :js, feature_category: :product_an
 
   def stub_cube_proxy_zero_count
     query_object = Gitlab::Json.parse(query_response_with_data)
-    query_object['results'][0]['data'][0]['Jitsu.count'] = 0
+    query_object['results'][0]['data'][0]['TrackedEvents.count'] = 0
 
     stub_request(:post, cube_api_url)
       .to_return(status: 200, body: query_object.to_json, headers: {})

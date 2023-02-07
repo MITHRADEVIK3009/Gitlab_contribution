@@ -25,6 +25,19 @@ RSpec.shared_examples 'validate dictionary' do |objects, directory_path, require
       end
     end
 
+    # This list is used to provide temporary exceptions for feature categories
+    # that are transitioning and not yet in the feature_categories.yml file
+    # any additions here should be accompanied by a link to an issue link
+    let(:valid_feature_categories) do
+      [
+        'jihu' # https://gitlab.com/gitlab-org/database-team/team-tasks/-/issues/192
+      ]
+    end
+
+    let(:all_feature_categories) do
+      YAML.load_file(Rails.root.join('config/feature_categories.yml')) + valid_feature_categories
+    end
+
     let(:objects_without_metadata) do
       objects.reject { |t| metadata.has_key?(t) }
     end
@@ -41,6 +54,10 @@ RSpec.shared_examples 'validate dictionary' do |objects, directory_path, require
       metadata.select { |_, t| t.has_key?(:missing_required_fields) }.keys
     end
 
+    let(:objects_with_invalid_feature_category) do
+      metadata.select { |_, t| t.has_key?(:invalid_feature_category) }.keys
+    end
+
     it 'has a metadata file' do
       expect(objects_without_metadata).to be_empty, multiline_error(
         'Missing metadata files',
@@ -53,6 +70,20 @@ RSpec.shared_examples 'validate dictionary' do |objects, directory_path, require
         'Table metadata files with errors',
         :error,
         objects_without_valid_metadata
+      )
+    end
+
+    it 'has a valid feature category' do
+      message = <<~TEXT.chomp
+        Please use a category from https://about.gitlab.com/handbook/product/categories/#categories-a-z
+
+        Table metadata files with an invalid feature category
+      TEXT
+
+      expect(objects_with_invalid_feature_category).to be_empty, object_metadata_errors(
+        message,
+        :invalid_feature_category,
+        objects_with_invalid_feature_category
       )
     end
 
@@ -83,6 +114,12 @@ RSpec.shared_examples 'validate dictionary' do |objects, directory_path, require
     Rails.root.join(object_metadata_file(object_name))
   end
 
+  def invalid_feature_categories(object_feature_categories)
+    return false unless object_feature_categories.present?
+
+    object_feature_categories - all_feature_categories
+  end
+
   def load_object_metadata(required_fields, object_name)
     result = {}
     begin
@@ -94,6 +131,14 @@ RSpec.shared_examples 'validate dictionary' do |objects, directory_path, require
       missing_required_fields = (required_fields - result[:metadata].reject { |_, v| v.blank? }.keys)
       unless missing_required_fields.empty?
         result[:missing_required_fields] = "missing required fields: #{missing_required_fields.join(', ')}"
+      end
+
+      if required_fields.include?(:feature_categories)
+        object_feature_categories = result.dig(:metadata, :feature_categories)
+
+        if (invalid = invalid_feature_categories(object_feature_categories)).any?
+          result[:invalid_feature_category] = "invalid feature category: #{invalid.join(', ')}"
+        end
       end
     rescue Psych::SyntaxError => ex
       result[:error] = ex.message

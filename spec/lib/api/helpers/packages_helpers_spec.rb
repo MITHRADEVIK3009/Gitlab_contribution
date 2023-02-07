@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Helpers::PackagesHelpers do
+RSpec.describe API::Helpers::PackagesHelpers, feature_category: :package_registry do
   let_it_be(:helper) { Class.new.include(API::Helpers).include(described_class).new }
   let_it_be(:project) { create(:project) }
   let_it_be(:group) { create(:group) }
@@ -16,6 +16,31 @@ RSpec.describe API::Helpers::PackagesHelpers do
       expect(helper).to receive(:authorize_read_package!).with(project)
 
       expect(subject).to eq nil
+    end
+
+    context 'with an allowed required permission' do
+      subject { helper.authorize_packages_access!(project, :read_group) }
+
+      it 'authorizes packages access' do
+        expect(helper).to receive(:require_packages_enabled!)
+        expect(helper).not_to receive(:authorize_read_package!)
+        expect(helper).to receive(:authorize!).with(:read_group, project)
+
+        expect(subject).to eq nil
+      end
+    end
+
+    context 'with a not allowed permission' do
+      subject { helper.authorize_packages_access!(project, :read_permission) }
+
+      it 'rejects packages access' do
+        expect(helper).to receive(:require_packages_enabled!)
+        expect(helper).not_to receive(:authorize_read_package!)
+        expect(helper).not_to receive(:authorize!).with(:test_permission, project)
+        expect(helper).to receive(:forbidden!)
+
+        expect(subject).to eq nil
+      end
     end
   end
 
@@ -32,7 +57,7 @@ RSpec.describe API::Helpers::PackagesHelpers do
       it 'calls authorize! with correct subject' do
         expect(helper).to receive(:authorize!).with(:read_package, have_attributes(id: subject.id, class: expected_class))
 
-        expect(helper.send('authorize_read_package!', subject)).to eq nil
+        expect(helper.send(:authorize_read_package!, subject)).to eq nil
       end
     end
   end
@@ -250,13 +275,39 @@ RSpec.describe API::Helpers::PackagesHelpers do
       let(:category) { described_class.name }
       let(:namespace) { project.namespace }
       let(:user) { project.creator }
-      let(:feature_flag_name) { nil }
       let(:label) { 'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly' }
       let(:property) { 'i_package_terraform_module_user' }
 
       subject(:package_action) do
         args = { category: category, namespace: namespace, user: user, project: project }
         helper.track_package_event(action, scope, **args)
+      end
+    end
+
+    context 'when using deploy token and action is push package' do
+      let(:user) { create(:deploy_token, write_registry: true, projects: [project]) }
+      let(:scope) { :rubygems }
+      let(:category) { 'API::RubygemPackages' }
+      let(:namespace) { project.namespace }
+      let(:label) { 'counts.package_events_i_package_push_package_by_deploy_token' }
+      let(:property) { 'i_package_push_package_by_deploy_token' }
+      let(:service_ping_context) do
+        [Gitlab::Tracking::ServicePingContext.new(data_source: :redis, key_path: 'counts.package_events_i_package_push_package_by_deploy_token').to_h]
+      end
+
+      it 'logs a snowplow event' do
+        args = { category: category, namespace: namespace, project: project }
+        helper.track_package_event('push_package', scope, **args)
+
+        expect_snowplow_event(
+          category: category,
+          action: 'push_package_by_deploy_token',
+          context: service_ping_context,
+          label: label,
+          namespace: namespace,
+          property: property,
+          project: project
+        )
       end
     end
   end

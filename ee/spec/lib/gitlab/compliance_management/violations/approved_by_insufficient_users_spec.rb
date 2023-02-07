@@ -2,8 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::ComplianceManagement::Violations::ApprovedByInsufficientUsers do
+RSpec.describe Gitlab::ComplianceManagement::Violations::ApprovedByInsufficientUsers,
+feature_category: :compliance_management do
   let_it_be(:user) { create(:user) }
+  let_it_be(:user2) { create(:user) }
   let_it_be(:merge_request) { create(:merge_request, state: :merged, merge_user: user) }
 
   subject(:violation) { described_class.new(merge_request) }
@@ -13,8 +15,8 @@ RSpec.describe Gitlab::ComplianceManagement::Violations::ApprovedByInsufficientU
 
     context 'when merge request is approved by sufficient number of users' do
       before do
-        merge_request.approver_users << create(:user)
-        merge_request.approver_users << create(:user)
+        create(:approval, merge_request: merge_request, user: user)
+        create(:approval, merge_request: merge_request, user: user2)
       end
 
       it 'does not create a ComplianceViolation' do
@@ -24,7 +26,7 @@ RSpec.describe Gitlab::ComplianceManagement::Violations::ApprovedByInsufficientU
 
     context 'when merge request is approved by insufficient number of users' do
       before do
-        merge_request.approver_users << create(:user)
+        create(:approval, merge_request: merge_request, user: user)
       end
 
       it 'creates a ComplianceViolation', :aggregate_failures do
@@ -34,6 +36,9 @@ RSpec.describe Gitlab::ComplianceManagement::Violations::ApprovedByInsufficientU
 
         expect(violations.map(&:violating_user)).to contain_exactly(user)
         expect(violations.map(&:severity_level)).to contain_exactly('high')
+        expect(violations.map(&:target_project_id)).to contain_exactly(merge_request.target_project_id)
+        expect(violations.map(&:title)).to contain_exactly(merge_request.title)
+        expect(violations.map(&:target_branch)).to contain_exactly(merge_request.target_branch)
       end
 
       context 'when the merge requests merge user is within metrics' do

@@ -44,7 +44,7 @@ module Security
     delegate :project, :has_security_findings?, to: :pipeline, private: true
 
     def findings
-      security_findings.map(&method(:build_vulnerability_finding))
+      security_findings.map { |finding| build_vulnerability_finding(finding) }
     end
 
     def report_finding_for(security_finding)
@@ -99,13 +99,15 @@ module Security
               .with_scanner
               .deduplicated
               .ordered
-              .latest
+              .merge(::Security::Scan.latest_successful)
               .page(page)
               .per(per_page)
-              .then(&method(:by_uuid))
-              .then(&method(:by_confidence_levels))
-              .then(&method(:by_report_types))
-              .then(&method(:by_severity_levels))
+              .then { |relation| by_uuid(relation) }
+              .then { |relation| by_confidence_levels(relation) }
+              .then { |relation| by_report_types(relation) }
+              .then { |relation| by_severity_levels(relation) }
+              .then { |relation| by_scanner_external_ids(relation) }
+              .then { |relation| by_state(relation) }
     end
 
     def per_page
@@ -117,7 +119,21 @@ module Security
     end
 
     def include_dismissed?
-      params[:scope] == 'all'
+      params[:scope] == 'all' || params[:state]
+    end
+
+    def by_scanner_external_ids(relation)
+      return relation unless params[:scanner].present?
+
+      relation.by_scanners(project.vulnerability_scanners.with_external_id(params[:scanner]))
+    end
+
+    def by_state(relation)
+      return relation unless params[:state].present?
+
+      check_feedback = Feature.disabled?(:deprecate_vulnerabilities_feedback, project)
+
+      relation.by_state(params[:state], check_feedback: check_feedback)
     end
 
     def by_confidence_levels(relation)

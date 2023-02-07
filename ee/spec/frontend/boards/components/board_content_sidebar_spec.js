@@ -19,7 +19,6 @@ describe('ee/BoardContentSidebar', () => {
         sidebarType: ISSUABLE,
         issues: { [mockIssue.id]: { ...mockIssue, epic: null } },
         activeId: mockIssue.id,
-        issuableType: issuableTypes.issue,
       },
       getters: {
         activeBoardItem: () => {
@@ -28,7 +27,6 @@ describe('ee/BoardContentSidebar', () => {
         projectPathForActiveIssue: () => mockIssueProjectPath,
         groupPathForActiveIssue: () => mockIssueGroupPath,
         isSidebarOpen: () => true,
-        isGroupBoard: () => false,
         ...mockGetters,
       },
       actions: mockActions,
@@ -56,6 +54,8 @@ describe('ee/BoardContentSidebar', () => {
         canUpdate: true,
         rootPath: '/',
         groupId: 1,
+        issuableType: issuableTypes.issue,
+        isGroupBoard: false,
         epicFeatureAvailable: true,
         iterationFeatureAvailable: true,
         weightFeatureAvailable: true,

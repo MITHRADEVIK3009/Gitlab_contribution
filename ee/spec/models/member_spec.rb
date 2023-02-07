@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Member, type: :model do
-  let_it_be(:user) { build :user }
+  let_it_be(:user) { create :user }
   let_it_be(:group) { create :group }
   let_it_be(:member) { build :group_member, source: group, user: user }
   let_it_be(:sub_group) { create(:group, parent: group) }
@@ -447,7 +447,7 @@ RSpec.describe Member, type: :model do
     context 'when user exists' do
       let_it_be(:member) { create(:group_member, :owner, group: group) }
 
-      it 'does not call track!' do
+      it 'calls track!' do
         expect(::Elastic::ProcessBookkeepingService).to receive(:track!)
 
         subject
@@ -462,6 +462,33 @@ RSpec.describe Member, type: :model do
 
         subject
       end
+    end
+  end
+
+  describe '#maintaining_elasticsearch?', :elastic, feature_category: :global_search do
+    using RSpec::Parameterized::TableSyntax
+
+    subject { member.maintaining_elasticsearch? }
+
+    where(:elasticsearch_indexing, :migration_finished, :feature_enabled, :expected_result) do
+      true | true | true  | true
+      true | true | false | false
+      true | false | false | false
+      false | false | false | false
+      true | false | true | false
+      false | true | true | false
+      true | false | true | false
+      false | true | false | false
+    end
+
+    with_them do
+      before do
+        stub_ee_application_setting(elasticsearch_indexing: elasticsearch_indexing)
+        set_elasticsearch_migration_to(:create_user_index, including: migration_finished)
+        stub_feature_flags(advanced_user_index: feature_enabled)
+      end
+
+      it { is_expected.to eq(expected_result) }
     end
   end
 
@@ -529,8 +556,8 @@ RSpec.describe Member, type: :model do
 
   describe '.banned_from scope' do
     let!(:group) { create :group }
-    let!(:member1) { create :group_member, source: group }
-    let!(:member2) { create :group_member, source: group }
+    let!(:member1) { create :group_member, :developer, source: group }
+    let!(:member2) { create :group_member, :developer, source: group }
     let!(:ban) { create :namespace_ban, namespace: group, user: member1.user }
 
     it 'returns only banned members from the given namespace' do

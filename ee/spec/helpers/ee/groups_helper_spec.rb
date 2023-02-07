@@ -27,11 +27,11 @@ RSpec.describe GroupsHelper do
       end
 
       it 'returns true if group is root' do
-        expect(helper.render_setting_to_allow_project_access_token_creation?(parent)).to be_truthy
+        expect(helper.render_setting_to_allow_project_access_token_creation?(parent)).to eq(true)
       end
 
       it 'returns false if group is subgroup' do
-        expect(helper.render_setting_to_allow_project_access_token_creation?(group)).to be_falsey
+        expect(helper.render_setting_to_allow_project_access_token_creation?(group)).to eq(false)
       end
     end
 
@@ -45,7 +45,7 @@ RSpec.describe GroupsHelper do
         let_it_be(:group) { create(:group) }
 
         it 'returns false' do
-          expect(helper.render_setting_to_allow_project_access_token_creation?(group)).to be_falsey
+          expect(helper.render_setting_to_allow_project_access_token_creation?(group)).to eq(false)
         end
       end
 
@@ -58,11 +58,11 @@ RSpec.describe GroupsHelper do
         end
 
         it 'returns true if group is root' do
-          expect(helper.render_setting_to_allow_project_access_token_creation?(parent)).to be_truthy
+          expect(helper.render_setting_to_allow_project_access_token_creation?(parent)).to eq(true)
         end
 
         it 'returns false if group is subgroup' do
-          expect(helper.render_setting_to_allow_project_access_token_creation?(group)).to be_falsey
+          expect(helper.render_setting_to_allow_project_access_token_creation?(group)).to eq(false)
         end
       end
     end
@@ -250,21 +250,6 @@ RSpec.describe GroupsHelper do
 
     describe 'when purchased_product is not present' do
       it { expect(helper.show_product_purchase_success_alert?).to be false }
-    end
-  end
-
-  describe '#usage_quotas_storage_app_data' do
-    it 'returns the needed data in correct format' do
-      expect(helper.usage_quotas_storage_app_data(group)).to eq({
-        namespace_id: group.id,
-        namespace_path: group.path,
-        additional_repo_storage_by_namespace: "false",
-        buy_addon_target_attr: nil,
-        default_per_page: 20,
-        purchase_storage_url: nil,
-        storage_limit_enforced: "false",
-        can_show_inline_alert: "false"
-      })
     end
   end
 

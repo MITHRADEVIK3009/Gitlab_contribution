@@ -4,7 +4,7 @@ import VueApollo from 'vue-apollo';
 import { fullEpicBoardId } from 'ee_component/boards/boards_util';
 
 import BoardApp from '~/boards/components/board_app.vue';
-import { issuableTypes } from '~/boards/constants';
+import { BoardType, issuableTypes } from '~/boards/constants';
 import store from '~/boards/stores';
 
 import '~/boards/filters/due_date_filters';
@@ -25,6 +25,7 @@ const apolloProvider = new VueApollo({
 
 function mountBoardApp(el) {
   const { boardId, groupId, fullPath, rootPath } = el.dataset;
+  const isApolloBoard = window.gon?.features?.apolloBoards;
 
   const rawFilterParams = queryToObject(window.location.search, { gatherArrays: true });
 
@@ -32,20 +33,24 @@ function mountBoardApp(el) {
     ...convertObjectPropsToCamelCase(rawFilterParams),
   };
 
-  store.dispatch('fetchEpicBoard', {
-    fullPath,
-    boardId: fullEpicBoardId(boardId),
-  });
+  const boardType = el.dataset.parent;
 
-  store.dispatch('setInitialBoardData', {
-    allowSubEpics: parseBoolean(el.dataset.subEpicsFeatureAvailable),
-    boardType: el.dataset.parent,
-    disabled: parseBoolean(el.dataset.disabled) || true,
-    issuableType: issuableTypes.epic,
-    boardId,
-    fullBoardId: fullEpicBoardId(boardId),
-    fullPath,
-  });
+  if (!isApolloBoard) {
+    store.dispatch('fetchEpicBoard', {
+      fullPath,
+      boardId: fullEpicBoardId(boardId),
+    });
+
+    store.dispatch('setInitialBoardData', {
+      allowSubEpics: parseBoolean(el.dataset.subEpicsFeatureAvailable),
+      boardType,
+      disabled: parseBoolean(el.dataset.disabled) || true,
+      issuableType: issuableTypes.epic,
+      boardId,
+      fullBoardId: fullEpicBoardId(boardId),
+      fullPath,
+    });
+  }
 
   // eslint-disable-next-line no-new
   new Vue({
@@ -54,8 +59,8 @@ function mountBoardApp(el) {
     store,
     apolloProvider,
     provide: {
-      isApolloBoard: window.gon?.features?.apolloBoards,
-      fullBoardId: fullEpicBoardId(boardId),
+      isApolloBoard,
+      initialBoardId: fullEpicBoardId(boardId),
       disabled: parseBoolean(el.dataset.disabled),
       boardId,
       groupId: parseInt(groupId, 10),
@@ -63,7 +68,9 @@ function mountBoardApp(el) {
       fullPath,
       initialFilterParams,
       boardBaseUrl: el.dataset.boardBaseUrl,
-      boardType: el.dataset.parent,
+      boardType,
+      isGroupBoard: boardType === BoardType.group,
+      isProjectBoard: boardType === BoardType.project,
       currentUserId: gon.current_user_id || null,
       labelsFetchPath: el.dataset.labelsFetchPath,
       labelsManagePath: el.dataset.labelsManagePath,

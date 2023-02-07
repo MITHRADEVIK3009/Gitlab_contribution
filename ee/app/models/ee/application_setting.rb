@@ -41,6 +41,18 @@ module EE
                 presence: true,
                 numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 90 }
 
+      validates :search_max_shard_size_gb,
+                presence: true,
+                numericality: { only_integer: true, greater_than: 0 }
+
+      validates :search_max_docs_denominator,
+                presence: true,
+                numericality: { only_integer: true, greater_than: 0 }
+
+      validates :search_min_docs_before_rollover,
+                presence: true,
+                numericality: { only_integer: true, greater_than: 0 }
+
       validates :elasticsearch_max_bulk_size_mb,
                 presence: true,
                 numericality: { only_integer: true, greater_than: 0 }
@@ -156,7 +168,7 @@ module EE
                 presence: true,
                 if: :product_analytics_enabled
 
-      validates :clickhouse_connection_string,
+      validates :product_analytics_clickhouse_connection_string,
                 presence: true,
                 if: :product_analytics_enabled
 
@@ -233,11 +245,20 @@ module EE
           product_analytics_enabled: false,
           jitsu_host: nil,
           jitsu_project_xid: nil,
-          clickhouse_connection_string: nil,
+          product_analytics_clickhouse_connection_string: nil,
           jitsu_administrator_email: nil,
           jitsu_administrator_password: nil,
           cube_api_base_url: nil,
           cube_api_key: nil
+        )
+      end
+
+      override :non_production_defaults
+      def non_production_defaults
+        super.merge(
+          search_max_shard_size_gb: 1,
+          search_max_docs_denominator: 100,
+          search_min_docs_before_rollover: 50
         )
       end
     end

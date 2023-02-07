@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Mutations::DastScannerProfiles::Create do
+RSpec.describe Mutations::DastScannerProfiles::Create, :dynamic_analysis,
+                                                       feature_category: :dynamic_application_security_testing do
   let(:group) { create(:group) }
   let(:project) { create(:project, group: group) }
   let(:user) { create(:user) }
@@ -54,16 +55,20 @@ RSpec.describe Mutations::DastScannerProfiles::Create do
         service = double(described_class)
         result = double('result', success?: false, errors: [])
 
-        expect(::AppSec::Dast::ScannerProfiles::CreateService).to receive(:new).and_return(service)
         expected_args = {
-          name: profile_name,
-          spider_timeout: nil,
-          target_timeout: nil,
-          scan_type: DastScannerProfile.scan_types[:passive],
-          show_debug_messages: false,
-          use_ajax_spider: false
+          project: project,
+          current_user: user,
+          params: {
+            name: profile_name,
+            scan_type: DastScannerProfile.scan_types[:passive],
+            show_debug_messages: false,
+            use_ajax_spider: false
+          }
         }
-        expect(service).to receive(:execute).with(expected_args).and_return(result)
+
+        expect(::AppSec::Dast::ScannerProfiles::CreateService).to receive(:new).with(expected_args).and_return(service)
+
+        expect(service).to receive(:execute).and_return(result)
 
         subject
       end

@@ -33,7 +33,6 @@ module Ci
                 Gitlab::Ci::Pipeline::Chain::EnsureEnvironments,
                 Gitlab::Ci::Pipeline::Chain::EnsureResourceGroups,
                 Gitlab::Ci::Pipeline::Chain::Create,
-                Gitlab::Ci::Pipeline::Chain::CreateDeployments,
                 Gitlab::Ci::Pipeline::Chain::CreateCrossDatabaseAssociations,
                 Gitlab::Ci::Pipeline::Chain::Limit::Activity,
                 Gitlab::Ci::Pipeline::Chain::CancelPendingPipelines,
@@ -156,6 +155,13 @@ module Ci
           next false unless duration
 
           duration >= LOG_MAX_CREATION_THRESHOLD
+        end
+
+        l.log_when do |observations|
+          pipeline_includes_count = observations['pipeline_includes_count']
+          next false unless pipeline_includes_count
+
+          pipeline_includes_count.to_i > Gitlab::Ci::Config::External::Context::MAX_INCLUDES
         end
       end
     end

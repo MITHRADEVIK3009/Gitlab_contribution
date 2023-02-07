@@ -44,12 +44,11 @@ RSpec.describe Gitlab::Search::IndexCurator, feature_category: :global_search do
       described_class.curate
     end
 
-    it 'logs any exceptions' do
+    it 'bubbles up errors' do
       err = ArgumentError.new("boom")
       expect(stubbed_curator).to receive(:curate!).and_raise err
-      expect(stubbed_curator).to receive(:log_exception).with err
 
-      described_class.curate
+      expect { described_class.curate }.to raise_error err
     end
   end
 
@@ -411,15 +410,21 @@ RSpec.describe Gitlab::Search::IndexCurator, feature_category: :global_search do
       allow(curator).to receive(:helper).and_return stubbed_helper
     end
 
-    where(:pending_migrations, :indexing_paused, :should_fail) do
-      true  | false | true
-      false | true  | true
-      true  | true  | true
-      false | false | false
+    where(:migrations_disabled, :pending_migrations, :indexing_paused, :should_fail) do
+      false | true  | false | true
+      false | false | true  | true
+      false | true  | true  | true
+      false | false | false | false
+      true  | true  | false | false
+      true  | false | true  | true
+      true  | true  | true  | true
+      true  | false | false | false
     end
 
     with_them do
       it 'raises an ArgumentError if checks fail' do
+        stub_feature_flags(elastic_migration_worker: false) if migrations_disabled
+
         allow(stubbed_helper).to receive(:pending_migrations?).and_return(pending_migrations)
         allow(stubbed_helper).to receive(:indexing_paused?).and_return(indexing_paused)
 
@@ -429,22 +434,6 @@ RSpec.describe Gitlab::Search::IndexCurator, feature_category: :global_search do
           expect { curator.preflight_checks! }.not_to raise_error
         end
       end
-    end
-  end
-
-  describe 'log_exception' do
-    it 'logs an error with correct labels' do
-      err = ArgumentError.new("boom")
-
-      allow(curator).to receive(:logger).and_return stubbed_logger
-      expect(stubbed_logger).to receive(:error).with(
-        search_curation_status: "error",
-        error: "boom",
-        message: "Search curation",
-        class: "Gitlab::Search::IndexCurator"
-      )
-
-      curator.log_exception(err)
     end
   end
 end

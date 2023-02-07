@@ -15,6 +15,8 @@ import {
   REF_TYPE_BRANCHES,
   REF_TYPE_TAGS,
   REF_TYPE_COMMITS,
+  BRANCH_REF_TYPE,
+  TAG_REF_TYPE,
 } from '../constants';
 import createStore from '../stores';
 import RefResultsSection from './ref_results_section.vue';
@@ -50,6 +52,11 @@ export default {
       required: false,
       default: '',
     },
+    refType: {
+      type: String,
+      required: false,
+      default: null,
+    },
     projectId: {
       type: String,
       required: true,
@@ -79,6 +86,12 @@ export default {
       type: String,
       required: false,
       default: '',
+    },
+
+    toggleButtonClass: {
+      type: [String, Object, Array],
+      required: false,
+      default: null,
     },
   },
   data() {
@@ -123,11 +136,21 @@ export default {
     showSectionHeaders() {
       return this.enabledRefTypes.length > 1;
     },
-    toggleButtonClass() {
-      return {
-        'gl-inset-border-1-red-500!': !this.state,
-        'gl-font-monospace': Boolean(this.selectedRef),
-      };
+    extendedToggleButtonClass() {
+      const classes = [
+        {
+          'gl-inset-border-1-red-500!': !this.state,
+          'gl-font-monospace': Boolean(this.selectedRef),
+        },
+      ];
+
+      if (Array.isArray(this.toggleButtonClass)) {
+        classes.push(...this.toggleButtonClass);
+      } else {
+        classes.push(this.toggleButtonClass);
+      }
+
+      return classes;
     },
     footerSlotProps() {
       return {
@@ -145,6 +168,12 @@ export default {
     },
     buttonText() {
       return this.selectedRefForDisplay || this.i18n.noRefSelected;
+    },
+    isTagRefType() {
+      return this.refType === TAG_REF_TYPE;
+    },
+    isBranchRefType() {
+      return this.refType === BRANCH_REF_TYPE;
     },
   },
   watch: {
@@ -226,7 +255,7 @@ export default {
   <div>
     <gl-dropdown
       :header-text="i18n.dropdownHeader"
-      :toggle-class="toggleButtonClass"
+      :toggle-class="extendedToggleButtonClass"
       :text="buttonText"
       class="ref-selector gl-w-full"
       v-bind="$attrs"
@@ -273,6 +302,7 @@ export default {
             :show-header="showSectionHeaders"
             data-testid="branches-section"
             data-qa-selector="branches_section"
+            :should-show-check="!useSymbolicRefNames || isBranchRefType"
             @selected="selectRef($event)"
           />
 
@@ -289,6 +319,7 @@ export default {
             :error-message="i18n.tagsErrorMessage"
             :show-header="showSectionHeaders"
             data-testid="tags-section"
+            :should-show-check="!useSymbolicRefNames || isTagRefType"
             @selected="selectRef($event)"
           />
 

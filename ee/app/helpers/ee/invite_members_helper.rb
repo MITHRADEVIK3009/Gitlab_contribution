@@ -19,22 +19,48 @@ module EE
       dataset = super
 
       free_user_cap = ::Namespaces::FreeUserCap::Enforcement.new(source.root_ancestor)
+      notification_free_user_cap = ::Namespaces::FreeUserCap::Notification.new(source.root_ancestor)
 
-      return dataset unless free_user_cap.enforce_cap?
+      if source.root_ancestor.trial_active? && free_user_cap.qualified_namespace?
+        dataset[:active_trial_dataset] = ::Gitlab::Json.dump(active_trial_dataset(source))
+      end
 
-      dataset.merge(
-        users_limit_dataset: ::Gitlab::Json.dump(
-          {
-            new_trial_registration_path: new_trial_path,
-            members_path: group_usage_quotas_path(source.root_ancestor),
-            purchase_path: group_billings_path(source.root_ancestor),
-            reached_limit: free_user_cap.reached_limit?,
-            close_to_dashboard_limit: free_user_cap.close_to_dashboard_limit?,
-            remaining_seats: free_user_cap.remaining_seats,
-            free_users_limit: ::Namespaces::FreeUserCap.dashboard_limit
-          }
+      if free_user_cap.enforce_cap? || notification_free_user_cap.enforce_cap?
+        dataset[:users_limit_dataset] = ::Gitlab::Json.dump(
+          users_limit_dataset(source, free_user_cap, notification_free_user_cap)
         )
-      )
+      end
+
+      dataset
+    end
+
+    def active_trial_dataset(source)
+      {
+        purchase_path: group_billings_path(source.root_ancestor),
+        free_users_limit: ::Namespaces::FreeUserCap.dashboard_limit
+      }
+    end
+
+    def users_limit_dataset(source, free_user_cap, notification_free_user_cap)
+      alert_variant =
+        if free_user_cap.enforce_cap?
+          if free_user_cap.reached_limit?
+            ::Namespaces::FreeUserCap::REACHED_LIMIT_VARIANT
+          elsif free_user_cap.close_to_dashboard_limit?
+            ::Namespaces::FreeUserCap::CLOSE_TO_LIMIT_VARIANT
+          end
+        elsif notification_free_user_cap.over_limit?
+          ::Namespaces::FreeUserCap::NOTIFICATION_LIMIT_VARIANT
+        end
+
+      {
+        alert_variant: alert_variant,
+        new_trial_registration_path: new_trial_path,
+        members_path: group_usage_quotas_path(source.root_ancestor),
+        purchase_path: group_billings_path(source.root_ancestor),
+        remaining_seats: free_user_cap.remaining_seats,
+        free_users_limit: ::Namespaces::FreeUserCap.dashboard_limit
+      }
     end
 
     override :users_filter_data
@@ -44,6 +70,16 @@ module EE
       return {} unless root_group&.enforced_sso? && root_group.saml_provider&.id
 
       { users_filter: 'saml_provider_id', filter_id: root_group.saml_provider.id }
+    end
+
+    private
+
+    override :show_invite_members_for_task?
+    def show_invite_members_for_task?(source)
+      invite_for_help_continuous_onboarding = source.is_a?(Project) &&
+        experiment(:invite_for_help_continuous_onboarding, namespace: source.namespace).assigned.name == 'candidate'
+
+      super || invite_for_help_continuous_onboarding
     end
   end
 end

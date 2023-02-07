@@ -168,7 +168,7 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams do
 
   describe 'optional `value_stream`' do
     context 'when `value_stream` is not empty' do
-      let(:value_stream) { instance_double('Analytics::CycleAnalytics::GroupValueStream') }
+      let(:value_stream) { instance_double('Analytics::CycleAnalytics::ValueStream') }
 
       before do
         params[:value_stream] = value_stream
@@ -187,9 +187,11 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams do
   end
 
   describe 'issuable filter params' do
-    let_it_be(:stage) { create(:cycle_analytics_group_stage, group: root_group) }
+    let_it_be(:stage) { create(:cycle_analytics_stage, namespace: root_group) }
 
     before do
+      stub_licensed_features(cycle_analytics_for_groups: true)
+
       params.merge!(
         milestone_title: 'title',
         assignee_username: ['username1'],
@@ -247,14 +249,5 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams do
     subject(:value) { described_class.new(params).to_data_collector_params[:use_aggregated_data_collector] }
 
     it { is_expected.to eq(true) }
-
-    context 'when the aggregation is disabled by the user' do
-      before do
-        aggregation = ::Analytics::CycleAnalytics::Aggregation.safe_create_for_group(root_group)
-        aggregation.update!(enabled: false)
-      end
-
-      it { is_expected.to eq(false) }
-    end
   end
 end

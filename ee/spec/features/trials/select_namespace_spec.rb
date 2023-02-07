@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe 'Trial Select Namespace', :js, feature_category: :purchase do
-  include ListboxInputHelper
+  include ListboxHelpers
 
   let_it_be(:group) { create(:group, path: 'group-test') }
   let_it_be(:new_group_name) { 'GitLab' }
@@ -41,7 +41,7 @@ RSpec.describe 'Trial Select Namespace', :js, feature_category: :purchase do
 
     context 'selects create a new group' do
       before do
-        listbox_input "Create group", from: '[data-testid="namespace-selector"]'
+        select_from_listbox 'Create group', from: 'Please select a group'
       end
 
       it 'shows the new group name input' do
@@ -52,8 +52,9 @@ RSpec.describe 'Trial Select Namespace', :js, feature_category: :purchase do
       context 'enters a valid new group name' do
         context 'when user can create groups' do
           it 'proceeds to the next step' do
-            service = instance_double(GitlabSubscriptions::Trials::ApplyTrialService, execute: ServiceResponse.success)
-            expect(GitlabSubscriptions::Trials::ApplyTrialService).to receive(:new).and_return(service)
+            expect_next_instance_of(GitlabSubscriptions::Trials::ApplyTrialService) do |instance|
+              expect(instance).to receive(:execute).and_return(ServiceResponse.success)
+            end
 
             fill_in 'new_group_name', with: new_group_name
 
@@ -85,8 +86,9 @@ RSpec.describe 'Trial Select Namespace', :js, feature_category: :purchase do
         let!(:namespace) { create(:namespace, owner_id: user.id, path: 'gitlab') }
 
         it 'proceeds to the next step with a unique url' do
-          service = instance_double(GitlabSubscriptions::Trials::ApplyTrialService, execute: ServiceResponse.success)
-          expect(GitlabSubscriptions::Trials::ApplyTrialService).to receive(:new).and_return(service)
+          expect_next_instance_of(GitlabSubscriptions::Trials::ApplyTrialService) do |instance|
+            expect(instance).to receive(:execute).and_return(ServiceResponse.success)
+          end
 
           fill_in 'new_group_name', with: namespace.path
 
@@ -113,7 +115,7 @@ RSpec.describe 'Trial Select Namespace', :js, feature_category: :purchase do
 
     context 'selects an existing group' do
       before do
-        listbox_input group.name, from: '[data-testid="namespace-selector"]'
+        select_from_listbox group.name, from: 'Please select a group'
       end
 
       context 'without trial plan' do
@@ -123,8 +125,9 @@ RSpec.describe 'Trial Select Namespace', :js, feature_category: :purchase do
         end
 
         it 'applies trial and redirects to dashboard' do
-          service = instance_double(GitlabSubscriptions::Trials::ApplyTrialService, execute: ServiceResponse.success)
-          expect(GitlabSubscriptions::Trials::ApplyTrialService).to receive(:new).and_return(service)
+          expect_next_instance_of(GitlabSubscriptions::Trials::ApplyTrialService) do |instance|
+            expect(instance).to receive(:execute).and_return(ServiceResponse.success)
+          end
 
           click_button 'Start your free trial'
 
@@ -138,9 +141,9 @@ RSpec.describe 'Trial Select Namespace', :js, feature_category: :purchase do
         let!(:error_message) { 'Validation failed: Gl namespace can have only one trial' }
 
         it 'shows validation error' do
-          service = instance_double(GitlabSubscriptions::Trials::ApplyTrialService,
-                                    execute: ServiceResponse.error(message: error_message))
-          expect(GitlabSubscriptions::Trials::ApplyTrialService).to receive(:new).and_return(service)
+          expect_next_instance_of(GitlabSubscriptions::Trials::ApplyTrialService) do |instance|
+            expect(instance).to receive(:execute).and_return(ServiceResponse.error(message: error_message))
+          end
 
           click_button 'Start your free trial'
 
@@ -149,7 +152,7 @@ RSpec.describe 'Trial Select Namespace', :js, feature_category: :purchase do
           expect(find_field('namespace_id', type: :hidden).value).to eq(group.id.to_s)
 
           # new group name should be functional
-          listbox_input 'Create group', from: '[data-testid="namespace-selector"]'
+          select_from_listbox 'Create group', from: group.name
 
           expect(page).to have_field('new_group_name')
           expect(find('#trial_entity_individual').checked?).to be(false)

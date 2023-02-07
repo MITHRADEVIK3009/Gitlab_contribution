@@ -40,7 +40,11 @@ RSpec.describe TodosHelper do
   end
 
   let_it_be(:group_todo) do
-    create(:todo, target: group)
+    create(:todo, target: group, group: group, project: nil, user: user)
+  end
+
+  let_it_be(:project_access_request_todo) do
+    create(:todo, target: project, action: Todo::MEMBER_ACCESS_REQUESTED)
   end
 
   describe '#todos_count_format' do
@@ -172,7 +176,17 @@ RSpec.describe TodosHelper do
       it 'responds with access requests tab' do
         path = helper.todo_target_path(group_access_request_todo)
 
-        access_request_path = Gitlab::Routing.url_helpers.group_group_members_url(group, tab: 'access_requests')
+        access_request_path = Gitlab::Routing.url_helpers.group_group_members_path(group, tab: 'access_requests')
+
+        expect(path).to eq(access_request_path)
+      end
+    end
+
+    context 'when a user requests access to project' do
+      it 'responds with access requests tab' do
+        path = helper.todo_target_path(project_access_request_todo)
+
+        access_request_path = Gitlab::Routing.url_helpers.project_project_members_path(project, tab: 'access_requests')
 
         expect(path).to eq(access_request_path)
       end
@@ -374,12 +388,20 @@ RSpec.describe TodosHelper do
     end
 
     context 'member access requested' do
-      context 'when source is group' do
+      context 'when target is group' do
         it 'returns group access message' do
           group_todo.action = Todo::MEMBER_ACCESS_REQUESTED
 
           expect(helper.todo_action_name(group_todo)).to eq(
             format(s_("Todos|has requested access to group %{which}"), which: _(group.name))
+          )
+        end
+      end
+
+      context 'when target is project' do
+        it 'returns project access message' do
+          expect(helper.todo_action_name(project_access_request_todo)).to eq(
+            format(s_("Todos|has requested access to project %{which}"), which: _(project.name))
           )
         end
       end
@@ -411,6 +433,23 @@ RSpec.describe TodosHelper do
       end
 
       it { expect(result).to match("Due #{l(Date.tomorrow, format: Date::DATE_FORMATS[:medium])}") }
+    end
+  end
+
+  describe '#todo_parent_path' do
+    context 'when todo resource parent is a group' do
+      subject(:result) { helper.todo_parent_path(group_todo) }
+
+      it { expect(result).to eq(group_todo.group.name) }
+    end
+
+    context 'when todo resource parent is not a group' do
+      it 'returns project title with namespace' do
+        result = helper.todo_parent_path(project_access_request_todo)
+
+        expect(result).to include(project_access_request_todo.project.name)
+        expect(result).to include(project_access_request_todo.project.namespace.human_name)
+      end
     end
   end
 end

@@ -1,6 +1,4 @@
 import { s__, __ } from '~/locale';
-import { helpPagePath } from '~/helpers/help_page_helper';
-import { days, percentHundred } from '~/lib/utils/unit_format';
 import { thWidthPercent } from '~/lib/utils/table_utility';
 import {
   getStartOfDay,
@@ -9,79 +7,69 @@ import {
   nMonthsBefore,
   monthInWords,
 } from '~/lib/utils/datetime_utility';
-import {
-  DEPLOYMENT_FREQUENCY_METRIC_TYPE,
-  LEAD_TIME_FOR_CHANGES,
-  TIME_TO_RESTORE_SERVICE,
-  CHANGE_FAILURE_RATE,
-} from 'ee/api/dora_api';
-import {
-  LEAD_TIME_METRIC_TYPE,
-  CYCLE_TIME_METRIC_TYPE,
-  ISSUES_METRIC_TYPE,
-  DEPLOYS_METRIC_TYPE,
-} from '~/api/analytics_api';
+import { KEY_METRICS, DORA_METRICS } from '~/analytics/shared/constants';
 
-const UNITS = {
-  PER_DAY: {
-    chartUnits: __('/day'),
-    formatValue: (value) => days(value, 1, { unitSeparator: '/' }),
-  },
-  DAYS: {
-    chartUnits: __('days'),
-    formatValue: (value) => days(value, 1, { unitSeparator: ' ' }),
-  },
-  PERCENT: {
-    chartUnits: '%',
-    formatValue: (value) => percentHundred(value, 2),
-  },
+export const UNITS = {
+  COUNT: 'COUNT',
+  DAYS: 'DAYS',
+  PER_DAY: 'PER_DAY',
+  PERCENT: 'PERCENT',
 };
 
-export const DORA_METRICS = {
-  [DEPLOYMENT_FREQUENCY_METRIC_TYPE]: {
+export const TABLE_METRICS = {
+  [DORA_METRICS.DEPLOYMENT_FREQUENCY]: {
     label: s__('DORA4Metrics|Deployment Frequency'),
-    ...UNITS.PER_DAY,
+    units: UNITS.PER_DAY,
   },
-  [LEAD_TIME_FOR_CHANGES]: {
+  [DORA_METRICS.LEAD_TIME_FOR_CHANGES]: {
     label: s__('DORA4Metrics|Lead Time for Changes'),
     invertTrendColor: true,
-    ...UNITS.DAYS,
+    units: UNITS.DAYS,
   },
-  [TIME_TO_RESTORE_SERVICE]: {
+  [DORA_METRICS.TIME_TO_RESTORE_SERVICE]: {
     label: s__('DORA4Metrics|Time to Restore Service'),
     invertTrendColor: true,
-    ...UNITS.DAYS,
+    units: UNITS.DAYS,
   },
-  [CHANGE_FAILURE_RATE]: {
+  [DORA_METRICS.CHANGE_FAILURE_RATE]: {
     label: s__('DORA4Metrics|Change Failure Rate'),
     invertTrendColor: true,
-    ...UNITS.PERCENT,
+    units: UNITS.PERCENT,
   },
-  [LEAD_TIME_METRIC_TYPE]: {
+  [KEY_METRICS.LEAD_TIME]: {
     label: s__('DORA4Metrics|Lead time'),
     invertTrendColor: true,
-    ...UNITS.DAYS,
+    units: UNITS.DAYS,
   },
-  [CYCLE_TIME_METRIC_TYPE]: {
+  [KEY_METRICS.CYCLE_TIME]: {
     label: s__('DORA4Metrics|Cycle time'),
     invertTrendColor: true,
-    ...UNITS.DAYS,
+    units: UNITS.DAYS,
   },
-  [ISSUES_METRIC_TYPE]: {
+  [KEY_METRICS.ISSUES]: {
     label: s__('DORA4Metrics|New issues'),
-    formatValue: (value) => value,
+    units: UNITS.COUNT,
   },
-  [DEPLOYS_METRIC_TYPE]: {
+  [KEY_METRICS.DEPLOYS]: {
     label: s__('DORA4Metrics|Deploys'),
-    formatValue: (value) => value,
+    units: UNITS.COUNT,
   },
 };
 
-export const DASHBOARD_TITLE = __('DevOps metrics comparison (Beta)');
-export const DASHBOARD_DESCRIPTION_GROUP = s__('DORA4Metrics|DORA metrics for %{name} group');
-export const DASHBOARD_DESCRIPTION_PROJECT = s__('DORA4Metrics|DORA metrics for %{name} project');
+export const DASHBOARD_TITLE = __('Value Streams Dashboard (Beta)');
+export const DASHBOARD_DESCRIPTION_GROUP = s__('DORA4Metrics|Metrics comparison for %{name} group');
+export const DASHBOARD_DESCRIPTION_PROJECT = s__(
+  'DORA4Metrics|Metrics comparison for %{name} project',
+);
 export const DASHBOARD_NO_DATA = __('No data available');
 export const DASHBOARD_LOADING_FAILURE = __('Failed to load');
+export const DASHBOARD_FEEDBACK_INFORMATION = s__(
+  'DevopsMetricsDashboard|%{strongStart}Beta feature:%{strongEnd} Leave your thoughts in the %{linkStart}feedback issue%{linkEnd}.',
+);
+export const DASHBOARD_FEEDBACK_LINK = 'https://gitlab.com/gitlab-org/gitlab/-/issues/381787';
+
+export const CHART_GRADIENT = ['#499767', '#5252B5'];
+export const CHART_GRADIENT_INVERTED = [...CHART_GRADIENT].reverse();
 export const CHART_LOADING_FAILURE = s__('DORA4Metrics|Failed to load charts');
 
 const NOW = new Date();
@@ -142,70 +130,13 @@ export const DASHBOARD_TABLE_FIELDS = [
     start: nMonthsBefore(NOW, 6),
     end: NOW,
     thClass: thWidthPercent(15),
+    tdClass: 'gl-py-2! gl-pointer-events-none',
   },
 ];
 
-export const METRIC_TOOLTIPS = {
-  [DEPLOYMENT_FREQUENCY_METRIC_TYPE]: {
-    description: s__(
-      'DORA4Metrics|Average number of deployments to production per day. This metric measures how often value is delivered to end users.',
-    ),
-    groupLink: '-/analytics/ci_cd?tab=deployment-frequency',
-    projectLink: '-/pipelines/charts?chart=deployment-frequency',
-    docsLink: helpPagePath('user/analytics/dora_metrics', { anchor: 'deployment-frequency' }),
-  },
-  [LEAD_TIME_FOR_CHANGES]: {
-    description: s__(
-      'DORA4Metrics|The time to successfully deliver a commit into production. This metric reflects the efficiency of CI/CD pipelines.',
-    ),
-    groupLink: '-/analytics/ci_cd?tab=lead-time',
-    projectLink: '-/pipelines/charts?chart=lead-time',
-    docsLink: helpPagePath('user/analytics/dora_metrics', { anchor: 'lead-time-for-changes' }),
-  },
-  [TIME_TO_RESTORE_SERVICE]: {
-    description: s__(
-      'DORA4Metrics|The time it takes an organization to recover from a failure in production.',
-    ),
-    groupLink: '-/analytics/ci_cd?tab=time-to-restore-service',
-    projectLink: '-/pipelines/charts?chart=time-to-restore-service',
-    docsLink: helpPagePath('user/analytics/dora_metrics', { anchor: 'time-to-restore-service' }),
-  },
-  [CHANGE_FAILURE_RATE]: {
-    description: s__(
-      'DORA4Metrics|Percentage of deployments that cause an incident in production.',
-    ),
-    groupLink: '-/analytics/ci_cd?tab=change-failure-rate',
-    projectLink: '-/pipelines/charts?chart=change-failure-rate',
-    docsLink: helpPagePath('user/analytics/dora_metrics', { anchor: 'change-failure-rate' }),
-  },
-  [LEAD_TIME_METRIC_TYPE]: {
-    description: s__('DORA4Metrics|Median time from issue created to issue closed.'),
-    groupLink: '-/analytics/value_stream_analytics',
-    projectLink: '-/value_stream_analytics',
-    docsLink: helpPagePath('user/analytics/value_stream_analytics', {
-      anchor: 'view-the-lead-time-and-cycle-time-for-issues',
-    }),
-  },
-  [CYCLE_TIME_METRIC_TYPE]: {
-    description: s__(
-      "DORA4Metrics|Median time from the earliest commit of a linked issue's merge request to when that issue is closed.",
-    ),
-    groupLink: '-/analytics/value_stream_analytics',
-    projectLink: '-/value_stream_analytics',
-    docsLink: helpPagePath('user/analytics/value_stream_analytics', {
-      anchor: 'view-the-lead-time-and-cycle-time-for-issues',
-    }),
-  },
-  [ISSUES_METRIC_TYPE]: {
-    description: s__('DORA4Metrics|Number of new issues created.'),
-    groupLink: '-/issues_analytics',
-    projectLink: '-/analytics/issues_analytics',
-    docsLink: helpPagePath('user/analytics/issue_analytics'),
-  },
-  [DEPLOYS_METRIC_TYPE]: {
-    description: s__('DORA4Metrics|Total number of deploys to production.'),
-    groupLink: '-/analytics/productivity_analytics',
-    projectLink: '-/analytics/merge_request_analytics',
-    docsLink: helpPagePath('user/analytics/merge_request_analytics'),
-  },
+export const CHART_TOOLTIP_UNITS = {
+  [UNITS.COUNT]: undefined,
+  [UNITS.DAYS]: __('days'),
+  [UNITS.PER_DAY]: __('/day'),
+  [UNITS.PERCENT]: '%',
 };

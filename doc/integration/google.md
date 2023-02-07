@@ -51,7 +51,7 @@ In Google's side:
 
    1. Go to the [Google API Console](https://console.developers.google.com/apis/dashboard).
    1. Select **ENABLE APIS AND SERVICES** at the top of the page.
-   1. Find each of the above APIs. On the page for the API, press the **ENABLE** button.
+   1. Find each of the above APIs. On the page for the API, select **ENABLE**.
       It may take a few minutes for the API to be fully functional.
 
 On your GitLab server:
@@ -71,7 +71,9 @@ On your GitLab server:
    sudo -u git -H editor config/gitlab.yml
    ```
 
-1. See [Configure initial settings](omniauth.md#configure-initial-settings) for initial settings.
+1. Edit the [common configuration file settings](omniauth.md#configure-common-settings)
+   to add `google_oauth2` as a single sign-on provider. This enables Just-In-Time
+   account provisioning for users who do not have an existing GitLab account.
 1. Add the provider configuration:
 
    For Omnibus GitLab:

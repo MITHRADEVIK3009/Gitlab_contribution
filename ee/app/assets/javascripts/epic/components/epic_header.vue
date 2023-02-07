@@ -19,8 +19,7 @@ import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link
 import ConfidentialityBadge from '~/vue_shared/components/confidentiality_badge.vue';
 import DeleteIssueModal from '~/issues/show/components/delete_issue_modal.vue';
 
-import { IssuableType, WorkspaceType } from '~/issues/constants';
-import { statusType } from '../constants';
+import { IssuableType, STATUS_CLOSED, STATUS_OPEN, WorkspaceType } from '~/issues/constants';
 import epicUtils from '../utils/epic_utils';
 
 export default {
@@ -28,7 +27,7 @@ export default {
   IssuableType,
   deleteModalId: 'delete-modal-id',
   directives: {
-    GlTooltipDirective,
+    GlTooltip: GlTooltipDirective,
     GlModal: GlModalDirective,
   },
   components: {
@@ -90,7 +89,7 @@ export default {
     epicUtils.bindDocumentEvent(EVENT_ISSUABLE_VUE_APP_CHANGE, (e, isClosed) => {
       const isEpicOpen = e.detail ? !e.detail.isClosed : !isClosed;
       this.requestEpicStatusChangeSuccess({
-        state: isEpicOpen ? statusType.open : statusType.close,
+        state: isEpicOpen ? STATUS_OPEN : STATUS_CLOSED,
       });
     });
   },
@@ -192,11 +191,14 @@ export default {
 
       <gl-dropdown
         v-if="canCreate || canDestroy"
+        v-gl-tooltip.hover
         class="gl-display-none gl-sm-display-inline-flex! gl-ml-3"
         icon="ellipsis_v"
         category="tertiary"
         :text="$options.i18n.dropdownText"
         :text-sr-only="true"
+        :title="$options.i18n.dropdownText"
+        :aria-label="$options.i18n.dropdownText"
         no-caret
         right
         data-testid="desktop-dropdown"

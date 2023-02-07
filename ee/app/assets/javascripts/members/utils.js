@@ -6,6 +6,7 @@ export {
   isDirectMember,
   isCurrentUser,
   canRemove,
+  canRemoveBlockedByLastOwner,
   canResend,
   canUpdate,
 } from '~/members/utils';
@@ -39,7 +40,15 @@ export const generateBadges = ({ member, isCurrentUser, canManageMembers }) => [
   },
 ];
 
+export const canDisableTwoFactor = (member) => {
+  if (gon.features?.groupOwnersToDisableTwoFactor) {
+    return Boolean(member.canDisableTwoFactor);
+  }
+  return false;
+};
+
 export const canOverride = (member) => member.canOverride && isDirectMember(member);
+
 export const canUnban = (member) => {
   return Boolean(member.banned) && member.canUnban;
 };

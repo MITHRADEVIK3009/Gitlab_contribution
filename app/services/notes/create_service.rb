@@ -4,7 +4,7 @@ module Notes
   class CreateService < ::Notes::BaseService
     include IncidentManagement::UsageData
 
-    def execute(skip_capture_diff_note_position: false)
+    def execute(skip_capture_diff_note_position: false, skip_merge_status_trigger: false)
       note = Notes::BuildService.new(project, current_user, params.except(:merge_request_diff_head_sha)).execute
 
       # n+1: https://gitlab.com/gitlab-org/gitlab-foss/issues/37440
@@ -34,7 +34,13 @@ module Notes
           end
         end
 
-        when_saved(note, skip_capture_diff_note_position: skip_capture_diff_note_position) if note_saved
+        if note_saved
+          when_saved(
+            note,
+            skip_capture_diff_note_position: skip_capture_diff_note_position,
+            skip_merge_status_trigger: skip_merge_status_trigger
+          )
+        end
       end
 
       note
@@ -72,15 +78,21 @@ module Notes
       end
     end
 
-    def when_saved(note, skip_capture_diff_note_position: false)
+    def when_saved(note, skip_capture_diff_note_position: false, skip_merge_status_trigger: false)
       todo_service.new_note(note, current_user)
       clear_noteable_diffs_cache(note)
       Suggestions::CreateService.new(note).execute
       increment_usage_counter(note)
       track_event(note, current_user)
 
-      if !skip_capture_diff_note_position && note.for_merge_request? && note.diff_note? && note.start_of_discussion?
-        Discussions::CaptureDiffNotePositionService.new(note.noteable, note.diff_file&.paths).execute(note.discussion)
+      if note.for_merge_request? && note.start_of_discussion?
+        if !skip_capture_diff_note_position && note.diff_note?
+          Discussions::CaptureDiffNotePositionService.new(note.noteable, note.diff_file&.paths).execute(note.discussion)
+        end
+
+        if !skip_merge_status_trigger && note.to_be_resolved?
+          GraphqlTriggers.merge_request_merge_status_updated(note.noteable)
+        end
       end
     end
 
@@ -125,8 +137,6 @@ module Notes
     end
 
     def invalid_reviewers?(update_params)
-      return false unless Feature.enabled?(:limit_reviewer_and_assignee_size)
-
       if update_params.key?(:reviewer_ids)
         possible_reviewers = update_params[:reviewer_ids]&.uniq&.size
 
@@ -154,6 +164,20 @@ module Notes
 
       if Feature.enabled?(:notes_create_service_tracking, project)
         Gitlab::Tracking.event('Notes::CreateService', 'execute', **tracking_data_for(note))
+      end
+
+      if Feature.enabled?(:route_hll_to_snowplow_phase4, project&.namespace) && note.for_commit?
+        metric_key_path = 'counts.commit_comment'
+
+        Gitlab::Tracking.event(
+          'Notes::CreateService',
+          'create_commit_comment',
+          project: project,
+          namespace: project&.namespace,
+          user: user,
+          label: metric_key_path,
+          context: [Gitlab::Tracking::ServicePingContext.new(data_source: :redis, key_path: metric_key_path).to_context]
+        )
       end
     end
 

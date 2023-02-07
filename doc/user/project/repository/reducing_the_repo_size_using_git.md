@@ -63,7 +63,7 @@ To purge files from a GitLab repository:
 1. Clone a fresh copy of the repository from the bundle using  `--bare` and `--mirror` options:
 
    ```shell
-   git clone --bare --mirror /path/to/project.bundle
+   git clone --bare /path/to/project.bundle
    ```
 
 1. Go to the `project.git` directory:
@@ -84,7 +84,7 @@ To purge files from a GitLab repository:
    ```shell
    # Using git filter-repo
    git filter-repo --analyze
-   head .git/filter-repo/analysis/*-{all,deleted}-sizes.txt
+   head filter-repo/analysis/*-{all,deleted}-sizes.txt
 
    # Using git-sizer
    git-sizer
@@ -110,14 +110,14 @@ To purge files from a GitLab repository:
    for more examples and the complete documentation.
 
 1. Because you are trying to remove internal refs,
-   you'll later rely on `commit-map` files produced by each run
+   you need the `commit-map` files produced by each run
    to tell you which internal refs to remove.
    Every `git filter-repo` run creates a new `commit-map`,
    and overwrites the `commit-map` from the previous run.
    You can use the following command to back up each `commit-map` file:
 
    ```shell
-   cp .git/filter-repo/commit-map ./_filter_repo_commit_map_$(date +%s)
+   cp filter-repo/commit-map ./_filter_repo_commit_map_$(date +%s)
    ```
 
    Repeat this step and all following steps (including the [repository cleanup](#repository-cleanup) step)
@@ -174,7 +174,7 @@ To clean up a repository:
 1. Upload a list of objects. For example, a `commit-map` file created by `git filter-repo` which is located in the
    `filter-repo` directory.
 
-   If your `commit-map` file is larger than about 250KB or 3000 lines, the file can be split and uploaded piece by piece:
+   If your `commit-map` file is larger than about 250 KB or 3000 lines, the file can be split and uploaded piece by piece:
 
    ```shell
    split -l 3000 filter-repo/commit-map filter-repo/commit-map-

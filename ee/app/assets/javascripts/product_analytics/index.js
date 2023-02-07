@@ -1,4 +1,6 @@
 import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+import createDefaultClient from '~/lib/graphql';
 import AnalyticsApp from './product_analytics_app.vue';
 import createRouter from './router';
 
@@ -12,16 +14,25 @@ export default () => {
   const {
     jitsuKey,
     projectId,
+    projectFullPath,
     jitsuHost,
     jitsuProjectId,
     chartEmptyStateIllustrationPath,
+    routerBase,
   } = el.dataset;
+  Vue.use(VueApollo);
+
+  const apolloProvider = new VueApollo({
+    defaultClient: createDefaultClient(),
+  });
 
   return new Vue({
     el,
-    router: createRouter(),
+    apolloProvider,
+    router: createRouter(routerBase),
     provide: {
       jitsuKey,
+      projectFullPath,
       projectId,
       jitsuHost,
       jitsuProjectId,

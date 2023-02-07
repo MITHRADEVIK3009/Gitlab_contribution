@@ -10,14 +10,18 @@ import {
   OPERATOR_NOT,
   OPERATOR_IS,
   OPERATORS_IS_NOT,
+  OPERATORS_IS_NOT_OR,
+  OPERATOR_OR,
   TOKEN_TITLE_AUTHOR,
   TOKEN_TITLE_CONFIDENTIAL,
+  TOKEN_TITLE_GROUP,
   TOKEN_TITLE_LABEL,
   TOKEN_TITLE_MILESTONE,
   TOKEN_TITLE_MY_REACTION,
   TOKEN_TYPE_AUTHOR,
   TOKEN_TYPE_CONFIDENTIAL,
   TOKEN_TYPE_EPIC,
+  TOKEN_TYPE_GROUP,
   TOKEN_TYPE_LABEL,
   TOKEN_TYPE_MILESTONE,
   TOKEN_TYPE_MY_REACTION,
@@ -27,12 +31,18 @@ import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_t
 import EmojiToken from '~/vue_shared/components/filtered_search_bar/tokens/emoji_token.vue';
 import LabelToken from '~/vue_shared/components/filtered_search_bar/tokens/label_token.vue';
 import MilestoneToken from '~/vue_shared/components/filtered_search_bar/tokens/milestone_token.vue';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { TOKEN_TITLE_EPIC } from 'ee/vue_shared/components/filtered_search_bar/constants';
 import EpicToken from 'ee/vue_shared/components/filtered_search_bar/tokens/epic_token.vue';
+import GroupToken from 'ee/vue_shared/components/filtered_search_bar/tokens/group_token.vue';
 
 export default {
+  mixins: [glFeatureFlagMixin()],
   inject: ['groupFullPath', 'groupMilestonesPath'],
   computed: {
+    hasOrFeature() {
+      return this.glFeatures.orIssuableQueries;
+    },
     urlParams() {
       const {
         in: searchWithin,
@@ -43,9 +53,11 @@ export default {
         confidential,
         myReactionEmoji,
         epicIid,
+        groupPath,
         'not[authorUsername]': notAuthorUsername,
         'not[myReactionEmoji]': notMyReactionEmoji,
         'not[labelName]': notLabelName,
+        'or[labelName]': orLabelName,
       } = this.filterParams || {};
 
       return {
@@ -63,10 +75,12 @@ export default {
         confidential,
         my_reaction_emoji: myReactionEmoji,
         epic_iid: epicIid,
+        group_path: groupPath,
         search,
         'not[author_username]': notAuthorUsername,
         'not[my_reaction_emoji]': notMyReactionEmoji,
         'not[label_name][]': notLabelName,
+        'or[label_name][]': orLabelName,
         progress: this.progressTracking,
         show_progress: this.isProgressTrackingActive,
         show_milestones: this.isShowingMilestones,
@@ -110,7 +124,7 @@ export default {
           unique: false,
           symbol: '~',
           token: LabelToken,
-          operators: OPERATORS_IS_NOT,
+          operators: this.hasOrFeature ? OPERATORS_IS_NOT_OR : OPERATORS_IS_NOT,
           recentSuggestionsStorageKey: `${this.groupFullPath}-epics-recent-tokens-label_name`,
           fetchLabels: (search = '') => {
             const params = {
@@ -162,6 +176,15 @@ export default {
             { icon: 'eye-slash', value: true, title: __('Yes') },
             { icon: 'eye', value: false, title: __('No') },
           ],
+        },
+        {
+          type: TOKEN_TYPE_GROUP,
+          icon: 'group',
+          title: TOKEN_TITLE_GROUP,
+          unique: true,
+          token: GroupToken,
+          operators: OPERATORS_IS,
+          fullPath: this.groupFullPath,
         },
       ];
 
@@ -217,9 +240,11 @@ export default {
         myReactionEmoji,
         search,
         epicIid,
+        groupPath,
         'not[authorUsername]': notAuthorUsername,
         'not[myReactionEmoji]': notMyReactionEmoji,
         'not[labelName]': notLabelName,
+        'or[labelName]': orLabelName,
       } = this.filterParams || {};
       const filteredSearchValue = [];
 
@@ -260,6 +285,14 @@ export default {
           })),
         );
       }
+      if (orLabelName?.length && this.hasOrFeature) {
+        filteredSearchValue.push(
+          ...orLabelName.map((label) => ({
+            type: TOKEN_TYPE_LABEL,
+            value: { data: label, operator: OPERATOR_OR },
+          })),
+        );
+      }
 
       if (milestoneTitle) {
         filteredSearchValue.push({
@@ -295,6 +328,13 @@ export default {
         });
       }
 
+      if (groupPath) {
+        filteredSearchValue.push({
+          type: TOKEN_TYPE_GROUP,
+          value: { data: groupPath },
+        });
+      }
+
       if (search) {
         filteredSearchValue.push(search);
       }
@@ -305,6 +345,7 @@ export default {
       const filterParams = {};
       const labels = [];
       const notLabels = [];
+      const orLabels = [];
       const plainText = [];
 
       filters.forEach((filter) => {
@@ -318,6 +359,8 @@ export default {
           case TOKEN_TYPE_LABEL:
             if (filter.value.operator === OPERATOR_NOT) {
               notLabels.push(filter.value.data);
+            } else if (filter.value.operator === OPERATOR_OR) {
+              orLabels.push(filter.value.data);
             } else {
               labels.push(filter.value.data);
             }
@@ -338,6 +381,9 @@ export default {
           case TOKEN_TYPE_EPIC:
             filterParams.epicIid = filter.value.data;
             break;
+          case TOKEN_TYPE_GROUP:
+            filterParams.groupPath = filter.value.data;
+            break;
           case TOKEN_TYPE_SEARCH_WITHIN:
             filterParams.in = filter.value.data;
             break;
@@ -355,6 +401,9 @@ export default {
 
       if (notLabels.length) {
         filterParams[`not[labelName]`] = notLabels;
+      }
+      if (orLabels.length) {
+        filterParams[`or[labelName]`] = orLabels;
       }
 
       if (plainText.length) {

@@ -16,12 +16,11 @@ RSpec.describe Namespace do
   it { is_expected.to have_one(:security_orchestration_policy_configuration).class_name('Security::OrchestrationPolicyConfiguration').with_foreign_key(:namespace_id) }
   it { is_expected.to have_one :upcoming_reconciliation }
   it { is_expected.to have_many(:ci_minutes_additional_packs) }
+  it { is_expected.to have_one(:storage_limit_exclusion) }
 
   it { is_expected.to delegate_method(:trial?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_ends_on).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_starts_on).to(:gitlab_subscription) }
-  it { is_expected.to delegate_method(:trial_days_remaining).to(:gitlab_subscription) }
-  it { is_expected.to delegate_method(:trial_percentage_complete).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:upgradable?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_extended_or_reactivated?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:email).to(:owner).with_prefix.allow_nil }
@@ -122,6 +121,14 @@ RSpec.describe Namespace do
       create :elasticsearch_indexed_namespace, namespace: namespace
 
       expect(namespace.use_elasticsearch?).to eq(true)
+    end
+  end
+
+  describe '#use_zoekt?', feature_category: :global_search do
+    it 'delegates to ::Zoekt::IndexedNamespace' do
+      expect(::Zoekt::IndexedNamespace).to receive(:enabled_for_namespace?).with(namespace).and_return(true)
+
+      expect(namespace.use_zoekt?).to eq(true)
     end
   end
 
@@ -287,24 +294,6 @@ RSpec.describe Namespace do
 
         it 'returns namespace with subscription set' do
           is_expected.to eq(ultimate_plan.id)
-        end
-      end
-    end
-
-    describe '.in_active_trial', :saas do
-      let_it_be(:namespaces) do
-        [
-          create(:namespace),
-          create(:namespace_with_plan),
-          create(:namespace_with_plan, trial_ends_on: Date.tomorrow)
-        ]
-      end
-
-      it 'is consistent to trial_active? method' do
-        namespaces.each do |ns|
-          consistent = described_class.in_active_trial.include?(ns) == !!ns.trial_active?
-
-          expect(consistent).to be true
         end
       end
     end
@@ -687,7 +676,7 @@ RSpec.describe Namespace do
       end
 
       it 'has all limits defined' do
-        limits = subject.attributes.except('id', 'plan_id')
+        limits = subject.attributes.except('id', 'plan_id', 'dashboard_limit_enabled_at')
         limits.each do |_attribute, limit|
           expect(limit).not_to be_nil
         end
@@ -1554,28 +1543,6 @@ RSpec.describe Namespace do
 
       expect(namespace).to be_invalid
       expect(namespace.errors[:"namespace_limit.temporary_storage_increase_ends_on"]).to be_present
-    end
-  end
-
-  describe '#additional_repo_storage_by_namespace_enabled?' do
-    let_it_be(:namespace) { build(:namespace) }
-
-    subject { namespace.additional_repo_storage_by_namespace_enabled? }
-
-    where(:namespace_storage_limit, :automatic_purchased_storage_allocation, :result) do
-      false | false | false
-      false | true  | true
-      true  | false | false
-      true  | true  | false
-    end
-
-    with_them do
-      before do
-        stub_feature_flags(namespace_storage_limit: namespace_storage_limit)
-        stub_application_setting(automatic_purchased_storage_allocation: automatic_purchased_storage_allocation)
-      end
-
-      it { is_expected.to eq(result) }
     end
   end
 

@@ -2,13 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe GitlabSchema.types['DastScannerProfile'] do
+RSpec.describe GitlabSchema.types['DastScannerProfile'], :dynamic_analysis,
+                                                                feature_category: :dynamic_application_security_testing do
   include RepoHelpers
 
   let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile) }
   let_it_be(:project) { dast_scanner_profile.project }
   let_it_be(:user) { create(:user) }
-  let_it_be(:fields) { %i[id profileName spiderTimeout targetTimeout editPath scanType useAjaxSpider showDebugMessages referencedInSecurityPolicies] }
+  let_it_be(:fields) { %i[id profileName spiderTimeout targetTimeout editPath scanType useAjaxSpider showDebugMessages referencedInSecurityPolicies tagList] }
 
   let(:response) do
     GitlabSchema.execute(

@@ -13,18 +13,18 @@ describe('AbuseCategorySelector', () => {
   let wrapper;
 
   const ACTION_PATH = '/abuse_reports/add_category';
-  const USER_ID = '1';
+  const USER_ID = 1;
   const REPORTED_FROM_URL = 'http://example.com';
 
   const createComponent = (props) => {
     wrapper = shallowMountExtended(AbuseCategorySelector, {
       propsData: {
+        reportedUserId: USER_ID,
+        reportedFromUrl: REPORTED_FROM_URL,
         ...props,
       },
       provide: {
-        formSubmitPath: ACTION_PATH,
-        userId: USER_ID,
-        reportedFromUrl: REPORTED_FROM_URL,
+        reportAbusePath: ACTION_PATH,
       },
     });
   };
@@ -54,6 +54,7 @@ describe('AbuseCategorySelector', () => {
     it('is open when prop showDrawer = true', () => {
       expect(findDrawer().exists()).toBe(true);
       expect(findDrawer().props('open')).toBe(true);
+      expect(findDrawer().props('zIndex')).toBe(300);
     });
 
     it('renders title', () => {
@@ -105,14 +106,14 @@ describe('AbuseCategorySelector', () => {
       expect(findUserId().attributes()).toMatchObject({
         type: 'hidden',
         name: 'user_id',
-        value: USER_ID,
+        value: USER_ID.toString(),
       });
     });
 
     it('renders referer as a hidden fields', () => {
       expect(findReferer().attributes()).toMatchObject({
         type: 'hidden',
-        name: 'ref_url',
+        name: 'abuse_report[reported_from_url]',
         value: REPORTED_FROM_URL,
       });
     });

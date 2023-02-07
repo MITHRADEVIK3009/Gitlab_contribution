@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "User creates a merge request", :js, feature_category: :code_review do
+RSpec.describe "User creates a merge request", :js, feature_category: :code_review_workflow do
   include ProjectForksHelper
 
   let(:approver) { create(:user) }
@@ -32,10 +32,20 @@ RSpec.describe "User creates a merge request", :js, feature_category: :code_revi
     end
 
     find(".js-source-branch").click
-    click_link("fix")
+
+    find('.gl-listbox-search-input').set('fix')
+
+    wait_for_requests
+
+    find('.gl-new-dropdown-item-text-wrapper', text: 'fix', match: :first).click
 
     find(".js-target-branch").click
-    click_link("feature")
+
+    find('.gl-listbox-search-input').set('feature')
+
+    wait_for_requests
+
+    find('.gl-new-dropdown-item-text-wrapper', text: 'feature', match: :first).click
 
     click_button("Compare branches")
 

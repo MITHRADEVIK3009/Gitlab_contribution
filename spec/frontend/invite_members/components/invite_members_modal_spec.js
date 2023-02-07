@@ -24,7 +24,11 @@ import {
 import eventHub from '~/invite_members/event_hub';
 import ContentTransition from '~/vue_shared/components/content_transition.vue';
 import axios from '~/lib/utils/axios_utils';
-import httpStatus, { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
+import {
+  HTTP_STATUS_BAD_REQUEST,
+  HTTP_STATUS_CREATED,
+  HTTP_STATUS_INTERNAL_SERVER_ERROR,
+} from '~/lib/utils/http_status';
 import { getParameterValues } from '~/lib/utils/url_utility';
 import {
   displaySuccessfulInvitationAlert,
@@ -62,6 +66,7 @@ describe('InviteMembersModal', () => {
       },
       propsData: {
         usersLimitDataset: {},
+        activeTrialDataset: {},
         fullPath: 'project',
         ...propsData,
         ...props,
@@ -79,12 +84,20 @@ describe('InviteMembersModal', () => {
     });
   };
 
-  const createInviteMembersToProjectWrapper = (usersLimitDataset = {}, stubs = {}) => {
-    createComponent({ usersLimitDataset, isProject: true }, stubs);
+  const createInviteMembersToProjectWrapper = (
+    usersLimitDataset = {},
+    activeTrialDataset = {},
+    stubs = {},
+  ) => {
+    createComponent({ usersLimitDataset, activeTrialDataset, isProject: true }, stubs);
   };
 
-  const createInviteMembersToGroupWrapper = (usersLimitDataset = {}, stubs = {}) => {
-    createComponent({ usersLimitDataset, isProject: false }, stubs);
+  const createInviteMembersToGroupWrapper = (
+    usersLimitDataset = {},
+    activeTrialDataset = {},
+    stubs = {},
+  ) => {
+    createComponent({ usersLimitDataset, activeTrialDataset, isProject: false }, stubs);
   };
 
   beforeEach(() => {
@@ -361,7 +374,7 @@ describe('InviteMembersModal', () => {
 
   describe('rendering the user limit notification', () => {
     it('shows the user limit notification alert when reached limit', () => {
-      const usersLimitDataset = { reachedLimit: true };
+      const usersLimitDataset = { alertVariant: 'reached' };
 
       createInviteMembersToProjectWrapper(usersLimitDataset);
 
@@ -369,7 +382,15 @@ describe('InviteMembersModal', () => {
     });
 
     it('shows the user limit notification alert when close to dashboard limit', () => {
-      const usersLimitDataset = { closeToDashboardLimit: true };
+      const usersLimitDataset = { alertVariant: 'close' };
+
+      createInviteMembersToProjectWrapper(usersLimitDataset);
+
+      expect(findUserLimitAlert().exists()).toBe(true);
+    });
+
+    it('shows the user limit notification alert when :preview_free_user_cap is enabled', () => {
+      const usersLimitDataset = { alertVariant: 'notification' };
 
       createInviteMembersToProjectWrapper(usersLimitDataset);
 
@@ -549,7 +570,7 @@ describe('InviteMembersModal', () => {
 
         it('displays the generic error for http server error', async () => {
           mockInvitationsApi(
-            httpStatus.INTERNAL_SERVER_ERROR,
+            HTTP_STATUS_INTERNAL_SERVER_ERROR,
             'Request failed with status code 500',
           );
 

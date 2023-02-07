@@ -28,8 +28,7 @@ module Gitlab
 
         def stages
           [
-            *group_stages,
-            *project_stages,
+            *persisted_stages,
             add_stage_event_hash_id(in_memory_lead_time_stage),
             add_stage_event_hash_id(in_memory_cycle_time_stage)
           ].uniq(&:stage_event_hash_id)
@@ -39,29 +38,25 @@ module Gitlab
 
         attr_reader :group
 
-        def group_stages
-          @group_stages ||= ::Analytics::CycleAnalytics::GroupStage.distinct_stages_within_hierarchy(group)
-        end
-
-        def project_stages
-          @project_stages ||= ::Analytics::CycleAnalytics::ProjectStage.distinct_stages_within_hierarchy(group)
+        def persisted_stages
+          @persisted_stages ||= ::Analytics::CycleAnalytics::Stage.distinct_stages_within_hierarchy(group)
         end
 
         def in_memory_lead_time_stage
-          ::Analytics::CycleAnalytics::GroupStage.new(
+          ::Analytics::CycleAnalytics::Stage.new(
             name: 'lead time', # not visible to the user
             start_event_identifier: Summary::LeadTime.start_event_identifier,
             end_event_identifier: Summary::LeadTime.end_event_identifier,
-            group: group
+            namespace: group
           )
         end
 
         def in_memory_cycle_time_stage
-          ::Analytics::CycleAnalytics::GroupStage.new(
+          ::Analytics::CycleAnalytics::Stage.new(
             name: 'cycle time',
             start_event_identifier: Summary::CycleTime.start_event_identifier,
             end_event_identifier: Summary::CycleTime.end_event_identifier,
-            group: group
+            namespace: group
           )
         end
 

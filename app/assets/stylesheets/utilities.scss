@@ -236,6 +236,10 @@ to @gitlab/ui by https://gitlab.com/gitlab-org/gitlab-ui/-/issues/1709
   }
 }
 
+.gl-mt-n5 {
+  margin-top: -$gl-spacing-scale-5;
+}
+
 // Utils below are very specific so cannot be part of GitLab UI
 .gl-md-mt-5 {
   @include gl-media-breakpoint-up(md) {
@@ -289,4 +293,8 @@ to @gitlab/ui by https://gitlab.com/gitlab-org/gitlab-ui/-/issues/1709
 // Will be moved to @gitlab/ui by https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2098
 .gl-max-w-0 {
   max-width: 0;
+}
+
+.gl-isolate {
+  isolation: isolate;
 }

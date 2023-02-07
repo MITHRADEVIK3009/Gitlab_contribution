@@ -17,6 +17,7 @@ module EE
       include WeightEventable
       include IterationEventable
       include HealthStatus
+      include Epics::MetadataCacheUpdate
 
       # widget supporting custom issue types - see https://gitlab.com/gitlab-org/gitlab/-/issues/292035
       include IssueWidgets::ActsLikeRequirement
@@ -145,7 +146,8 @@ module EE
         ::Dora::DailyMetrics::RefreshWorker.perform_async(related_production_env.id, issue.created_at.to_date.to_s)
       end
 
-      after_commit :update_cached_metadata
+      before_destroy :set_old_epic_id
+      after_save :set_epic_id_to_update_cache
     end
 
     class_methods do
@@ -330,12 +332,6 @@ module EE
       epic_issue.present?
     end
 
-    def exportable_association?(key, current_user: nil)
-      return false unless key == :epic_issue
-
-      epic.present? && current_user&.can?(:read_epic, epic)
-    end
-
     private
 
     def blocking_issues_ids
@@ -358,11 +354,15 @@ module EE
       _('This issue cannot be assigned to a confidential epic because it is public.')
     end
 
-    def update_cached_metadata
-      return unless epic_issue
-      return unless weight_previously_changed? || state_id_previously_changed?
+    def set_old_epic_id
+      register_epic_id_for_cache_update(epic_issue.epic_id) if epic_issue
+    end
 
-      ::Epics::UpdateCachedMetadataWorker.perform_async([epic_issue.epic_id])
+    def set_epic_id_to_update_cache
+      return unless weight_previously_changed? || state_id_previously_changed?
+      return unless epic_issue
+
+      register_epic_id_for_cache_update(epic_issue.epic_id)
     end
   end
 end

@@ -9,6 +9,7 @@ class ApprovalProjectRule < ApplicationRecord
   DEFAULT_SEVERITIES = %w[unknown high critical].freeze
   NEWLY_DETECTED_STATE = { NEWLY_DETECTED.to_sym => 0 }.freeze
   APPROVAL_VULNERABILITY_STATES = ::Enums::Vulnerability.vulnerability_states.merge(NEWLY_DETECTED_STATE).freeze
+  APPROVAL_PROJECT_RULE_CREATION_EVENT = 'approval_project_rule_created'
 
   belongs_to :project
   has_and_belongs_to_many :protected_branches
@@ -16,7 +17,7 @@ class ApprovalProjectRule < ApplicationRecord
   has_many :approval_merge_request_rules, through: :approval_merge_request_rule_sources
 
   after_initialize :set_scanners_default_value
-  after_create_commit :audit_creation
+  after_create_commit :audit_creation, :track_creation_event
 
   enum rule_type: {
     regular: 0,
@@ -28,6 +29,7 @@ class ApprovalProjectRule < ApplicationRecord
   attribute :severity_levels, default: DEFAULT_SEVERITIES
 
   scope :report_approver_without_scan_finding, -> { report_approver.where.not(report_type: :scan_finding) }
+  scope :for_all_branches, -> { where.missing(:protected_branches) }
 
   alias_method :code_owner, :code_owner?
 
@@ -39,6 +41,7 @@ class ApprovalProjectRule < ApplicationRecord
   validates :vulnerabilities_allowed, numericality: { only_integer: true }
   validates :severity_levels, inclusion: { in: ::Enums::Vulnerability.severity_levels.keys }
   validates :vulnerability_states, inclusion: { in: APPROVAL_VULNERABILITY_STATES.keys }
+  validates :protected_branches, presence: true, if: -> { scan_finding? && !applies_to_all_protected_branches? }
 
   def applies_to_branch?(branch)
     return true if protected_branches.empty?
@@ -48,7 +51,13 @@ class ApprovalProjectRule < ApplicationRecord
 
   def protected_branches
     if applies_to_all_protected_branches?
-      return project.protected_branches
+      all_protected_branches = if ::Feature.enabled?(:group_protected_branches)
+                                 project.all_protected_branches
+                               else
+                                 project.protected_branches
+                               end
+
+      return all_protected_branches
     end
 
     super
@@ -151,5 +160,9 @@ class ApprovalProjectRule < ApplicationRecord
     elsif name == name_type[:name] && report_type != name_type[:type]
       errors.add(:name, _("%{name} is reserved for %{type} report type") % name_type)
     end
+  end
+
+  def track_creation_event
+    Gitlab::UsageDataCounters::HLLRedisCounter.track_event(APPROVAL_PROJECT_RULE_CREATION_EVENT, values: self.id)
   end
 end

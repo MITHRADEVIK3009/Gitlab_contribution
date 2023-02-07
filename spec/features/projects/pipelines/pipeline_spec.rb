@@ -100,42 +100,16 @@ RSpec.describe 'Pipeline', :js, feature_category: :projects do
       end
     end
 
-    context 'with pipeline_name feature flag enabled' do
-      before do
-        stub_feature_flags(pipeline_name: true)
+    it 'displays pipeline name instead of commit title' do
+      visit_pipeline
+
+      within 'h3' do
+        expect(page).to have_content(pipeline.name)
       end
 
-      it 'displays pipeline name instead of commit title' do
-        visit_pipeline
-
-        within 'h3' do
-          expect(page).to have_content(pipeline.name)
-        end
-
-        within '.well-segment[data-testid="commit-row"]' do
-          expect(page).to have_content(project.commit.title)
-          expect(page).to have_content(project.commit.short_id)
-        end
-      end
-    end
-
-    context 'with pipeline_name feature flag disabled' do
-      before do
-        stub_feature_flags(pipeline_name: false)
-      end
-
-      it 'displays commit title' do
-        visit_pipeline
-
-        within 'h3' do
-          expect(page).not_to have_content(pipeline.name)
-          expect(page).to have_content(project.commit.title)
-        end
-
-        within '.well-segment[data-testid="commit-row"]' do
-          expect(page).not_to have_content(project.commit.title)
-          expect(page).to have_content(project.commit.short_id)
-        end
+      within '.well-segment[data-testid="commit-row"]' do
+        expect(page).to have_content(project.commit.title)
+        expect(page).to have_content(project.commit.short_id)
       end
     end
 
@@ -1259,9 +1233,24 @@ RSpec.describe 'Pipeline', :js, feature_category: :projects do
       it 'displays the pipeline graph' do
         subject
 
-        expect(page).to have_current_path(pipeline_path(pipeline), ignore_query: true)
+        expect(page).to have_current_path(pipeline_path(pipeline))
         expect(page).to have_selector('.js-pipeline-graph')
       end
+    end
+  end
+
+  describe 'GET /:project/-/pipelines/latest' do
+    let_it_be(:project) { create(:project, :repository) }
+
+    let!(:pipeline) { create(:ci_pipeline, project: project, ref: 'master', sha: project.commit.id) }
+
+    before do
+      visit latest_project_pipelines_path(project)
+    end
+
+    it 'displays the pipeline graph with correct URL' do
+      expect(page).to have_current_path("#{pipeline_path(pipeline)}/")
+      expect(page).to have_selector('.js-pipeline-graph')
     end
   end
 

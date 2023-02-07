@@ -53,6 +53,7 @@ describe('MemberTableCell', () => {
         sourceId: 1,
         currentUserId: 1,
         namespace: MEMBER_TYPES.user,
+        canManageMembers: true,
         ...provide,
       },
       scopedSlots: {
@@ -70,11 +71,6 @@ describe('MemberTableCell', () => {
 
   const findWrappedComponent = () => wrapper.findComponent(WrappedComponent);
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   // Implementation of props are tested in `spec/frontend/vue_shared/components/members/table/members_table_spec.js`
   it('exposes CE scoped slot props', () => {
     createComponent({ member: memberMock });
@@ -83,6 +79,28 @@ describe('MemberTableCell', () => {
   });
 
   describe('permissions', () => {
+    describe('canDisableTwoFactor', () => {
+      beforeEach(() => {
+        gon.features = { groupOwnersToDisableTwoFactor: true };
+      });
+
+      it('returns `true` when `canDisableTwoFactor` is `true`', () => {
+        createComponent({
+          member: { ...directMember, canDisableTwoFactor: true },
+        });
+
+        expect(findWrappedComponent().props('permissions').canDisableTwoFactor).toBe(true);
+      });
+
+      it('returns `false` when `canDisableTwoFactor` is `false`', () => {
+        createComponent({
+          member: { ...directMember, canDisableTwoFactor: false },
+        });
+
+        expect(findWrappedComponent().props('permissions').canDisableTwoFactor).toBe(false);
+      });
+    });
+
     describe('canOverride', () => {
       it('returns `true` when `canOverride` is `true`', () => {
         createComponent({
@@ -124,6 +142,22 @@ describe('MemberTableCell', () => {
         });
 
         expect(findWrappedComponent().props('permissions').canUnban).toBe(false);
+      });
+    });
+
+    describe('canBan', () => {
+      it.each`
+        banned   | canBan   | result
+        ${true}  | ${true}  | ${false}
+        ${true}  | ${false} | ${false}
+        ${false} | ${true}  | ${true}
+        ${false} | ${false} | ${false}
+      `('is $result when banned=$banned and canBan=$canBan', ({ banned, canBan, result }) => {
+        createComponent({
+          member: { ...memberMock, banned, canBan },
+        });
+
+        expect(findWrappedComponent().props('permissions').canBan).toBe(result);
       });
     });
   });

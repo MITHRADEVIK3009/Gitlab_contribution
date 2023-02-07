@@ -14,9 +14,8 @@ module Integrations
           @values = params.dig(:view, :state, :values)
           @team_id = params.dig(:team, :id)
           @user_id = params.dig(:user, :id)
+          @additional_message = ''
         end
-
-        attr_accessor :params, :values, :team_id, :user_id
 
         def execute
           create_response = Issues::CreateService.new(
@@ -57,6 +56,8 @@ module Integrations
 
         private
 
+        attr_accessor :params, :values, :team_id, :user_id, :additional_message
+
         def incident_params
           {
             "title": values.dig(:title_input, :title, :value),
@@ -64,8 +65,13 @@ module Integrations
             "confidential": confidential?,
             "description": description,
             "escalation_status": { status: status },
-            "issue_type": "incident"
+            "issue_type": "incident",
+            "assignee_ids": [assignee]
           }
+        end
+
+        def strip_markup(string)
+          SlackMarkdownSanitizer.sanitize(string)
         end
 
         def send_to_slack(text)
@@ -84,11 +90,17 @@ module Integrations
         end
 
         def incident_link_text(incident)
-          "#{_('New incident has been created')}: <#{issue_url(incident)}|#{incident.to_reference} - #{incident.title}>"
+          "#{_('New incident has been created')}: " \
+            "<#{issue_url(incident)}|#{incident.to_reference} " \
+            "- #{strip_markup(incident.title)}>. #{@additional_message}"
         end
 
         def project
-          project_id = values.dig(:project_and_severity_selector, :project, :selected_option, :value)
+          project_id = values.dig(
+            :project_and_severity_selector,
+            :incident_management_project,
+            :selected_option,
+            :value)
 
           Project.find(project_id)
         end
@@ -98,7 +110,10 @@ module Integrations
         end
 
         def description
-          description = values.dig(:incident_description, :description, :value)
+          description =
+            values.dig(:incident_description, :description, :value) ||
+            values.dig(project.id.to_s.to_sym, :description, :value)
+
           zoom_link = values.dig(:zoom, :link, :value)
 
           return description if zoom_link.blank?
@@ -116,6 +131,25 @@ module Integrations
 
         def status
           values.dig(:status_and_assignee_selector, :status, :selected_option, :value)
+        end
+
+        def assignee
+          assignee_id = values.dig(:status_and_assignee_selector, :assignee, :selected_option, :value)
+
+          return unless assignee_id
+
+          user = User.find_by_id(assignee_id)
+          member = project.member(user)
+
+          unless member
+            @additional_message =
+              "However, " \
+              "#{user.name} was not assigned to the incident as they are not a member in #{project.name}."
+
+            return
+          end
+
+          member.user_id
         end
       end
     end

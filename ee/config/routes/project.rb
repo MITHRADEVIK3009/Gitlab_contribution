@@ -40,6 +40,8 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
         resources :subscriptions, only: [:create, :destroy]
 
+        resource :learn_gitlab, only: :show, controller: :learn_gitlab, param: :project_id
+
         resources :protected_environments, only: [:create, :update, :destroy], constraints: { id: /\d+/ } do
           collection do
             get 'search'
@@ -89,6 +91,8 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           resource :merge_request_analytics, only: :show
 
           scope module: :cycle_analytics, as: 'cycle_analytics', path: 'value_stream_analytics' do
+            resources :value_streams
+            get '/value_streams/:value_stream_id/stages/:id/average_duration_chart' => 'stages#average_duration_chart', as: 'average_duration_chart'
             get '/time_summary' => 'summary#time_summary'
           end
         end

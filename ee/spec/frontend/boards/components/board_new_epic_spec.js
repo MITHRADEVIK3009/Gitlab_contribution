@@ -14,17 +14,17 @@ Vue.use(Vuex);
 const addListNewEpicSpy = jest.fn().mockResolvedValue();
 const mockActions = { addListNewEpic: addListNewEpicSpy };
 
-const createComponent = ({ actions = mockActions, getters = { isGroupBoard: () => true } } = {}) =>
+const createComponent = ({ actions = mockActions } = {}) =>
   shallowMount(BoardNewEpic, {
     store: new Vuex.Store({
       actions,
-      getters,
     }),
     propsData: {
       list: mockList,
     },
     provide: {
       boardId: 1,
+      fullPath: 'group/project',
     },
     stubs: {
       BoardNewItem,
@@ -79,6 +79,7 @@ describe('Epic boards new epic form', () => {
       epicInput: {
         title: 'Foo',
         labelIds: [],
+        groupPath: 'group/project',
       },
     });
   });

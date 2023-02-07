@@ -13,20 +13,24 @@ import {
   OVERAGE_MODAL_BACK_BUTTON,
 } from 'ee/invite_members/constants';
 import { propsData as propsDataCE } from 'jest/invite_members/mock_data/modal_base';
-import getSubscriptionEligibility from 'ee/invite_members/subscription_eligible.customer.query.graphql';
+import getReconciliationStatus from 'ee/invite_members/subscription_eligible.customer.query.graphql';
 import getBillableUserCountChanges from 'ee/invite_members/billable_users_count.query.graphql';
 import { createMockClient } from 'helpers/mock_apollo_helper';
 
 Vue.use(VueApollo);
+
+const generateReconciliationResponse = (isEligible) => {
+  return jest
+    .fn()
+    .mockResolvedValue({ data: { reconciliation: { eligibleForSeatReconciliation: isEligible } } });
+};
 
 describe('EEInviteModalBase', () => {
   let wrapper;
   let listenerSpy;
   let mockApollo;
 
-  const defaultResolverMock = jest
-    .fn()
-    .mockResolvedValue({ data: { subscription: { eligibleForSeatUsageAlerts: true } } });
+  const defaultResolverMock = generateReconciliationResponse(true);
   const defaultBillableMock = jest.fn().mockResolvedValue({
     data: {
       group: {
@@ -45,7 +49,7 @@ describe('EEInviteModalBase', () => {
     glFeatures = {},
     queryHandler = defaultResolverMock,
   } = {}) => {
-    const mockCustomersDotClient = createMockClient([[getSubscriptionEligibility, queryHandler]]);
+    const mockCustomersDotClient = createMockClient([[getReconciliationStatus, queryHandler]]);
     const mockGitlabClient = createMockClient([[getBillableUserCountChanges, defaultBillableMock]]);
     mockApollo = new VueApollo({
       defaultClient: mockCustomersDotClient,
@@ -95,6 +99,7 @@ describe('EEInviteModalBase', () => {
   const findInitialModalContent = () => wrapper.findByTestId('invite-modal-initial-content');
   const findOverageModalContent = () => wrapper.findByTestId('invite-modal-overage-content');
   const findModalTitle = () => findModal().props('title');
+  const findActiveTrialUnlimitedMembersAlert = () => wrapper.findByTestId('alert-trial-info');
 
   const emitEventFromModal = (eventName) => () =>
     findModal().vm.$emit(eventName, { preventDefault: jest.fn() });
@@ -234,9 +239,7 @@ describe('EEInviteModalBase', () => {
       createComponent({
         props: { fullPath: 'project' },
         glFeatures: { overageMembersModal: true },
-        queryHandler: jest
-          .fn()
-          .mockResolvedValue({ data: { subscription: { eligibleForSeatUsageAlerts: false } } }),
+        queryHandler: generateReconciliationResponse(false),
       });
 
       clickInviteButton();
@@ -304,6 +307,30 @@ describe('EEInviteModalBase', () => {
       // shows initial modal again
       expect(findModal().props('title')).toBe(propsDataCE.modalTitle);
       expect(findCEBase().props('invalidFeedbackMessage')).toBe('invalid message');
+    });
+  });
+
+  describe('rendering the active trial unlimited users alert', () => {
+    it('shows the alert when a trial is active', async () => {
+      const activeTrialDataset = { freeUsersLimit: '5' };
+
+      createComponent({ props: { activeTrialDataset, fullPath: 'project' } });
+      clickInviteButton();
+      await nextTick();
+      await waitForPromises();
+
+      expect(findActiveTrialUnlimitedMembersAlert().exists()).toBe(true);
+    });
+
+    it('does not show the alert when a trial is not active', async () => {
+      const activeTrialDataset = {};
+
+      createComponent({ props: { activeTrialDataset, fullPath: 'project' } });
+      clickInviteButton();
+      await nextTick();
+      await waitForPromises();
+
+      expect(findActiveTrialUnlimitedMembersAlert().exists()).toBe(false);
     });
   });
 });

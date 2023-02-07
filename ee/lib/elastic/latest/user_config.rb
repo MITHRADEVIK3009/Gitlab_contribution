@@ -21,8 +21,8 @@ module Elastic
         indexes :id, type: :integer
 
         indexes :username, type: :text, fields: { raw: { type: :keyword } }
-        indexes :email, type: :text
-        indexes :public_email, type: :text
+        indexes :email, type: :text, analyzer: :email_analyzer
+        indexes :public_email, type: :text, analyzer: :email_analyzer
         indexes :name, type: :text
 
         indexes :state, type: :keyword
@@ -33,10 +33,8 @@ module Elastic
         indexes :status_emoji, type: :keyword
         indexes :busy, type: :boolean
 
-        indexes :two_factor_enabled, type: :boolean
         indexes :external, type: :boolean
         indexes :in_forbidden_state, type: :boolean
-        indexes :has_projects, type: :boolean
 
         indexes :created_at, type: :date
         indexes :updated_at, type: :date

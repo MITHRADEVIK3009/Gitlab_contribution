@@ -17,33 +17,7 @@ RSpec.describe EE::NamespacesHelper do
 
   let(:ci_minutes_used) { 100 }
 
-  describe '#ci_minutes_progress_bar' do
-    it 'shows a green bar if percent is 0' do
-      expect(helper.ci_minutes_progress_bar(0)).to match(/success.*0%/)
-    end
-
-    it 'shows a green bar if percent is lower than 70' do
-      expect(helper.ci_minutes_progress_bar(69)).to match(/success.*69%/)
-    end
-
-    it 'shows a yellow bar if percent is 70' do
-      expect(helper.ci_minutes_progress_bar(70)).to match(/warning.*70%/)
-    end
-
-    it 'shows a yellow bar if percent is higher than 70 and lower than 95' do
-      expect(helper.ci_minutes_progress_bar(94)).to match(/warning.*94%/)
-    end
-
-    it 'shows a red bar if percent is 95' do
-      expect(helper.ci_minutes_progress_bar(95)).to match(/danger.*95%/)
-    end
-
-    it 'shows a red bar if percent is higher than 100 and caps the value to 100' do
-      expect(helper.ci_minutes_progress_bar(120)).to match(/danger.*100%/)
-    end
-  end
-
-  describe '#ci_minutes_report' do
+  describe '#ci_minutes_report', feature_category: :continuous_integration do
     let(:usage) { Ci::Minutes::Usage.new(user_group) }
     let(:usage_presenter) { Ci::Minutes::UsagePresenter.new(usage) }
 
@@ -123,7 +97,7 @@ RSpec.describe EE::NamespacesHelper do
     end
   end
 
-  describe '#buy_additional_minutes_path' do
+  describe '#buy_additional_minutes_path', feature_category: :subscription_cost_management do
     subject { helper.buy_additional_minutes_path(namespace) }
 
     let(:namespace) { build_stubbed(:group) }
@@ -150,7 +124,7 @@ RSpec.describe EE::NamespacesHelper do
     end
   end
 
-  describe '#buy_storage_path' do
+  describe '#buy_storage_path', feature_category: :subscription_cost_management do
     subject { helper.buy_storage_path(namespace) }
 
     let(:namespace) { build_stubbed(:group) }
@@ -176,7 +150,7 @@ RSpec.describe EE::NamespacesHelper do
     end
   end
 
-  describe '#buy_storage_url' do
+  describe '#buy_storage_url', feature_category: :subscription_cost_management do
     subject { helper.buy_storage_url(namespace) }
 
     let(:namespace) { build_stubbed(:group) }
@@ -202,7 +176,7 @@ RSpec.describe EE::NamespacesHelper do
     end
   end
 
-  describe '#buy_addon_target_attr' do
+  describe '#buy_addon_target_attr', feature_category: :subscription_cost_management do
     subject { helper.buy_addon_target_attr(namespace) }
 
     let(:namespace) { create(:group) }
@@ -219,7 +193,7 @@ RSpec.describe EE::NamespacesHelper do
     end
   end
 
-  describe '#pipeline_usage_app_data' do
+  describe '#pipeline_usage_app_data', feature_category: :subscription_cost_management do
     context 'when gitlab sass', :saas do
       let(:minutes_usage) { user_group.ci_minutes_usage }
       let(:minutes_usage_presenter) { ::Ci::Minutes::UsagePresenter.new(minutes_usage) }
@@ -270,74 +244,32 @@ RSpec.describe EE::NamespacesHelper do
     end
   end
 
-  describe '#purchase_storage_url' do
+  describe '#purchase_storage_url', feature_category: :subscription_cost_management do
     subject { helper.purchase_storage_url }
 
     it { is_expected.to eq(EE::SUBSCRIPTIONS_MORE_STORAGE_URL) }
   end
 
-  describe '#purchase_storage_link_enabled?' do
-    subject { helper.purchase_storage_link_enabled?(namespace) }
-
-    let_it_be(:namespace) { build(:namespace) }
-
-    where(:additional_repo_storage_by_namespace_enabled, :result) do
-      false | false
-      true  | true
-    end
-
-    with_them do
-      before do
-        allow(namespace).to receive(:additional_repo_storage_by_namespace_enabled?)
-          .and_return(additional_repo_storage_by_namespace_enabled)
-      end
-
-      it { is_expected.to eq(result) }
-    end
-  end
-
-  describe '#storage_usage_app_data' do
+  describe '#storage_usage_app_data', feature_category: :subscription_cost_management do
     let_it_be(:namespace) { create(:namespace) }
     let_it_be(:admin) { create(:user, namespace: namespace) }
 
     before do
       allow(helper).to receive(:current_user).and_return(admin)
+      stub_ee_application_setting(should_check_namespace_plan: true)
     end
 
-    context 'when purchase_storage_link_enabled? is true' do
-      before do
-        allow(namespace).to receive(:additional_repo_storage_by_namespace_enabled?).and_return(true)
-      end
-
-      it 'returns a hash with storage data' do
-        expect(helper.storage_usage_app_data(namespace)).to eql({
-          additional_repo_storage_by_namespace: "true",
-          buy_addon_target_attr: "_blank",
-          purchase_storage_url: Gitlab::SubscriptionPortal.subscriptions_more_storage_url,
-          default_per_page: 20,
-          namespace_id: namespace.id,
-          namespace_path: namespace.full_path,
-          is_personal_namespace: true
-        })
-      end
-    end
-
-    context 'when purchase_storage_link_enabled? is false' do
-      before do
-        allow(namespace).to receive(:additional_repo_storage_by_namespace_enabled?).and_return(false)
-      end
-
-      it 'returns a hash with storage data' do
-        expect(helper.storage_usage_app_data(namespace)).to eql({
-          additional_repo_storage_by_namespace: "false",
-          buy_addon_target_attr: nil,
-          purchase_storage_url: nil,
-          default_per_page: 20,
-          namespace_id: namespace.id,
-          namespace_path: namespace.full_path,
-          is_personal_namespace: true
-        })
-      end
+    it 'returns a hash with storage data' do
+      expect(helper.storage_usage_app_data(namespace)).to eql({
+        namespace_id: namespace.id,
+        namespace_path: namespace.full_path,
+        user_namespace: namespace.user_namespace?.to_s,
+        default_per_page: Kaminari.config.default_per_page,
+        purchase_storage_url: EE::SUBSCRIPTIONS_MORE_STORAGE_URL,
+        buy_addon_target_attr: '_blank',
+        storage_limit_enforced: 'false',
+        can_show_inline_alert: 'false'
+      })
     end
   end
 end

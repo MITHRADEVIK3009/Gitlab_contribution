@@ -1,187 +1,289 @@
-import { GlForm, GlFormInput, GlCollapsibleListbox, GlSprintf } from '@gitlab/ui';
+import { nextTick } from 'vue';
 import { shallowMount } from '@vue/test-utils';
+import { GROUP_TYPE, USER_TYPE } from 'ee/security_orchestration/constants';
 import PolicyActionBuilder from 'ee/security_orchestration/components/policy_editor/scan_result_policy/policy_action_builder_v2.vue';
-import GroupSelect from 'ee/security_orchestration/components/policy_editor/scan_result_policy/group_select.vue';
-import UserSelect from 'ee/security_orchestration/components/policy_editor/scan_result_policy/user_select.vue';
-import {
-  GROUP_TYPE,
-  USER_TYPE,
-} from 'ee/security_orchestration/components/policy_editor/scan_result_policy/lib/actions';
-
-const APPROVERS_IDS = [1, 2, 3];
-
-const MOCK_USER_APPROVERS = APPROVERS_IDS.map((id) => ({
-  id,
-  name: `name${id}`,
-  username: `username${id}`,
-  webUrl: '',
-  avatarUrl: '',
-}));
-
-const MOCK_GROUP_APPROVERS = APPROVERS_IDS.map((id) => ({
-  id,
-  name: `group-name${id}`,
-  fullName: `group-name${id}`,
-  fullPath: `path/to/group${id}`,
-  webUrl: '',
-  avatarUrl: '',
-}));
-
-const USER_APPROVERS = [MOCK_USER_APPROVERS[0], MOCK_USER_APPROVERS[1]];
-
-const GROUP_APPROVERS = [MOCK_GROUP_APPROVERS[0], MOCK_GROUP_APPROVERS[1]];
-
-const DEFAULT_ACTION = {
-  approvals_required: 1,
-  type: 'require_approval',
-};
-
-const EXISTING_USER_ACTION = {
-  approvals_required: 1,
-  user_approvers_ids: APPROVERS_IDS,
-};
-
-const EXISTING_GROUP_ACTION = {
-  approvals_required: 1,
-  group_approvers_ids: APPROVERS_IDS,
-};
-
-const EXISTING_MIXED_ACTION = {
-  approvals_required: 1,
-  user_approvers_ids: APPROVERS_IDS,
-  group_approvers_ids: APPROVERS_IDS,
-};
+import PolicyActionApprovers from 'ee/security_orchestration/components/policy_editor/scan_result_policy/policy_action_approvers.vue';
+import { APPROVER_TYPE_LIST_ITEMS } from 'ee/security_orchestration/components/policy_editor/scan_result_policy/lib/actions';
 
 describe('PolicyActionBuilder', () => {
   let wrapper;
 
-  const factory = (propsData = {}) => {
+  const APPROVERS_IDS = [1, 2, 3];
+
+  const MOCK_USER_APPROVERS = APPROVERS_IDS.map((id) => ({
+    id,
+    name: `name${id}`,
+    username: `username${id}`,
+    type: USER_TYPE,
+    webUrl: '',
+    avatarUrl: '',
+  }));
+
+  const MOCK_GROUP_APPROVERS = APPROVERS_IDS.map((id) => ({
+    id,
+    name: `group-name${id}`,
+    fullName: `group-name${id}`,
+    fullPath: `path/to/group${id}`,
+    webUrl: '',
+    avatarUrl: '',
+  }));
+
+  const USER_APPROVERS = [MOCK_USER_APPROVERS[0], MOCK_USER_APPROVERS[1]];
+
+  const GROUP_APPROVERS = [MOCK_GROUP_APPROVERS[0], MOCK_GROUP_APPROVERS[1]];
+
+  const DEFAULT_ACTION = {
+    approvals_required: 1,
+    type: 'require_approval',
+  };
+
+  const EXISTING_USER_ACTION = {
+    approvals_required: 1,
+    type: 'require_approval',
+    user_approvers_ids: APPROVERS_IDS,
+  };
+
+  const EXISTING_GROUP_ACTION = {
+    approvals_required: 1,
+    type: 'require_approval',
+    group_approvers_ids: APPROVERS_IDS,
+  };
+
+  const EXISTING_MIXED_ACTION = {
+    approvals_required: 1,
+    type: 'require_approval',
+    user_approvers_ids: APPROVERS_IDS,
+    group_approvers_ids: APPROVERS_IDS,
+  };
+
+  const createWrapper = (propsData = {}) => {
     wrapper = shallowMount(PolicyActionBuilder, {
       propsData: {
         initAction: DEFAULT_ACTION,
-        existingApprovers: [],
+        existingApprovers: {},
         ...propsData,
       },
       provide: {
         namespaceId: '1',
-        namespacePath: 'path/to/project',
-        namespaceType: 'project',
-      },
-      stubs: {
-        GlForm,
-        GlSprintf,
       },
     });
   };
 
-  const findApprovalsRequiredInput = () => wrapper.findComponent(GlFormInput);
-  const findApproverTypeDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
-  const findGroupSelect = () => wrapper.findComponent(GroupSelect);
-  const findUserSelect = () => wrapper.findComponent(UserSelect);
+  const findActionApprover = () => wrapper.findComponent(PolicyActionApprovers);
+  const findAllActionApprovers = () => wrapper.findAllComponents(PolicyActionApprovers);
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const emit = async (event, value) => {
+    findActionApprover().vm.$emit(event, value);
+    await nextTick();
+  };
 
   describe('default', () => {
-    beforeEach(factory);
+    beforeEach(createWrapper);
 
-    it('triggers an update when changing number of approvals required', async () => {
-      const approvalRequestPlusOne = DEFAULT_ACTION.approvals_required + 1;
-      const formInput = findApprovalsRequiredInput();
+    it('renders', () => {
+      expect(findActionApprover().props()).toEqual({
+        approverIndex: 0,
+        availableTypes: APPROVER_TYPE_LIST_ITEMS,
+        approvalsRequired: 1,
+        existingApprovers: {},
+        numOfApproverTypes: 1,
+        approverType: '',
+      });
+    });
 
-      await formInput.vm.$emit('update', approvalRequestPlusOne);
+    it('creates a new approver on "addApproverType"', async () => {
+      expect(findAllActionApprovers()).toHaveLength(1);
+      await emit('addApproverType');
+      expect(findAllActionApprovers()).toHaveLength(2);
+    });
 
-      expect(wrapper.emitted('changed')).toEqual([
-        [{ ...DEFAULT_ACTION, approvals_required: approvalRequestPlusOne }],
+    it('emits "updateApprovers" with the appropriate values on "updateApprover"', async () => {
+      expect(wrapper.emitted('updateApprovers')).toBeUndefined();
+      await emit('updateApprovers', { [USER_TYPE]: [MOCK_USER_APPROVERS[0]] });
+      expect(wrapper.emitted('updateApprovers')[0]).toEqual([
+        { [USER_TYPE]: [MOCK_USER_APPROVERS[0]] },
       ]);
     });
 
-    it('renders the user select when the "user" type approver is selected', async () => {
-      expect(findUserSelect().exists()).toBe(false);
-      await findApproverTypeDropdown().vm.$emit('select', USER_TYPE);
-      expect(findUserSelect().exists()).toBe(true);
+    it('emits "changed" with the appropriate values on "updateApprover"', async () => {
+      expect(wrapper.emitted('changed')).toBeUndefined();
+      await emit('updateApprovers', { [USER_TYPE]: [MOCK_USER_APPROVERS[0]] });
+      expect(wrapper.emitted('changed')[0]).toEqual([
+        {
+          approvals_required: 1,
+          type: 'require_approval',
+          user_approvers_ids: [1],
+        },
+      ]);
     });
 
-    it('does not the group select when the "user" type approver is selected', async () => {
-      expect(findGroupSelect().exists()).toBe(false);
-      await findApproverTypeDropdown().vm.$emit('select', USER_TYPE);
-      expect(findGroupSelect().exists()).toBe(false);
+    it('emits "changed" with the appropriate values on "updateApprovalsRequired"', async () => {
+      expect(findActionApprover().props('approvalsRequired')).toBe(1);
+      expect(wrapper.emitted('changed')).toBeUndefined();
+      await emit('updateApprovalsRequired', 2);
+      expect(wrapper.emitted('changed')[0]).toEqual([
+        {
+          approvals_required: 2,
+          type: 'require_approval',
+        },
+      ]);
     });
+  });
 
-    it('does not render the user select when the "group" type approver is selected', async () => {
-      expect(findUserSelect().exists()).toBe(false);
-      await findApproverTypeDropdown().vm.$emit('select', 'group');
-      expect(findUserSelect().exists()).toBe(false);
-    });
-
-    it('triggers an update when changing available group approvers', async () => {
-      const newGroup = { id: 1, type: GROUP_TYPE };
-
-      await findApproverTypeDropdown().vm.$emit('select', GROUP_TYPE);
-      await findGroupSelect().vm.$emit('updateSelectedApprovers', [newGroup]);
-
-      expect(wrapper.emitted()).toEqual({
-        approversUpdated: [[[newGroup]]],
-        changed: [[{ ...DEFAULT_ACTION, group_approvers_ids: [newGroup.id] }]],
+  describe('update approver type', () => {
+    describe('initial selection', () => {
+      it('updates the approver type', async () => {
+        createWrapper();
+        await nextTick();
+        expect(findActionApprover().props('availableTypes')).toEqual(APPROVER_TYPE_LIST_ITEMS);
+        await emit('updateApproverType', { newApproverType: USER_TYPE });
+        expect(findActionApprover().props('availableTypes')).toEqual(
+          APPROVER_TYPE_LIST_ITEMS.filter((t) => t.value !== USER_TYPE),
+        );
       });
     });
 
-    it('triggers an update when changing available user approvers', async () => {
-      const newUser = { id: 1, type: USER_TYPE };
-
-      await findApproverTypeDropdown().vm.$emit('select', USER_TYPE);
-      await findUserSelect().vm.$emit('updateSelectedApprovers', [newUser]);
-
-      expect(wrapper.emitted()).toEqual({
-        approversUpdated: [[[newUser]]],
-        changed: [[{ ...DEFAULT_ACTION, user_approvers_ids: [newUser.id] }]],
+    describe('change approver type', () => {
+      beforeEach(async () => {
+        createWrapper();
+        await nextTick();
+        await emit('updateApproverType', { newApproverType: USER_TYPE });
       });
+
+      const changeApproverType = async () => {
+        await emit('updateApproverType', {
+          oldApproverType: USER_TYPE,
+          newApproverType: GROUP_TYPE,
+        });
+      };
+
+      it('adds the old type back into the list of available types', async () => {
+        await changeApproverType();
+        expect(findActionApprover().props('availableTypes')).toEqual(
+          APPROVER_TYPE_LIST_ITEMS.filter((t) => t.value !== GROUP_TYPE),
+        );
+      });
+
+      it('removes existing approvers of the old type', async () => {
+        await emit('updateApprovers', { [USER_TYPE]: [MOCK_USER_APPROVERS[0]] });
+        expect(wrapper.emitted('changed')[0]).toEqual([
+          {
+            approvals_required: 1,
+            type: 'require_approval',
+            user_approvers_ids: [1],
+          },
+        ]);
+        await changeApproverType();
+        expect(wrapper.emitted('changed')[1]).toEqual([
+          {
+            approvals_required: 1,
+            type: 'require_approval',
+          },
+        ]);
+      });
+
+      it('emits "updateApprovers" with the appropriate values', async () => {
+        await emit('updateApprovers', { [USER_TYPE]: [MOCK_USER_APPROVERS[0]] });
+        expect(wrapper.emitted('updateApprovers')[0]).toEqual([
+          { [USER_TYPE]: [MOCK_USER_APPROVERS[0]] },
+        ]);
+        await changeApproverType();
+        expect(wrapper.emitted('updateApprovers')[1]).toEqual([{}]);
+      });
+    });
+  });
+
+  describe('remove approver type', () => {
+    beforeEach(async () => {
+      createWrapper();
+      await nextTick();
+      await emit('updateApproverType', { newApproverType: USER_TYPE });
+    });
+
+    const removeApproverType = async () => {
+      await emit('removeApproverType', USER_TYPE);
+    };
+
+    it('adds the old type back into the list of available types', async () => {
+      expect(findActionApprover().props('availableTypes')).toEqual(
+        APPROVER_TYPE_LIST_ITEMS.filter((t) => t.value !== USER_TYPE),
+      );
+      await emit('addApproverType');
+      findAllActionApprovers().at(0).vm.$emit('removeApproverType', USER_TYPE);
+      await nextTick();
+      expect(findActionApprover().props('availableTypes')).toEqual(
+        expect.arrayContaining(APPROVER_TYPE_LIST_ITEMS),
+      );
+    });
+
+    it('removes existing approvers of the old type', async () => {
+      await emit('updateApprovers', { [USER_TYPE]: [MOCK_USER_APPROVERS[0]] });
+      expect(wrapper.emitted('changed')[0]).toEqual([
+        {
+          approvals_required: 1,
+          type: 'require_approval',
+          user_approvers_ids: [1],
+        },
+      ]);
+      await removeApproverType();
+      expect(wrapper.emitted('changed')[1]).toEqual([
+        {
+          approvals_required: 1,
+          type: 'require_approval',
+        },
+      ]);
+    });
+
+    it('emits "updateApprovers" with the appropriate values', async () => {
+      await emit('updateApprovers', { [USER_TYPE]: [MOCK_USER_APPROVERS[0]] });
+      expect(wrapper.emitted('updateApprovers')[0]).toEqual([
+        { [USER_TYPE]: [MOCK_USER_APPROVERS[0]] },
+      ]);
+      await removeApproverType();
+      expect(wrapper.emitted('updateApprovers')[1]).toEqual([{}]);
     });
   });
 
   describe('existing user approvers', () => {
     beforeEach(() => {
-      factory({
+      createWrapper({
         initAction: EXISTING_USER_ACTION,
-        existingApprovers: USER_APPROVERS,
+        existingApprovers: { [USER_TYPE]: USER_APPROVERS },
       });
     });
 
     it('renders the user select when there are existing user approvers', () => {
-      expect(findUserSelect().exists()).toBe(true);
+      expect(findAllActionApprovers()).toHaveLength(1);
+      expect(findActionApprover().props('approverType')).toBe(USER_TYPE);
     });
   });
 
   describe('existing group approvers', () => {
     beforeEach(() => {
-      factory({
+      createWrapper({
         initAction: EXISTING_GROUP_ACTION,
-        existingApprovers: GROUP_APPROVERS,
+        existingApprovers: { [GROUP_TYPE]: GROUP_APPROVERS },
       });
     });
 
     it('renders the group select when there are existing group approvers', () => {
-      expect(findGroupSelect().exists()).toBe(true);
+      expect(findAllActionApprovers()).toHaveLength(1);
+      expect(findActionApprover().props('approverType')).toBe(GROUP_TYPE);
     });
   });
 
   describe('existing mixed approvers', () => {
     beforeEach(() => {
-      factory({
+      createWrapper({
         initAction: EXISTING_MIXED_ACTION,
-        existingApprovers: [...GROUP_APPROVERS, ...USER_APPROVERS],
+        existingApprovers: { [GROUP_TYPE]: [...GROUP_APPROVERS], [USER_TYPE]: [...USER_APPROVERS] },
       });
     });
 
     it('renders the user select with only the user approvers', () => {
-      expect(findUserSelect().exists()).toBe(true);
-      expect(findUserSelect().props('existingApprovers')).toEqual([
-        { ...USER_APPROVERS[0], type: USER_TYPE, value: 'gid://gitlab/User/1' },
-        { ...USER_APPROVERS[1], type: USER_TYPE, value: 'gid://gitlab/User/2' },
-      ]);
+      expect(findAllActionApprovers()).toHaveLength(2);
+      expect(findAllActionApprovers().at(0).props('approverType')).toBe(USER_TYPE);
+      expect(findAllActionApprovers().at(1).props('approverType')).toBe(GROUP_TYPE);
     });
-
-    // TODO create test for renders the group select with only the group approvers as part of https://gitlab.com/gitlab-org/gitlab/-/issues/377865
   });
 });

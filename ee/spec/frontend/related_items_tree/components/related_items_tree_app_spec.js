@@ -1,8 +1,8 @@
 import { GlLoadingIcon } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 import AxiosMockAdapter from 'axios-mock-adapter';
 import Vuex from 'vuex';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 
 import mockProjects from 'test_fixtures_static/projects.json';
 import CreateIssueForm from 'ee/related_items_tree/components/create_issue_form.vue';
@@ -16,6 +16,7 @@ import RelatedItemsRoadmapApp from 'ee/related_items_tree/components/related_ite
 
 import createDefaultStore from 'ee/related_items_tree/store';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import { ITEM_TABS } from 'ee/related_items_tree/constants';
 import { issuableTypesMap } from '~/related_issues/constants';
 
@@ -33,7 +34,7 @@ const createComponent = () => {
     children: [...mockEpics, ...mockIssues],
   });
 
-  return shallowMount(RelatedItemsTreeApp, {
+  return shallowMountExtended(RelatedItemsTreeApp, {
     store,
     stubs: {
       SlotSwitch,
@@ -50,7 +51,7 @@ describe('RelatedItemsTreeApp', () => {
 
   beforeEach(() => {
     axiosMock = new AxiosMockAdapter(axios);
-    axiosMock.onGet(mockInitialConfig.projectsEndpoint).replyOnce(200, mockProjects);
+    axiosMock.onGet(mockInitialConfig.projectsEndpoint).replyOnce(HTTP_STATUS_OK, mockProjects);
   });
 
   afterEach(() => {
@@ -308,5 +309,20 @@ describe('RelatedItemsTreeApp', () => {
 
       expect(wrapper.findComponent(appMapping[activeTab]).isVisible()).toBe(true);
     });
+
+    it.each([false, true])(
+      "toggle related items container when `toggleRelatedItemsView` emits '%s'",
+      async (toggled) => {
+        wrapper.vm.$store.state.itemsFetchResultEmpty = false;
+
+        await nextTick();
+
+        wrapper.findComponent(RelatedItemsTreeHeader).vm.$emit('toggleRelatedItemsView', toggled);
+
+        await nextTick();
+        expect(wrapper.vm.showRelatedItems).toBe(toggled);
+        expect(wrapper.findByTestId('related-items-container').exists()).toBe(toggled);
+      },
+    );
   });
 });

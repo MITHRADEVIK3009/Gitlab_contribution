@@ -27,6 +27,7 @@ module EE
       has_one :gitlab_subscription
       has_one :elasticsearch_indexed_namespace
       has_one :upcoming_reconciliation, inverse_of: :namespace, class_name: "GitlabSubscriptions::UpcomingReconciliation"
+      has_one :storage_limit_exclusion, class_name: 'Namespaces::Storage::LimitExclusion'
 
       has_many :compliance_management_frameworks, class_name: "ComplianceManagement::Framework"
 
@@ -43,11 +44,6 @@ module EE
       scope :include_gitlab_subscription, -> { includes(:gitlab_subscription) }
       scope :include_gitlab_subscription_with_hosted_plan, -> { includes(gitlab_subscription: :hosted_plan) }
       scope :join_gitlab_subscription, -> { joins("LEFT OUTER JOIN gitlab_subscriptions ON gitlab_subscriptions.namespace_id=namespaces.id") }
-
-      scope :in_active_trial, -> do
-        left_joins(gitlab_subscription: :hosted_plan)
-          .where(gitlab_subscriptions: { trial: true, trial_ends_on: Date.today.. })
-      end
 
       scope :not_in_active_trial, -> do
         left_joins(gitlab_subscription: :hosted_plan)
@@ -99,8 +95,7 @@ module EE
                 numericality: { only_integer: true, greater_than_or_equal_to: 0, allow_nil: true,
                                 less_than: ::Gitlab::Pages::MAX_SIZE / 1.megabyte }
 
-      delegate :trial_ends_on, :trial_starts_on, :trial_days_remaining,
-        :trial_percentage_complete, to: :gitlab_subscription, allow_nil: true
+      delegate :trial_ends_on, :trial_starts_on, to: :gitlab_subscription, allow_nil: true
 
       before_create :sync_membership_lock_with_parent
 
@@ -423,6 +418,10 @@ module EE
       ::Gitlab::CurrentSettings.elasticsearch_indexes_namespace?(self)
     end
 
+    def use_zoekt?
+      ::Zoekt::IndexedNamespace.enabled_for_namespace?(self)
+    end
+
     def invalidate_elasticsearch_indexes_cache!
       ::Gitlab::CurrentSettings.invalidate_elasticsearch_indexes_cache_for_namespace!(self.id)
     end
@@ -434,11 +433,6 @@ module EE
 
     def enable_temporary_storage_increase!
       update(temporary_storage_increase_ends_on: TEMPORARY_STORAGE_INCREASE_DAYS.days.from_now)
-    end
-
-    def additional_repo_storage_by_namespace_enabled?
-      !::Feature.enabled?(:namespace_storage_limit, self) &&
-        ::Gitlab::CurrentSettings.automatic_purchased_storage_allocation?
     end
 
     def root_storage_size

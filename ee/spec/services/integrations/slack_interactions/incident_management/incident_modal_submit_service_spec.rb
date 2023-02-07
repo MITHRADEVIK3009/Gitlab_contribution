@@ -4,6 +4,8 @@ require 'spec_helper'
 
 RSpec.describe Integrations::SlackInteractions::IncidentManagement::IncidentModalSubmitService,
   feature_category: :incident_management do
+  include Gitlab::Routing
+
   describe '#execute' do
     let_it_be(:slack_installation) { create(:slack_integration) }
     let_it_be(:project) { create(:project) }
@@ -23,6 +25,7 @@ RSpec.describe Integrations::SlackInteractions::IncidentManagement::IncidentModa
     let(:zoom_link) { '' }
     let(:severity) { {} }
     let(:status) { '' }
+    let(:assignee_id) { nil }
     let(:confidential_selected_options) { [] }
     let(:confidential) { { selected_options: confidential_selected_options } }
     let(:title) { 'Incident title' }
@@ -58,7 +61,7 @@ RSpec.describe Integrations::SlackInteractions::IncidentManagement::IncidentModa
                 }
               },
               project_and_severity_selector: {
-                project: {
+                incident_management_project: {
                   selected_option: {
                     value: project.id.to_s
                   }
@@ -73,6 +76,11 @@ RSpec.describe Integrations::SlackInteractions::IncidentManagement::IncidentModa
                 status: {
                   selected_option: {
                     value: status
+                  }
+                },
+                assignee: {
+                  selected_option: {
+                    value: assignee_id
                   }
                 }
               }
@@ -121,6 +129,36 @@ RSpec.describe Integrations::SlackInteractions::IncidentManagement::IncidentModa
         project.add_developer(user)
         stub_request(:post, api_url)
           .to_return(body: api_response, headers: { 'Content-Type' => 'application/json' })
+      end
+
+      context 'with markup string in title' do
+        let(:title) { '<a href="url">incident title</a>' }
+        let(:incident) { create(:incident, title: title, project: project) }
+
+        before do
+          allow_next_instance_of(Issues::CreateService) do |service|
+            allow(service).to receive(:execute).and_return(
+              ServiceResponse.success(payload: { issue: incident, error: [] })
+            )
+          end
+        end
+
+        it 'strips the markup and saves sends the title' do
+          expect(Gitlab::HTTP).to receive(:post)
+            .with(
+              api_url,
+              body: Gitlab::Json.dump(
+                {
+                  'replace_original': 'true',
+                  'text': "New incident has been created: " \
+                          "<#{issue_url(incident)}|#{incident.to_reference} - a href=\"url\"incident title/a>. "
+                }
+              ),
+              headers: { 'Content-Type' => 'application/json' }
+            ).and_return(api_response)
+
+          execute_service
+        end
       end
 
       context 'with non-optional params' do
@@ -181,6 +219,26 @@ RSpec.describe Integrations::SlackInteractions::IncidentManagement::IncidentModa
           incident = execute_service[:incident]
 
           expect(incident.escalation_status).to be_resolved
+        end
+      end
+
+      context 'with assignee id' do
+        let(:assignee_id) { user.id.to_s }
+
+        it 'assigns the incident to user' do
+          incident = execute_service[:incident]
+
+          expect(incident.assignees).to contain_exactly(user)
+        end
+
+        context 'when user is not a member of the project' do
+          let(:assignee_id) { create(:user).id.to_s }
+
+          it 'does not assign the user' do
+            incident = execute_service[:incident]
+
+            expect(incident.assignees).to be_empty
+          end
         end
       end
 

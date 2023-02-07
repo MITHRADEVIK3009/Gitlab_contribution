@@ -9,7 +9,7 @@ type: index
 # Services **(FREE)**
 
 When you configure CI/CD, you specify an image, which is used to create the container
-where your jobs will run. To specify this image, you use the `image` keyword.
+where your jobs run. To specify this image, you use the `image` keyword.
 
 You can specify an additional image by using the `services` keyword. This additional
 image is used to create another container, which is available to the first container.
@@ -76,6 +76,12 @@ still succeeds even if that warning was printed. For example:
   something with the job's directory (all services have the job directory mounted
   as a volume under `/builds`). In that case, the service does its job, and
   because the job is not trying to connect to it, it does not fail.
+
+If the services start successfully, they start before the
+[`before_script`](../../ci/yaml/index.md#before_script) runs. This means you can
+write a `before_script` that queries the service.
+
+Services stop at the end of the job, even if the job fails.
 
 ## What services are not for
 
@@ -221,7 +227,7 @@ For this solution to work, you must use
 
 You can also pass custom CI/CD [variables](../variables/index.md)
 to fine tune your Docker `images` and `services` directly in the `.gitlab-ci.yml` file.
-For more information, read about [`.gitlab-ci.yml` defined variables](../variables/index.md#create-a-custom-cicd-variable-in-the-gitlab-ciyml-file).
+For more information, read about [`.gitlab-ci.yml` defined variables](../variables/index.md#define-a-cicd-variable-in-the-gitlab-ciyml-file).
 
 ```yaml
 # The following variables are automatically passed down to the Postgres container
@@ -343,7 +349,7 @@ services:
     command: ["/usr/bin/super-sql", "run"]
 ```
 
-The syntax of `command` is similar to [Dockerfile's `CMD`](https://docs.docker.com/engine/reference/builder/#cmd).
+The syntax of `command` is similar to [Dockerfile `CMD`](https://docs.docker.com/engine/reference/builder/#cmd).
 
 ## Using `services` with `docker run` (Docker-in-Docker) side-by-side
 
@@ -417,10 +423,10 @@ Accepted values are:
 - Enabled: `TRUE`, `true`, `True`
 - Disabled: `FALSE`, `false`, `False`
 
-Any other values will result in an error message and effectively disable the feature.
+Any other values result in an error message and effectively disable the feature.
 
-When enabled, logs for _all_ service containers will be captured and streamed into the jobs trace log concurrently with
-other logs. Logs from each container will be prefixed with the container's aliases, and displayed in a different color.
+When enabled, logs for _all_ service containers are captured and streamed into the jobs trace log concurrently with
+other logs. Logs from each container are prefixed with the container's aliases, and displayed in a different color.
 
 NOTE:
 You may want to adjust the logging level in the service container for which you want to capture logs since the default

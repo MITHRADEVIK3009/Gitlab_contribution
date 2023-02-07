@@ -5,6 +5,15 @@ class SlackIntegration < ApplicationRecord
 
   ALL_FEATURES = %i[commands notifications].freeze
 
+  SCOPE_COMMANDS = 'commands'
+  SCOPE_CHAT_WRITE = 'chat:write'
+  SCOPE_CHAT_WRITE_PUBLIC = 'chat:write.public'
+
+  # These scopes are requested when installing the app, additional scopes
+  # will need reauthorization.
+  # https://api.slack.com/authentication/oauth-v2#asking
+  SCOPES = [SCOPE_COMMANDS, SCOPE_CHAT_WRITE, SCOPE_CHAT_WRITE_PUBLIC].freeze
+
   belongs_to :integration
 
   attr_encrypted :bot_access_token,
@@ -23,7 +32,6 @@ class SlackIntegration < ApplicationRecord
 
   scope :with_bot, -> { where.not(bot_user_id: nil) }
   scope :by_team, -> (team_id) { where(team_id: team_id) }
-  scope :legacy_by_team, -> (team_id) { by_team(team_id).where(bot_user_id: nil) }
 
   validates :team_id, presence: true
   validates :team_name, presence: true
@@ -42,9 +50,11 @@ class SlackIntegration < ApplicationRecord
   def feature_available?(feature_name)
     case feature_name
     when :commands
-      scoped_to?('commands')
+      # The slash commands feature requires 'commands' scope.
+      # All records will support this scope, as this was the original feature.
+      true
     when :notifications
-      scoped_to?('chat:write', 'chat:write.public')
+      scoped_to?(SCOPE_CHAT_WRITE, SCOPE_CHAT_WRITE_PUBLIC)
     else
       false
     end

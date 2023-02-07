@@ -11,6 +11,7 @@ query groupEpics(
   $myReactionEmoji: String
   $confidential: Boolean
   $not: NegatedEpicFilterInput
+  $or: UnionedEpicFilterInput
   $search: String = ""
   $sortBy: EpicSort
   $firstPageSize: Int
@@ -18,6 +19,7 @@ query groupEpics(
   $prevPageCursor: String = ""
   $nextPageCursor: String = ""
   $isSignedIn: Boolean = false
+  $includeDescendantGroups: Boolean = true
 ) {
   group(fullPath: $groupPath) {
     id
@@ -29,12 +31,14 @@ query groupEpics(
       myReactionEmoji: $myReactionEmoji
       confidential: $confidential
       not: $not
+      or: $or
       search: $search
       sort: $sortBy
       first: $firstPageSize
       last: $lastPageSize
       after: $nextPageCursor
       before: $prevPageCursor
+      includeDescendantGroups: $includeDescendantGroups
     ) {
       nodes {
         id
@@ -74,6 +78,7 @@ query groupEpics(
       myReactionEmoji: $myReactionEmoji
       confidential: $confidential
       not: $not
+      or: $or
       search: $search
       sort: $sortBy
     ) {
@@ -87,6 +92,7 @@ query groupEpics(
       myReactionEmoji: $myReactionEmoji
       confidential: $confidential
       not: $not
+      or: $or
       search: $search
       sort: $sortBy
     ) {
@@ -100,6 +106,7 @@ query groupEpics(
       myReactionEmoji: $myReactionEmoji
       confidential: $confidential
       not: $not
+      or: $or
       search: $search
       sort: $sortBy
     ) {

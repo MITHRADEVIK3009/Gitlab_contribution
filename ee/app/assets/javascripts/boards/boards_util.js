@@ -2,13 +2,14 @@ import {
   FiltersInfo as FiltersInfoCE,
   formatIssueInput as formatIssueInputCe,
 } from '~/boards/boards_util';
+import { boardQuery } from '~/boards/constants';
 import {
-  TYPE_EPIC_BOARD,
-  TYPE_ITERATION,
-  TYPE_ITERATIONS_CADENCE,
-  TYPE_EPIC,
-  TYPE_MILESTONE,
-  TYPE_USER,
+  TYPENAME_EPIC_BOARD,
+  TYPENAME_ITERATION,
+  TYPENAME_ITERATIONS_CADENCE,
+  TYPENAME_EPIC,
+  TYPENAME_MILESTONE,
+  TYPENAME_USER,
 } from '~/graphql_shared/constants';
 import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
 import { objectToQuery, queryToObject } from '~/lib/utils/url_utility';
@@ -23,6 +24,7 @@ import {
   WeightIDs,
   EpicFilterType,
 } from './constants';
+import epicBoardQuery from './graphql/epic_board.query.graphql';
 
 export {
   formatBoardLists,
@@ -41,11 +43,11 @@ export function getMilestone({ milestone }) {
 }
 
 export function fullEpicId(epicId) {
-  return convertToGraphQLId(TYPE_EPIC, epicId);
+  return convertToGraphQLId(TYPENAME_EPIC, epicId);
 }
 
 export function fullMilestoneId(milestoneId) {
-  return convertToGraphQLId(TYPE_MILESTONE, milestoneId);
+  return convertToGraphQLId(TYPENAME_MILESTONE, milestoneId);
 }
 
 function fullIterationId(id) {
@@ -61,7 +63,7 @@ function fullIterationId(id) {
     return 'UPCOMING';
   }
 
-  return convertToGraphQLId(TYPE_ITERATION, id);
+  return convertToGraphQLId(TYPENAME_ITERATION, id);
 }
 
 function fullIterationCadenceId(id) {
@@ -69,15 +71,15 @@ function fullIterationCadenceId(id) {
     return null;
   }
 
-  return convertToGraphQLId(TYPE_ITERATIONS_CADENCE, getIdFromGraphQLId(id));
+  return convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, getIdFromGraphQLId(id));
 }
 
 export function fullUserId(userId) {
-  return convertToGraphQLId(TYPE_USER, userId);
+  return convertToGraphQLId(TYPENAME_USER, userId);
 }
 
 export function fullEpicBoardId(epicBoardId) {
-  return convertToGraphQLId(TYPE_EPIC_BOARD, epicBoardId);
+  return convertToGraphQLId(TYPENAME_EPIC_BOARD, epicBoardId);
 }
 
 export function calculateSwimlanesBufferSize(listTopCoordinate) {
@@ -102,9 +104,7 @@ export function formatListEpics(listEpics) {
 
   const listData = listEpics.nodes.reduce((map, list) => {
     listItemsCount = list.epicsCount;
-    const sortedEpics = list.epics.edges.map((epicNode) => ({
-      ...epicNode.node,
-    }));
+    const sortedEpics = list.epics.nodes;
 
     return {
       ...map,
@@ -277,6 +277,13 @@ export const FiltersInfo = {
       v === HealthStatusFilterType.any || v === HealthStatusFilterType.none ? v.toUpperCase() : v,
   },
 };
+
+export function getBoardQuery(boardType, isEpicBoard) {
+  if (isEpicBoard) {
+    return epicBoardQuery;
+  }
+  return boardQuery[boardType].query;
+}
 
 export default {
   getMilestone,

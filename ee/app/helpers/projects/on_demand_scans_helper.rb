@@ -20,7 +20,8 @@ module Projects::OnDemandScansHelper
       }.to_json,
       'new-dast-scan-path' => new_project_on_demand_scan_path(project),
       'empty-state-svg-path' => image_path('illustrations/empty-state/ondemand-scan-empty.svg'),
-      'timezones' => timezone_data(format: :abbr).to_json
+      'timezones' => timezone_data(format: :abbr).to_json,
+      'can-edit-on-demand-scans' => can?(current_user, :edit_on_demand_dast_scan, project).to_s
     })
   end
   # rubocop: enable CodeReuse/ActiveRecord
@@ -33,7 +34,8 @@ module Projects::OnDemandScansHelper
       'site-profiles-library-path' => project_security_configuration_profile_library_path(project, anchor: 'site-profiles'),
       'new-scanner-profile-path' => new_project_security_configuration_profile_library_dast_scanner_profile_path(project),
       'new-site-profile-path' => new_project_security_configuration_profile_library_dast_site_profile_path(project),
-      'timezones' => timezone_data(format: :full).to_json
+      'timezones' => timezone_data(format: :full).to_json,
+      'can_edit_runner_tags' => Ability.allowed?(current_user, :admin_project, project).to_s
     })
   end
 

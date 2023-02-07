@@ -22,6 +22,7 @@ module GitlabSubscriptions
       external_authorization_service_api_management
       geo
       git_abuse_rate_limit
+      instance_level_scim
       ldap_group_sync
       ldap_group_sync_filter
       multiple_ldap_servers
@@ -32,10 +33,12 @@ module GitlabSubscriptions
       repository_size_limit
       required_ci_templates
       runner_maintenance_note
+      runner_performance_insights
       runner_upgrade_management
       runner_jobs_statistics
       seat_link
       usage_quotas
+      zoekt_code_search
     ].freeze
 
     STARTER_FEATURES = %i[
@@ -72,6 +75,7 @@ module GitlabSubscriptions
       usage_quotas
       visual_review_app
       wip_limits
+      zoekt_code_search
     ].freeze
 
     PREMIUM_FEATURES = %i[
@@ -123,9 +127,10 @@ module GitlabSubscriptions
       group_saml
       group_scoped_ci_variables
       group_wikis
-      incident_sla
-      incident_metric_upload
       ide_schema_config
+      incident_metric_upload
+      incident_sla
+      instance_level_scim
       issues_analytics
       jira_issues_integration
       ldap_group_sync_filter
@@ -168,6 +173,7 @@ module GitlabSubscriptions
 
     ULTIMATE_FEATURES = %i[
       ai_assist
+      api_discovery
       api_fuzzing
       auto_rollback
       cluster_image_scanning
@@ -202,6 +208,7 @@ module GitlabSubscriptions
       personal_access_token_expiration_policy
       product_analytics
       project_quality_summary
+      project_level_analytics_dashboard
       prometheus_alerts
       quality_management
       related_epics
@@ -210,6 +217,7 @@ module GitlabSubscriptions
       required_ci_templates
       requirements
       runner_maintenance_note
+      runner_performance_insights
       runner_upgrade_management
       runner_upgrade_management_for_namespace
       runner_jobs_statistics

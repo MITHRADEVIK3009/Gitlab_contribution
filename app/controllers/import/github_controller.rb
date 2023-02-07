@@ -79,13 +79,7 @@ class Import::GithubController < Import::BaseController
   def realtime_changes
     Gitlab::PollingInterval.set_header(response, interval: 3_000)
 
-    render json: already_added_projects.map { |project|
-      {
-        id: project.id,
-        import_status: project.import_status,
-        stats: ::Gitlab::GithubImport::ObjectCounter.summary(project)
-      }
-    }
+    render json: Import::GithubRealtimeRepoSerializer.new.represent(already_added_projects)
   end
 
   def cancel
@@ -97,6 +91,23 @@ class Import::GithubController < Import::BaseController
     else
       render json: { errors: result[:message] }, status: result[:http_status]
     end
+  end
+
+  def cancel_all
+    projects_to_cancel = Project.imported_from(provider_name).created_by(current_user).is_importing
+
+    canceled = projects_to_cancel.map do |project|
+      # #reset is called to make sure project was not finished/canceled brefore calling service
+      result = Import::Github::CancelProjectImportService.new(project.reset, current_user).execute
+
+      {
+        id: project.id,
+        status: result[:status],
+        error: result[:message]
+      }.compact
+    end
+
+    render json: canceled
   end
 
   protected
@@ -150,7 +161,7 @@ class Import::GithubController < Import::BaseController
   end
 
   def client_repos_response
-    @client_repos_response ||= client_proxy.repos(sanitized_filter_param, pagination_options)
+    @client_repos_response ||= client_proxy.repos(sanitized_filter_param, fetch_repos_options)
   end
 
   def client_repos
@@ -160,7 +171,11 @@ class Import::GithubController < Import::BaseController
   def sanitized_filter_param
     super
 
-    @filter = @filter&.tr(' ', '')&.tr(':', '')
+    @filter = sanitize_query_param(@filter)
+  end
+
+  def sanitize_query_param(value)
+    value.to_s.first(255).gsub(/[ :]/, '')
   end
 
   def verify_import_enabled
@@ -222,6 +237,10 @@ class Import::GithubController < Import::BaseController
     head :too_many_requests
   end
 
+  def fetch_repos_options
+    pagination_options.merge(relation_options)
+  end
+
   def pagination_options
     {
       before: params[:before].presence,
@@ -231,6 +250,13 @@ class Import::GithubController < Import::BaseController
       # https://gitlab.com/gitlab-org/gitlab/-/issues/385649
       page: [1, params[:page].to_i].max,
       per_page: PAGE_LENGTH
+    }
+  end
+
+  def relation_options
+    {
+      relation_type: params[:relation_type],
+      organization_login: sanitize_query_param(params[:organization_login])
     }
   end
 end

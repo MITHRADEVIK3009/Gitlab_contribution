@@ -306,7 +306,7 @@ namespace :gitlab do
     namespace :migration_testing do
       # Not possible to import Gitlab::Database::DATABASE_NAMES here
       # Specs verify that a task exists for each entry in that array.
-      all_databases = %i[main ci]
+      all_databases = %i[main ci main_clusterwide]
 
       task up: :environment do
         Gitlab::Database::Migrations::Runner.up(database: 'main', legacy_mode: true).run
@@ -399,60 +399,89 @@ namespace :gitlab do
 
     namespace :dictionary do
       DB_DOCS_PATH = File.join(Rails.root, 'db', 'docs')
+      EE_DICTIONARY_PATH = File.join(Rails.root, 'ee', 'db', 'docs')
 
       desc 'Generate database docs yaml'
       task generate: :environment do
-        FileUtils.mkdir_p(DB_DOCS_PATH) unless Dir.exist?(DB_DOCS_PATH)
+        FileUtils.mkdir_p(DB_DOCS_PATH)
+        FileUtils.mkdir_p(EE_DICTIONARY_PATH) if Gitlab.ee?
 
         Rails.application.eager_load!
 
-        tables = Gitlab::Database.database_base_models.flat_map { |_, m| m.connection.tables }
-        classes = tables.index_with { [] }
+        version = Gem::Version.new(File.read('VERSION'))
+        milestone = version.release.segments[0..1].join('.')
+
+        classes = {}
 
         Gitlab::Database.database_base_models.each do |_, model_class|
+          tables = model_class.connection.tables
+
+          views = model_class.connection.views
+
+          sources = tables + views
+
+          model_classes = sources.index_with { [] }
+
+          classes.merge!(model_classes) { |_, sources, new_sources| sources + new_sources }
+
           model_class
             .descendants
             .reject(&:abstract_class)
             .reject { |c| c.name =~ /^(?:EE::)?Gitlab::(?:BackgroundMigration|DatabaseImporters)::/ }
             .reject { |c| c.name =~ /^HABTM_/ }
             .each { |c| classes[c.table_name] << c.name if classes.has_key?(c.table_name) }
-        end
 
-        version = Gem::Version.new(File.read('VERSION'))
-        milestone = version.release.segments[0..1].join('.')
+          sources.each do |source_name|
+            database = model_class.connection_db_config.name
+            file = dictionary_file_path(source_name, views, database)
+            key_name = "#{data_source_type(source_name, views)}_name"
 
-        tables.each do |table_name|
-          file = File.join(DB_DOCS_PATH, "#{table_name}.yml")
+            table_metadata = {
+              key_name => source_name,
+              'classes' => classes[source_name]&.sort&.uniq,
+              'feature_categories' => [],
+              'description' => nil,
+              'introduced_by_url' => nil,
+              'milestone' => milestone
+            }
 
-          table_metadata = {
-            'table_name' => table_name,
-            'classes' => classes[table_name]&.sort&.uniq,
-            'feature_categories' => [],
-            'description' => nil,
-            'introduced_by_url' => nil,
-            'milestone' => milestone
-          }
+            if File.exist?(file)
+              outdated = false
 
-          if File.exist?(file)
-            outdated = false
+              existing_metadata = YAML.safe_load(File.read(file))
 
-            existing_metadata = YAML.safe_load(File.read(file))
+              if existing_metadata[key_name] != table_metadata[key_name]
+                existing_metadata[key_name] = table_metadata[key_name]
+                outdated = true
+              end
 
-            if existing_metadata['table_name'] != table_metadata['table_name']
-              existing_metadata['table_name'] = table_metadata['table_name']
-              outdated = true
+              if existing_metadata['classes'].sort != table_metadata['classes'].sort
+                existing_metadata['classes'] = table_metadata['classes']
+                outdated = true
+              end
+
+              File.write(file, existing_metadata.to_yaml) if outdated
+            else
+              File.write(file, table_metadata.to_yaml)
             end
-
-            if existing_metadata['classes'].difference(table_metadata['classes']).any?
-              existing_metadata['classes'] = table_metadata['classes']
-              outdated = true
-            end
-
-            File.write(file, existing_metadata.to_yaml) if outdated
-          else
-            File.write(file, table_metadata.to_yaml)
           end
         end
+      end
+
+      private
+
+      def data_source_type(source_name, views)
+        return 'view' if views.include?(source_name)
+
+        'table'
+      end
+
+      def dictionary_file_path(source_name, views, database)
+        sub_directory = views.include?(source_name) ? 'views' : ''
+
+        path = database == 'geo' ? EE_DICTIONARY_PATH : DB_DOCS_PATH
+
+        File.join(path, sub_directory, "#{source_name}.yml")
       end
 
       # Temporary disable this, see https://gitlab.com/gitlab-org/gitlab/-/merge_requests/85760#note_998452069

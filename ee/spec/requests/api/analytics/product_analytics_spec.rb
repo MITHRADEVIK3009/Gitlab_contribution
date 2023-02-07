@@ -3,13 +3,13 @@
 require 'spec_helper'
 
 RSpec.describe API::Analytics::ProductAnalytics, feature_category: :product_analytics do
-  let_it_be(:project) { create(:project) }
+  let_it_be(:project) { create(:project, :with_product_analytics_funnel) }
 
   let(:current_user) { project.owner }
   let(:cube_api_load_url) { "http://cube.dev/cubejs-api/v1/load" }
   let(:cube_api_dry_run_url) { "http://cube.dev/cubejs-api/v1/dry-run" }
   let(:cube_api_meta_url) { "http://cube.dev/cubejs-api/v1/meta" }
-  let(:query) { { query: { measures: ['Jitsu.count'] }, 'queryType': 'multi' } }
+  let(:query) { { query: { measures: ['TrackedEvents.count'] }, 'queryType': 'multi' } }
 
   let(:request_meta) { post api("/projects/#{project.id}/product_analytics/request/meta", current_user) }
 
@@ -92,13 +92,13 @@ RSpec.describe API::Analytics::ProductAnalytics, feature_category: :product_anal
       end
 
       context 'when a query param is unsupported' do
-        let(:query) { { query: { measures: ['Jitsu.count'] }, 'queryType': 'multi', 'badParam': 1 } }
+        let(:query) { { query: { measures: ['TrackedEvents.count'] }, 'queryType': 'multi', 'badParam': 1 } }
 
         it 'ignores the unsupported param' do
           request_load(is_dry_run)
 
           expect(WebMock).to have_requested(:post, is_dry_run ? cube_api_dry_run_url : cube_api_load_url).with(
-            body: { query: { measures: ['Jitsu.count'] }, 'queryType': 'multi' }
+            body: { query: { measures: ['TrackedEvents.count'] }, 'queryType': 'multi' }
           )
 
           expect(response).to have_gitlab_http_status(:ok)
@@ -135,6 +135,20 @@ RSpec.describe API::Analytics::ProductAnalytics, feature_category: :product_anal
     end
   end
 
+  shared_examples 'no resource access token is generated' do
+    it 'does not generate any project access tokens' do
+      expect(::ResourceAccessTokens::CreateService).not_to receive(:new)
+      request_load(false)
+    end
+  end
+
+  shared_examples 'a resource access token is generated' do
+    it 'generates a project access tokens' do
+      expect(::ResourceAccessTokens::CreateService).to receive(:new).once
+      request_load(false)
+    end
+  end
+
   describe 'POST projects/:id/product_analytics/request/load' do
     before do
       stub_cube_proxy_setup
@@ -159,6 +173,13 @@ RSpec.describe API::Analytics::ProductAnalytics, feature_category: :product_anal
       end
 
       it_behaves_like 'does basics of a cube query', is_dry_run: false
+      it_behaves_like 'no resource access token is generated'
+    end
+
+    context 'when requesting a project with a resource access token' do
+      it_behaves_like 'a resource access token is generated' do
+        let(:query) { { query: { measures: ['TrackedEvents.count'] }, 'queryType': 'multi', include_token: true } }
+      end
     end
   end
 
@@ -200,6 +221,41 @@ RSpec.describe API::Analytics::ProductAnalytics, feature_category: :product_anal
 
       it 'returns a 200' do
         request_meta
+
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+    end
+  end
+
+  describe 'GET projects/:id/product_analytics/funnels' do
+    before do
+      stub_cube_meta
+      stub_cube_proxy_setup
+    end
+
+    context 'when current user has guest project access' do
+      let_it_be(:current_user) { create(:user) }
+
+      before do
+        project.add_guest(current_user)
+      end
+
+      it 'returns an unauthorized error' do
+        get api("/projects/#{project.id}/product_analytics/funnels", current_user)
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    context 'when current user is a project developer' do
+      let_it_be(:current_user) { create(:user) }
+
+      before do
+        project.add_developer(current_user)
+      end
+
+      it 'returns a 200' do
+        get api("/projects/#{project.id}/product_analytics/funnels", current_user)
 
         expect(response).to have_gitlab_http_status(:ok)
       end

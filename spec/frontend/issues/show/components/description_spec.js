@@ -1,8 +1,7 @@
 import $ from 'jquery';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlTooltip, GlModal } from '@gitlab/ui';
-
+import { GlModal } from '@gitlab/ui';
 import setWindowLocation from 'helpers/set_window_location_helper';
 import { stubComponent } from 'helpers/stub_component';
 import { TEST_HOST } from 'helpers/test_constants';
@@ -10,9 +9,8 @@ import { mockTracking } from 'helpers/tracking_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-
-import { createAlert } from '~/flash';
 import Description from '~/issues/show/components/description.vue';
+import eventHub from '~/issues/show/event_hub';
 import { updateHistory } from '~/lib/utils/url_utility';
 import workItemQuery from '~/work_items/graphql/work_item.query.graphql';
 import workItemTypesQuery from '~/work_items/graphql/project_work_item_types.query.graphql';
@@ -27,11 +25,11 @@ import {
 } from 'jest/work_items/mock_data';
 import {
   descriptionProps as initialProps,
+  descriptionHtmlWithList,
   descriptionHtmlWithCheckboxes,
   descriptionHtmlWithTask,
 } from '../mock_data/mock_data';
 
-jest.mock('~/flash');
 jest.mock('~/lib/utils/url_utility', () => ({
   ...jest.requireActual('~/lib/utils/url_utility'),
   updateHistory: jest.fn(),
@@ -39,6 +37,7 @@ jest.mock('~/lib/utils/url_utility', () => ({
 jest.mock('~/task_list');
 jest.mock('~/behaviors/markdown/render_gfm');
 
+const mockSpriteIcons = '/icons.svg';
 const showModal = jest.fn();
 const hideModal = jest.fn();
 const showDetailsModal = jest.fn();
@@ -60,16 +59,15 @@ const createWorkItemFromTaskSuccessHandler = jest
 
 describe('Description component', () => {
   let wrapper;
+  let originalGon;
 
   Vue.use(VueApollo);
 
   const findGfmContent = () => wrapper.find('[data-testid="gfm-content"]');
   const findTextarea = () => wrapper.find('[data-testid="textarea"]');
-  const findTaskActionButtons = () => wrapper.findAll('.js-add-task');
-  const findConvertToTaskButton = () => wrapper.find('.js-add-task');
+  const findListItems = () => findGfmContent().findAll('ul > li');
+  const findTaskActionButtons = () => wrapper.findAll('.task-list-item-actions');
   const findTaskLink = () => wrapper.find('a.gfm-issue');
-
-  const findTooltips = () => wrapper.findAllComponents(GlTooltip);
   const findModal = () => wrapper.findComponent(GlModal);
   const findWorkItemDetailModal = () => wrapper.findComponent(WorkItemDetailModal);
 
@@ -77,6 +75,7 @@ describe('Description component', () => {
     props = {},
     provide,
     createWorkItemFromTaskHandler = createWorkItemFromTaskSuccessHandler,
+    ...options
   } = {}) {
     wrapper = shallowMountExtended(Description, {
       propsData: {
@@ -109,10 +108,14 @@ describe('Description component', () => {
           },
         }),
       },
+      ...options,
     });
   }
 
   beforeEach(() => {
+    originalGon = window.gon;
+    window.gon = { sprite_icons: mockSpriteIcons };
+
     setWindowLocation(TEST_HOST);
 
     if (!document.querySelector('.issuable-meta')) {
@@ -125,11 +128,9 @@ describe('Description component', () => {
     }
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   afterAll(() => {
+    window.gon = originalGon;
+
     $('.issuable-meta .flash-container').remove();
   });
 
@@ -271,7 +272,38 @@ describe('Description component', () => {
     });
   });
 
-  describe('with work_items_create_from_markdown feature flag enabled', () => {
+  describe('with list', () => {
+    beforeEach(async () => {
+      createComponent({
+        props: {
+          descriptionHtml: descriptionHtmlWithList,
+        },
+        attachTo: document.body,
+      });
+      await nextTick();
+    });
+
+    it('shows list items', () => {
+      expect(findListItems()).toHaveLength(3);
+    });
+
+    it('shows list items drag icons', () => {
+      const dragIcon = findListItems().at(0).find('.drag-icon');
+
+      expect(dragIcon.classes()).toEqual(
+        expect.arrayContaining(['s14', 'gl-icon', 'gl-cursor-grab', 'gl-opacity-0']),
+      );
+      expect(dragIcon.attributes()).toMatchObject({
+        'aria-hidden': 'true',
+        role: 'img',
+      });
+      expect(dragIcon.find('use').attributes()).toEqual({
+        href: `${mockSpriteIcons}#grip`,
+      });
+    });
+  });
+
+  describe('with work_items_mvc_2 feature flag enabled', () => {
     describe('empty description', () => {
       beforeEach(() => {
         createComponent({
@@ -280,7 +312,7 @@ describe('Description component', () => {
           },
           provide: {
             glFeatures: {
-              workItemsCreateFromMarkdown: true,
+              workItemsMvc2: true,
             },
           },
         });
@@ -300,7 +332,7 @@ describe('Description component', () => {
           },
           provide: {
             glFeatures: {
-              workItemsCreateFromMarkdown: true,
+              workItemsMvc2: true,
             },
           },
         });
@@ -309,13 +341,6 @@ describe('Description component', () => {
 
       it('renders a list of hidden buttons corresponding to checkboxes in description HTML', () => {
         expect(findTaskActionButtons()).toHaveLength(3);
-      });
-
-      it('renders a list of tooltips corresponding to checkboxes in description HTML', () => {
-        expect(findTooltips()).toHaveLength(3);
-        expect(findTooltips().at(0).props('target')).toBe(
-          findTaskActionButtons().at(0).attributes('id'),
-        );
       });
 
       it('does not show a modal by default', () => {
@@ -331,50 +356,29 @@ describe('Description component', () => {
       });
     });
 
-    describe('creating work item from checklist item', () => {
-      it('emits `updateDescription` after creating new work item', async () => {
-        createComponent({
-          props: {
-            descriptionHtml: descriptionHtmlWithCheckboxes,
-          },
-          provide: {
-            glFeatures: {
-              workItemsCreateFromMarkdown: true,
-            },
-          },
+    describe('task list item actions', () => {
+      describe('deleting the task list item', () => {
+        it('emits an event to update the description with the deleted task list item', () => {
+          const descriptionText = `Tasks
+
+1. [ ] item 1
+   1. [ ] item 2
+      1. [ ] item 3
+   1. [ ] item 4;`;
+          const newDescriptionText = `Tasks
+
+1. [ ] item 1
+   1. [ ] item 3
+   1. [ ] item 4;`;
+          createComponent({
+            props: { descriptionText },
+            provide: { glFeatures: { workItemsMvc2: true } },
+          });
+
+          eventHub.$emit('delete-task-list-item', '4:4-5:19');
+
+          expect(wrapper.emitted('saveDescription')).toEqual([[newDescriptionText]]);
         });
-
-        const newDescription = `<p>New description</p>`;
-
-        await findConvertToTaskButton().trigger('click');
-
-        await waitForPromises();
-
-        expect(wrapper.emitted('updateDescription')).toEqual([[newDescription]]);
-      });
-
-      it('shows flash message when creating task fails', async () => {
-        createComponent({
-          props: {
-            descriptionHtml: descriptionHtmlWithCheckboxes,
-          },
-          provide: {
-            glFeatures: {
-              workItemsCreateFromMarkdown: true,
-            },
-          },
-          createWorkItemFromTaskHandler: jest.fn().mockRejectedValue({}),
-        });
-
-        await findConvertToTaskButton().trigger('click');
-
-        await waitForPromises();
-
-        expect(createAlert).toHaveBeenCalledWith(
-          expect.objectContaining({
-            message: 'Something went wrong when creating task. Please try again.',
-          }),
-        );
       });
     });
 
@@ -386,7 +390,7 @@ describe('Description component', () => {
               descriptionHtml: descriptionHtmlWithTask,
             },
             provide: {
-              glFeatures: { workItemsCreateFromMarkdown: true },
+              glFeatures: { workItemsMvc2: true },
             },
           });
           return nextTick();
@@ -448,7 +452,7 @@ describe('Description component', () => {
 
             createComponent({
               props: { descriptionHtml: descriptionHtmlWithTask },
-              provide: { glFeatures: { workItemsCreateFromMarkdown: true } },
+              provide: { glFeatures: { workItemsMvc2: true } },
             });
 
             expect(showDetailsModal).toHaveBeenCalledTimes(modalOpened);
@@ -464,7 +468,7 @@ describe('Description component', () => {
             descriptionHtml: descriptionHtmlWithTask,
           },
           provide: {
-            glFeatures: { workItemsCreateFromMarkdown: true },
+            glFeatures: { workItemsMvc2: true },
           },
         });
         return nextTick();

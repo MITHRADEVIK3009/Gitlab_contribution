@@ -2,9 +2,9 @@
 
 require 'spec_helper'
 
-# This will be use with the FF ci_refactoring_external_mapper_verifier in the next MR.
-# It can be removed when the FF is removed.
-RSpec.shared_context 'gitlab_ci_config_external_mapper' do
+# This will be moved from a `shared_context` to a `describe` once every feature flag is removed.
+# - ci_batch_request_for_local_and_project_includes_enabled is also removed with the FF.
+RSpec.shared_context 'gitlab_ci_config_external_mapper' do |ci_batch_request_for_local_and_project_includes_enabled|
   include StubRequests
   include RepoHelpers
 
@@ -124,7 +124,7 @@ RSpec.shared_context 'gitlab_ci_config_external_mapper' do
         end
 
         it 'returns ambigious specification error' do
-          expect { subject }.to raise_error(described_class::AmbigiousSpecificationError, '`{"invalid":"secret-file.yml"}` does not have a valid subkey for include. Valid subkeys are: `local`, `project`, `remote`, `template`, `artifact`')
+          expect { subject }.to raise_error(described_class::AmbigiousSpecificationError, /`{"invalid":"secret-file.yml"}` does not have a valid subkey for include. Valid subkeys are:/)
         end
       end
 
@@ -138,7 +138,7 @@ RSpec.shared_context 'gitlab_ci_config_external_mapper' do
         end
 
         it 'returns ambigious specification error' do
-          expect { subject }.to raise_error(described_class::AmbigiousSpecificationError, 'Each include must use only one of: `local`, `project`, `remote`, `template`, `artifact`')
+          expect { subject }.to raise_error(described_class::AmbigiousSpecificationError, /Each include must use only one of/)
         end
       end
 
@@ -168,7 +168,11 @@ RSpec.shared_context 'gitlab_ci_config_external_mapper' do
             an_instance_of(Gitlab::Ci::Config::External::File::Project))
         end
 
-        it_behaves_like 'logging config file fetch', 'config_file_fetch_project_content_duration_s', 2
+        if ci_batch_request_for_local_and_project_includes_enabled
+          it_behaves_like 'logging config file fetch', 'config_file_fetch_project_content_duration_s', 1
+        else
+          it_behaves_like 'logging config file fetch', 'config_file_fetch_project_content_duration_s', 2
+        end
       end
     end
 
@@ -466,5 +470,13 @@ RSpec.shared_context 'gitlab_ci_config_external_mapper' do
 end
 
 RSpec.describe Gitlab::Ci::Config::External::Mapper, feature_category: :pipeline_authoring do
-  it_behaves_like 'gitlab_ci_config_external_mapper'
+  it_behaves_like 'gitlab_ci_config_external_mapper', true
+
+  context 'when the FF ci_batch_request_for_local_and_project_includes is disabled' do
+    before do
+      stub_feature_flags(ci_batch_request_for_local_and_project_includes: false)
+    end
+
+    it_behaves_like 'gitlab_ci_config_external_mapper', false
+  end
 end

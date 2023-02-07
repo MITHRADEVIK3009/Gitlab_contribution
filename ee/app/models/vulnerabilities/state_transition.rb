@@ -7,13 +7,15 @@ module Vulnerabilities
     self.table_name = 'vulnerability_state_transitions'
 
     belongs_to :author, class_name: 'User', inverse_of: :vulnerability_state_transitions
-    belongs_to :vulnerability
+    belongs_to :vulnerability, class_name: 'Vulnerability', inverse_of: :state_transitions
     validates :comment, length: { maximum: 50_000 }
     validates :vulnerability_id, :from_state, :to_state, presence: true
     validate :to_state_and_from_state_differ
 
     enum from_state: ::Enums::Vulnerability.vulnerability_states, _prefix: true
     enum to_state: ::Enums::Vulnerability.vulnerability_states, _prefix: true
+
+    scope :by_to_states, ->(states) { where(to_state: states) }
 
     private
 

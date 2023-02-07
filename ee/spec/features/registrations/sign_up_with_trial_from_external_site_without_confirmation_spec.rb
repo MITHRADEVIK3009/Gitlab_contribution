@@ -15,7 +15,7 @@ feature_category: :onboarding do
     # The groups_and_projects_controller (on `click_on 'Create project'`) is over
     # the query limit threshold, so we have to adjust it.
     # https://gitlab.com/gitlab-org/gitlab/-/issues/340302
-    allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(142)
+    allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(144)
 
     stub_request(:post, "#{EE::SUBSCRIPTIONS_URL}/trials")
   end
@@ -31,6 +31,8 @@ feature_category: :onboarding do
     fill_in 'new_user_username', with: user.username
     fill_in 'new_user_email', with: user.email
     fill_in 'new_user_password', with: user.password
+    wait_for_all_requests
+
     click_button 'Register'
 
     select 'Software Developer', from: 'user_role'

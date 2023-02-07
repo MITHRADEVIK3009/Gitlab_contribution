@@ -4,6 +4,13 @@ module EE
   module GroupsHelper
     extend ::Gitlab::Utils::Override
 
+    def can_admin_group_protected_branches?(group)
+      ::Feature.enabled?(:group_protected_branches) &&
+        ::License.feature_available?(:group_protected_branches) &&
+        can?(current_user, :admin_group, group) &&
+        group.root?
+    end
+
     def size_limit_message_for_group(group)
       show_lfs = group.lfs_enabled? ? 'including LFS files' : ''
 
@@ -78,26 +85,6 @@ module EE
         enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s,
         notification_free_user_cap_enabled: ::Namespaces::FreeUserCap::Notification.new(group).enforce_cap?.to_s
       }
-    end
-
-    def usage_quotas_storage_app_data(group)
-      url_to_purchase_storage = buy_storage_path(group) if purchase_storage_link_enabled?(group)
-      buy_addon_target_attr = buy_addon_target_attr(group) if purchase_storage_link_enabled?(group)
-
-      {
-        namespace_id: group.id,
-        namespace_path: group.full_path,
-        purchase_storage_url: url_to_purchase_storage,
-        buy_addon_target_attr: buy_addon_target_attr,
-        default_per_page: page_size,
-        storage_limit_enforced: ::EE::Gitlab::Namespaces::Storage::Enforcement.enforce_limit?(group).to_s,
-        can_show_inline_alert: project_storage_limit_enforced?(group).to_s,
-        additional_repo_storage_by_namespace: group.additional_repo_storage_by_namespace_enabled?.to_s
-      }
-    end
-
-    def project_storage_limit_enforced?(group)
-      group.root_storage_size.enforce_limit? && group.root_storage_size.enforcement_type == :project_repository_limit
     end
 
     override :require_verification_for_namespace_creation_enabled?

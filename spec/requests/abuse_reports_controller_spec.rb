@@ -2,12 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe AbuseReportsController, feature_category: :users do
+RSpec.describe AbuseReportsController, feature_category: :insider_threat do
   let(:reporter) { create(:user) }
   let(:user)     { create(:user) }
+  let(:abuse_category) { 'spam' }
+
   let(:attrs) do
     attributes_for(:abuse_report) do |hash|
       hash[:user_id] = user.id
+      hash[:category] = abuse_category
     end
   end
 
@@ -16,6 +19,18 @@ RSpec.describe AbuseReportsController, feature_category: :users do
   end
 
   describe 'GET new' do
+    let(:ref_url) { 'http://example.com' }
+
+    it 'sets the instance variables' do
+      get new_abuse_report_path(user_id: user.id, ref_url: ref_url)
+
+      expect(assigns(:abuse_report)).to be_kind_of(AbuseReport)
+      expect(assigns(:abuse_report)).to have_attributes(
+        user_id: user.id,
+        reported_from_url: ref_url
+      )
+    end
+
     context 'when the user has already been deleted' do
       it 'redirects the reporter to root_path' do
         user_id = user.id
@@ -43,11 +58,11 @@ RSpec.describe AbuseReportsController, feature_category: :users do
   describe 'POST add_category', :aggregate_failures do
     subject(:request) { post add_category_abuse_reports_path, params: request_params }
 
-    let(:abuse_category) { 'spam' }
-
     context 'when user is reported for abuse' do
       let(:ref_url) { 'http://example.com' }
-      let(:request_params) { { user_id: user.id, abuse_report: { category: abuse_category }, ref_url: ref_url } }
+      let(:request_params) do
+        { user_id: user.id, abuse_report: { category: abuse_category, reported_from_url: ref_url } }
+      end
 
       it 'renders new template' do
         subject
@@ -62,9 +77,20 @@ RSpec.describe AbuseReportsController, feature_category: :users do
         expect(assigns(:abuse_report)).to be_kind_of(AbuseReport)
         expect(assigns(:abuse_report)).to have_attributes(
           user_id: user.id,
-          category: abuse_category
+          category: abuse_category,
+          reported_from_url: ref_url
         )
-        expect(assigns(:ref_url)).to eq(ref_url)
+      end
+
+      it 'tracks the snowplow event' do
+        subject
+
+        expect_snowplow_event(
+          category: 'ReportAbuse',
+          action: 'select_abuse_category',
+          property: abuse_category,
+          user: user
+        )
       end
     end
 
@@ -135,14 +161,34 @@ RSpec.describe AbuseReportsController, feature_category: :users do
 
         expect(response).to redirect_to root_path
       end
+
+      it 'tracks the snowplow event' do
+        post abuse_reports_path(abuse_report: attrs)
+
+        expect_snowplow_event(
+          category: 'ReportAbuse',
+          action: 'submit_form',
+          property: abuse_category,
+          user: user
+        )
+      end
     end
 
     context 'with invalid attributes' do
-      it 'redirects back to root' do
+      before do
         attrs.delete(:user_id)
+      end
+
+      it 'redirects back to root' do
         post abuse_reports_path(abuse_report: attrs)
 
         expect(response).to redirect_to root_path
+      end
+
+      it 'does not track the snowplow event' do
+        post abuse_reports_path(abuse_report: attrs)
+
+        expect_no_snowplow_event
       end
     end
   end

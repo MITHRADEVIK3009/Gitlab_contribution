@@ -1,10 +1,9 @@
 <script>
 import { GlButton, GlLoadingIcon } from '@gitlab/ui';
-import { mapState, mapActions } from 'vuex';
+import { mapActions, mapState } from 'vuex';
 import { STEPS } from 'ee/subscriptions/constants';
-import { GENERAL_ERROR_MESSAGE } from 'ee/vue_shared/purchase_flow/constants';
+import { PurchaseEvent } from 'ee/subscriptions/new/constants';
 import activeStepQuery from 'ee/vue_shared/purchase_flow/graphql/queries/active_step.query.graphql';
-import { createAlert } from '~/flash';
 import { s__ } from '~/locale';
 
 export default {
@@ -22,7 +21,7 @@ export default {
       query: activeStepQuery,
       update: ({ activeStep }) => activeStep?.id === STEPS[3].id,
       error: (error) => {
-        createAlert({ message: GENERAL_ERROR_MESSAGE, error, captureError: true });
+        this.$emit(PurchaseEvent.ERROR, { error });
       },
     },
   },
@@ -39,7 +38,7 @@ export default {
 };
 </script>
 <template>
-  <div v-if="isActive" class="full-width gl-mb-7">
+  <div v-if="isActive" class="full-width gl-mt-5 gl-mb-7">
     <gl-button
       :disabled="isConfirmingOrder"
       variant="confirm"

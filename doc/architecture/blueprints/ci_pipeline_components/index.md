@@ -134,39 +134,74 @@ For best experience with any systems made of components it's fundamental that co
   The version identifies the exact interface and behavior of the component.
 - **Resolvable**: when a component depends on another component, this dependency must be explicit and trackable.
 
+### Predictable components
+
+Eventually, we want to make CI Catalog Components predictable. Including a
+component by its path, using a fixed `@` version, should always return the same
+configuration, regardless of a context from which it is getting included from.
+The resulting configuration should be the same for a given component version
+and the set of inputs passed using `with:` keyword, hence it should be
+[deterministic](https://en.wikipedia.org/wiki/Deterministic_algorithm).
+
+A component should not produce side effects by being included and should be
+[referentially transparent](https://en.wikipedia.org/wiki/Referential_transparency).
+
+Making components predictable is a process, and we may not be able to achieve
+this without significantly redesigning CI templates, what could be disruptive
+for users and customers right now. We initially considered restricting some
+top-level keywords, like `include: remote:` to make components more
+deterministic, but eventually agreed that we first need to iterate on the MVP
+to better understand the design that is required to make components more
+predictable. The predictability, determinism, referential transparency and
+making CI components predictable is still important for us, but we may be
+unable to achieve it early iterations.
+
 ## Structure of a component
 
-A pipeline component is identified by the path to a repository or directory that defines it
-and a specific version: `<component-path>@<version>`.
+A pipeline component is identified by a unique address in the form `<fqdn>/<component-path>@<version>` containing:
 
-For example: `gitlab-org/dast@1.0`.
+- FQDN (Fully Qualified Domain Name).
+- The path to a repository or directory that defines it.
+- A specific version
+
+For example: `gitlab.com/gitlab-org/dast@1.0`.
+
+### The FQDN
+
+Initially we support only component addresses that point to the same GitLab instance, meaning that the FQDN matches
+the GitLab host.
 
 ### The component path
 
-A component path must contain at least the component YAML and optionally a related `README.md` documentation file.
+The directory identified by the component path must contain at least the component YAML and optionally a
+related `README.md` documentation file.
 
 The component path can be:
 
-- A path to a project: `gitlab-org/dast`. The default component is processed.
-- A path to an explicit component: `gitlab-org/dast/api-scan`. In this case the explicit `api-scan` component is processed.
-- A path to a local directory: `/path/to/component`. This path must contain the component YAML that defines the component.
-  The path must start with `/` to indicate a full path in the repository.
+- A path to a project: `gitlab.com/gitlab-org/dast`. The default component is processed.
+- A path to an explicit component: `gitlab.com/gitlab-org/dast/api-scan`. In this case the explicit `api-scan` component is processed.
+- A relative path to a local directory: `./path/to/component`. This path must contain the component YAML that defines the component.
+  The path must start with `./` or `../` to indicate a path relative to the current file's path.
+
+Relative local paths are a abbreviated form of the full component address, meaning that `./path/to/component` called from
+a file `mydir/file.yml` in `gitlab-org/dast` project would be expanded to:
+
+```plaintext
+gitlab.com/gitlab-org/dast/mydir/path/to/component@<CURRENT_SHA>
+```
 
 The component YAML file follows the filename convention `<type>.yml` where component type is one of:
 
 | Component type | Context |
 | -------------- | ------- |
 | `template`     | For components used under `include:` keyword |
-| `step`         | For components used under `steps:` keyword  |
 
 Based on the context where the component is used we fetch the correct YAML file.
 For example:
 
-- if we are including a component `gitlab-org/dast@1.0` we expect a YAML file named `template.yml` in the
+- if we are including a component `gitlab.com/gitlab-org/dast@1.0` we expect a YAML file named `template.yml` in the
   root directory of `gitlab-org/dast` repository.
-- if we are including a component `gitlab-org/dast/api-scan@1.0` we expect a YAML file named `template.yml` inside a
-  directory `api-scan` of `gitlab-org/dast` repository.
-- if we are using a step component `gitlab-org/dast/api-scan@1.0` we expect a YAML file named `step.yml` inside a
+- if we are including a component `gitlab.com/gitlab-org/dast/api-scan@1.0` we expect a YAML file named `template.yml` inside a
   directory `api-scan` of `gitlab-org/dast` repository.
 
 A component YAML file:
@@ -179,6 +214,7 @@ A component YAML file:
 - Should be **validated statically** (for example: using JSON schema validators).
 
 ```yaml
+---
 spec:
   inputs:
     website:
@@ -189,7 +225,8 @@ spec:
         - unit
         - integration
         - system
-content: { ... }
+---
+# content of the component
 ```
 
 Components that are released in the catalog must have a `README.md` file at the root directory of the repository.
@@ -200,11 +237,11 @@ even when not releasing versions in the catalog.
 
 The version of the component can be (in order of highest priority first):
 
-1. A commit SHA - For example: `gitlab-org/dast@e3262fdd0914fa823210cdb79a8c421e2cef79d8`
-1. A released tag - For example: `gitlab-org/dast@1.0`
-1. A special moving target version that points to the most recent released tag - For example: `gitlab-org/dast@~latest`
-1. An unreleased tag - For example: `gitlab-org/dast@rc-1.0`
-1. A branch name - For example: `gitlab-org/dast@master`
+1. A commit SHA - For example: `gitlab.com/gitlab-org/dast@e3262fdd0914fa823210cdb79a8c421e2cef79d8`
+1. A released tag - For example: `gitlab.com/gitlab-org/dast@1.0`
+1. A special moving target version that points to the most recent released tag - For example: `gitlab.com/gitlab-org/dast@~latest`
+1. An unreleased tag - For example: `gitlab.com/gitlab-org/dast@rc-1.0`
+1. A branch name - For example: `gitlab.com/gitlab-org/dast@master`
 
 If a tag and branch exist with the same name, the tag takes precedence over the branch.
 Similarly, if a tag is named `e3262fdd0914fa823210cdb79a8c421e2cef79d8`, a commit SHA (if exists)
@@ -242,7 +279,7 @@ The following directory structure would support 1 component per project:
 
 The `.gitlab-ci.yml` is recommended for the project to ensure changes are verified accordingly.
 
-The component is now identified by the path `myorg/rails-rspec` and we expect a `template.yml` file
+The component is now identified by the path `gitlab.com/myorg/rails-rspec` and we expect a `template.yml` file
 and `README.md` located in the root directory of the repository.
 
 The following directory structure would support multiple components per project:
@@ -262,8 +299,8 @@ The following directory structure would support multiple components per project:
 In this example we are defining multiple test profiles that are executed with RSpec.
 The user could choose to use one or more of these.
 
-Each of these components are identified by their path `myorg/rails-rspec/unit`, `myorg/rails-rspec/integration`
-and `myorg/rails-rspec/feature`.
+Each of these components are identified by their path `gitlab.com/myorg/rails-rspec/unit`, `gitlab.com/myorg/rails-rspec/integration`
+and `gitlab.com/myorg/rails-rspec/feature`.
 
 This directory structure could also support both strategies:
 
@@ -277,12 +314,8 @@ This directory structure could also support both strategies:
 │   └── template.yml   # myorg/rails-rspec/unit
 ├── integration/
 │   └── template.yml   # myorg/rails-rspec/integration
-├── feature/
-│   └── template.yml   # myorg/rails-rspec/feature
-└── report/
-    ├── step.yml       # myorg/rails-rspec/report
-    ├── Dockerfile
-    └── ... other files
+└── feature/
+    └── template.yml   # myorg/rails-rspec/feature
 ```
 
 With the above structure we could have a top-level component that can be used as the
@@ -293,28 +326,38 @@ NOTE:
 Nesting of components is not permitted.
 This limitation encourages cohesion at project level and keeps complexity low.
 
-## Input parameters `spec:inputs:` parameters
+## `spec:inputs:` parameters
 
 If the component takes any input parameters they must be specified according to the following schema:
 
 ```yaml
+---
 spec:
   inputs:
     website: # by default all declared inputs are mandatory.
     environment:
       default: test # apply default if not provided. This makes the input optional.
+    flags:
+      default: null # make an input entirely optional with no value by default.
     test_run:
       options: # a choice must be made from the list since there is no default value.
         - unit
         - integration
         - system
+---
+# content of the component
+my-job:
+  script: echo
 ```
+
+The YAML in this case contains 2 documents. The first document represents the specifications while the
+second document represents the content.
 
 When using the component we pass the input parameters as follows:
 
 ```yaml
 include:
-  - component: org/my-component@1.0
+  - component: gitlab.com/org/my-component@1.0
     with:
       website: ${MY_WEBSITE} # variables expansion
       test_run: system
@@ -326,28 +369,29 @@ possible [inputs provided upstream](#input-parameters-for-pipelines).
 
 Input parameters are validated as soon as possible:
 
-1. Read the file `gitlab-template.yml` inside `org/my-component`.
-1. Parse `spec:inputs` and validate the parameters against this schema.
-1. If successfully validated, proceed with parsing `content:`. Return an error otherwise.
-1. Interpolate input parameters inside the component's `content:`.
+1. Read the file `gitlab-template.yml` inside `org/my-component` project.
+1. Parse `spec:inputs` from the specifications and validate the parameters against this schema.
+1. If successfully validated, proceed with parsing the content. Return an error otherwise.
+1. Interpolate input parameters inside the component's content.
 
 ```yaml
+---
 spec:
   inputs:
     environment:
       options: [test, staging, production]
-content:
-  "run-tests-$[[ inputs.environment ]]":
-    script: ./run-test
+---
+"run-tests-$[[ inputs.environment ]]":
+  script: ./run-test
 
-  scan-website:
-    script: ./scan-website $[[ inputs.environment ]]
-    rules:
-      - if: $[[ inputs.environment ]] == 'staging'
-      - if: $[[ inputs.environment ]] == 'production'
+scan-website:
+  script: ./scan-website $[[ inputs.environment ]]
+  rules:
+    - if: $[[ inputs.environment ]] == 'staging'
+    - if: $[[ inputs.environment ]] == 'production'
 ```
 
-With `$[[ inputs.XXX ]]` inputs are interpolated immediately after parsing the `content:`.
+With `$[[ inputs.XXX ]]` inputs are interpolated immediately after parsing the content.
 
 ### Why input parameters and not environment variables?
 
@@ -373,7 +417,7 @@ extend it to other `include:` types support inputs via `with:` syntax:
 
 ```yaml
 include:
-  - component: org/my-component@1.0
+  - component: gitlab.com/org/my-component@1.0
     with:
       foo: bar
   - local: path/to/file.yml
@@ -391,17 +435,19 @@ include:
       foo: bar
 ```
 
-Then the configuration being included must specify the inputs:
+Then the configuration being included must specify the inputs by defining a specification section in the YAML:
 
 ```yaml
+---
 spec:
   inputs:
     foo:
-
+---
 # rest of the configuration
 ```
 
-If a YAML includes content using `with:` but the including YAML doesn't specify `inputs:`, an error should be raised.
+If a YAML includes content using `with:` but the including YAML doesn't define `inputs:` in the specifications,
+an error should be raised.
 
 |`with:`| `inputs:` | result |
 | --- | --- | --- |
@@ -433,9 +479,10 @@ deploy-app:
       deploy_environment: staging
 ```
 
-To solve the problem of `Run Pipeline` UI form we could fully leverage the `spec:inputs` schema:
+To solve the problem of `Run Pipeline` UI form we could fully leverage the `inputs` specifications:
 
 ```yaml
+---
 spec:
   inputs:
     concurrency:
@@ -448,9 +495,11 @@ spec:
         - canary     # 2nd option
         - production # 3rd option
       default: staging # selected by default in the UI.
-                     # if `default:` is not specified, the user must explicitly select
-                     # an option.
+                      # if `default:` is not specified, the user must explicitly select
+                      # an option.
       description: Deployment environment # optional: render as input label.
+---
+# rest of the pipeline config
 ```
 
 ## Limits

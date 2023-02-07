@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Invitations, 'EE Invitations', feature_category: :users do
+RSpec.describe API::Invitations, 'EE Invitations', feature_category: :user_profile do
   include GroupAPIHelpers
 
   let_it_be(:admin) { create(:user, :admin, email: 'admin@example.com') }
@@ -156,6 +156,37 @@ RSpec.describe API::Invitations, 'EE Invitations', feature_category: :users do
             expect(json_response['status']).to eq('error')
             expect(json_response['message'][stranger2.username]).to match(/cannot be added since you've reached your/)
           end.to change { group.members.count }.by(1)
+        end
+      end
+    end
+
+    context 'with minimal access level' do
+      before do
+        stub_licensed_features(minimal_access_role: true)
+      end
+
+      context 'when group has no parent' do
+        it 'return success' do
+          post api(url, admin),
+               params: { email: invite_email,
+                         access_level: Member::MINIMAL_ACCESS }
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['status']).to eq("success")
+        end
+      end
+
+      context 'when group has parent' do
+        let(:parent_group) { create(:group) }
+        let(:group) { create(:group, parent: parent_group) }
+
+        it 'return error' do
+          post api(url, admin),
+               params: { email: invite_email,
+                         access_level: Member::MINIMAL_ACCESS }
+
+          expect(json_response['status']).to eq 'error'
+          expect(json_response['message'][invite_email]).to include('Access level is not included in the list')
         end
       end
     end

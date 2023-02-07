@@ -5,13 +5,13 @@ module Projects
     class PoliciesController < Projects::ApplicationController
       include SecurityAndCompliancePermissions
 
-      before_action :authorize_read_security_orchestration_policies!
+      before_action :authorize_read_security_orchestration_policies!, except: :edit
+      before_action :authorize_modify_security_policy!, only: :edit
       before_action :validate_policy_configuration, only: :edit
 
       before_action do
         push_frontend_feature_flag(:scan_result_role_action, project)
         push_frontend_feature_flag(:license_scanning_policies, project)
-        push_frontend_feature_flag(:scan_execution_tags, project)
       end
 
       feature_category :security_policy_management

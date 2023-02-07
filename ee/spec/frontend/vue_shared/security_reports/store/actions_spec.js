@@ -4,7 +4,12 @@ import * as types from 'ee/vue_shared/security_reports/store/mutation_types';
 import state from 'ee/vue_shared/security_reports/store/state';
 import testAction from 'helpers/vuex_action_helper';
 import axios from '~/lib/utils/axios_utils';
-import httpStatusCodes, { HTTP_STATUS_UNPROCESSABLE_ENTITY } from '~/lib/utils/http_status';
+import {
+  HTTP_STATUS_INTERNAL_SERVER_ERROR,
+  HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_OK,
+  HTTP_STATUS_UNPROCESSABLE_ENTITY,
+} from '~/lib/utils/http_status';
 import toasted from '~/vue_shared/plugins/global_toast';
 import {
   dastFeedbacks,
@@ -290,7 +295,7 @@ describe('security reports actions', () => {
           ...mockedState.modal.vulnerability,
           dismissalFeedback,
         });
-        mock.onPost('dismiss_vulnerability_path').reply(200, dismissalFeedback);
+        mock.onPost('dismiss_vulnerability_path').reply(HTTP_STATUS_OK, dismissalFeedback);
         mockedState.createVulnerabilityFeedbackDismissalPath = 'dismiss_vulnerability_path';
       });
 
@@ -340,9 +345,9 @@ describe('security reports actions', () => {
     });
 
     describe.each`
-      httpStatusErrorCode                      | expectedErrorMessage
-      ${httpStatusCodes.INTERNAL_SERVER_ERROR} | ${'There was an error dismissing the vulnerability. Please try again.'}
-      ${HTTP_STATUS_UNPROCESSABLE_ENTITY}      | ${'Could not dismiss vulnerability because the associated pipeline no longer exists. Refresh the page and try again.'}
+      httpStatusErrorCode                  | expectedErrorMessage
+      ${HTTP_STATUS_INTERNAL_SERVER_ERROR} | ${'There was an error dismissing the vulnerability. Please try again.'}
+      ${HTTP_STATUS_UNPROCESSABLE_ENTITY}  | ${'Could not dismiss vulnerability because the associated pipeline no longer exists. Refresh the page and try again.'}
     `('with error "$httpStatusErrorCode"', ({ httpStatusErrorCode, expectedErrorMessage }) => {
       beforeEach(() => {
         mockedState.createVulnerabilityFeedbackDismissalPath = 'dismiss_vulnerability_path';
@@ -385,7 +390,7 @@ describe('security reports actions', () => {
 
     describe('on success', () => {
       beforeEach(() => {
-        mock.onPatch(url).replyOnce(200, data);
+        mock.onPatch(url).replyOnce(HTTP_STATUS_OK, data);
       });
 
       it('should dispatch the request and success actions', async () => {
@@ -427,7 +432,7 @@ describe('security reports actions', () => {
 
     describe('on error', () => {
       beforeEach(() => {
-        mock.onPatch(url).replyOnce(404);
+        mock.onPatch(url).replyOnce(HTTP_STATUS_NOT_FOUND);
       });
 
       it('should dispatch the request and error actions', async () => {
@@ -501,7 +506,7 @@ describe('security reports actions', () => {
 
     describe('on success', () => {
       beforeEach(() => {
-        mock.onPatch(url).replyOnce(200, data);
+        mock.onPatch(url).replyOnce(HTTP_STATUS_OK, data);
       });
 
       it('should dispatch the request and success actions', async () => {
@@ -543,7 +548,7 @@ describe('security reports actions', () => {
 
     describe('on error', () => {
       beforeEach(() => {
-        mock.onPatch(url).replyOnce(404);
+        mock.onPatch(url).replyOnce(HTTP_STATUS_NOT_FOUND);
       });
 
       it('should dispatch the request and error actions', async () => {
@@ -642,7 +647,7 @@ describe('security reports actions', () => {
       let payload;
 
       beforeEach(() => {
-        mock.onDelete('dismiss_vulnerability_path/123').reply(200, {});
+        mock.onDelete('dismiss_vulnerability_path/123').reply(HTTP_STATUS_OK, {});
         mockedState.modal.vulnerability.dismissalFeedback = {
           id: 123,
           destroy_vulnerability_feedback_dismissal_path: 'dismiss_vulnerability_path/123',
@@ -670,7 +675,7 @@ describe('security reports actions', () => {
     });
 
     it('with error should dispatch `receiveDismissVulnerabilityError`', async () => {
-      mock.onDelete('dismiss_vulnerability_path/123').reply(500, {});
+      mock.onDelete('dismiss_vulnerability_path/123').reply(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
       mockedState.modal.vulnerability.dismissalFeedback = { id: 123 };
       mockedState.createVulnerabilityFeedbackDismissalPath = 'dismiss_vulnerability_path';
 
@@ -743,7 +748,7 @@ describe('security reports actions', () => {
 
   describe('createNewIssue', () => {
     it('with success should dispatch `requestCreateIssue` and `receiveCreateIssue`', async () => {
-      mock.onPost('create_issue_path').reply(200, { issue_path: 'new_issue' });
+      mock.onPost('create_issue_path').reply(HTTP_STATUS_OK, { issue_path: 'new_issue' });
       mockedState.createVulnerabilityFeedbackIssuePath = 'create_issue_path';
 
       await testAction(
@@ -763,7 +768,7 @@ describe('security reports actions', () => {
     });
 
     it('with error should dispatch `receiveCreateIssueError`', async () => {
-      mock.onPost('create_issue_path').reply(500, {});
+      mock.onPost('create_issue_path').reply(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
       mockedState.vulnerabilityFeedbackPath = 'create_issue_path';
       mockedState.canReadVulnerabilityFeedback = true;
 
@@ -867,7 +872,7 @@ describe('security reports actions', () => {
     it('with success should dispatch `receiveCreateMergeRequestSuccess`', async () => {
       const data = { merge_request_path: 'fakepath.html' };
       mockedState.createVulnerabilityFeedbackMergeRequestPath = 'create_merge_request_path';
-      mock.onPost('create_merge_request_path').reply(200, data);
+      mock.onPost('create_merge_request_path').reply(HTTP_STATUS_OK, data);
 
       await testAction(
         securityReportsAction.createMergeRequest,
@@ -887,7 +892,7 @@ describe('security reports actions', () => {
     });
 
     it('with error should dispatch `receiveCreateMergeRequestError`', async () => {
-      mock.onPost('create_merge_request_path').reply(500, {});
+      mock.onPost('create_merge_request_path').reply(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
       mockedState.vulnerabilityFeedbackPath = 'create_merge_request_path';
       mockedState.canReadVulnerabilityFeedback = true;
 
@@ -1051,14 +1056,14 @@ describe('security reports actions', () => {
 
     describe('on success', () => {
       it('should dispatch `receiveContainerScanningDiffSuccess`', async () => {
-        mock.onGet(endpoint).reply(200, diff);
+        mock.onGet(endpoint).reply(HTTP_STATUS_OK, diff);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'container_scanning',
             },
           })
-          .reply(200, containerScanningFeedbacks);
+          .reply(HTTP_STATUS_OK, containerScanningFeedbacks);
 
         await testAction(
           securityReportsAction.fetchContainerScanningDiff,
@@ -1084,7 +1089,7 @@ describe('security reports actions', () => {
     describe('when diff endpoint responds successfully and fetching vulnerability feedback is not authorized', () => {
       beforeEach(() => {
         mockedState.canReadVulnerabilityFeedback = false;
-        mock.onGet(endpoint).reply(200, diff);
+        mock.onGet(endpoint).reply(HTTP_STATUS_OK, diff);
       });
 
       it('should dispatch `receiveContainerScanningDiffSuccess`', async () => {
@@ -1111,14 +1116,14 @@ describe('security reports actions', () => {
 
     describe('when vulnerabilities path errors', () => {
       it('should dispatch `receiveContainerScanningError`', async () => {
-        mock.onGet(endpoint).reply(500);
+        mock.onGet(endpoint).reply(HTTP_STATUS_INTERNAL_SERVER_ERROR);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'container_scanning',
             },
           })
-          .reply(200, containerScanningFeedbacks);
+          .reply(HTTP_STATUS_OK, containerScanningFeedbacks);
 
         await testAction(
           securityReportsAction.fetchContainerScanningDiff,
@@ -1139,14 +1144,14 @@ describe('security reports actions', () => {
 
     describe('when feedback path errors', () => {
       it('should dispatch `receiveContainerScanningError`', async () => {
-        mock.onGet(endpoint).reply(200, diff);
+        mock.onGet(endpoint).reply(HTTP_STATUS_OK, diff);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'container_scanning',
             },
           })
-          .reply(500);
+          .reply(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
         await testAction(
           securityReportsAction.fetchContainerScanningDiff,
@@ -1231,14 +1236,14 @@ describe('security reports actions', () => {
 
     describe('on success', () => {
       it('should dispatch `receiveDependencyScanningDiffSuccess`', async () => {
-        mock.onGet('dependency_scanning_diff.json').reply(200, diff);
+        mock.onGet('dependency_scanning_diff.json').reply(HTTP_STATUS_OK, diff);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'dependency_scanning',
             },
           })
-          .reply(200, dependencyScanningFeedbacks);
+          .reply(HTTP_STATUS_OK, dependencyScanningFeedbacks);
 
         await testAction(
           securityReportsAction.fetchDependencyScanningDiff,
@@ -1264,7 +1269,7 @@ describe('security reports actions', () => {
     describe('when diff endpoint responds successfully and fetching vulnerability feedback is not authorized', () => {
       beforeEach(() => {
         mockedState.canReadVulnerabilityFeedback = false;
-        mock.onGet('dependency_scanning_diff.json').reply(200, diff);
+        mock.onGet('dependency_scanning_diff.json').reply(HTTP_STATUS_OK, diff);
       });
 
       it('should dispatch `receiveDependencyScanningDiffSuccess`', async () => {
@@ -1291,14 +1296,14 @@ describe('security reports actions', () => {
 
     describe('when vulnerabilities path errors', () => {
       it('should dispatch `receiveDependencyScanningError`', async () => {
-        mock.onGet('dependency_scanning_diff.json').reply(500);
+        mock.onGet('dependency_scanning_diff.json').reply(HTTP_STATUS_INTERNAL_SERVER_ERROR);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'dependency_scanning',
             },
           })
-          .reply(200, dependencyScanningFeedbacks);
+          .reply(HTTP_STATUS_OK, dependencyScanningFeedbacks);
 
         await testAction(
           securityReportsAction.fetchDependencyScanningDiff,
@@ -1319,14 +1324,14 @@ describe('security reports actions', () => {
 
     describe('when feedback path errors', () => {
       it('should dispatch `receiveDependencyScanningError`', async () => {
-        mock.onGet('dependency_scanning_diff.json').reply(200, diff);
+        mock.onGet('dependency_scanning_diff.json').reply(HTTP_STATUS_OK, diff);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'dependency_scanning',
             },
           })
-          .reply(500);
+          .reply(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
         await testAction(
           securityReportsAction.fetchDependencyScanningDiff,
@@ -1411,14 +1416,14 @@ describe('security reports actions', () => {
 
     describe('on success', () => {
       it('should dispatch `receiveDastDiffSuccess`', async () => {
-        mock.onGet('dast_diff.json').reply(200, diff);
+        mock.onGet('dast_diff.json').reply(HTTP_STATUS_OK, diff);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'dast',
             },
           })
-          .reply(200, dastFeedbacks);
+          .reply(HTTP_STATUS_OK, dastFeedbacks);
 
         await testAction(
           securityReportsAction.fetchDastDiff,
@@ -1444,7 +1449,7 @@ describe('security reports actions', () => {
     describe('when diff endpoint responds successfully and fetching vulnerability feedback is not authorized', () => {
       beforeEach(() => {
         mockedState.canReadVulnerabilityFeedback = false;
-        mock.onGet('dast_diff.json').reply(200, diff);
+        mock.onGet('dast_diff.json').reply(HTTP_STATUS_OK, diff);
       });
 
       it('should dispatch `receiveDastDiffSuccess`', async () => {
@@ -1471,14 +1476,14 @@ describe('security reports actions', () => {
 
     describe('when vulnerabilities path errors', () => {
       it('should dispatch `receiveDastError`', async () => {
-        mock.onGet('dast_diff.json').reply(500);
+        mock.onGet('dast_diff.json').reply(HTTP_STATUS_INTERNAL_SERVER_ERROR);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'dast',
             },
           })
-          .reply(200, dastFeedbacks);
+          .reply(HTTP_STATUS_OK, dastFeedbacks);
 
         await testAction(
           securityReportsAction.fetchDastDiff,
@@ -1499,14 +1504,14 @@ describe('security reports actions', () => {
 
     describe('when feedback path errors', () => {
       it('should dispatch `receiveDastError`', async () => {
-        mock.onGet('dast_diff.json').reply(200, diff);
+        mock.onGet('dast_diff.json').reply(HTTP_STATUS_OK, diff);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'dast',
             },
           })
-          .reply(500);
+          .reply(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
         await testAction(
           securityReportsAction.fetchDastDiff,
@@ -1590,14 +1595,14 @@ describe('security reports actions', () => {
 
     describe('on success', () => {
       it('should dispatch `receiveCoverageFuzzingDiffSuccess`', async () => {
-        mock.onGet('coverage_fuzzing_diff.json').reply(200, diff);
+        mock.onGet('coverage_fuzzing_diff.json').reply(HTTP_STATUS_OK, diff);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'coverage_fuzzing',
             },
           })
-          .reply(200, coverageFuzzingFeedbacks);
+          .reply(HTTP_STATUS_OK, coverageFuzzingFeedbacks);
 
         await testAction(
           securityReportsAction.fetchCoverageFuzzingDiff,
@@ -1622,14 +1627,14 @@ describe('security reports actions', () => {
 
     describe('when vulnerabilities path errors', () => {
       it('should dispatch `receiveCoverageFuzzingError`', async () => {
-        mock.onGet('coverage_fuzzing_diff.json').reply(500);
+        mock.onGet('coverage_fuzzing_diff.json').reply(HTTP_STATUS_INTERNAL_SERVER_ERROR);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'coverage_fuzzing',
             },
           })
-          .reply(200, coverageFuzzingFeedbacks);
+          .reply(HTTP_STATUS_OK, coverageFuzzingFeedbacks);
 
         await testAction(
           securityReportsAction.fetchCoverageFuzzingDiff,
@@ -1650,14 +1655,14 @@ describe('security reports actions', () => {
 
     describe('when feedback path errors', () => {
       it('should dispatch `receiveCoverageFuzzingError`', async () => {
-        mock.onGet('coverage_fuzzing_diff.json').reply(200, diff);
+        mock.onGet('coverage_fuzzing_diff.json').reply(HTTP_STATUS_OK, diff);
         mock
           .onGet('vulnerabilities_feedback', {
             params: {
               category: 'coverage_fuzzing',
             },
           })
-          .reply(500);
+          .reply(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
         await testAction(
           securityReportsAction.fetchCoverageFuzzingDiff,

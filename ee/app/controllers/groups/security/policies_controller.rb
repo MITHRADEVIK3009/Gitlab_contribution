@@ -3,12 +3,13 @@
 module Groups
   module Security
     class PoliciesController < Groups::ApplicationController
-      before_action :authorize_group_security_policies!
+      before_action :authorize_group_security_policies!, except: :edit
+      before_action :authorize_modify_security_policy!, only: :edit
       before_action :validate_policy_configuration, only: :edit
 
       before_action do
         push_frontend_feature_flag(:scan_result_role_action, group)
-        push_frontend_feature_flag(:scan_execution_tags, group)
+        push_frontend_feature_flag(:license_scanning_policies, group)
       end
 
       feature_category :security_policy_management

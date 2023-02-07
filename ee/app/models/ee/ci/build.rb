@@ -30,7 +30,7 @@ module EE
         include UsageStatistics
         include FromUnion
 
-        has_many :security_scans, class_name: 'Security::Scan'
+        has_many :security_scans, class_name: 'Security::Scan', foreign_key: :build_id
 
         has_one :dast_site_profiles_build, class_name: 'Dast::SiteProfilesBuild', foreign_key: :ci_build_id
         has_one :dast_site_profile, class_name: 'DastSiteProfile', through: :dast_site_profiles_build, disable_joins: true
@@ -134,18 +134,6 @@ module EE
 
           each_report(::Ci::JobArtifact.file_types_for_report(:dependency_list)) do |_, blob|
             dependency_list.parse!(blob, dependency_list_report)
-          end
-        end
-
-        dependency_list_report
-      end
-
-      def collect_licenses_for_dependency_list!(dependency_list_report)
-        if project.feature_available?(:dependency_scanning)
-          dependency_list = ::Gitlab::Ci::Parsers::Security::DependencyList.new(project, sha, pipeline)
-
-          each_report(::Ci::JobArtifact.file_types_for_report(:license_scanning)) do |_, blob|
-            dependency_list.parse_licenses!(blob, dependency_list_report)
           end
         end
 

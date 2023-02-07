@@ -35,6 +35,9 @@ module EE
       has_many :protected_environments, inverse_of: :group
       has_one :insight, foreign_key: :namespace_id
       accepts_nested_attributes_for :insight, allow_destroy: true
+      has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :namespace_id
+      accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
+      has_one :analytics_dashboards_configuration_project, through: :analytics_dashboards_pointer, source: :target_project
       has_one :scim_oauth_access_token
       has_one :index_status, class_name: 'Elastic::GroupIndexStatus', foreign_key: :namespace_id
       has_many :external_audit_event_destinations, class_name: "AuditEvents::ExternalAuditEventDestination", foreign_key: 'namespace_id'
@@ -54,8 +57,6 @@ module EE
       has_many :managed_users, class_name: 'User', foreign_key: 'managing_group_id', inverse_of: :managing_group
       has_many :provisioned_user_details, class_name: 'UserDetail', foreign_key: 'provisioned_by_group_id', inverse_of: :provisioned_by_group
       has_many :provisioned_users, through: :provisioned_user_details, source: :user
-      has_many :cycle_analytics_stages, class_name: 'Analytics::CycleAnalytics::GroupStage'
-      has_many :value_streams, class_name: 'Analytics::CycleAnalytics::GroupValueStream'
       has_one :group_merge_request_approval_setting, inverse_of: :group
 
       has_one :deletion_schedule, class_name: 'GroupDeletionSchedule'
@@ -147,6 +148,10 @@ module EE
       end
 
       scope :user_is_member, -> (user) { id_in(user.authorized_groups(with_minimal_access: false)) }
+
+      scope :with_trial_started_on, ->(date) do
+        left_joins(:gitlab_subscription).where(gitlab_subscriptions: { trial: true, trial_starts_on: date })
+      end
 
       state_machine :ldap_sync_status, namespace: :ldap_sync, initial: :ready do
         state :ready
@@ -437,6 +442,15 @@ module EE
       return allowed_email_domains if parent_id.nil?
 
       root_ancestor.allowed_email_domains
+    end
+
+    def owner_of_email?(email)
+      return false unless domain_verification_available?
+
+      verified_domains = all_projects_pages_domains(only_verified: true).map(&:domain).map(&:downcase)
+      email_domain = Mail::Address.new(email).domain.downcase
+
+      verified_domains.include?(email_domain)
     end
 
     # Overrides a method defined in `::EE::Namespace`
@@ -753,6 +767,10 @@ module EE
       end
 
       ids.to_a
+    end
+
+    def code_owner_approval_required_available?
+      feature_available?(:code_owner_approval_required)
     end
 
     private

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::GitAccess do
+RSpec.describe Gitlab::GitAccess, feature_category: :authentication_and_authorization do
   include EE::GeoHelpers
   include AdminModeHelper
   include NamespaceStorageHelpers
@@ -372,7 +372,7 @@ RSpec.describe Gitlab::GitAccess do
     end
 
     it 'rejects the push' do
-      expect { push_changes }.to raise_error(described_class::ForbiddenError, /Your namespace is over the user limit/)
+      expect { push_changes }.to raise_error(described_class::ForbiddenError, /Your top-level group is over the user limit/)
     end
   end
 
@@ -890,7 +890,7 @@ RSpec.describe Gitlab::GitAccess do
         end
 
         it 'raises an error' do
-          expect { push_changes(changes[:any]) }.to raise_error(Gitlab::GitAccess::ForbiddenError, /Your subscription will expire/)
+          expect { push_changes(changes[:any]) }.to raise_error(Gitlab::GitAccess::ForbiddenError, /If you don't renew by/)
         end
       end
 

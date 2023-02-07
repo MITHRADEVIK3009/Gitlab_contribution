@@ -20,23 +20,15 @@ module ApplicationHelper
   def dispensable_render(...)
     render(...)
   rescue StandardError => e
-    if Feature.enabled?(:dispensable_render)
-      Gitlab::ErrorTracking.track_and_raise_for_dev_exception(e)
-      nil
-    else
-      raise e
-    end
+    Gitlab::ErrorTracking.track_and_raise_for_dev_exception(e)
+    nil
   end
 
   def dispensable_render_if_exists(...)
     render_if_exists(...)
   rescue StandardError => e
-    if Feature.enabled?(:dispensable_render)
-      Gitlab::ErrorTracking.track_and_raise_for_dev_exception(e)
-      nil
-    else
-      raise e
-    end
+    Gitlab::ErrorTracking.track_and_raise_for_dev_exception(e)
+    nil
   end
 
   def partial_exists?(partial)
@@ -183,6 +175,8 @@ module ApplicationHelper
   #
   # Returns an HTML-safe String
   def time_ago_with_tooltip(time, placement: 'top', html_class: '', short_format: false)
+    return "" if time.nil?
+
     css_classes = [short_format ? 'js-short-timeago' : 'js-timeago']
     css_classes << html_class unless html_class.blank?
 
@@ -238,11 +232,11 @@ module ApplicationHelper
   end
 
   def support_url
-    Gitlab::CurrentSettings.current_application_settings.help_page_support_url.presence || "#{promo_url}/getting-help/"
+    Gitlab::CurrentSettings.current_application_settings.help_page_support_url.presence || "#{promo_url}/get-help/"
   end
 
   def instance_review_permitted?
-    ::Gitlab::CurrentSettings.instance_review_permitted? && current_user&.admin?
+    ::Gitlab::CurrentSettings.instance_review_permitted? && current_user&.can_read_all_resources?
   end
 
   def static_objects_external_storage_enabled?
@@ -288,10 +282,6 @@ module ApplicationHelper
 
   def startup_css_enabled?
     !params.has_key?(:no_startup_css)
-  end
-
-  def use_new_fonts?
-    Feature.enabled?(:new_fonts, current_user) || request.params.has_key?(:new_fonts)
   end
 
   def outdated_browser?
@@ -372,6 +362,12 @@ module ApplicationHelper
     else
       "https://twitter.com/#{name}"
     end
+  end
+
+  def discord_url(user)
+    return '' if user.discord.blank?
+
+    "https://discord.com/users/#{user.discord}"
   end
 
   def collapsed_sidebar?

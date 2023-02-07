@@ -153,8 +153,10 @@
     "WorkItemWidgetMilestone",
     "WorkItemWidgetNotes",
     "WorkItemWidgetProgress",
+    "WorkItemWidgetRequirementLegacy",
     "WorkItemWidgetStartAndDueDate",
     "WorkItemWidgetStatus",
+    "WorkItemWidgetTestReports",
     "WorkItemWidgetWeight"
   ]
 }

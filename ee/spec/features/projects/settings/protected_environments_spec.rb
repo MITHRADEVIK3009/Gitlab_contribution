@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe 'Protected Environments', feature_category: :environment_management do
   include Spec::Support::Helpers::ModalHelpers
+  include ListboxHelpers
 
   let(:group) { create(:group) }
   let(:project) { create(:project, :repository, group: group) }
@@ -39,6 +40,22 @@ RSpec.describe 'Protected Environments', feature_category: :environment_manageme
   context 'logged in as a maintainer' do
     before do
       project.add_maintainer(user)
+    end
+
+    it 'allows set "Allow pipeline triggerer to approve deployment"' do
+      visit project_settings_ci_cd_path(project)
+
+      expect(page.find('#project_allow_pipeline_trigger_approve_deployment')).not_to be_checked
+      within('#js-protected-environments-settings') do
+        check('project_allow_pipeline_trigger_approve_deployment')
+        click_on('Save changes')
+      end
+
+      wait_for_requests
+
+      within('#js-protected-environments-settings') do
+        expect(page.find('#project_allow_pipeline_trigger_approve_deployment')).to be_checked
+      end
     end
 
     context 'with unified approval rules' do
@@ -143,23 +160,22 @@ RSpec.describe 'Protected Environments', feature_category: :environment_manageme
       it 'allows creating explicit protected environments', :js do
         within('[data-testid="new-protected-environment"]') do
           set_protected_environment('staging')
-          set_allowed_to_approve('Developers + Maintainers')
           set_allowed_to_deploy('Developers + Maintainers')
 
           wait_for_requests
 
-          set_required_approvals_for('Developers + Maintainers', 1)
           click_on('Protect')
         end
 
         wait_for_requests
 
-        within('.protected-branches-list') do
+        within('[data-testid="protected-environments-list"]') do
           expect(page).to have_content('staging')
 
-          within('tr', text: 'staging') do
+          click_button 'staging'
+
+          within('[data-testid="protected-environment-staging-deployers"]') do
             expect(page).to have_content('Developers + Maintainers')
-            expect(page).to have_content('1')
           end
         end
       end
@@ -170,9 +186,7 @@ RSpec.describe 'Protected Environments', feature_category: :environment_manageme
     click_button s_('ProtectedEnvironment|Select an environment')
     fill_in 'Search', with: environment_name
     wait_for_requests
-    within '.gl-dropdown-contents' do
-      find('.gl-dropdown-item', text: environment_name).click
-    end
+    select_listbox_item(environment_name)
   end
 
   def set_allowed_to_deploy(option)
@@ -201,11 +215,7 @@ RSpec.describe 'Protected Environments', feature_category: :environment_manageme
 
   def set_required_approvals(number)
     within('#create-approval-count') do
-      click_button '0'
-    end
-
-    within '.gl-dropdown-contents' do
-      find('.gl-dropdown-item', text: number.to_s).click
+      select_from_listbox(number.to_s, from: '0')
     end
   end
 

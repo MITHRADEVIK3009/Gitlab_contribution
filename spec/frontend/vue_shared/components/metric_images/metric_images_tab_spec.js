@@ -91,7 +91,7 @@ describe('Metric images tab', () => {
   });
 
   describe('add metric dialog', () => {
-    const testUrl = 'test url';
+    const testUrl = 'https://www.gitlab.com';
 
     it('should open the add metric dialog when clicked', async () => {
       mountComponent();
@@ -141,13 +141,17 @@ describe('Metric images tab', () => {
       beforeEach(() => {
         mountComponent({
           data() {
-            return { modalVisible: true, modalUrl: testUrl };
+            return { modalVisible: true, modalUrl: testUrl, state: false };
           },
         });
       });
 
       it('should display the url field', () => {
         expect(wrapper.find('#upload-url-input').attributes('value')).toBe(testUrl);
+      });
+
+      it('should have state of true because of a valid url', () => {
+        expect(wrapper.find('#upload-url-input').attributes('state')).toBe("true");
       });
 
       it('should display the url text field', () => {

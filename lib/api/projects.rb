@@ -818,7 +818,7 @@ module API
       get ":id/uploads", feature_category: :not_owned do # rubocop:todo Gitlab/AvoidFeatureCategoryNotOwned
         upload = user_project.uploads
 
-        present upload, with: Entities::ProjectUpload
+        present paginate(upload), with: Entities::Upload
       end
 
       desc 'Get the users list of a project' do

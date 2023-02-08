@@ -2227,6 +2227,32 @@ RSpec.describe API::Projects, feature_category: :projects do
     end
   end
 
+  describe "GET /projects/:id/uploads" do
+    # let!(:file) { fixture_file_upload("spec/fixtures/dk.png", "image/png") }
+
+    context 'when unauthenticated' do
+      it 'does not return uploads for private projects' do
+        private_project = create(:project, :private)
+        get api("/projects/#{private_project.id}/uploads")
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+
+      context 'for public projects' do
+        it 'successful upload list response' do
+          public_project = create(:project)
+          get api("/projects/#{public_project.id}/uploads")
+
+          binding.pry
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(response).to include_pagination_headers
+          expect(json_response).to be_an Array
+        end
+      end
+    end
+  end
+
   describe 'GET /project/:id/share_locations' do
     let_it_be(:root_group) { create(:group, :public, name: 'root group') }
     let_it_be(:project_group1) { create(:group, :public, parent: root_group, name: 'group1') }

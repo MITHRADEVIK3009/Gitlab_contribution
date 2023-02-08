@@ -2240,10 +2240,8 @@ RSpec.describe API::Projects, feature_category: :projects do
 
       context 'for public projects' do
         it 'successful upload list response' do
-          public_project = create(:project)
+          public_project = create(:project, :public)
           get api("/projects/#{public_project.id}/uploads")
-
-          binding.pry
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(response).to include_pagination_headers

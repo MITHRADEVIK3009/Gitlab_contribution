@@ -2243,6 +2243,8 @@ RSpec.describe API::Projects, feature_category: :projects do
           create(:upload, :attachment_upload, :with_file, model: public_project)
           get api("/projects/#{public_project.id}/uploads")
 
+          binding.pry
+
           expect(response).to have_gitlab_http_status(:ok)
           expect(response).to include_pagination_headers
           expect(json_response).to be_an Array

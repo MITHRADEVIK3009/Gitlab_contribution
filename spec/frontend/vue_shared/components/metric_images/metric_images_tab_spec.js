@@ -151,7 +151,7 @@ describe('Metric images tab', () => {
       });
 
       it('should have state of true because of a valid url', () => {
-        expect(wrapper.find('#upload-url-input').attributes('state')).toBe("true");
+        expect(wrapper.find('#upload-url-input').attributes('state')).toBe('true');
       });
 
       it('should display the url text field', () => {

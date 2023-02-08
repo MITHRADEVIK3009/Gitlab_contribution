@@ -808,6 +808,19 @@ module API
         present upload, with: Entities::ProjectUpload
       end
 
+      desc 'List uploaded files' do
+        success code: 200, model: Entities::ProjectUpload
+        failure [
+          { code: 404, message: 'Not found' }
+        ]
+        tags %w[projects]
+      end
+      get ":id/uploads", feature_category: :not_owned do # rubocop:todo Gitlab/AvoidFeatureCategoryNotOwned
+        upload = user_project.uploads
+
+        present upload, with: Entities::ProjectUpload
+      end
+
       desc 'Get the users list of a project' do
         success code: 200, model: Entities::UserBasic
         failure [

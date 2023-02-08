@@ -2215,7 +2215,9 @@ POST /projects/:id/restore
 |-----------|----------------|------------------------|-------------|
 | `id`      | integer or string | **{check-circle}** Yes | The ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding). |
 
-## Upload a file
+## File uploads
+
+### Upload a file
 
 Uploads a file to the specified project to be used in an issue or merge request
 description, or a comment. GitLab versions 14.0 and later
@@ -2255,7 +2257,7 @@ The returned `url` is relative to the project path. The returned `full_path` is
 the absolute path to the file. In Markdown contexts, the link is expanded when
 the format in `markdown` is used.
 
-### Max attachment size enforcement
+#### Max attachment size enforcement
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/57250) in GitLab 13.11.
 
@@ -2290,6 +2292,43 @@ To disable this enforcement:
    ```ruby
    Feature.disable(:enforce_max_attachment_size_upload_api)
    ```
+
+### List uploaded files
+
+> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/111444) in GitLab 15.9
+
+Lists files in the specified project that may be used in an issue or merge request description, or a comment.
+
+```plaintext
+GET /projects/:id/uploads
+```
+
+| Attribute | Type           | Required               | Description |
+|-----------|----------------|------------------------|-------------|
+| `id`      | integer or string | **{check-circle}** Yes | The ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding). |
+
+Example using curl:
+
+```shell
+curl --request GET --header "PRIVATE-TOKEN: <your_access_token>" \
+     "https://gitlab.example.com/api/v4/projects/5/uploads"
+```
+
+Returned object:
+
+```json
+[
+  {
+    "alt": "dk",
+    "url": "/uploads/66dbcd21ec5d24ed6ea225176098d52b/dk.png",
+    "full_path": "/namespace1/project1/uploads/66dbcd21ec5d24ed6ea225176098d52b/dk.png",
+    "markdown": "![dk](/uploads/66dbcd21ec5d24ed6ea225176098d52b/dk.png)"
+  }
+]
+```
+
+The returned `url` is relative to the project path. The returned `full_path` is the absolute path to the file.
+In Markdown contexts, the link is expanded when the format in `markdown` is used.
 
 ## Upload a project avatar
 

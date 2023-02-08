@@ -2228,7 +2228,6 @@ RSpec.describe API::Projects, feature_category: :projects do
   end
 
   describe "GET /projects/:id/uploads" do
-    # let!(:file) { fixture_file_upload("spec/fixtures/dk.png", "image/png") }
 
     context 'when unauthenticated' do
       it 'does not return uploads for private projects' do
@@ -2241,6 +2240,7 @@ RSpec.describe API::Projects, feature_category: :projects do
       context 'for public projects' do
         it 'successful upload list response' do
           public_project = create(:project, :public)
+          create(:upload, :attachment_upload, :with_file, model: public_project)
           get api("/projects/#{public_project.id}/uploads")
 
           expect(response).to have_gitlab_http_status(:ok)

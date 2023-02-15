@@ -29,6 +29,9 @@
     "!reference": {
       "$ref": "#/definitions/!reference"
     },
+    "description": {
+      "$ref": "#/definition/description"
+    },
     "default": {
       "type": "object",
       "properties": {
@@ -896,6 +899,10 @@
         }
       ]
     },
+    "description": {
+      "type": "string",
+      "markdownDescription": "Description of the job.",
+    },
     "exists": {
       "type": "array",
       "markdownDescription": "Additional attributes will be provided to job if any of the provided paths matches an existing file in the repository. [Learn More](https://docs.gitlab.com/ee/ci/yaml/#rulesexists).",
@@ -1255,6 +1262,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "description": {
+          "$ref": "#/definition/description"
+        },
         "image": {
           "$ref": "#/definitions/image"
         },

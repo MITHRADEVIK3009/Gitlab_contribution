@@ -14,7 +14,7 @@ module Gitlab
           ALLOWED_KEYS = %i[tags script image services start_in artifacts
                             cache dependencies before_script after_script hooks
                             environment coverage retry parallel interruptible timeout
-                            release id_tokens].freeze
+                            release id_tokens description].freeze
 
           validations do
             validates :config, allowed_keys: Gitlab::Ci::Config::Entry::Job.allowed_keys + PROCESSABLE_ALLOWED_KEYS
@@ -124,6 +124,10 @@ module Gitlab
             description: 'Configured JWTs for this job',
             inherit: false,
             metadata: { composable_class: ::Gitlab::Ci::Config::Entry::IdToken }
+
+          entry :description, Entry::Description,
+            description: 'Description of this job',
+            inherit: false
 
           attributes :script, :tags, :when, :dependencies,
                      :needs, :retry, :parallel, :start_in,

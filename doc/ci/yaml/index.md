@@ -44,6 +44,7 @@ A GitLab CI/CD pipeline configuration includes:
   | [`coverage`](#coverage)                     | Code coverage settings for a given job. |
   | [`dast_configuration`](#dast_configuration) | Use configuration from DAST profiles on a job level. |
   | [`dependencies`](#dependencies)             | Restrict which artifacts are passed to a specific job by providing a list of jobs to fetch artifacts from. |
+  | [`description`](#description)               | Description for the job, used in the UI to provide detail. |
   | [`environment`](#environment)               | Name of an environment to which the job deploys. |
   | [`except`](#only--except)                   | Control when jobs are not created. |
   | [`extends`](#extends)                       | Configuration entries that this job inherits from. |
@@ -1605,6 +1606,24 @@ the [stage](#stages) precedence.
 - The job status does not matter. If a job fails or it's a manual job that isn't triggered, no error occurs.
 - If the artifacts of a dependent job are [expired](#artifactsexpire_in) or
   [deleted](../pipelines/job_artifacts.md#delete-job-artifacts), then the job fails.
+
+### `description`
+
+Use `description` to set a description for a job. This will be used in the pipeline graph and the job detail page.
+
+**Example of `description`**:
+
+```yaml
+job1:
+  description: This job does a sleep during 10 seconds.
+  script: sleep 10
+
+job2:
+  description: This job does a sleep during 20 seconds.
+  script: sleep 20
+```
+
+**Keyword type**: Job keyword. You can use it only as part of a job.
 
 ### `environment`
 

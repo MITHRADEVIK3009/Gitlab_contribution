@@ -619,42 +619,42 @@ RSpec.shared_examples 'handling create dist tag requests' do |scope: :project|
 
   shared_examples 'handling different package names, visibilities and user roles' do
     where(:package_name_type, :visibility, :user_role, :expected_result, :expected_status) do
-      :scoped_naming_convention    | :public   | :anonymous | :reject | :forbidden
+      :scoped_naming_convention    | :public   | :anonymous | :reject | :unauthorized
       :scoped_naming_convention    | :public   | :guest     | :reject | :forbidden
       :scoped_naming_convention    | :public   | :developer | :accept | :ok
-      :scoped_no_naming_convention | :public   | :anonymous | :reject | :forbidden
+      :scoped_no_naming_convention | :public   | :anonymous | :reject | :unauthorized
       :scoped_no_naming_convention | :public   | :guest     | :reject | :forbidden
       :scoped_no_naming_convention | :public   | :developer | :accept | :ok
-      :unscoped                    | :public   | :anonymous | :reject | :forbidden
+      :unscoped                    | :public   | :anonymous | :reject | :unauthorized
       :unscoped                    | :public   | :guest     | :reject | :forbidden
       :unscoped                    | :public   | :developer | :accept | :ok
-      :non_existing                | :public   | :anonymous | :reject | :forbidden
+      :non_existing                | :public   | :anonymous | :reject | :unauthorized
       :non_existing                | :public   | :guest     | :reject | :forbidden
       :non_existing                | :public   | :developer | :reject | :not_found
 
-      :scoped_naming_convention    | :private  | :anonymous | :reject | :not_found
+      :scoped_naming_convention    | :private  | :anonymous | :reject | :unauthorized
       :scoped_naming_convention    | :private  | :guest     | :reject | :forbidden
       :scoped_naming_convention    | :private  | :developer | :accept | :ok
-      :scoped_no_naming_convention | :private  | :anonymous | :reject | :not_found
+      :scoped_no_naming_convention | :private  | :anonymous | :reject | :unauthorized
       :scoped_no_naming_convention | :private  | :guest     | :reject | :forbidden
       :scoped_no_naming_convention | :private  | :developer | :accept | :ok
-      :unscoped                    | :private  | :anonymous | :reject | :not_found
+      :unscoped                    | :private  | :anonymous | :reject | :unauthorized
       :unscoped                    | :private  | :guest     | :reject | :forbidden
       :unscoped                    | :private  | :developer | :accept | :ok
-      :non_existing                | :private  | :anonymous | :reject | :not_found
+      :non_existing                | :private  | :anonymous | :reject | :unauthorized
       :non_existing                | :private  | :guest     | :reject | :forbidden
       :non_existing                | :private  | :developer | :reject | :not_found
 
-      :scoped_naming_convention    | :internal | :anonymous | :reject | :forbidden
+      :scoped_naming_convention    | :internal | :anonymous | :reject | :unauthorized
       :scoped_naming_convention    | :internal | :guest     | :reject | :forbidden
       :scoped_naming_convention    | :internal | :developer | :accept | :ok
-      :scoped_no_naming_convention | :internal | :anonymous | :reject | :forbidden
+      :scoped_no_naming_convention | :internal | :anonymous | :reject | :unauthorized
       :scoped_no_naming_convention | :internal | :guest     | :reject | :forbidden
       :scoped_no_naming_convention | :internal | :developer | :accept | :ok
-      :unscoped                    | :internal | :anonymous | :reject | :forbidden
+      :unscoped                    | :internal | :anonymous | :reject | :unauthorized
       :unscoped                    | :internal | :guest     | :reject | :forbidden
       :unscoped                    | :internal | :developer | :accept | :ok
-      :non_existing                | :internal | :anonymous | :reject | :forbidden
+      :non_existing                | :internal | :anonymous | :reject | :unauthorized
       :non_existing                | :internal | :guest     | :reject | :forbidden
       :non_existing                | :internal | :developer | :reject | :not_found
     end

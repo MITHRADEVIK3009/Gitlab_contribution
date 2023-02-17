@@ -126,7 +126,7 @@ module Gitlab
             metadata: { composable_class: ::Gitlab::Ci::Config::Entry::IdToken }
 
           entry :description, Entry::Description,
-            description: 'Description of this job',
+            description: 'Description for this job',
             inherit: false
 
           attributes :script, :tags, :when, :dependencies,
@@ -149,6 +149,7 @@ module Gitlab
 
           def value
             super.merge(
+              description: config[:description],
               before_script: before_script_value,
               script: script_value,
               image: image_value,

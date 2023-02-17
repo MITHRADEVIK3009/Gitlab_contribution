@@ -59,6 +59,7 @@ module Resolvers
         config_jobs.map do |job|
           {
             name: job[:name],
+            description: job[:description],
             stage: job[:stage],
             group_name: CommitStatus.new(name: job[:name]).group_name,
             needs: job[:needs] || [],

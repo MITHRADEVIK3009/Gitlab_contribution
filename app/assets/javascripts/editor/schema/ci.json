@@ -29,9 +29,6 @@
     "!reference": {
       "$ref": "#/definitions/!reference"
     },
-    "description": {
-      "$ref": "#/definition/description"
-    },
     "default": {
       "type": "object",
       "properties": {
@@ -1263,7 +1260,7 @@
       "additionalProperties": false,
       "properties": {
         "description": {
-          "$ref": "#/definition/description"
+          "$ref": "#/definitions/description"
         },
         "image": {
           "$ref": "#/definitions/image"

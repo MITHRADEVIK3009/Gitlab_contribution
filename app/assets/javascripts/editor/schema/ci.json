@@ -898,7 +898,7 @@
     },
     "description": {
       "type": "string",
-      "markdownDescription": "Description of the job.",
+      "markdownDescription": "Description of the job."
     },
     "exists": {
       "type": "array",

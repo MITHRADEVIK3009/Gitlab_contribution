@@ -412,7 +412,7 @@ All pipelines are assigned the defined name. Any leading or trailing spaces in t
 
 **Examples of `workflow:name`**:
 
-A simple pipeline name with a predefined variable:
+A pipeline name with a predefined variable:
 
 ```yaml
 workflow:
@@ -1609,7 +1609,7 @@ the [stage](#stages) precedence.
 
 ### `description`
 
-Use `description` to set a description for a job. This will be used in the pipeline graph and the job detail page.
+Use `description` to set a description for a job. It is used in the pipeline graph and the job detail pages.
 
 **Example of `description`**:
 

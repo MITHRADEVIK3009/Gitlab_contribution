@@ -119,7 +119,15 @@ module Emails
     def setup_issue_mail(issue_id, recipient_id, closed_via: nil)
       @issue = Issue.find(issue_id)
       @project = @issue.project
-      @target_url = project_issue_url(@project, @issue)
+
+      system_notes = @issue.notes.system.sort_by(&:created_at)
+      url_options = if system_notes.any?
+                      { anchor: "note_#{system_notes.last.id}" }
+                    else
+                      {}
+                    end
+
+      @target_url = project_issue_url(@project, @issue, url_options)
       @closed_via = closed_via
       @recipient = User.find(recipient_id)
 

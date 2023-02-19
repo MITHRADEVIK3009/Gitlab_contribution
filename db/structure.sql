@@ -12899,7 +12899,7 @@ CREATE TABLE ci_builds (
     user_id integer,
     type character varying,
     target_url character varying,
-    description character varying,
+    description character varying(128),
     project_id integer,
     erased_by_id integer,
     erased_at timestamp without time zone,

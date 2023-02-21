@@ -42,20 +42,9 @@ module API
       end
 
       def search_service(additional_params = {})
-        search_params = {
-          scope: params[:scope],
-          search: params[:search],
-          state: params[:state],
-          confidential: params[:confidential],
-          snippets: snippets?,
-          basic_search: params[:basic_search],
-          page: params[:page],
-          per_page: params[:per_page],
-          order_by: params[:order_by],
-          sort: params[:sort]
-        }.merge(additional_params)
-
-        SearchService.new(current_user, search_params)
+        strong_memoize_with(:search_service, current_user, params, additional_params) do |user, search_params, additional|
+          SearchService.new(user, search_params.merge(additional))
+        end
       end
 
       def search(additional_params = {})

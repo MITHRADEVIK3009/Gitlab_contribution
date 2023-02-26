@@ -8,4 +8,5 @@ no-op:
   script:
     - echo "${SKIP_MESSAGE:-no-op run, nothing will be executed!}"
   rules:
-    - when: always
+    - when: manual
+      allow_failure: true

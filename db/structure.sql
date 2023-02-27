@@ -29506,6 +29506,8 @@ CREATE INDEX index_ci_freeze_periods_on_project_id ON ci_freeze_periods USING bt
 
 CREATE INDEX index_ci_group_encryption_keys_on_group_id ON ci_group_encryption_keys USING btree (group_id);
 
+CREATE INDEX index_ci_group_variables_on_group_encryption_key_id ON ci_group_variables USING btree (group_encryption_key_id);
+
 CREATE UNIQUE INDEX index_ci_group_variables_on_group_id_and_key_and_environment ON ci_group_variables USING btree (group_id, key, environment_scope);
 
 CREATE UNIQUE INDEX index_ci_instance_variables_on_key ON ci_instance_variables USING btree (key);
@@ -29541,6 +29543,8 @@ CREATE INDEX index_ci_job_artifacts_on_project_id_for_security_reports ON ci_job
 CREATE INDEX index_ci_job_token_project_scope_links_on_added_by_id ON ci_job_token_project_scope_links USING btree (added_by_id);
 
 CREATE INDEX index_ci_job_token_project_scope_links_on_target_project_id ON ci_job_token_project_scope_links USING btree (target_project_id);
+
+CREATE INDEX index_ci_job_variables_on_group_encryption_key_id ON ci_job_variables USING btree (group_encryption_key_id);
 
 CREATE INDEX index_ci_job_variables_on_job_id ON ci_job_variables USING btree (job_id);
 
@@ -29592,6 +29596,8 @@ CREATE INDEX index_ci_pipeline_messages_on_pipeline_id ON ci_pipeline_messages U
 
 CREATE INDEX index_ci_pipeline_metadata_on_project_id ON ci_pipeline_metadata USING btree (project_id);
 
+CREATE INDEX index_ci_pipeline_schedule_variables_on_group_encryption_key_id ON ci_pipeline_schedule_variables USING btree (group_encryption_key_id);
+
 CREATE UNIQUE INDEX index_ci_pipeline_schedule_variables_on_schedule_id_and_key ON ci_pipeline_schedule_variables USING btree (pipeline_schedule_id, key);
 
 CREATE INDEX index_ci_pipeline_schedules_on_id_and_next_run_at_and_active ON ci_pipeline_schedules USING btree (id, next_run_at) WHERE (active = true);
@@ -29603,6 +29609,8 @@ CREATE INDEX index_ci_pipeline_schedules_on_owner_id ON ci_pipeline_schedules US
 CREATE INDEX index_ci_pipeline_schedules_on_owner_id_and_id_and_active ON ci_pipeline_schedules USING btree (owner_id, id) WHERE (active = true);
 
 CREATE INDEX index_ci_pipeline_schedules_on_project_id ON ci_pipeline_schedules USING btree (project_id);
+
+CREATE INDEX index_ci_pipeline_variables_on_group_encryption_key_id ON ci_pipeline_variables USING btree (group_encryption_key_id);
 
 CREATE UNIQUE INDEX index_ci_pipeline_variables_on_pipeline_id_and_key ON ci_pipeline_variables USING btree (pipeline_id, key);
 
@@ -29777,6 +29785,8 @@ CREATE INDEX index_ci_unit_test_failures_on_build_id ON ci_unit_test_failures US
 CREATE INDEX index_ci_unit_test_failures_on_partition_id_build_id ON ci_unit_test_failures USING btree (partition_id, build_id);
 
 CREATE UNIQUE INDEX index_ci_unit_tests_on_project_id_and_key_hash ON ci_unit_tests USING btree (project_id, key_hash);
+
+CREATE INDEX index_ci_variables_on_group_encryption_key_id ON ci_variables USING btree (group_encryption_key_id);
 
 CREATE INDEX index_ci_variables_on_key ON ci_variables USING btree (key);
 

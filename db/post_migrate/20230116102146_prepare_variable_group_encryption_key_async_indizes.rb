@@ -9,7 +9,6 @@ class PrepareVariableGroupEncryptionKeyAsyncIndizes < Gitlab::Database::Migratio
 
   disable_ddl_transaction!
 
-  # TODO: Index to be created synchronously in https://gitlab.com/gitlab-org/gitlab/-/issues/393287
   def up
     prepare_async_index :ci_variables,
       :group_encryption_key_id,

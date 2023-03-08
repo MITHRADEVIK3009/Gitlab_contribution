@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Config::Entry::Description, feature_category: :build do
+RSpec.describe Gitlab::Ci::Config::Entry::Description, feature_category: :pipeline_composition do
   let(:entry) { described_class.new(config) }
 
   describe 'validation' do
@@ -10,7 +10,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Description, feature_category: :build 
       let(:config) { rand(36**127).to_s(36) }
 
       describe '#value' do
-        it 'return description value' do
+        it 'returns description value' do
           expect(entry.value).to eq config
         end
       end

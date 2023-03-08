@@ -149,7 +149,7 @@ module Gitlab
 
           def value
             super.merge(
-              description: config[:description],
+              description: description_value,
               before_script: before_script_value,
               script: script_value,
               image: image_value,

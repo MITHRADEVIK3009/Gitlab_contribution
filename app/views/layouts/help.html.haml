@@ -2,4 +2,14 @@
 - page_title    _("Help")
 - header_title  _("Help"), help_path
 
+- if show_super_sidebar?
+  - nav "help"
+  - content_for :header_content do
+    %div{ class: "gl-display-flex gl-justify-content-space-between gl-gap-2" }
+      = render Pajamas::ButtonComponent.new(button_options: { class: 'js-shortcuts-modal-trigger' }) do
+        = _("Keyboard shortcuts")
+      = render Pajamas::ButtonComponent.new(button_options: { class: 'js-whats-new-trigger' }) do
+        = _("What's new")
+
 = render template: "layouts/application"
+

@@ -40,6 +40,12 @@ module SidebarsHelper
     Sidebars::Context.new(**context_data, **args)
   end
 
+  def help_sidebar_context(user, **args)
+    context_data = help_context_data(user)
+
+    Sidebars::Context.new(**context_data, **args)
+  end
+
   def super_sidebar_context(user, group:, project:, panel:)
     {
       current_menu_items: panel.super_sidebar_menu_items,
@@ -109,6 +115,9 @@ module SidebarsHelper
       Sidebars::UserProfile::Panel.new(context)
     when 'explore'
       Sidebars::Explore::Panel.new(Sidebars::Context.new(current_user: user, container: nil, **context_adds))
+    when 'help'
+      context = help_sidebar_context(user, **context_adds)
+      Sidebars::Help::Panel.new(context)
     else
       context = your_work_sidebar_context(user, **context_adds)
       Sidebars::YourWork::Panel.new(context)
@@ -226,6 +235,13 @@ module SidebarsHelper
       current_user: user,
       container: user,
       show_security_dashboard: false
+    }
+  end
+
+  def help_context_data(user)
+    {
+      current_user: user,
+      container: user
     }
   end
 end

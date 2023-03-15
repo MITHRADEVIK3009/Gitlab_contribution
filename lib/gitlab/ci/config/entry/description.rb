@@ -10,10 +10,10 @@ module Gitlab
           DESCRIPTION_LIMIT = 128
 
           validations do
-            validates :config, 
-                      type: String,
-                      length: { maximum: DESCRIPTION_LIMIT },
-                      allow_nil: true
+            validates :config,
+              type: String,
+              length: { maximum: DESCRIPTION_LIMIT },
+              allow_nil: true
           end
         end
       end

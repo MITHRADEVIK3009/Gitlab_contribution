@@ -87,7 +87,7 @@ module Gitlab
             stage: job[:stage],
             tag_list: job[:tags],
             name: job[:name].to_s,
-            description: job[:description]&.to_s,
+            description: job[:description],
             allow_failure: job[:ignore],
             when: job[:when] || 'on_success',
             environment: job[:environment_name],

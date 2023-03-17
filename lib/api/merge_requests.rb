@@ -637,7 +637,7 @@ module API
         automatically_mergeable = automatically_mergeable?(merge_when_pipeline_succeeds, merge_request)
         immediately_mergeable = immediately_mergeable?(merge_when_pipeline_succeeds, merge_request)
 
-        not_allowed! if !immediately_mergeable && !automatically_mergeable
+        unauthorized! if !immediately_mergeable && !automatically_mergeable
 
         render_api_error!('Branch cannot be merged', 422) unless merge_request.mergeable?(skip_ci_check: automatically_mergeable)
 

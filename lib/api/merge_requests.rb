@@ -631,13 +631,13 @@ module API
         # Merge request can not be merged because the user doesn't have
         #   permissions to push into target branch
         #
-        unauthorized! unless merge_request.can_be_merged_by?(current_user)
+        forbidden! unless merge_request.can_be_merged_by?(current_user)
 
         merge_when_pipeline_succeeds = to_boolean(params[:merge_when_pipeline_succeeds])
         automatically_mergeable = automatically_mergeable?(merge_when_pipeline_succeeds, merge_request)
         immediately_mergeable = immediately_mergeable?(merge_when_pipeline_succeeds, merge_request)
 
-        unauthorized! if !immediately_mergeable && !automatically_mergeable
+        forbidden! if !immediately_mergeable && !automatically_mergeable
 
         render_api_error!('Branch cannot be merged', 422) unless merge_request.mergeable?(skip_ci_check: automatically_mergeable)
 

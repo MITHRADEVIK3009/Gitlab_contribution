@@ -2806,21 +2806,21 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       expect(json_response['message']).to eq('Branch cannot be merged')
     end
 
-    it "returns 405 if merge_request is not open" do
+    it "returns 403 if merge_request is not open" do
       merge_request.close
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
-      expect(response).to have_gitlab_http_status(:method_not_allowed)
-      expect(json_response['message']).to eq('405 Method Not Allowed')
+      expect(response).to have_gitlab_http_status(:method_forbidden)
+      expect(json_response['message']).to eq('403 Forbidden')
     end
 
-    it "returns 405 if merge_request is a draft" do
+    it "returns 403 if merge_request is a draft" do
       merge_request.update_attribute(:title, "Draft: #{merge_request.title}")
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
-      expect(response).to have_gitlab_http_status(:method_not_allowed)
-      expect(json_response['message']).to eq('405 Method Not Allowed')
+      expect(response).to have_gitlab_http_status(:method_forbidden)
+      expect(json_response['message']).to eq('403 Forbidden')
     end
 
-    it 'returns 405 if the build failed for a merge request that requires success' do
+    it 'returns 403 if the build failed for a merge request that requires success' do
       project.update!(only_allow_merge_if_pipeline_succeeds: true)
 
       create(:ci_pipeline,
@@ -2830,16 +2830,16 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
 
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
 
-      expect(response).to have_gitlab_http_status(:method_not_allowed)
-      expect(json_response['message']).to eq('405 Method Not Allowed')
+      expect(response).to have_gitlab_http_status(:method_forbidden)
+      expect(json_response['message']).to eq('403 Forbidden')
     end
 
-    it "returns 401 if user has no permissions to merge" do
+    it "returns 403 if user has no permissions to merge" do
       user2 = create(:user)
       project.add_reporter(user2)
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user2)
       expect(response).to have_gitlab_http_status(:unauthorized)
-      expect(json_response['message']).to eq('401 Unauthorized')
+      expect(json_response['message']).to eq('403 Forbidden')
     end
 
     it "returns 409 if the SHA parameter doesn't match" do

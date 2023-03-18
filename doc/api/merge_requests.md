@@ -1805,7 +1805,7 @@ This API returns specific HTTP status codes on failure:
 
 | HTTP Status | Message | Reason |
 |:------------|---------|--------|
-| `403` | `Forbidden` | This user does not have permission to merge this merge request or it is not able to be merged. |
+| `403` | `Forbidden` | This user does not have permission to merge this merge request. |
 | `409` | `SHA does not match HEAD of source branch` | The provided `sha` parameter does not match the HEAD of the source. |
 | `422` | `Branch cannot be merged` | The merge request failed to merge. |
 

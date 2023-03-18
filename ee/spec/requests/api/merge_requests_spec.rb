@@ -324,7 +324,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
 
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
 
-      expect(response).to have_gitlab_http_status(:method_unprocessable_entity)
+      expect(response).to have_gitlab_http_status(:unprocessable_entity)
     end
 
     it 'returns 200 if merge request was approved' do

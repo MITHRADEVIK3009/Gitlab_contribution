@@ -318,13 +318,13 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
   end
 
   describe "PUT /projects/:id/merge_requests/:merge_request_iid/merge" do
-    it 'returns 405 if merge request was not approved' do
+    it 'returns 422 if merge request was not approved' do
       project.add_developer(create(:user))
       project.update!(approvals_before_merge: 1)
 
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
 
-      expect(response).to have_gitlab_http_status(:method_not_allowed)
+      expect(response).to have_gitlab_http_status(:method_unprocessable_entity)
     end
 
     it 'returns 200 if merge request was approved' do

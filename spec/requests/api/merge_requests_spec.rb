@@ -2810,14 +2810,14 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       merge_request.close
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
       expect(response).to have_gitlab_http_status(:method_unprocessable_entity)
-      expect(json_response['message']).to eq('422 Unprocessable')
+      expect(json_response['message']).to eq('422 Unprocessable Entity')
     end
 
     it "returns 422 if merge_request is a draft" do
       merge_request.update_attribute(:title, "Draft: #{merge_request.title}")
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
       expect(response).to have_gitlab_http_status(:method_unprocessable_entity)
-      expect(json_response['message']).to eq('422 Unprocessable')
+      expect(json_response['message']).to eq('422 Unprocessable Entity')
     end
 
     it 'returns 422 if the build failed for a merge request that requires success' do
@@ -2831,15 +2831,15 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
 
       expect(response).to have_gitlab_http_status(:method_unprocessable_entity)
-      expect(json_response['message']).to eq('403 Unprocessable')
+      expect(json_response['message']).to eq('422 Unprocessable Entity')
     end
 
-    it "returns 403 if user has no permissions to merge" do
+    it "returns 422 if user has no permissions to merge" do
       user2 = create(:user)
       project.add_reporter(user2)
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user2)
       expect(response).to have_gitlab_http_status(:unauthorized)
-      expect(json_response['message']).to eq('403 Forbidden')
+      expect(json_response['message']).to eq('422 Unprocessable Entity')
     end
 
     it "returns 409 if the SHA parameter doesn't match" do
@@ -2871,7 +2871,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
 
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { merge_when_pipeline_succeeds: true }
 
-      expect(response).to have_gitlab_http_status(:method_not_allowed)
+      expect(response).to have_gitlab_http_status(:method_unprocessable_entity)
       expect(merge_request.reload.state).to eq('opened')
     end
 

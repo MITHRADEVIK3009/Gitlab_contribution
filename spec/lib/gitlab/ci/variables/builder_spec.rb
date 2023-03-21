@@ -674,5 +674,31 @@ RSpec.describe Gitlab::Ci::Variables::Builder, :clean_gitlab_redis_cache, featur
           'G' => '7', 'H' => '7')
       end
     end
+
+    describe 'benchmark' do
+      it 'takes less than 15 seconds to build 10000 variables' do
+        skip('Skipped. To run set env variable BENCHMARK=1') unless ENV.key?('BENCHMARK')
+
+        count = 2000
+
+        # variables with old encryption key. comment to test without encryption keys.
+        create(:ci_group_encryption_key, group: group, created_at: 1.minute.ago)
+
+        create_list(:ci_group_variable, count, group: group)
+        create_list(:ci_variable, count, project: project)
+        create_list(:ci_pipeline_variable, count, pipeline: pipeline)
+
+        # variables with new encryption key. comment to test without encryption keys.
+        create(:ci_group_encryption_key, group: group)
+
+        create_list(:ci_variable, count, project: project)
+        create_list(:ci_pipeline_variable, count, pipeline: pipeline)
+
+        seconds = Benchmark.realtime { config_variables }
+        expect(seconds).to be <= 15.seconds.to_i
+
+        expect(config_variables.size).to be >= 5 * count
+      end
+    end
   end
 end

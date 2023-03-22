@@ -429,6 +429,17 @@ RSpec.describe API::Groups, feature_category: :subgroups do
         end
       end
     end
+
+    context 'wiki_access_level' do
+      %w[disabled private enabled].each do |access_level|
+        it 'updates the attribute as expected' do
+          put api("/groups/#{group.id}", user), params: { wiki_access_level: access_level }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['wiki_access_level']).to eq(access_level)
+        end
+      end
+    end
   end
 
   describe "POST /groups" do
@@ -617,6 +628,17 @@ RSpec.describe API::Groups, feature_category: :subgroups do
           end.to change { Group.count }
 
           expect(response).to have_gitlab_http_status(:created)
+        end
+      end
+    end
+
+    context 'wiki_access_level' do
+      %w[disabled private enabled].each do |access_level|
+        it 'updates the attribute as expected' do
+          post api("/groups", admin), params: attributes_for_group_api.merge(wiki_access_level: access_level)
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['wiki_access_level']).to eq(access_level)
         end
       end
     end
@@ -849,6 +871,58 @@ RSpec.describe API::Groups, feature_category: :subgroups do
         end
 
         context 'parameters' do
+          context 'keyset pagination' do
+            let_it_be(:current_user) { create(:admin) }
+            let_it_be(:group) { create(:group) }
+            let_it_be(:audit_event_1) { create(:group_audit_event, entity_id: group.id) }
+            let_it_be(:audit_event_2) { create(:group_audit_event, entity_id: group.id) }
+
+            it 'paginates the records correctly' do
+              get api("/groups/#{group.id}/audit_events", current_user), params: { pagination: 'keyset', per_page: 1 }
+
+              expect(response).to have_gitlab_http_status(:ok)
+              records = json_response
+              expect(records.size).to eq(1)
+              expect(records.first['id']).to eq(audit_event_2.id)
+
+              params_for_next_page = params_from_next_url(response)
+              expect(params_for_next_page).to include('cursor')
+
+              get api("/groups/#{group.id}/audit_events"), params: params_for_next_page
+
+              expect(response).to have_gitlab_http_status(:ok)
+              records = Gitlab::Json.parse(response.body)
+              expect(records.size).to eq(1)
+              expect(records.first['id']).to eq(audit_event_1.id)
+            end
+
+            def pagination_links(response)
+              link = response.headers['LINK']
+              return unless link
+
+              link.split(',').filter_map do |link|
+                match = link.match(/<(?<url>.*)>; rel="(?<rel>\w+)"/)
+                break nil unless match
+
+                { url: match[:url], rel: match[:rel] }
+              end
+            end
+
+            def params_from_next_url(response)
+              next_url = pagination_links(response).find { |link| link[:rel] == 'next' }[:url]
+              Rack::Utils.parse_query(URI.parse(next_url).query)
+            end
+
+            context 'on making requests with unsupported ordering structure' do
+              it 'returns error' do
+                get api("/groups/#{group.id}/audit_events", current_user), params: { pagination: 'keyset', per_page: 1, order_by: 'created_at', sort: 'asc' }
+
+                expect(response).to have_gitlab_http_status(:method_not_allowed)
+                expect(json_response['error']).to eq('Keyset pagination is not yet available for this type of request')
+              end
+            end
+          end
+
           context 'created_before parameter' do
             it "returns audit events created before the given parameter" do
               created_before = '2000-01-20T00:00:00.060Z'
@@ -891,7 +965,6 @@ RSpec.describe API::Groups, feature_category: :subgroups do
             let(:project) { nil }
             let(:namespace) { group }
             let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
-            let(:feature_flag_name) { :route_hll_to_snowplow_phase4 }
           end
         end
       end
@@ -973,7 +1046,6 @@ RSpec.describe API::Groups, feature_category: :subgroups do
               let(:project) { nil }
               let(:namespace) { group }
               let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
-              let(:feature_flag_name) { :route_hll_to_snowplow_phase4 }
             end
           end
 

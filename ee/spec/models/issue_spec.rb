@@ -10,6 +10,8 @@ RSpec.describe Issue, feature_category: :team_planning do
   describe 'associations' do
     subject { build(:issue) }
 
+    it { is_expected.to belong_to(:iteration) }
+
     it { is_expected.to have_many(:resource_weight_events) }
     it { is_expected.to have_many(:resource_iteration_events) }
     it { is_expected.to have_one(:issuable_sla) }
@@ -1392,6 +1394,37 @@ RSpec.describe Issue, feature_category: :team_planning do
       let(:epic) { build(:epic) }
 
       it { is_expected.to eq true }
+    end
+  end
+
+  describe '#allowed_work_item_type_change' do
+    let_it_be(:epic) { create(:epic) }
+
+    context 'when it is part of an epic' do
+      it 'is not possible to change from issue to incident' do
+        issue = create(:issue, :issue, epic: epic)
+        issue.work_item_type_id = WorkItems::Type.default_by_type(:incident).id
+
+        expect(issue).not_to be_valid
+        expect(issue.errors[:work_item_type_id])
+          .to include(_('can not be changed when assigned to an epic'))
+      end
+
+      it 'is possible to change back from incident to issue' do
+        issue = create(:issue, :incident, epic: epic)
+        issue.work_item_type_id = WorkItems::Type.default_by_type(:issue).id
+
+        expect(issue).to be_valid
+      end
+    end
+
+    context 'when it is not part of an epic' do
+      it 'is possible to change between types' do
+        issue = create(:issue, :issue)
+        issue.work_item_type_id = WorkItems::Type.default_by_type(:incident).id
+
+        expect(issue).to be_valid
+      end
     end
   end
 

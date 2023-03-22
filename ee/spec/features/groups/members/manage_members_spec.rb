@@ -3,8 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe 'Groups > Members > Manage members', :saas, :js, feature_category: :subgroups do
-  include Spec::Support::Helpers::Features::MembersHelpers
-  include Spec::Support::Helpers::Features::InviteMembersModalHelper
+  include Features::MembersHelpers
+  include Features::InviteMembersModalHelpers
   include Spec::Support::Helpers::ModalHelpers
   include SubscriptionPortalHelpers
 
@@ -220,7 +220,6 @@ RSpec.describe 'Groups > Members > Manage members', :saas, :js, feature_category
   context 'with enterprise users' do
     before do
       sign_in(user1)
-      stub_feature_flags(group_owners_to_disable_two_factor: true)
     end
 
     it 'can disable two-factor authentication', :js do

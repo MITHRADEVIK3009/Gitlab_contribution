@@ -74,11 +74,10 @@ export default {
         this.modalData.error = this.$options.i18n.findingLoadingError;
       },
       result({ data }) {
-        const issue = data.project.pipeline.securityReportFinding.issueLinks?.nodes.find(
-          (x) => x.linkType === 'CREATED',
-        )?.issue;
+        const finding = data.project.pipeline.securityReportFinding;
+        const { mergeRequest, stateComment, dismissedBy, dismissedAt } = finding;
 
-        const { mergeRequest } = data.project.pipeline.securityReportFinding;
+        const issue = finding.issueLinks?.nodes.find((x) => x.linkType === 'CREATED')?.issue;
 
         if (mergeRequest) {
           this.$set(this.modalData.vulnerability, 'hasMergeRequest', true);
@@ -97,6 +96,17 @@ export default {
             created_at: issue.createdAt,
             issue_url: issue.webUrl,
             issue_iid: issue.iid,
+          });
+        }
+
+        if (dismissedAt) {
+          this.$set(this.modalData.vulnerability, 'isDismissed', true);
+          this.$set(this.modalData.vulnerability, 'dismissal_feedback', {
+            comment_details: stateComment
+              ? { comment: stateComment, comment_author: dismissedBy }
+              : null,
+            author: dismissedBy,
+            created_at: finding.dismissedAt,
           });
         }
       },
@@ -251,22 +261,45 @@ export default {
         return Boolean(endpoint) && this.mr.enabledReports[enabledReportsKeyName];
       });
 
+      // The backend returns the cached finding objects. Let's remove them as they may cause
+      // bugs. Instead, fetch the non-cached data when the finding modal is opened.
+      const getFindingWithoutFeedback = (finding) => ({
+        ...finding,
+        dismissal_feedback: undefined,
+        merge_request_feedback: undefined,
+        issue_feedback: undefined,
+      });
+
       return endpoints.map(([path, reportType]) => () => {
         const props = {
           reportType,
           reportTypeDescription: reportTypes[reportType],
           numberOfNewFindings: 0,
+          numberOfFixedFindings: 0,
           added: [],
           fixed: [],
         };
 
         return axios
           .get(path)
-          .then(({ data, headers = {}, status }) => ({
-            headers,
-            status,
-            data: { ...props, ...data, numberOfNewFindings: data.added?.length || 0 },
-          }))
+          .then(({ data, headers = {}, status }) => {
+            const added = data.added?.map?.(getFindingWithoutFeedback) || [];
+            const fixed = data.fixed?.map?.(getFindingWithoutFeedback) || [];
+
+            return {
+              headers,
+              status,
+              data: {
+                ...props,
+                ...data,
+                added,
+                fixed,
+                findings: [...added, ...fixed],
+                numberOfNewFindings: added.length,
+                numberOfFixedFindings: fixed.length,
+              },
+            };
+          })
           .catch(({ headers = {}, status = 500 }) => ({
             headers,
             status,
@@ -318,9 +351,6 @@ export default {
         isShowingDeleteButtons: false,
       };
 
-      // We want to keep a reference to the `finding` object so that whenever
-      // that object is updated, also the `vulnerability.collapsed` state is updated.
-      this.modalData.vulnerability.isDismissed = this.isDismissed(finding);
       this.isDismissingFinding = false;
 
       this.$root.$emit(BV_SHOW_MODAL, VULNERABILITY_MODAL_ID);
@@ -615,40 +645,52 @@ export default {
           </div>
         </template>
         <template #body>
-          <div v-if="report.numberOfNewFindings > 0" class="gl-mt-2 gl-w-full">
-            <strong>{{ $options.i18n.new }}</strong>
-            <div class="gl-mt-2">
-              <dynamic-scroller
-                :items="report.added"
-                :min-item-size="32"
-                :style="{ maxHeight: '170px' }"
-                data-testid="dynamic-content-scroller"
-                key-field="uuid"
-                class="gl-pr-5"
-              >
-                <template #default="{ item: vuln, active }">
-                  <dynamic-scroller-item :item="vuln" :active="active">
-                    <mr-widget-row
-                      :key="vuln.uuid"
-                      :level="3"
-                      :widget-name="$options.name"
-                      :status-icon-name="statusIconNameVulnerability(vuln)"
-                      class="gl-mt-2"
-                    >
-                      <template #body>
-                        {{ $options.SEVERITY_LEVELS[vuln.severity] }}
-                        <gl-button variant="link" class="gl-ml-2" @click="setModalData(vuln)">{{
-                          vuln.name
-                        }}</gl-button>
-                        <gl-badge v-if="isDismissed(vuln)" class="gl-ml-3">{{
-                          $options.i18n.dismissed
-                        }}</gl-badge>
-                      </template>
-                    </mr-widget-row>
-                  </dynamic-scroller-item>
-                </template>
-              </dynamic-scroller>
-            </div>
+          <div
+            v-if="report.numberOfNewFindings || report.numberOfFixedFindings"
+            class="gl-mt-2 gl-w-full"
+          >
+            <dynamic-scroller
+              :items="report.findings"
+              :min-item-size="32"
+              :style="{ maxHeight: '170px' }"
+              data-testid="dynamic-content-scroller"
+              key-field="uuid"
+              class="gl-pr-5"
+            >
+              <template #default="{ item: vuln, active, index }">
+                <dynamic-scroller-item :item="vuln" :active="active">
+                  <strong
+                    v-if="report.numberOfNewFindings > 0 && index === 0"
+                    data-testid="new-findings-title"
+                    class="gl-display-block gl-mt-2"
+                    >{{ $options.i18n.new }}</strong
+                  >
+                  <strong
+                    v-if="report.numberOfFixedFindings > 0 && report.numberOfNewFindings === index"
+                    data-testid="fixed-findings-title"
+                    class="gl-display-block gl-mt-2"
+                    >{{ $options.i18n.fixed }}</strong
+                  >
+                  <mr-widget-row
+                    :key="vuln.uuid"
+                    :level="3"
+                    :widget-name="$options.name"
+                    :status-icon-name="statusIconNameVulnerability(vuln)"
+                    class="gl-mt-2"
+                  >
+                    <template #body>
+                      {{ $options.SEVERITY_LEVELS[vuln.severity] }}
+                      <gl-button variant="link" class="gl-ml-2" @click="setModalData(vuln)">{{
+                        vuln.name
+                      }}</gl-button>
+                      <gl-badge v-if="isDismissed(vuln)" class="gl-ml-3">{{
+                        $options.i18n.dismissed
+                      }}</gl-badge>
+                    </template>
+                  </mr-widget-row>
+                </dynamic-scroller-item>
+              </template>
+            </dynamic-scroller>
           </div>
         </template>
       </mr-widget-row>

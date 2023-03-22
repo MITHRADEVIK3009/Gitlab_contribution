@@ -10,7 +10,7 @@ RSpec.describe Ci::Catalog::ResourcesHelper, feature_category: :pipeline_composi
 
     before do
       allow(helper).to receive(:can_collaborate_with_project?).and_return(true)
-      stub_licensed_features(ci_private_catalog: false)
+      stub_licensed_features(ci_namespace_catalog: false)
     end
 
     it 'user cannot view the Catalog in CE regardless of permissions' do
@@ -24,7 +24,7 @@ RSpec.describe Ci::Catalog::ResourcesHelper, feature_category: :pipeline_composi
       {}
     end
 
-    subject(:catalog_data) { helper.js_ci_catalog_data }
+    subject(:catalog_data) { helper.js_ci_catalog_data(project) }
 
     it 'returns catalog data' do
       expect(catalog_data).to eq(default_helper_data)

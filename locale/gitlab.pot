@@ -8984,6 +8984,12 @@ msgstr ""
 msgid "Ci config already present"
 msgstr ""
 
+msgid "CiCatalog|CI/CD catalog"
+msgstr ""
+
+msgid "CiCatalog|Repositories of reusable pipeline components available in this namespace."
+msgstr ""
+
 msgid "CiCdAnalytics|Date range: %{range}"
 msgstr ""
 
@@ -9150,6 +9156,9 @@ msgid "CiVariable|Create wildcard"
 msgstr ""
 
 msgid "CiVariable|Define a CI/CD variable in the UI"
+msgstr ""
+
+msgid "CiVariable|Maximum of 20 environments listed. For more environments, enter a search query."
 msgstr ""
 
 msgid "CiVariable|New environment"
@@ -10884,6 +10893,9 @@ msgid "Configure advanced permissions, Large File Storage, two-factor authentica
 msgstr ""
 
 msgid "Configure advanced permissions, Large File Storage, two-factor authentication, and customer relations settings."
+msgstr ""
+
+msgid "Configure custom rules for Jira issue key matching"
 msgstr ""
 
 msgid "Configure existing installation"
@@ -12740,9 +12752,6 @@ msgstr ""
 msgid "CycleAnalytics|Create a custom value stream to view metrics about stages specific to your development process. Use your value stream to visualize your DevSecOps lifecycle, determine the velocity of your group, and identify inefficient processes."
 msgstr ""
 
-msgid "CycleAnalytics|Create a custom value stream…"
-msgstr ""
-
 msgid "CycleAnalytics|Custom value streams to measure your DevSecOps lifecycle"
 msgstr ""
 
@@ -12755,10 +12764,13 @@ msgstr ""
 msgid "CycleAnalytics|Display chart filters"
 msgstr ""
 
-msgid "CycleAnalytics|If you have recently upgraded to GitLab Premium, it can take up to 30 minutes for data to collect and display."
+msgid "CycleAnalytics|If you have recently upgraded your GitLab license from a tier without this feature, it can take up to 30 minutes for data to collect and display."
 msgstr ""
 
 msgid "CycleAnalytics|Lead Time for Changes"
+msgstr ""
+
+msgid "CycleAnalytics|New value stream…"
 msgstr ""
 
 msgid "CycleAnalytics|Number of tasks"
@@ -15113,9 +15125,6 @@ msgstr ""
 msgid "Discover GitLab Geo"
 msgstr ""
 
-msgid "Discover projects, groups and snippets. Share your projects with others"
-msgstr ""
-
 msgid "Discover|Check your application for security vulnerabilities that may lead to unauthorized access, data leaks, and denial of services."
 msgstr ""
 
@@ -15650,9 +15659,6 @@ msgid "Edited %{timeago}"
 msgstr ""
 
 msgid "Edited %{timeago} by %{author}"
-msgstr ""
-
-msgid "Edited by %{author}"
 msgstr ""
 
 msgid "Editing"
@@ -17248,9 +17254,6 @@ msgid "Explain why you're reporting the user."
 msgstr ""
 
 msgid "Explore"
-msgstr ""
-
-msgid "Explore GitLab"
 msgstr ""
 
 msgid "Explore groups"
@@ -19677,6 +19680,9 @@ msgstr ""
 msgid "GlobalSearch|Search GitLab"
 msgstr ""
 
+msgid "GlobalSearch|Search GitLab %{kbdOpen}/%{kbdClose}"
+msgstr ""
+
 msgid "GlobalSearch|Search for projects, issues, etc."
 msgstr ""
 
@@ -19693,6 +19699,9 @@ msgid "GlobalSearch|Showing top %{maxItems}"
 msgstr ""
 
 msgid "GlobalSearch|Syntax options"
+msgstr ""
+
+msgid "GlobalSearch|The search term must be at least 3 characters long."
 msgstr ""
 
 msgid "GlobalSearch|There was an error fetching search autocomplete suggestions."
@@ -20640,7 +20649,7 @@ msgstr ""
 msgid "GroupSettings|When the number of active users exceeds this number, additional users must be %{user_cap_docs_link_start}approved by an owner%{user_cap_docs_link_end}. Leave empty if you don't want to enforce approvals. Increasing the user cap will not automatically approve pending users."
 msgstr ""
 
-msgid "GroupSettings|You can only transfer the group to a group you manage."
+msgid "GroupSettings|You must have the Owner role in the target group"
 msgstr ""
 
 msgid "GroupSettings|You will need to update your local repositories to point to the new location."
@@ -24402,6 +24411,9 @@ msgstr ""
 msgid "Jira integration not configured."
 msgstr ""
 
+msgid "Jira issue matching"
+msgstr ""
+
 msgid "Jira project key is not configured."
 msgstr ""
 
@@ -24576,6 +24588,12 @@ msgstr ""
 msgid "JiraService|Jira comments are created when an issue is referenced in a merge request."
 msgstr ""
 
+msgid "JiraService|Jira issue prefix"
+msgstr ""
+
+msgid "JiraService|Jira issue regex"
+msgstr ""
+
 msgid "JiraService|Jira issues"
 msgstr ""
 
@@ -24624,7 +24642,13 @@ msgstr ""
 msgid "JiraService|Use Jira as this project's issue tracker."
 msgstr ""
 
+msgid "JiraService|Use a prefix to match Jira issue keys."
+msgstr ""
+
 msgid "JiraService|Use custom transitions"
+msgstr ""
+
+msgid "JiraService|Use regular expression to match Jira issue keys."
 msgstr ""
 
 msgid "JiraService|Username for the server version or an email for the cloud version"
@@ -27677,6 +27701,9 @@ msgid_plural "Milestones"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Milestone actions"
+msgstr ""
+
 msgid "Milestone due date"
 msgstr ""
 
@@ -28402,6 +28429,9 @@ msgstr ""
 msgid "NavigationTheme|Red"
 msgstr ""
 
+msgid "Navigation|Admin"
+msgstr ""
+
 msgid "Navigation|Context navigation"
 msgstr ""
 
@@ -28432,10 +28462,16 @@ msgstr ""
 msgid "Navigation|Projects you visit often will appear here."
 msgstr ""
 
+msgid "Navigation|Retrieving search results"
+msgstr ""
+
 msgid "Navigation|Search for projects or groups"
 msgstr ""
 
 msgid "Navigation|Switch to..."
+msgstr ""
+
+msgid "Navigation|There was an error fetching search results."
 msgstr ""
 
 msgid "Navigation|View all groups"
@@ -29769,9 +29805,6 @@ msgstr ""
 msgid "OnCallSchedules|Add a rotation"
 msgstr ""
 
-msgid "OnCallSchedules|Add a schedule"
-msgstr ""
-
 msgid "OnCallSchedules|Add an additional schedule to your project"
 msgstr ""
 
@@ -30016,9 +30049,6 @@ msgid "OnDemandScans|New scan"
 msgstr ""
 
 msgid "OnDemandScans|No %{profileType} profiles found for DAST"
-msgstr ""
-
-msgid "OnDemandScans|No matching results"
 msgstr ""
 
 msgid "OnDemandScans|On-demand Scans"
@@ -31322,6 +31352,9 @@ msgid "PerformanceBar|Total duration"
 msgstr ""
 
 msgid "PerformanceBar|Trace"
+msgstr ""
+
+msgid "PerformanceBar|Zoekt calls"
 msgstr ""
 
 msgid "PerformanceBar|cpu"
@@ -33676,9 +33709,6 @@ msgstr ""
 msgid "Project URL"
 msgstr ""
 
-msgid "Project access must be granted explicitly to each user. If this project is part of a group, access is granted to members of the group."
-msgstr ""
-
 msgid "Project access token creation is disabled in this group. You can still use and manage existing tokens. %{link_start}Learn more.%{link_end}"
 msgstr ""
 
@@ -35306,6 +35336,9 @@ msgstr ""
 msgid "ProtectedEnvironments|Number of approvals must be between 1 and 5"
 msgstr ""
 
+msgid "ProtectedEnvironments|Required approval count"
+msgstr ""
+
 msgid "ProtectedEnvironments|Save"
 msgstr ""
 
@@ -35316,6 +35349,9 @@ msgid "ProtectedEnvironments|Set which groups, access levels or users that are a
 msgstr ""
 
 msgid "ProtectedEnvironments|Unified approval rules have been removed from the settings UI"
+msgstr ""
+
+msgid "ProtectedEnvironments|Unprotect"
 msgstr ""
 
 msgid "ProtectedEnvironments|Users"
@@ -37340,6 +37376,15 @@ msgstr ""
 msgid "Runner was successfully updated."
 msgstr ""
 
+msgid "RunnerTags|No matching results"
+msgstr ""
+
+msgid "RunnerTags|No tags exist"
+msgstr ""
+
+msgid "RunnerTags|Select runner tags"
+msgstr ""
+
 msgid "Runners"
 msgstr ""
 
@@ -38188,6 +38233,9 @@ msgstr ""
 msgid "SSL verification"
 msgstr ""
 
+msgid "SVG could not be rendered correctly: "
+msgstr ""
+
 msgid "Sat"
 msgstr ""
 
@@ -38234,6 +38282,9 @@ msgid "Saved Replies"
 msgstr ""
 
 msgid "Saved replies can be used when creating comments inside issues, merge requests, and epics."
+msgstr ""
+
+msgid "Saved reply actions"
 msgstr ""
 
 msgid "Saving"
@@ -38446,9 +38497,6 @@ msgstr ""
 msgid "Search"
 msgstr ""
 
-msgid "Search GitLab"
-msgstr ""
-
 msgid "Search Within"
 msgstr ""
 
@@ -38570,33 +38618,6 @@ msgid "Search your project dependencies for their licenses and apply policies."
 msgstr ""
 
 msgid "Search your projects"
-msgstr ""
-
-msgid "SearchAutocomplete|All GitLab"
-msgstr ""
-
-msgid "SearchAutocomplete|Issues I've created"
-msgstr ""
-
-msgid "SearchAutocomplete|Issues assigned to me"
-msgstr ""
-
-msgid "SearchAutocomplete|Merge requests I've created"
-msgstr ""
-
-msgid "SearchAutocomplete|Merge requests assigned to me"
-msgstr ""
-
-msgid "SearchAutocomplete|Merge requests that I'm a reviewer"
-msgstr ""
-
-msgid "SearchAutocomplete|in all GitLab"
-msgstr ""
-
-msgid "SearchAutocomplete|in group %{groupName}"
-msgstr ""
-
-msgid "SearchAutocomplete|in project %{projectName}"
 msgstr ""
 
 msgid "SearchCodeResults|of %{link_to_project}"
@@ -39128,9 +39149,6 @@ msgstr ""
 msgid "SecurityOrchestration|No description"
 msgstr ""
 
-msgid "SecurityOrchestration|No matching results"
-msgstr ""
-
 msgid "SecurityOrchestration|No rules defined - policy will not run."
 msgstr ""
 
@@ -39257,9 +39275,6 @@ msgstr ""
 msgid "SecurityOrchestration|Select policy"
 msgstr ""
 
-msgid "SecurityOrchestration|Select runner tags"
-msgstr ""
-
 msgid "SecurityOrchestration|Select scan type"
 msgstr ""
 
@@ -39267,9 +39282,6 @@ msgid "SecurityOrchestration|Select security project"
 msgstr ""
 
 msgid "SecurityOrchestration|Select users"
-msgstr ""
-
-msgid "SecurityOrchestration|Selected automatically"
 msgstr ""
 
 msgid "SecurityOrchestration|Something went wrong, unable to fetch policies"
@@ -43630,15 +43642,6 @@ msgstr ""
 msgid "The global settings require you to enable Two-Factor Authentication for your account."
 msgstr ""
 
-msgid "The group and any internal projects can be viewed by any logged in user except external users."
-msgstr ""
-
-msgid "The group and any public projects can be viewed without any authentication."
-msgstr ""
-
-msgid "The group and its projects can only be viewed by members."
-msgstr ""
-
 msgid "The group export can be downloaded from:"
 msgstr ""
 
@@ -43796,12 +43799,6 @@ msgid "The pipeline has been deleted"
 msgstr ""
 
 msgid "The pipelines schedule runs pipelines in the future, repeatedly, for specific branches or tags. Those scheduled pipelines will inherit limited project access based on their associated user."
-msgstr ""
-
-msgid "The project can be accessed by any logged in user except external users."
-msgstr ""
-
-msgid "The project can be accessed without any authentication."
 msgstr ""
 
 msgid "The project has already been added to your dashboard."
@@ -44429,6 +44426,9 @@ msgid "This clears repository check states for all projects in the database and 
 msgstr ""
 
 msgid "This code snippet contains everything reflected in the configuration form. Copy and paste it into %{linkStart}.gitlab-ci.yml%{linkEnd} file and save your changes. Future %{scanType} scans will use these settings."
+msgstr ""
+
+msgid "This comment appears to have a token in it. Are you sure you want to add it?"
 msgstr ""
 
 msgid "This comment changed after you started editing it. Review the %{startTag}updated comment%{endTag} to ensure information is not lost."
@@ -46697,6 +46697,9 @@ msgstr ""
 msgid "Upvotes"
 msgstr ""
 
+msgid "Usage"
+msgstr ""
+
 msgid "Usage Trends"
 msgstr ""
 
@@ -46793,6 +46796,9 @@ msgstr ""
 msgid "UsageQuota|Local proxy used for frequently-accessed upstream Docker images. %{linkStart}More information%{linkEnd}"
 msgstr ""
 
+msgid "UsageQuota|Month"
+msgstr ""
+
 msgid "UsageQuota|Namespace storage used"
 msgstr ""
 
@@ -46881,6 +46887,9 @@ msgid "UsageQuota|This table omits projects that used 0 CI/CD minutes or 0 share
 msgstr ""
 
 msgid "UsageQuota|Transfer"
+msgstr ""
+
+msgid "UsageQuota|Transfer data used by month"
 msgstr ""
 
 msgid "UsageQuota|Uploads"
@@ -47348,6 +47357,9 @@ msgid "UserProfile|Edit profile"
 msgstr ""
 
 msgid "UserProfile|Explore public groups to find projects to contribute to."
+msgstr ""
+
+msgid "UserProfile|Failed to set avatar. Please reload the page to try again."
 msgstr ""
 
 msgid "UserProfile|Followers"
@@ -48061,7 +48073,28 @@ msgstr ""
 msgid "VisibilityLevel|Private"
 msgstr ""
 
+msgid "VisibilityLevel|Project access must be granted explicitly to each user. If this project is part of a group, access is granted to members of the group."
+msgstr ""
+
 msgid "VisibilityLevel|Public"
+msgstr ""
+
+msgid "VisibilityLevel|The group and any internal projects can be viewed by any logged in user except external users."
+msgstr ""
+
+msgid "VisibilityLevel|The group and any public projects can be viewed without any authentication."
+msgstr ""
+
+msgid "VisibilityLevel|The group and its projects can only be viewed by members."
+msgstr ""
+
+msgid "VisibilityLevel|The group, any public projects, and any of their members, issues, and merge requests can be viewed without authentication. Public groups and projects will be indexed by search engines. Read more about %{free_user_limit_doc_link_start}free user limits%{link_end}, or %{group_billings_link_start}upgrade to a paid tier%{link_end}."
+msgstr ""
+
+msgid "VisibilityLevel|The project can be accessed by any logged in user except external users."
+msgstr ""
+
+msgid "VisibilityLevel|The project can be accessed without any authentication."
 msgstr ""
 
 msgid "VisibilityLevel|Unknown"
@@ -50875,6 +50908,9 @@ msgstr ""
 msgid "can not be changed to %{new_type}"
 msgstr ""
 
+msgid "can not be changed when assigned to an epic"
+msgstr ""
+
 msgid "can not be set for this resource"
 msgstr ""
 
@@ -50936,6 +50972,12 @@ msgid "cannot be changed if shared runners are enabled"
 msgstr ""
 
 msgid "cannot be changed since member is associated with a custom role"
+msgstr ""
+
+msgid "cannot be changed to %{new_type} with %{parent_type} as parent type."
+msgstr ""
+
+msgid "cannot be changed to %{new_type} with these child item types."
 msgstr ""
 
 msgid "cannot be enabled"

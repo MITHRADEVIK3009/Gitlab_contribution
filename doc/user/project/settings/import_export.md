@@ -85,7 +85,8 @@ Prerequisites:
 
 - Review the list of [items that are exported](#items-that-are-exported). Not all items are exported.
 - You must have at least the Maintainer role for the project.
-- Users must [set a public email](../../profile/index.md#set-your-public-email) in the source GitLab instance that matches one of their verified emails in the target GitLab instance for the user mapping to work correctly.
+- For the user mapping to work correctly, users must [set a public email](../../profile/index.md#set-your-public-email)
+  in the source GitLab instance that matches their verified primary email in the target GitLab instance.
 
 To export a project and its data, follow these steps:
 
@@ -141,6 +142,8 @@ Items that are exported include:
 - Awards
 - Group members are exported as project members, as long as the user has the Maintainer role in the
   exported project's group, or is an administrator
+
+### Items that are not exported
 
 Items that are **not** exported include:
 
@@ -240,11 +243,11 @@ possible through a [professional services engagement](https://about.gitlab.com/s
 
 To help avoid abuse, by default, users are rate limited to:
 
-| Request Type     | Limit |
-| ---------------- | ----- |
-| Export           | 6 projects per minute |
-| Download export  | 1 download per group per minute |
-| Import           | 6 projects per minute |
+| Request type    | Limit                           |
+|:----------------|:--------------------------------|
+| Export          | 6 projects per minute           |
+| Download export | 1 download per group per minute |
+| Import          | 6 projects per minute           |
 
 ## Related topics
 

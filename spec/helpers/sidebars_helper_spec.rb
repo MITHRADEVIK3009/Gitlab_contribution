@@ -73,6 +73,7 @@ RSpec.describe SidebarsHelper, feature_category: :navigation do
     before do
       allow(helper).to receive(:current_user) { user }
       allow(helper).to receive(:can?).and_return(true)
+      allow(helper).to receive(:header_search_context).and_return({ some: "search data" })
       allow(panel).to receive(:super_sidebar_menu_items).and_return(nil)
       allow(panel).to receive(:super_sidebar_context_header).and_return(nil)
       allow(user).to receive(:assigned_open_issues_count).and_return(1)
@@ -126,7 +127,14 @@ RSpec.describe SidebarsHelper, feature_category: :navigation do
         gitlab_version_check: helper.gitlab_version_check,
         gitlab_com_but_not_canary: Gitlab.com_but_not_canary?,
         gitlab_com_and_canary: Gitlab.com_and_canary?,
-        canary_toggle_com_url: Gitlab::Saas.canary_toggle_com_url
+        canary_toggle_com_url: Gitlab::Saas.canary_toggle_com_url,
+        search: {
+          search_path: search_path,
+          issues_path: issues_dashboard_path,
+          mr_path: merge_requests_dashboard_path,
+          autocomplete_path: search_autocomplete_path,
+          search_context: helper.header_search_context
+        }
       })
     end
 
@@ -243,6 +251,38 @@ RSpec.describe SidebarsHelper, feature_category: :navigation do
 
         it 'returns no context' do
           expect(subject[:current_context]).to eq({})
+        end
+      end
+    end
+
+    describe 'context switcher persistent links' do
+      let_it_be(:public_link) do
+        [
+          { title: s_('Navigation|Your work'), link: '/', icon: 'work' },
+          { title: s_('Navigation|Explore'), link: '/explore', icon: 'compass' }
+        ]
+      end
+
+      subject do
+        helper.super_sidebar_context(user, group: nil, project: nil, panel: panel)
+      end
+
+      context 'when user is not an admin' do
+        it 'returns only the public links' do
+          expect(subject[:context_switcher_links]).to eq(public_link)
+        end
+      end
+
+      context 'when user is an admin' do
+        before do
+          allow(user).to receive(:can_admin_all_resources?).and_return(true)
+        end
+
+        it 'returns public links and admin area link' do
+          expect(subject[:context_switcher_links]).to eq([
+            *public_link,
+            { title: s_('Navigation|Admin'), link: '/admin', icon: 'admin' }
+          ])
         end
       end
     end

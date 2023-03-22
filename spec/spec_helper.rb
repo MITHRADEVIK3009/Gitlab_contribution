@@ -360,29 +360,13 @@ RSpec.configure do |config|
       ./spec/requests/api/broadcast_messages_spec.rb
       ./spec/requests/api/deploy_keys_spec.rb
       ./spec/requests/api/deploy_tokens_spec.rb
-      ./spec/requests/api/groups_spec.rb
       ./spec/requests/api/keys_spec.rb
-      ./spec/requests/api/merge_requests_spec.rb
       ./spec/requests/api/namespaces_spec.rb
-      ./spec/requests/api/notes_spec.rb
-      ./spec/requests/api/personal_access_tokens/self_information_spec.rb
-      ./spec/requests/api/personal_access_tokens_spec.rb
       ./spec/requests/api/project_export_spec.rb
       ./spec/requests/api/project_repository_storage_moves_spec.rb
       ./spec/requests/api/project_snapshots_spec.rb
       ./spec/requests/api/project_snippets_spec.rb
       ./spec/requests/api/projects_spec.rb
-      ./spec/requests/api/releases_spec.rb
-      ./spec/requests/api/sidekiq_metrics_spec.rb
-      ./spec/requests/api/snippet_repository_storage_moves_spec.rb
-      ./spec/requests/api/snippets_spec.rb
-      ./spec/requests/api/statistics_spec.rb
-      ./spec/requests/api/system_hooks_spec.rb
-      ./spec/requests/api/topics_spec.rb
-      ./spec/requests/api/usage_data_non_sql_metrics_spec.rb
-      ./spec/requests/api/usage_data_queries_spec.rb
-      ./spec/requests/api/users_spec.rb
-      ./spec/requests/api/v3/github_spec.rb
       ./spec/support/shared_examples/requests/api/custom_attributes_shared_examples.rb
       ./spec/support/shared_examples/requests/api/hooks_shared_examples.rb
       ./spec/support/shared_examples/requests/api/notes_shared_examples.rb
@@ -415,10 +399,6 @@ RSpec.configure do |config|
       ./ee/spec/requests/api/projects_spec.rb
       ./ee/spec/requests/api/settings_spec.rb
       ./ee/spec/requests/api/users_spec.rb
-      ./ee/spec/requests/api/vulnerabilities_spec.rb
-      ./ee/spec/requests/api/vulnerability_exports_spec.rb
-      ./ee/spec/requests/api/vulnerability_findings_spec.rb
-      ./ee/spec/requests/api/vulnerability_issue_links_spec.rb
       ./ee/spec/support/shared_examples/requests/api/project_approval_rules_api_shared_examples.rb
     ]
 

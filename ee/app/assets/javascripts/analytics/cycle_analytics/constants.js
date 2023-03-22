@@ -64,7 +64,7 @@ export const EMPTY_STATE_TITLE = s__(
 export const EMPTY_STATE_DESCRIPTION = s__(
   'CycleAnalytics|Create a custom value stream to view metrics about stages specific to your development process. Use your value stream to visualize your DevSecOps lifecycle, determine the velocity of your group, and identify inefficient processes.',
 );
-export const EMPTY_STATE_ACTION_TEXT = s__('CycleAnalytics|Create a custom value stream…');
+export const EMPTY_STATE_ACTION_TEXT = s__('CycleAnalytics|New value stream…');
 export const EMPTY_STATE_SECONDARY_TEXT = __('Learn more');
 export const EMPTY_STATE_FILTER_ERROR_TITLE = __(
   'Value Stream Analytics can help you determine your team’s velocity',
@@ -78,7 +78,7 @@ export const AGGREGATING_DATA_WARNING_MESSAGE = s__(
   "CycleAnalytics|'%{name}' is collecting the data. This can take a few minutes.",
 );
 export const AGGREGATING_DATA_WARNING_NEXT_UPDATE = s__(
-  'CycleAnalytics|If you have recently upgraded to GitLab Premium, it can take up to 30 minutes for data to collect and display.',
+  'CycleAnalytics|If you have recently upgraded your GitLab license from a tier without this feature, it can take up to 30 minutes for data to collect and display.',
 );
 export const AGGREGATING_DATA_PRIMARY_ACTION_TEXT = __('Reload page');
 export const AGGREGATING_DATA_SECONDARY_ACTION_TEXT = __('Learn more');

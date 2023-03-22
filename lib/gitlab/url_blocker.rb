@@ -12,7 +12,7 @@ module Gitlab
     class << self
       # Validates the given url according to the constraints specified by arguments.
       #
-      # ports - Raises error if the given URL port does is not between given ports.
+      # ports - Raises error if the given URL port is not between given ports.
       # allow_localhost - Raises error if URL resolves to a localhost IP address and argument is false.
       # allow_local_network - Raises error if URL resolves to a link-local address and argument is false.
       # allow_object_storage - Avoid raising an error if URL resolves to an object storage endpoint and argument is true.

@@ -3,7 +3,7 @@ import MockAdapter from 'axios-mock-adapter';
 import Vue, { nextTick } from 'vue';
 import Vuex from 'vuex';
 import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
-import { mountExtended } from 'helpers/vue_test_utils_helper';
+import { mountExtended, extendedWrapper } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import axios from '~/lib/utils/axios_utils';
 import { sprintf, s__ } from '~/locale';
@@ -13,6 +13,7 @@ import AddRuleModal from 'ee/protected_environments/add_rule_modal.vue';
 import AddApprovers from 'ee/protected_environments/add_approvers.vue';
 import EditProtectedEnvironmentRulesCard from 'ee/protected_environments/edit_protected_environment_rules_card.vue';
 import EditProtectedEnvironmentsList from 'ee/protected_environments/edit_protected_environments_list.vue';
+import ProtectedEnvironments from 'ee/protected_environments/protected_environments.vue';
 import { DEPLOYER_RULE_KEY, APPROVER_RULE_KEY } from 'ee/protected_environments/constants';
 import { MAINTAINER_ACCESS_LEVEL, DEVELOPER_ACCESS_LEVEL } from './constants';
 
@@ -21,35 +22,54 @@ const DEFAULT_ENVIRONMENTS = [
     name: 'staging',
     deploy_access_levels: [
       {
+        id: 1,
         access_level: DEVELOPER_ACCESS_LEVEL,
         access_level_description: 'Deployers + Maintainers',
         group_id: null,
         user_id: null,
       },
       {
+        id: 2,
         group_id: 1,
         group_inheritance_type: '1',
         access_level_description: 'Some group',
         access_level: null,
         user_id: null,
       },
-      { user_id: 1, access_level_description: 'Some user', access_level: null, group_id: null },
+      {
+        id: 3,
+        user_id: 1,
+        access_level_description: 'Some user',
+        access_level: null,
+        group_id: null,
+      },
     ],
     approval_rules: [
       {
+        id: 1,
         access_level: 30,
         access_level_description: 'Deployers + Maintainers',
         group_id: null,
         user_id: null,
+        required_approvals: 1,
       },
       {
+        id: 2,
         group_id: 1,
         group_inheritance_type: '1',
         access_level_description: 'Some group',
         access_level: null,
         user_id: null,
+        required_approvals: 1,
       },
-      { user_id: 1, access_level_description: 'Some user', access_level: null, group_id: null },
+      {
+        id: 3,
+        user_id: 1,
+        access_level_description: 'Some user',
+        access_level: null,
+        group_id: null,
+        required_approvals: 1,
+      },
     ],
   },
 ];
@@ -92,6 +112,12 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
     wrapper.findByTitle(s__('ProtectedEnvironments|Delete deployer rule'));
   const findApproverDeleteButton = () =>
     wrapper.findByTitle(s__('ProtectedEnvironments|Delete approver rule'));
+  const findApproverEditButton = (w = wrapper) =>
+    w.findByRole('button', { name: s__('ProtectedEnvironments|Edit') });
+  const findApproverSaveButton = () =>
+    wrapper.findByRole('button', { name: s__('ProtectedEnvironments|Save') });
+  const findApprovalsInput = () =>
+    wrapper.findByRole('textbox', { name: s__('ProtectedEnvironments|Required approval count') });
 
   beforeEach(() => {
     mock = new MockAdapter(axios);
@@ -208,7 +234,7 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
 
       await waitForPromises();
 
-      expect(mock.history.put.length).toBe(1);
+      expect(mock.history.put).toHaveLength(1);
 
       const [{ data }] = mock.history.put;
       expect(JSON.parse(data)).toMatchObject({ ...environment, deploy_access_levels: rule });
@@ -237,7 +263,7 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
 
       await waitForPromises();
 
-      expect(mock.history.put.length).toBe(1);
+      expect(mock.history.put).toHaveLength(1);
 
       const [{ data }] = mock.history.put;
       expect(JSON.parse(data)).toMatchObject({
@@ -304,7 +330,7 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
 
       await waitForPromises();
 
-      expect(mock.history.put.length).toBe(1);
+      expect(mock.history.put).toHaveLength(1);
 
       const [{ data }] = mock.history.put;
       expect(JSON.parse(data)).toMatchObject({ ...environment, approval_rules: rule });
@@ -333,13 +359,87 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
 
       await waitForPromises();
 
-      expect(mock.history.put.length).toBe(1);
+      expect(mock.history.put).toHaveLength(1);
 
       const [{ data }] = mock.history.put;
       expect(JSON.parse(data)).toMatchObject({
         name: environment.name,
         approval_rules: [destroyedRule],
       });
+    });
+  });
+
+  describe('approver edit rule', () => {
+    let environment;
+
+    beforeEach(async () => {
+      [environment] = DEFAULT_ENVIRONMENTS;
+      await createComponent();
+
+      wrapper.findComponent(GlButton).vm.$emit('click');
+
+      await nextTick();
+    });
+
+    it('allows editing of an approval rule', async () => {
+      const [rule] = environment.approval_rules;
+      const value = '2';
+
+      mock.onPut().reply(HTTP_STATUS_OK);
+
+      const button = findApproverEditButton();
+
+      await button.trigger('click');
+
+      const input = findApprovalsInput();
+
+      expect(input.exists()).toBe(true);
+
+      await input.setValue(value);
+
+      findApproverSaveButton().trigger('click');
+
+      await waitForPromises();
+
+      expect(mock.history.put.length).toBe(1);
+      const [{ data }] = mock.history.put;
+      expect(JSON.parse(data)).toMatchObject({
+        name: environment.name,
+        approval_rules: [
+          {
+            id: rule.id,
+            access_level: rule.access_level,
+            access_level_description: rule.access_level_description,
+            required_approvals: value,
+          },
+        ],
+      });
+    });
+
+    it('hides the edit button for user rules', () => {
+      const { id } = environment.approval_rules.find(({ user_id: userId }) => userId);
+      const row = wrapper.findByTestId(`approval_rules-${id}`);
+      const button = findApproverEditButton(extendedWrapper(row));
+
+      expect(button.exists()).toBe(false);
+    });
+  });
+
+  describe('unprotect environment', () => {
+    it('unprotects an environment when emitted', async () => {
+      const [environment] = DEFAULT_ENVIRONMENTS;
+
+      mock.onDelete().reply(HTTP_STATUS_OK);
+
+      await createComponent();
+
+      wrapper.findComponent(ProtectedEnvironments).vm.$emit('unprotect', environment);
+      await waitForPromises();
+
+      expect(mock.history.delete).toHaveLength(1);
+
+      const [{ url }] = mock.history.delete;
+      expect(url).toBe(`/api/v4/projects/8/protected_environments/${environment.name}`);
     });
   });
 });

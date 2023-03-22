@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Package', :orchestrated, :group_saml, requires_admin: 'for various user admin functions' do
+  RSpec.describe 'Package', :skip_live_env, :orchestrated, :group_saml, requires_admin: 'for various user admin functions' do
     describe 'Dependency Proxy Group SSO', product_group: :container_registry do
       include Support::API
 

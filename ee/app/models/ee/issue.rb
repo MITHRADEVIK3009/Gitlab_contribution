@@ -97,6 +97,8 @@ module EE
         epic_ids
       end
 
+      belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :issues
+
       has_one :epic_issue
       has_one :epic, through: :epic_issue
       belongs_to :promoted_to_epic, class_name: 'Epic'
@@ -371,6 +373,17 @@ module EE
       return unless epic_issue
 
       register_epic_id_for_cache_update(epic_issue.epic_id)
+    end
+
+    def allowed_work_item_type_change
+      super
+
+      # We don't allow any other type than Issues for Epics. However, as this restriction got introduced
+      # afterwards, there is the possibility that other issue types (e.g. Incident) exist with an epic assigned.
+      # To not invalidate these records, we only check type changes for Issues.
+      if issue_type? && has_epic?
+        errors.add(:work_item_type_id, format(_('can not be changed when assigned to an epic')))
+      end
     end
   end
 end

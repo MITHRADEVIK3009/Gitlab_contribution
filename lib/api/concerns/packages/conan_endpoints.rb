@@ -88,6 +88,7 @@ module API
 
           namespace 'users' do
             before do
+              binding.pry
               authenticate!
             end
 
@@ -107,6 +108,7 @@ module API
             route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
 
             get 'authenticate', urgency: :low do
+              binding.pry
               unauthorized! unless token
 
               token.to_jwt
@@ -125,6 +127,7 @@ module API
             route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
 
             get 'check_credentials', urgency: :default do
+              binding.pry
               authenticate!
               :ok
             end

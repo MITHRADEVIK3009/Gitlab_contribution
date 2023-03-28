@@ -10,7 +10,7 @@ import eventHub from '~/boards/eventhub';
 import { formatBoardLists } from 'ee_else_ce/boards/boards_util';
 import BoardAddNewColumn from 'ee_else_ce/boards/components/board_add_new_column.vue';
 import { defaultSortableOptions } from '~/sortable/constants';
-import { DraggableItemTypes, listsQuery } from 'ee_else_ce/boards/constants';
+import { DraggableItemTypes, GroupByParamType, listsQuery } from 'ee_else_ce/boards/constants';
 import BoardColumn from './board_column.vue';
 
 export default {
@@ -133,6 +133,15 @@ export default {
     errorToDisplay() {
       return this.isApolloBoard ? this.apolloError : this.error;
     },
+    noneParam() {
+      return GroupByParamType.none;
+    },
+    epicParam() {
+      return GroupByParamType.epic;
+    },
+    assigneeParam() {
+      return GroupByParamType.assignee;
+    },
   },
   created() {
     eventHub.$on('updateBoard', this.refetchLists);
@@ -169,7 +178,7 @@ export default {
     refetchLists() {
       this.$apollo.queries.boardListsApollo.refetch();
     },
-    isSwiwmLaneSelected(selection) {
+    isSwimlaneSelected(selection) {
       return this.swimlanesSelection === selection;
     }
   },
@@ -183,7 +192,7 @@ export default {
     </gl-alert>
     <component
       :is="boardColumnWrapper"
-      v-if="isSwiwmLaneSelected(null)"
+      v-if="isSwimlaneSelected(noneParam)"
       ref="list"
       v-bind="draggableOptions"
       class="boards-list gl-w-full gl-py-5 gl-pr-3 gl-white-space-nowrap gl-overflow-x-scroll"
@@ -207,7 +216,17 @@ export default {
     </component>
 
     <epics-swimlanes
-      v-else-if="boardListsToUse.length"
+      v-else-if="isSwimlaneSelected(epicParam) && boardListsToUse.length"
+      ref="swimlanes"
+      :board-id="boardId"
+      :lists="boardListsToUse"
+      :can-admin-list="canAdminList"
+      :filters="filterParams"
+      :style="{ height: boardHeight }"
+    />
+    
+    <epics-swimlanes
+      v-else-if="isSwimlaneSelected(assigneeParam) && boardListsToUse.length"
       ref="swimlanes"
       :board-id="boardId"
       :lists="boardListsToUse"

@@ -49,8 +49,8 @@ export default {
       type: Object,
       required: true,
     },
-    isSwimlanesOn: {
-      type: Boolean,
+    swimlanesSelection: {
+      type: String,
       required: true,
     },
   },
@@ -169,6 +169,9 @@ export default {
     refetchLists() {
       this.$apollo.queries.boardListsApollo.refetch();
     },
+    isSwiwmLaneSelected(selection) {
+      return this.swimlanesSelection === selection;
+    }
   },
 };
 </script>
@@ -180,7 +183,7 @@ export default {
     </gl-alert>
     <component
       :is="boardColumnWrapper"
-      v-if="!isSwimlanesOn"
+      v-if="isSwiwmLaneSelected(null)"
       ref="list"
       v-bind="draggableOptions"
       class="boards-list gl-w-full gl-py-5 gl-pr-3 gl-white-space-nowrap gl-overflow-x-scroll"

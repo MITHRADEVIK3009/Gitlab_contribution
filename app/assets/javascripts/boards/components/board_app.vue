@@ -16,13 +16,13 @@ export default {
     return {
       boardId: this.initialBoardId,
       filterParams: { ...this.initialFilterParams },
-      isShowingEpicsSwimlanes: Boolean(queryToObject(window.location.search).group_by),
+      swimlanesSelection: queryToObject(window.location.search).group_by,
     };
   },
   computed: {
     ...mapGetters(['isSidebarOpen']),
-    isSwimlanesOn() {
-      return (gon?.licensed_features?.swimlanes && this.isShowingEpicsSwimlanes) ?? false;
+    swimlanesSelectionAggregate() {
+      return (gon?.licensed_features?.swimlanes) ? this.swimlanesSelection : null;
     },
   },
   created() {
@@ -48,14 +48,14 @@ export default {
   <div class="boards-app gl-relative" :class="{ 'is-compact': isSidebarOpen }">
     <board-top-bar
       :board-id="boardId"
-      :is-swimlanes-on="isSwimlanesOn"
+      :swimlanes-selection="swimlanesSelectionAggregate"
       @switchBoard="switchBoard"
       @setFilters="setFilters"
-      @toggleSwimlanes="isShowingEpicsSwimlanes = $event"
+      @toggleSwimlanes="swimlanesSelection = $event"
     />
     <board-content
       :board-id="boardId"
-      :is-swimlanes-on="isSwimlanesOn"
+      :swimlanes-selection="swimlanesSelectionAggregate"
       :filter-params="filterParams"
     />
     <board-settings-sidebar />

@@ -35,8 +35,8 @@ export default {
       type: String,
       required: true,
     },
-    isSwimlanesOn: {
-      type: Boolean,
+    swimlanesSelection: {
+      type: String,
       required: true,
     },
   },
@@ -112,7 +112,7 @@ export default {
         <toggle-labels />
         <toggle-epics-swimlanes
           v-if="swimlanesFeatureAvailable && isSignedIn"
-          :is-swimlanes-on="isSwimlanesOn"
+          :swimlanes-selection="swimlanesSelection"
           @toggleSwimlanes="$emit('toggleSwimlanes', $event)"
         />
         <config-toggle :board-has-scope="hasScope" />

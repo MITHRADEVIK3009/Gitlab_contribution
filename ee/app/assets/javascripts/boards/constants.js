@@ -23,6 +23,7 @@ export const EPIC_LANE_BASE_HEIGHT = 40;
 
 export const GroupByParamType = {
   epic: 'epic',
+  assignee: 'assignee',
 };
 
 /* eslint-disable @gitlab/require-i18n-strings */

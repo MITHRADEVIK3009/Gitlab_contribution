@@ -17,8 +17,8 @@ export default {
   mixins: [trackingMixin],
   inject: ['isApolloBoard'],
   props: {
-    isSwimlanesOn: {
-      type: Boolean,
+    swimlanesSelection: {
+      type: String,
       required: true,
     },
   },
@@ -26,48 +26,80 @@ export default {
     groupByEpicLabel() {
       return __('Epic');
     },
+    groupByAssigneeLabel() {
+      return __('Assignee');
+    },
     groupByNoneLabel() {
       return __('No grouping');
     },
     dropdownLabel() {
-      return this.isSwimlanesOn ? this.groupByEpicLabel : __('None');
+      if(this.isSwiwmLaneSelected(this.epicParam)) {
+        return this.groupByEpicLabel;
+      }
+      if(this.isSwiwmLaneSelected(this.assigneeParam)) {
+        return this.groupByAssigneeLabel;
+      }
+      return __('None');
+    },
+    epicParam() {
+      return GroupByParamType.epic;
+    },
+    assigneeParam() {
+      return GroupByParamType.assignee;
     },
   },
   methods: {
-    ...mapActions(['fetchEpicsSwimlanes', 'fetchLists']),
-    toggleEpicSwimlanes() {
-      if (this.isSwimlanesOn) {
-        historyPushState(removeParams(['group_by']), window.location.href, true);
-        this.$emit('toggleSwimlanes', false);
-      } else {
-        historyPushState(
-          mergeUrlParams({ group_by: GroupByParamType.epic }, window.location.href, {
-            spreadArrays: true,
-          }),
-        );
-        this.$emit('toggleSwimlanes', true);
-        if (!this.isApolloBoard) {
-          this.fetchEpicsSwimlanes();
-          this.fetchLists();
-        }
+    ...mapActions(['fetchEpicsSwimlanes', 'fetchAssigneeSwimlanes', 'fetchLists']),
+    toggleSwimlanes(selection) {
+      switch(selection) {
+        case GroupByParamType.epic:
+          historyPushState(
+            mergeUrlParams({ group_by: GroupByParamType.epic }, window.location.href, {
+              spreadArrays: true,
+            }),
+          );
+          this.$emit('toggleSwimlanes', GroupByParamType.epic);
+          if (!this.isApolloBoard) {
+            this.fetchEpicsSwimlanes();
+            this.fetchLists();
+          }
+          break;
+        case GroupByParamType.assignee:
+          historyPushState(
+            mergeUrlParams({ group_by: GroupByParamType.assignee }, window.location.href, {
+              spreadArrays: true,
+            }),
+          );
+          this.$emit('toggleSwimlanes', GroupByParamType.assignee);
+          if (!this.isApolloBoard) {
+            this.fetchEpicsSwimlanes();
+            this.fetchLists();
+          }
+          break;
+        default:
+          historyPushState(removeParams(['group_by']), window.location.href, true);
+          this.$emit('toggleSwimlanes', null);
+          break;
       }
+
     },
-    onToggle() {
+    onToggle(selection) {
       // Track toggle event
       this.track('click_toggle_swimlanes_button', {
         label: 'toggle_swimlanes',
         property: this.isSwimlanesOn ? 'off' : 'on',
       });
-
       // Track if the board has swimlane active
-      if (!this.isSwimlanesOn) {
+      if (!this.isSwiwmLaneSelected(null)) {
         this.track('click_toggle_swimlanes_button', {
           label: 'swimlanes_active',
         });
       }
-
-      this.toggleEpicSwimlanes();
+      this.toggleSwimlanes(selection);
     },
+    isSwiwmLaneSelected(selection) {
+      return this.swimlanesSelection === selection;
+    }
   },
 };
 </script>
@@ -84,10 +116,13 @@ export default {
       {{ __('Group by') }}
     </span>
     <gl-dropdown right :text="dropdownLabel" class="gl-ml-3" toggle-class="gl-line-height-normal!">
-      <gl-dropdown-item is-check-item :is-checked="!isSwimlanesOn" @click="onToggle">{{
+      <gl-dropdown-item is-check-item :is-checked="isSwiwmLaneSelected(null)" @click="onToggle(null)">{{
         groupByNoneLabel
       }}</gl-dropdown-item>
-      <gl-dropdown-item is-check-item :is-checked="isSwimlanesOn" @click="onToggle">{{
+      <gl-dropdown-item is-check-item :is-checked="isSwiwmLaneSelected(assigneeParam)" @click="onToggle(assigneeParam)">{{
+        groupByAssigneeLabel
+      }}</gl-dropdown-item>
+      <gl-dropdown-item is-check-item :is-checked="isSwiwmLaneSelected(epicParam)" @click="onToggle(epicParam)">{{
         groupByEpicLabel
       }}</gl-dropdown-item>
     </gl-dropdown>

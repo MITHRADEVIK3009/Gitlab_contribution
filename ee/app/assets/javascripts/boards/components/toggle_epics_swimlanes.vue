@@ -52,7 +52,7 @@ export default {
     },
   },
   methods: {
-    ...mapActions(['fetchEpicsSwimlanes', 'fetchAssigneeSwimlanes', 'fetchLists']),
+    ...mapActions(['fetchGroupsSwimlanes', 'fetchLists']),
     toggleSwimlanes(selection) {
       switch(selection) {
         case GroupByParamType.epic:
@@ -63,7 +63,7 @@ export default {
           );
           this.$emit('toggleSwimlanes', GroupByParamType.epic);
           if (!this.isApolloBoard) {
-            this.fetchEpicsSwimlanes();
+            this.fetchGroupsSwimlanes();
             this.fetchLists();
           }
           break;
@@ -75,7 +75,7 @@ export default {
           );
           this.$emit('toggleSwimlanes', GroupByParamType.assignee);
           if (!this.isApolloBoard) {
-            this.fetchEpicsSwimlanes();
+            this.fetchGroupsSwimlanes();
             this.fetchLists();
           }
           break;

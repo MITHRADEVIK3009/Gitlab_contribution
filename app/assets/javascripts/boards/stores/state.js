@@ -1,4 +1,5 @@
 import { inactiveId, ListType } from '~/boards/constants';
+import { GroupByParamType } from 'ee_else_ce/boards/constants';
 
 export default () => ({
   board: {},
@@ -39,6 +40,6 @@ export default () => ({
     columnType: ListType.label,
   },
   // TODO: remove after ce/ee split of board_content.vue
-  isShowingEpicsSwimlanes: false,
+  isShowingGroupsSwimlanes: false,
   isUpdateIssueOrderInProgress: false,
 });

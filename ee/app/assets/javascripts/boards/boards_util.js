@@ -15,7 +15,7 @@ import {
 import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
 import { objectToQuery, queryToObject } from '~/lib/utils/url_utility';
 import {
-  EPIC_LANE_BASE_HEIGHT,
+  GROUP_LANE_BASE_HEIGHT,
   IterationFilterType,
   IterationIDs,
   HealthStatusFilterType,
@@ -85,7 +85,7 @@ export function fullEpicBoardId(epicBoardId) {
 }
 
 export function calculateSwimlanesBufferSize(listTopCoordinate) {
-  return Math.ceil((window.innerHeight - listTopCoordinate) / EPIC_LANE_BASE_HEIGHT);
+  return Math.ceil((window.innerHeight - listTopCoordinate) / GROUP_LANE_BASE_HEIGHT);
 }
 
 export function formatEpic(epic) {

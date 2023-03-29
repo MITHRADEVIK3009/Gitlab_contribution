@@ -7,7 +7,10 @@ import { __, n__, sprintf } from '~/locale';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 import { formatListIssuesForLanes } from 'ee/boards/boards_util';
 import listsIssuesQuery from '~/boards/graphql/lists_issues.query.graphql';
-import { BoardType } from 'ee_else_ce/boards/constants';
+import { 
+  BoardType,
+  GroupByParamType,
+} from 'ee_else_ce/boards/constants';
 import IssuesLaneList from './issues_lane_list.vue';
 
 export default {
@@ -81,7 +84,7 @@ export default {
     },
   },
   computed: {
-    ...mapState(['epicsFlags']),
+    ...mapState(['groupsFlags']),
     ...mapGetters(['getIssuesByEpic']),
     isOpen() {
       return this.epic.state === STATUS_OPEN;
@@ -117,7 +120,7 @@ export default {
       return formatDate(this.epic.createdAt);
     },
     isLoading() {
-      return Boolean(this.epicsFlags[this.epic.id]?.isLoading);
+      return Boolean(this.groupsFlags[this.epic.id]?.isLoading);
     },
     shouldDisplay() {
       return this.issuesCount > 0 || this.isLoading;
@@ -133,17 +136,17 @@ export default {
     'filterParams.epicId': {
       handler(epicId) {
         if (!epicId || epicId === this.epic.id) {
-          this.fetchIssuesForEpic(this.epic.id);
+          this.fetchIssuesForGroup(GroupByParamType.epic, this.epic.id);
         }
       },
       deep: true,
     },
   },
   mounted() {
-    this.fetchIssuesForEpic(this.epic.id);
+    this.fetchIssuesForGroup(GroupByParamType.epic, this.epic.id);
   },
   methods: {
-    ...mapActions(['updateBoardEpicUserPreferences', 'setError', 'fetchIssuesForEpic']),
+    ...mapActions(['updateBoardEpicUserPreferences', 'setError', 'fetchIssuesForGroup']),
     toggleCollapsed() {
       this.isCollapsed = !this.isCollapsed;
 

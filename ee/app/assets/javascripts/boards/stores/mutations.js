@@ -39,7 +39,7 @@ export default {
   },
 
   [mutationTypes.REQUEST_ISSUES_FOR_EPIC]: (state, epicId) => {
-    Vue.set(state.epicsFlags, epicId, { isLoading: true });
+    Vue.set(state.groupsFlags, epicId, { isLoading: true });
   },
 
   [mutationTypes.RECEIVE_ISSUES_FOR_EPIC_SUCCESS]: (state, { listData, boardItems, epicId }) => {
@@ -52,33 +52,33 @@ export default {
     });
 
     Vue.set(state, 'boardItems', { ...state.boardItems, ...boardItems });
-    Vue.set(state.epicsFlags, epicId, { isLoading: false });
+    Vue.set(state.groupsFlags, epicId, { isLoading: false });
   },
 
   [mutationTypes.RECEIVE_ISSUES_FOR_EPIC_FAILURE]: (state, epicId) => {
     state.error = s__('Boards|An error occurred while fetching issues. Please reload the page.');
-    Vue.set(state.epicsFlags, epicId, { isLoading: false });
+    Vue.set(state.groupsFlags, epicId, { isLoading: false });
   },
 
-  [mutationTypes.TOGGLE_EPICS_SWIMLANES]: (state) => {
-    state.isShowingEpicsSwimlanes = !state.isShowingEpicsSwimlanes;
-    Vue.set(state, 'epicsSwimlanesFetchInProgress', {
-      epicLanesFetchInProgress: true,
+  [mutationTypes.TOGGLE_GROUPS_SWIMLANES]: (state) => {
+    state.isShowingGroupsSwimlanes = !state.isShowingGroupsSwimlanes;
+    Vue.set(state, 'groupsSwimlanesFetchInProgress', {
+      groupLanesFetchInProgress: true,
       listItemsFetchInProgress: true,
     });
   },
 
-  [mutationTypes.SET_EPICS_SWIMLANES]: (state) => {
-    state.isShowingEpicsSwimlanes = true;
-    Vue.set(state, 'epicsSwimlanesFetchInProgress', {
-      epicLanesFetchInProgress: true,
+  [mutationTypes.SET_GROUPS_SWIMLANES]: (state) => {
+    state.isShowingGroupsSwimlanes = true;
+    Vue.set(state, 'groupsSwimlanesFetchInProgress', {
+      groupLanesFetchInProgress: true,
       listItemsFetchInProgress: true,
     });
   },
 
   [mutationTypes.DONE_LOADING_SWIMLANES_ITEMS]: (state) => {
-    Vue.set(state, 'epicsSwimlanesFetchInProgress', {
-      ...state.epicsSwimlanesFetchInProgress,
+    Vue.set(state, 'groupsSwimlanesFetchInProgress', {
+      ...state.groupsSwimlanesFetchInProgress,
       listItemsFetchInProgress: false,
     });
     state.error = undefined;
@@ -92,9 +92,9 @@ export default {
     state.error = s__(
       'Boards|An error occurred while fetching the board swimlanes. Please reload the page.',
     );
-    Vue.set(state, 'epicsSwimlanesFetchInProgress', {
-      ...state.epicsSwimlanesFetchInProgress,
-      epicLanesFetchInProgress: false,
+    Vue.set(state, 'groupsSwimlanesFetchInProgress', {
+      ...state.groupsSwimlanesFetchInProgress,
+      groupLanesFetchInProgress: false,
     });
   },
 
@@ -127,30 +127,30 @@ export default {
   },
 
   [mutationTypes.REQUEST_MORE_EPICS]: (state) => {
-    Vue.set(state, 'epicsSwimlanesFetchInProgress', {
-      ...state.epicsSwimlanesFetchInProgress,
-      epicLanesFetchMoreInProgress: true,
+    Vue.set(state, 'groupsSwimlanesFetchInProgress', {
+      ...state.groupsSwimlanesFetchInProgress,
+      groupLanesFetchMoreInProgress: true,
     });
   },
   [mutationTypes.RECEIVE_EPICS_SUCCESS]: (
     state,
     { epics, canAdminEpic, hasMoreEpics, epicsEndCursor },
   ) => {
-    Vue.set(state, 'epics', unionBy(state.epics || [], epics, 'id'));
-    Vue.set(state, 'hasMoreEpics', hasMoreEpics);
-    Vue.set(state, 'epicsEndCursor', epicsEndCursor);
+    Vue.set(state, 'groups', unionBy(state.groups || [], epics, 'id'));
+    Vue.set(state, 'hasMoreGroups', hasMoreEpics);
+    Vue.set(state, 'groupsEndCursor', epicsEndCursor);
     if (canAdminEpic !== undefined) {
       state.canAdminEpic = canAdminEpic;
     }
-    Vue.set(state, 'epicsSwimlanesFetchInProgress', {
-      ...state.epicsSwimlanesFetchInProgress,
-      epicLanesFetchInProgress: false,
-      epicLanesFetchMoreInProgress: false,
+    Vue.set(state, 'groupsSwimlanesFetchInProgress', {
+      ...state.groupsSwimlanesFetchInProgress,
+      groupLanesFetchInProgress: false,
+      groupLanesFetchMoreInProgress: false,
     });
   },
 
   [mutationTypes.RESET_EPICS]: (state) => {
-    Vue.set(state, 'epics', []);
+    Vue.set(state, 'groups', []);
   },
 
   [mutationTypes.MOVE_EPIC]: (
@@ -210,7 +210,7 @@ export default {
   [mutationTypes.SET_BOARD_EPIC_USER_PREFERENCES]: (state, val) => {
     const { userPreferences, epicId } = val;
 
-    const epic = state.epics.filter((currentEpic) => currentEpic.id === epicId)[0];
+    const epic = state.groups.filter((currentEpic) => currentEpic.id === epicId)[0];
 
     if (epic) {
       Vue.set(epic, 'userPreferences', userPreferences);

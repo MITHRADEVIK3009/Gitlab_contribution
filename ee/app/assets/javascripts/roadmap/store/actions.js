@@ -69,7 +69,7 @@ const fetchGroupEpics = (
         : data?.group?.epics?.edges || [];
 
       return {
-        rawEpics: edges.map((e) => e.node),
+        rawGroups: edges.map((e) => e.node),
         pageInfo: data?.group?.epics?.pageInfo,
       };
     });

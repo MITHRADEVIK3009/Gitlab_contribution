@@ -1,6 +1,4 @@
 import {
-  formatListIssues,
-  formatListsPageInfo,
   fullBoardId,
   getMoveData,
   filterVariables,
@@ -8,13 +6,12 @@ import {
 import eventHub from '~/boards/eventhub';
 import { defaultClient as gqlClient } from '~/graphql_shared/issuable_client';
 import groupBoardMembersQuery from '~/boards/graphql/group_board_members.query.graphql';
-import listsIssuesQuery from '~/boards/graphql/lists_issues.query.graphql';
 import projectBoardMembersQuery from '~/boards/graphql/project_board_members.query.graphql';
 import actionsCE from '~/boards/stores/actions';
 import * as typesCE from '~/boards/stores/mutation_types';
 import { TYPENAME_ITERATION, TYPENAME_ITERATIONS_CADENCE } from '~/graphql_shared/constants';
 import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
-import { TYPE_EPIC, WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
+import { TYPE_EPIC, TYPE_ASSIGNEE, WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import { fetchPolicies } from '~/lib/graphql';
 import { historyPushState, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import { mergeUrlParams, removeParams, queryToObject } from '~/lib/utils/url_utility';
@@ -27,6 +24,7 @@ import {
   FilterFields,
   IterationIDs,
   DEFAULT_BOARD_LIST_ITEMS_SIZE,
+  GroupByParamType,
 } from 'ee_else_ce/boards/constants';
 import {
   fullEpicBoardId,
@@ -41,42 +39,17 @@ import epicBoardQuery from '../graphql/epic_board.query.graphql';
 import createEpicBoardListMutation from '../graphql/epic_board_list_create.mutation.graphql';
 import epicCreateMutation from '../graphql/epic_create.mutation.graphql';
 import epicMoveListMutation from '../graphql/epic_move_list.mutation.graphql';
-import epicsSwimlanesQuery from '../graphql/epics_swimlanes.query.graphql';
 import listUpdateLimitMetricsMutation from '../graphql/list_update_limit_metrics.mutation.graphql';
 import listsEpicsQuery from '../graphql/lists_epics.query.graphql';
 import listsEpicsWithColorQuery from '../graphql/lists_epics_with_color.query.graphql';
 import subGroupsQuery from '../graphql/sub_groups.query.graphql';
 import currentIterationQuery from '../graphql/board_current_iteration.query.graphql';
 import updateBoardEpicUserPreferencesMutation from '../graphql/update_board_epic_user_preferences.mutation.graphql';
+import { fetchEpicsSwimlanes, fetchIssuesForEpic } from './epics_actions'
+import { fetchAndFormatListIssues } from './action_utils';
 
 import * as types from './mutation_types';
 
-const fetchAndFormatListIssues = (state, { fetchPolicy, ...extraVariables }) => {
-  const { fullPath, boardId, boardType, filterParams } = state;
-
-  const variables = {
-    fullPath,
-    boardId: fullBoardId(boardId),
-    filters: { ...filterParams },
-    isGroup: boardType === WORKSPACE_GROUP,
-    isProject: boardType === WORKSPACE_PROJECT,
-    ...extraVariables,
-  };
-
-  return gqlClient
-    .query({
-      query: listsIssuesQuery,
-      context: {
-        isSingleRequest: true,
-      },
-      variables,
-      fetchPolicy,
-    })
-    .then(({ data }) => {
-      const { lists } = data[boardType].board;
-      return { listItems: formatListIssues(lists), listPageInfo: formatListsPageInfo(lists) };
-    });
-};
 
 const fetchAndFormatListEpics = (state, { fetchPolicy, ...extraVariables }) => {
   const { fullPath, boardId, filterParams } = state;
@@ -186,6 +159,10 @@ export default {
       dispatch('setEpicSwimlanes');
     }
 
+    if (filters.groupBy === TYPE_ASSIGNEE) {
+      dispatch('setAssigneeSwimlanes');
+    }
+
     if (filters?.iterationId) {
       filtersCopy.iterationId = convertToGraphQLId(TYPENAME_ITERATION, filters.iterationId);
     }
@@ -280,68 +257,28 @@ export default {
       'setFilters',
       convertObjectPropsToCamelCase(queryToObject(window.location.search, { gatherArrays: true })),
     );
-
     if (getters.isSwimlanesOn) {
-      dispatch('resetEpics');
-      dispatch('fetchEpicsSwimlanes');
+      dispatch('resetGroups');
+      dispatch('fetchGroupsSwimlanes');
     }
 
     dispatch('fetchLists', { resetLists });
     dispatch('resetIssues');
   },
 
-  fetchEpicsSwimlanes({ state, commit }, { fetchNext = false } = {}) {
-    const { fullPath, boardId, boardType, filterParams, epicsEndCursor } = state;
+  fetchGroupsSwimlanes({ state, commit }, { fetchNext = false } = {}) {
+    return fetchEpicsSwimlanes({ state, commit }, { fetchNext } );
+  },
 
-    if (fetchNext) {
-      commit(types.REQUEST_MORE_EPICS);
+  fetchIssuesForGroup(context, groupByType, ...params) {
+    switch (groupByType) {
+      case GroupByParamType.epic:
+        return fetchIssuesForEpic(context, ...params);
+      default:
+        throw new Error();
     }
-
-    const variables = {
-      fullPath,
-      boardId: `gid://gitlab/Board/${boardId}`,
-      issueFilters: filterParams,
-      isGroup: boardType === WORKSPACE_GROUP,
-      isProject: boardType === WORKSPACE_PROJECT,
-      after: fetchNext ? epicsEndCursor : undefined,
-    };
-
-    return gqlClient
-      .query({
-        query: epicsSwimlanesQuery,
-        variables,
-      })
-      .then(({ data }) => {
-        const { epics } = data[boardType].board;
-        const epicsFormatted = epics.nodes;
-
-        if (epicsFormatted) {
-          commit(types.RECEIVE_EPICS_SUCCESS, {
-            epics: epicsFormatted,
-            canAdminEpic: epicsFormatted[0]?.userPermissions?.adminEpic,
-            hasMoreEpics: epics.pageInfo?.hasNextPage,
-            epicsEndCursor: epics.pageInfo?.endCursor,
-          });
-        }
-      })
-      .catch(() => commit(types.RECEIVE_SWIMLANES_FAILURE));
   },
-
-  fetchIssuesForEpic: ({ state, commit }, epicId) => {
-    commit(types.REQUEST_ISSUES_FOR_EPIC, epicId);
-
-    const { filterParams } = state;
-
-    const variables = {
-      filters: { ...filterParams, epicId },
-    };
-
-    return fetchAndFormatListIssues(state, variables)
-      .then(({ listItems }) => {
-        commit(types.RECEIVE_ISSUES_FOR_EPIC_SUCCESS, { ...listItems, epicId });
-      })
-      .catch(() => commit(types.RECEIVE_ISSUES_FOR_EPIC_FAILURE, epicId));
-  },
+  
 
   updateBoardEpicUserPreferences({ commit, state }, { epicId, collapsed }) {
     const { boardId } = state;
@@ -455,9 +392,9 @@ export default {
   },
 
   toggleEpicSwimlanes: ({ state, commit, dispatch }) => {
-    commit(types.TOGGLE_EPICS_SWIMLANES);
+    commit(types.TOGGLE_GROUPS_SWIMLANES);
 
-    if (state.isShowingEpicsSwimlanes) {
+    if (state.swimlandGroupingMode === GroupByParamType.none) {
       historyPushState(
         mergeUrlParams({ group_by: TYPE_EPIC }, window.location.href, {
           spreadArrays: true,
@@ -471,7 +408,10 @@ export default {
   },
 
   setEpicSwimlanes: ({ commit }) => {
-    commit(types.SET_EPICS_SWIMLANES);
+    commit(types.SET_GROUPS_SWIMLANES);
+  },
+  setAssigneeSwimlanes: ({ commit }) => {
+    commit(types.SET_GROUPS_SWIMLANES);
   },
 
   doneLoadingSwimlanesItems: ({ commit }) => {

@@ -216,18 +216,9 @@ export default {
     </component>
 
     <epics-swimlanes
-      v-else-if="isSwimlaneSelected(epicParam) && boardListsToUse.length"
+      v-else-if="boardListsToUse.length"
       ref="swimlanes"
-      :board-id="boardId"
-      :lists="boardListsToUse"
-      :can-admin-list="canAdminList"
-      :filters="filterParams"
-      :style="{ height: boardHeight }"
-    />
-    
-    <epics-swimlanes
-      v-else-if="isSwimlaneSelected(assigneeParam) && boardListsToUse.length"
-      ref="swimlanes"
+      :swimlanes-selection="swimlanesSelection"
       :board-id="boardId"
       :lists="boardListsToUse"
       :can-admin-list="canAdminList"

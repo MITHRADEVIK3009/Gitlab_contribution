@@ -19,7 +19,7 @@ export * from '~/boards/constants';
 
 export const DRAGGABLE_TAG = 'div';
 
-export const EPIC_LANE_BASE_HEIGHT = 40;
+export const GROUP_LANE_BASE_HEIGHT = 40;
 
 export const GroupByParamType = {
   none: 'none',

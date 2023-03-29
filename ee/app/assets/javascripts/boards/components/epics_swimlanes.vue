@@ -12,23 +12,24 @@ import { defaultSortableOptions } from '~/sortable/constants';
 import {
   BoardType,
   DRAGGABLE_TAG,
-  EPIC_LANE_BASE_HEIGHT,
+  GROUP_LANE_BASE_HEIGHT,
   DraggableItemTypes,
+  GroupByParamType,
 } from 'ee_else_ce/boards/constants';
 import { calculateSwimlanesBufferSize } from '../boards_util';
-import epicsSwimlanesQuery from '../graphql/epics_swimlanes.query.graphql';
-import EpicLane from './epic_lane.vue';
+import groupsSwimlanesQuery from '../graphql/epics_swimlanes.query.graphql';
+import GroupLane from './epic_lane.vue';
 import IssuesLaneList from './issues_lane_list.vue';
 import SwimlanesLoadingSkeleton from './swimlanes_loading_skeleton.vue';
 
 export default {
-  EpicLane,
-  epicLaneBaseHeight: EPIC_LANE_BASE_HEIGHT,
+  GroupLane,
+  groupLaneBaseHeight: GROUP_LANE_BASE_HEIGHT,
   draggableItemTypes: DraggableItemTypes,
   components: {
     BoardAddNewColumn,
     BoardListHeader,
-    EpicLane,
+    GroupLane,
     IssuesLaneList,
     GlButton,
     GlIcon,
@@ -57,18 +58,22 @@ export default {
       type: String,
       required: true,
     },
+    swimlanesSelection: {
+      type: String,
+      required: true,
+    },
   },
   data() {
     return {
       bufferSize: 0,
       isUnassignedCollapsed: true,
-      rawEpics: {},
+      rawGroups: {},
       isLoadingMore: false,
     };
   },
   apollo: {
-    rawEpics: {
-      query: epicsSwimlanesQuery,
+    rawGroups: {
+      query: groupsSwimlanesQuery,
       variables() {
         return {
           ...this.baseVariables,
@@ -79,19 +84,19 @@ export default {
         return !this.isApolloBoard;
       },
       update(data) {
-        return data[this.boardType].board.epics;
+        return data[this.boardType].board.groups;
       },
     },
   },
   computed: {
     ...mapState([
-      'epics',
+      'groups',
       'pageInfoByListId',
       'listsFlags',
       'addColumnForm',
       'filterParams',
-      'epicsSwimlanesFetchInProgress',
-      'hasMoreEpics',
+      'groupsSwimlanesFetchInProgress',
+      'hasMoreGroups',
     ]),
     ...mapGetters(['getUnassignedIssues']),
     baseVariables() {
@@ -102,22 +107,22 @@ export default {
         isProject: this.boardType === BoardType.project,
       };
     },
-    epicsToUse() {
-      return this.isApolloBoard ? this.rawEpics?.nodes || [] : this.epics;
+    groupsToUse() {
+      return this.isApolloBoard ? this.rawGroups?.nodes || [] : this.groups;
     },
     filtersToUse() {
       return this.isApolloBoard ? this.filters : this.filterParams;
     },
     pageInfo() {
-      return this.rawEpics.pageInfo;
+      return this.rawGroups.pageInfo;
     },
-    hasMoreEpicsToLoad() {
-      return this.isApolloBoard ? this.pageInfo?.hasNextPage : this.hasMoreEpics;
+    hasMoreGroupsToLoad() {
+      return this.isApolloBoard ? this.pageInfo?.hasNextPage : this.hasMoreGroups;
     },
-    isLoadingMoreEpics() {
+    isLoadingMoreGroups() {
       return this.isApolloBoard
         ? this.isLoadingMore
-        : this.epicsSwimlanesFetchInProgress.epicLanesFetchMoreInProgress;
+        : this.groupsSwimlanesFetchInProgress.groupLanesFetchMoreInProgress;
     },
     addColumnFormVisible() {
       return this.addColumnForm?.visible;
@@ -146,13 +151,14 @@ export default {
     },
     isLoading() {
       if (this.isApolloBoard) {
-        return this.$apollo.queries.rawEpics.loading && !this.isLoadingMoreEpics;
+        return this.$apollo.queries.rawGroups.loading && !this.isLoadingMoreGroups;
       }
       const {
-        epicLanesFetchInProgress,
+        groupLanesFetchInProgress,
         listItemsFetchInProgress,
-      } = this.epicsSwimlanesFetchInProgress;
-      return epicLanesFetchInProgress || listItemsFetchInProgress;
+      } = this.groupsSwimlanesFetchInProgress;
+
+      return groupLanesFetchInProgress || listItemsFetchInProgress;
     },
     chevronTooltip() {
       return this.isUnassignedCollapsed ? __('Expand') : __('Collapse');
@@ -160,16 +166,16 @@ export default {
     chevronIcon() {
       return this.isUnassignedCollapsed ? 'chevron-right' : 'chevron-down';
     },
-    epicButtonLabel() {
-      return this.epicsSwimlanesFetchInProgress.epicLanesFetchMoreInProgress
-        ? s__('Board|Loading epics')
-        : s__('Board|Load more epics');
+    groupButtonLabel() {
+      return this.groupsSwimlanesFetchInProgress.groupLanesFetchMoreInProgress
+        ? s__('Board|Loading groups')
+        : s__('Board|Load more groups');
     },
   },
   watch: {
     filterParams: {
       handler() {
-        Promise.all(this.epics.map((epic) => this.fetchIssuesForEpic(epic.id)))
+        Promise.all(this.groups.map((group) => this.fetchIssuesForGroup(GroupByParamType.epic, group.id)))
           .then(() => this.doneLoadingSwimlanesItems())
           .catch(() => {});
       },
@@ -189,15 +195,15 @@ export default {
   methods: {
     ...mapActions([
       'moveList',
-      'fetchEpicsSwimlanes',
-      'fetchIssuesForEpic',
+      'fetchGroupsSwimlanes',
+      'fetchIssuesForGroup',
       'fetchItemsForList',
       'doneLoadingSwimlanesItems',
     ]),
-    async fetchMoreEpics() {
+    async fetchMoreGroups() {
       if (this.isApolloBoard) {
         this.isLoadingMore = true;
-        await this.$apollo.queries.rawEpics.fetchMore({
+        await this.$apollo.queries.rawGroups.fetchMore({
           variables: {
             ...this.baseVariables,
             issueFilters: this.filterParams,
@@ -206,13 +212,13 @@ export default {
         });
         this.isLoadingMore = false;
       } else {
-        this.fetchEpicsSwimlanes({ fetchNext: true });
+        this.fetchGroupsSwimlanes({ fetchNext: true });
       }
     },
     fetchMoreUnassignedIssues() {
       this.lists.forEach((list) => {
         if (this.pageInfoByListId[list.id]?.hasNextPage) {
-          this.fetchItemsForList({ listId: list.id, fetchNext: true, noEpicIssues: true });
+          this.fetchItemsForList({ listId: list.id, fetchNext: true, noGroupIssues: true });
         }
       });
     },
@@ -226,11 +232,11 @@ export default {
         behavior: 'smooth',
       });
     },
-    getEpicLaneProps(index) {
+    getGroupLaneProps(index) {
       return {
-        key: this.epicsToUse[index].id,
+        key: this.groupsToUse[index].id,
         props: {
-          epic: this.epicsToUse[index],
+          epic: this.groupsToUse[index],
           lists: this.lists,
           disabled: this.disabled,
           canAdminList: this.canAdminList,
@@ -254,7 +260,7 @@ export default {
     ref="scrollableContainer"
     class="board-swimlanes gl-white-space-nowrap gl-pb-5 gl-px-3 gl-display-flex gl-flex-grow-1"
     data-testid="board-swimlanes"
-    data_qa_selector="board_epics_swimlanes"
+    data_qa_selector="board_groups_swimlanes"
   >
     <swimlanes-loading-skeleton v-if="isLoading" />
     <div v-else class="board-swimlanes-content">
@@ -285,38 +291,38 @@ export default {
           />
         </div>
       </component>
-      <div class="board-epics-swimlanes gl-display-table">
+      <div class="board-groups-swimlanes gl-display-table">
         <virtual-list
-          v-if="epicsToUse.length"
-          :size="$options.epicLaneBaseHeight"
+          v-if="groupsToUse.length"
+          :size="$options.groupLaneBaseHeight"
           :remain="bufferSize"
           :bench="bufferSize"
           :scrollelement="$refs.scrollableContainer"
-          :item="$options.EpicLane"
-          :itemcount="epicsToUse.length"
-          :itemprops="getEpicLaneProps"
+          :item="$options.GroupLane"
+          :itemcount="groupsToUse.length"
+          :itemprops="getGroupLaneProps"
         />
-        <div v-if="hasMoreEpicsToLoad" class="swimlanes-button gl-pb-3 gl-pl-3 gl-sticky gl-left-0">
+        <div v-if="hasMoreGroupsToLoad" class="swimlanes-button gl-pb-3 gl-pl-3 gl-sticky gl-left-0">
           <gl-button
             category="tertiary"
             variant="confirm"
             class="gl-w-full"
-            :loading="isLoadingMoreEpics"
-            :disabled="isLoadingMoreEpics"
-            data-testid="load-more-epics"
+            :loading="isLoadingMoreGroups"
+            :disabled="isLoadingMoreGroups"
+            data-testid="load-more-groups"
             data-track-action="click_button"
             data-track-label="toggle_swimlanes"
-            data-track-property="click_load_more_epics"
-            @click="fetchMoreEpics"
+            data-track-property="click_load_more_groups"
+            @click="fetchMoreGroups"
           >
-            {{ epicButtonLabel }}
+            {{ groupButtonLabel }}
           </gl-button>
         </div>
         <div>
           <div
             class="board-lane-unassigned-issues-title gl-w-full gl-max-w-full gl-sticky gl-display-inline-block gl-left-0"
             :class="{
-              'board-epic-lane-shadow': !isUnassignedCollapsed,
+              'board-group-lane-shadow': !isUnassignedCollapsed,
             }"
             data-testid="board-lane-unassigned-issues-title"
           >
@@ -335,7 +341,7 @@ export default {
               <span
                 class="gl-mr-3 gl-font-weight-bold gl-white-space-nowrap gl-text-overflow-ellipsis gl-overflow-hidden"
               >
-                {{ __('Issues with no epic assigned') }}
+                {{ __('Issues with no group assigned') }}
               </span>
             </div>
           </div>

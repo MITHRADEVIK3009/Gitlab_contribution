@@ -8,12 +8,16 @@ import notesStore from '~/mr_notes/stores';
 import eventHub from '../notes/event_hub';
 import DiffsApp from './components/app.vue';
 
-import { TREE_LIST_STORAGE_KEY, DIFF_WHITESPACE_COOKIE_NAME } from './constants';
+import {
+  TREE_LIST_STORAGE_KEY,
+  DIFF_WHITESPACE_COOKIE_NAME,
+  DIFFS_APP_ELEMENT_ID,
+} from './constants';
 import { getReviewsForMergeRequest } from './utils/file_reviews';
 import { getDerivedMergeRequestInformation } from './utils/merge_request';
 
 export default function initDiffsApp(store = notesStore) {
-  const el = document.getElementById('js-diffs-app');
+  const el = document.getElementById(DIFFS_APP_ELEMENT_ID);
   const { dataset } = el;
 
   Vue.use(VueApollo);

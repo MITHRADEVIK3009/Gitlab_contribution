@@ -29,34 +29,17 @@ function renderFile(file) {
 }
 
 export default {
-  [types.SET_BASE_CONFIG](state, options) {
-    const {
-      endpoint,
-      endpointMetadata,
-      endpointBatch,
-      endpointDiffForPath,
-      endpointCoverage,
-      endpointUpdateUser,
-      projectPath,
-      dismissEndpoint,
-      showSuggestPopover,
-      defaultSuggestionCommitMessage,
-      viewDiffsFileByFile,
-      mrReviews,
-    } = options;
+  [types.UPDATE_COMMIT_ENDPOINTS](state, newCommitId) {
+    // this is less than ideal, see: https://gitlab.com/gitlab-org/gitlab/-/issues/215421
+    const oldCommitId = state.commit.id;
+    const commitRE = new RegExp(oldCommitId, 'g');
+    const endpoint = state.endpoint.replace(commitRE, newCommitId);
+    const endpointBatch = state.endpointBatch.replace(commitRE, newCommitId);
+    const endpointMetadata = state.endpointMetadata.replace(commitRE, newCommitId);
     Object.assign(state, {
       endpoint,
-      endpointMetadata,
       endpointBatch,
-      endpointDiffForPath,
-      endpointCoverage,
-      endpointUpdateUser,
-      projectPath,
-      dismissEndpoint,
-      showSuggestPopover,
-      defaultSuggestionCommitMessage,
-      viewDiffsFileByFile,
-      mrReviews,
+      endpointMetadata,
     });
   },
 

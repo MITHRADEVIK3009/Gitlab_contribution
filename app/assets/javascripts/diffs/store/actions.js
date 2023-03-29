@@ -67,43 +67,6 @@ import {
   isUrlHashNoteLink,
 } from './utils';
 
-export const setBaseConfig = ({ commit }, options) => {
-  const {
-    endpoint,
-    endpointMetadata,
-    endpointBatch,
-    endpointDiffForPath,
-    endpointCoverage,
-    endpointUpdateUser,
-    projectPath,
-    dismissEndpoint,
-    showSuggestPopover,
-    defaultSuggestionCommitMessage,
-    viewDiffsFileByFile,
-    mrReviews,
-  } = options;
-  commit(types.SET_BASE_CONFIG, {
-    endpoint,
-    endpointMetadata,
-    endpointBatch,
-    endpointDiffForPath,
-    endpointCoverage,
-    endpointUpdateUser,
-    projectPath,
-    dismissEndpoint,
-    showSuggestPopover,
-    defaultSuggestionCommitMessage,
-    viewDiffsFileByFile,
-    mrReviews,
-  });
-
-  Array.from(new Set(Object.values(mrReviews).flat())).forEach((id) => {
-    const viewedId = id.replace(/^hash:/, '');
-
-    commit(types.SET_DIFF_FILE_VIEWED, { id: viewedId, seen: true });
-  });
-};
-
 export const fetchFileByFile = async ({ state, getters, commit }) => {
   const isNoteLink = isUrlHashNoteLink(window?.location?.hash);
   const id = parseUrlHashAsFileHash(window?.location?.hash, state.currentDiffFileId);
@@ -836,16 +799,8 @@ export function changeCurrentCommit({ dispatch, commit, state }, { commitId }) {
     return Promise.reject(new Error('`state` must already contain a valid `commit`')); // eslint-disable-line @gitlab/require-i18n-strings
   }
 
-  // this is less than ideal, see: https://gitlab.com/gitlab-org/gitlab/-/issues/215421
-  const commitRE = new RegExp(state.commit.id, 'g');
-
   commit(types.SET_DIFF_FILES, []);
-  commit(types.SET_BASE_CONFIG, {
-    ...state,
-    endpoint: state.endpoint.replace(commitRE, commitId),
-    endpointBatch: state.endpointBatch.replace(commitRE, commitId),
-    endpointMetadata: state.endpointMetadata.replace(commitRE, commitId),
-  });
+  commit(types.UPDATE_COMMIT_ENDPOINTS, commitId);
 
   return dispatch('fetchDiffFilesMeta');
 }

@@ -24,11 +24,11 @@ module Gitlab
           @filters = filters
         end
 
-        def objects(scope, page: 1, per_page: DEFAULT_PER_PAGE, preload_method: nil)
+        def objects(_scope, page: 1, per_page: DEFAULT_PER_PAGE, preload_method: nil)
           blobs(page: page, per_page: per_page, preload_method: preload_method)
         end
 
-        def formatted_count(scope)
+        def formatted_count(_scope)
           limited_counter_with_delimiter(blobs_count)
         end
 
@@ -59,7 +59,7 @@ module Gitlab
           )
         end
 
-        def aggregations(scope)
+        def aggregations(_scope)
           []
         end
 
@@ -106,11 +106,11 @@ module Gitlab
           number_with_delimiter(count)
         end
 
-        def search_as_found_blob(query, repositories, page:, per_page:, options:, preload_method:)
+        def search_as_found_blob(query, _repositories, page:, per_page:, options:, preload_method:)
           zoekt_search_and_wrap(query, page: page,
-                                per_page: per_page,
-                                options: options,
-                                preload_method: preload_method) do |result, project|
+            per_page: per_page,
+            options: options,
+            preload_method: preload_method) do |result, project|
             parse_zoekt_search_result(result, project)
           end
         end
@@ -189,7 +189,9 @@ module Gitlab
             r[:LineMatches].map do |match|
               {
                 project_id: project_id,
-                content: [match[:Before], match[:Line], match[:After]].compact.map { |l| Base64.decode64(l) }.join("\n"),
+                content: [match[:Before], match[:Line], match[:After]].compact.map do |l|
+                           Base64.decode64(l)
+                         end.join("\n"),
                 line: match[:LineNumber],
                 path: r[:FileName]
               }

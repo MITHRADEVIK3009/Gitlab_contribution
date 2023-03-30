@@ -41,7 +41,7 @@ export default {
       'commit',
       'showTreeList',
       'startVersion',
-      'latestVersionPath',
+      'latestVersionPath', // TODO: where does this come from?
       'addedLines',
       'removedLines',
     ]),

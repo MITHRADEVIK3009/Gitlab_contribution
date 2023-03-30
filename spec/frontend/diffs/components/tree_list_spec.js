@@ -1,21 +1,22 @@
 import { shallowMount } from '@vue/test-utils';
-import Vue, { nextTick } from 'vue';
-import Vuex from 'vuex';
+import { nextTick } from 'vue';
 import TreeList from '~/diffs/components/tree_list.vue';
-import createStore from '~/diffs/store/modules';
-import DiffFileRow from '~/diffs/components//diff_file_row.vue';
+import store from '~/mr_notes/stores';
+import DiffFileRow from '~/diffs/components/diff_file_row.vue';
 import { stubComponent } from 'helpers/stub_component';
+
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 describe('Diffs tree list component', () => {
   let wrapper;
-  let store;
   const getScroller = () => wrapper.findComponent({ name: 'RecycleScroller' });
   const getFileRow = () => wrapper.findComponent(DiffFileRow);
-  Vue.use(Vuex);
 
   const createComponent = () => {
     wrapper = shallowMount(TreeList, {
-      store,
+      mocks: {
+        $store: store,
+      },
       propsData: { hideFileStats: false },
       stubs: {
         // eslint will fail if we import the real component
@@ -35,20 +36,14 @@ describe('Diffs tree list component', () => {
   };
 
   beforeEach(() => {
-    store = new Vuex.Store({
-      modules: {
-        diffs: createStore(),
-      },
-    });
+    store.reset();
 
-    // Setup initial state
     store.state.diffs.isTreeLoaded = true;
     store.state.diffs.diffFiles.push('test');
-    store.state.diffs = {
-      addedLines: 10,
-      removedLines: 20,
-      ...store.state.diffs,
-    };
+    store.state.diffs.addedLines = 10;
+    store.state.diffs.removedLines = 20;
+
+    store.getters['diffs/allBlobs'] = [];
   });
 
   const setupFilesInState = () => {
@@ -91,9 +86,16 @@ describe('Diffs tree list component', () => {
     };
 
     Object.assign(store.state.diffs, {
-      treeEntries,
+      renderTreeList: true,
       tree: [treeEntries['index.js'], treeEntries.app],
     });
+    store.getters['diffs/allBlobs'] = [
+      {
+        ...treeEntries.app,
+        isHeader: true,
+        tree: [treeEntries['index.js'], treeEntries['test.rb']],
+      },
+    ];
   };
 
   describe('default', () => {
@@ -133,6 +135,7 @@ describe('Diffs tree list component', () => {
 
         await nextTick();
 
+        expect(getScroller().exists()).toBe(true);
         expect(getScroller().props('items')).toHaveLength(itemSize);
       });
     });

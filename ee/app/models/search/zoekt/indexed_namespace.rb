@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 module Search
   module Zoekt
     class IndexedNamespace < ApplicationRecord

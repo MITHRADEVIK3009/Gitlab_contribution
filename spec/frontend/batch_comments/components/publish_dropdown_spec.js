@@ -1,25 +1,29 @@
 import { GlDisclosureDropdown } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
-import Vue from 'vue';
-import Vuex from 'vuex';
 import PreviewDropdown from '~/batch_comments/components/preview_dropdown.vue';
-import { createStore } from '~/mr_notes/stores';
+import store from '~/mr_notes/stores';
 import { createDraft } from '../mock_data';
 
 jest.mock('~/behaviors/markdown/render_gfm');
-
-Vue.use(Vuex);
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 describe('Batch comments publish dropdown component', () => {
   let wrapper;
   const draft = createDraft();
 
-  function createComponent() {
-    const store = createStore();
-    store.state.batchComments.drafts.push(draft, { ...draft, id: 2 });
+  beforeEach(() => {
+    store.reset();
 
+    const drafts = [draft, { ...draft, id: 2 }];
+    store.getters['batchComments/draftsCount'] = drafts.length;
+    store.getters['batchComments/sortedDrafts'] = drafts;
+  });
+
+  function createComponent() {
     wrapper = shallowMount(PreviewDropdown, {
-      store,
+      mocks: {
+        $store: store,
+      },
       stubs: { GlDisclosureDropdown },
     });
   }

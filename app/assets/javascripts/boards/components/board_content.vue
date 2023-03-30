@@ -26,7 +26,7 @@ export default {
     BoardContentSidebar: () => import('~/boards/components/board_content_sidebar.vue'),
     EpicBoardContentSidebar: () =>
       import('ee_component/boards/components/epic_board_content_sidebar.vue'),
-    EpicsSwimlanes: () => import('ee_component/boards/components/epics_swimlanes.vue'),
+    GroupingSwimlanes: () => import('ee_component/boards/components/grouping_swimlanes.vue'),
     GlAlert,
   },
   inject: [
@@ -215,7 +215,7 @@ export default {
       </transition>
     </component>
 
-    <epics-swimlanes
+    <grouping-swimlanes
       v-else-if="boardListsToUse.length"
       ref="swimlanes"
       :swimlanes-selection="swimlanesSelection"

@@ -16,7 +16,7 @@ export default {
     NewBoardButton,
     ToggleFocus,
     ToggleLabels: () => import('ee_component/boards/components/toggle_labels.vue'),
-    ToggleEpicsSwimlanes: () => import('ee_component/boards/components/toggle_epics_swimlanes.vue'),
+    ToggleGroupingSwimlanes: () => import('ee_component/boards/components/toggle_grouping_swimlanes.vue'),
     EpicBoardFilteredSearch: () =>
       import('ee_component/boards/components/epic_filtered_search.vue'),
   },
@@ -110,7 +110,7 @@ export default {
         class="filter-dropdown-container gl-md-display-flex gl-flex-direction-column gl-md-flex-direction-row gl-align-items-flex-start"
       >
         <toggle-labels />
-        <toggle-epics-swimlanes
+        <toggle-grouping-swimlanes
           v-if="swimlanesFeatureAvailable && isSignedIn"
           :swimlanes-selection="swimlanesSelection"
           @toggleSwimlanes="$emit('toggleSwimlanes', $event)"

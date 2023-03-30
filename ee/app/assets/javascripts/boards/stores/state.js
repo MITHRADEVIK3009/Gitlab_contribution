@@ -14,7 +14,7 @@ export default () => ({
   hasMoreGroups: false,
   groupsEndCursor: null,
   groups: [],
-  groupsFlags: {},
+  groupingsFlags: {},
   assignees: [],
   assigneesLoading: false,
   selectedGroup: {},

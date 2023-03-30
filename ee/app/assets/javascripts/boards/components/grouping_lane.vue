@@ -1,9 +1,7 @@
 <script>
-import { GlButton, GlIcon, GlLink, GlLoadingIcon, GlPopover, GlTooltipDirective } from '@gitlab/ui';
+import { GlButton, GlTooltipDirective } from '@gitlab/ui';
 import { mapActions, mapGetters, mapState } from 'vuex';
-import { STATUS_OPEN } from '~/issues/constants';
-import { formatDate } from '~/lib/utils/datetime_utility';
-import { __, n__, sprintf } from '~/locale';
+import { __ } from '~/locale';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 import { formatListIssuesForLanes } from 'ee/boards/boards_util';
 import listsIssuesQuery from '~/boards/graphql/lists_issues.query.graphql';
@@ -12,14 +10,12 @@ import {
   GroupByParamType,
 } from 'ee_else_ce/boards/constants';
 import IssuesLaneList from './issues_lane_list.vue';
+import EpicLaneHeader from './epic_lane_header.vue';
 
 export default {
   components: {
+    EpicLaneHeader,
     GlButton,
-    GlIcon,
-    GlLink,
-    GlLoadingIcon,
-    GlPopover,
     IssuesLaneList,
   },
   directives: {
@@ -28,7 +24,7 @@ export default {
   mixins: [timeagoMixin],
   inject: ['fullPath', 'boardType', 'isApolloBoard'],
   props: {
-    epic: {
+    grouping: {
       type: Object,
       required: true,
     },
@@ -51,7 +47,7 @@ export default {
     },
   },
   data() {
-    const { userPreferences } = this.epic;
+    const { userPreferences } = this.grouping;
 
     const { collapsed = false } = userPreferences || {};
 
@@ -67,7 +63,7 @@ export default {
         return {
           fullPath: this.fullPath,
           boardId: this.boardId,
-          filters: { ...this.filterParams, epicId: this.epic.id },
+          filters: { ...this.filterParams, epicId: this.grouping.id }, // TODO
           isGroup: this.boardType === BoardType.group,
           isProject: this.boardType === BoardType.project,
         };
@@ -84,11 +80,8 @@ export default {
     },
   },
   computed: {
-    ...mapState(['groupsFlags']),
-    ...mapGetters(['getIssuesByEpic']),
-    isOpen() {
-      return this.epic.state === STATUS_OPEN;
-    },
+    ...mapState(['groupingsFlags']),
+    ...mapGetters(['getIssuesByEpic']), // TODO
     chevronTooltip() {
       return this.isCollapsed ? __('Expand') : __('Collapse');
     },
@@ -100,27 +93,12 @@ export default {
         return this.listsWithIssues.reduce((total, list) => total + list.issues.nodes.length, 0);
       }
       return this.lists.reduce(
-        (total, list) => total + this.getIssuesByEpic(list.id, this.epic.id).length,
+        (total, list) => total + this.getIssuesByEpic(list.id, this.grouping.id).length, // TODO
         0,
       );
     },
-    issuesCountTooltipText() {
-      return n__(`%d issue in this group`, `%d issues in this group`, this.issuesCount);
-    },
-    epicTimeAgoString() {
-      return this.isOpen
-        ? sprintf(__(`Created %{epicTimeagoDate}`), {
-            epicTimeagoDate: this.timeFormatted(this.epic.createdAt),
-          })
-        : sprintf(__(`Closed %{epicTimeagoDate}`), {
-            epicTimeagoDate: this.timeFormatted(this.epic.closedAt),
-          });
-    },
-    epicDateString() {
-      return formatDate(this.epic.createdAt);
-    },
     isLoading() {
-      return Boolean(this.groupsFlags[this.epic.id]?.isLoading);
+      return Boolean(this.groupingsFlags[this.grouping.id]?.isLoading);
     },
     shouldDisplay() {
       return this.issuesCount > 0 || this.isLoading;
@@ -133,26 +111,26 @@ export default {
     },
   },
   watch: {
-    'filterParams.epicId': {
+    'filterParams.epicId': { // TODO
       handler(epicId) {
-        if (!epicId || epicId === this.epic.id) {
-          this.fetchIssuesForGroup(GroupByParamType.epic, this.epic.id);
+        if (!epicId || epicId === this.group.id) {
+          this.fetchIssuesForGroup(GroupByParamType.epic, this.grouping.id);
         }
       },
       deep: true,
     },
   },
-  mounted() {
-    this.fetchIssuesForGroup(GroupByParamType.epic, this.epic.id);
+  mounted() { 
+    this.fetchIssuesForGroup(GroupByParamType.epic, this.grouping.id); // TODO
   },
   methods: {
     ...mapActions(['updateBoardEpicUserPreferences', 'setError', 'fetchIssuesForGroup']),
     toggleCollapsed() {
       this.isCollapsed = !this.isCollapsed;
 
-      this.updateBoardEpicUserPreferences({
+      this.updateBoardEpicUserPreferences({ // TODO
         collapsed: this.isCollapsed,
-        epicId: this.epic.id,
+        epicId: this.grouping.id, // TODO
       }).catch(() => {
         this.setError({ message: __('Unable to save your preference'), captureError: true });
       });
@@ -161,7 +139,7 @@ export default {
       if (this.isApolloBoard) {
         return this.issuesByList[listId];
       }
-      return this.getIssuesByEpic(listId, this.epic.id);
+      return this.getIssuesByEpic(listId, this.grouping.id);
     },
   },
 };
@@ -169,15 +147,8 @@ export default {
 
 <template>
   <div v-if="shouldDisplay" class="board-epic-lane-container">
-    <div
-      class="board-epic-lane gl-w-full gl-max-w-full gl-sticky gl-left-0 gl-display-inline-block"
-      :class="{
-        'board-epic-lane-shadow': !isCollapsed,
-      }"
-      data-testid="board-epic-lane"
-    >
-      <div class="gl-py-3 gl-px-3 gl-display-flex gl-align-items-center">
-        <gl-button
+    <div class="gl-py-3 gl-px-3 gl-display-flex gl-align-items-center">
+      <gl-button
           v-gl-tooltip.hover.right
           :aria-label="chevronTooltip"
           :title="chevronTooltip"
@@ -186,33 +157,11 @@ export default {
           category="tertiary"
           size="small"
           @click="toggleCollapsed"
-        />
-        <h4
-          ref="epicTitle"
-          class="gl-my-0 gl-mr-3 gl-font-weight-bold gl-font-base gl-white-space-nowrap gl-text-overflow-ellipsis gl-overflow-hidden"
-        >
-          {{ epic.title }}
-        </h4>
-        <gl-popover :target="() => $refs.epicTitle" placement="top">
-          <template #title>{{ epic.title }} &middot; {{ epic.reference }}</template>
-          <div>{{ epicTimeAgoString }}</div>
-          <div class="gl-mb-2">{{ epicDateString }}</div>
-          <gl-link :href="epic.webUrl" class="gl-font-sm">{{ __('Go to epic') }}</gl-link>
-        </gl-popover>
-        <span
-          v-if="!isLoading"
-          v-gl-tooltip.hover
-          :title="issuesCountTooltipText"
-          class="gl-display-flex gl-align-items-center gl-text-gray-500"
-          tabindex="0"
-          :aria-label="issuesCountTooltipText"
-          data-testid="epic-lane-issue-count"
-        >
-          <gl-icon class="gl-mr-2 gl-flex-shrink-0" name="issues" />
-          <span aria-hidden="true">{{ issuesCount }}</span>
-        </span>
-        <gl-loading-icon v-else class="gl-p-2" />
-      </div>
+      />
+      <epic-lane-header
+        :epic="grouping"
+        :lists="lists"
+      />
     </div>
     <div
       v-if="showUnassignedLane"
@@ -224,8 +173,8 @@ export default {
         :key="`${list.id}-issues`"
         :list="list"
         :issues="getIssuesByList(list.id)"
-        :epic-id="epic.id"
-        :epic-is-confidential="epic.confidential"
+        :epic-id="grouping.id"
+        :epic-is-confidential="grouping.confidential"
         :can-admin-list="canAdminList"
       />
     </div>

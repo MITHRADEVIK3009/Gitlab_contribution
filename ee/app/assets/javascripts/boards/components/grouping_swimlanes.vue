@@ -12,24 +12,24 @@ import { defaultSortableOptions } from '~/sortable/constants';
 import {
   BoardType,
   DRAGGABLE_TAG,
-  GROUP_LANE_BASE_HEIGHT,
+  GROUPING_LANE_BASE_HEIGHT,
   DraggableItemTypes,
   GroupByParamType,
 } from 'ee_else_ce/boards/constants';
 import { calculateSwimlanesBufferSize } from '../boards_util';
 import groupsSwimlanesQuery from '../graphql/epics_swimlanes.query.graphql';
-import GroupLane from './epic_lane.vue';
+import GroupingLane from './grouping_lane.vue';
 import IssuesLaneList from './issues_lane_list.vue';
 import SwimlanesLoadingSkeleton from './swimlanes_loading_skeleton.vue';
 
 export default {
-  GroupLane,
-  groupLaneBaseHeight: GROUP_LANE_BASE_HEIGHT,
+  GroupingLane,
+  groupingLaneBaseHeight: GROUPING_LANE_BASE_HEIGHT,
   draggableItemTypes: DraggableItemTypes,
   components: {
     BoardAddNewColumn,
     BoardListHeader,
-    GroupLane,
+    GroupingLane,
     IssuesLaneList,
     GlButton,
     GlIcon,
@@ -122,7 +122,7 @@ export default {
     isLoadingMoreGroups() {
       return this.isApolloBoard
         ? this.isLoadingMore
-        : this.groupsSwimlanesFetchInProgress.groupLanesFetchMoreInProgress;
+        : this.groupsSwimlanesFetchInProgress.groupingLanesFetchMoreInProgress;
     },
     addColumnFormVisible() {
       return this.addColumnForm?.visible;
@@ -154,11 +154,11 @@ export default {
         return this.$apollo.queries.rawGroups.loading && !this.isLoadingMoreGroups;
       }
       const {
-        groupLanesFetchInProgress,
+        groupingLanesFetchInProgress,
         listItemsFetchInProgress,
       } = this.groupsSwimlanesFetchInProgress;
 
-      return groupLanesFetchInProgress || listItemsFetchInProgress;
+      return groupingLanesFetchInProgress || listItemsFetchInProgress;
     },
     chevronTooltip() {
       return this.isUnassignedCollapsed ? __('Expand') : __('Collapse');
@@ -167,7 +167,7 @@ export default {
       return this.isUnassignedCollapsed ? 'chevron-right' : 'chevron-down';
     },
     groupButtonLabel() {
-      return this.groupsSwimlanesFetchInProgress.groupLanesFetchMoreInProgress
+      return this.groupsSwimlanesFetchInProgress.groupingLanesFetchMoreInProgress
         ? s__('Board|Loading groups')
         : s__('Board|Load more groups');
     },
@@ -232,11 +232,11 @@ export default {
         behavior: 'smooth',
       });
     },
-    getGroupLaneProps(index) {
+    getGroupingLaneProps(index) {
       return {
         key: this.groupsToUse[index].id,
         props: {
-          epic: this.groupsToUse[index],
+          grouping: this.groupsToUse[index],
           lists: this.lists,
           disabled: this.disabled,
           canAdminList: this.canAdminList,
@@ -294,13 +294,13 @@ export default {
       <div class="board-groups-swimlanes gl-display-table">
         <virtual-list
           v-if="groupsToUse.length"
-          :size="$options.groupLaneBaseHeight"
+          :size="$options.groupingLaneBaseHeight"
           :remain="bufferSize"
           :bench="bufferSize"
           :scrollelement="$refs.scrollableContainer"
-          :item="$options.GroupLane"
+          :item="$options.GroupingLane"
           :itemcount="groupsToUse.length"
-          :itemprops="getGroupLaneProps"
+          :itemprops="getGroupingLaneProps"
         />
         <div v-if="hasMoreGroupsToLoad" class="swimlanes-button gl-pb-3 gl-pl-3 gl-sticky gl-left-0">
           <gl-button

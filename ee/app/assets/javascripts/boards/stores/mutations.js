@@ -39,7 +39,7 @@ export default {
   },
 
   [mutationTypes.REQUEST_ISSUES_FOR_EPIC]: (state, epicId) => {
-    Vue.set(state.groupsFlags, epicId, { isLoading: true });
+    Vue.set(state.groupingsFlags, epicId, { isLoading: true });
   },
 
   [mutationTypes.RECEIVE_ISSUES_FOR_EPIC_SUCCESS]: (state, { listData, boardItems, epicId }) => {
@@ -52,12 +52,12 @@ export default {
     });
 
     Vue.set(state, 'boardItems', { ...state.boardItems, ...boardItems });
-    Vue.set(state.groupsFlags, epicId, { isLoading: false });
+    Vue.set(state.groupingsFlags, epicId, { isLoading: false });
   },
 
   [mutationTypes.RECEIVE_ISSUES_FOR_EPIC_FAILURE]: (state, epicId) => {
     state.error = s__('Boards|An error occurred while fetching issues. Please reload the page.');
-    Vue.set(state.groupsFlags, epicId, { isLoading: false });
+    Vue.set(state.groupingsFlags, epicId, { isLoading: false });
   },
 
   [mutationTypes.TOGGLE_GROUPS_SWIMLANES]: (state) => {

@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { createAlert } from '~/alert';
-import { createStore as createMrStore } from '~/mr_notes/stores';
+import mrStore from '~/mr_notes/stores';
 import createStore from '~/notes/stores';
 import EditFormButtons from '~/sidebar/components/lock/edit_form_buttons.vue';
 import eventHub from '~/sidebar/event_hub';
@@ -9,6 +9,7 @@ import { ISSUABLE_TYPE_ISSUE, ISSUABLE_TYPE_MR } from './constants';
 
 jest.mock('~/sidebar/event_hub', () => ({ $emit: jest.fn() }));
 jest.mock('~/alert');
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 describe('EditFormButtons', () => {
   let wrapper;
@@ -24,16 +25,23 @@ describe('EditFormButtons', () => {
   const findLockToggle = () => wrapper.find('[data-testid="lock-toggle"]');
 
   const createComponent = ({ props = {}, data = {}, resolved = true }) => {
-    store = issuableType === ISSUABLE_TYPE_ISSUE ? createStore() : createMrStore();
+    store = issuableType === ISSUABLE_TYPE_ISSUE ? createStore() : mrStore;
+
+    // TODO: remove after issue store is mock
+    if (issuableType === ISSUABLE_TYPE_ISSUE) {
+      jest.spyOn(store, 'dispatch');
+    }
 
     if (resolved) {
-      jest.spyOn(store, 'dispatch').mockResolvedValue();
+      store.dispatch.mockResolvedValue();
     } else {
-      jest.spyOn(store, 'dispatch').mockRejectedValue();
+      store.dispatch.mockRejectedValue();
     }
 
     wrapper = mount(EditFormButtons, {
-      store,
+      mocks: {
+        $store: store,
+      },
       provide: {
         fullPath: '',
       },

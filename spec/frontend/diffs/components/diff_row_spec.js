@@ -1,12 +1,12 @@
 import { getByTestId, fireEvent } from '@testing-library/dom';
 import { shallowMount } from '@vue/test-utils';
-import Vue from 'vue';
-import Vuex from 'vuex';
 import DiffRow from '~/diffs/components/diff_row.vue';
 import { mapParallel } from '~/diffs/components/diff_row_utils';
-import diffsModule from '~/diffs/store/modules';
+import store from '~/mr_notes/stores';
 import { findInteropAttributes } from '../find_interop_attributes';
 import { getDiffFileMock } from '../mock_data/diff_file';
+
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 const showCommentForm = jest.fn();
 const enterdragging = jest.fn();
@@ -35,23 +35,8 @@ describe('DiffRow', () => {
     },
   ];
 
-  const createWrapper = ({ props, state = {}, actions, isLoggedIn = true }) => {
-    Vue.use(Vuex);
-
-    const diffs = diffsModule();
-    diffs.state = { ...diffs.state, ...state };
-    diffs.actions = { ...diffs.actions, ...actions };
-
-    const getters = { isLoggedIn: () => isLoggedIn };
-
-    const store = new Vuex.Store({
-      modules: { diffs },
-      getters,
-    });
-
-    window.gon = { current_user_id: isLoggedIn ? 1 : 0 };
-    const coverageFileData = state.coverageFiles?.files ? state.coverageFiles.files : {};
-
+  const createWrapper = ({ props }) => {
+    const coverageFileData = store.state.diffs.coverageFiles.files || {};
     const propsData = {
       fileHash: 'abc',
       filePath: 'abc',
@@ -77,7 +62,9 @@ describe('DiffRow', () => {
 
     return shallowMount(DiffRow, {
       propsData,
-      store,
+      mocks: {
+        $store: store,
+      },
       provide,
       listeners: {
         enterdragging,
@@ -87,6 +74,13 @@ describe('DiffRow', () => {
       },
     });
   };
+
+  beforeEach(() => {
+    store.reset();
+    store.getters.isLoggedIn = jest.fn().mockReturnValue(true);
+
+    window.gon = { current_user_id: 1 };
+  });
 
   afterEach(() => {
     showCommentForm.mockReset();
@@ -230,8 +224,9 @@ describe('DiffRow', () => {
     const line = rightLine.new_line;
 
     it('for lines with coverage', () => {
-      const coverageFiles = { files: { [name]: { [line]: 5 } } };
-      wrapper = createWrapper({ props, state: { coverageFiles } });
+      store.state.diffs.coverageFiles = { files: { [name]: { [line]: 5 } } };
+
+      wrapper = createWrapper({ props });
       const coverage = wrapper.find('.line-coverage.right-side');
 
       expect(coverage.attributes('title')).toContain('Test coverage: 5 hits');
@@ -239,8 +234,9 @@ describe('DiffRow', () => {
     });
 
     it('for lines without coverage', () => {
-      const coverageFiles = { files: { [name]: { [line]: 0 } } };
-      wrapper = createWrapper({ props, state: { coverageFiles } });
+      store.state.diffs.coverageFiles = { files: { [name]: { [line]: 0 } } };
+
+      wrapper = createWrapper({ props });
       const coverage = wrapper.find('.line-coverage.right-side');
 
       expect(coverage.attributes('title')).toContain('No test coverage');
@@ -248,8 +244,7 @@ describe('DiffRow', () => {
     });
 
     it('for unknown lines', () => {
-      const coverageFiles = {};
-      wrapper = createWrapper({ props, state: { coverageFiles } });
+      wrapper = createWrapper({ props });
       const coverage = wrapper.find('.line-coverage.right-side');
 
       expect(coverage.attributes('title')).toBeUndefined();

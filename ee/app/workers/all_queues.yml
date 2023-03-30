@@ -1587,6 +1587,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_indexer
+  :worker_name: Search::Zoekt::IndexerWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: security_auto_fix
   :worker_name: Security::AutoFixWorker
   :feature_category: :dependency_scanning
@@ -1700,15 +1709,6 @@
   :feature_category: :team_planning
   :has_external_dependencies: false
   :urgency: :high
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-- :name: zoekt_indexer
-  :worker_name: Zoekt::IndexerWorker
-  :feature_category: :global_search
-  :has_external_dependencies: false
-  :urgency: :throttled
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true

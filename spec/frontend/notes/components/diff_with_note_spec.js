@@ -1,11 +1,12 @@
 import { shallowMount } from '@vue/test-utils';
 import discussionFixture from 'test_fixtures/merge_requests/diff_discussion.json';
 import imageDiscussionFixture from 'test_fixtures/merge_requests/image_diff_discussion.json';
-import { createStore } from '~/mr_notes/stores';
+import store from '~/mr_notes/stores';
 import DiffWithNote from '~/notes/components/diff_with_note.vue';
 
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
+
 describe('diff_with_note', () => {
-  let store;
   let wrapper;
 
   const selectors = {
@@ -21,15 +22,11 @@ describe('diff_with_note', () => {
   };
 
   beforeEach(() => {
-    store = createStore();
-    store.replaceState({
-      ...store.state,
-      notes: {
-        noteableData: {
-          current_user: {},
-        },
+    store.state.notes = {
+      noteableData: {
+        current_user: {},
       },
-    });
+    };
   });
 
   describe('text diff', () => {
@@ -40,7 +37,9 @@ describe('diff_with_note', () => {
         propsData: {
           discussion: diffDiscussion,
         },
-        store,
+        mocks: {
+          $store: store,
+        },
       });
     });
 
@@ -77,7 +76,9 @@ describe('diff_with_note', () => {
       const imageDiscussion = imageDiscussionFixture[0];
       wrapper = shallowMount(DiffWithNote, {
         propsData: { discussion: imageDiscussion, diffFile: {} },
-        store,
+        mocks: {
+          $store: store,
+        },
       });
     });
 

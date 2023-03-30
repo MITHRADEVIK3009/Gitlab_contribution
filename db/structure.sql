@@ -20321,7 +20321,10 @@ CREATE TABLE plan_limits (
     project_access_token_limit integer DEFAULT 0 NOT NULL,
     google_cloud_logging_configurations integer DEFAULT 5 NOT NULL,
     ml_model_max_file_size bigint DEFAULT '10737418240'::bigint NOT NULL,
-    limits_history jsonb DEFAULT '{}'::jsonb NOT NULL
+    limits_history jsonb DEFAULT '{}'::jsonb NOT NULL,
+    ci_max_artifact_size_annotations integer DEFAULT 0 NOT NULL,
+    annotations_size integer DEFAULT 5120 NOT NULL,
+    annotations_num integer DEFAULT 20 NOT NULL
 );
 
 CREATE SEQUENCE plan_limits_id_seq

@@ -45,6 +45,10 @@ export default {
       type: Object,
       required: true,
     },
+    swimlanesSelection: {
+      type: String,
+      required: true,
+    },
   },
   data() {
     const { userPreferences } = this.grouping;
@@ -109,6 +113,9 @@ export default {
     issuesByList() {
       return formatListIssuesForLanes(this.listsWithIssues);
     },
+    isEpicSwimlaneSelected() {
+      return this.swimlanesSelection === GroupByParamType.epic;
+    }
   },
   watch: {
     'filterParams.epicId': { // TODO
@@ -159,6 +166,7 @@ export default {
           @click="toggleCollapsed"
       />
       <epic-lane-header
+        v-if="isEpicSwimlaneSelected"
         :epic="grouping"
         :lists="lists"
       />

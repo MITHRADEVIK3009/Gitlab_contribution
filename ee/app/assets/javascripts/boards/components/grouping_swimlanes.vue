@@ -236,6 +236,7 @@ export default {
       return {
         key: this.groupsToUse[index].id,
         props: {
+          swimlanesSelection: this.swimlanesSelection,
           grouping: this.groupsToUse[index],
           lists: this.lists,
           disabled: this.disabled,

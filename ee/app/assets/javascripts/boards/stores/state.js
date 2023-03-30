@@ -5,7 +5,7 @@ export default () => ({
 
   allowSubEpics: false,
   canAdminEpic: false,
-  isShowingGroupsSwimlanes: false,
+  isShowingGroupingSwimlanes: false,
   groupsSwimlanesFetchInProgress: {
     groupLanesFetchInProgress: false,
     listItemsFetchInProgress: false,

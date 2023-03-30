@@ -40,6 +40,6 @@ export default () => ({
     columnType: ListType.label,
   },
   // TODO: remove after ce/ee split of board_content.vue
-  isShowingGroupsSwimlanes: false,
+  isShowingGroupingSwimlanes: false,
   isUpdateIssueOrderInProgress: false,
 });

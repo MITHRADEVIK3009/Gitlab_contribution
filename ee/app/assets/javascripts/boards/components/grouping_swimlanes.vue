@@ -17,7 +17,7 @@ import {
   GroupByParamType,
 } from 'ee_else_ce/boards/constants';
 import { calculateSwimlanesBufferSize } from '../boards_util';
-import groupsSwimlanesQuery from '../graphql/epics_swimlanes.query.graphql';
+import epicsSwimlanesQuery from '../graphql/epics_swimlanes.query.graphql';
 import GroupingLane from './grouping_lane.vue';
 import IssuesLaneList from './issues_lane_list.vue';
 import SwimlanesLoadingSkeleton from './swimlanes_loading_skeleton.vue';
@@ -73,7 +73,7 @@ export default {
   },
   apollo: {
     rawGroups: {
-      query: groupsSwimlanesQuery,
+      query: epicsSwimlanesQuery,
       variables() {
         return {
           ...this.baseVariables,

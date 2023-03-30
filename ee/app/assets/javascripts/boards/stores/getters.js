@@ -7,7 +7,7 @@ export default {
   ...gettersCE,
 
   isSwimlanesOn: (state) => {
-    return Boolean(gon?.licensed_features?.swimlanes && state.isShowingGroupsSwimlanes);
+    return Boolean(gon?.licensed_features?.swimlanes && state.isShowingGroupingSwimlanes);
   },
 
   getListByTypeId: (state) => ({ assigneeId, labelId, milestoneId, iterationId }) => {

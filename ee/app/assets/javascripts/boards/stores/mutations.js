@@ -61,7 +61,7 @@ export default {
   },
 
   [mutationTypes.TOGGLE_GROUPS_SWIMLANES]: (state) => {
-    state.isShowingGroupsSwimlanes = !state.isShowingGroupsSwimlanes;
+    state.isShowingGroupingSwimlanes = !state.isShowingGroupingSwimlanes;
     Vue.set(state, 'groupsSwimlanesFetchInProgress', {
       groupLanesFetchInProgress: true,
       listItemsFetchInProgress: true,
@@ -69,7 +69,7 @@ export default {
   },
 
   [mutationTypes.SET_GROUPS_SWIMLANES]: (state) => {
-    state.isShowingGroupsSwimlanes = true;
+    state.isShowingGroupingSwimlanes = true;
     Vue.set(state, 'groupsSwimlanesFetchInProgress', {
       groupLanesFetchInProgress: true,
       listItemsFetchInProgress: true,

@@ -2,8 +2,7 @@ import { GlLoadingIcon, GlPagination } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import MockAdapter from 'axios-mock-adapter';
 import Mousetrap from 'mousetrap';
-import Vue, { nextTick } from 'vue';
-import Vuex from 'vuex';
+import { nextTick } from 'vue';
 import setWindowLocation from 'helpers/set_window_location_helper';
 import { TEST_HOST } from 'spec/test_constants';
 import App from '~/diffs/components/app.vue';
@@ -21,15 +20,13 @@ import axios from '~/lib/utils/axios_utils';
 import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import * as urlUtils from '~/lib/utils/url_utility';
 import { stubPerformanceWebAPI } from 'helpers/performance';
-import createDiffsStore from '../create_diffs_store';
-import diffsMockData from '../mock_data/merge_request_diffs';
+import store from '~/mr_notes/stores';
 
-const mergeRequestDiff = { version_index: 1 };
 const TEST_ENDPOINT = `${TEST_HOST}/diff/endpoint`;
 const COMMIT_URL = `${TEST_HOST}/COMMIT/OLD`;
 const UPDATED_COMMIT_URL = `${TEST_HOST}/COMMIT/NEW`;
 
-Vue.use(Vuex);
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 function getCollapsedFilesWarning(wrapper) {
   return wrapper.findComponent(CollapsedFilesWarning);
@@ -37,42 +34,66 @@ function getCollapsedFilesWarning(wrapper) {
 
 describe('diffs/components/app', () => {
   const oldMrTabs = window.mrTabs;
-  let store;
   let wrapper;
   let mock;
 
-  function createComponent(props = {}, extendStore = () => {}, provisions = {}) {
-    const provide = {
-      ...provisions,
-      glFeatures: {
-        ...(provisions.glFeatures || {}),
-      },
-    };
+  beforeEach(() => {
+    store.reset();
 
-    store = createDiffsStore();
     store.state.diffs.isLoading = false;
     store.state.diffs.isTreeLoaded = true;
 
-    extendStore(store);
+    store.getters.getNoteableData = {
+      current_user: {
+        can_create_note: true,
+      },
+    };
+    store.getters.isNotesFetched = false;
+    store.getters['diffs/flatBlobsList'] = [];
+    store.getters['diffs/isBatchLoading'] = false;
+    store.getters['diffs/isBatchLoadingError'] = false;
+    store.getters['diffs/whichCollapsedTypes'] = { any: false };
+  });
 
+  const defaultProps = {
+    endpoint: TEST_ENDPOINT,
+    endpointMetadata: `${TEST_HOST}/diff/endpointMetadata`,
+    endpointBatch: `${TEST_HOST}/diff/endpointBatch`,
+    endpointDiffForPath: TEST_ENDPOINT,
+    endpointCoverage: `${TEST_HOST}/diff/endpointCoverage`,
+    endpointCodequality: '',
+    projectPath: 'namespace/project',
+    currentUser: {},
+    changesEmptyStateIllustration: '',
+    dismissEndpoint: '',
+    showSuggestPopover: true,
+    fileByFileUserPreference: false,
+  };
+  const defaultBaseConfig = {
+    defaultSuggestionCommitMessage: '',
+    dismissEndpoint: defaultProps.dismissEndpoint,
+    endpoint: defaultProps.endpoint,
+    endpointBatch: defaultProps.endpointBatch,
+    endpointCoverage: defaultProps.endpointCoverage,
+    endpointDiffForPath: defaultProps.endpointDiffForPath,
+    endpointMetadata: defaultProps.endpointMetadata,
+    endpointUpdateUser: '',
+    mrReviews: {},
+    projectPath: defaultProps.projectPath,
+    showSuggestPopover: defaultProps.showSuggestPopover,
+    viewDiffsFileByFile: false,
+  };
+
+  function createComponent({ props, provide = {} } = {}) {
     wrapper = shallowMount(App, {
       propsData: {
-        endpoint: TEST_ENDPOINT,
-        endpointMetadata: `${TEST_HOST}/diff/endpointMetadata`,
-        endpointBatch: `${TEST_HOST}/diff/endpointBatch`,
-        endpointDiffForPath: TEST_ENDPOINT,
-        endpointCoverage: `${TEST_HOST}/diff/endpointCoverage`,
-        endpointCodequality: '',
-        projectPath: 'namespace/project',
-        currentUser: {},
-        changesEmptyStateIllustration: '',
-        dismissEndpoint: '',
-        showSuggestPopover: true,
-        fileByFileUserPreference: false,
+        ...defaultProps,
         ...props,
       },
       provide,
-      store,
+      mocks: {
+        $store: store,
+      },
     });
   }
 
@@ -102,100 +123,61 @@ describe('diffs/components/app', () => {
 
   describe('fetch diff methods', () => {
     beforeEach(() => {
-      const fetchResolver = () => {
-        store.state.diffs.retrievingBatches = false;
-        store.state.notes.doneFetchingBatchDiscussions = true;
-        store.state.notes.discussions = 'test';
-        return Promise.resolve({ real_size: 100 });
-      };
       jest.spyOn(window, 'requestIdleCallback').mockImplementation((fn) => fn());
       createComponent();
-      jest.spyOn(wrapper.vm, 'fetchDiffFilesMeta').mockImplementation(fetchResolver);
-      jest.spyOn(wrapper.vm, 'fetchDiffFilesBatch').mockImplementation(fetchResolver);
-      jest.spyOn(wrapper.vm, 'fetchCoverageFiles').mockImplementation(fetchResolver);
-      jest.spyOn(wrapper.vm, 'setDiscussions').mockImplementation(() => {});
-      jest.spyOn(wrapper.vm, 'unwatchDiscussions').mockImplementation(() => {});
-      jest.spyOn(wrapper.vm, 'unwatchRetrievingBatches').mockImplementation(() => {});
-      store.state.diffs.retrievingBatches = true;
-      store.state.diffs.diffFiles = [];
       return nextTick();
     });
 
-    it('calls batch methods if diffsBatchLoad is enabled, and not latest version', async () => {
-      expect(wrapper.vm.diffFilesLength).toEqual(0);
+    it('calls batch methods', async () => {
       wrapper.vm.fetchData(false);
 
       await nextTick();
 
-      expect(wrapper.vm.fetchDiffFilesMeta).toHaveBeenCalled();
-      expect(wrapper.vm.fetchDiffFilesBatch).toHaveBeenCalled();
-      expect(wrapper.vm.fetchCoverageFiles).toHaveBeenCalled();
-      expect(wrapper.vm.unwatchDiscussions).toHaveBeenCalled();
-      expect(wrapper.vm.diffFilesLength).toBe(100);
-      expect(wrapper.vm.unwatchRetrievingBatches).toHaveBeenCalled();
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/setBaseConfig', defaultBaseConfig);
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/fetchDiffFilesMeta');
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/fetchDiffFilesBatch');
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/fetchCoverageFiles');
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/assignDiscussionsToDiff');
     });
 
-    it('calls batch methods if diffsBatchLoad is enabled, and latest version', async () => {
-      expect(wrapper.vm.diffFilesLength).toEqual(0);
-      wrapper.vm.fetchData(false);
+    it('diff counter set after fetch', async () => {
+      const diffFilesLength = 421337;
+      store.dispatch.mockImplementation((action) => {
+        if (action === 'diffs/fetchDiffFilesMeta') {
+          return Promise.resolve({ real_size: diffFilesLength });
+        }
+        return new Promise(() => {});
+      });
 
+      wrapper.vm.fetchData(false);
       await nextTick();
 
-      expect(wrapper.vm.fetchDiffFilesMeta).toHaveBeenCalled();
-      expect(wrapper.vm.fetchDiffFilesBatch).toHaveBeenCalled();
-      expect(wrapper.vm.fetchCoverageFiles).toHaveBeenCalled();
-      expect(wrapper.vm.unwatchDiscussions).toHaveBeenCalled();
-      expect(wrapper.vm.diffFilesLength).toBe(100);
-      expect(wrapper.vm.unwatchRetrievingBatches).toHaveBeenCalled();
-    });
-  });
-
-  describe('fetch diff with no changes', () => {
-    beforeEach(() => {
-      const fetchResolver = () => {
-        store.state.diffs.retrievingBatches = false;
-        return Promise.resolve({ real_size: null });
-      };
-
-      createComponent();
-      jest.spyOn(wrapper.vm, 'fetchDiffFilesMeta').mockImplementation(fetchResolver);
-
-      return nextTick();
-    });
-
-    it('diff counter to be 0 after fetch', async () => {
-      expect(wrapper.vm.diffFilesLength).toEqual(0);
-      wrapper.vm.fetchData(false);
-
-      await nextTick();
-
-      expect(wrapper.vm.fetchDiffFilesMeta).toHaveBeenCalled();
-      expect(wrapper.vm.diffFilesLength).toEqual(0);
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/fetchDiffFilesMeta');
+      expect(wrapper.vm.diffFilesLength).toEqual(diffFilesLength);
     });
   });
 
   describe('codequality diff', () => {
     it('does not fetch code quality data on FOSS', async () => {
       createComponent();
-      jest.spyOn(wrapper.vm, 'fetchCodequality');
+
       wrapper.vm.fetchData(false);
 
-      expect(wrapper.vm.fetchCodequality).not.toHaveBeenCalled();
+      expect(store.dispatch).not.toHaveBeenCalledWith('diffs/fetchCodequality');
     });
   });
 
   it('displays loading icon on loading', () => {
-    createComponent({}, ({ state }) => {
-      state.diffs.isLoading = true;
-    });
+    store.state.diffs.isLoading = true;
+
+    createComponent();
 
     expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
   });
 
   it('displays loading icon on batch loading', () => {
-    createComponent({}, ({ state }) => {
-      state.diffs.batchLoadingState = 'loading';
-    });
+    store.getters['diffs/isBatchLoading'] = true;
+    createComponent();
 
     expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
   });
@@ -220,23 +202,13 @@ describe('diffs/components/app', () => {
 
     it('sets highlighted row if hash exists in location object', async () => {
       createComponent({
-        shouldShow: true,
+        props: { shouldShow: true },
       });
 
       // Component uses $nextTick so we wait until that has finished
       await nextTick();
 
-      expect(store.state.diffs.highlightedRow).toBe('ABC_123');
-    });
-
-    it('marks current diff file based on currently highlighted row', async () => {
-      createComponent({
-        shouldShow: true,
-      });
-
-      // Component uses $nextTick so we wait until that has finished
-      await nextTick();
-      expect(store.state.diffs.currentDiffFileId).toBe('ABC');
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/setHighlightedRow', 'ABC_123');
     });
   });
 
@@ -260,25 +232,13 @@ describe('diffs/components/app', () => {
     });
 
     it('sets width of tree list', () => {
-      createComponent({}, ({ state }) => {
-        state.diffs.treeEntries = { 111: { type: 'blob', fileHash: '111', path: '111.js' } };
-      });
+      store.getters['diffs/flatBlobsList'] = [{ type: 'blob', fileHash: '111', path: '111.js' }];
+      store.getters['diffs/isVirtualScrollingEnabled'] = false;
+
+      createComponent();
 
       expect(wrapper.find('.js-diff-tree-list').element.style.width).toEqual('320px');
     });
-  });
-
-  it('marks current diff file based on currently highlighted row', async () => {
-    window.location.hash = 'ABC_123';
-
-    createComponent({
-      shouldShow: true,
-    });
-
-    // Component uses nextTick so we wait until that has finished
-    await nextTick();
-
-    expect(store.state.diffs.currentDiffFileId).toBe('ABC');
   });
 
   describe('empty state', () => {
@@ -289,179 +249,154 @@ describe('diffs/components/app', () => {
     });
 
     it('does not render empty state when diff files exist', () => {
-      createComponent({}, ({ state }) => {
-        state.diffs.diffFiles = ['anything'];
-        state.diffs.treeEntries['1'] = { type: 'blob', id: 1 };
-      });
+      const files = [{ type: 'blob', id: 1 }];
+      store.state.diffs.diffFiles = files;
+      store.getters['diffs/flatBlobsList'] = files;
+      store.getters['diffs/isVirtualScrollingEnabled'] = true;
+
+      createComponent();
 
       expect(wrapper.findComponent(NoChanges).exists()).toBe(false);
-      expect(wrapper.findComponent({ name: 'DynamicScroller' }).props('items')).toBe(
-        store.state.diffs.diffFiles,
-      );
+      expect(wrapper.findComponent({ name: 'DynamicScroller' }).props('items')).toBe(files);
     });
   });
 
   describe('keyboard shortcut navigation', () => {
-    let spies = [];
-    let moveSpy;
-    let jumpSpy;
+    const dummyBlobs = [{ path: 'file 1' }, { path: 'file 2' }, { path: 'file 3' }];
 
-    function setup(componentProps) {
-      createComponent(componentProps, ({ state }) => {
-        state.diffs.commit = { id: 'SHA123' };
-      });
+    beforeEach(() => {
+      store.getters['diffs/currentDiffIndex'] = 1;
+      store.getters['diffs/flatBlobsList'] = dummyBlobs;
+      store.getters['diffs/isVirtualScrollingEnabled'] = false;
 
-      moveSpy = jest.spyOn(wrapper.vm, 'moveToNeighboringCommit').mockImplementation(() => {});
-      jumpSpy = jest.spyOn(wrapper.vm, 'jumpToFile').mockImplementation(() => {});
-      spies = [jumpSpy, moveSpy];
-    }
+      store.state.diffs.commit = { id: 'SHA123' };
+    });
 
     describe('visible app', () => {
+      beforeEach(async () => {
+        createComponent({ props: { shouldShow: true } });
+        await nextTick();
+      });
+
       it.each`
-        key    | name                         | spy  | args
-        ${'['} | ${'jumpToFile'}              | ${0} | ${[-1]}
-        ${'k'} | ${'jumpToFile'}              | ${0} | ${[-1]}
-        ${']'} | ${'jumpToFile'}              | ${0} | ${[+1]}
-        ${'j'} | ${'jumpToFile'}              | ${0} | ${[+1]}
-        ${'x'} | ${'moveToNeighboringCommit'} | ${1} | ${[{ direction: 'previous' }]}
-        ${'c'} | ${'moveToNeighboringCommit'} | ${1} | ${[{ direction: 'next' }]}
+        key    | name                         | args
+        ${'['} | ${'scrollToFile'}            | ${{ path: dummyBlobs[0].path }}
+        ${'k'} | ${'scrollToFile'}            | ${{ path: dummyBlobs[0].path }}
+        ${']'} | ${'scrollToFile'}            | ${{ path: dummyBlobs[2].path }}
+        ${'j'} | ${'scrollToFile'}            | ${{ path: dummyBlobs[2].path }}
+        ${'x'} | ${'moveToNeighboringCommit'} | ${{ direction: 'previous' }}
+        ${'c'} | ${'moveToNeighboringCommit'} | ${{ direction: 'next' }}
       `(
         'calls `$name()` with correct parameters whenever the "$key" key is pressed',
-        async ({ key, spy, args }) => {
-          setup({ shouldShow: true });
-
-          await nextTick();
-          expect(spies[spy]).not.toHaveBeenCalled();
+        ({ key, name, args }) => {
+          expect(store.dispatch).not.toHaveBeenCalledWith(`diffs/${name}`);
+          store.dispatch.mockClear(); // makes it easier to debug
 
           Mousetrap.trigger(key);
 
-          expect(spies[spy]).toHaveBeenCalledWith(...args);
+          expect(store.dispatch).toHaveBeenCalledWith(`diffs/${name}`, args);
         },
       );
 
       it.each`
-        key    | name                         | spy  | allowed
-        ${'d'} | ${'jumpToFile'}              | ${0} | ${['[', ']', 'j', 'k']}
-        ${'r'} | ${'moveToNeighboringCommit'} | ${1} | ${['x', 'c']}
+        key    | name                         | allowed
+        ${'d'} | ${'jumpToFile'}              | ${['[', ']', 'j', 'k']}
+        ${'r'} | ${'moveToNeighboringCommit'} | ${['x', 'c']}
       `(
         `does not call \`$name()\` when a key that is not one of \`$allowed\` is pressed`,
-        async ({ key, spy }) => {
-          setup({ shouldShow: true });
+        ({ key }) => {
+          store.dispatch.mockClear();
 
-          await nextTick();
           Mousetrap.trigger(key);
 
-          expect(spies[spy]).not.toHaveBeenCalled();
+          expect(store.dispatch).not.toHaveBeenCalled();
         },
       );
     });
 
     describe('hidden app', () => {
       beforeEach(async () => {
-        setup({ shouldShow: false });
-
+        createComponent({ props: { shouldShow: false } });
         await nextTick();
         Mousetrap.reset();
       });
 
       it.each`
-        key    | name                         | spy
-        ${'['} | ${'jumpToFile'}              | ${0}
-        ${'k'} | ${'jumpToFile'}              | ${0}
-        ${']'} | ${'jumpToFile'}              | ${0}
-        ${'j'} | ${'jumpToFile'}              | ${0}
-        ${'x'} | ${'moveToNeighboringCommit'} | ${1}
-        ${'c'} | ${'moveToNeighboringCommit'} | ${1}
-      `('stops calling `$name()` when the app is hidden', ({ key, spy }) => {
+        key    | name
+        ${'['} | ${'jumpToFile'}
+        ${'k'} | ${'jumpToFile'}
+        ${']'} | ${'jumpToFile'}
+        ${'j'} | ${'jumpToFile'}
+        ${'x'} | ${'moveToNeighboringCommit'}
+        ${'c'} | ${'moveToNeighboringCommit'}
+      `('stops calling `$name()` when the app is hidden', ({ key }) => {
+        store.dispatch.mockClear();
+
         Mousetrap.trigger(key);
 
-        expect(spies[spy]).not.toHaveBeenCalled();
+        expect(store.dispatch).not.toHaveBeenCalled();
       });
     });
   });
 
   describe('jumpToFile', () => {
-    let spy;
+    const dummyBlobs = [
+      { type: 'blob', fileHash: '111', path: '111.js' },
+      { type: 'blob', fileHash: '222', path: '222.js' },
+      { type: 'blob', fileHash: '333', path: '333.js' },
+    ];
 
-    beforeEach(() => {
-      createComponent({}, () => {
-        store.state.diffs.treeEntries = [
-          { type: 'blob', fileHash: '111', path: '111.js' },
-          { type: 'blob', fileHash: '222', path: '222.js' },
-          { type: 'blob', fileHash: '333', path: '333.js' },
-        ];
+    beforeEach(async () => {
+      store.getters['diffs/flatBlobsList'] = dummyBlobs;
+      store.getters['diffs/isVirtualScrollingEnabled'] = false;
+
+      createComponent();
+      await nextTick();
+
+      store.dispatch.mockClear();
+    });
+
+    it('jumps to next and previous files in the list', () => {
+      store.getters['diffs/currentDiffIndex'] = 1;
+      wrapper.vm.jumpToFile(+1);
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/scrollToFile', {
+        path: dummyBlobs[2].path,
       });
-      spy = jest.spyOn(store, 'dispatch');
-    });
+      store.dispatch.mockClear();
 
-    it('jumps to next and previous files in the list', async () => {
-      await nextTick();
-
-      wrapper.vm.jumpToFile(+1);
-
-      expect(spy.mock.calls[spy.mock.calls.length - 1]).toEqual([
-        'diffs/scrollToFile',
-        { path: '222.js' },
-      ]);
-      store.state.diffs.currentDiffFileId = '222';
-      wrapper.vm.jumpToFile(+1);
-
-      expect(spy.mock.calls[spy.mock.calls.length - 1]).toEqual([
-        'diffs/scrollToFile',
-        { path: '333.js' },
-      ]);
-      store.state.diffs.currentDiffFileId = '333';
       wrapper.vm.jumpToFile(-1);
-
-      expect(spy.mock.calls[spy.mock.calls.length - 1]).toEqual([
-        'diffs/scrollToFile',
-        { path: '222.js' },
-      ]);
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/scrollToFile', {
+        path: dummyBlobs[0].path,
+      });
     });
 
-    it('does not jump to previous file from the first one', async () => {
-      await nextTick();
-      store.state.diffs.currentDiffFileId = '333';
-
-      expect(wrapper.vm.currentDiffIndex).toBe(2);
-
-      wrapper.vm.jumpToFile(+1);
-
-      expect(wrapper.vm.currentDiffIndex).toBe(2);
-      expect(spy).not.toHaveBeenCalled();
-    });
-
-    it('does not jump to next file from the last one', async () => {
-      await nextTick();
-      expect(wrapper.vm.currentDiffIndex).toBe(0);
+    it('does not jump to previous file from the first one', () => {
+      store.getters['diffs/currentDiffIndex'] = 0;
 
       wrapper.vm.jumpToFile(-1);
 
-      expect(wrapper.vm.currentDiffIndex).toBe(0);
-      expect(spy).not.toHaveBeenCalled();
+      expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('does not jump to next file from the last one', () => {
+      store.getters['diffs/currentDiffIndex'] = dummyBlobs.length - 1;
+
+      wrapper.vm.jumpToFile(+1);
+
+      expect(store.dispatch).not.toHaveBeenCalled();
     });
   });
 
   describe('commit watcher', () => {
-    const spy = () => {
-      jest.spyOn(wrapper.vm, 'refetchDiffData').mockImplementation(() => {});
-      jest.spyOn(wrapper.vm, 'adjustView').mockImplementation(() => {});
-    };
-
     beforeEach(() => {
       setWindowLocation(COMMIT_URL);
       document.title = 'My Title';
-    });
-
-    beforeEach(() => {
       jest.spyOn(urlUtils, 'updateHistory');
     });
 
     it('when the commit changes and the app is not loading it should update the history, refetch the diff data, and update the view', async () => {
-      createComponent({}, ({ state }) => {
-        state.diffs.commit = { ...state.diffs.commit, id: 'OLD' };
-      });
-      spy();
+      store.state.diffs.commit = { id: 'OLD' };
+      createComponent();
 
       store.state.diffs.commit = { id: 'NEW' };
 
@@ -470,8 +405,10 @@ describe('diffs/components/app', () => {
         title: document.title,
         url: UPDATED_COMMIT_URL,
       });
-      expect(wrapper.vm.refetchDiffData).toHaveBeenCalled();
-      expect(wrapper.vm.adjustView).toHaveBeenCalled();
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/setBaseConfig', defaultBaseConfig);
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/fetchDiffFilesMeta');
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/fetchDiffFilesBatch');
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/fetchCoverageFiles');
     });
 
     it.each`
@@ -481,29 +418,25 @@ describe('diffs/components/app', () => {
     `(
       'given `{ "isLoading": $isLoading, "oldSha": "$oldSha", "newSha": "$newSha" }`, nothing should happen',
       async ({ isLoading, oldSha, newSha }) => {
-        createComponent({}, ({ state }) => {
-          state.diffs.isLoading = isLoading;
-          state.diffs.commit = { ...state.diffs.commit, id: oldSha };
-        });
-        spy();
+        store.state.diffs.isLoading = isLoading;
+        store.state.diffs.commit = { id: oldSha };
+        createComponent();
 
         store.state.diffs.commit = { id: newSha };
 
         await nextTick();
         expect(urlUtils.updateHistory).not.toHaveBeenCalled();
-        expect(wrapper.vm.refetchDiffData).not.toHaveBeenCalled();
-        expect(wrapper.vm.adjustView).not.toHaveBeenCalled();
+        expect(store.dispatch).toHaveBeenCalledWith('diffs/setBaseConfig', defaultBaseConfig);
+        expect(store.dispatch).not.toHaveBeenCalledWith('diffs/fetchDiffFilesMeta');
+        expect(store.dispatch).not.toHaveBeenCalledWith('diffs/fetchDiffFilesBatch');
+        expect(store.dispatch).not.toHaveBeenCalledWith('diffs/fetchCoverageFiles');
       },
     );
   });
 
   describe('diffs', () => {
     it('should render compare versions component', () => {
-      createComponent({}, ({ state }) => {
-        state.diffs.mergeRequestDiffs = diffsMockData;
-        state.diffs.targetBranchName = 'target-branch';
-        state.diffs.mergeRequestDiff = mergeRequestDiff;
-      });
+      createComponent();
 
       expect(wrapper.findComponent(CompareVersions).exists()).toBe(true);
       expect(wrapper.findComponent(CompareVersions).props()).toEqual(
@@ -516,13 +449,13 @@ describe('diffs/components/app', () => {
     describe('warnings', () => {
       describe('hidden files', () => {
         it('should render hidden files warning if render overflow warning is present', () => {
-          createComponent({}, ({ state }) => {
-            state.diffs.renderOverflowWarning = true;
-            state.diffs.realSize = '5';
-            state.diffs.plainDiffPath = 'plain diff path';
-            state.diffs.emailPatchPath = 'email patch path';
-            state.diffs.size = 1;
-          });
+          store.state.diffs.renderOverflowWarning = true;
+          store.state.diffs.realSize = '5';
+          store.state.diffs.plainDiffPath = 'plain diff path';
+          store.state.diffs.emailPatchPath = 'email patch path';
+          store.state.diffs.size = 1;
+
+          createComponent();
 
           expect(wrapper.findComponent(HiddenFilesWarning).exists()).toBe(true);
           expect(wrapper.findComponent(HiddenFilesWarning).props()).toEqual(
@@ -538,20 +471,17 @@ describe('diffs/components/app', () => {
 
       describe('collapsed files', () => {
         it('should render the collapsed files warning if there are any automatically collapsed files', () => {
-          createComponent({}, ({ state }) => {
-            state.diffs.diffFiles = [{ viewer: { automaticallyCollapsed: true } }];
-          });
+          store.getters['diffs/whichCollapsedTypes'] = { automatic: true };
+
+          createComponent();
 
           expect(getCollapsedFilesWarning(wrapper).exists()).toBe(true);
         });
 
         it('should not render the collapsed files warning if there are no automatically collapsed files', () => {
-          createComponent({}, ({ state }) => {
-            state.diffs.diffFiles = [
-              { viewer: { automaticallyCollapsed: false, manuallyCollapsed: true } },
-              { viewer: { automaticallyCollapsed: false, manuallyCollapsed: false } },
-            ];
-          });
+          store.getters['diffs/whichCollapsedTypes'] = { automatic: false };
+
+          createComponent();
 
           expect(getCollapsedFilesWarning(wrapper).exists()).toBe(false);
         });
@@ -559,29 +489,25 @@ describe('diffs/components/app', () => {
     });
 
     it('should display commit widget if store has a commit', () => {
-      createComponent({}, () => {
-        store.state.diffs.commit = {
-          author: 'John Doe',
-        };
-      });
+      store.state.diffs.commit = {
+        author: 'John Doe',
+      };
+
+      createComponent();
 
       expect(wrapper.findComponent(CommitWidget).exists()).toBe(true);
     });
 
     it('should display diff file if there are diff files', () => {
-      createComponent({}, ({ state }) => {
-        state.diffs.diffFiles = [{ file_hash: '111', file_path: '111.js' }];
-        state.diffs.treeEntries = {
-          111: { type: 'blob', fileHash: '111', path: '111.js' },
-          123: { type: 'blob', fileHash: '123', path: '123.js' },
-          312: { type: 'blob', fileHash: '312', path: '312.js' },
-        };
-      });
+      const files = [{ file_hash: '111', file_path: '111.js' }];
+      store.state.diffs.diffFiles = files;
+      store.getters['diffs/flatBlobsList'] = files;
+      store.getters['diffs/isVirtualScrollingEnabled'] = true;
+
+      createComponent();
 
       expect(wrapper.findComponent({ name: 'DynamicScroller' }).exists()).toBe(true);
-      expect(wrapper.findComponent({ name: 'DynamicScroller' }).props('items')).toBe(
-        store.state.diffs.diffFiles,
-      );
+      expect(wrapper.findComponent({ name: 'DynamicScroller' }).props('items')).toBe(files);
     });
 
     it("doesn't render tree list when no changes exist", () => {
@@ -591,9 +517,10 @@ describe('diffs/components/app', () => {
     });
 
     it('should render tree list', () => {
-      createComponent({}, ({ state }) => {
-        state.diffs.treeEntries = { 111: { type: 'blob', fileHash: '111', path: '111.js' } };
-      });
+      store.getters['diffs/flatBlobsList'] = [{ type: 'blob', fileHash: '111', path: '111.js' }];
+      store.getters['diffs/isVirtualScrollingEnabled'] = false;
+
+      createComponent();
 
       expect(wrapper.findComponent(TreeList).exists()).toBe(true);
     });
@@ -605,10 +532,10 @@ describe('diffs/components/app', () => {
     });
 
     it('calls setShowTreeList when only 1 file', () => {
-      createComponent({}, ({ state }) => {
-        state.diffs.treeEntries = { 123: { type: 'blob', fileHash: '123' } };
-      });
-      jest.spyOn(store, 'dispatch');
+      store.getters['diffs/flatBlobsList'] = [{ type: 'blob', fileHash: '123' }];
+      store.getters['diffs/isVirtualScrollingEnabled'] = false;
+
+      createComponent();
       wrapper.vm.setTreeDisplay();
 
       expect(store.dispatch).toHaveBeenCalledWith('diffs/setShowTreeList', {
@@ -618,13 +545,13 @@ describe('diffs/components/app', () => {
     });
 
     it('calls setShowTreeList with true when more than 1 file is in tree entries map', () => {
-      createComponent({}, ({ state }) => {
-        state.diffs.treeEntries = {
-          111: { type: 'blob', fileHash: '111', path: '111.js' },
-          123: { type: 'blob', fileHash: '123', path: '123.js' },
-        };
-      });
-      jest.spyOn(store, 'dispatch');
+      store.getters['diffs/flatBlobsList'] = [
+        { type: 'blob', fileHash: '111', path: '111.js' },
+        { type: 'blob', fileHash: '123', path: '123.js' },
+      ];
+      store.getters['diffs/isVirtualScrollingEnabled'] = false;
+
+      createComponent();
 
       wrapper.vm.setTreeDisplay();
 
@@ -641,10 +568,7 @@ describe('diffs/components/app', () => {
     `('calls setShowTreeList with localstorage $showTreeList', ({ showTreeList }) => {
       localStorage.setItem('mr_tree_show', showTreeList);
 
-      createComponent({}, ({ state }) => {
-        state.diffs.treeEntries['123'] = { sha: '123' };
-      });
-      jest.spyOn(store, 'dispatch');
+      createComponent();
 
       wrapper.vm.setTreeDisplay();
 
@@ -656,15 +580,18 @@ describe('diffs/components/app', () => {
   });
 
   describe('file-by-file', () => {
-    it('renders a single diff', async () => {
-      createComponent({ fileByFileUserPreference: true }, ({ state }) => {
-        state.diffs.treeEntries = {
-          123: { type: 'blob', fileHash: '123' },
-          312: { type: 'blob', fileHash: '312' },
-        };
-        state.diffs.diffFiles.push({ file_hash: '312' });
-      });
+    beforeEach(() => {
+      store.getters['diffs/flatBlobsList'] = [
+        { type: 'blob', fileHash: '123' },
+        { type: 'blob', fileHash: '312' },
+      ];
+      store.getters['diffs/isVirtualScrollingEnabled'] = false;
+    });
 
+    it('renders a single diff', async () => {
+      store.state.diffs.diffFiles = [{ file_hash: '312' }];
+
+      createComponent({ props: { fileByFileUserPreference: true } });
       await nextTick();
 
       expect(wrapper.findAllComponents(DiffFile).length).toBe(1);
@@ -674,40 +601,37 @@ describe('diffs/components/app', () => {
       const fileByFileNav = () => wrapper.find('[data-testid="file-by-file-navigation"]');
       const paginator = () => fileByFileNav().findComponent(GlPagination);
 
-      it('sets previous button as disabled', async () => {
-        createComponent({ fileByFileUserPreference: true }, ({ state }) => {
-          state.diffs.treeEntries = {
-            123: { type: 'blob', fileHash: '123' },
-            312: { type: 'blob', fileHash: '312' },
-          };
-        });
+      beforeEach(() => {
+        store.state.diffs.viewDiffsFileByFile = true;
+      });
 
+      it('sets previous button as disabled', async () => {
+        store.getters['diffs/currentDiffIndex'] = 0;
+
+        createComponent({ props: { fileByFileUserPreference: true } });
         await nextTick();
 
+        expect(fileByFileNav().exists()).toBe(true);
         expect(paginator().attributes('prevpage')).toBe(undefined);
         expect(paginator().attributes('nextpage')).toBe('2');
       });
 
       it('sets next button as disabled', async () => {
-        createComponent({ fileByFileUserPreference: true }, ({ state }) => {
-          state.diffs.treeEntries = {
-            123: { type: 'blob', fileHash: '123' },
-            312: { type: 'blob', fileHash: '312' },
-          };
-          state.diffs.currentDiffFileId = '312';
-        });
+        store.getters['diffs/currentDiffIndex'] = 1;
 
+        createComponent({ props: { fileByFileUserPreference: true } });
         await nextTick();
 
+        expect(fileByFileNav().exists()).toBe(true);
         expect(paginator().attributes('prevpage')).toBe('1');
         expect(paginator().attributes('nextpage')).toBe(undefined);
       });
 
       it("doesn't display when there's fewer than 2 files", async () => {
-        createComponent({ fileByFileUserPreference: true }, ({ state }) => {
-          state.diffs.treeEntries = { 123: { type: 'blob', fileHash: '123' } };
-          state.diffs.currentDiffFileId = '123';
-        });
+        store.getters['diffs/currentDiffIndex'] = 0;
+        store.getters['diffs/flatBlobsList'] = [store.getters['diffs/flatBlobsList'][0]];
+
+        createComponent({ props: { fileByFileUserPreference: true } });
 
         await nextTick();
 
@@ -715,29 +639,23 @@ describe('diffs/components/app', () => {
       });
 
       it.each`
-        currentDiffFileId | targetFile
-        ${'123'}          | ${2}
-        ${'312'}          | ${1}
+        currentDiffIndex | targetFile
+        ${0}             | ${2}
+        ${1}             | ${1}
       `(
         'calls navigateToDiffFileIndex with $index when $link is clicked',
-        async ({ currentDiffFileId, targetFile }) => {
-          createComponent({ fileByFileUserPreference: true }, ({ state }) => {
-            state.diffs.treeEntries = {
-              123: { type: 'blob', fileHash: '123' },
-              312: { type: 'blob', fileHash: '312' },
-            };
-            state.diffs.currentDiffFileId = currentDiffFileId;
-          });
-
+        async ({ currentDiffIndex, targetFile }) => {
+          store.getters['diffs/currentDiffIndex'] = currentDiffIndex;
+          createComponent({ props: { fileByFileUserPreference: true } });
           await nextTick();
-
-          jest.spyOn(wrapper.vm, 'navigateToDiffFileIndex');
 
           paginator().vm.$emit('input', targetFile);
-
           await nextTick();
 
-          expect(wrapper.vm.navigateToDiffFileIndex).toHaveBeenCalledWith(targetFile - 1);
+          expect(store.dispatch).toHaveBeenCalledWith(
+            'diffs/navigateToDiffFileIndex',
+            targetFile - 1,
+          );
         },
       );
     });
@@ -750,9 +668,12 @@ describe('diffs/components/app', () => {
     });
 
     it('does render findings-drawer when codeQualityInlineDrawer flag is on', () => {
-      createComponent({}, () => {}, {
-        glFeatures: {
-          codeQualityInlineDrawer: true,
+      store.getters['findingsDrawer/activeDrawer'] = {};
+      createComponent({
+        provide: {
+          glFeatures: {
+            codeQualityInlineDrawer: true,
+          },
         },
       });
       expect(wrapper.findComponent(findingsDrawer).exists()).toBe(true);

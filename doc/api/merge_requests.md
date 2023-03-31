@@ -1633,6 +1633,8 @@ curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://git
 
 ## Merge a merge request
 
+> [`PUT` method changed to `POST`](https://gitlab.com/gitlab-org/gitlab/-/issues/196730) in GitLab 16.0.
+
 Accept and merge changes submitted with merge request using this API.
 
 ```plaintext

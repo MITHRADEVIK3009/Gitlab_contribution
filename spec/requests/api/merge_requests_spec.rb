@@ -2774,9 +2774,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
 
     it 'returns 405 for deprecated PUT method' do
       expect { put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user) }
-        .to change { merge_request.reload.merged? }
-        .from(false)
-        .to(true)
+        .not_to change { merge_request.reload.merged? }
 
       expect(response).to have_gitlab_http_status(:method_not_allowed)
     end

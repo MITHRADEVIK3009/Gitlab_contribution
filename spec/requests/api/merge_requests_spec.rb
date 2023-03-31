@@ -2768,7 +2768,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
   end
 
   describe "PUT /projects/:id/merge_requests/:merge_request_iid/merge", :clean_gitlab_redis_cache do
-    let(:project) { create(:project, :repository, namespace: user.namespace) }
+    let_it_be(:project) { create(:project, :repository, namespace: user.namespace) }
     let(:merge_request) { create(:merge_request, :simple, author: user, source_project: project, source_branch: 'markdown', title: 'Test') }
     let(:pipeline) { create(:ci_pipeline, project: project) }
 

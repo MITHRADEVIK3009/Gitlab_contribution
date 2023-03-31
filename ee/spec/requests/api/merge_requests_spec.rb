@@ -318,11 +318,22 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
   end
 
   describe "PUT /projects/:id/merge_requests/:merge_request_iid/merge" do
-    it 'returns 422 if merge request was not approved' do
+    it 'returns 405 for deprecated PUT method' do
       project.add_developer(create(:user))
       project.update!(approvals_before_merge: 1)
 
       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
+
+      expect(response).to have_gitlab_http_status(:method_not_allowed)
+    end
+  end
+
+  describe "POST /projects/:id/merge_requests/:merge_request_iid/merge" do
+    it 'returns 422 if merge request was not approved' do
+      project.add_developer(create(:user))
+      project.update!(approvals_before_merge: 1)
+
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
 
       expect(response).to have_gitlab_http_status(:unprocessable_entity)
     end
@@ -333,7 +344,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       project.update!(approvals_before_merge: 1)
       merge_request.approvals.create!(user: approver)
 
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
 
       expect(response).to have_gitlab_http_status(:ok)
     end

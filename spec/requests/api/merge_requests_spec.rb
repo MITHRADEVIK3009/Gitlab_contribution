@@ -2772,8 +2772,23 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
     let(:merge_request) { create(:merge_request, :simple, author: user, source_project: project, source_branch: 'markdown', title: 'Test') }
     let(:pipeline) { create(:ci_pipeline, project: project) }
 
-    it "returns merge_request in case of success" do
+    it 'returns 405 for deprecated PUT method' do
       expect { put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user) }
+        .to change { merge_request.reload.merged? }
+        .from(false)
+        .to(true)
+
+      expect(response).to have_gitlab_http_status(:method_not_allowed)
+    end
+  end
+
+  describe "POST /projects/:id/merge_requests/:merge_request_iid/merge", :clean_gitlab_redis_cache do
+    let(:project) { create(:project, :repository, namespace: user.namespace) }
+    let(:merge_request) { create(:merge_request, :simple, author: user, source_project: project, source_branch: 'markdown', title: 'Test') }
+    let(:pipeline) { create(:ci_pipeline, project: project) }
+
+    it "returns merge_request in case of success" do
+      expect { post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user) }
         .to change { merge_request.reload.merged? }
         .from(false)
         .to(true)
@@ -2787,7 +2802,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
           expect(service).to receive(:execute)
         end
 
-        expect { put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user) }
+        expect { post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user) }
           .not_to change { merge_request.reload.merged? }
 
         expect(response).to have_gitlab_http_status(:unprocessable_entity)
@@ -2800,7 +2815,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
         allow(merge_request).to receive(:can_be_merged?).and_return(false)
       end
 
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
 
       expect(response).to have_gitlab_http_status(:unprocessable_entity)
       expect(json_response['message']).to eq('Branch cannot be merged')
@@ -2808,14 +2823,14 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
 
     it "returns 422 if merge_request is not open", :aggregate_failures do
       merge_request.close
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
       expect(response).to have_gitlab_http_status(:unprocessable_entity)
       expect(json_response['message']).to eq('422 Unprocessable Entity')
     end
 
     it "returns 422 if merge_request is a draft", :aggregate_failures do
       merge_request.update_attribute(:title, "Draft: #{merge_request.title}")
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
       expect(response).to have_gitlab_http_status(:unprocessable_entity)
       expect(json_response['message']).to eq('422 Unprocessable Entity')
     end
@@ -2828,7 +2843,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
              sha: merge_request.diff_head_sha,
              merge_requests_as_head_pipeline: [merge_request])
 
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
 
       expect(response).to have_gitlab_http_status(:unprocessable_entity)
       expect(json_response['message']).to eq('422 Unprocessable Entity')
@@ -2837,27 +2852,27 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
     it "returns 403 if user has no permissions to merge", :aggregate_failures do
       user2 = create(:user)
       project.add_reporter(user2)
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user2)
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user2)
       expect(response).to have_gitlab_http_status(:forbidden)
       expect(json_response['message']).to eq('403 Forbidden')
     end
 
     it "returns 409 if the SHA parameter doesn't match", :aggregate_failures do
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { sha: merge_request.diff_head_sha.reverse }
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { sha: merge_request.diff_head_sha.reverse }
 
       expect(response).to have_gitlab_http_status(:conflict)
       expect(json_response['message']).to start_with('SHA does not match HEAD of source branch')
     end
 
     it "succeeds if the SHA parameter matches" do
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { sha: merge_request.diff_head_sha }
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { sha: merge_request.diff_head_sha }
 
       expect(response).to have_gitlab_http_status(:ok)
     end
 
     it "updates the MR's squash attribute" do
       expect do
-        put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { squash: true }
+        post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { squash: true }
       end.to change { merge_request.reload.squash_on_merge? }
 
       expect(response).to have_gitlab_http_status(:ok)
@@ -2869,7 +2884,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
         sha: merge_request.diff_head_sha,
         merge_requests_as_head_pipeline: [merge_request])
 
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { merge_when_pipeline_succeeds: true }
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { merge_when_pipeline_succeeds: true }
 
       expect(response).to have_gitlab_http_status(:unprocessable_entity)
       expect(merge_request.reload.state).to eq('opened')
@@ -2878,7 +2893,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
     it 'merges if the head pipeline already succeeded and `merge_when_pipeline_succeeds` is passed', :aggregate_failures do
       create(:ci_pipeline, :success, sha: merge_request.diff_head_sha, merge_requests_as_head_pipeline: [merge_request])
 
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { merge_when_pipeline_succeeds: true }
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { merge_when_pipeline_succeeds: true }
 
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response['state']).to eq('merged')
@@ -2888,7 +2903,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       allow_any_instance_of(MergeRequest).to receive_messages(head_pipeline: pipeline, actual_head_pipeline: pipeline)
       allow(pipeline).to receive(:active?).and_return(true)
 
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { merge_when_pipeline_succeeds: true }
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { merge_when_pipeline_succeeds: true }
 
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response['title']).to eq('Test')
@@ -2900,7 +2915,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       allow(pipeline).to receive(:active?).and_return(true)
       project.update_attribute(:only_allow_merge_if_pipeline_succeeds, true)
 
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { merge_when_pipeline_succeeds: true }
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { merge_when_pipeline_succeeds: true }
 
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response['title']).to eq('Test')
@@ -2908,13 +2923,13 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
     end
 
     it "returns 404 for an invalid merge request IID" do
-      put api("/projects/#{project.id}/merge_requests/#{non_existing_record_iid}/merge", user)
+      post api("/projects/#{project.id}/merge_requests/#{non_existing_record_iid}/merge", user)
 
       expect(response).to have_gitlab_http_status(:not_found)
     end
 
     it "returns 404 if the merge request id is used instead of iid" do
-      put api("/projects/#{project.id}/merge_requests/#{merge_request.id}/merge", user)
+      post api("/projects/#{project.id}/merge_requests/#{merge_request.id}/merge", user)
 
       expect(response).to have_gitlab_http_status(:not_found)
     end
@@ -2927,7 +2942,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       it "results in a specific squash commit message when set" do
         squash_commit_message = 'My custom squash commit message'
 
-        put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: {
+        post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: {
           squash: true,
           squash_commit_message: squash_commit_message
         }
@@ -2936,7 +2951,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       end
 
       it "results in a default squash commit message when not set" do
-        put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { squash: true }
+        post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user), params: { squash: true }
 
         expect(squash_commit.message.chomp).to eq(merge_request.default_squash_commit_message.chomp)
       end
@@ -2947,7 +2962,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       let(:source_branch) { merge_request.source_branch }
 
       it 'removes the source branch when set', :aggregate_failures do
-        put(
+        post(
           api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user),
           params: { should_remove_source_branch: true }
         )
@@ -2967,7 +2982,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       end
 
       it 'removes the source branch', :aggregate_failures do
-        put(
+        post(
           api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
         )
 
@@ -2977,7 +2992,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       end
 
       it 'does not remove the source branch', :aggregate_failures do
-        put(
+        post(
           api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user),
           params: { should_remove_source_branch: false }
         )
@@ -2996,7 +3011,7 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       end
 
       it "records the squash commit SHA and returns it in the response", :aggregate_failures do
-        put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
+        post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/merge", user)
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['squash_commit_sha'].length).to eq(40)

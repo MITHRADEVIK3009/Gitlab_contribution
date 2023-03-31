@@ -1636,7 +1636,7 @@ curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://git
 Accept and merge changes submitted with merge request using this API.
 
 ```plaintext
-PUT /projects/:id/merge_requests/:merge_request_iid/merge
+POST /projects/:id/merge_requests/:merge_request_iid/merge
 ```
 
 Supported attributes:

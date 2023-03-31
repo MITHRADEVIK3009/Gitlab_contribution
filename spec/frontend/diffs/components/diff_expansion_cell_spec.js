@@ -2,8 +2,10 @@ import { mount } from '@vue/test-utils';
 import DiffExpansionCell from '~/diffs/components/diff_expansion_cell.vue';
 import { INLINE_DIFF_VIEW_TYPE } from '~/diffs/constants';
 import { getPreviousLineIndex } from '~/diffs/store/utils';
-import { createStore } from '~/mr_notes/stores';
+import store from '~/mr_notes/stores';
 import { getDiffFileMock } from '../mock_data/diff_file';
+
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 const EXPAND_UP_CLASS = '.js-unfold';
 const EXPAND_DOWN_CLASS = '.js-unfold-down';
@@ -53,14 +55,13 @@ function getLine(file, type, index) {
 describe('DiffExpansionCell', () => {
   let mockFile;
   let mockLine;
-  let store;
 
   beforeEach(() => {
     mockFile = getDiffFileMock();
     mockLine = getLine(mockFile, INLINE_DIFF_VIEW_TYPE, 8);
-    store = createStore();
+
+    store.reset();
     store.state.diffs.diffFiles = [mockFile];
-    jest.spyOn(store, 'dispatch').mockReturnValue(Promise.resolve());
   });
 
   const createComponent = (options = {}) => {
@@ -74,7 +75,12 @@ describe('DiffExpansionCell', () => {
     };
     const propsData = { ...defaults, ...options };
 
-    return mount(DiffExpansionCell, { store, propsData });
+    return mount(DiffExpansionCell, {
+      mocks: {
+        $store: store,
+      },
+      propsData,
+    });
   };
 
   const findExpandUp = (wrapper) => wrapper.find(EXPAND_UP_CLASS);

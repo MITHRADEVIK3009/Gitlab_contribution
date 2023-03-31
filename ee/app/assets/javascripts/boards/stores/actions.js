@@ -12,7 +12,6 @@ import * as typesCE from '~/boards/stores/mutation_types';
 import { TYPENAME_ITERATION, TYPENAME_ITERATIONS_CADENCE } from '~/graphql_shared/constants';
 import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
 import { TYPE_EPIC, TYPE_ASSIGNEE, WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
-import { fetchPolicies } from '~/lib/graphql';
 import { historyPushState, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import { mergeUrlParams, removeParams, queryToObject } from '~/lib/utils/url_utility';
 import { s__ } from '~/locale';
@@ -20,17 +19,13 @@ import searchIterationQuery from 'ee/issues/list/queries/search_iterations.query
 import searchIterationCadencesQuery from 'ee/issues/list/queries/search_iteration_cadences.query.graphql';
 import epicBoardListQuery from 'ee/boards/graphql/epic_board_lists_deferred.query.graphql';
 import {
-  EpicFilterType,
   FilterFields,
   IterationIDs,
-  DEFAULT_BOARD_LIST_ITEMS_SIZE,
   GroupByParamType,
 } from 'ee_else_ce/boards/constants';
 import {
   fullEpicBoardId,
   formatEpic,
-  formatListEpics,
-  formatEpicListsPageInfo,
   formatEpicInput,
   FiltersInfo,
 } from '../boards_util';
@@ -40,43 +35,13 @@ import createEpicBoardListMutation from '../graphql/epic_board_list_create.mutat
 import epicCreateMutation from '../graphql/epic_create.mutation.graphql';
 import epicMoveListMutation from '../graphql/epic_move_list.mutation.graphql';
 import listUpdateLimitMetricsMutation from '../graphql/list_update_limit_metrics.mutation.graphql';
-import listsEpicsQuery from '../graphql/lists_epics.query.graphql';
-import listsEpicsWithColorQuery from '../graphql/lists_epics_with_color.query.graphql';
 import subGroupsQuery from '../graphql/sub_groups.query.graphql';
 import currentIterationQuery from '../graphql/board_current_iteration.query.graphql';
 import updateBoardEpicUserPreferencesMutation from '../graphql/update_board_epic_user_preferences.mutation.graphql';
 import { fetchEpicsSwimlanes, fetchIssuesForEpic } from './epics_actions'
-import { fetchAndFormatListIssues } from './action_utils';
+import { fetchAssigneeSwimlanes, fetchIssuesForAssignee } from './assignee_actions'
 
 import * as types from './mutation_types';
-
-
-const fetchAndFormatListEpics = (state, { fetchPolicy, ...extraVariables }) => {
-  const { fullPath, boardId, filterParams } = state;
-
-  const variables = {
-    fullPath,
-    boardId: fullEpicBoardId(boardId),
-    filters: { ...filterParams },
-    ...extraVariables,
-  };
-
-  const query = gon?.features?.epicColorHighlight ? listsEpicsWithColorQuery : listsEpicsQuery;
-
-  return gqlClient
-    .query({
-      query,
-      context: {
-        isSingleRequest: true,
-      },
-      variables,
-      fetchPolicy,
-    })
-    .then(({ data }) => {
-      const { lists } = data.group.board;
-      return { listItems: formatListEpics(lists), listPageInfo: formatEpicListsPageInfo(lists) };
-    });
-};
 
 export { gqlClient };
 
@@ -259,21 +224,30 @@ export default {
     );
     if (getters.isSwimlanesOn) {
       dispatch('resetGroups');
-      dispatch('fetchGroupsSwimlanes');
+      dispatch('fetchGroupingSwimlanes');
     }
 
     dispatch('fetchLists', { resetLists });
     dispatch('resetIssues');
   },
 
-  fetchGroupsSwimlanes({ state, commit }, { fetchNext = false } = {}) {
-    return fetchEpicsSwimlanes({ state, commit }, { fetchNext } );
+  fetchGroupingSwimlanes({ state, commit, getters }, { fetchNext = false, groupByType } = {}) {
+    switch (groupByType) {
+      case GroupByParamType.epic:
+        return fetchEpicsSwimlanes({ state, commit }, { fetchNext } );
+      case GroupByParamType.assignee:
+        return fetchAssigneeSwimlanes({ state, commit, getters }, { fetchNext } );
+      default:
+        throw new Error();
+    }
   },
 
   fetchIssuesForGroup(context, groupByType, ...params) {
     switch (groupByType) {
       case GroupByParamType.epic:
         return fetchIssuesForEpic(context, ...params);
+      case GroupByParamType.assignees:
+        return fetchIssuesForAssignee(context, ...params);
       default:
         throw new Error();
     }
@@ -340,55 +314,6 @@ export default {
       .catch(() => {
         dispatch('handleUpdateListFailure');
       });
-  },
-
-  fetchItemsForList: (
-    { state, commit, getters },
-    { listId, fetchNext = false, noEpicIssues = false },
-  ) => {
-    if (!listId) return null;
-
-    commit(types.REQUEST_ITEMS_FOR_LIST, { listId, fetchNext });
-
-    const { epicId, ...filterParams } = state.filterParams;
-
-    if (noEpicIssues && epicId !== undefined) {
-      return null;
-    }
-
-    const variables = {
-      id: listId,
-      filters: noEpicIssues
-        ? { ...filterParams, epicWildcardId: EpicFilterType.none.toUpperCase() }
-        : { ...filterParams, epicId },
-      after: fetchNext ? state.pageInfoByListId[listId].endCursor : undefined,
-      first: DEFAULT_BOARD_LIST_ITEMS_SIZE,
-      ...(!fetchNext ? { fetchPolicy: fetchPolicies.NO_CACHE } : {}),
-    };
-
-    if (getters.isEpicBoard) {
-      return fetchAndFormatListEpics(state, variables)
-        .then(({ listItems, listPageInfo }) => {
-          commit(types.RECEIVE_ITEMS_FOR_LIST_SUCCESS, {
-            listItems,
-            listPageInfo,
-            listId,
-            noEpicIssues,
-          });
-        })
-        .catch(() => commit(types.RECEIVE_ITEMS_FOR_LIST_FAILURE, listId));
-    }
-
-    return fetchAndFormatListIssues(state, variables)
-      .then(({ listItems, listPageInfo }) => {
-        commit(types.RECEIVE_ITEMS_FOR_LIST_SUCCESS, {
-          listItems,
-          listPageInfo,
-          listId,
-          noEpicIssues,
-        });
-      })
-      .catch(() => commit(types.RECEIVE_ITEMS_FOR_LIST_FAILURE, listId));
   },
 
   toggleEpicSwimlanes: ({ state, commit, dispatch }) => {

@@ -41,7 +41,7 @@ export const fetchEpicsSwimlanes = ({ state, commit }, { fetchNext = false } = {
         .catch(() => commit(types.RECEIVE_SWIMLANES_FAILURE));
     }
 
-export const fetchIssuesForEpic = ({ state, commit }, epicId) => {
+export const fetchIssuesForEpic = ({ state, commit }, { id: epicId }) => {
         commit(types.REQUEST_ISSUES_FOR_EPIC, epicId);
         
         const { filterParams } = state;

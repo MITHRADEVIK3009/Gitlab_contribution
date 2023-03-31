@@ -52,31 +52,20 @@ export default {
     },
   },
   methods: {
-    ...mapActions(['fetchGroupsSwimlanes', 'fetchLists']),
+    ...mapActions(['fetchGroupingSwimlanes', 'fetchLists']),
     toggleSwimlanes(selection) {
       switch(selection) {
         case GroupByParamType.epic:
-          historyPushState(
-            mergeUrlParams({ group_by: GroupByParamType.epic }, window.location.href, {
-              spreadArrays: true,
-            }),
-          );
-          this.$emit('toggleSwimlanes', GroupByParamType.epic);
-          if (!this.isApolloBoard) {
-            this.fetchGroupsSwimlanes();
-            this.fetchLists();
-          }
-          break;
         case GroupByParamType.assignee:
           historyPushState(
-            mergeUrlParams({ group_by: GroupByParamType.assignee }, window.location.href, {
+            mergeUrlParams({ group_by: selection }, window.location.href, {
               spreadArrays: true,
             }),
           );
-          this.$emit('toggleSwimlanes', GroupByParamType.assignee);
+          this.$emit('toggleSwimlanes',selection);
           if (!this.isApolloBoard) {
-            this.fetchGroupsSwimlanes();
             this.fetchLists();
+            this.fetchGroupingSwimlanes({ groupByType: selection });
           }
           break;
         default:

@@ -42,6 +42,10 @@ export default {
     Vue.set(state.groupingsFlags, epicId, { isLoading: true });
   },
 
+  [mutationTypes.RECEIVE_ISSUES_FOR_ASSIGNEE_SUCCESS]: (state, epicId) => {
+    Vue.set(state.groupingsFlags, epicId, { isLoading: true });
+  },
+
   [mutationTypes.RECEIVE_ISSUES_FOR_EPIC_SUCCESS]: (state, { listData, boardItems, epicId }) => {
     Object.entries(listData).forEach(([listId, list]) => {
       Vue.set(

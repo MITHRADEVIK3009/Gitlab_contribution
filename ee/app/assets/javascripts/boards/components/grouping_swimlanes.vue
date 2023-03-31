@@ -175,7 +175,7 @@ export default {
   watch: {
     filterParams: {
       handler() {
-        Promise.all(this.groups.map((group) => this.fetchIssuesForGroup(GroupByParamType.epic, group.id)))
+        Promise.all(this.groups.map((group) => this.fetchIssuesForGroup(GroupByParamType.epic, group)))
           .then(() => this.doneLoadingSwimlanesItems())
           .catch(() => {});
       },
@@ -195,7 +195,7 @@ export default {
   methods: {
     ...mapActions([
       'moveList',
-      'fetchGroupsSwimlanes',
+      'fetchGroupingSwimlanes',
       'fetchIssuesForGroup',
       'fetchItemsForList',
       'doneLoadingSwimlanesItems',
@@ -212,7 +212,7 @@ export default {
         });
         this.isLoadingMore = false;
       } else {
-        this.fetchGroupsSwimlanes({ fetchNext: true });
+        this.fetchGroupingSwimlanes({ fetchNext: true, groupByType: this.swimlanesSelection });
       }
     },
     fetchMoreUnassignedIssues() {
@@ -251,6 +251,12 @@ export default {
     },
     openUnassignedLane() {
       this.isUnassignedCollapsed = false;
+    },
+    isEpicSwimlane() {
+      return this.swimlanesSelection === GroupByParamType.epic;
+    },
+    isAssigneeSwimlane() {
+      return this.swimlanesSelection === GroupByParamType.assignee;
     },
   },
 };
@@ -340,9 +346,16 @@ export default {
                 @click="toggleUnassignedLane"
               />
               <span
+                v-if="isEpicSwimlane()"
                 class="gl-mr-3 gl-font-weight-bold gl-white-space-nowrap gl-text-overflow-ellipsis gl-overflow-hidden"
               >
-                {{ __('Issues with no group assigned') }}
+                {{ __('Issues with no epic assigned') }}
+              </span>
+              <span
+                v-else-if="isAssigneeSwimlane()"
+                class="gl-mr-3 gl-font-weight-bold gl-white-space-nowrap gl-text-overflow-ellipsis gl-overflow-hidden"
+              >
+                {{ __('Issues with no assignee') }}
               </span>
             </div>
           </div>

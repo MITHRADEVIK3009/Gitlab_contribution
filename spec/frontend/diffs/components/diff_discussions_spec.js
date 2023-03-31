@@ -1,29 +1,44 @@
 import { GlIcon } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
 import DiffDiscussions from '~/diffs/components/diff_discussions.vue';
-import { createStore } from '~/mr_notes/stores';
+import store from '~/mr_notes/stores';
 import DiscussionNotes from '~/notes/components/discussion_notes.vue';
 import NoteableDiscussion from '~/notes/components/noteable_discussion.vue';
 import TimelineEntryItem from '~/vue_shared/components/notes/timeline_entry_item.vue';
 import discussionsMockData from '../mock_data/diff_discussions';
 
 jest.mock('~/behaviors/markdown/render_gfm');
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 describe('DiffDiscussions', () => {
-  let store;
   let wrapper;
   const getDiscussionsMockData = () => [{ ...discussionsMockData }];
 
   const createComponent = (props) => {
-    store = createStore();
     wrapper = mount(DiffDiscussions, {
-      store,
+      mocks: {
+        $store: store,
+      },
       propsData: {
         discussions: getDiscussionsMockData(),
         ...props,
       },
     });
   };
+
+  beforeEach(() => {
+    store.reset();
+
+    store.getters.canUserAddIncidentTimelineEvents = false;
+    store.getters.getNotesDataByProp = jest.fn().mockReturnValue(null);
+    store.getters.getUserDataByProp = jest.fn().mockReturnValue(null);
+    store.getters.targetNoteHash = null;
+    store.getters.userCanReply = false;
+    store.getters['batchComments/shouldRenderDraftRowInDiscussion'] = jest
+      .fn()
+      .mockReturnValue(false);
+    store.getters['diffs/getDiffFileByHash'] = jest.fn().mockReturnValue(null);
+  });
 
   describe('template', () => {
     it('should have notes list', () => {

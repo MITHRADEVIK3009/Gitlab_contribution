@@ -1,76 +1,57 @@
 import { mount } from '@vue/test-utils';
-import Vue from 'vue';
-import Vuex from 'vuex';
-
 import { getDiffFileMock } from 'jest/diffs/mock_data/diff_file';
 import DiffViewComponent from '~/diffs/components/diff_view.vue';
+import store from '~/mr_notes/stores';
 
-import createDiffsStore from '~/diffs/store/modules';
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
-function createComponent({ withCodequality = true, provide = {} }) {
-  const diffFile = getDiffFileMock();
+const diffFile = getDiffFileMock();
 
-  Vue.use(Vuex);
-
-  const store = new Vuex.Store({
-    modules: {
-      diffs: createDiffsStore(),
+const createComponent = () =>
+  mount(DiffViewComponent, {
+    mocks: {
+      $store: store,
     },
-  });
-
-  store.state.diffs.diffFiles = [diffFile];
-
-  if (withCodequality) {
-    store.state.diffs.codequalityDiff = {
-      files: {
-        [diffFile.file_path]: [
-          { line: 1, description: 'Unexpected alert.', severity: 'minor' },
-          {
-            line: 3,
-            description: 'Arrow function has too many statements (52). Maximum allowed is 30.',
-            severity: 'minor',
-          },
-        ],
-      },
-    };
-  }
-
-  const wrapper = mount(DiffViewComponent, {
-    store,
     propsData: {
       diffFile,
       diffLines: [],
     },
-    provide,
   });
 
-  return {
-    wrapper,
-    store,
-  };
-}
-
 describe('EE DiffView', () => {
-  let wrapper;
+  beforeEach(() => {
+    store.reset();
+
+    store.state.diffs.diffFiles = [diffFile];
+
+    store.getters['diffs/commitId'] = null;
+  });
 
   describe('when there is diff data for the file', () => {
     beforeEach(() => {
-      ({ wrapper } = createComponent({
-        withCodequality: true,
-      }));
+      store.state.diffs.codequalityDiff = {
+        files: {
+          [diffFile.file_path]: [
+            { line: 1, description: 'Unexpected alert.', severity: 'minor' },
+            {
+              line: 3,
+              description: 'Arrow function has too many statements (52). Maximum allowed is 30.',
+              severity: 'minor',
+            },
+          ],
+        },
+      };
     });
 
     it('has the with-codequality class', () => {
+      const wrapper = createComponent();
       expect(wrapper.classes('with-codequality')).toBe(true);
     });
   });
 
   describe('when there is no diff data for the file', () => {
-    beforeEach(() => {
-      ({ wrapper } = createComponent({ withCodequality: false }));
-    });
-
     it('does not have the with-codequality class', () => {
+      const wrapper = createComponent();
       expect(wrapper.classes('with-codequality')).toBe(false);
     });
   });

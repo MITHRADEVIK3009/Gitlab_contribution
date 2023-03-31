@@ -1,18 +1,16 @@
 import { mount } from '@vue/test-utils';
-import Vue, { nextTick } from 'vue';
-import Vuex from 'vuex';
+import { nextTick } from 'vue';
 import { GlAvatar } from '@gitlab/ui';
 import waitForPromises from 'helpers/wait_for_promises';
-import DiffsModule from '~/diffs/store/modules';
+import store from '~/mr_notes/stores';
 import NoteActions from '~/notes/components/note_actions.vue';
 import NoteBody from '~/notes/components/note_body.vue';
 import NoteHeader from '~/notes/components/note_header.vue';
 import issueNote from '~/notes/components/noteable_note.vue';
-import NotesModule from '~/notes/stores/modules';
 import { NOTEABLE_TYPE_MAPPING } from '~/notes/constants';
 import { noteableDataMock, notesDataMock, note } from '../mock_data';
 
-Vue.use(Vuex);
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 const singleLineNotePosition = {
   line_range: {
@@ -32,28 +30,17 @@ const singleLineNotePosition = {
 };
 
 describe('issue_note', () => {
-  let store;
   let wrapper;
 
   const REPORT_ABUSE_PATH = '/abuse_reports/add_category';
 
   const findMultilineComment = () => wrapper.find('[data-testid="multiline-comment"]');
 
-  const createWrapper = (props = {}, storeUpdater = (s) => s) => {
-    store = new Vuex.Store(
-      storeUpdater({
-        modules: {
-          notes: NotesModule(),
-          diffs: DiffsModule(),
-        },
-      }),
-    );
-
-    store.dispatch('setNoteableData', noteableDataMock);
-    store.dispatch('setNotesData', notesDataMock);
-
+  const createWrapper = (props = {}) => {
     wrapper = mount(issueNote, {
-      store,
+      mocks: {
+        $store: store,
+      },
       propsData: {
         note,
         ...props,
@@ -70,6 +57,15 @@ describe('issue_note', () => {
       },
     });
   };
+
+  beforeEach(() => {
+    store.reset();
+
+    store.getters.getNoteableData = noteableDataMock;
+    store.getters.getNotesData = notesDataMock;
+    store.getters.getUserData = jest.fn().mockReturnValue(null);
+    store.getters.targetNoteHash = null;
+  });
 
   describe('mutiline comments', () => {
     beforeEach(() => {
@@ -266,17 +262,6 @@ describe('issue_note', () => {
       const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
       const noteBodyComponent = wrapper.findComponent(NoteBody);
 
-      store.hotUpdate({
-        modules: {
-          notes: {
-            actions: {
-              updateNote() {},
-              setSelectedCommentPositionHover() {},
-            },
-          },
-        },
-      });
-
       noteBodyComponent.vm.$emit('handleFormUpdate', {
         noteText: noteBody,
         parentElement: null,
@@ -312,15 +297,6 @@ describe('issue_note', () => {
 
     it('restores content of updated note', async () => {
       const updatedText = 'updated note text';
-      store.hotUpdate({
-        modules: {
-          notes: {
-            actions: {
-              updateNote() {},
-            },
-          },
-        },
-      });
       const noteBody = wrapper.findComponent(NoteBody);
       noteBody.vm.resetAutoSave = () => {};
 
@@ -345,7 +321,6 @@ describe('issue_note', () => {
   });
 
   describe('formUpdateHandler', () => {
-    const updateNote = jest.fn();
     const params = {
       noteText: '',
       parentElement: null,
@@ -353,53 +328,63 @@ describe('issue_note', () => {
       resolveDiscussion: false,
     };
 
-    const updateActions = () => {
-      store.hotUpdate({
-        modules: {
-          notes: {
-            actions: {
-              updateNote,
-              setSelectedCommentPositionHover() {},
-            },
-          },
-        },
-      });
-    };
-
-    afterEach(() => updateNote.mockReset());
-
     it('responds to handleFormUpdate', () => {
       createWrapper();
-      updateActions();
       wrapper.findComponent(NoteBody).vm.$emit('handleFormUpdate', params);
       expect(wrapper.emitted('handleUpdateNote')).toHaveLength(1);
+      expect(store.dispatch).toHaveBeenCalledWith('updateNote', {
+        endpoint: note.path,
+        note: {
+          note: {
+            note: '',
+          },
+          target_id: note.noteable_id,
+          target_type: undefined,
+        },
+      });
     });
 
     it('should not update note with sensitive token', () => {
       const sensitiveMessage = 'token: glpat-1234567890abcdefghij';
 
       createWrapper();
-      updateActions();
       wrapper
         .findComponent(NoteBody)
         .vm.$emit('handleFormUpdate', { ...params, noteText: sensitiveMessage });
-      expect(updateNote).not.toHaveBeenCalled();
+      expect(store.dispatch).not.toHaveBeenCalled();
     });
 
     it('does not stringify empty position', () => {
       createWrapper();
-      updateActions();
       wrapper.findComponent(NoteBody).vm.$emit('handleFormUpdate', params);
-      expect(updateNote.mock.calls[0][1].note.note.position).toBeUndefined();
+      expect(store.dispatch).toHaveBeenCalledWith('updateNote', {
+        endpoint: note.path,
+        note: {
+          note: {
+            note: '',
+          },
+          target_id: note.noteable_id,
+          target_type: undefined,
+        },
+      });
     });
 
     it('stringifies populated position', () => {
       const position = { test: true };
       const expectation = JSON.stringify(position);
       createWrapper({ note: { ...note, position } });
-      updateActions();
       wrapper.findComponent(NoteBody).vm.$emit('handleFormUpdate', params);
-      expect(updateNote.mock.calls[0][1].note.note.position).toBe(expectation);
+      expect(store.dispatch).toHaveBeenCalledWith('updateNote', {
+        endpoint: note.path,
+        note: {
+          note: {
+            note: '',
+            position: expectation,
+          },
+          target_id: note.noteable_id,
+          target_type: undefined,
+        },
+      });
     });
   });
 
@@ -408,54 +393,32 @@ describe('issue_note', () => {
       scenario                         | files        | noteDef
       ${'the note has no position'}    | ${undefined} | ${note}
       ${'the Diffs store has no data'} | ${[]}        | ${{ ...note, position: singleLineNotePosition }}
-    `(
-      'returns `null` when $scenario and no diff file is provided as a prop',
-      ({ noteDef, diffs }) => {
-        const storeUpdater = (rawStore) => {
-          const updatedStore = { ...rawStore };
+    `('returns `null` when $scenario and no diff file is provided as a prop', ({ noteDef }) => {
+      store.getters['diffs/getDiffFileByHash'] = jest.fn().mockReturnValue(null);
 
-          if (diffs) {
-            updatedStore.modules.diffs.state.diffFiles = diffs;
-          }
+      createWrapper({ note: noteDef, discussionFile: null });
 
-          return updatedStore;
-        };
-
-        createWrapper({ note: noteDef, discussionFile: null }, storeUpdater);
-
-        expect(wrapper.vm.diffFile).toBe(null);
-      },
-    );
+      expect(wrapper.vm.diffFile).toBe(null);
+    });
 
     it("returns the correct diff file from the Diffs store if it's available", () => {
-      createWrapper(
-        {
-          note: { ...note, position: singleLineNotePosition },
-        },
-        (rawStore) => {
-          const updatedStore = { ...rawStore };
-          updatedStore.modules.diffs.state.diffFiles = [
-            { file_hash: 'abc', testId: 'diffFileTest' },
-          ];
-          return updatedStore;
-        },
-      );
+      const file = { file_hash: 'abc', testId: 'diffFileTest' };
+      store.getters['diffs/getDiffFileByHash'] = jest.fn().mockReturnValue(file);
+
+      createWrapper({
+        note: { ...note, position: singleLineNotePosition },
+      });
 
       expect(wrapper.vm.diffFile.testId).toBe('diffFileTest');
     });
 
     it('returns the provided diff file if the more robust getters fail', () => {
-      createWrapper(
-        {
-          note: { ...note, position: singleLineNotePosition },
-          discussionFile: { testId: 'diffFileTest' },
-        },
-        (rawStore) => {
-          const updatedStore = { ...rawStore };
-          updatedStore.modules.diffs.state.diffFiles = [];
-          return updatedStore;
-        },
-      );
+      store.getters['diffs/getDiffFileByHash'] = jest.fn().mockReturnValue(null);
+
+      createWrapper({
+        note: { ...note, position: singleLineNotePosition },
+        discussionFile: { testId: 'diffFileTest' },
+      });
 
       expect(wrapper.vm.diffFile.testId).toBe('diffFileTest');
     });

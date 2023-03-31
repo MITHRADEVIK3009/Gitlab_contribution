@@ -664,6 +664,7 @@ module API
         if immediately_mergeable && !merge_request.merged?
           render_api_error!("Branch cannot be merged", 422)
         else
+          status :ok
           present merge_request, with: Entities::MergeRequest, current_user: current_user, project: user_project
         end
       end

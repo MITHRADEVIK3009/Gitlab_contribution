@@ -1,8 +1,10 @@
 import { GlIcon } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
 import ImageDiffOverlay from '~/diffs/components/image_diff_overlay.vue';
-import { createStore } from '~/mr_notes/stores';
+import store from '~/mr_notes/stores';
 import { imageDiffDiscussions } from '../mock_data/diff_discussions';
+
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 describe('Diffs image diff overlay component', () => {
   const dimensions = {
@@ -10,17 +12,13 @@ describe('Diffs image diff overlay component', () => {
     height: 199.5,
   };
   let wrapper;
-  let dispatch;
   const getAllImageBadges = () => wrapper.findAll('.js-image-badge');
 
-  function createComponent(props = {}, extendStore = () => {}) {
-    const store = createStore();
-
-    extendStore(store);
-    dispatch = jest.spyOn(store, 'dispatch').mockImplementation();
-
+  function createComponent(props = {}) {
     wrapper = mount(ImageDiffOverlay, {
-      store,
+      mocks: {
+        $store: store,
+      },
       parentComponent: {
         data() {
           return dimensions;
@@ -75,10 +73,12 @@ describe('Diffs image diff overlay component', () => {
   });
 
   it('dispatches openDiffFileCommentForm when clicking overlay', () => {
+    store.getters['diffs/getCommentFormForDiffFile'] = jest.fn(() => null);
+
     createComponent({ canComment: true });
     wrapper.find('.js-add-image-diff-note-button').trigger('click', { offsetX: 1.2, offsetY: 3.8 });
 
-    expect(dispatch).toHaveBeenCalledWith('diffs/openDiffFileCommentForm', {
+    expect(store.dispatch).toHaveBeenCalledWith('diffs/openDiffFileCommentForm', {
       fileHash: 'ABC',
       x: 1,
       y: 4,
@@ -88,7 +88,7 @@ describe('Diffs image diff overlay component', () => {
       yPercent: expect.any(Number),
     });
 
-    const { xPercent, yPercent } = dispatch.mock.calls[0][1];
+    const { xPercent, yPercent } = store.dispatch.mock.calls[0][1];
     expect(xPercent).toBeCloseTo(0.6);
     expect(yPercent).toBeCloseTo(1.9);
   });
@@ -106,7 +106,7 @@ describe('Diffs image diff overlay component', () => {
       createComponent();
       getImageBadge().trigger('click');
 
-      expect(dispatch).toHaveBeenCalledWith('toggleDiscussion', {
+      expect(store.dispatch).toHaveBeenCalledWith('toggleDiscussion', {
         discussionId: '1',
       });
     });
@@ -115,15 +115,14 @@ describe('Diffs image diff overlay component', () => {
   describe('comment form', () => {
     const getCommentIndicator = () => wrapper.find('.comment-indicator');
     beforeEach(() => {
-      createComponent({ canComment: true }, (store) => {
-        store.state.diffs.commentForms.push({
-          fileHash: 'ABC',
-          x: 20,
-          y: 10,
-          xPercent: 10,
-          yPercent: 10,
-        });
-      });
+      store.getters['diffs/getCommentFormForDiffFile'] = jest.fn(() => ({
+        fileHash: 'ABC',
+        x: 20,
+        y: 10,
+        xPercent: 10,
+        yPercent: 10,
+      }));
+      createComponent({ canComment: true });
     });
 
     it('renders comment form badge', () => {

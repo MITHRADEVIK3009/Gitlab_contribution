@@ -1,10 +1,8 @@
 import { shallowMount } from '@vue/test-utils';
-import Vue from 'vue';
-import Vuex from 'vuex';
 import DiffRow from '~/diffs/components/diff_row.vue';
-import diffsModule from '~/diffs/store/modules';
+import store from '~/mr_notes/stores';
 
-Vue.use(Vuex);
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 describe('EE DiffRow', () => {
   let wrapper;
@@ -20,21 +18,12 @@ describe('EE DiffRow', () => {
     fileLineCoverage: () => ({}),
   };
 
-  const createComponent = ({ props, state, actions, isLoggedIn = true }) => {
-    const diffs = diffsModule();
-    diffs.state = { ...diffs.state, ...state };
-    diffs.actions = { ...diffs.actions, ...actions };
-
-    const getters = { isLoggedIn: () => isLoggedIn };
-
-    const store = new Vuex.Store({
-      modules: { diffs },
-      getters,
-    });
-
+  const createComponent = ({ props }) => {
     wrapper = shallowMount(DiffRow, {
       propsData: { ...defaultProps, ...props },
-      store,
+      mocks: {
+        $store: store,
+      },
       listeners: {
         enterdragging: () => {},
         stopdragging: () => {},
@@ -43,6 +32,11 @@ describe('EE DiffRow', () => {
       },
     });
   };
+
+  beforeEach(() => {
+    store.reset();
+    store.getters.isLoggedIn = jest.fn().mockReturnValue(true);
+  });
 
   afterEach(() => {
     Object.values(DiffRow).forEach(({ cache }) => {

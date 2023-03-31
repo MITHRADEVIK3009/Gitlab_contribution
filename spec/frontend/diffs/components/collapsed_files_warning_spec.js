@@ -1,12 +1,13 @@
 import { shallowMount, mount } from '@vue/test-utils';
-import Vue, { nextTick } from 'vue';
-import Vuex from 'vuex';
+import { nextTick } from 'vue';
 import CollapsedFilesWarning from '~/diffs/components/collapsed_files_warning.vue';
 import { EVT_EXPAND_ALL_FILES } from '~/diffs/constants';
 import eventHub from '~/diffs/event_hub';
-import createStore from '~/diffs/store/modules';
+import store from '~/mr_notes/stores';
 
 import { getDiffFileMock } from '../mock_data/diff_file';
+
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 const propsData = {
   limited: true,
@@ -14,18 +15,8 @@ const propsData = {
   resolutionPath: 'a-path',
 };
 
-async function files(store, count) {
-  const copies = Array(count).fill(getDiffFileMock());
-  store.state.diffs.diffFiles.push(...copies);
-
-  await nextTick();
-}
-
 describe('CollapsedFilesWarning', () => {
-  let store;
   let wrapper;
-
-  Vue.use(Vuex);
 
   const getAlertActionButton = () =>
     wrapper.findComponent(CollapsedFilesWarning).find('button.gl-alert-action:first-child');
@@ -33,33 +24,31 @@ describe('CollapsedFilesWarning', () => {
 
   const createComponent = (props = {}, { full } = { full: false }) => {
     const mounter = full ? mount : shallowMount;
-    store = new Vuex.Store({
-      modules: {
-        diffs: createStore(),
-      },
-    });
-
     wrapper = mounter(CollapsedFilesWarning, {
       propsData: { ...propsData, ...props },
-      store,
+      mocks: {
+        $store: store,
+      },
     });
   };
 
   describe('when there is more than one file', () => {
+    beforeEach(() => {
+      store.state.diffs.diffFiles = [getDiffFileMock(), getDiffFileMock()];
+    });
+
     it.each`
       present  | dismissed
       ${false} | ${true}
       ${true}  | ${false}
-    `('toggles the alert when dismissed is $dismissed', async ({ present, dismissed }) => {
+    `('toggles the alert when dismissed is $dismissed', ({ present, dismissed }) => {
       createComponent({ dismissed });
-      await files(store, 2);
 
       expect(wrapper.find('[data-testid="root"]').exists()).toBe(present);
     });
 
     it('dismisses the component when the alert "x" is clicked', async () => {
       createComponent({}, { full: true });
-      await files(store, 2);
 
       expect(wrapper.find('[data-testid="root"]').exists()).toBe(true);
 
@@ -70,9 +59,8 @@ describe('CollapsedFilesWarning', () => {
       expect(wrapper.find('[data-testid="root"]').exists()).toBe(false);
     });
 
-    it(`emits the \`${EVT_EXPAND_ALL_FILES}\` event when the alert action button is clicked`, async () => {
+    it(`emits the \`${EVT_EXPAND_ALL_FILES}\` event when the alert action button is clicked`, () => {
       createComponent({}, { full: true });
-      await files(store, 2);
 
       jest.spyOn(eventHub, '$emit');
 
@@ -83,9 +71,12 @@ describe('CollapsedFilesWarning', () => {
   });
 
   describe('when there is a single file', () => {
-    it('should not display', async () => {
+    beforeEach(() => {
+      store.state.diffs.diffFiles = [getDiffFileMock()];
+    });
+
+    it('should not display', () => {
       createComponent();
-      await files(store, 1);
 
       expect(wrapper.find('[data-testid="root"]').exists()).toBe(false);
     });

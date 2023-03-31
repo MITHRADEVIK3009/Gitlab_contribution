@@ -1,7 +1,5 @@
 import { shallowMount } from '@vue/test-utils';
-import MockAdapter from 'axios-mock-adapter';
-import Vue, { nextTick } from 'vue';
-import Vuex from 'vuex';
+import { nextTick } from 'vue';
 
 import DiffContentComponent from 'jh_else_ce/diffs/components/diff_content.vue';
 import DiffFileComponent from '~/diffs/components/diff_file.vue';
@@ -13,19 +11,17 @@ import {
   EVT_PERF_MARK_FIRST_DIFF_FILE_SHOWN,
 } from '~/diffs/constants';
 import eventHub from '~/diffs/event_hub';
-import createDiffsStore from '~/diffs/store/modules';
+import store from '~/mr_notes/stores';
 
-import { diffViewerModes, diffViewerErrors } from '~/ide/constants';
-import axios from '~/lib/utils/axios_utils';
+import { diffViewerErrors, diffViewerModes } from '~/ide/constants';
 import { scrollToElement } from '~/lib/utils/common_utils';
-import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
-import createNotesStore from '~/notes/stores/modules';
 import { getDiffFileMock } from '../mock_data/diff_file';
 import diffFileMockDataUnreadable from '../mock_data/diff_file_unreadable';
 
 jest.mock('~/lib/utils/common_utils');
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
-function changeViewer(store, index, { automaticallyCollapsed, manuallyCollapsed, name }) {
+function changeViewer(index, { automaticallyCollapsed, manuallyCollapsed, name }) {
   const file = store.state.diffs.diffFiles[index];
   const newViewer = {
     ...file.viewer,
@@ -48,7 +44,7 @@ function changeViewer(store, index, { automaticallyCollapsed, manuallyCollapsed,
   });
 }
 
-function forceHasDiff({ store, index = 0, inlineLines, parallelLines, readableText }) {
+function forceHasDiff({ index = 0, inlineLines, parallelLines, readableText }) {
   const file = store.state.diffs.diffFiles[index];
 
   Object.assign(file, {
@@ -61,7 +57,7 @@ function forceHasDiff({ store, index = 0, inlineLines, parallelLines, readableTe
   });
 }
 
-function markFileToBeRendered(store, index = 0) {
+function markFileToBeRendered(index = 0) {
   const file = store.state.diffs.diffFiles[index];
 
   Object.assign(file, {
@@ -69,20 +65,13 @@ function markFileToBeRendered(store, index = 0) {
   });
 }
 
-function createComponent({ file, first = false, last = false, options = {}, props = {} }) {
-  Vue.use(Vuex);
-
-  const store = new Vuex.Store({
-    ...createNotesStore(),
-    modules: {
-      diffs: createDiffsStore(),
-    },
-  });
-
+const createComponent = ({ file, first = false, last = false, options = {}, props = {} }) => {
   store.state.diffs.diffFiles = [file];
 
-  const wrapper = shallowMount(DiffFileComponent, {
-    store,
+  return shallowMount(DiffFileComponent, {
+    mocks: {
+      $store: store,
+    },
     propsData: {
       file,
       canCurrentUserFork: false,
@@ -93,12 +82,7 @@ function createComponent({ file, first = false, last = false, options = {}, prop
     },
     ...options,
   });
-
-  return {
-    wrapper,
-    store,
-  };
-}
+};
 
 const findDiffHeader = (wrapper) => wrapper.findComponent(DiffFileHeaderComponent);
 const findDiffContentArea = (wrapper) => wrapper.find('[data-testid="content-area"]');
@@ -109,27 +93,23 @@ const toggleFile = (wrapper) => findDiffHeader(wrapper).vm.$emit('toggleFile');
 const getReadableFile = () => getDiffFileMock();
 const getUnreadableFile = () => JSON.parse(JSON.stringify(diffFileMockDataUnreadable));
 
-const makeFileAutomaticallyCollapsed = (store, index = 0) =>
-  changeViewer(store, index, { automaticallyCollapsed: true, manuallyCollapsed: null });
-const makeFileOpenByDefault = (store, index = 0) =>
-  changeViewer(store, index, { automaticallyCollapsed: false, manuallyCollapsed: null });
-const makeFileManuallyCollapsed = (store, index = 0) =>
-  changeViewer(store, index, { automaticallyCollapsed: false, manuallyCollapsed: true });
-const changeViewerType = (store, newType, index = 0) =>
-  changeViewer(store, index, { name: diffViewerModes[newType] });
+const makeFileAutomaticallyCollapsed = (index = 0) =>
+  changeViewer(index, { automaticallyCollapsed: true, manuallyCollapsed: null });
+const makeFileOpenByDefault = (index = 0) =>
+  changeViewer(index, { automaticallyCollapsed: false, manuallyCollapsed: null });
+const makeFileManuallyCollapsed = (index = 0) =>
+  changeViewer(index, { automaticallyCollapsed: false, manuallyCollapsed: true });
+const changeViewerType = (newType, index = 0) =>
+  changeViewer(index, { name: diffViewerModes[newType] });
 
 describe('DiffFile', () => {
   let wrapper;
-  let store;
-  let axiosMock;
 
   beforeEach(() => {
-    axiosMock = new MockAdapter(axios);
-    ({ wrapper, store } = createComponent({ file: getReadableFile() }));
-  });
+    store.reset();
+    store.getters['diffs/isVirtualScrollingEnabled'] = false;
 
-  afterEach(() => {
-    axiosMock.restore();
+    wrapper = createComponent({ file: getReadableFile() });
   });
 
   describe('bus events', () => {
@@ -149,14 +129,14 @@ describe('DiffFile', () => {
         'emits the events $events based on the file and its position ({ first: $first, last: $last }) among all files',
         async ({ file, first, last, events }) => {
           if (file) {
-            forceHasDiff({ store, ...file });
+            forceHasDiff({ ...file });
           }
 
-          ({ wrapper, store } = createComponent({
+          wrapper = createComponent({
             file: store.state.diffs.diffFiles[0],
             first,
             last,
-          }));
+          });
 
           await nextTick();
 
@@ -170,17 +150,17 @@ describe('DiffFile', () => {
 
     describe('after loading the diff', () => {
       it('indicates that it loaded the file', async () => {
-        forceHasDiff({ store, inlineLines: [], parallelLines: [], readableText: true });
-        ({ wrapper, store } = createComponent({
+        forceHasDiff({ inlineLines: [], parallelLines: [], readableText: true });
+        wrapper = createComponent({
           file: store.state.diffs.diffFiles[0],
           first: true,
           last: true,
-        }));
+        });
 
         jest.spyOn(wrapper.vm, 'loadCollapsedDiff').mockResolvedValue(getReadableFile());
         jest.spyOn(window, 'requestIdleCallback').mockImplementation((fn) => fn());
 
-        makeFileAutomaticallyCollapsed(store);
+        makeFileAutomaticallyCollapsed();
 
         await nextTick(); // Wait for store updates to flow into the component
 
@@ -210,7 +190,7 @@ describe('DiffFile', () => {
       expect(wrapper.findComponent(DiffFileHeaderComponent).exists()).toBe(true);
       expect(el.querySelector('.js-syntax-highlight')).toBeDefined();
 
-      markFileToBeRendered(store);
+      markFileToBeRendered();
 
       await nextTick();
 
@@ -231,11 +211,11 @@ describe('DiffFile', () => {
       `('should be $bool when { userIsLoggedIn: $loggedIn }', ({ loggedIn, bool }) => {
         setLoggedIn(loggedIn);
 
-        ({ wrapper } = createComponent({
+        wrapper = createComponent({
           props: {
             file: store.state.diffs.diffFiles[0],
           },
-        }));
+        });
 
         expect(wrapper.vm.showLocalFileReviews).toBe(bool);
       });
@@ -249,7 +229,7 @@ describe('DiffFile', () => {
       });
 
       it('performs the normal file toggle when the file is collapsed', async () => {
-        makeFileAutomaticallyCollapsed(store);
+        makeFileAutomaticallyCollapsed();
 
         await nextTick();
 
@@ -269,7 +249,7 @@ describe('DiffFile', () => {
 
     describe('user collapsed', () => {
       beforeEach(() => {
-        makeFileManuallyCollapsed(store);
+        makeFileManuallyCollapsed();
       });
 
       it('should not have any content at all', async () => {
@@ -285,7 +265,7 @@ describe('DiffFile', () => {
 
     describe('automatically collapsed', () => {
       beforeEach(() => {
-        makeFileAutomaticallyCollapsed(store);
+        makeFileAutomaticallyCollapsed();
       });
 
       it('should show the collapsed file warning with expansion button', () => {
@@ -302,8 +282,8 @@ describe('DiffFile', () => {
 
     describe('not collapsed', () => {
       beforeEach(() => {
-        makeFileOpenByDefault(store);
-        markFileToBeRendered(store);
+        makeFileOpenByDefault();
+        markFileToBeRendered();
       });
 
       it('should have the file content', async () => {
@@ -333,7 +313,7 @@ describe('DiffFile', () => {
         });
 
         it("scrolls to the top when the file is open, the users initiates the collapse, and there's a content block to scroll to", async () => {
-          makeFileOpenByDefault(store);
+          makeFileOpenByDefault();
           await nextTick();
 
           toggleFile(wrapper);
@@ -342,7 +322,7 @@ describe('DiffFile', () => {
         });
 
         it('does not scroll when the content block is missing', async () => {
-          makeFileOpenByDefault(store);
+          makeFileOpenByDefault();
           await nextTick();
           findDiffContentArea(wrapper).element.remove();
 
@@ -352,7 +332,7 @@ describe('DiffFile', () => {
         });
 
         it("does not scroll if the user doesn't initiate the file collapse", async () => {
-          makeFileOpenByDefault(store);
+          makeFileOpenByDefault();
           await nextTick();
 
           wrapper.vm.handleToggle();
@@ -361,7 +341,7 @@ describe('DiffFile', () => {
         });
 
         it('does not scroll if the file is already collapsed', async () => {
-          makeFileManuallyCollapsed(store);
+          makeFileManuallyCollapsed();
           await nextTick();
 
           toggleFile(wrapper);
@@ -373,7 +353,6 @@ describe('DiffFile', () => {
       describe('fetch collapsed diff', () => {
         const prepFile = async (inlineLines, parallelLines, readableText) => {
           forceHasDiff({
-            store,
             inlineLines,
             parallelLines,
             readableText,
@@ -387,7 +366,7 @@ describe('DiffFile', () => {
         beforeEach(() => {
           jest.spyOn(wrapper.vm, 'requestDiff').mockImplementation(() => {});
 
-          makeFileAutomaticallyCollapsed(store);
+          makeFileAutomaticallyCollapsed();
         });
 
         it.each`
@@ -422,9 +401,8 @@ describe('DiffFile', () => {
 
     describe('loading', () => {
       it('should have loading icon while loading a collapsed diffs', async () => {
-        const { load_collapsed_diff_url } = store.state.diffs.diffFiles[0];
-        axiosMock.onGet(load_collapsed_diff_url).reply(HTTP_STATUS_OK, getReadableFile());
-        makeFileAutomaticallyCollapsed(store);
+        store.getters['diffs/getDiffFileDiscussions'] = jest.fn(() => Promise.resolve([]));
+        makeFileAutomaticallyCollapsed();
         wrapper.vm.requestDiff();
 
         await nextTick();
@@ -435,8 +413,8 @@ describe('DiffFile', () => {
 
     describe('general (other) collapsed', () => {
       it('should be expandable for unreadable files', async () => {
-        ({ wrapper, store } = createComponent({ file: getUnreadableFile() }));
-        makeFileAutomaticallyCollapsed(store);
+        wrapper = createComponent({ file: getUnreadableFile() });
+        makeFileAutomaticallyCollapsed();
 
         await nextTick();
 
@@ -453,9 +431,9 @@ describe('DiffFile', () => {
       `(
         'should render the DiffContent component for files whose mode is $mode',
         async ({ mode }) => {
-          makeFileOpenByDefault(store);
-          markFileToBeRendered(store);
-          changeViewerType(store, mode);
+          makeFileOpenByDefault();
+          markFileToBeRendered();
+          changeViewerType(mode);
 
           await nextTick();
 
@@ -496,6 +474,7 @@ describe('DiffFile', () => {
   it('loads collapsed file on mounted when single file mode is enabled', async () => {
     wrapper.destroy();
 
+    store.getters['diffs/getDiffFileDiscussions'] = jest.fn(() => Promise.resolve([]));
     const file = {
       ...getReadableFile(),
       load_collapsed_diff_url: '/diff_for_path',
@@ -504,9 +483,7 @@ describe('DiffFile', () => {
       viewer: { name: 'collapsed', automaticallyCollapsed: true },
     };
 
-    axiosMock.onGet(file.load_collapsed_diff_url).reply(HTTP_STATUS_OK, getReadableFile());
-
-    ({ wrapper, store } = createComponent({ file, props: { viewDiffsFileByFile: true } }));
+    wrapper = createComponent({ file, props: { viewDiffsFileByFile: true } });
 
     await nextTick();
 
@@ -525,7 +502,7 @@ describe('DiffFile', () => {
         renderIt: true,
       };
 
-      ({ wrapper, store } = createComponent({ file }));
+      wrapper = createComponent({ file });
 
       expect(wrapper.find('[data-testid="conflictsAlert"]').exists()).toBe(false);
     });
@@ -537,7 +514,7 @@ describe('DiffFile', () => {
         renderIt: true,
       };
 
-      ({ wrapper, store } = createComponent({ file }));
+      wrapper = createComponent({ file });
 
       expect(wrapper.find('[data-testid="conflictsAlert"]').exists()).toBe(true);
     });

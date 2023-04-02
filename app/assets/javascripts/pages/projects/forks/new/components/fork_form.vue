@@ -265,9 +265,7 @@ export default {
         return;
       } catch (error) {
         createAlert({
-          message: s__(
-            'ForkProject|An error occurred while forking the project. Please try again.',
-          ),
+          message: s__('ForkProject|A fork of this project already exists.'),
         });
       }
     },

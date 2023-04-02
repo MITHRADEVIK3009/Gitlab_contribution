@@ -562,7 +562,7 @@ describe('ForkForm component', () => {
 
         expect(urlUtility.redirectTo).not.toHaveBeenCalled(); // eslint-disable-line import/no-deprecated
         expect(createAlert).toHaveBeenCalledWith({
-          message: 'An error occurred while forking the project. Please try again.',
+          message: 'A fork of this project already exists.',
         });
       });
     });

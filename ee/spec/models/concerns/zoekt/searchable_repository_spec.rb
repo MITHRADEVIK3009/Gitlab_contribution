@@ -70,7 +70,7 @@ RSpec.describe ::Zoekt::SearchableRepository, :zoekt, feature_category: :global_
     it 'removes all data from the Zoekt shard' do
       expect(search_for('.')).not_to be_empty
 
-      Repository.truncate_zoekt_index!(::Zoekt::Shard.last)
+      Repository.truncate_zoekt_index!(::Search::Zoekt::Shard.last)
 
       expect(search_for('.')).to be_empty
     end

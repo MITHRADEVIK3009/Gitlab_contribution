@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Zoekt::Shard, feature_category: :global_search do
+RSpec.describe ::Search::Zoekt::Shard, feature_category: :global_search do
   let_it_be(:indexed_namespace1) { create(:namespace) }
   let_it_be(:indexed_namespace2) { create(:namespace) }
   let_it_be(:unindexed_namespace) { create(:namespace) }

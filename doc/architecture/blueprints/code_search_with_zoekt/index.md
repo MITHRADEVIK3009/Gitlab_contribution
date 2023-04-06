@@ -274,9 +274,9 @@ Zoekt servers from GitLab when compared with a "proxy" layer outside of GitLab
 that is managing all of these shards. We will consider this decision a work in
 progress and reassess if it turns out to add too much complexity to GitLab.
 
-#### Sharding proposal using GitLab `::Zoekt::Shard` model
+#### Sharding proposal using GitLab `::Search::Zoekt::Shard` model
 
-This is already implemented as the `::Zoekt::IndexedNamespace`
+This is already implemented as the `::Search::Zoekt::IndexedNamespace`
 implements a many-to-many relationship between namespaces and shards.
 
 #### Replication and service discovery using Consul

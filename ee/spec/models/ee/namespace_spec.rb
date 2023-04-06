@@ -126,8 +126,8 @@ RSpec.describe Namespace do
   end
 
   describe '#use_zoekt?', feature_category: :global_search do
-    it 'delegates to ::Zoekt::IndexedNamespace' do
-      expect(::Zoekt::IndexedNamespace).to receive(:enabled_for_namespace?).with(namespace).and_return(true)
+    it 'delegates to ::Search::Zoekt::IndexedNamespace' do
+      expect(::Search::Zoekt::IndexedNamespace).to receive(:enabled_for_namespace?).with(namespace).and_return(true)
 
       expect(namespace.use_zoekt?).to eq(true)
     end

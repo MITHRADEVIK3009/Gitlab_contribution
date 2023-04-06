@@ -1,7 +1,7 @@
 ---
 table_name: zoekt_shards
 classes:
-- Zoekt::Shard
+- Search::Zoekt::Shard
 feature_categories:
 - global_search
 description: Describes a Zoekt server that will be used for indexing and search for

@@ -1,7 +1,7 @@
 ---
 table_name: zoekt_indexed_namespaces
 classes:
-- Zoekt::IndexedNamespace
+- Search::Zoekt::IndexedNamespace
 feature_categories:
 - global_search
 description: Describes a namespace that is configured to use a specific Zoekt shard

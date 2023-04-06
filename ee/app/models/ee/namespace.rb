@@ -416,7 +416,7 @@ module EE
     end
 
     def use_zoekt?
-      ::Zoekt::IndexedNamespace.enabled_for_namespace?(self)
+      ::Search::Zoekt::IndexedNamespace.enabled_for_namespace?(self)
     end
 
     def has_index_assignment?(type:)

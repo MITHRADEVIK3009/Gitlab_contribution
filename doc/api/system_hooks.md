@@ -124,35 +124,6 @@ Example response:
 ]
 ```
 
-## Test system hook
-
-```plaintext
-POST /hooks/:id
-```
-
-| Attribute | Type | Required | Description |
-| --------- | ---- | -------- | ----------- |
-| `id` | integer | yes | The ID of the hook |
-
-Example request:
-
-```shell
-curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/hooks/1"
-```
-
-Example response:
-
-```json
-{
-   "project_id" : 1,
-   "owner_email" : "example@gitlabhq.com",
-   "owner_name" : "Someone",
-   "name" : "Ruby",
-   "path" : "ruby",
-   "event_name" : "project_create"
-}
-```
-
 ## Delete system hook
 
 Deletes a system hook.

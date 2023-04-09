@@ -103,18 +103,6 @@ module API
         update_hook(entity: Entities::Hook)
       end
 
-      mount ::API::Hooks::Test, with: {
-        data: {
-          event_name: "project_create",
-          name: "Ruby",
-          path: "ruby",
-          project_id: 1,
-          owner_name: "Someone",
-          owner_email: "example@gitlabhq.com"
-        },
-        kind: 'system_hooks'
-      }
-
       desc 'Delete system hook' do
         detail 'Deletes a system hook'
         success Entities::Hook

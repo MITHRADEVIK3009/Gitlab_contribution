@@ -1,5 +1,5 @@
 description: Search audit events
-category: Projects::AuditEventsController
+category: Projects::AppSec::AuditEventsController
 action: search_audit_event
 label_description:
 property_description:
@@ -9,10 +9,12 @@ identifiers:
 product_section: dev
 product_stage: manage
 product_group: group::compliance
+product_category:
+milestone: '13.5'
 milestone: "13.5"
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/44888
 distributions:
-- ee
+  - ee
 tiers:
-- premium
-- ultimate
+  - premium
+  - ultimate

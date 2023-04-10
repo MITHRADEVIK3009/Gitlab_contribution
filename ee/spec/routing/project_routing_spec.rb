@@ -49,9 +49,9 @@ RSpec.describe 'EE-specific project routing' do
     end
   end
 
-  describe Projects::AuditEventsController, 'routing' do
-    it "to #index" do
-      expect(get("/gitlab/gitlabhq/-/audit_events")).to route_to('projects/audit_events#index', namespace_id: 'gitlab', project_id: 'gitlabhq')
+  describe Projects::AppSec::AuditEventsController, 'routing' do
+    describe 'legacy routing' do
+      it_behaves_like 'redirecting a legacy path', "/gitlab/gitlabhq/audit_events", "/gitlab/gitlabhq/-/audit_events"
     end
   end
 

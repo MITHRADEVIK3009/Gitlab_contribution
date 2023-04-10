@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::AuditEventsController, feature_category: :audit_events do
+RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit_events do
   using RSpec::Parameterized::TableSyntax
 
   let_it_be(:user) { create(:user) }
@@ -178,7 +178,7 @@ RSpec.describe Projects::AuditEventsController, feature_category: :audit_events 
         request
 
         expect_snowplow_event(
-          category: 'Projects::AuditEventsController',
+          category: 'Projects::AppSec::AuditEventsController',
           action: 'search_audit_event',
           project: project,
           user: auditor,
@@ -203,7 +203,7 @@ RSpec.describe Projects::AuditEventsController, feature_category: :audit_events 
         request
 
         expect_snowplow_event(
-          category: 'Projects::AuditEventsController',
+          category: 'Projects::AppSec::AuditEventsController',
           action: 'search_audit_event',
           project: project,
           user: maintainer,

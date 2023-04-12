@@ -2,141 +2,173 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin Jobs', feature_category: :continuous_integration do
+def visit_admin_jobs_page
+  visit admin_jobs_path
+  wait_for_requests
+end
+
+RSpec.describe 'Admin Jobs', :aggregate_failures, feature_category: :continuous_integration do
+  include Gitlab::Routing.url_helpers
+
   before do
-    stub_feature_flags(admin_jobs_vue: false)
-    admin = create(:admin)
-    sign_in(admin)
-    gitlab_enable_admin_mode_sign_in(admin)
+    stub_default_url_options(host: 'www.example.com')
   end
 
-  describe 'GET /admin/jobs' do
-    let(:pipeline) { create(:ci_pipeline) }
+  let(:admin) { create(:admin) }
 
-    context 'All tab' do
-      context 'when have jobs' do
-        it 'shows all jobs', :js do
-          create(:ci_build, pipeline: pipeline, status: :pending)
-          create(:ci_build, pipeline: pipeline, status: :running)
-          create(:ci_build, pipeline: pipeline, status: :success)
-          create(:ci_build, pipeline: pipeline, status: :failed)
+  describe 'GET /admin/jobs', :js do
+    using RSpec::Parameterized::TableSyntax
 
-          visit admin_jobs_path
+    before do
+      sign_in(admin)
+      gitlab_enable_admin_mode_sign_in(admin)
+    end
 
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'All')
-          expect(page).to have_selector('.row-content-block', text: 'All jobs')
-          expect(page.all('.build-link').size).to eq(4)
-          expect(page).to have_button 'Stop all jobs'
+    describe 'header tabs' do
+      before do
+        visit_admin_jobs_page
+      end
 
-          click_button 'Stop all jobs'
+      context 'with no jobs' do
+        where(:test_id, :expected) do
+          '[data-testid="jobs-all-tab"]'        | 'All'
+          '[data-testid="jobs-all-tab"] .badge' | '0'
+          '[data-testid="jobs-finished-tab"]'   | 'Finished'
+        end
+
+        with_them do
+          it "includes the expected text '#{params[:expected]}' in the element with ID #{params[:test_id]}" do
+            expect(page.find(test_id).text).to include(expected)
+          end
+        end
+
+        it 'updates the content when tab is clicked' do
+          page.find('[data-testid="jobs-finished-tab"]').click
+          wait_for_requests
+
+          expect(page).to have_content('No jobs to show')
+        end
+
+        it 'hiddes the cancel jobs button' do
+          expect(page).not_to have_button 'Cancel all jobs'
+        end
+      end
+
+      context 'with jobs' do
+        let_it_be(:pipeline) { create(:ci_pipeline) }
+        let_it_be(:pending_job) { create(:ci_build, status: :pending, pipeline: pipeline) }
+        let_it_be(:running_job) { create(:ci_build, status: :running, pipeline: pipeline) }
+        let_it_be(:success_job) { create(:ci_build, status: :success, pipeline: pipeline) }
+        let_it_be(:failed_job) { create(:ci_build, status: :failed, pipeline: pipeline) }
+
+        it "shows job count" do
+          expect(page.find('[data-testid="jobs-all-tab"] .badge').text).to include('4')
+        end
+
+        it 'shows the cancel jobs button' do
+          expect(page).to have_button 'Cancel all jobs'
+
+          click_button 'Cancel all jobs'
           expect(page).to have_button 'Yes, proceed'
+          expect(page).to have_button 'Cancel'
           expect(page).to have_content 'Are you sure?'
+          expect(page).to have_content "You're about to cancel all running and pending jobs across this instance. " \
+                                       "Do you want to proceed?"
         end
-      end
 
-      context 'when have no jobs' do
-        it 'shows a message' do
-          visit admin_jobs_path
+        it 'has content on finished tab' do
+          page.find('[data-testid="jobs-finished-tab"]').click
+          wait_for_requests
 
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'All')
-          expect(page).to have_content 'No jobs to show'
-          expect(page).not_to have_button 'Stop all jobs'
-        end
-      end
-    end
+          expect(page).not_to have_content('No jobs to show')
+          expect(page.all('[data-testid="jobs-table-row"]').count).to eq(2)
 
-    context 'Pending tab' do
-      context 'when have pending jobs' do
-        it 'shows pending jobs' do
-          build1 = create(:ci_build, pipeline: pipeline, status: :pending)
-          build2 = create(:ci_build, pipeline: pipeline, status: :running)
-          build3 = create(:ci_build, pipeline: pipeline, status: :success)
-          build4 = create(:ci_build, pipeline: pipeline, status: :failed)
-
-          visit admin_jobs_path(scope: :pending)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Pending')
-          expect(page.find('.build-link')).to have_content(build1.id)
-          expect(page.find('.build-link')).not_to have_content(build2.id)
-          expect(page.find('.build-link')).not_to have_content(build3.id)
-          expect(page.find('.build-link')).not_to have_content(build4.id)
-          expect(page).to have_button 'Stop all jobs'
-        end
-      end
-
-      context 'when have no jobs pending' do
-        it 'shows a message' do
-          create(:ci_build, pipeline: pipeline, status: :success)
-
-          visit admin_jobs_path(scope: :pending)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Pending')
-          expect(page).to have_content 'No jobs to show'
-          expect(page).not_to have_button 'Stop all jobs'
+          job_ids = [success_job.id, failed_job.id]
+          job_ids.each do |job_id|
+            expect(page.all('[data-testid="job-id-link"]')).to have_content job_id.to_s
+          end
         end
       end
     end
 
-    context 'Running tab' do
-      context 'when have running jobs' do
-        it 'shows running jobs' do
-          build1 = create(:ci_build, pipeline: pipeline, status: :running)
-          build2 = create(:ci_build, pipeline: pipeline, status: :success)
-          build3 = create(:ci_build, pipeline: pipeline, status: :failed)
-          build4 = create(:ci_build, pipeline: pipeline, status: :pending)
-
-          visit admin_jobs_path(scope: :running)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Running')
-          expect(page.find('.build-link')).to have_content(build1.id)
-          expect(page.find('.build-link')).not_to have_content(build2.id)
-          expect(page.find('.build-link')).not_to have_content(build3.id)
-          expect(page.find('.build-link')).not_to have_content(build4.id)
-          expect(page).to have_button 'Stop all jobs'
-        end
+    describe 'Empty state' do
+      before do
+        visit_admin_jobs_page
       end
 
-      context 'when have no jobs running' do
-        it 'shows a message' do
-          create(:ci_build, pipeline: pipeline, status: :success)
-
-          visit admin_jobs_path(scope: :running)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Running')
-          expect(page).to have_content 'No jobs to show'
-          expect(page).not_to have_button 'Stop all jobs'
-        end
+      it 'renders an empty state' do
+        expect(page).to have_content 'Use jobs to automate your tasks'
+        expect(page).to have_content 'Jobs are the building blocks of a GitLab CI/CD pipeline. ' \
+                                     'Each job has a specific task, like testing code. ' \
+                                     'To set up jobs in a CI/CD pipeline, add a CI/CD ' \
+                                     'configuration file to your project.'
       end
     end
 
-    context 'Finished tab' do
-      context 'when have finished jobs' do
-        it 'shows finished jobs' do
-          build1 = create(:ci_build, pipeline: pipeline, status: :pending)
-          build2 = create(:ci_build, pipeline: pipeline, status: :running)
-          build3 = create(:ci_build, pipeline: pipeline, status: :success)
+    describe 'Jobs table' do
+      let_it_be(:project) { create(:project, :repository) }
+      let_it_be(:runner) { create(:ci_runner) }
+      let_it_be(:pipeline) { create(:ci_pipeline, project: project, sha: project.commit.id, ref: 'master') }
+      let_it_be(:job) { create(:ci_build, pipeline: pipeline, stage: 'test', runner: runner) }
 
-          visit admin_jobs_path(scope: :finished)
+      shared_examples 'column link' do
+        before do
+          job.run
 
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Finished')
-          expect(page.find('.build-link')).not_to have_content(build1.id)
-          expect(page.find('.build-link')).not_to have_content(build2.id)
-          expect(page.find('.build-link')).to have_content(build3.id)
-          expect(page).to have_button 'Stop all jobs'
+          visit_admin_jobs_page
+        end
+
+        it 'includes link in element' do
+          expect(page.find(test_id)['href']).to eq(link)
+          expect(page.find(test_id).text).to eq(text)
         end
       end
 
-      context 'when have no jobs finished' do
-        it 'shows a message' do
-          create(:ci_build, pipeline: pipeline, status: :running)
-
-          visit admin_jobs_path(scope: :finished)
-
-          expect(page).to have_selector('[data-testid="jobs-tabs"] a.active', text: 'Finished')
-          expect(page).to have_content 'No jobs to show'
-          expect(page).to have_button 'Stop all jobs'
-        end
+      it_behaves_like 'column link' do
+        let(:test_id) { '[data-testid="job-runner-link"]' }
+        let(:link) { "#{root_url}admin/runners/#{runner.id}" }
+        let(:text) {  runner.description }
       end
+
+      it_behaves_like 'column link' do
+        let(:test_id) { '[data-testid="job-project-link"]' }
+        let(:link) { project.web_url }
+        let(:text) {  project.full_path }
+      end
+
+      it_behaves_like 'column link' do
+        let(:test_id) { '[data-testid="job-ref"]' }
+        let(:link) { "#{root_url}/#{project.full_path}/-/commits/#{job.ref}" }
+        let(:text) { job.ref.to_s }
+      end
+
+      it_behaves_like 'column link' do
+        let(:test_id) { '[data-testid="job-id-link"]' }
+        let(:link) { "#{root_url}/#{project.full_path}/-/jobs/#{job.id}" }
+        let(:text) { "##{job.id}" }
+      end
+
+      it_behaves_like 'column link' do
+        let(:test_id) { '[data-testid="pipeline-id"]' }
+        let(:link) { "#{root_url}/#{project.full_path}/-/pipelines/#{pipeline.id}" }
+        let(:text) { "##{pipeline.id}" }
+      end
+
+      it_behaves_like 'column link' do
+        let(:test_id) { '[data-testid="job-sha"]' }
+        let(:link) { "#{root_url}/#{project.full_path}/-/commit/#{job.sha}" }
+        let(:text) { job.sha[0..7].to_s }
+      end
+    end
+  end
+
+  describe 'when user is not logged in' do
+    it 'redirects the user to sign_in and displays the flash alert' do
+      visit admin_jobs_path
+      wait_for_requests
+
+      expect(page).to have_content('You need to sign in or sign up before continuing.')
+      expect(page).to have_current_path("/users/sign_in")
     end
   end
 end

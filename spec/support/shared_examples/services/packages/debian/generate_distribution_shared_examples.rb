@@ -46,11 +46,15 @@ RSpec.shared_examples 'Generate Debian Distribution and component files' do
       prefix
     end
 
+    let_it_be(:deb_file_name) { package.package_files.with_debian_file_type(:deb).first.file_name }
+    let_it_be(:deb_dev_file_name) { package.package_files.with_debian_file_type(:deb).second.file_name }
+    let_it_be(:udeb_file_name) { package.package_files.with_debian_file_type(:udeb).first.file_name }
+
     let(:expected_main_amd64_di_content) do
       <<~MAIN_AMD64_DI_CONTENT
       Section: misc
       Priority: extra
-      Filename: #{pool_prefix}/sample-udeb_1.2.3~alpha2_amd64.udeb
+      Filename: #{pool_prefix}/#{udeb_file_name}
       Size: 409600
       SHA256: #{package.package_files.with_debian_file_type(:udeb).first.file_sha256}
       MAIN_AMD64_DI_CONTENT
@@ -139,7 +143,7 @@ RSpec.shared_examples 'Generate Debian Distribution and component files' do
         Homepage: #{package_files[2].debian_fields['Homepage']}
         Section: libs
         Priority: optional
-        Filename: #{pool_prefix}/libsample0_1.2.3~alpha2_amd64.deb
+        Filename: #{pool_prefix}/#{deb_file_name}
         Size: 409600
         SHA256: #{package_files[2].file_sha256}
 
@@ -158,7 +162,7 @@ RSpec.shared_examples 'Generate Debian Distribution and component files' do
         Homepage: #{package_files[3].debian_fields['Homepage']}
         Section: libdevel
         Priority: optional
-        Filename: #{pool_prefix}/sample-dev_1.2.3~binary_amd64.deb
+        Filename: #{pool_prefix}/#{deb_dev_file_name}
         Size: 409600
         SHA256: #{package_files[3].file_sha256}
         EOF
@@ -174,13 +178,13 @@ RSpec.shared_examples 'Generate Debian Distribution and component files' do
         Format: 3.0 (native)
         Files:
          #{package_files[1].file_md5} #{package_files[1].size} #{package_files[1].file_name}
-         #{package_files[0].file_md5} 964 #{package_files[0].file_name}
+         #{package_files[0].file_md5} 964 sample_1.2.3~alpha2.tar.xz
         Checksums-Sha256:
          #{package_files[1].file_sha256} #{package_files[1].size} #{package_files[1].file_name}
-         #{package_files[0].file_sha256} 964 #{package_files[0].file_name}
+         #{package_files[0].file_sha256} 964 sample_1.2.3~alpha2.tar.xz
         Checksums-Sha1:
          #{package_files[1].file_sha1} #{package_files[1].size} #{package_files[1].file_name}
-         #{package_files[0].file_sha1} 964 #{package_files[0].file_name}
+         #{package_files[0].file_sha1} 964 sample_1.2.3~alpha2.tar.xz
         Homepage: #{package_files[1].debian_fields['Homepage']}
         Section: misc
         Priority: extra

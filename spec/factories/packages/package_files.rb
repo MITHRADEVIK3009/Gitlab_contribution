@@ -100,13 +100,14 @@ FactoryBot.define do
 
     factory :debian_package_file do
       package { association(:debian_package, without_package_files: true) }
-      file_name { 'libsample0_1.2.3~alpha2_amd64.deb' }
-      file_fixture { "spec/fixtures/packages/debian/#{file_name}" }
+      sequence(:file_name) { |n| "unique#{n}#{fixture_file_name}" }
+      file_fixture { "spec/fixtures/packages/debian/#{fixture_file_name}" }
       file_sha1 { 'be93151dc23ac34a82752444556fe79b32c7a1ad' }
       file_md5 { '12345abcde' }
       size { 400.kilobytes }
 
       transient do
+        fixture_file_name { 'libsample0_1.2.3~alpha2_amd64.deb' }
         without_loaded_metadatum { false }
         file_metadatum_trait { :deb }
       end
@@ -126,96 +127,102 @@ FactoryBot.define do
       end
 
       trait(:invalid) do
-        file_name { 'README.md' }
+        transient do
+          fixture_file_name { 'README.md' }
+        end
       end
 
       trait(:source) do
-        file_name { 'sample_1.2.3~alpha2.tar.xz' }
         file_md5 { 'adc69e57cda38d9bb7c8d59cacfb6869' }
         file_sha1 { '4a9cb2a7c77a68dc0fe54ba8ecef133a7c949e9d' }
         file_sha256 { 'c9d05185ca158bb804977fa9d7b922e8a0f644a2da41f99d2787dd61b1e2e2c5' }
 
         transient do
+          fixture_file_name { 'sample_1.2.3~alpha2.tar.xz' }
           file_metadatum_trait { :source }
         end
       end
 
       trait(:dsc) do
-        file_name { 'sample_1.2.3~alpha2.dsc' }
         file_md5 { '629921cfc477bfa84adfd2ccaba89783' }
         file_sha1 { '443c98a4cf4acd21e2259ae8f2d60fc9932de353' }
         file_sha256 { 'f91070524a59bbb3a1f05a78409e92cb9ee86470b34018bc0b93bd5b2dd3868c' }
 
         transient do
+          fixture_file_name { 'sample_1.2.3~alpha2.dsc' }
           file_metadatum_trait { :dsc }
         end
       end
 
       trait(:deb) do
-        file_name { 'libsample0_1.2.3~alpha2_amd64.deb' }
         file_md5 { 'fb0842b21adc44207996296fe14439dd' }
         file_sha1 { '5248b95600e85bfe7f63c0dfce330a75f5777366' }
         file_sha256 { '1c383a525bfcba619c7305ccd106d61db501a6bbaf0003bf8d0c429fbdb7fcc1' }
 
         transient do
+          fixture_file_name { 'libsample0_1.2.3~alpha2_amd64.deb' }
           file_metadatum_trait { :deb }
         end
       end
 
       trait(:deb_dev) do
-        file_name { 'sample-dev_1.2.3~binary_amd64.deb' }
         file_md5 { '5fafc04dcae1525e1367b15413e5a5c7' }
         file_sha1 { 'fcd5220b1501ec150ccf37f06e4da919a8612be4' }
         file_sha256 { 'b8aa8b73a14bc1e0012d4c5309770f5160a8ea7f9dfe6f45222ea6b8a3c35325' }
 
         transient do
+          fixture_file_name { 'sample-dev_1.2.3~binary_amd64.deb' }
           file_metadatum_trait { :deb_dev }
         end
       end
 
       trait(:udeb) do
-        file_name { 'sample-udeb_1.2.3~alpha2_amd64.udeb' }
         file_md5 { '72b1dd7d98229e2fb0355feda1d3a165' }
         file_sha1 { 'e42e8f2fe04ed1bb73b44a187674480d0e49dcba' }
         file_sha256 { '2b0c152b3ab4cc07663350424de972c2b7621d69fe6df2e0b94308a191e4632f' }
 
         transient do
+          fixture_file_name { 'sample-udeb_1.2.3~alpha2_amd64.udeb' }
           file_metadatum_trait { :udeb }
         end
       end
 
       trait(:ddeb) do
-        file_name { 'sample-ddeb_1.2.3~alpha2_amd64.ddeb' }
         file_md5 { '90d1107471eed48c73ad78b19ac83639' }
         file_sha1 { '9c5af97cf8dfbe8126c807f540c88757f382b307' }
         file_sha256 { 'a6bcc8a4b010f99ce0ea566ac69088e1910e754593c77f2b4942e3473e784e4d' }
 
         transient do
+          fixture_file_name { 'sample-ddeb_1.2.3~alpha2_amd64.ddeb' }
           file_metadatum_trait { :ddeb }
         end
       end
 
       trait(:buildinfo) do
-        file_name { 'sample_1.2.3~alpha2_amd64.buildinfo' }
         file_md5 { 'cc07ff4d741aec132816f9bd67c6875d' }
         file_sha1 { 'bcc4ca85f17a31066b726cd4e04485ab24a682c6' }
         file_sha256 { '5a3dac17c4ff0d49fa5f47baa973902b59ad2ee05147062b8ed8f19d196731d1' }
 
         transient do
+          fixture_file_name { 'sample_1.2.3~alpha2_amd64.buildinfo' }
           file_metadatum_trait { :buildinfo }
         end
       end
 
       trait(:changes) do
-        file_name { 'sample_1.2.3~alpha2_amd64.changes' }
-
         transient do
+          fixture_file_name { 'sample_1.2.3~alpha2_amd64.changes' }
           file_metadatum_trait { :changes }
         end
       end
 
       trait(:keep) do
         # do not override attributes
+      end
+
+      trait(:keep_file_name) do
+        # no "unique#{n}" prefix
+        file_name { fixture_file_name }
       end
     end
 

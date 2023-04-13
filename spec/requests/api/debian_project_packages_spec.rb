@@ -25,6 +25,8 @@ RSpec.describe API::DebianProjectPackages, feature_category: :package_registry d
 
     shared_examples 'accept GET request on private project with access to package registry for everyone' do
       include_context 'Debian repository access', :private, :anonymous, :basic do
+        let(:visibility_level) { :private }
+
         before do
           container.project_feature.reload.update!(package_registry_access_level: ProjectFeature::PUBLIC)
         end
@@ -145,9 +147,10 @@ RSpec.describe API::DebianProjectPackages, feature_category: :package_registry d
       using RSpec::Parameterized::TableSyntax
 
       let(:url) { "/projects/#{container.id}/packages/debian/pool/#{package.debian_distribution.codename}/#{letter}/#{package.name}/#{package.version}/#{file_name}" }
-      let(:file_name) { params[:file_name] }
+      let(:fixture_file_name) { params[:fixture_file_name] }
+      let(:file_name) { package.package_files.with_file_name_like("unique%#{fixture_file_name}").pick(:file_name) }
 
-      where(:file_name, :success_body) do
+      where(:fixture_file_name, :success_body) do
         'sample_1.2.3~alpha2.tar.xz'          | /^.7zXZ/
         'sample_1.2.3~alpha2.dsc'             | /^Format: 3.0 \(native\)/
         'libsample0_1.2.3~alpha2_amd64.deb'   | /^!<arch>/
@@ -169,7 +172,7 @@ RSpec.describe API::DebianProjectPackages, feature_category: :package_registry d
       end
 
       it_behaves_like 'accept GET request on private project with access to package registry for everyone' do
-        let(:file_name) { 'sample_1.2.3~alpha2.dsc' }
+        let(:fixture_file_name) { 'sample_1.2.3~alpha2.dsc' }
       end
     end
 

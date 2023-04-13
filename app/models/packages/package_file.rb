@@ -37,6 +37,8 @@ class Packages::PackageFile < ApplicationRecord
   validates :file_name, uniqueness: { scope: :package }, if: -> { !pending_destruction? && package&.pypi? }
   validates :file_sha256, format: { with: Gitlab::Regex.sha256_regex }, if: -> { package&.pypi? }, allow_nil: true
 
+  validate :unique_file_name_within_project, if: -> { !pending_destruction? && package&.debian? }
+
   scope :recent, -> { order(id: :desc) }
   scope :limit_recent, ->(limit) { recent.limit(limit) }
   scope :for_package_ids, ->(ids) { where(package_id: ids) }
@@ -151,6 +153,17 @@ class Packages::PackageFile < ApplicationRecord
 
     carrierwave_file.copy_to(new_file_path)
     carrierwave_file.delete
+  end
+
+  def unique_file_name_within_project
+    file_name_exists = package.project
+                              .package_files
+                              .with_file_name(file_name)
+                              .not_pending_destruction
+                              .id_not_in(id)
+                              .exists?
+
+    errors.add(:file_name, _('has already been taken within the project')) if file_name_exists
   end
 end
 

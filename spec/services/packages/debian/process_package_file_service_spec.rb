@@ -136,8 +136,14 @@ RSpec.describe Packages::Debian::ProcessPackageFileService, feature_category: :p
     end
 
     context 'with a changes file' do
-      let!(:incoming) { create(:debian_incoming, project: distribution.project) }
-      let!(:temporary_with_changes) { create(:debian_temporary_with_changes, project: distribution.project) }
+      let!(:incoming) do
+        create(:debian_incoming, file_metadatum_trait2: :keep_file_name, project: distribution.project)
+      end
+
+      let!(:temporary_with_changes) do
+        create(:debian_temporary_with_changes, file_metadatum_trait2: :keep_file_name, project: distribution.project)
+      end
+
       let(:package) { temporary_with_changes }
 
       let(:package_file) { temporary_with_changes.package_files.first }
@@ -270,11 +276,13 @@ RSpec.describe Packages::Debian::ProcessPackageFileService, feature_category: :p
       let!(:temporary_with_files) { create(:debian_temporary_with_files, project: distribution.project) }
       let(:package) { temporary_with_files }
 
-      let(:package_file) { package.package_files.with_file_name('libsample0_1.2.3~alpha2_amd64.deb').first }
+      let(:fixture_file_name) { 'libsample0_1.2.3~alpha2_amd64.deb' }
+      let(:file_name) { package.package_files.with_file_name_like("unique%#{fixture_file_name}").pick(:file_name) }
+      let(:package_file) { package.package_files.with_file_name(file_name).first }
       let(:distribution_name) { distribution.codename }
       let(:component_name) { 'main' }
 
-      where(:case_name, :expected_file_type, :file_name, :component_name) do
+      where(:case_name, :expected_file_type, :fixture_file_name, :component_name) do
         'with a deb'   | 'deb'  | 'libsample0_1.2.3~alpha2_amd64.deb'   | 'main'
         'with an udeb' | 'udeb' | 'sample-udeb_1.2.3~alpha2_amd64.udeb' | 'contrib'
         'with an ddeb' | 'ddeb' | 'sample-ddeb_1.2.3~alpha2_amd64.ddeb' | 'main'
@@ -282,8 +290,6 @@ RSpec.describe Packages::Debian::ProcessPackageFileService, feature_category: :p
 
       with_them do
         context 'with Debian package file' do
-          let(:package_file) { package.package_files.with_file_name(file_name).first }
-
           it_behaves_like 'common validations'
 
           context 'without distribution name' do
@@ -303,7 +309,7 @@ RSpec.describe Packages::Debian::ProcessPackageFileService, feature_category: :p
           end
 
           context 'with invalid package file type' do
-            let(:package_file) { package.package_files.with_file_name('sample_1.2.3~alpha2.tar.xz').first }
+            let(:fixture_file_name) { 'sample_1.2.3~alpha2.tar.xz' }
             let(:expected_error) { ArgumentError }
             let(:expected_message) { 'invalid package file type: source' }
 
@@ -385,8 +391,14 @@ RSpec.describe Packages::Debian::ProcessPackageFileService, feature_category: :p
     subject { service.send(:lease_key) }
 
     context 'with a changes file' do
-      let!(:incoming) { create(:debian_incoming, project: distribution.project) }
-      let!(:temporary_with_changes) { create(:debian_temporary_with_changes, project: distribution.project) }
+      let!(:incoming) do
+        create(:debian_incoming, file_metadatum_trait2: :keep_file_name, project: distribution.project)
+      end
+
+      let!(:temporary_with_changes) do
+        create(:debian_temporary_with_changes, file_metadatum_trait2: :keep_file_name, project: distribution.project)
+      end
+
       let(:package) { temporary_with_changes }
 
       let(:package_file) { temporary_with_changes.package_files.first }
@@ -397,7 +409,10 @@ RSpec.describe Packages::Debian::ProcessPackageFileService, feature_category: :p
     end
 
     context 'with a package file' do
-      let!(:temporary_with_files) { create(:debian_temporary_with_files, project: distribution.project) }
+      let!(:temporary_with_files) do
+        create(:debian_temporary_with_files, file_metadatum_trait2: :keep_file_name, project: distribution.project)
+      end
+
       let(:package) { temporary_with_files }
 
       let(:package_file) { package.package_files.with_file_name('libsample0_1.2.3~alpha2_amd64.deb').first }

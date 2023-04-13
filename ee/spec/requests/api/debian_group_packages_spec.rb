@@ -20,8 +20,9 @@ RSpec.describe API::DebianGroupPackages, feature_category: :package_registry do
   end
 
   describe 'GET groups/:id/-/packages/debian/pool/:codename/:project_id/:letter/:package_name/:package_version/:file_name' do # rubocop:disable convention:Layout/LineLength
+    let(:fixture_file_name) { 'sample_1.2.3~alpha2.tar.xz' }
+    let(:file_name) { package.package_files.with_file_name_like("unique%#{fixture_file_name}").pick(:file_name) }
     let(:url) { "/groups/#{group.id}/-/packages/debian/pool/#{package.debian_distribution.codename}/#{project.id}/#{letter}/#{package.name}/#{package.version}/#{file_name}" } # rubocop:disable convention:Layout/LineLength
-    let(:file_name) { 'sample_1.2.3~alpha2.tar.xz' }
 
     subject { get api(url), headers: headers }
 

@@ -125,9 +125,10 @@ RSpec.describe API::DebianGroupPackages, feature_category: :package_registry do
       using RSpec::Parameterized::TableSyntax
 
       let(:url) { "/groups/#{container.id}/-/packages/debian/pool/#{package.debian_distribution.codename}/#{project.id}/#{letter}/#{package.name}/#{package.version}/#{file_name}" }
-      let(:file_name) { params[:file_name] }
+      let(:fixture_file_name) { params[:fixture_file_name] }
+      let(:file_name) { package.package_files.with_file_name_like("unique%#{fixture_file_name}").pick(:file_name) }
 
-      where(:file_name, :success_body) do
+      where(:fixture_file_name, :success_body) do
         'sample_1.2.3~alpha2.tar.xz'          | /^.7zXZ/
         'sample_1.2.3~alpha2.dsc'             | /^Format: 3.0 \(native\)/
         'libsample0_1.2.3~alpha2_amd64.deb'   | /^!<arch>/

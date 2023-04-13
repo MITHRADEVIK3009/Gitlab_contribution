@@ -265,3 +265,15 @@ To download a source package:
    ```shell
    sudo apt-get source -t <codename> <package-name>
    ```
+
+## Uniqueness
+
+To prevent duplicate packages, GitLab enforces project-level uniqueness requirements.
+
+In a project:
+
+- Source package names and versions must be unique.
+- Package file names must be unique.
+
+Although GitLab does not enforce group-level uniqueness, you should also follow
+the requirements within groups.

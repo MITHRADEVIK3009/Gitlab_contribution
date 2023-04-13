@@ -75,6 +75,7 @@ FactoryBot.define do
         without_package_files { false }
         with_changes_file { false }
         file_metadatum_trait { processing? ? :unknown : :keep }
+        file_metadatum_trait2 { :keep }
         published_in { :create }
       end
 
@@ -92,17 +93,25 @@ FactoryBot.define do
         end
 
         unless evaluator.without_package_files
-          create :debian_package_file, :source, evaluator.file_metadatum_trait, package: package
-          create :debian_package_file, :dsc, evaluator.file_metadatum_trait, package: package
-          create :debian_package_file, :deb, evaluator.file_metadatum_trait, package: package
-          create :debian_package_file, :deb_dev, evaluator.file_metadatum_trait, package: package
-          create :debian_package_file, :udeb, evaluator.file_metadatum_trait, package: package
-          create :debian_package_file, :ddeb, evaluator.file_metadatum_trait, package: package
-          create :debian_package_file, :buildinfo, evaluator.file_metadatum_trait, package: package
+          create :debian_package_file, :source, evaluator.file_metadatum_trait, evaluator.file_metadatum_trait2,
+            package: package
+          create :debian_package_file, :dsc, evaluator.file_metadatum_trait, evaluator.file_metadatum_trait2,
+            package: package
+          create :debian_package_file, :deb, evaluator.file_metadatum_trait, evaluator.file_metadatum_trait2,
+            package: package
+          create :debian_package_file, :deb_dev, evaluator.file_metadatum_trait, evaluator.file_metadatum_trait2,
+            package: package
+          create :debian_package_file, :udeb, evaluator.file_metadatum_trait, evaluator.file_metadatum_trait2,
+            package: package
+          create :debian_package_file, :ddeb, evaluator.file_metadatum_trait, evaluator.file_metadatum_trait2,
+            package: package
+          create :debian_package_file, :buildinfo, evaluator.file_metadatum_trait, evaluator.file_metadatum_trait2,
+            package: package
         end
 
         if evaluator.with_changes_file
-          create :debian_package_file, :changes, evaluator.file_metadatum_trait, package: package
+          create :debian_package_file, :changes, evaluator.file_metadatum_trait, evaluator.file_metadatum_trait2,
+            package: package
         end
       end
 

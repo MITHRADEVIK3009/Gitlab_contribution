@@ -4,9 +4,9 @@ require 'spec_helper'
 
 RSpec.describe Packages::Debian::ExtractChangesMetadataService, feature_category: :package_registry do
   describe '#execute' do
-    let_it_be(:incoming) { create(:debian_incoming) }
+    let_it_be(:incoming) { create(:debian_incoming, file_metadatum_trait2: :keep_file_name) }
     let_it_be(:temp_package) do
-      create(:debian_package, without_package_files: true, with_changes_file: true, project: incoming.project)
+      create(:debian_package, file_metadatum_trait: :keep_file_name, without_package_files: true, with_changes_file: true, project: incoming.project)
     end
 
     let(:source_file) { incoming.package_files.first }

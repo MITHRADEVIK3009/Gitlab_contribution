@@ -13,13 +13,11 @@ RSpec.describe Packages::Debian::ProcessPackageFileWorker, type: :worker, featur
   end
 
   let_it_be_with_reload(:distribution) { create(:debian_project_distribution, :with_file) }
-  let_it_be_with_reload(:incoming) { create(:debian_incoming, project: distribution.project) }
-  let_it_be_with_reload(:temp_with_changes) { create(:debian_temporary_with_changes, project: distribution.project) }
   let_it_be_with_reload(:temp_with_files) { create(:debian_temporary_with_files, project: distribution.project) }
 
   describe '#perform' do
     let(:package) { temp_with_files }
-    let(:package_file) { package.package_files.with_file_name('libsample0_1.2.3~alpha2_amd64.deb').first }
+    let(:package_file) { package.package_files.with_file_name_like('unique%libsample0_1.2.3~alpha2_amd64.deb').first }
     let(:debian_file_metadatum) { package_file.debian_file_metadatum }
     let(:worker) { described_class.new }
 
@@ -60,7 +58,7 @@ RSpec.describe Packages::Debian::ProcessPackageFileWorker, type: :worker, featur
     end
 
     context 'when the service raises an error' do
-      let(:package_file) { package.package_files.with_file_name('sample_1.2.3~alpha2.tar.xz').first }
+      let(:package_file) { package.package_files.with_file_name_like('unique%sample_1.2.3~alpha2.tar.xz').first }
 
       it 'marks the package as errored', :aggregate_failures do
         expect(Gitlab::ErrorTracking).to receive(:log_exception).with(
@@ -79,7 +77,11 @@ RSpec.describe Packages::Debian::ProcessPackageFileWorker, type: :worker, featur
     end
 
     context 'with a Debian changes file' do
-      let(:package) { temp_with_changes }
+      let!(:incoming) do
+        create(:debian_incoming, project: distribution.project, file_metadatum_trait2: :keep_file_name)
+      end
+
+      let(:package) { create(:debian_temporary_with_changes, project: distribution.project) }
       let(:package_file) { package.package_files.first }
       let(:distribution_name) { nil }
       let(:component_name) { nil }
@@ -112,37 +114,41 @@ RSpec.describe Packages::Debian::ProcessPackageFileWorker, type: :worker, featur
       end
     end
 
-    using RSpec::Parameterized::TableSyntax
+    context 'with explicit component name' do
+      let_it_be_with_reload(:incoming) { create(:debian_incoming, project: distribution.project) }
 
-    where(:case_name, :expected_file_type, :file_name, :component_name) do
-      'with a deb'   | 'deb'  | 'libsample0_1.2.3~alpha2_amd64.deb'   | 'main'
-      'with an udeb' | 'udeb' | 'sample-udeb_1.2.3~alpha2_amd64.udeb' | 'contrib'
-      'with a ddeb'  | 'ddeb' | 'sample-ddeb_1.2.3~alpha2_amd64.ddeb' | 'main'
-    end
+      using RSpec::Parameterized::TableSyntax
 
-    with_them do
-      let(:package_file) { package.package_files.with_file_name(file_name).first }
+      where(:case_name, :expected_file_type, :fixture_file_name, :component_name) do
+        'with a deb'   | 'deb'  | 'libsample0_1.2.3~alpha2_amd64.deb'   | 'main'
+        'with an udeb' | 'udeb' | 'sample-udeb_1.2.3~alpha2_amd64.udeb' | 'contrib'
+        'with a ddeb'  | 'ddeb' | 'sample-ddeb_1.2.3~alpha2_amd64.ddeb' | 'main'
+      end
 
-      it_behaves_like 'an idempotent worker' do
-        let(:job_args) { [package_file.id, distribution_name, component_name] }
+      with_them do
+        let(:package_file) { package.package_files.with_file_name_like("unique%#{fixture_file_name}").first }
 
-        it 'sets the correct Debian file type', :aggregate_failures do
-          expect(::Packages::Debian::GenerateDistributionWorker)
-            .to receive(:perform_async).with(:project, distribution.id)
-          expect(Gitlab::ErrorTracking).not_to receive(:log_exception)
+        it_behaves_like 'an idempotent worker' do
+          let(:job_args) { [package_file.id, distribution_name, component_name] }
 
-          # Using subject inside this block will process the job multiple times
-          expect { subject }
-            .to not_change(Packages::Package, :count)
-            .and not_change(Packages::PackageFile, :count)
-            .and change { Packages::Debian::Publication.count }.by(1)
-            .and not_change(package.package_files, :count)
-            .and change { package.reload.name }.to('sample')
-            .and change { package.version }.to('1.2.3~alpha2')
-            .and change { package.status }.from('processing').to('default')
-            .and change { package.debian_publication }.from(nil)
-            .and change { debian_file_metadatum.reload.file_type }.from('unknown').to(expected_file_type)
-            .and change { debian_file_metadatum.component }.from(nil).to(component_name)
+          it 'sets the correct Debian file type', :aggregate_failures do
+            expect(::Packages::Debian::GenerateDistributionWorker)
+              .to receive(:perform_async).with(:project, distribution.id)
+            expect(Gitlab::ErrorTracking).not_to receive(:log_exception)
+
+            # Using subject inside this block will process the job multiple times
+            expect { subject }
+              .to not_change(Packages::Package, :count)
+              .and not_change(Packages::PackageFile, :count)
+              .and change { Packages::Debian::Publication.count }.by(1)
+              .and not_change(package.package_files, :count)
+              .and change { package.reload.name }.to('sample')
+              .and change { package.version }.to('1.2.3~alpha2')
+              .and change { package.status }.from('processing').to('default')
+              .and change { package.debian_publication }.from(nil)
+              .and change { debian_file_metadatum.reload.file_type }.from('unknown').to(expected_file_type)
+              .and change { debian_file_metadatum.component }.from(nil).to(component_name)
+          end
         end
       end
     end

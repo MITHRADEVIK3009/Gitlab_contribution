@@ -1008,7 +1008,7 @@ module EE
       jira_issue_association_required_to_merge_enabled? && prevent_merge_without_jira_issue
     end
 
-    def licensed_feature_available?(feature, user = nil)
+    def licensed_feature_available?(feature, _user = nil)
       available_features = strong_memoize(:licensed_feature_available) do
         Hash.new do |h, f|
           h[f] = load_licensed_feature_available(f)

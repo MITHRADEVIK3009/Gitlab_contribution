@@ -29,11 +29,11 @@ module Projects
 
       def check_audit_events_available!
         render_404 unless can?(current_user, :read_project_audit_events, project) &&
-          (licensed_feature_available?(:audit_events) || LicenseHelper.show_promotions?(current_user))
+          (project.licensed_feature_available?(:audit_events) || LicenseHelper.show_promotions?(current_user))
       end
 
       def events
-        strong_memoize_attr(:events) do
+        strong_memoize(:events) do
           level = Gitlab::Audit::Levels::Project.new(project: project)
           events = AuditEventFinder
           .new(level: level, params: audit_params)

@@ -64,7 +64,11 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           end
         end
 
-        resources :audit_events, only: [:index]
+        namespace :app_sec do
+          resources :audit_events, only: [:index]
+        end
+        # old route keeping until removing is ok
+        resources :audit_events, only: [:index], controller: :audit_events
 
         namespace :security do
           resources :dashboard, only: [:index], controller: :dashboard

@@ -17,12 +17,17 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
     let(:entity_id) { nil }
 
     let(:request) do
-      get :index, params: { project_id: project.to_param, namespace_id: project.namespace.to_param, sort: sort, entity_type: entity_type, entity_id: entity_id }
+      get :index,
+        params: { project_id: project.to_param, namespace_id: project.namespace.to_param, sort: sort, entity_type: entity_type,
+                  entity_id: entity_id }
     end
 
     shared_context 'when audit_events feature is available' do
       let(:level) { Gitlab::Audit::Levels::Project.new(project: project) }
-      let(:audit_events_params) { ActionController::Parameters.new(sort: '', entity_type: '', entity_id: '', created_after: Date.current.beginning_of_month, created_before: Date.current.end_of_day).permit! }
+      let(:audit_events_params) do
+        ActionController::Parameters.new(sort: '', entity_type: '', entity_id: '',
+          created_after: Date.current.beginning_of_month, created_before: Date.current.end_of_day).permit!
+      end
 
       before do
         stub_licensed_features(audit_events: true)
@@ -60,7 +65,10 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
         context 'when the author entity type is specified' do
           let(:entity_type) { 'Author' }
           let(:entity_id) { 1 }
-          let(:audit_events_params) { ActionController::Parameters.new(sort: '', author_id: '1', created_after: Date.current.beginning_of_month, created_before: Date.current.end_of_day).permit! }
+          let(:audit_events_params) do
+            ActionController::Parameters.new(sort: '', author_id: '1', created_after: Date.current.beginning_of_month,
+              created_before: Date.current.end_of_day).permit!
+          end
 
           it_behaves_like 'AuditEventFinder params'
         end
@@ -119,7 +127,9 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
 
         with_them do
           it 'returns an error' do
-            get :index, params: { project_id: project.to_param, namespace_id: project.namespace.to_param, 'created_before': created_before, 'created_after': created_after }
+            get :index,
+              params: { project_id: project.to_param, namespace_id: project.namespace.to_param, created_before: created_before,
+                        created_after: created_after }
 
             expect(response).to have_gitlab_http_status(:bad_request)
             expect(flash[:alert]).to eq 'Invalid date format. Please use UTC format as YYYY-MM-DD'
@@ -128,7 +138,11 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
       end
 
       context 'when date range is greater than limit' do
-        subject { get :index, params: { project_id: project.to_param, namespace_id: project.namespace.to_param, 'created_before': created_before, 'created_after': created_after } }
+        subject do
+          get :index,
+            params: { project_id: project.to_param, namespace_id: project.namespace.to_param, created_before: created_before,
+                      created_after: created_after }
+        end
 
         it_behaves_like 'a date range error is returned'
       end

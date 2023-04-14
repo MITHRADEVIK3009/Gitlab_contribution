@@ -5,8 +5,6 @@ module AuthHelper
     alicloud
     atlassian_oauth2
     auth0
-    azure_activedirectory_v2
-    azure_oauth2
     bitbucket
     facebook
     dingtalk

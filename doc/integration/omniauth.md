@@ -21,10 +21,8 @@ GitLab supports the following OmniAuth providers.
 | [Atlassian](../administration/auth/atlassian.md)                    | `atlassian_oauth2`         |
 | [Auth0](auth0.md)                                                   | `auth0`                    |
 | [AWS Cognito](../administration/auth/cognito.md)                    | `cognito`                  |
-| [Azure v2](azure.md)                                                | `azure_activedirectory_v2` |
-| [Azure v1](azure.md)                                                | `azure_oauth2`             |
 | [Bitbucket Cloud](bitbucket.md)                                     | `bitbucket`                |
-| [DingTalk](ding_talk.md)                                            | `dingtalk`                |
+| [DingTalk](ding_talk.md)                                            | `dingtalk`                 |
 | [Facebook](facebook.md)                                             | `facebook`                 |
 | [Generic OAuth 2.0](oauth2_generic.md)                              | `oauth2_generic`           |
 | [GitHub](github.md)                                                 | `github`                   |
@@ -442,19 +440,19 @@ configuration to redirect login requests to your OmniAuth provider for
 authentication. This removes the need to select the provider before signing in.
 
 For example, to enable automatic sign-in for the
-[Azure v2 integration](azure.md):
+[OpenID Connect](../administration/auth/oidc.md):
 
 - **For Omnibus package**
 
   ```ruby
-  gitlab_rails['omniauth_auto_sign_in_with_provider'] = 'azure_activedirectory_v2'
+  gitlab_rails['omniauth_auto_sign_in_with_provider'] = 'openid_connect'
   ```
 
 - **For installations from source**
 
   ```yaml
   omniauth:
-    auto_sign_in_with_provider: azure_activedirectory_v2
+    auto_sign_in_with_provider: openid_connect
   ```
 
 Keep in mind that every sign-in attempt is redirected to the OmniAuth
@@ -502,7 +500,7 @@ then override the icon in one of two ways:
 
 Because OAuth in GitLab doesn't support setting the same external authentication and authorization provider as multiple providers, GitLab configuration and
 user identification must be updated at the same time if the provider or app is changed.
-For example, you can set up `saml` and `azure_activedirectory_v2` but cannot add a second `azure_activedirectory_v2` to the same configuration.
+For example, you can set up `saml` and `openid_connect` but cannot add a second `openid_connect` to the same configuration.
 
 These instructions apply to all methods of authentication where GitLab stores an `extern_uid` and it is the only data used
 for user authentication.

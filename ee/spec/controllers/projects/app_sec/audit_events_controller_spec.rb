@@ -18,7 +18,10 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
 
     let(:request) do
       get :index,
-        params: { project_id: project.to_param, namespace_id: project.namespace.to_param, sort: sort, entity_type: entity_type,
+        params: { project_id: project.to_param,
+                  namespace_id: project.namespace.to_param,
+                  sort: sort,
+                  entity_type: entity_type,
                   entity_id: entity_id }
     end
 
@@ -53,11 +56,11 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
         expect(response).to render_template(:index)
       end
 
-      context 'invokes AuditEventFinder with correct arguments' do
+      context 'on invokes AuditEventFinder with correct arguments' do
         it_behaves_like 'AuditEventFinder params'
       end
 
-      context 'author' do
+      context 'for author' do
         context 'when no author entity type is specified' do
           it_behaves_like 'AuditEventFinder params'
         end
@@ -74,12 +77,12 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
         end
       end
 
-      context 'ordering' do
+      context 'when ordering' do
         shared_examples 'orders by id descending' do
           it 'orders by id descending' do
             request
 
-            actual_event_ids = assigns(:events).map { |event| event[:id] }
+            actual_event_ids = assigns(:events).pluck(:id)
             expected_event_ids = events.map(&:id).reverse
 
             expect(actual_event_ids).to eq(expected_event_ids)
@@ -102,7 +105,7 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
           it 'orders by id ascending' do
             request
 
-            actual_event_ids = assigns(:events).map { |event| event[:id] }
+            actual_event_ids = assigns(:events).pluck(:id)
             expected_event_ids = events.map(&:id)
 
             expect(actual_event_ids).to eq(expected_event_ids)
@@ -128,7 +131,9 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
         with_them do
           it 'returns an error' do
             get :index,
-              params: { project_id: project.to_param, namespace_id: project.namespace.to_param, created_before: created_before,
+              params: { project_id: project.to_param,
+                        namespace_id: project.namespace.to_param,
+                        created_before: created_before,
                         created_after: created_after }
 
             expect(response).to have_gitlab_http_status(:bad_request)
@@ -140,7 +145,9 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
       context 'when date range is greater than limit' do
         subject do
           get :index,
-            params: { project_id: project.to_param, namespace_id: project.namespace.to_param, created_before: created_before,
+            params: { project_id: project.to_param,
+                      namespace_id: project.namespace.to_param,
+                      created_before: created_before,
                       created_after: created_after }
         end
 
@@ -226,7 +233,7 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
       end
     end
 
-    context 'unauthorized' do
+    context 'when unauthorized' do
       before do
         stub_licensed_features(audit_events: true)
         sign_in(user)

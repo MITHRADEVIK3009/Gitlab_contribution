@@ -33,17 +33,16 @@ module Projects
       end
 
       def events
-        strong_memoize(:events) do
-          level = Gitlab::Audit::Levels::Project.new(project: project)
-          events = AuditEventFinder
-          .new(level: level, params: audit_params)
-          .execute
-          .page(params[:page])
-          .without_count
+        level = Gitlab::Audit::Levels::Project.new(project: project)
+        events = AuditEventFinder
+        .new(level: level, params: audit_params)
+        .execute
+        .page(params[:page])
+        .without_count
 
-          Gitlab::Audit::Events::Preloader.preload!(events)
-        end
+        Gitlab::Audit::Events::Preloader.preload!(events)
       end
+      strong_memoize_attr :events
 
       def can_view_events_from_all_members?(user)
         can?(user, :admin_project, project) || user.auditor?

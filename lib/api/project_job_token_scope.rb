@@ -15,7 +15,7 @@ module API
           { code: 404, message: 'Not found' }
         ]
         success code: 200, model: Entities::ProjectJobTokenScope
-        tags %w[projects]
+        tags %w[projects_job_token_scope]
       end
       get ':id/job_token_scope' do
         authorize_admin_project

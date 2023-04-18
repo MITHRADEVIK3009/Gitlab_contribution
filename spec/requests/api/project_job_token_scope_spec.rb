@@ -11,18 +11,18 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :projects do
     let(:api_path) { "/projects/#{project.id}/job_token_scope" }
 
     context 'when unauthenticated' do
-      it 'does not return private projects' do
+      it 'does not return ci cd settings of job token for private projects' do
         private_project = create(:project, :private)
 
-        get api(api_path)
+        get api("/projects/#{private_project.id}/job_token_scope")
 
         expect(response).to have_gitlab_http_status(:unauthorized)
       end
 
-      it 'does not return public projects' do
+      it 'does not return ci cd settings of job token for public projects' do
         public_project = create(:project, :public)
 
-        get api(api_path)
+        get api("/projects/#{public_project.id}/job_token_scope")
 
         expect(response).to have_gitlab_http_status(:unauthorized)
       end

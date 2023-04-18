@@ -14,17 +14,17 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :projects do
       it 'does not return private projects' do
         private_project = create(:project, :private)
 
-        get api("/projects/#{private_project.id}")
+        get api(api_path)
 
-        expect(response).to have_gitlab_http_status(:not_found)
+        expect(response).to have_gitlab_http_status(:unauthorized)
       end
 
       it 'does not return public projects' do
         public_project = create(:project, :public)
 
-        get api("/projects/#{public_project.id}")
+        get api(api_path)
 
-        expect(response).to have_gitlab_http_status(:not_found)
+        expect(response).to have_gitlab_http_status(:unauthorized)
       end
     end
 
@@ -45,7 +45,7 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :projects do
       it 'returns the fetch statistics of the last 30 days' do
         get api(api_path, user)
 
-        expect(response).to have_gitlab_http_status(:not_found)
+        expect(response).to have_gitlab_http_status(:forbidden)
       end
     end
 
@@ -55,7 +55,7 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :projects do
       it 'returns not_found and no ci cd settings of job token' do
         get api(api_path, user)
 
-        expect(response).to have_gitlab_http_status(:not_found)
+        expect(response).to have_gitlab_http_status(:forbidden)
       end
     end
 

@@ -11,7 +11,8 @@ module API
       desc 'Get settings `inbound_enabled` and `outbound_enabled` (no allowlists because it needs pagination)' do
         failure [
           { code: 401, message: 'Unauthorized' },
-          { code: 403, message: 'Unauthenticated' }
+          { code: 403, message: 'Unauthenticated' },
+          { code: 404, message: 'Not found' }
         ]
         success code: 200, model: Entities::ProjectJobTokenScope
         tags %w[projects]

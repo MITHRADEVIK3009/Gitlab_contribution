@@ -5,7 +5,6 @@ require 'spec_helper'
 RSpec.describe API::ProjectJobTokenScope, feature_category: :projects do
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { create(:user) }
-  # let_it_be(:project_member) { create(:project_member, :developer, user: user3, project: project) }
 
   describe 'GET /projects/:id/job_token_scope' do
     let(:api_path) { "/projects/#{project.id}/job_token_scope" }

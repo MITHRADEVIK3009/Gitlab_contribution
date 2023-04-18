@@ -31,11 +31,20 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :projects do
     context 'when authenticated as project maintainer ' do
       before_all { project.add_maintainer(user) }
 
-      it 'returns config settings of job token, e.g. scopes, etc.' do
+      it 'returns ci cd settings for job token scope' do
         get api(api_path, user)
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to include("inbound_enabled", "outbound_enabled")
+        expect(json_response).to include("inbound_enabled" => true, "outbound_enabled" => false)
+      end
+
+      it 'returns the correct ci cd settings for job token scope after change' do
+        project.ci_cd_settings.update!(inbound_job_token_scope_enabled: false)
+
+        get api(api_path, user)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to include("inbound_enabled" => false, "outbound_enabled" => false)
       end
     end
 
@@ -60,11 +69,10 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :projects do
     end
 
     context 'when authenticated as no project member' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:user) { create(:user) }
+      let(:non_project_member) { create(:user) }
 
       it 'returns not_found and no ci cd settings of job token' do
-        get api(api_path, user)
+        get api(api_path, non_project_member)
 
         expect(response).to have_gitlab_http_status(:not_found)
       end

@@ -11,7 +11,7 @@ module API
       desc 'Fetch CI_JOB_TOKEN access settings.' do
         failure [
           { code: 401, message: 'Unauthorized' },
-          { code: 403, message: 'Unauthenticated' },
+          { code: 403, message: 'Forbidden' },
           { code: 404, message: 'Not found' }
         ]
         success code: 200, model: Entities::ProjectJobTokenScope

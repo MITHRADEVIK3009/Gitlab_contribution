@@ -3,13 +3,10 @@
 require 'spec_helper'
 
 RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management do
-  let_it_be(:project) { create(:project) }
-  let_it_be(:user) { create(:user) }
-
   describe 'GET /projects/:id/job_token_scope' do
     let(:api_path) { "/projects/#{project.id}/job_token_scope" }
 
-    context 'when unauthenticated' do
+    context 'when unauthenticated user (missing user)' do
       it 'does not return ci cd settings of job token for private projects' do
         private_project = create(:project, :private)
 
@@ -27,38 +24,64 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
       end
     end
 
-    context 'when authenticated as project maintainer ' do
-      before_all { project.add_maintainer(user) }
+    # context 'when unauthenticated user (invalid auth credentials)' do
 
-      it 'returns ci cd settings for job token scope' do
-        get api(api_path, user)
+    [
+      :maintainer,
+      :owner
+    ].each do |project_member_role|
+      context "when authenticated user as project member (#{project_member_role})" do
+        let_it_be(:project) { create(:project) }
+        let_it_be(:user) { create(:user) }
 
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to include("inbound_enabled" => true, "outbound_enabled" => false)
+        before_all { project.add_role(user, project_member_role) }
+
+        it 'returns ci cd settings for job token scope' do
+          get api(api_path, user)
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).to include(
+            "inbound_enabled" => true,
+            "outbound_enabled" => false
+          )
+        end
+
+        it 'returns the correct ci cd settings for job token scope after change' do
+          project.reload.update!(ci_inbound_job_token_scope_enabled: false)
+
+          get api(api_path, user)
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).to include(
+            "inbound_enabled" => false,
+            "outbound_enabled" => false
+          )
+        end
       end
+    end
+    [
+      :developer,
+      :guest,
+      :reporter
+    ].each do |project_member_role|
+      context "when authenticated user as project member (#{project_member_role})" do
+        let_it_be(:project) { create(:project) }
+        let_it_be(:user) { create(:user) }
 
-      it 'returns the correct ci cd settings for job token scope after change' do
-        project.ci_cd_settings.update!(inbound_job_token_scope_enabled: false)
+        before_all { project.add_role(user, project_member_role) }
 
-        get api(api_path, user)
+        it 'returns forbidden and no ci cd settings' do
+          get api(api_path, user)
 
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to include("inbound_enabled" => false, "outbound_enabled" => false)
+          expect(response).to have_gitlab_http_status(:forbidden)
+          expect(json_response).not_to include("inbound_enabled", "outbound_enabled")
+        end
       end
     end
 
-    context 'when authenticated as regular project member' do
-      before_all { project.add_developer(user) }
-
-      it 'returns the fetch statistics of the last 30 days' do
-        get api(api_path, user)
-
-        expect(response).to have_gitlab_http_status(:forbidden)
-      end
-    end
-
-    context 'when project is public' do
+    context 'when authenticated user accessing public project' do
       let_it_be(:project) { create(:project, :public) }
+      let_it_be(:user) { create(:user) }
 
       it 'returns not_found and no ci cd settings of job token' do
         get api(api_path, user)
@@ -67,8 +90,9 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
       end
     end
 
-    context 'when authenticated as no project member' do
-      let(:non_project_member) { create(:user) }
+    context 'when authenticated user as non-project member' do
+      let_it_be(:project) { create(:project) }
+      let_it_be(:non_project_member) { create(:user) }
 
       it 'returns not_found and no ci cd settings of job token' do
         get api(api_path, non_project_member)

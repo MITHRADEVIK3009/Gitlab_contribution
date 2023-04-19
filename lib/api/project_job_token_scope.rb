@@ -4,7 +4,7 @@ module API
   class ProjectJobTokenScope < ::API::Base
     before { authenticate! }
 
-    feature_category :projects
+    feature_category :secrets_management
     urgency :low
 
     resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do

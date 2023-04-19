@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::ProjectJobTokenScope, feature_category: :projects do
+RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management do
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { create(:user) }
 

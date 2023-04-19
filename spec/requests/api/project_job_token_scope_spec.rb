@@ -24,8 +24,6 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
       end
     end
 
-    # context 'when unauthenticated user (invalid auth credentials)' do
-
     [
       :maintainer,
       :owner

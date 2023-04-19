@@ -8,7 +8,7 @@ module API
     urgency :low
 
     resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
-      desc 'Get settings `inbound_enabled` and `outbound_enabled` (no allowlists because it needs pagination)' do
+      desc 'Fetch CI_JOB_TOKEN access settings.' do
         failure [
           { code: 401, message: 'Unauthorized' },
           { code: 403, message: 'Unauthenticated' },

@@ -28,7 +28,7 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
       :maintainer,
       :owner
     ].each do |project_member_role|
-      context "when authenticated user as project member (#{project_member_role})" do
+      context "when authorized user as project member (#{project_member_role})" do
         let_it_be(:project) { create(:project) }
         let_it_be(:user) { create(:user) }
 
@@ -62,7 +62,7 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
       :guest,
       :reporter
     ].each do |project_member_role|
-      context "when authenticated user as project member (#{project_member_role})" do
+      context "when unauthorized user as project member (#{project_member_role})" do
         let_it_be(:project) { create(:project) }
         let_it_be(:user) { create(:user) }
 
@@ -77,7 +77,7 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
       end
     end
 
-    context 'when authenticated user accessing public project' do
+    context 'when unauthorized user accessing public project' do
       let_it_be(:project) { create(:project, :public) }
       let_it_be(:user) { create(:user) }
 

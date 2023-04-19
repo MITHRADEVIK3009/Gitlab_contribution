@@ -56,9 +56,7 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
         expect(response).to render_template(:index)
       end
 
-      context 'on invokes AuditEventFinder with correct arguments' do
-        it_behaves_like 'AuditEventFinder params'
-      end
+      it_behaves_like 'AuditEventFinder params'
 
       context 'for author' do
         context 'when no author entity type is specified' do

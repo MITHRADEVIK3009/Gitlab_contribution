@@ -1482,7 +1482,7 @@ msgid "%{user} created an issue: %{issue_link}"
 msgstr "%{user} створив задачу: %{issue_link}"
 
 msgid "%{user} user’s menu"
-msgstr ""
+msgstr "меню користувача %{user}"
 
 msgid "%{value} is not included in the list"
 msgstr "%{value} не включено до списку"
@@ -1585,7 +1585,7 @@ msgid "(expired)"
 msgstr "(термін дії закінчився)"
 
 msgid "(external link)"
-msgstr ""
+msgstr "(зовнішнє посилання)"
 
 msgid "(leave blank if you don't want to change it)"
 msgstr "(залишіть порожнім, якщо ви не хочете змінювати)"
@@ -1717,7 +1717,7 @@ msgid "."
 msgstr "."
 
 msgid ".gitlab-ci.yml with aliases/anchors is not supported. Please change the CI configuration manually."
-msgstr ""
+msgstr ".gitlab-ci.yml з псевдонімами/якорями не підтримується. Будь-ласка, змініть конфігурацію CI вручну.""
 
 msgid "/"
 msgstr "/"
@@ -1983,7 +1983,7 @@ msgid "A Work Item can be a parent or a child, but not both."
 msgstr "Робочий елемент може бути батьківським або дочірнім, але не обома."
 
 msgid "A basic folder structure of a Laravel application, to help you get started."
-msgstr ""
+msgstr "Базова структура директорії застосунку Laravel, щоб допомогти вам розпочати."
 
 msgid "A basic page and serverless function that uses AWS Lambda, AWS API Gateway, and GitLab Pages"
 msgstr "Базова сторінка та Serverless функція, що використовує AWS Lambda, AWS API Gateway та GitLab Pages"
@@ -2052,7 +2052,7 @@ msgid "A new personal access token has been created"
 msgstr "Новий персональний токен доступу було згенеровано"
 
 msgid "A new personal access token, named %{code_start}%{token_name}%{code_end}, has been created."
-msgstr ""
+msgstr "Новий персональний токен доступу, названий %{code_start}%{token_name}%{code_end}, був створений."
 
 msgid "A new personal access token, named %{token_name}, has been created."
 msgstr "Новий персональний токен доступу, названий %{token_name}, був створений."
@@ -2070,7 +2070,7 @@ msgid "A page with that title already exists"
 msgstr "Сторінка з таким заголовком вже існує"
 
 msgid "A parent must be provided when bulk updating issuables"
-msgstr ""
+msgstr "Батько має бути вказаний при масовму оновленні об'єктів"
 
 msgid "A personal access token has been revoked"
 msgstr "Персональний токен було відкликано"
@@ -2091,7 +2091,7 @@ msgid "A project boilerplate for Tencent Serverless Framework that uses Next.js 
 msgstr "Шаблон проєкту для Tencent Serverless Framework, який використовує Next.js SSR"
 
 msgid "A project containing issues for each audit inquiry in the HIPAA Audit Protocol published by the U.S. Department of Health & Human Services"
-msgstr ""
+msgstr "Проєкт, що містить задачі, для кожного запиту аудиту в HIPAA Audit Protocol опублікованому U.S. Department of Health & Human ServicesU.S. Department of Health & Human Services"
 
 msgid "A project’s repository name defines its URL (the one you use to access the project via a browser) and its place on the file disk where GitLab is installed. %{link_start}Learn more.%{link_end}"
 msgstr "Ім'я сховища проєкту визначає його URL-адресу (ту, яку ви використовуєте для доступу до проєкту через браузер) та його місце на файловому диску, де встановлено GitLab. %{link_start}Дізнайтеся більше.%{link_end}"
@@ -2124,22 +2124,22 @@ msgid "ACTION REQUIRED: Something went wrong while obtaining the Let's Encrypt c
 msgstr "НЕОБХІДНА ДІЯ: Щось пішло не так при отриманні сертифікату Let's Encrypt для домену GitLab Pages '%{domain}'"
 
 msgid "AI actions"
-msgstr ""
+msgstr "AI дії"
 
 msgid "AI|Close the Code Explanation"
-msgstr ""
+msgstr "AI|Закрити Пояснення Коду"
 
 msgid "AI|Code Explanation"
-msgstr ""
+msgstr "AI|Поясення коду"
 
 msgid "AI|Explain the code from %{filePath} in human understandable language presented in Markdown format. In the response add neither original code snippet nor any title. `%{text}`"
-msgstr ""
+msgstr "AI|Пояснити код з %{filePath} мовою зрозумілою для людини в Markdown форматі. У відповіді не додавати ані оригінальні фрагменти коду ані будь-які заголовки. `%{text}`"
 
 msgid "AI|The container element wasn't found, stopping AI Genie."
-msgstr ""
+msgstr "AI|Не було знайдено елемент контейнету, зупиняю AI Genie."
 
 msgid "AI|What does the selected code mean?"
-msgstr ""
+msgstr "AI|Що робить виділений код?"
 
 msgid "API"
 msgstr "API"
@@ -2301,7 +2301,7 @@ msgid "Abuse reports notification email"
 msgstr "Електронний лист із звітами про зловживання"
 
 msgid "AbuseReports|No reports found"
-msgstr ""
+msgstr "Звіти про зловживання|Не знайдено звітів"
 
 msgid "Accept invitation"
 msgstr "Прийняти запрошення"
@@ -2472,22 +2472,22 @@ msgid "AccountValidation|Verification is required to discourage and reduce the a
 msgstr "Потрібна перевірка, щоб запобігти та зменшити зловживання інфраструктурою GitLab. Якщо ви підтверджуєте за допомогою кредитної або дебетової картки, %{strong_start}GitLab не зніме стягнення з вашої картки, вона використовуватиметься лише для підтвердження.%{strong_end} %{learn_more_link}"
 
 msgid "Achievements|%{namespace_full_path} awarded you the %{achievement_name} achievement"
-msgstr ""
+msgstr "Здобутки|%{namespace_full_path} відзначив вас здобутком %{achievement_name}"
 
 msgid "Achievements|%{namespace_full_path} awarded you the %{achievement_name} achievement!"
-msgstr ""
+msgstr "Здобутки|%{namespace_full_path} відзначив вас здобутком %{achievement_name}!"
 
 msgid "Achievements|%{namespace_link} awarded you the %{bold_start}%{achievement_name}%{bold_end} achievement!"
-msgstr ""
+msgstr "Здобутки|%{namespace_full_path} відзначив вас здобутком %{bold_start}%{achievement_name}%{bold_end}!"
 
 msgid "Achievements|Awarded %{timeAgo} by %{namespace}"
-msgstr ""
+msgstr "Здобутки|Відзначено %{namespace} %{timeAgo}"
 
 msgid "Achievements|View your achievements on your %{link_start}profile%{link_end}."
-msgstr ""
+msgstr "Здобутки|Переглянути збобутки в вашому %{link_start}профілі%{link_end}."
 
 msgid "Achievements|View your achievements on your profile."
-msgstr ""
+msgstr "Здобутки|Переглянути збобутки в вашому профілі."
 
 msgid "Acknowledge"
 msgstr "Підтвердити"
@@ -2604,7 +2604,7 @@ msgid "Add a homepage to your wiki that contains information about your project 
 msgstr "Додати домашню сторінку в вікі, яка містить інформацію про ваш проєкт, і GitLab відображатиме його тут замість цього повідомлення."
 
 msgid "Add a new comment template"
-msgstr ""
+msgstr "Додати новий шаблон коментаря"
 
 msgid "Add a new issue"
 msgstr "Додати нову задачу"
@@ -2619,7 +2619,7 @@ msgid "Add a related issue"
 msgstr "Додати пов'язану задачу"
 
 msgid "Add a reply"
-msgstr ""
+msgstr "Додати відповідь"
 
 msgid "Add a suffix to Service Desk email address. %{linkStart}Learn more.%{linkEnd}"
 msgstr "Додати суфікс до електронної адреси служби підтримки. %{linkStart}Докладніше.%{linkEnd}"
@@ -2733,7 +2733,7 @@ msgid "Add new application"
 msgstr "Додати новий додаток"
 
 msgid "Add new comment template"
-msgstr ""
+msgstr "Додати новий шаблон коментаря"
 
 msgid "Add new directory"
 msgstr "Додати новий каталог"
@@ -2766,7 +2766,7 @@ msgid "Add request manually"
 msgstr "Додати запит вручну"
 
 msgid "Add start and due date"
-msgstr ""
+msgstr "Додати дати початку та завершення"
 
 msgid "Add suggestion to batch"
 msgstr "Додати пропозицію до пакета"
@@ -2976,7 +2976,7 @@ msgid "AdminArea|All users created in the instance, including users who are not 
 msgstr "Всі користувачі створили в інстансі, включаючи користувачів , які не є %{billable_users_link_start}оплачувані користувачі%{billable_users_link_end}."
 
 msgid "AdminArea|Are you sure?"
-msgstr ""
+msgstr "Область адміністратора|Ви впевнені?"
 
 msgid "AdminArea|Blocked users"
 msgstr "Заблоковані користувачі"
@@ -2991,13 +2991,13 @@ msgid "AdminArea|Breakdown of Non-Billable users"
 msgstr "Аналіз користувачів, які не оплачуються"
 
 msgid "AdminArea|Cancel all jobs"
-msgstr ""
+msgstr "Область адміністратора|Відмінити всі задачі"
 
 msgid "AdminArea|Cancel all running and pending jobs"
-msgstr ""
+msgstr "Область адміністратора|Відмінити всі запущені задачі та задачі, що очікують"
 
 msgid "AdminArea|Canceling jobs failed"
-msgstr ""
+msgstr "Область адміністратора|Відміна задач завершених з помилкою"
 
 msgid "AdminArea|Components"
 msgstr "Компоненти"

@@ -9,7 +9,7 @@ type: howto
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/merge_requests/17867) in GitLab 10.8.
 
-GitLab lists all devices that have logged into your account. You can
+GitLab lists all devices and their user agents that have logged into your account. You can
 review the sessions, and revoke any you don't recognize.
 
 ## List all active sessions

@@ -24,6 +24,21 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
       end
     end
 
+    context 'when unauthenticated user (invalid auth credentials) as project member (maintainer)' do
+      let_it_be(:project) { create(:project) }
+      let_it_be(:user) { create(:user) }
+
+      let(:invalid_personal_access_token) { build(:personal_access_token, user: user) }
+
+      before_all { project.add_maintainer(user) }
+
+      it 'returns unauthorized and blank response' do
+        get api(api_path, user, personal_access_token: invalid_personal_access_token)
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
     [
       :maintainer,
       :owner

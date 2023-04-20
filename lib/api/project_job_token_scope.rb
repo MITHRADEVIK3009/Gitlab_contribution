@@ -22,6 +22,36 @@ module API
 
         present user_project, with: Entities::ProjectJobTokenScope
       end
+
+      desc 'Patch project allowslist for CI_JOB_TOKEN access settings. (inbound)' do
+        failure [
+          { code: 401, message: 'Unauthorized' },
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        success code: 200, model: Entities::ProjectJobTokenScopeAllowlist
+        tags %w[projects_job_token_scope]
+      end
+      get ':id/job_token_scope/allowlist/inbound' do
+        authorize_admin_project
+
+        present user_project, with: Entities::ProjectJobTokenScopeAllowlist
+      end
+
+      desc 'Patch project allowslist for CI_JOB_TOKEN access settings. (outbound)' do
+        failure [
+          { code: 401, message: 'Unauthorized' },
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        success code: 200, model: Entities::ProjectJobTokenScopeAllowlist
+        tags %w[projects_job_token_scope]
+      end
+      get ':id/job_token_scope/allowlist/outbound' do
+        authorize_admin_project
+
+        present user_project, with: Entities::ProjectJobTokenScopeAllowlist
+      end
     end
   end
 end

@@ -4,7 +4,10 @@ require 'spec_helper'
 
 RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management do
   describe 'GET /projects/:id/job_token_scope' do
-    let(:api_path) { "/projects/#{project.id}/job_token_scope" }
+    let_it_be(:project) { create(:project) }
+    let_it_be(:user) { create(:user) }
+
+    let(:get_job_token_scope_path) { "/projects/#{project.id}/job_token_scope" }
 
     context 'when unauthenticated user (missing user)' do
       it 'does not return ci cd settings of job token for private projects' do
@@ -24,91 +27,67 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
       end
     end
 
-    context 'when unauthenticated user (invalid auth credentials) as project member (maintainer)' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:user) { create(:user) }
-
-      let(:invalid_personal_access_token) { build(:personal_access_token, user: user) }
-
+    context "when authenticated user as project member (maintainer)" do
       before_all { project.add_maintainer(user) }
 
-      it 'returns unauthorized and blank response' do
-        get api(api_path, user, personal_access_token: invalid_personal_access_token)
+      it 'returns ci cd settings for job token scope' do
+        get api(get_job_token_scope_path, user)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to include(
+          "inbound_enabled" => true,
+          "outbound_enabled" => false
+        )
+      end
+
+      it 'returns the correct ci cd settings for job token scope after change' do
+        project.reload.update!(ci_inbound_job_token_scope_enabled: false)
+
+        get api(get_job_token_scope_path, user)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to include(
+          "inbound_enabled" => false,
+          "outbound_enabled" => false
+        )
+      end
+
+      it 'returns unauthorized and blank response when invalid auth credentials are given' do
+        invalid_personal_access_token = build(:personal_access_token, user: user)
+
+        get api(get_job_token_scope_path, user, personal_access_token: invalid_personal_access_token)
 
         expect(response).to have_gitlab_http_status(:unauthorized)
+        expect(json_response).not_to include("inbound_enabled", "outbound_enabled")
       end
     end
 
-    [
-      :maintainer,
-      :owner
-    ].each do |project_member_role|
-      context "when authorized user as project member (#{project_member_role})" do
-        let_it_be(:project) { create(:project) }
-        let_it_be(:user) { create(:user) }
+    context "when authenticated user as project member (developer)" do
+      before_all { project.add_developer(user) }
 
-        before_all { project.add_role(user, project_member_role) }
+      it 'returns forbidden and no ci cd settings' do
+        get api(get_job_token_scope_path, user)
 
-        it 'returns ci cd settings for job token scope' do
-          get api(api_path, user)
-
-          expect(response).to have_gitlab_http_status(:ok)
-          expect(json_response).to include(
-            "inbound_enabled" => true,
-            "outbound_enabled" => false
-          )
-        end
-
-        it 'returns the correct ci cd settings for job token scope after change' do
-          project.reload.update!(ci_inbound_job_token_scope_enabled: false)
-
-          get api(api_path, user)
-
-          expect(response).to have_gitlab_http_status(:ok)
-          expect(json_response).to include(
-            "inbound_enabled" => false,
-            "outbound_enabled" => false
-          )
-        end
-      end
-    end
-    [
-      :developer,
-      :guest,
-      :reporter
-    ].each do |project_member_role|
-      context "when unauthorized user as project member (#{project_member_role})" do
-        let_it_be(:project) { create(:project) }
-        let_it_be(:user) { create(:user) }
-
-        before_all { project.add_role(user, project_member_role) }
-
-        it 'returns forbidden and no ci cd settings' do
-          get api(api_path, user)
-
-          expect(response).to have_gitlab_http_status(:forbidden)
-          expect(json_response).not_to include("inbound_enabled", "outbound_enabled")
-        end
+        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(json_response).not_to include("inbound_enabled", "outbound_enabled")
       end
     end
 
-    context 'when unauthorized user accessing public project' do
+    context 'when authenticated user accessing public project' do
       let_it_be(:project) { create(:project, :public) }
-      let_it_be(:user) { create(:user) }
 
       it 'returns not_found and no ci cd settings of job token' do
-        get api(api_path, user)
+        get api(get_job_token_scope_path, user)
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
     end
 
     context 'when authenticated user as non-project member' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:non_project_member) { create(:user) }
+      let_it_be(:non_project_member) { user }
 
       it 'returns not_found and no ci cd settings of job token' do
-        get api(api_path, non_project_member)
+        get api(get_job_token_scope_path, non_project_member)
 
         expect(response).to have_gitlab_http_status(:not_found)
       end

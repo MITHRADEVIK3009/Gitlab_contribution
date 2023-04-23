@@ -145,7 +145,8 @@ module Types
     field :dependency_proxy_manifests,
           Types::DependencyProxy::ManifestType.connection_type,
           null: true,
-          description: 'Dependency Proxy manifests.'
+          description: 'Dependency Proxy manifests.',
+          resolver: Resolvers::DependencyProxyManifestResolver
 
     field :dependency_proxy_blobs,
           Types::DependencyProxy::BlobType.connection_type,

@@ -17,6 +17,7 @@ import Api from '~/api';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import TitleArea from '~/vue_shared/components/registry/title_area.vue';
 import ManifestsList from '~/packages_and_registries/dependency_proxy/components/manifests_list.vue';
+import ManifestSearchSort from '~/packages_and_registries/dependency_proxy/components/manifest_search.vue';
 import { DEPENDENCY_PROXY_DOCS_PATH } from '~/packages_and_registries/settings/group/constants';
 import { GRAPHQL_PAGE_SIZE } from '~/packages_and_registries/dependency_proxy/constants';
 
@@ -36,6 +37,7 @@ export default {
     ClipboardButton,
     TitleArea,
     ManifestsList,
+    ManifestSearchSort
   },
   directives: {
     GlModalDirective,
@@ -72,6 +74,8 @@ export default {
       group: {},
       showDeleteCacheAlert: false,
       deleteCacheAlertMessage: '',
+      sort: 'CREATED_DESC',
+      fileName: ''
     };
   },
   apollo: {
@@ -84,7 +88,12 @@ export default {
   },
   computed: {
     queryVariables() {
-      return { fullPath: this.groupPath, first: GRAPHQL_PAGE_SIZE };
+      return {
+        fullPath: this.groupPath,
+        first: GRAPHQL_PAGE_SIZE,
+        sort: this.sort,
+        fileName: this.fileName,
+      };
     },
     pageInfo() {
       return this.group.dependencyProxyManifests?.pageInfo;
@@ -139,6 +148,12 @@ export default {
         last: GRAPHQL_PAGE_SIZE,
         before: this.pageInfo?.startCursor,
       });
+    },
+    sortManifests(sort) {
+      this.sort = sort;
+    },
+    searchManifestsByName(fileName) {
+      this.fileName = fileName;
     },
     fetchMore(variables) {
       this.$apollo.queries.group.fetchMore({
@@ -222,7 +237,12 @@ export default {
         </span>
       </template>
     </gl-form-group>
-
+    <manifest-search-sort
+      :sort="sort"
+      :file-name="fileName"
+      @sort="sortManifests($event)"
+      @search="searchManifestsByName($event)"
+    />
     <manifests-list
       v-if="manifests && manifests.length"
       :dependency-proxy-image-prefix="dependencyProxyImagePrefix"

@@ -5,7 +5,9 @@ query getDependencyProxyDetails(
   $first: Int
   $last: Int
   $after: String
-  $before: String
+  $before: String,
+  $fileName: String,
+  $sort: DependencyProxyManifestSort
 ) {
   group(fullPath: $fullPath) {
     id
@@ -15,7 +17,7 @@ query getDependencyProxyDetails(
     dependencyProxySetting {
       enabled
     }
-    dependencyProxyManifests(after: $after, before: $before, first: $first, last: $last) {
+    dependencyProxyManifests(after: $after, before: $before, first: $first, last: $last, fileName: $fileName, sort: $sort) {
       nodes {
         id
         createdAt

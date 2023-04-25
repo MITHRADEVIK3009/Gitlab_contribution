@@ -69,7 +69,7 @@ To create a system hook:
 X-Gitlab-Event: System Hook
 ```
 
-If a **Secret Token** is defined the following headers will be sent in addition:
+When a secret token is defined, the following headers are also sent:
 
 ```plaintext
 X-Gitlab-Token: Secret Token

@@ -192,8 +192,11 @@ class WebHookService
         Gitlab::WebHooks::GITLAB_INSTANCE_HEADER => Gitlab.config.gitlab.base_url
       }
 
-      headers['X-Gitlab-Token'] = Gitlab::Utils.remove_line_breaks(hook.token) if hook.token.present?
-      headers['Authorization'] = Gitlab::Utils.remove_line_breaks(hook.token) if hook.token.present?
+      if hook.token.present?
+        token = Gitlab::Utils.remove_line_breaks(hook.token)
+        headers['X-Gitlab-Token'], headers['Authorization'] = token, token
+      end
+
       headers.merge!(Gitlab::WebHooks::RecursionDetection.header(hook))
     end
   end

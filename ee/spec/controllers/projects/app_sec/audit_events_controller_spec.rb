@@ -80,7 +80,7 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
           it 'orders by id descending' do
             request
 
-            actual_event_ids = assigns(:events).map { |event| event[:id] }
+            actual_event_ids = assigns(:events).pluck(:id)
             expected_event_ids = events.map(&:id).reverse
 
             expect(actual_event_ids).to eq(expected_event_ids)
@@ -103,7 +103,7 @@ RSpec.describe Projects::AppSec::AuditEventsController, feature_category: :audit
           it 'orders by id ascending' do
             request
 
-            actual_event_ids = assigns(:events).map { |event| event[:id] }
+            actual_event_ids = assigns(:events).pluck(:id)
             expected_event_ids = events.map(&:id)
 
             expect(actual_event_ids).to eq(expected_event_ids)

@@ -299,7 +299,6 @@ Gitlab/StrongMemoizeAttr:
     - 'ee/app/controllers/groups/epic_boards_controller.rb'
     - 'ee/app/controllers/groups/push_rules_controller.rb'
     - 'ee/app/controllers/groups/todos_controller.rb'
-    - 'ee/app/controllers/projects/audit_events_controller.rb'
     - 'ee/app/controllers/projects/subscriptions_controller.rb'
     - 'ee/app/controllers/subscriptions_controller.rb'
     - 'ee/app/finders/approval_rules/group_finder.rb'

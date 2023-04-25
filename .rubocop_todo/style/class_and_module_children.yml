@@ -417,7 +417,6 @@ Style/ClassAndModuleChildren:
     - 'ee/app/controllers/projects/analytics/merge_request_analytics_controller.rb'
     - 'ee/app/controllers/projects/approver_groups_controller.rb'
     - 'ee/app/controllers/projects/approvers_controller.rb'
-    - 'ee/app/controllers/projects/audit_events_controller.rb'
     - 'ee/app/controllers/projects/insights_controller.rb'
     - 'ee/app/controllers/projects/iteration_cadences_controller.rb'
     - 'ee/app/controllers/projects/iterations_controller.rb'

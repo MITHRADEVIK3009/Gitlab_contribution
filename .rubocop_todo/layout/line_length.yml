@@ -779,7 +779,6 @@ Layout/LineLength:
     - 'ee/app/controllers/groups/sso_controller.rb'
     - 'ee/app/controllers/oauth/geo_auth_controller.rb'
     - 'ee/app/controllers/operations_controller.rb'
-    - 'ee/app/controllers/projects/audit_events_controller.rb'
     - 'ee/app/controllers/projects/insights_controller.rb'
     - 'ee/app/controllers/projects/integrations/zentao/issues_controller.rb'
     - 'ee/app/controllers/projects/licenses_controller.rb'

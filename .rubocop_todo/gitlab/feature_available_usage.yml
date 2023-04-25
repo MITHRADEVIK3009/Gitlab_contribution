@@ -14,7 +14,6 @@ Gitlab/FeatureAvailableUsage:
     - 'ee/app/controllers/ee/projects/settings/ci_cd_controller.rb'
     - 'ee/app/controllers/ee/projects/settings/operations_controller.rb'
     - 'ee/app/controllers/ee/projects/settings/repository_controller.rb'
-    - 'ee/app/controllers/projects/audit_events_controller.rb'
     - 'ee/app/controllers/projects/iterations_controller.rb'
     - 'ee/app/controllers/projects/path_locks_controller.rb'
     - 'ee/app/controllers/projects/subscriptions_controller.rb'

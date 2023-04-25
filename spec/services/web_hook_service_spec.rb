@@ -163,7 +163,7 @@ RSpec.describe WebHookService, :request_store, :clean_gitlab_redis_shared_state,
         service_instance.execute
 
         expect(WebMock).to have_requested(:post, stubbed_hostname(project_hook.url)).with(
-          headers: headers.merge({ 'X-Gitlab-Token' => project_hook.token })
+          headers: headers.merge({ 'X-Gitlab-Token' => project_hook.token, 'Authorization' => project_hook.token })
         ).once
       end
     end

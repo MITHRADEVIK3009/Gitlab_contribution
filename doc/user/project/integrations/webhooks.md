@@ -214,7 +214,7 @@ receiver to be added.
 
 You can specify a secret token to validate received payloads.
 The token is sent with the hook request in the
-`X-Gitlab-Token` HTTP header. Your webhook endpoint can check the token to verify
+`X-Gitlab-Token` and `Authorization` HTTP header. Your webhook endpoint can check the token to verify
 that the request is legitimate.
 
 ## Filter push events by branch

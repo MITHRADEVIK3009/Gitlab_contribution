@@ -67,10 +67,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         scope module: 'app_sec' do
           resources :audit_events, only: [:index]
         end
-
-        # old route keeping until removing is ok
-        resources :audit_events, only: [:index], controller: :audit_events
-
+        
         namespace :security do
           resources :dashboard, only: [:index], controller: :dashboard
           resources :vulnerability_report, only: [:index], controller: :vulnerability_report

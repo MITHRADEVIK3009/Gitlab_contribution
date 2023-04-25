@@ -194,7 +194,8 @@ class WebHookService
 
       if hook.token.present?
         token = Gitlab::Utils.remove_line_breaks(hook.token)
-        headers['X-Gitlab-Token'], headers['Authorization'] = token, token
+        headers['X-Gitlab-Token'] = token
+        headers['Authorization'] = token
       end
 
       headers.merge!(Gitlab::WebHooks::RecursionDetection.header(hook))

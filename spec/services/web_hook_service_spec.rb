@@ -74,7 +74,7 @@ RSpec.describe WebHookService, :request_store, :clean_gitlab_redis_shared_state,
         project_hook.token = generate(:token)
       end
 
-      it 'headers include X-Gitlab-Token and Authorization' do
+      it 'includes X-Gitlab-Token and Authorization' do
         service_instance.send(:build_headers)
 
         expect(service_instance.instance_variable_get(:@headers)).to include(
@@ -86,7 +86,7 @@ RSpec.describe WebHookService, :request_store, :clean_gitlab_redis_shared_state,
     end
 
     context 'when token is not defined' do
-      it 'headers do not include X-Gitlab-Token and Authorization' do
+      it 'does not include X-Gitlab-Token and Authorization' do
         service_instance.send(:build_headers)
 
         expect(service_instance.instance_variable_get(:@headers)).not_to include(

@@ -6,22 +6,20 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 
 # Rails console **(FREE SELF)**
 
-At the heart of GitLab is a web application
-[built using the Ruby on Rails framework](https://about.gitlab.com/blog/2018/10/29/why-we-use-rails-to-build-gitlab/).
-The [Rails console](https://guides.rubyonrails.org/command_line.html#rails-console).
-provides a way to interact with your GitLab instance from the command line, and also grants access to the amazing tools built right into Rails.
+GitLab is a web application built using the [Ruby on Rails framework](https://about.gitlab.com/blog/2018/10/29/why-we-use-rails-to-build-gitlab/).
+You can interact with your GitLab instance from the command line using the [Rails console](https://guides.rubyonrails.org/command_line.html#rails-console).
+GitLab system administrators use Rails console to troubleshoot a problem or retrieve data that can only be done through direct
+access of the GitLab application.
+Rails console also grants access to the tools built right into Rails.
+
+Basic knowledge of Ruby is needed (try [this 30-minute tutorial](https://try.ruby-lang.org/) for a quick introduction).
+Rails experience is useful but not required.
+
 
 WARNING:
-The Rails console interacts directly with GitLab. In many cases,
-there are no handrails to prevent you from permanently modifying, corrupting
-or destroying production data. If you would like to explore the Rails console
-with no consequences, you are strongly advised to do so in a test environment.
+The Rails console interacts directly with GitLab. 
+To prevent you from accidentally modifying production data explore the Rails console in a test environment.
 
-The Rails console is for GitLab system administrators who are troubleshooting
-a problem or need to retrieve some data that can only be done through direct
-access of the GitLab application. Basic knowledge of Ruby is needed (try
-[this 30-minute tutorial](https://try.ruby-lang.org/) for a quick introduction).
-Rails experience is useful but not required.
 
 ## Starting a Rails console session
 

@@ -6,7 +6,7 @@ module Integrations
 
     validates :project_url, :issues_url, presence: true, public_url: true, if: :activated?
 
-    def reference_pattern(only_long: false)
+    def reference_pattern(*)
       return @reference_pattern if defined?(@reference_pattern)
 
       @reference_pattern = /((#|CU-)(?<issue>[a-z0-9]+)|(?<issue>[A-Z0-9_]{2,10}-\d+))\b/
@@ -21,8 +21,13 @@ module Integrations
     end
 
     def help
-      docs_link = ActionController::Base.helpers.link_to _('Learn more.'), Rails.application.routes.url_helpers.help_page_url('user/project/integrations/clickup'), target: '_blank', rel: 'noopener noreferrer'
-      s_("IssueTracker|Use ClickUp as this project's issue tracker. %{docs_link}").html_safe % { docs_link: docs_link.html_safe }
+      docs_link = ActionController::Base.helpers.link_to _('Learn more.'),
+        Rails.application.routes.url_helpers.help_page_url('user/project/integrations/clickup'),
+        target: '_blank',
+        rel: 'noopener noreferrer'
+      format(s_(
+        "IssueTracker|Use ClickUp as this project's issue tracker. %{docs_link}"
+      ).html_safe, docs_link: docs_link.html_safe)
     end
 
     def self.to_param

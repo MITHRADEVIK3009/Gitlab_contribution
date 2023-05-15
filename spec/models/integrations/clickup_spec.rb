@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Integrations::Clickup do
+RSpec.describe Integrations::Clickup, feature_category: :integrations do
   describe 'Validations' do
     context 'when integration is active' do
       before do

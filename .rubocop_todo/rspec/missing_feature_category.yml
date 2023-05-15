@@ -4855,7 +4855,6 @@ RSpec/MissingFeatureCategory:
     - 'spec/models/integrations/chat_message/pipeline_message_spec.rb'
     - 'spec/models/integrations/chat_message/push_message_spec.rb'
     - 'spec/models/integrations/chat_message/wiki_page_message_spec.rb'
-    - 'spec/models/integrations/clickup_spec.rb'
     - 'spec/models/integrations/confluence_spec.rb'
     - 'spec/models/integrations/custom_issue_tracker_spec.rb'
     - 'spec/models/integrations/discord_spec.rb'

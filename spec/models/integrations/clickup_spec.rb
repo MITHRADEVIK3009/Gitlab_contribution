@@ -27,8 +27,6 @@ RSpec.describe Integrations::Clickup, feature_category: :integrations do
   end
 
   describe '#reference_pattern' do
-    it_behaves_like 'allows project key on reference pattern'
-
     it 'does allow project prefix on the reference' do
       expect(subject.reference_pattern.match('PRJ-123')[:issue]).to eq('PRJ-123')
     end

@@ -99,7 +99,7 @@ export const GUEST_OVERAGE_MODAL_FIELDS = Object.freeze({
   LINK: helpPagePath('subscriptions/quarterly_reconciliation'),
   BACK_BUTTON_LABEL: __('Cancel'),
   CONTINUE_BUTTON_LABEL: __('Continue with overages'),
-  LINK_TEXT: __('%{linkStart} Learn more%{linkEnd}.'),
+  LINK_TEXT: __('%{linkStart} Learn more.%{linkEnd}'),
 });
 
 export const overageModalInfoText = (quantity) =>

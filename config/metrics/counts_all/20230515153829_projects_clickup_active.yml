@@ -1,0 +1,23 @@
+---
+key_path: counts.projects_clickup_active
+name: "count_<adjective describing: '(integrations.active = TRUE AND integrations.project_id IS NOT NULL AND integrations.type_new = 'Integrations::Clickup')'>_integrations"
+description:
+product_section:
+product_stage:
+product_group:
+value_type: number
+status: active
+milestone: "16.0"
+introduced_by_url:
+time_frame: all
+data_source:
+data_category: optional
+instrumentation_class: 
+performance_indicator_type: []
+distribution:
+- ce
+- ee
+tier:
+- free
+- premium
+- ultimate

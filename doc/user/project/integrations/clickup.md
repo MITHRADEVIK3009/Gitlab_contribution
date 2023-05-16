@@ -6,6 +6,8 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 
 # ClickUp **(FREE)**
 
+> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/120732) in GitLab 16.1.
+
 You can use [ClickUp](https://clickup.com/) as an external issue tracker.
 To enable the ClickUp integration in a project:
 
@@ -35,7 +37,7 @@ For more information about the steps and consequences of disabling GitLab issues
 
 ## Reference ClickUp issues in GitLab
 
-You can reference your Redmine issues using:
+You can reference your ClickUp issues using:
 
 - `#<ID>`, where `<ID>` is a alphanumerical string (example `#8wrtcd932`).
 - `CU-<ID>`, where `<ID>` is a alphanumerical string (example `CU-8wrtcd932`).
@@ -43,7 +45,7 @@ You can reference your Redmine issues using:
   - `<PROJECT>` is a ClickUp list custom prefix ID.
   - `<ID>` is a number.
 
-In links, the `CU-` part is ignored, and it will link to the global URL of the issue. When a custom
+In links, the `CU-` part is ignored and it links to the global URL of the issue. When a custom
 prefix is used in a ClickUp list, the prefix part is part of the link.
 
 We suggest using the `CU-` format (`CU-<ID>`) if you have both internal and external issue

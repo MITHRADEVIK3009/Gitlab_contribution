@@ -336,11 +336,13 @@ GET /projects/:id/integrations/campfire
 
 ## ClickUp
 
-ClickUp issue tracker
+> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/120732) in GitLab 16.1.
 
-### Create/Edit ClickUp integration
+ClickUp issue tracker.
 
-Set ClickUp integration for a project.
+### Create or edit ClickUp integration
+
+Set up ClickUp integration for a project.
 
 ```plaintext
 PUT /projects/:id/integrations/clickup

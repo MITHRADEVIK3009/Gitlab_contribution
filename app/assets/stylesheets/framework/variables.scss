@@ -481,6 +481,7 @@ $highlight-changes-color: rgb(235, 255, 232);
 $performance-bar-height: 35px;
 $system-header-height: 16px;
 $system-footer-height: $system-header-height;
+$mr-sticky-header-height: 72px;
 $mr-review-bar-height: calc(2rem + 13px);
 $flash-height: 52px;
 $context-header-height: 60px;
@@ -739,7 +740,6 @@ $calendar-activity-colors: (
 */
 $commit-max-width-marker-color: rgba(0, 0, 0, 0);
 $commit-message-text-area-bg: rgba(0, 0, 0, 0);
-$commit-stat-summary-height: 32px;
 
 /*
 * Files
@@ -914,11 +914,6 @@ $issues-analytics-popover-boarder-color: rgba(0, 0, 0, 0.15);
 Merge requests
 */
 $mr-tabs-height: 48px;
-
-/*
-Compare Branches
-*/
-$compare-branches-sticky-header-height: 32px;
 
 /*
 Board Swimlanes

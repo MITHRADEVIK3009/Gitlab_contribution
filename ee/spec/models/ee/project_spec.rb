@@ -162,82 +162,6 @@ RSpec.describe Project, feature_category: :projects do
       end
     end
 
-    describe '#product_analytics_enabled?' do
-      subject { project.product_analytics_enabled? }
-
-      where(:licensed, :flag, :outcome) do
-        false | false | false
-        true | false | false
-        false | true | false
-        true | true | true
-      end
-
-      with_them do
-        before do
-          stub_feature_flags(product_analytics_dashboards: flag)
-          stub_licensed_features(product_analytics: licensed)
-        end
-
-        it { is_expected.to eq(outcome) }
-      end
-    end
-
-    describe '#product_analytics_dashboards' do
-      it 'returns nothing if product analytics disabled' do
-        stub_licensed_features(product_analytics: false)
-        expect(project.product_analytics_dashboards).to be_empty
-      end
-
-      context 'with configuration project' do
-        let_it_be(:config_project) { create(:project) }
-
-        before do
-          stub_feature_flags(product_analytics_internal_preview: true)
-          stub_licensed_features(product_analytics: true)
-          expect(project).to receive(:analytics_dashboards_configuration_project).and_return(config_project)
-        end
-
-        it 'includes configuration project dashboards' do
-          expect(::ProductAnalytics::Dashboard).to receive(:for_project).with(config_project).and_return(['test2'])
-
-          expect(project.product_analytics_dashboards).to match_array(%w[test2])
-        end
-      end
-
-      context 'without configuration project' do
-        before do
-          stub_feature_flags(product_analytics_internal_preview: true)
-          stub_licensed_features(product_analytics: true)
-        end
-
-        it 'includes configuration project dashboards' do
-          expect(::ProductAnalytics::Dashboard).to receive(:for_project).with(project).and_return(['test'])
-
-          expect(project.product_analytics_dashboards).to match_array(%w[test])
-        end
-      end
-    end
-
-    describe '#product_analytics_funnels' do
-      subject { create(:project, :with_product_analytics_funnel).product_analytics_funnels }
-
-      context 'when the feature is not available' do
-        before do
-          stub_licensed_features(product_analytics: false)
-        end
-
-        it { is_expected.to be_empty }
-      end
-
-      context 'when the feature is available' do
-        before do
-          stub_licensed_features(product_analytics: true)
-        end
-
-        it { is_expected.to contain_exactly(a_kind_of(::ProductAnalytics::Funnel)) }
-      end
-    end
-
     describe '#jira_issue_association_required_to_merge_enabled?' do
       before do
         stub_licensed_features(
@@ -558,18 +482,50 @@ RSpec.describe Project, feature_category: :projects do
     end
 
     describe '.with_feature_available', :saas do
-      it 'lists projects with the feature available' do
-        user = create(:user)
-        ultimate_group = create(:group_with_plan, plan: :ultimate_plan)
-        premium_group = create(:group_with_plan, plan: :premium_plan)
-        no_plan_group = create(:group_with_plan, plan: nil)
-        ultimate_project = create(:project, :archived, creator: user, namespace: ultimate_group)
-        premium_project = create(:project, :archived, creator: user, namespace: premium_group)
-        no_plan_project = create(:project, :archived, creator: user, namespace: no_plan_group)
-        no_plan_public_project = create(:project, :archived, creator: user, visibility: ::Gitlab::VisibilityLevel::PUBLIC, namespace: no_plan_group)
+      let_it_be(:user) { create(:user) }
 
-        expect(described_class.with_feature_available(:adjourned_deletion_for_projects_and_groups)).to contain_exactly(premium_project, ultimate_project, no_plan_public_project)
-        expect(described_class.with_feature_available(:adjourned_deletion_for_projects_and_groups)).not_to include(no_plan_project)
+      let_it_be(:ultimate_group) { create(:group_with_plan, :private, plan: :ultimate_plan) }
+      let_it_be(:ultimate_subgroup) { create(:group, :private, parent: ultimate_group) }
+      let_it_be(:another_ultimate_group) { create(:group_with_plan, :private, plan: :ultimate_plan) }
+      let_it_be(:another_ultimate_subgroup) { create(:group, :private, parent: another_ultimate_group) }
+      let_it_be(:premium_group) { create(:group_with_plan, :private, plan: :premium_plan) }
+      let_it_be(:premium_subgroup) { create(:group, :private, parent: premium_group) }
+      let_it_be(:no_plan_group) { create(:group_with_plan, :public, plan: nil) }
+      let_it_be(:no_plan_subgroup) { create(:group, :public, parent: no_plan_group) }
+      let_it_be(:ultimate_project) { create(:project, :private, :archived, creator: user, namespace: ultimate_group) }
+      let_it_be(:premium_project) { create(:project, :private, :archived, creator: user, namespace: premium_group) }
+      let_it_be(:no_plan_public_project) { create(:project, :public, :archived, creator: user, namespace: no_plan_group) }
+      let_it_be(:ultimate_subgroup_project) { create(:project, :private, :archived, creator: user, namespace: ultimate_subgroup) }
+      let_it_be(:another_ultimate_subgroup_project) { create(:project, :private, :archived, creator: user, namespace: another_ultimate_subgroup) }
+      let_it_be(:premium_subgroup_project) { create(:project, :private, :archived, creator: user, namespace: premium_subgroup) }
+      let_it_be(:no_plan_private_project) { create(:project, :private, :archived, creator: user, namespace: no_plan_group) }
+      let_it_be(:no_plan_subgroup_private_project) { create(:project, :private, :archived, creator: user, namespace: no_plan_subgroup) }
+
+      subject(:result) { described_class.with_feature_available(:adjourned_deletion_for_projects_and_groups) }
+
+      it 'lists projects with the feature available' do
+        is_expected.to contain_exactly(
+          premium_project,
+          premium_subgroup_project,
+          ultimate_project,
+          ultimate_subgroup_project,
+          another_ultimate_subgroup_project,
+          no_plan_public_project
+        )
+      end
+
+      context 'when the feature flag `optimize_scope_projects_with_feature_available` is turned off' do
+        before do
+          stub_feature_flags(optimize_scope_projects_with_feature_available: false)
+        end
+
+        it 'does not include projects from paid subgroups' do
+          is_expected.to contain_exactly(
+            premium_project,
+            ultimate_project,
+            no_plan_public_project
+          )
+        end
       end
     end
 
@@ -4274,16 +4230,13 @@ RSpec.describe Project, feature_category: :projects do
   end
 
   describe '#send_to_ai?' do
-    where(:project, :ai_features_enabled, :send_to_ai) do
-      build_stubbed(:project, :public) | true | true
-      build_stubbed(:project, :public) | false | false
-      build_stubbed(:project, :private) | true | false
+    where(:project, :send_to_ai) do
+      build_stubbed(:project, :public)  | true
+      build_stubbed(:project, :private) | false
     end
 
     with_them do
       it 'returns whether a project can be sent to ai' do
-        allow(project.namespace).to receive(:third_party_ai_features_enabled).and_return(ai_features_enabled)
-
         expect(project.send_to_ai?).to eq(send_to_ai)
       end
     end

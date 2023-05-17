@@ -36,6 +36,7 @@ module EE
       include ProjectSecurityScannersInformation
       include VulnerabilityFlagHelpers
       include MirrorConfiguration
+      include ProductAnalyticsHelpers
 
       before_update :update_legacy_open_source_license_available, if: -> { visibility_level_changed? }
 
@@ -165,8 +166,20 @@ module EE
       scope :verification_failed_wikis, -> { joins(:repository_state).merge(ProjectRepositoryState.verification_failed_wikis) }
       scope :for_plan_name, -> (name) { joins(namespace: { gitlab_subscription: :hosted_plan }).where(plans: { name: name }) }
       scope :with_feature_available, -> (name) do
-        projects_with_feature_available_in_plan = ::Project.for_group(::Group.with_feature_available_in_plan(name))
-        public_projects_in_public_groups = ::Project.public_only.for_group(::Group.public_only)
+        if ::Feature.enabled?(:optimize_scope_projects_with_feature_available)
+          groups_of_these_projects = ::Group.id_in(select(:namespace_id))
+          root_groups_of_these_projects = groups_of_these_projects.roots
+
+          paid_groups = root_groups_of_these_projects.with_feature_available_in_plan(name)
+          # subgroups of a paid group inherit paid features of the root group,
+          # and hence we must also include projects from such subgroups.
+          projects_with_feature_available_in_plan = for_group_and_its_subgroups(paid_groups)
+          public_projects_in_public_groups = public_only.for_group(groups_of_these_projects.public_only)
+        else
+          projects_with_feature_available_in_plan = ::Project.for_group(::Group.with_feature_available_in_plan(name))
+          public_projects_in_public_groups = ::Project.public_only.for_group(::Group.public_only)
+        end
+
         from_union([projects_with_feature_available_in_plan, public_projects_in_public_groups])
       end
       scope :requiring_code_owner_approval,
@@ -389,14 +402,6 @@ module EE
 
     def mirror_hard_failed?
       !!import_state&.hard_failed?
-    end
-
-    def third_party_ai_features_enabled?
-      !!namespace&.root_ancestor&.third_party_ai_features_enabled
-    end
-
-    def experiment_features_enabled?
-      !!namespace&.root_ancestor&.experiment_features_enabled
     end
 
     class_methods do
@@ -779,31 +784,6 @@ module EE
       end
     end
 
-    def product_analytics_enabled?
-      return false unless licensed_feature_available?(:product_analytics)
-      return false unless ::Feature.enabled?(:product_analytics_dashboards, self)
-
-      true
-    end
-
-    def product_analytics_dashboards
-      return [] unless product_analytics_enabled?
-
-      ::ProductAnalytics::Dashboard.for_project(self.analytics_dashboards_configuration_project || self)
-    end
-
-    def product_analytics_funnels
-      return [] unless product_analytics_enabled?
-
-      ::ProductAnalytics::Funnel.for_project(self)
-    end
-
-    def product_analytics_dashboard(slug)
-      return [] unless product_analytics_enabled?
-
-      ::ProductAnalytics::Dashboard.for_project(self).find { |dashboard| dashboard.slug == slug }
-    end
-
     def repository_size_excess
       return 0 unless actual_size_limit.to_i > 0
 
@@ -1130,8 +1110,7 @@ module EE
 
     def send_to_ai?
       public? &&
-        repository_access_level > ::ProjectFeature::PRIVATE &&
-        namespace.root_ancestor.third_party_ai_features_enabled
+        repository_access_level > ::ProjectFeature::PRIVATE
     end
 
     def resource_parent

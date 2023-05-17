@@ -10,6 +10,9 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 > - [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/371084) in GitLab 15.7.
 > - [Enabled on self-managed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/115741) in GitLab 15.11.
 
+FLAG:
+On self-managed GitLab, by default this feature is available. To hide the feature, ask an administrator to [disable the feature flag](../../../administration/feature_flags.md) named `vscode_web_ide`. On GitLab.com, this feature is available.
+
 The Web IDE is an advanced editor with commit staging.
 You can use the Web IDE to make changes to multiple files directly from the GitLab UI.
 For a more basic implementation, see [Web Editor](../repository/web_editor.md).
@@ -84,6 +87,20 @@ To view a list of files you changed in the Web IDE:
 Your `CHANGES`, `STAGED CHANGES`, and `MERGE CHANGES` are displayed.
 For more information, see the [VS Code documentation](https://code.visualstudio.com/docs/sourcecontrol/overview#_commit).
 
+## Upload a new file
+
+To upload a new file and add it to the Git repository:
+
+1. In the **Explorer** file tree, navigate to the directory where you want to upload the file.
+1. Optional. If the directory does not exist yet, select the directory path where you want to have a new directory and either:
+   - Right-click on the directory path, and select **New Folder...**. You can create a nested directory path with the `/` separator, for example `parentdir/subdir1/subdir2`.
+   - In the **Explorer** panel, in the upper-right corner, select the new folder (**{folder-new}**) icon.
+1. Enter the name of the new directory, and press <kbd>Enter/Return</kbd> to create it. 
+1. Right-click on the directory path and select `Upload...`.
+1. Select the file you want to upload, then select `Open`. You can select and add multiple files at once.
+
+The file is uploaded and automatically added as a new file to the Git repository.
+
 ## Switch branches
 
 The Web IDE uses the currently selected branch by default.
@@ -113,6 +130,16 @@ To commit changes in the Web IDE:
 1. Enter your commit message.
 1. Select **Commit & Push**.
 1. Commit to the current branch, or create a new branch.
+
+## Create a merge request
+
+To create a merge request:
+
+1. [Commit the changes](index.md#commit-changes).
+1. In the pop-up notification in the lower-right corner, select `Create Merge Request`.
+This action opens a new window with the [merge request creation form](../merge_requests/index.md).
+
+To access missed notifications, see the [IDE notification tips](index.md#access-missed-ide-notifications).
 
 ## Use the command palette
 
@@ -186,3 +213,10 @@ You cannot use interactive web terminals to interact with a runner.
 However, you can use a terminal to install dependencies and compile and debug code.
 
 For more information about configuring a workspace that supports interactive web terminals, see [remote development](../remote_development/index.md).
+
+## Access missed IDE notifications
+
+Actions that you take in the Web IDE trigger notifications that pop up in the lower-right corner. If you missed the pop-up:
+
+1. In the lower-right corner, select the bell icon (**{notifications}**). This opens a list of notifications.
+1. Select the notification you want to access.

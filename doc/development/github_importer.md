@@ -72,8 +72,11 @@ This worker imports all pull requests. For every pull request a job for the
 
 ### 5. Stage::ImportCollaboratorsWorker
 
-This worker imports all repository collaborators. For every collaborator, we schedule a job
-for the `Gitlab::GithubImport::ImportCollaboratorWorker` worker.
+This worker imports only direct repository collaborators who are not outside collaborators.
+For every collaborator, we schedule a job for the `Gitlab::GithubImport::ImportCollaboratorWorker` worker.
+
+NOTE:
+This stage is optional (controlled by `Gitlab::GithubImport::Settings`) and is selected by default.
 
 ### 6. Stage::ImportPullRequestsMergedByWorker
 
@@ -81,7 +84,7 @@ This worker imports the pull requests' _merged-by_ user information. The
 [_List pull requests_](https://docs.github.com/en/rest/pulls#list-pull-requests)
 API doesn't provide this information. Therefore, this stage must fetch each merged pull request
 individually to import this information. A
-`Gitlab::GithubImport::ImportPullRequestMergedByWorker` job is scheduled for each fetched pull
+`Gitlab::GithubImport::PullRequests::ImportMergedByWorker` job is scheduled for each fetched pull
 request.
 
 ### 7. Stage::ImportPullRequestsReviewRequestsWorker

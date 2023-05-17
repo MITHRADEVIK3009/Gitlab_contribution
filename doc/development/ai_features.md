@@ -55,6 +55,8 @@ All AI features are experimental.
    ```ruby
    Feature.enable(:ai_related_settings)
    Feature.enable(:openai_experimentation)
+   Feature.enable(:tofa_experimentation_main_flag)
+   Feature.enable(:anthropic_experimentation)
    ```
 
 1. Simulate the GDK to [simulate SaaS](ee_features.md#simulate-a-saas-instance) and ensure the group you want to test has an Ultimate license
@@ -87,31 +89,58 @@ To populate the embedding database for GitLab chat:
 1. Open a rails console
 1. Run [this script](https://gitlab.com/gitlab-com/gl-infra/production/-/issues/10588#note_1373586079) to populate the embedding database
 
-### Internal-Only GCP account access
+### Debugging
+
+To gather more insights about the full request, use the `Gitlab::Llm::Logger` file to debug logs.
+To follow the debugging messages related to the AI requests on the abstraction layer, you can use:
+
+```shell
+tail -f log/llm.log
+```
+
+### Configure GCP Vertex access
 
 In order to obtain a GCP service key for local development, please follow the steps below:
 
 - Create a sandbox GCP environment by visiting [this page](https://about.gitlab.com/handbook/infrastructure-standards/#individual-environment) and following the instructions
 - In the GCP console, go to `IAM & Admin` > `Service Accounts` and click on the "Create new service account" button
 - Name the service account something specific to what you're using it for. Select Create and Continue. Under `Grant this service account access to project`, select the role `Vertex AI User`. Select `Continue` then `Done`
-- Select your new service account and `Manage keys` > `Add Key` > `Create new key`. This will download the **private** JSON credentials for your service account.
-- In the rails console, you will use this by `Gitlab::CurrentSettings.update(tofa_credentials: File.read('/YOUR_FILE.json'))`
+- Select your new service account and `Manage keys` > `Add Key` > `Create new key`. This will download the **private** JSON credentials for your service account. Your full settings should then be:
+
+```ruby
+Gitlab::CurrentSettings.update(tofa_credentials: File.read('/YOUR_FILE.json'))
+
+# Note: These credential examples will not work locally for all models
+Gitlab::CurrentSettings.update(tofa_host: "<root-domain>") # Example: us-central1-aiplatform.googleapis.com
+Gitlab::CurrentSettings.update(tofa_url: "<full-api-endpoint>") # Example: https://ROOT-DOMAIN/v1/projects/MY-COOL-PROJECT/locations/us-central1/publishers/google/models/MY-SPECIAL-MODEL:predict
+```
+
+Internal team members can [use this snippet](https://gitlab.com/gitlab-com/gl-infra/production/-/snippets/2541742) for help configuring these endpoints.
+
+### Configure OpenAI access
+
+```ruby
+Gitlab::CurrentSettings.update(openai_api_key: "<open-ai-key>")
+```
+
+### Configure Anthropic access
+
+```ruby
+Feature.enable(:anthropic_experimentation)
+Gitlab::CurrentSettings.update!(anthropic_api_key: <insert API key>)
+```
 
 ## Experimental REST API
 
-Use the [experimental REST API endpoints](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/lib/api/ai/experimentation/open_ai.rb) to quickly experiment and prototype AI features.
+Use the [experimental REST API endpoints](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/lib/api/ai/experimentation) to quickly experiment and prototype AI features.
 
 The endpoints are:
 
 - `https://gitlab.example.com/api/v4/ai/experimentation/openai/completions`
 - `https://gitlab.example.com/api/v4/ai/experimentation/openai/embeddings`
 - `https://gitlab.example.com/api/v4/ai/experimentation/openai/chat/completions`
-
-To use these endpoints locally, set the OpenAI API key in the application settings:
-
-```ruby
-Gitlab::CurrentSettings.update(openai_api_key: "<open-ai-key>")
-```
+- `https://gitlab.example.com/api/v4/ai/experimentation/anthropic/complete`
+- `https://gitlab.example.com/api/v4/ai/experimentation/tofa/chat`
 
 These endpoints are only for prototyping, not for rolling features out to customers.
 The experimental endpoint is only available to GitLab team members on production. Use the
@@ -202,7 +231,7 @@ class MyService
     run_with_circuit do
       # Code that interacts with external service goes here
 
-      raise MyCustomError
+      raise InternalServerError
     end
   end
 end
@@ -211,7 +240,7 @@ end
 The `call_external_service` method is an example method that interacts with an external service.
 By wrapping the code that interacts with the external service with `run_with_circuit`, the method is executed within the circuit breaker.
 The circuit breaker is created and configured by the `circuit` method, which is called automatically when the `CircuitBreaker` module is included.
-The method should raise a custom error, that matches the `exceptions` from the concern.
+The method should raise `InternalServerError` error which will be counted towards the error threshold if raised during the execution of the code block.
 
 The circuit breaker tracks the number of errors and the rate of requests,
 and opens the circuit if it reaches the configured error threshold or volume threshold.
@@ -225,9 +254,8 @@ The circuit breaker is configured with two constants which control the number of
 - `VOLUME_THRESHOLD`
 
 You can adjust these values as needed for the specific service and usage pattern.
-The concern also raises an `InternalServerError` exception, which is counted towards the error threshold if raised during the execution of the code block.
+The `InternalServerError` is the exception class counted towards the error threshold if raised during the execution of the code block.
 This is the exception class that triggers the circuit breaker when raised by the code that interacts with the external service.
-By default, the `CircuitBreaker` concern uses `StandardError`.
 
 NOTE:
 The `CircuitBreaker` module depends on the `Circuitbox` gem to provide the circuit breaker implementation. By default, the service name is inferred from the class name where the concern module is included. Override the `service_name` method if the name needs to be different.
@@ -304,7 +332,6 @@ module EE
       with_scope :subject
       condition(:ai_available) do
         ::Feature.enabled?(:openai_experimentation) &&
-          subject_container.root_ancestor.experiment_features_enabled &&
           @subject.send_to_ai?
       end
 
@@ -331,9 +358,32 @@ Some resources already implement `send_to_ai?`. Make sure yours does as well. In
 # ee/app/models/concerns/ee
 
 def send_to_ai?
-  !try(:confidential) && resource_parent.public? && resource_parent.third_party_ai_features_enabled
+  !try(:confidential) && resource_parent.public?
 end
 ```
+
+### Check if feature is allowed for this resource based on namespace settings
+
+There are two settings allowed on root namespace level that restrict the use of AI features:
+
+- `experiment_features_enabled`
+- `third_party_ai_features_enabled`.
+
+To check if that feature is allowed for a given namespace, call:
+
+```ruby
+Gitlab::Llm::StageCheck.available?(namespace, :name_of_the_feature)
+```
+
+Add the name of the feature to the `Gitlab::Llm::StageCheck` class. There are arrays there that differentiate
+between experimental and beta features.
+
+This way we are ready for the following different cases:
+
+- If the feature is not in any array, the check will return `true`. For example, the feature was moved to GA and does not use a third-party setting.
+- If feature is in GA, but uses a third-party setting, the class will return a proper answer based on the namespace third-party setting.
+
+To move the feature from the experimental phase to the beta phase, move the name of the feature from the `EXPERIMENTAL_FEATURES` array to the `BETA_FEATURES` array.
 
 ### Implement calls to AI APIs and the prompts
 
@@ -406,58 +456,6 @@ end
 ### Add Ai Action to GraphQL
 
 TODO
-
-## Circuit Breaker concern
-
-The `CircuitBreaker` concern is a reusable module that can be included in any class that needs to run code with circuit breaker protection. The concern provides a `run_with_circuit` method that wraps a code block with circuit breaker functionality, which can help prevent cascading failures and improve the resilience of the system. Resources about the circuit breaker pattern:
-
-- [What is Circuit breaker](https://martinfowler.com/bliki/CircuitBreaker.html)
-- [How it works](https://github.com/Netflix/Hystrix/wiki/How-it-Works#circuit-breaker)
-
-The CircuitBreaker module depends on the [Circuitbox](https://github.com/yammer/circuitbox) gem to provide the circuit breaker implementation.
-
-### Usage
-
-To use the `CircuitBreaker` concern, include it in a class and define the `service_name` method, which should return the name of the service that the circuit breaker is protecting. For example:
-
-```ruby
-class MyService
-  include Gitlab::Llm::Concerns::CircuitBreaker
-
-  def call_external_service
-    run_with_circuit do
-      # Code that interacts with external service goes here
-
-      raise InternalServerError
-    end
-  end
-
-  private
-
-  def service_name
-    :my_service
-  end
-end
-```
-
-The `call_external_service` method is an example method that interacts with an external service. By wrapping the code that interacts with the external service with `run_with_circuit`, the method will be executed within the circuit breaker. The circuit breaker is created and configured by the `circuit` method, which is called automatically when the `CircuitBreaker` module is included. The method should raise `InternalServerError` error which will be counted towards the error threshold if raised during the execution of the code block.
-
-The circuit breaker will track the number of errors and the rate of requests, and open the circuit if it reaches the configured error threshold or volume threshold. If the circuit is open, subsequent requests will fail fast without executing the code block, and the circuit breaker will periodically allow a small number of requests through to test the service's availability before closing the circuit again.
-
-### Configuration
-
-The circuit breaker is configured with two constants: `ERROR_THRESHOLD` and `VOLUME_THRESHOLD`, which control the number of errors and requests at which the circuit will open. These values can be adjusted as needed for the specific service and usage pattern. The `InternalServerError` is the exception class that will trigger the circuit breaker when raised by the code that interacts with the external service.
-
-### Testing
-
-To test code that uses the `CircuitBreaker` concern, use RSpec shared examples and pass the `service` and `subject` variables:
-
-```ruby
-it_behaves_like 'has circuit breaker' do
-  let(:service) { dummy_class.new }
-  let(:subject) { service.dummy_method }
-end
-```
 
 ## Security
 

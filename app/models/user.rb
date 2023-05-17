@@ -91,6 +91,7 @@ class User < ApplicationRecord
 
   # Must be included after `devise`
   include EncryptedUserPassword
+  include RecoverableByAnyEmail
 
   include AdminChangedPasswordNotifier
 
@@ -1087,13 +1088,6 @@ class User < ApplicationRecord
 
   def reset_backup_codes!
     update(otp_backup_codes: nil)
-  end
-
-  # Returns true if the user is allowed to sign in with either otp or recovery codes.
-  def sign_in_with_codes_allowed?
-    return two_factor_otp_enabled? unless Feature.enabled?(:webauthn_without_totp)
-
-    two_factor_enabled?
   end
 
   def two_factor_enabled?

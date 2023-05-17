@@ -884,7 +884,8 @@
       changes: *ci-build-images-patterns
     - <<: *if-default-refs
       changes: *code-qa-patterns
-    # Rules to support .qa:rules:package-and-test-ee
+    # Rules to support .qa:rules:package-and-test
+    - <<: *if-default-branch-schedule-nightly
     - <<: *if-merge-request
       changes: *dependency-patterns
     - <<: *if-merge-request-labels-run-all-e2e
@@ -901,8 +902,6 @@
 .build-images:rules:build-assets-image-as-if-foss:
   rules:
     - <<: *if-not-ee
-      when: never
-    - <<: *if-merge-request-labels-pipeline-expedite
       when: never
     - !reference [".build-images:rules:build-assets-image", "rules"]
 
@@ -1076,6 +1075,7 @@
     - <<: *if-merge-request-labels-run-all-e2e
     - <<: *if-auto-deploy-branches
     - <<: *if-ruby2-branch
+    - <<: *if-default-branch-schedule-nightly
     - <<: *if-default-refs
       changes: *ci-build-images-patterns
     - <<: *if-default-refs
@@ -1463,14 +1463,21 @@
 
 .qa:rules:package-and-test-sidebar:
   rules:
-    - !reference [".qa:rules:package-and-test-common", rules]
-    - <<: *if-dot-com-gitlab-org-schedule
+    - <<: *if-not-canonical-namespace
+      when: never
+    - <<: *if-not-ee
+      when: never
+    - <<: *if-merge-request-labels-pipeline-expedite
+      when: never
+    - <<: *if-merge-request
+      changes: *code-patterns
+      when: manual
+      allow_failure: true
+    - <<: *if-default-branch-schedule-nightly
       allow_failure: true
       variables:
-        SKIP_REPORT_IN_ISSUES: "true"
-        PROCESS_TEST_RESULTS: "false"
-        KNAPSACK_GENERATE_REPORT: "false"
-        UPDATE_QA_CACHE: "false"
+        SKIP_REPORT_IN_ISSUES: "false"
+        PROCESS_TEST_RESULTS: "true"
         QA_SAVE_TEST_METRICS: "true"
         QA_EXPORT_TEST_METRICS: "false"
 

@@ -30,11 +30,6 @@ export default {
       required: false,
       default: 'div',
     },
-    collectionStyle: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
   },
   data() {
     return {
@@ -74,6 +69,7 @@ export default {
 
 <template>
   <component :is="tag">
+    <hr v-if="separated" aria-hidden="true" class="gl-mx-4 gl-my-2" />
     <button
       class="gl-rounded-base gl-relative gl-display-flex gl-align-items-center gl-mb-1 gl-py-3 gl-px-0 gl-line-height-normal gl-text-black-normal! gl-hover-bg-t-gray-a-08 gl-focus-bg-t-gray-a-08 gl-text-decoration-none! gl-appearance-none gl-border-0 gl-bg-transparent gl-text-left gl-w-full gl-focus--focus"
       :class="computedLinkClasses"
@@ -94,13 +90,7 @@ export default {
         </slot>
       </span>
 
-      <span
-        class="gl-pr-3 gl-truncate-end gl-text-gray-900"
-        :class="{
-          'gl-font-sm gl-font-weight-semibold': collectionStyle,
-        }"
-        data-testid="section-title"
-      >
+      <span class="gl-pr-3 gl-text-gray-900 gl-truncate-end">
         {{ item.title }}
       </span>
 
@@ -128,6 +118,5 @@ export default {
         />
       </slot>
     </gl-collapse>
-    <hr v-if="separated" aria-hidden="true" class="gl-mx-4 gl-my-2" />
   </component>
 </template>

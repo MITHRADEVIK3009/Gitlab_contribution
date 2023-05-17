@@ -34,7 +34,7 @@ module API
           type: String,
           values: DeploymentsFinder::ALLOWED_SORT_VALUES,
           default: DeploymentsFinder::DEFAULT_SORT_VALUE,
-          desc: 'Return deployments ordered by either one of `id`, `iid`, `created_at`, `updated_at` or `ref` fields. Default is `id`'
+          desc: 'Return deployments ordered by either one of `id`, `iid`, `created_at` or `updated_at` fields. Default is `id`'
 
         optional :sort,
           type: String,

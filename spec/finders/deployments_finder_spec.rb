@@ -166,8 +166,6 @@ RSpec.describe DeploymentsFinder do
           'id'          | 'desc' | [:deployment_3, :deployment_2, :deployment_1]
           'iid'         | 'asc'  | [:deployment_1, :deployment_2, :deployment_3]
           'iid'         | 'desc' | [:deployment_3, :deployment_2, :deployment_1]
-          'ref'         | 'asc'  | [:deployment_2, :deployment_1, :deployment_3]
-          'ref'         | 'desc' | [:deployment_3, :deployment_1, :deployment_2]
           'updated_at'  | 'asc'  | [:deployment_2, :deployment_3, :deployment_1]
           'updated_at'  | 'desc' | [:deployment_1, :deployment_3, :deployment_2]
           'finished_at' | 'asc'  | described_class::InefficientQueryError
@@ -350,8 +348,6 @@ RSpec.describe DeploymentsFinder do
           'id'          | 'desc'
           'iid'         | 'asc'
           'iid'         | 'desc'
-          'ref'         | 'asc'
-          'ref'         | 'desc'
           'invalid'     | 'asc'
           'iid'         | 'err'
         end

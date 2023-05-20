@@ -37,7 +37,7 @@ export default {
     ClipboardButton,
     TitleArea,
     ManifestsList,
-    ManifestSearchSort
+    ManifestSearchSort,
   },
   directives: {
     GlModalDirective,
@@ -75,7 +75,7 @@ export default {
       showDeleteCacheAlert: false,
       deleteCacheAlertMessage: '',
       sort: 'CREATED_DESC',
-      fileName: ''
+      fileName: '',
     };
   },
   apollo: {

@@ -7,66 +7,66 @@ export default {
   components: {
     GlSearchBoxByType,
     GlSorting,
-    GlSortingItem
+    GlSortingItem,
   },
   i18n: {
     searchPlaceholder: __('Filter results'),
     cached: __('Cached'),
     version: __('Version'),
-    name: __('Name')
+    name: __('Name'),
   },
   props: {
     sort: {
       type: String,
-      required: true
+      required: true,
     },
     fileName: {
       type: String,
-      required: true
-    }
+      required: true,
+    },
   },
   emits: ['search', 'sort'],
   data() {
     return {
       sortProperties: {
-        'NAME_ASC': {
+        NAME_ASC: {
           text: this.$options.i18n.name,
-          isAscending: true
+          isAscending: true,
         },
-        'NAME_DESC': {
+        NAME_DESC: {
           text: this.$options.i18n.name,
-          isAscending: false
+          isAscending: false,
         },
-        'CREATED_ASC': {
+        CREATED_ASC: {
           text: this.$options.i18n.cached,
-          isAscending: true
+          isAscending: true,
         },
-        'CREATED_DESC': {
+        CREATED_DESC: {
           text: this.$options.i18n.cached,
-          isAscending: false
+          isAscending: false,
         },
-        'VERSION_ASC': {
+        VERSION_ASC: {
           text: this.$options.i18n.version,
-          isAscending: true
+          isAscending: true,
         },
-        'VERSION_DESC': {
+        VERSION_DESC: {
           text: this.$options.i18n.version,
-          isAscending: false
+          isAscending: false,
         },
       },
-      debounceTime: 500
-    }
+      debounceTime: 500,
+    };
   },
   computed: {
     isAscending() {
       return this.sortProperties[this.sort].isAscending;
     },
     dropdownText() {
-      return this.sortProperties[this.sort].text
+      return this.sortProperties[this.sort].text;
     },
     sortType() {
       return this.sort.split('_')[0];
-    }
+    },
   },
   methods: {
     onSortItemClick(key) {
@@ -80,8 +80,8 @@ export default {
     },
     isActive(key) {
       return this.sortType === key;
-    }
-  }
+    },
+  },
 };
 </script>
 
@@ -100,10 +100,25 @@ export default {
       :is-ascending="isAscending"
       data-testid="manifest-sort-direction"
       @sortDirectionChange="onDirectionChange"
+    >
+      <gl-sorting-item
+        data-testid="created-sort-item"
+        :active="isActive('CREATED')"
+        @click="onSortItemClick('CREATED')"
+        >{{ $options.i18n.cached }}</gl-sorting-item
       >
-      <gl-sorting-item data-testid="created-sort-item" :active="isActive('CREATED')" @click="onSortItemClick('CREATED')">{{ $options.i18n.cached }}</gl-sorting-item>
-      <gl-sorting-item data-testid="version-sort-item" :active="isActive('VERSION')" @click="onSortItemClick('VERSION')">{{ $options.i18n.version }}</gl-sorting-item>
-      <gl-sorting-item data-testid="name-sort-item" :active="isActive('NAME')" @click="onSortItemClick('NAME')">{{ $options.i18n.name }}</gl-sorting-item>
+      <gl-sorting-item
+        data-testid="version-sort-item"
+        :active="isActive('VERSION')"
+        @click="onSortItemClick('VERSION')"
+        >{{ $options.i18n.version }}</gl-sorting-item
+      >
+      <gl-sorting-item
+        data-testid="name-sort-item"
+        :active="isActive('NAME')"
+        @click="onSortItemClick('NAME')"
+        >{{ $options.i18n.name }}</gl-sorting-item
+      >
     </gl-sorting>
   </div>
 </template>

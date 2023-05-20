@@ -92,17 +92,18 @@ export default {
       :placeholder="$options.i18n.searchPlaceholder"
       :debounce="debounceTime"
       class="gl-mr-4 gl-flex-grow-1"
-      data-testid="branch-search"
+      data-testid="manifest-search-box"
       @input="$emit('search', $event)"
     />
     <gl-sorting
       :text="dropdownText"
       :is-ascending="isAscending"
+      data-testid="manifest-sort-direction"
       @sortDirectionChange="onDirectionChange"
       >
-      <gl-sorting-item :active="isActive('CREATED')" @click="onSortItemClick('CREATED')">{{ $options.i18n.cached }}</gl-sorting-item>
-      <gl-sorting-item :active="isActive('VERSION')" @click="onSortItemClick('VERSION')">{{ $options.i18n.version }}</gl-sorting-item>
-      <gl-sorting-item :active="isActive('NAME')" @click="onSortItemClick('NAME')">{{ $options.i18n.name }}</gl-sorting-item>
+      <gl-sorting-item data-testid="created-sort-item" :active="isActive('CREATED')" @click="onSortItemClick('CREATED')">{{ $options.i18n.cached }}</gl-sorting-item>
+      <gl-sorting-item data-testid="version-sort-item" :active="isActive('VERSION')" @click="onSortItemClick('VERSION')">{{ $options.i18n.version }}</gl-sorting-item>
+      <gl-sorting-item data-testid="name-sort-item" :active="isActive('NAME')" @click="onSortItemClick('NAME')">{{ $options.i18n.name }}</gl-sorting-item>
     </gl-sorting>
   </div>
 </template>

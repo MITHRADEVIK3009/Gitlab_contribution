@@ -238,6 +238,7 @@ export default {
       </template>
     </gl-form-group>
     <manifest-search-sort
+      data-testid="manifest-search-sort"
       :sort="sort"
       :file-name="fileName"
       @sort="sortManifests($event)"

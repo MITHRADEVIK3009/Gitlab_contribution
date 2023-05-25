@@ -15,7 +15,11 @@ module API
 
     resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
       namespace ':id/packages/conan/v1' do
-        include ::API::Concerns::Packages::ConanEndpoints
+        include ::API::Concerns::Packages::ConanV1Endpoints
+      end
+
+      namespace ':id/packages/conan/v2' do
+        include ::API::Concerns::Packages::ConanV2Endpoints
       end
     end
   end

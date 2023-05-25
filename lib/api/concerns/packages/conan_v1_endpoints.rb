@@ -11,7 +11,7 @@
 module API
   module Concerns
     module Packages
-      module ConanEndpoints
+      module ConanV1Endpoints
         extend ActiveSupport::Concern
 
         PACKAGE_REQUIREMENTS = {

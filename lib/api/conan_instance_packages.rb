@@ -10,7 +10,11 @@ module API
     end
 
     namespace 'packages/conan/v1' do
-      include ::API::Concerns::Packages::ConanEndpoints
+      include ::API::Concerns::Packages::ConanV1Endpoints
+    end
+
+    namespace 'packages/conan/v2' do
+      include ::API::Concerns::Packages::ConanV2Endpoints
     end
   end
 end

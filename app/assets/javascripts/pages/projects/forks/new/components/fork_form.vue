@@ -264,9 +264,17 @@ export default {
         redirectTo(data.web_url); // eslint-disable-line import/no-deprecated
         return;
       } catch (error) {
-        createAlert({
-          message: s__('ForkProject|A fork of this project already exists.'),
-        });
+        if (error.response.data.message.name[0].includes('has already been taken')) {
+          createAlert({
+            message: s__('ForkProject|A fork of this project already exists.'),
+          });
+        } else {
+          createAlert({
+            message: s__(
+              'ForkProject|An error occurred while forking the project. Please try again.',
+            ),
+          });
+        }
       }
     },
   },

@@ -20208,6 +20208,26 @@ CREATE SEQUENCE packages_package_files_id_seq
 
 ALTER SEQUENCE packages_package_files_id_seq OWNED BY packages_package_files.id;
 
+CREATE TABLE packages_package_protection_rules (
+    id bigint NOT NULL,
+    package_name_pattern text,
+    package_type smallint,
+    push_protected_up_to_access_level integer,
+    project_id bigint NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT check_4ad7e5d3c3 CHECK ((char_length(package_name_pattern) <= 255))
+);
+
+CREATE SEQUENCE packages_package_protection_rules_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE packages_package_protection_rules_id_seq OWNED BY packages_package_protection_rules.id;
+
 CREATE TABLE packages_packages (
     id bigint NOT NULL,
     project_id integer NOT NULL,
@@ -26116,6 +26136,8 @@ ALTER TABLE ONLY packages_package_file_build_infos ALTER COLUMN id SET DEFAULT n
 
 ALTER TABLE ONLY packages_package_files ALTER COLUMN id SET DEFAULT nextval('packages_package_files_id_seq'::regclass);
 
+ALTER TABLE ONLY packages_package_protection_rules ALTER COLUMN id SET DEFAULT nextval('packages_package_protection_rules_id_seq'::regclass);
+
 ALTER TABLE ONLY packages_packages ALTER COLUMN id SET DEFAULT nextval('packages_packages_id_seq'::regclass);
 
 ALTER TABLE ONLY packages_rpm_repository_files ALTER COLUMN id SET DEFAULT nextval('packages_rpm_repository_files_id_seq'::regclass);
@@ -28454,6 +28476,9 @@ ALTER TABLE ONLY packages_package_file_build_infos
 
 ALTER TABLE ONLY packages_package_files
     ADD CONSTRAINT packages_package_files_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY packages_package_protection_rules
+    ADD CONSTRAINT packages_package_protection_rules_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY packages_packages
     ADD CONSTRAINT packages_packages_pkey PRIMARY KEY (id);
@@ -32890,6 +32915,8 @@ CREATE INDEX index_packages_package_files_on_package_id_status_and_id ON package
 CREATE INDEX index_packages_package_files_on_status ON packages_package_files USING btree (status);
 
 CREATE INDEX index_packages_package_files_on_verification_state ON packages_package_files USING btree (verification_state);
+
+CREATE INDEX index_packages_package_protection_rules_on_project_id ON packages_package_protection_rules USING btree (project_id);
 
 CREATE INDEX index_packages_packages_on_creator_id ON packages_packages USING btree (creator_id);
 

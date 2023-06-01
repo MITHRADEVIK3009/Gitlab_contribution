@@ -12,6 +12,7 @@ module Packages
         return error('Version is empty.', 400) if version.blank?
         return error('Attachment data is empty.', 400) if attachment['data'].blank?
         return error('Package already exists.', 403) if current_package_exists?
+        return error('Package protected.', 403) if current_package_protected?
         return error('File is too large.', 400) if file_size_exceeded?
 
         package = try_obtain_lease do
@@ -55,6 +56,27 @@ module Packages
                .not_pending_destruction
                .exists?
       end
+
+      # rubocop:disable CodeReuse/ActiveRecord
+      def current_package_protected?
+        # TODO: Check if this is the right way to identify the access level of the user in regards to the project
+        current_user_project_authorization_access_level =
+          current_user.project_authorizations
+                      .where(project: project)
+                      .pluck(:access_level)
+                      .max
+
+        # TODO: Add support for `package_version` and `package_type` (later)
+        # TODO: Check for `package_registry_access_level`
+        # TODO: Consider caching
+        # TODO: Get advice from GitLab team where the best situation for this test is.
+        # TODO: Surround with feature toggle
+        project.package_protection_policies
+               .for_package_name(name)
+               .publish_protection_applicable_for_access_level(current_user_project_authorization_access_level)
+               .exists?
+      end
+      # rubocop:enable CodeReuse/ActiveRecord
 
       def name
         params[:name]

@@ -1,0 +1,10 @@
+---
+table_name: packages_package_protection_policies
+classes:
+- Packages::PackageProtectionPolicy
+feature_categories:
+- registry
+description: Represents the policies / rules for protecting packages package registry
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/XXXX
+milestone: '16.1'
+gitlab_schema: gitlab_main

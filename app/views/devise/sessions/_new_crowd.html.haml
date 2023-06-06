@@ -7,7 +7,7 @@
     = password_field_tag :password, nil, { class: 'form-control gl-form-input js-password', data: { id: 'password', name: 'password' } }
   - if remember_me_enabled?
     .form-group.gl-px-5
-      = render Pajamas::CheckboxTagComponent.new(name: :remember_me, checkbox_options: { id: 'remember_me' }) do |c|
+      = render Pajamas::CheckboxTagComponent.new(name: :remember_me) do |c|
         = c.label do
           = _('Remember me')
   = submit_tag _("Sign in"), class: "gl-button btn-confirm btn gl-px-5"

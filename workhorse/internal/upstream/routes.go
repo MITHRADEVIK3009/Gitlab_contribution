@@ -286,6 +286,7 @@ func configureRoutes(u *upstream) {
 		u.route("POST", apiProjectPattern+`/packages/pypi`, mimeMultipartUploader),
 
 		// Debian Artifact Repository
+		u.route("PUT", apiProjectPattern+`/packages/debian\z`, mimeMultipartUploader),
 		u.route("PUT", apiProjectPattern+`/packages/debian/`, requestBodyUploader),
 
 		// RPM Artifact Repository

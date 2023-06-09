@@ -59,7 +59,13 @@ module Types
     field :emails_disabled,
           type: GraphQL::Types::Boolean,
           null: true,
-          description: 'Indicates if a group has email notifications disabled.'
+          description: 'Indicates if a group has email notifications disabled.',
+          deprecated: { reason: 'Use `emails_enabled`', milestone: '16.3' }
+
+    field :emails_enabled,
+          type: GraphQL::Types::Boolean,
+          null: true,
+          description: 'Indicates if a group has email notifications enabled: `true` if email notifications are enabled.'
 
     field :mentions_disabled,
           type: GraphQL::Types::Boolean,

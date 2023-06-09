@@ -225,7 +225,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
 
       context 'when the groups setting is changed' do
         it 'returns false when the attribute is false' do
-          group.update_attribute(:emails_disabled, true)
+          group.update_attribute(:emails_enabled, false)
 
           expect(group.emails_enabled?).to be_falsey
         end
@@ -238,7 +238,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
 
         context 'when ancestor emails are disabled' do
           it 'returns false' do
-            grandparent.update_attribute(:emails_disabled, true)
+            grandparent.update_attribute(:emails_enabled, false)
 
             expect(group.emails_enabled?).to be_falsey
           end

@@ -17,6 +17,9 @@ class Namespace < ApplicationRecord
   include BlocksUnsafeSerialization
   include Ci::NamespaceSettings
   include Referable
+  include IgnorableColumns
+
+  ignore_column :emails_disabled, remove_with: '16.3', remove_after: '2023-08-22'
 
   # Tells ActiveRecord not to store the full class name, in order to save some space
   # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/69794
@@ -130,6 +133,8 @@ class Namespace < ApplicationRecord
     to: :namespace_settings
   delegate :runner_registration_enabled, :runner_registration_enabled?, :runner_registration_enabled=,
     to: :namespace_settings
+  delegate :emails_enabled, :emails_enabled=, :emails_enabled?,
+    to: :namespace_settings
   delegate :allow_runner_registration_token,
     :allow_runner_registration_token=,
     to: :namespace_settings
@@ -138,7 +143,6 @@ class Namespace < ApplicationRecord
     :npm_package_requests_forwarding,
     to: :package_settings
 
-  before_save :update_new_emails_created_column, if: -> { emails_disabled_changed? }
   before_create :sync_share_with_group_lock_with_parent
   before_update :sync_share_with_group_lock_with_parent, if: :parent_changed?
   after_update :force_share_with_group_lock_on_descendants, if: -> { saved_change_to_share_with_group_lock? && share_with_group_lock? }
@@ -373,16 +377,8 @@ class Namespace < ApplicationRecord
   # any ancestor can disable emails for all descendants
   def emails_disabled?
     strong_memoize(:emails_disabled_memoized) do
-      if parent_id
-        self_and_ancestors.where(emails_disabled: true).exists?
-      else
-        !!emails_disabled
-      end
+      !emails_enabled?
     end
-  end
-
-  def emails_enabled?
-    !emails_disabled?
   end
 
   def lfs_enabled?
@@ -646,17 +642,6 @@ class Namespace < ApplicationRecord
       from.project_namespace_id != id
     else
       from && self != from
-    end
-  end
-
-  def update_new_emails_created_column
-    return if namespace_settings.nil?
-    return if namespace_settings.emails_enabled == !emails_disabled
-
-    if namespace_settings.persisted?
-      namespace_settings.update!(emails_enabled: !emails_disabled)
-    elsif namespace_settings
-      namespace_settings.emails_enabled = !emails_disabled
     end
   end
 

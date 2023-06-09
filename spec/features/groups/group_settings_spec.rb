@@ -215,12 +215,12 @@ RSpec.describe 'Edit group settings', feature_category: :groups_and_projects do
     it 'is visible' do
       visit edit_group_path(group)
 
-      expect(page).to have_selector('#group_emails_disabled', visible: true)
+      expect(page).to have_selector('#group_emails_enabled', visible: true)
     end
 
     it 'accepts the changed state' do
       visit edit_group_path(group)
-      check 'group_emails_disabled'
+      check 'group_emails_enabled'
 
       expect { save_permissions_group }.to change { updated_emails_disabled? }.to(true)
     end

@@ -2815,13 +2815,17 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '.ids_with_disabled_email' do
-    let_it_be(:parent_1) { create(:group, emails_disabled: true) }
+    let_it_be(:group_settings_1) { create(:namespace_settings, emails_enabled: false) }
+    let_it_be(:group_settings_2) { create(:namespace_settings, emails_enabled: true) }
+    let_it_be(:group_settings_other) { create(:namespace_settings, emails_enabled: true) }
+
+    let_it_be(:parent_1) { create(:group, namespace_settings: group_settings_1) }
     let_it_be(:child_1) { create(:group, parent: parent_1) }
 
-    let_it_be(:parent_2) { create(:group, emails_disabled: false) }
+    let_it_be(:parent_2) { create(:group, namespace_settings: group_settings_2) }
     let_it_be(:child_2) { create(:group, parent: parent_2) }
 
-    let_it_be(:other_group) { create(:group, emails_disabled: false) }
+    let_it_be(:other_group) { create(:group, namespace_settings: group_settings_other) }
 
     shared_examples 'returns namespaces with disabled email' do
       subject(:group_ids_where_email_is_disabled) { described_class.ids_with_disabled_email([child_1, child_2, other_group]) }

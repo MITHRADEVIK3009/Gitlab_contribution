@@ -302,10 +302,10 @@ class Group < Namespace
     # column is set to true anywhere in the ancestor hierarchy.
     def ids_with_disabled_email(groups)
       inner_groups = Group.where('id = namespaces_with_emails_disabled.id')
-
       inner_query = inner_groups
         .self_and_ancestors
-        .where(emails_disabled: true)
+        .joins(:namespace_settings)
+        .where('namespace_settings.emails_enabled IS FALSE')
         .select('1')
         .limit(1)
 

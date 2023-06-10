@@ -1,4 +1,4 @@
-import { GlDropdown, GlDropdownItem, GlSearchBoxByType } from '@gitlab/ui';
+import { GlCollapsibleListbox } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import AxiosMockAdapter from 'axios-mock-adapter';
 import { nextTick } from 'vue';
@@ -22,8 +22,7 @@ describe('RevisionDropdown component', () => {
         ...props,
       },
       stubs: {
-        GlDropdown,
-        GlSearchBoxByType,
+        GlCollapsibleListbox,
       },
     });
   };
@@ -36,12 +35,9 @@ describe('RevisionDropdown component', () => {
     axiosMock.restore();
   });
 
-  const findGlDropdown = () => wrapper.findComponent(GlDropdown);
-  const findSearchBox = () => wrapper.findComponent(GlSearchBoxByType);
-  const findBranchesDropdownItem = () =>
-    wrapper.findAllComponents('[data-testid="branches-dropdown-item"]');
-  const findTagsDropdownItem = () =>
-    wrapper.findAllComponents('[data-testid="tags-dropdown-item"]');
+  const findListbox = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findBranchesDropdownItem = () => wrapper.findAll('[data-testid="branches-dropdown-item"]');
+  const findTagsDropdownItem = () => wrapper.findAll('[data-testid="tags-dropdown-item"]');
 
   it('sets hidden input', () => {
     createComponent();
@@ -123,7 +119,7 @@ describe('RevisionDropdown component', () => {
 
       const mockSearchTerm = 'foobar';
       createComponent();
-      findSearchBox().vm.$emit('input', mockSearchTerm);
+      findListbox().vm.$emit('search', mockSearchTerm);
       await waitForPromises();
 
       expect(axios.get).toHaveBeenCalledWith(
@@ -137,7 +133,7 @@ describe('RevisionDropdown component', () => {
     });
   });
 
-  describe('GlDropdown component', () => {
+  describe('GlCollapsibleListbox component', () => {
     it('renders props', () => {
       createComponent();
       expect(wrapper.props()).toEqual(expect.objectContaining(defaultProps));
@@ -147,12 +143,12 @@ describe('RevisionDropdown component', () => {
       createComponent({
         paramsBranch: null,
       });
-      expect(findGlDropdown().props('text')).toBe('Select branch/tag');
+      expect(findListbox().props('toggleText')).toBe('Select branch/tag');
     });
 
     it('display params branch text', () => {
       createComponent();
-      expect(findGlDropdown().props('text')).toBe(defaultProps.paramsBranch);
+      expect(findListbox().props('toggleText')).toBe(defaultProps.paramsBranch);
     });
   });
 
@@ -167,7 +163,7 @@ describe('RevisionDropdown component', () => {
     createComponent();
     await nextTick();
 
-    findGlDropdown().findAllComponents(GlDropdownItem).at(0).vm.$emit('click');
+    findListbox().vm.$emit('select', 'some-branch');
 
     expect(wrapper.emitted('selectRevision')[0][0]).toEqual({
       direction: 'to',

@@ -1,5 +1,5 @@
 <script>
-import { GlDropdown, GlDropdownItem, GlSearchBoxByType, GlDropdownSectionHeader } from '@gitlab/ui';
+import { GlCollapsibleListbox } from '@gitlab/ui';
 import { debounce } from 'lodash';
 import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
@@ -10,10 +10,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 export default {
   components: {
-    GlDropdown,
-    GlDropdownItem,
-    GlDropdownSectionHeader,
-    GlSearchBoxByType,
+    GlCollapsibleListbox,
   },
   props: {
     refsProjectPath: {
@@ -34,17 +31,39 @@ export default {
     return {
       branches: [],
       tags: [],
+      searchLoading: false,
       loading: true,
       searchTerm: '',
       selectedRevision: this.getDefaultBranch(),
     };
   },
   computed: {
-    hasBranches() {
-      return Boolean(this.branches?.length);
-    },
-    hasTags() {
-      return Boolean(this.tags?.length);
+    dropdownOptionGroups() {
+      const options = [];
+
+      if (this.branches?.length) {
+        options.push({
+          text: s__('CompareRevisions|Branches'),
+          options: this.branches.map((branch) => ({
+            text: branch,
+            value: branch,
+            testId: 'branches-dropdown-item',
+          })),
+        });
+      }
+
+      if (this.tags?.length) {
+        options.push({
+          text: s__('CompareRevisions|Tags'),
+          options: this.tags.map((tag) => ({
+            text: tag,
+            value: tag,
+            testId: 'tags-dropdown-item',
+          })),
+        });
+      }
+
+      return options;
     },
   },
   watch: {
@@ -65,6 +84,7 @@ export default {
   },
   methods: {
     searchBranchesAndTags() {
+      this.searchLoading = true;
       return axios
         .get(this.refsProjectPath, {
           params: {
@@ -81,6 +101,9 @@ export default {
               'CompareRevisions|There was an error while searching the branch/tag list. Please try again.',
             ),
           });
+        })
+        .finally(() => {
+          this.searchLoading = false;
         });
     },
     fetchBranchesAndTags(reset = false) {
@@ -114,8 +137,8 @@ export default {
       this.setSelectedRevision(revision);
       this.$emit('selectRevision', { direction: this.paramsName, revision });
     },
-    onSearchEnter() {
-      this.setSelectedRevision(this.searchTerm);
+    onSearch(query) {
+      this.searchTerm = query;
     },
     setSelectedRevision(revision) {
       this.selectedRevision = revision || EMPTY_DROPDOWN_TEXT;
@@ -127,46 +150,26 @@ export default {
 <template>
   <div :class="`js-compare-${paramsName}-dropdown`">
     <input type="hidden" :name="paramsName" :value="selectedRevision" />
-    <gl-dropdown
-      class="gl-w-full gl-font-monospace"
+    <gl-collapsible-listbox
+      v-model="selectedRevision"
+      block
+      class="gl-font-monospace"
       toggle-class="form-control compare-dropdown-toggle gl-min-w-0"
-      :text="selectedRevision"
+      :toggle-text="selectedRevision"
       :header-text="s__('CompareRevisions|Select Git revision')"
       :loading="loading"
+      searchable
+      :search-placeholder="s__('CompareRevisions|Search for Git revision')"
+      :search-loading="searchLoading"
+      :items="dropdownOptionGroups"
+      @search="onSearch"
+      @select="onClick"
     >
-      <template #header>
-        <gl-search-box-by-type
-          v-model.trim="searchTerm"
-          :placeholder="s__('CompareRevisions|Filter by Git revision')"
-          @keyup.enter="onSearchEnter"
-        />
+      <template #list-item="{ item }">
+        <span :data-testid="item.testId">
+          {{ item.text }}
+        </span>
       </template>
-      <gl-dropdown-section-header v-if="hasBranches">
-        {{ s__('CompareRevisions|Branches') }}
-      </gl-dropdown-section-header>
-      <gl-dropdown-item
-        v-for="branch in branches"
-        :key="branch"
-        is-check-item
-        :is-checked="selectedRevision === branch"
-        data-testid="branches-dropdown-item"
-        @click="onClick(branch)"
-      >
-        {{ branch }}
-      </gl-dropdown-item>
-      <gl-dropdown-section-header v-if="hasTags">
-        {{ s__('CompareRevisions|Tags') }}
-      </gl-dropdown-section-header>
-      <gl-dropdown-item
-        v-for="tag in tags"
-        :key="tag"
-        is-check-item
-        :is-checked="selectedRevision === tag"
-        data-testid="tags-dropdown-item"
-        @click="onClick(tag)"
-      >
-        {{ tag }}
-      </gl-dropdown-item>
-    </gl-dropdown>
+    </gl-collapsible-listbox>
   </div>
 </template>

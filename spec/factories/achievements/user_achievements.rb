@@ -5,6 +5,7 @@ FactoryBot.define do
     user
     achievement
     awarded_by_user factory: :user
+    order { 1 }
 
     trait :revoked do
       revoked_by_user factory: :user

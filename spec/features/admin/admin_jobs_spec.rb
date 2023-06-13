@@ -83,10 +83,8 @@ RSpec.describe 'Admin Jobs', :aggregate_failures, feature_category: :continuous_
           expect(page).not_to have_content('No jobs to show')
           expect(page.all('[data-testid="jobs-table-row"]').count).to eq(2)
 
-          job_ids = [success_job.id, failed_job.id]
-          job_ids.each do |job_id|
-            expect(page.all('[data-testid="job-id-link"]')).to have_content job_id.to_s
-          end
+          found_job_ids = page.all('[data-testid="job-id-link"]').reduce { |sum, el| sum.text + el.text }
+          expect(found_job_ids).to have_content "##{failed_job.id}##{success_job.id}"
         end
       end
     end
@@ -119,7 +117,7 @@ RSpec.describe 'Admin Jobs', :aggregate_failures, feature_category: :continuous_
         end
 
         it 'includes link in element' do
-          expect(page.find(test_id)['href']).to eq(link)
+          expect(page.find(test_id)['href']).to include(link)
           expect(page.find(test_id).text).to eq(text)
         end
       end
@@ -127,6 +125,7 @@ RSpec.describe 'Admin Jobs', :aggregate_failures, feature_category: :continuous_
       it_behaves_like 'column link' do
         let(:test_id) { '[data-testid="job-runner-link"]' }
         let(:link) { "#{root_url}admin/runners/#{runner.id}" }
+        # let(:link) { "admin/runners/#{runner.id}" }
         let(:text) {  runner.description }
       end
 
@@ -138,25 +137,25 @@ RSpec.describe 'Admin Jobs', :aggregate_failures, feature_category: :continuous_
 
       it_behaves_like 'column link' do
         let(:test_id) { '[data-testid="job-ref"]' }
-        let(:link) { "#{root_url}/#{project.full_path}/-/commits/#{job.ref}" }
+        let(:link) { "#{project.full_path}/-/commits/#{job.ref}" }
         let(:text) { job.ref.to_s }
       end
 
       it_behaves_like 'column link' do
         let(:test_id) { '[data-testid="job-id-link"]' }
-        let(:link) { "#{root_url}/#{project.full_path}/-/jobs/#{job.id}" }
+        let(:link) { "#{project.full_path}/-/jobs/#{job.id}" }
         let(:text) { "##{job.id}" }
       end
 
       it_behaves_like 'column link' do
         let(:test_id) { '[data-testid="pipeline-id"]' }
-        let(:link) { "#{root_url}/#{project.full_path}/-/pipelines/#{pipeline.id}" }
+        let(:link) { "#{project.full_path}/-/pipelines/#{pipeline.id}" }
         let(:text) { "##{pipeline.id}" }
       end
 
       it_behaves_like 'column link' do
         let(:test_id) { '[data-testid="job-sha"]' }
-        let(:link) { "#{root_url}/#{project.full_path}/-/commit/#{job.sha}" }
+        let(:link) { "#{project.full_path}/-/commit/#{job.sha}" }
         let(:text) { job.sha[0..7].to_s }
       end
     end

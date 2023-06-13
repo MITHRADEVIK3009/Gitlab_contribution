@@ -1,0 +1,10 @@
+---
+table_name: container_registry_container_repository_protection_rules
+classes:
+- ContainerRegistry::ContainerRepositoryProtectionRule
+feature_categories:
+- container_registry
+description: Represents the rules for protecting cotainers in container registry
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/XXXXX
+milestone: '16.2'
+gitlab_schema: gitlab_main

@@ -374,6 +374,10 @@ class Project < ApplicationRecord
   # which is not managed by the DB. Hence we're still using dependent: :destroy
   # here.
   has_many :container_repositories, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
+  has_many :container_repository_protection_rules,
+    class_name: 'ContainerRegistry::ContainerRepositoryProtectionRule',
+    dependent: :destroy, # rubocop:disable Cop/ActiveRecordDependent
+    inverse_of: :project
   has_one :container_expiration_policy, inverse_of: :project
 
   has_many :commit_statuses

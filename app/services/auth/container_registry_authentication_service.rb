@@ -29,6 +29,14 @@ module Auth
         return error('DENIED', status: 403, message: 'access forbidden')
       end
 
+      # We could move this authorization logic to another part of this method, e.g. the method `can_access?`.
+      # However, if we try to integrate the authorization logic in another part of the code,
+      # we will need to check if the container repository is protected or not in this code part
+      # in order to respond with this custom message.
+      unless can_user_push_container_repository?
+        return error('DENIED', status: 403, message: 'container protected; you are not allowed to push new package')
+      end
+
       { token: authorized_token(*scopes).encoded }
     rescue ActiveImportError
       error(
@@ -123,6 +131,7 @@ module Auth
       end.compact
     end
 
+    # TODO: Extract into a proper helper method
     def process_scope(scope)
       type, name, actions = scope.split(':', 3)
       actions = actions.split(',')
@@ -286,6 +295,15 @@ module Auth
       @authentication_abilities.any? do |ability|
         REGISTRY_LOGIN_ABILITIES.include?(ability)
       end
+    end
+
+    def can_user_push_container_repository?
+      name = scopes.first[:name]
+
+      container_registry_path = ContainerRegistry::Path.new(name)
+      container_repository = ContainerRepository.new(project: container_registry_path.repository_project, name: container_registry_path.repository_name)
+
+      can?(current_user, :create_container_image, container_repository)
     end
 
     # Overridden in EE

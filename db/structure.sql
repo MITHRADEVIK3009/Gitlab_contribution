@@ -14487,6 +14487,29 @@ CREATE TABLE container_expiration_policies (
     CONSTRAINT container_expiration_policies_name_regex_keep CHECK ((char_length(name_regex_keep) <= 255))
 );
 
+CREATE TABLE container_registry_container_repository_protection_rules (
+    id bigint NOT NULL,
+    container_path text,
+    container_tag text,
+    push_protected_up_to_access_level integer,
+    delete_protected_up_to_access_level integer,
+    project_id bigint NOT NULL,
+    namespace_id bigint NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT check_641ae40b3e CHECK ((char_length(container_tag) <= 255)),
+    CONSTRAINT check_b6cf656775 CHECK ((char_length(container_path) <= 255))
+);
+
+CREATE SEQUENCE container_registry_container_repository_protection_rules_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE container_registry_container_repository_protection_rules_id_seq OWNED BY container_registry_container_repository_protection_rules.id;
+
 CREATE TABLE container_registry_data_repair_details (
     missing_count integer DEFAULT 0,
     project_id bigint NOT NULL,
@@ -18805,7 +18828,8 @@ CREATE TABLE namespaces (
     push_rule_id bigint,
     shared_runners_enabled boolean DEFAULT true NOT NULL,
     allow_descendants_override_disabled_shared_runners boolean DEFAULT false NOT NULL,
-    traversal_ids integer[] DEFAULT '{}'::integer[] NOT NULL
+    traversal_ids integer[] DEFAULT '{}'::integer[] NOT NULL,
+    organization_id bigint DEFAULT 1
 );
 
 CREATE SEQUENCE namespaces_id_seq
@@ -25148,6 +25172,8 @@ ALTER TABLE ONLY commit_user_mentions ALTER COLUMN id SET DEFAULT nextval('commi
 
 ALTER TABLE ONLY compliance_management_frameworks ALTER COLUMN id SET DEFAULT nextval('compliance_management_frameworks_id_seq'::regclass);
 
+ALTER TABLE ONLY container_registry_container_repository_protection_rules ALTER COLUMN id SET DEFAULT nextval('container_registry_container_repository_protection_rules_id_seq'::regclass);
+
 ALTER TABLE ONLY container_repositories ALTER COLUMN id SET DEFAULT nextval('container_repositories_id_seq'::regclass);
 
 ALTER TABLE ONLY content_blocked_states ALTER COLUMN id SET DEFAULT nextval('content_blocked_states_id_seq'::regclass);
@@ -27088,6 +27114,9 @@ ALTER TABLE ONLY compliance_management_frameworks
 
 ALTER TABLE ONLY container_expiration_policies
     ADD CONSTRAINT container_expiration_policies_pkey PRIMARY KEY (project_id);
+
+ALTER TABLE ONLY container_registry_container_repository_protection_rules
+    ADD CONSTRAINT container_registry_container_repository_protection_rules_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY container_registry_data_repair_details
     ADD CONSTRAINT container_registry_data_repair_details_pkey PRIMARY KEY (project_id);
@@ -29723,6 +29752,10 @@ CREATE INDEX i_compliance_violations_on_project_id_reason_and_id ON merge_reques
 CREATE INDEX i_compliance_violations_on_project_id_severity_and_id ON merge_requests_compliance_violations USING btree (target_project_id, severity_level DESC, id DESC);
 
 CREATE INDEX i_compliance_violations_on_project_id_title_and_id ON merge_requests_compliance_violations USING btree (target_project_id, title, id);
+
+CREATE INDEX i_container_repository_protection_rules_on_namespace_id ON container_registry_container_repository_protection_rules USING btree (namespace_id);
+
+CREATE INDEX i_container_repository_protection_rules_on_project_id ON container_registry_container_repository_protection_rules USING btree (project_id);
 
 CREATE INDEX i_dast_pre_scan_verification_steps_on_pre_scan_verification_id ON dast_pre_scan_verification_steps USING btree (dast_pre_scan_verification_id);
 
@@ -35099,6 +35132,8 @@ CREATE TRIGGER merge_requests_loose_fk_trigger AFTER DELETE ON merge_requests RE
 CREATE TRIGGER namespaces_loose_fk_trigger AFTER DELETE ON namespaces REFERENCING OLD TABLE AS old_table FOR EACH STATEMENT EXECUTE FUNCTION insert_into_loose_foreign_keys_deleted_records();
 
 CREATE TRIGGER nullify_merge_request_metrics_build_data_on_update BEFORE UPDATE ON merge_request_metrics FOR EACH ROW EXECUTE FUNCTION nullify_merge_request_metrics_build_data();
+
+CREATE TRIGGER organizations_loose_fk_trigger AFTER DELETE ON organizations REFERENCING OLD TABLE AS old_table FOR EACH STATEMENT EXECUTE FUNCTION insert_into_loose_foreign_keys_deleted_records();
 
 CREATE TRIGGER p_ci_builds_loose_fk_trigger AFTER DELETE ON p_ci_builds REFERENCING OLD TABLE AS old_table FOR EACH STATEMENT EXECUTE FUNCTION insert_into_loose_foreign_keys_deleted_records();
 

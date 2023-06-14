@@ -1360,7 +1360,7 @@ class User < MainClusterwide::ApplicationRecord
   end
 
   def password_based_omniauth_user?
-    ldap_user? || crowd_user?
+    ldap_user? || crowd_user? || openid_connect_user?
   end
 
   def crowd_user?
@@ -1376,6 +1376,14 @@ class User < MainClusterwide::ApplicationRecord
       identities.find { |identity| Gitlab::Auth::OAuth::Provider.ldap_provider?(identity.provider) && !identity.extern_uid.nil? }
     else
       identities.exists?(["provider LIKE ? AND extern_uid IS NOT NULL", "ldap%"])
+    end
+  end
+
+  def openid_connect_user?
+    if identities.loaded?
+      identities.find { |identity| identity.provider == 'openid_connect'}
+    else
+      identities.with_any_extern_uid('openid_connect').exists?
     end
   end
 

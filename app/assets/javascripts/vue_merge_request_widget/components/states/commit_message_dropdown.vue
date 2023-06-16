@@ -1,10 +1,9 @@
 <script>
-import { GlDropdown, GlDropdownItem } from '@gitlab/ui';
+import { GlDisclosureDropdown } from '@gitlab/ui';
 
 export default {
   components: {
-    GlDropdown,
-    GlDropdownItem,
+    GlDisclosureDropdown,
   },
   props: {
     commits: {
@@ -13,28 +12,34 @@ export default {
       default: () => [],
     },
   },
+  computed: {
+    dropdownItems() {
+      return this.commits.map((commit) => ({
+        text: commit.title,
+        action: () => {
+          this.$emit('input', commit.message);
+        },
+      }));
+    },
+  },
 };
 </script>
 
 <template>
   <div>
-    <gl-dropdown
+    <gl-disclosure-dropdown
       right
-      text="Use an existing commit message"
+      toggle-text="Use an existing commit message"
       category="tertiary"
+      :items="dropdownItems"
       variant="confirm"
       size="small"
       class="mr-commit-dropdown"
     >
-      <gl-dropdown-item
-        v-for="(commit, index) in commits"
-        :key="index"
-        class="text-nowrap text-truncate"
-        @click="$emit('input', commit.message)"
-      >
-        <span class="monospace mr-2">{{ commit.shortId || commit.short_id }}</span>
-        {{ commit.title }}
-      </gl-dropdown-item>
-    </gl-dropdown>
+      <template #list-item="{ item }">
+        <span class="monospace mr-2">{{ item.shortId || item.short_id }}</span>
+        {{ item.text }}
+      </template>
+    </gl-disclosure-dropdown>
   </div>
 </template>

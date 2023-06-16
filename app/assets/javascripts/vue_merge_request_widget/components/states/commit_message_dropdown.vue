@@ -16,6 +16,9 @@ export default {
     dropdownItems() {
       return this.commits.map((commit) => ({
         text: commit.title,
+        extraAttrs: {
+          text: commit.shortId || commit.short_Id,
+        },
         action: () => {
           this.$emit('input', commit.message);
         },
@@ -37,7 +40,7 @@ export default {
       class="mr-commit-dropdown"
     >
       <template #list-item="{ item }">
-        <span class="monospace mr-2">{{ item.shortId || item.short_id }}</span>
+        <span class="mr-1">{{ item.extraAttrs.text }}</span>
         {{ item.text }}
       </template>
     </gl-disclosure-dropdown>

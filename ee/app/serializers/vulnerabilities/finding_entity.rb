@@ -34,7 +34,7 @@ class Vulnerabilities::FindingEntity < Grape::Entity
   expose :merge_request_feedback, using: Vulnerabilities::FeedbackEntity
   # /:deprecate_vulnerability_feedback
 
-  expose :state_transitions, using: Vulnerabilities::StateTransitionEntity &:to_a
+  expose :state_transitions, using: Vulnerabilities::StateTransitionEntity (&:to_a)
   expose :issue_links, using: Vulnerabilities::IssueLinkEntity do |entity|
     entity.issue_links.to_a
   end

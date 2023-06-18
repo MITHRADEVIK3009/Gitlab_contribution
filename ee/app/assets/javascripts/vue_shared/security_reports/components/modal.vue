@@ -115,7 +115,7 @@ export default {
     },
     mergeRequestData() {
       return this.glFeatures.deprecateVulnerabilitiesFeedback
-        ? this.vulnerability?.merge_request_links?.at(-1)
+        ? this.vulnerability?.merge_request_links.at(-1)
         : this.vulnerability?.merge_request_feedback;
     },
     dismissalData() {

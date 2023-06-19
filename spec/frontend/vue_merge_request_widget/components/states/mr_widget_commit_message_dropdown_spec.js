@@ -1,6 +1,6 @@
 import { GlDisclosureDropdown, GlDisclosureDropdownItem } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { mount } from '@vue/test-utils';
+
 import CommitMessageDropdown from '~/vue_merge_request_widget/components/states/commit_message_dropdown.vue';
 
 const commits = [
@@ -25,7 +25,7 @@ describe('Commits message dropdown component', () => {
   let wrapper;
 
   const createComponent = () => {
-    wrapper = shallowMount(CommitMessageDropdown, {
+    wrapper = mount(CommitMessageDropdown, {
       propsData: {
         commits,
       },
@@ -52,10 +52,9 @@ describe('Commits message dropdown component', () => {
     expect(findFirstDropdownElement().text()).toContain('Commit 1');
   });
 
-  it('should emit a commit title on selecting commit', async () => {
-    findFirstDropdownElement().vm.$emit('click');
+  it('should emit a commit title on selecting commit', () => {
+    findFirstDropdownElement().find('button').trigger('click');
 
-    await nextTick();
     expect(wrapper.emitted().input[0]).toEqual(['Update test.txt']);
   });
 });

@@ -1,5 +1,5 @@
 <script>
-import { GlDropdown, GlFormGroup, GlPopover } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlFormGroup, GlPopover } from '@gitlab/ui';
 import { mapState, mapActions, mapGetters } from 'vuex';
 import { __, s__ } from '~/locale';
 
@@ -8,7 +8,7 @@ import TagCreate from './tag_create.vue';
 
 export default {
   components: {
-    GlDropdown,
+    GlCollapsibleListbox,
     GlFormGroup,
     GlPopover,
     TagSearch,
@@ -97,10 +97,10 @@ export default {
       optional
       data-testid="tag-name-field"
     >
-      <gl-dropdown
+      <gl-collapsible-listbox
         :id="id"
         :variant="buttonVariant"
-        :text="buttonText"
+        :toggle-text="buttonText"
         :toggle-class="['gl-text-gray-900!']"
         category="secondary"
         class="gl-w-30"

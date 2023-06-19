@@ -1,4 +1,4 @@
-import { GlFormGroup, GlDropdown, GlPopover } from '@gitlab/ui';
+import { GlFormGroup, GlCollapsibleListbox, GlPopover } from '@gitlab/ui';
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { nextTick } from 'vue';
@@ -28,6 +28,7 @@ describe('releases/components/tag_field_new', () => {
       store,
       stubs: {
         GlFormGroup,
+        GlCollapsibleListbox,
       },
     });
   };
@@ -60,7 +61,7 @@ describe('releases/components/tag_field_new', () => {
   afterEach(() => mock.restore());
 
   const findTagNameFormGroup = () => wrapper.findComponent(GlFormGroup);
-  const findTagNameInput = () => wrapper.findComponent(GlDropdown);
+  const findTagNameInput = () => wrapper.findComponent(GlCollapsibleListbox);
   const findTagNamePopover = () => wrapper.findComponent(GlPopover);
   const findTagNameSearch = () => wrapper.findComponent(TagSearch);
   const findTagNameCreate = () => wrapper.findComponent(TagCreate);
@@ -101,7 +102,7 @@ describe('releases/components/tag_field_new', () => {
           await findTagNameCreate().vm.$emit('create');
 
           expect(store.state.editNew.release.tagName).toBe(NONEXISTENT_TAG_NAME);
-          expect(findTagNameInput().props('text')).toBe(NONEXISTENT_TAG_NAME);
+          expect(findTagNameInput().props('toggleText')).toBe(NONEXISTENT_TAG_NAME);
         });
       });
 
@@ -115,7 +116,7 @@ describe('releases/components/tag_field_new', () => {
 
         it("updates the store's release.tagName property", () => {
           expect(store.state.editNew.release.tagName).toBe(updatedTagName);
-          expect(findTagNameInput().props('text')).toBe(updatedTagName);
+          expect(findTagNameInput().props('toggleText')).toBe(updatedTagName);
         });
 
         it('hides the "Create from" field', () => {

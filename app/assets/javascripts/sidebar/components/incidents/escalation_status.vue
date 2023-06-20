@@ -1,5 +1,5 @@
 <script>
-import { GlDropdown, GlDropdownItem } from '@gitlab/ui';
+import { GlCollapsibleListbox } from '@gitlab/ui';
 import {
   INCIDENTS_I18N as i18n,
   STATUS_ACKNOWLEDGED,
@@ -14,8 +14,7 @@ export default {
   i18n,
   STATUS_LIST,
   components: {
-    GlDropdown,
-    GlDropdownItem,
+    GlCollapsibleListbox,
   },
   props: {
     value: {
@@ -33,6 +32,11 @@ export default {
     },
   },
   computed: {
+    statusDropdownOptions() {
+      return this.$options.STATUS_LIST.map((status) => ({
+        text: status.value,
+      }));
+    },
     currentStatusLabel() {
       return this.getStatusLabel(this.value);
     },
@@ -55,23 +59,14 @@ export default {
 </script>
 
 <template>
-  <gl-dropdown
+  <gl-collapsible-listbox
     ref="dropdown"
     block
-    :text="currentStatusLabel"
-    toggle-class="dropdown-menu-toggle gl-mb-2"
+    :toggle-text="currentStatusLabel"
+    selected
+    :items="$options.statusDropdownOptions"
+    toggle-class="dropdown-menu-toggle gl-mb-7"
     @hide="hideDropdown"
-  >
-    <slot name="header"> </slot>
-    <gl-dropdown-item
-      v-for="status in $options.STATUS_LIST"
-      :key="status"
-      data-testid="status-dropdown-item"
-      is-check-item
-      :is-checked="status === value"
-      @click="$emit('input', status)"
-    >
-      {{ getStatusLabel(status) }}
-    </gl-dropdown-item>
-  </gl-dropdown>
+    @select="$emit('input', status)"
+  />
 </template>

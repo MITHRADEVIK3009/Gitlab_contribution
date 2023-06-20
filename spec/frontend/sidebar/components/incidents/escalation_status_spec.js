@@ -1,4 +1,4 @@
-import { GlDropdown, GlDropdownItem } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlListboxItem } from '@gitlab/ui';
 import { nextTick } from 'vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
@@ -17,8 +17,8 @@ describe('EscalationStatus', () => {
     });
   }
 
-  const findDropdownComponent = () => wrapper.findComponent(GlDropdown);
-  const findDropdownItems = () => wrapper.findAllComponents(GlDropdownItem);
+  const findDropdownComponent = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findDropdownItems = () => wrapper.findAllComponents(GlListboxItem).at(0);
   const findDropdownMenu = () => findDropdownComponent().find('.dropdown-menu');
   const toggleDropdown = async () => {
     await findDropdownComponent().findComponent('button').trigger('click');
@@ -29,13 +29,13 @@ describe('EscalationStatus', () => {
     it('shows the current status', () => {
       createComponent({ value: STATUS_ACKNOWLEDGED });
 
-      expect(findDropdownComponent().props('text')).toBe(STATUS_LABELS[STATUS_ACKNOWLEDGED]);
+      expect(findDropdownComponent().props('toggleText')).toBe(STATUS_LABELS[STATUS_ACKNOWLEDGED]);
     });
 
     it('shows the None option when status is null', () => {
       createComponent({ value: null });
 
-      expect(findDropdownComponent().props('text')).toBe('None');
+      expect(findDropdownComponent().props('toggleText')).toBe('None');
     });
   });
 

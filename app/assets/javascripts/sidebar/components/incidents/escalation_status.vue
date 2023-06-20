@@ -34,7 +34,7 @@ export default {
   computed: {
     statusDropdownOptions() {
       return this.$options.STATUS_LIST.map((status) => ({
-        text: status.value,
+        text: this.getStatusLabel(status),
       }));
     },
     currentStatusLabel() {

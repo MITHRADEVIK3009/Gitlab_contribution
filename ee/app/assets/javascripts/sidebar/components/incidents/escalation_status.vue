@@ -1,5 +1,5 @@
 <script>
-import { GlDropdownDivider, GlDropdownSectionHeader, GlIcon, GlLink, GlPopover } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlDropdownDivider } from '@gitlab/ui';
 import EscalationStatus from '~/sidebar/components/incidents/escalation_status.vue';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { helpPagePath } from '~/helpers/help_page_helper';
@@ -13,16 +13,25 @@ export default {
   components: {
     EscalationStatus,
     GlDropdownDivider,
-    GlDropdownSectionHeader,
-    GlIcon,
-    GlPopover,
-    GlLink,
+    GlCollapsibleListbox,
   },
   mixins: [glFeatureFlagMixin()],
   data() {
     return { isHelpVisible: false };
   },
   computed: {
+    items() {
+      return [
+        {
+          text: this.$options.i18n.learnMoreShort,
+          href: this.$options.docsPath,
+          ariaLabel: this.$options.i18n.learnMoreFull,
+          extraAttrs: {
+            ref: 'link',
+          },
+        },
+      ];
+    },
     showHeader() {
       return this.glFeatures.escalationPolicies;
     },
@@ -54,32 +63,23 @@ export default {
     v-on="$listeners"
   >
     <template v-if="showHeader" #header>
-      <gl-dropdown-section-header id="escalation-status-dropdown" class="gl-mt-n2">
-        <div class="gl-text-center">
-          {{ $options.i18n.dropdownHeader }}
-          <gl-icon id="escalation-status-help" class="gl-ml-2 gl-text-blue-600" name="question-o" />
-          <gl-popover
-            ref="popover"
-            :title="$options.i18n.dropdownHeader"
-            placement="left"
-            target="escalation-status-help"
-            boundary="viewport"
-            @show="showPopover"
-            @hide="hidePopover"
-          >
-            <p @click.stop.prevent>{{ $options.i18n.dropdownInfo }}</p>
-            <gl-link
-              ref="link"
-              :aria-label="$options.i18n.learnMoreFull"
-              class="gl-font-sm"
-              :href="$options.docsPath"
-              target="_blank"
-            >
-              {{ $options.i18n.learnMoreShort }}
-            </gl-link>
-          </gl-popover>
-        </div>
-      </gl-dropdown-section-header>
+      <gl-collapsible-listbox
+        id="escalation-status-dropdown"
+        ref="popover"
+        :header-text="$options.i18n.dropdownHeader"
+        :title="$options.i18n.dropdownHeader"
+        icon="question-o"
+        :items="items"
+        placement="left"
+        target="escalation-status-help"
+        boundary="viewport"
+        @show="showPopover"
+        @hide="hidePopover"
+      >
+        <template #list-item>
+          <span @click.stop.prevent>{{ $options.i18n.dropdownInfo }}</span>
+        </template>
+      </gl-collapsible-listbox>
       <gl-dropdown-divider />
     </template>
   </escalation-status>

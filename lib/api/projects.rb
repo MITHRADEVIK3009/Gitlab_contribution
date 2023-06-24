@@ -472,7 +472,8 @@ module API
         forked_project = service.execute
 
         if forked_project.errors.any?
-          conflict!(forked_project.errors.messages)
+          messages = forked_project.errors[:base] ? Gitlab::Utils::ErrorMessage.to_user_facing(forked_project.errors[:base]) : forked_project.errors.messages
+          conflict!(messages)
         else
           present_project forked_project, {
             with: Entities::Project,

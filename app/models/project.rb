@@ -578,6 +578,7 @@ class Project < ApplicationRecord
   validate :visibility_level_allowed_as_fork, if: :should_validate_visibility_level?
   validate :validate_pages_https_only, if: -> { changes.has_key?(:pages_https_only) }
   validate :changing_shared_runners_enabled_is_allowed
+  validate :check_fork_creation, on: :create
   validates :repository_storage,
     presence: true,
     inclusion: { in: ->(_object) { Gitlab.config.repositories.storages.keys } }
@@ -1574,6 +1575,13 @@ class Project < ApplicationRecord
     if shared_runners_setting_conflicting_with_group?
       errors.add(:shared_runners_enabled, _('cannot be enabled because parent group does not allow it'))
     end
+  end
+
+  def check_fork_creation
+    return unless forked?
+    return if errors[:name].empty?
+
+    errors.add(:base, 'cannot create second fork in the same namespace')
   end
 
   def shared_runners_setting_conflicting_with_group?

@@ -8,21 +8,29 @@
 #
 # There is a more opinionated template which we suggest the users to abide,
 # which is the lib/gitlab/ci/templates/Terraform.latest.gitlab-ci.yml
+#
+# To override parameters from .terraform:default, define a snippet in
+# .gitlab-ci.yml. Gitlab CI will merge both snippets. Example:
+#
+# .terraform:default:
+#   image:
+#     name: terraform/stable:latest
+#
 
-default:
+.terraform:default:
   image:
     name: "$CI_TEMPLATE_REGISTRY_HOST/gitlab-org/terraform-images/stable:latest"
-
   cache:
     key: "${TF_ROOT}"
     paths:
       - ${TF_ROOT}/.terraform/
-
-variables:
-  TF_ROOT: ${CI_PROJECT_DIR}  # The relative path to the root directory of the Terraform project
-  TF_STATE_NAME: default      # The name of the state file used by the GitLab Managed Terraform state backend
+  variables:
+    TF_ROOT: ${CI_PROJECT_DIR}  # The relative path to the root directory of the Terraform project
+    TF_STATE_NAME: default      # The name of the state file used by the GitLab Managed Terraform state backend
 
 .terraform:fmt:
+  extends:
+    - .terraform:default
   stage: validate
   script:
     - gitlab-terraform fmt
@@ -34,6 +42,8 @@ variables:
     - if: $CI_COMMIT_BRANCH        # If there's no open merge request, add it to a *branch* pipeline instead.
 
 .terraform:validate:
+  extends:
+    - .terraform:default
   stage: validate
   script:
     - gitlab-terraform validate
@@ -44,6 +54,8 @@ variables:
     - if: $CI_COMMIT_BRANCH        # If there's no open merge request, add it to a *branch* pipeline instead.
 
 .terraform:build:
+  extends:
+    - .terraform:default
   stage: build
   script:
     - gitlab-terraform plan
@@ -64,6 +76,8 @@ variables:
     - if: $CI_COMMIT_BRANCH        # If there's no open merge request, add it to a *branch* pipeline instead.
 
 .terraform:deploy:
+  extends:
+    - .terraform:default
   stage: deploy
   script:
     - gitlab-terraform apply
@@ -74,6 +88,8 @@ variables:
       when: manual
 
 .terraform:destroy:
+  extends:
+    - .terraform:default
   stage: cleanup
   script:
     - gitlab-terraform destroy

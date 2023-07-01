@@ -10,6 +10,7 @@
 #   group
 #   options:
 #     only_owned: boolean
+#     owned: boolean
 #     only_shared: boolean
 #     limit: integer
 #     include_subgroups: boolean
@@ -83,6 +84,10 @@ class GroupProjectsFinder < ProjectsFinder
 
   def filter_by_visibility(relation)
     if current_user
+      if owned_projects?
+        relation.visible_to_user_and_access_level(current_user, Gitlab::Access::OWNER)
+      end
+
       if min_access_level?
         relation.visible_to_user_and_access_level(current_user, params[:min_access_level])
       else
@@ -103,6 +108,10 @@ class GroupProjectsFinder < ProjectsFinder
 
   def only_owned?
     options.fetch(:only_owned, false)
+  end
+
+  def owned_projects?
+    options.fetch(:owned, false)
   end
 
   def only_shared?

@@ -111,7 +111,7 @@ class GroupProjectsFinder < ProjectsFinder
   end
 
   def owned_projects?
-    options.fetch(:owned, false)
+    params.fetch(:owned, false)
   end
 
   def only_shared?

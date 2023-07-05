@@ -30,6 +30,7 @@ module Gitlab
 
     # Rails 7.0
     config.action_controller.raise_on_open_redirects = false
+<<<<<<< HEAD
     config.action_dispatch.default_headers = { "X-Frame-Options" => "SAMEORIGIN",
       "X-XSS-Protection" => "1; mode=block",
       "X-Content-Type-Options" => "nosniff",
@@ -37,6 +38,9 @@ module Gitlab
       "X-Permitted-Cross-Domain-Policies" => "none",
       "Referrer-Policy" => "strict-origin-when-cross-origin" }
 
+=======
+    config.action_controller.wrap_parameters_by_default = false
+>>>>>>> 8b2c97832149 (Use Rails 7 default headers)
     config.action_dispatch.return_only_request_media_type_on_content_type = true
     config.action_mailer.smtp_timeout = nil # New default is 5
     config.action_view.button_to_generates_button_tag = nil # New default is true

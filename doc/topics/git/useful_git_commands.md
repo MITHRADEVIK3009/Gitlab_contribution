@@ -59,6 +59,36 @@ git revert <commit-sha>
 git commit --amend
 ```
 
+### Creating new messages for older commits
+
+**Updating older commit message**:
+
+For the same, use interactive rebase
+
+```shell
+git rebase -i HEAD~n
+```
+
+Replace `n` with the number of commits you want to go back. This will open your text editor with a list of commits in your text editor. In the text editor, replace `pick` with `reword` for each commit you want to change the message:
+
+```shell
+reword 1fc6c95 original commit message
+pick 6b2481b another commit message
+pick 5c1291b another commit message
+```
+
+After saving and closing the file, you can update each message in a new editor window.
+
+**Warning**: Changing commit history can disrupt others' work if they have cloned, forked, or have active branches. Only amend pushed commits if you're sure it's safe.
+
+**Pushing Updated Commits**:
+
+After updating your commit(s), you must push them to the repository. As this rewrites history, a force push is required & to prevent unintentional overwrites, use `--force-with-lease` (this is preferred in collaborative environments)
+
+```shell
+git push --force-with-lease
+```
+
 ### Add a file to the last commit
 
 ```shell

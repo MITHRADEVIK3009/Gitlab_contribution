@@ -3,7 +3,7 @@ table_name: packages_package_protection_rules
 classes:
 - Packages::PackageProtectionRule
 feature_categories:
-- registry
+- package_registry
 description: Represents the rules for protecting packages package registry
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/124776
 milestone: '16.2'

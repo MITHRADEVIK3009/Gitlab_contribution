@@ -37328,6 +37328,9 @@ ALTER TABLE ONLY project_authorizations
 ALTER TABLE ONLY boards_epic_lists
     ADD CONSTRAINT fk_rails_0f9c7f646f FOREIGN KEY (epic_board_id) REFERENCES boards_epic_boards(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY packages_package_protection_rules
+    ADD CONSTRAINT fk_rails_0fa05e57a5 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY issue_email_participants
     ADD CONSTRAINT fk_rails_0fdfd8b811 FOREIGN KEY (issue_id) REFERENCES issues(id) ON DELETE CASCADE;
 

@@ -34,17 +34,17 @@ RSpec.describe Packages::PackageProtectionRule, type: :model, feature_category: 
     it { is_expected.to validate_uniqueness_of(:package_name_pattern).scoped_to(:project_id, :package_type) }
 
     describe '#package_name_pattern' do
-      it { is_expected.to allow_value("my/domain/com/my-package").for(:package_name_pattern) }
-      it { is_expected.to allow_value("my/domain/com/my-package*").for(:package_name_pattern) }
-      it { is_expected.to allow_value("*****my/domain/com/my-package*****").for(:package_name_pattern) }
+      it { is_expected.to allow_value("@my-scope/my_package").for(:package_name_pattern) }
+      it { is_expected.to allow_value("@my-scope/my_package*").for(:package_name_pattern) }
+      it { is_expected.to allow_value("*****@my-scope/my_package*****").for(:package_name_pattern) }
 
       # Special cases
-      it { is_expected.to allow_value("my/domain/com/my package with whitespace").for(:package_name_pattern) }
-      it { is_expected.to allow_value("my/domain/com/my-package-with-umlauts-üäö").for(:package_name_pattern) }
+      it { is_expected.to allow_value("@my-scope/my package with whitespace").for(:package_name_pattern) }
+      it { is_expected.to allow_value("@my-scope/my_package-with-umlauts-üäö").for(:package_name_pattern) }
 
       it do
         is_expected.to(
-          allow_value("my/domain/com/my-package-with-special-characters-~!@#$%^&()<>?").for(:package_name_pattern)
+          allow_value("@my-scope/my_package-with-special-characters-~!@#$%^&()<>?").for(:package_name_pattern)
         )
       end
     end
@@ -53,63 +53,104 @@ RSpec.describe Packages::PackageProtectionRule, type: :model, feature_category: 
   describe ".for_package_name" do
     context "with several package protection rule scenarios" do
       let_it_be(:package_protection_rule) do
-        create(:package_protection_rule, package_name_pattern: "my/domain/com/my-package")
+        create(:package_protection_rule, package_name_pattern: "@my-scope/my_package")
       end
 
       let_it_be(:package_protection_rule_with_wildcard_start) do
-        create(:package_protection_rule, package_name_pattern: "*my/domain/com/my-package-with-wildcard-start")
+        create(:package_protection_rule, package_name_pattern: "*@my-scope/my_package-with-wildcard-start")
       end
 
       let_it_be(:package_protection_rule_with_wildcard_end) do
-        create(:package_protection_rule, package_name_pattern: "my/domain/com/my-package-with-wildcard-end*")
+        create(:package_protection_rule, package_name_pattern: "@my-scope/my_package-with-wildcard-end*")
       end
 
       let_it_be(:package_protection_rule_with_wildcard_inbetween) do
-        create(:package_protection_rule, package_name_pattern: "my/domain/com/*my-package-with-wildcard-inbetween")
+        create(:package_protection_rule, package_name_pattern: "@my-scope/*my_package-with-wildcard-inbetween")
       end
 
       let_it_be(:package_protection_rule_with_wildcard_multiples) do
-        create(:package_protection_rule, package_name_pattern: "**my/domain/com/**my-package-with-wildcard-multiple**")
+        create(:package_protection_rule, package_name_pattern: "**@my-scope/**my_package-with-wildcard-multiple**")
+      end
+
+      let_it_be(:package_protection_rule_with_wildcard_escaped) do
+        create(:package_protection_rule, package_name_pattern: '@my-scope/my_package-with-wildcard-escaped-\*')
+      end
+
+      let_it_be(:package_protection_rule_with_underscore) do
+        create(:package_protection_rule, package_name_pattern: "@my-scope/my_package-with_____underscore")
+      end
+
+      let_it_be(:package_protection_rule_with_percent_sign) do
+        create(:package_protection_rule, package_name_pattern: "@my-scope/my_package-with-percent-sign-%")
+      end
+
+      let_it_be(:package_protection_rule_with_percent_sign_escaped) do
+        create(:package_protection_rule, package_name_pattern: '@my-scope/my_package-with-percent-sign-escaped-\%')
       end
 
       let_it_be(:package_protection_rule_with_unsupported_regex_characters) do
         create(:package_protection_rule,
-          package_name_pattern: "my/domain/com/my-package-with-unsupported-regex-characters.+")
+          package_name_pattern: "@my-scope/my_package-with-unsupported-regex-characters.+")
       end
 
       using RSpec::Parameterized::TableSyntax
 
       where(:package_name, :match_or_not) do
-        "my/domain/com/my-package"                                       | true
-        "my/domain/com/my-package-2"                                     | false
+        "@my-scope/my_package"                                          | true
+        "@my-scope/my2package"                                          | false
+        "@my-scope/my_package-2"                                        | false
 
-        "my/domain/com/my-package-with-wildcard-start"                   | true
-        "my/domain/com/my-package-with-wildcard-start-any"               | false
-        "any-my/domain/com/my-package-with-wildcard-start"               | true
-        "any-my/domain/com/my-package-with-wildcard-start-any"           | false
+        # With wildcard pattern at the start
+        "@my-scope/my_package-with-wildcard-start"                      | true
+        "@my-scope/my_package-with-wildcard-start-any"                  | false
+        "prefix-@my-scope/my_package-with-wildcard-start"               | true
+        "prefix-@my-scope/my_package-with-wildcard-start-any"           | false
 
-        "my/domain/com/my-package-with-wildcard-end"                     | true
-        "my/domain/com/my-package-with-wildcard-end-any"                 | true
-        "any-my/domain/com/my-package-with-wildcard-end"                 | false
-        "any-my/domain/com/my-package-with-wildcard-end-any"             | false
+        # With wildcard pattern at the end
+        "@my-scope/my_package-with-wildcard-end"                        | true
+        "@my-scope/my_package-with-wildcard-end:1234567890"             | true
+        "prefix-@my-scope/my_package-with-wildcard-end"                 | false
+        "prefix-@my-scope/my_package-with-wildcard-end:1234567890"      | false
 
-        "my/domain/com/my-package-with-wildcard-inbetween"               | true
-        "my/domain/com/any-my-package-with-wildcard-inbetween"           | true
-        "my/domain/com/any-my-package-my-package-wildcard-inbetween-any" | false
+        # With wildcard pattern inbetween
+        "@my-scope/my_package-with-wildcard-inbetween"                  | true
+        "@my-scope/any-my_package-with-wildcard-inbetween"              | true
+        "@my-scope/any-my_package-my_package-wildcard-inbetween-any"    | false
 
-        "my/domain/com/my-package-with-wildcard-multiple"                | true
-        "any-my/domain/com/any-my-package-with-wildcard-multiple-any"    | true
-        "****my/domain/com/****my-package-with-wildcard-multiple****"    | true
-        "any-other/domain/com/any-my-package-with-wildcard-multiple-any" | false
+        # With multiple wildcard pattern are used
+        "@my-scope/my_package-with-wildcard-multiple"                   | true
+        "prefix-@my-scope/any-my_package-with-wildcard-multiple-any"    | true
+        "****@my-scope/****my_package-with-wildcard-multiple****"       | true
+        "prefix-@other-scope/any-my_package-with-wildcard-multiple-any" | false
 
-        "my/domain/com/my-package-with-unsupported-regex-characters.+"   | true
-        "my/domain/com/my-package-with-unsupported-regex-characters."    | false
-        "my/domain/com/my-package-with-unsupported-regex-characters"     | false
-        "my/domain/com/my-package-with-unsupported-regex-characters-any" | false
+        # With wildcard escaped
+        '@my-scope/my_package-with-wildcard-escaped-\*'                 | true
+        '@my-scope/my_package-with-wildcard-escaped-\any-character'     | true
+        '@my-scope/my_package-with-wildcard-escaped-\%'                 | true
+        '@my-scope/my_package-with-wildcard-escaped-any-character'      | false
 
-        nil                                                              | false
-        ""                                                               | false
-        "any_package"                                                    | false
+        # With underscore
+        "@my-scope/my_package-with_____underscore"                      | true
+        "@my-scope/my_package-with_any_underscore"                      | false
+
+        # With percent sign
+        "@my-scope/my_package-with-percent-sign-%"                      | true
+        "@my-scope/my_package-with-percent-sign-any-character"          | false
+
+        # With percent sign escaped
+        '@my-scope/my_package-with-percent-sign-escaped-\%'             | true
+        '@my-scope/my_package-with-percent-sign-escaped-\*'             | false
+        '@my-scope/my_package-with-percent-sign-escaped-\any-character' | false
+        '@my-scope/my_package-with-percent-sign-escaped-any-character'  | false
+
+        "@my-scope/my_package-with-unsupported-regex-characters.+"      | true
+        "@my-scope/my_package-with-unsupported-regex-characters."       | false
+        "@my-scope/my_package-with-unsupported-regex-characters"        | false
+        "@my-scope/my_package-with-unsupported-regex-characters-any"    | false
+
+        nil                                                             | false
+        ""                                                              | false
+        "any_package"                                                   | false
       end
 
       with_them do

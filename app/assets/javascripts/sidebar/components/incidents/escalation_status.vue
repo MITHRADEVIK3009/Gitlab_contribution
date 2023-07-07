@@ -50,10 +50,10 @@ export default {
 
   methods: {
     show() {
-      this.$refs.dropdown.show();
+      this.$refs.dropdown.open();
     },
     hide() {
-      this.$refs.dropdown.hide();
+      this.$refs.dropdown.close();
     },
     getStatusLabel,
     hideDropdown(event) {
@@ -74,6 +74,6 @@ export default {
     :items="statusDropdownOptions"
     toggle-class="dropdown-menu-toggle gl-mb-2"
     @hide="hideDropdown"
-    @select="$emit('input', status)"
+    @select="$emit('input', selected)"
   />
 </template>

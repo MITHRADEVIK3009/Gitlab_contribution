@@ -31,6 +31,11 @@ export default {
       default: false,
     },
   },
+  data() {
+  return {
+    selected: this.value,
+  };
+},
   computed: {
     statusDropdownOptions() {
       return this.$options.STATUS_LIST.map((status) => ({
@@ -42,6 +47,7 @@ export default {
       return this.getStatusLabel(this.value);
     },
   },
+
   methods: {
     show() {
       this.$refs.dropdown.show();
@@ -65,9 +71,8 @@ export default {
     v-model="selected"
     block
     :toggle-text="currentStatusLabel"
-    selected
-    :items="$options.statusDropdownOptions"
-    toggle-class="dropdown-menu-toggle gl-mb-7"
+    :items="statusDropdownOptions"
+    toggle-class="dropdown-menu-toggle gl-mb-2"
     @hide="hideDropdown"
     @select="$emit('input', status)"
   />

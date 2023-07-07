@@ -1,4 +1,4 @@
-import { GlCollapsibleListbox, GlListboxItem } from '@gitlab/ui';
+import { GlCollapsibleListbox } from '@gitlab/ui';
 import { nextTick } from 'vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
@@ -18,7 +18,6 @@ describe('EscalationStatus', () => {
   }
 
   const findDropdownComponent = () => wrapper.findComponent(GlCollapsibleListbox);
-  const findDropdownItems = () => wrapper.findAllComponents(GlListboxItem).at(0);
   const findDropdownMenu = () => findDropdownComponent().find('.dropdown-menu');
   const toggleDropdown = async () => {
     await findDropdownComponent().findComponent('button').trigger('click');
@@ -40,13 +39,13 @@ describe('EscalationStatus', () => {
   });
 
   describe('events', () => {
-    it('selects an item', async () => {
+    it('selects an item', () => {
       createComponent();
-
-      await findDropdownItems().at(1).vm.$emit('click');
+      findDropdownComponent().vm.$emit('select', STATUS_ACKNOWLEDGED);
 
       expect(wrapper.emitted().input[0][0]).toBe(STATUS_ACKNOWLEDGED);
     });
+
   });
 
   describe('close behavior', () => {

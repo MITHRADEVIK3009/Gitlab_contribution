@@ -35,6 +35,7 @@ export default {
     statusDropdownOptions() {
       return this.$options.STATUS_LIST.map((status) => ({
         text: this.getStatusLabel(status),
+        value: status,
       }));
     },
     currentStatusLabel() {
@@ -60,7 +61,8 @@ export default {
 
 <template>
   <gl-collapsible-listbox
-    ref="dropdown"
+   ref="dropdown"
+    v-model="selected"
     block
     :toggle-text="currentStatusLabel"
     selected

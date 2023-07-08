@@ -10,7 +10,6 @@
 #   group
 #   options:
 #     only_owned: boolean
-#     owned: boolean
 #     only_shared: boolean
 #     limit: integer
 #     include_subgroups: boolean
@@ -25,6 +24,7 @@
 #     with_issues_enabled: boolean
 #     with_merge_requests_enabled: boolean
 #     min_access_level: int
+#     owned: boolean
 #
 class GroupProjectsFinder < ProjectsFinder
   DEFAULT_PROJECTS_LIMIT = 100
@@ -86,9 +86,7 @@ class GroupProjectsFinder < ProjectsFinder
     if current_user
       if owned_projects?
         relation.visible_to_user_and_access_level(current_user, Gitlab::Access::OWNER)
-      end
-
-      if min_access_level?
+      elsif min_access_level?
         relation.visible_to_user_and_access_level(current_user, params[:min_access_level])
       else
         relation.public_or_visible_to_user(current_user)

@@ -11,6 +11,8 @@
     = _("Resend Request")
 
 - else
-  = link_to _("Resend Request"), @hook_log.present.retry_path, method: :post, class: "btn gl-button btn-default float-right gl-ml-3"
+  -# = link_to _("Resend Request"), @hook_log.present.retry_path, method: :post, class: "btn gl-button btn-default float-right gl-ml-3"
+  = render(Pajamas::ButtonComponent.new(method: :post, href: @hook_log.present.retry_path)) do
+    = _("Resend Request")
 
 = render partial: 'shared/hook_logs/content', locals: { hook_log: @hook_log }

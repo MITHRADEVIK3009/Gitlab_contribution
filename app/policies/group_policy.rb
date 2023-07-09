@@ -148,6 +148,7 @@ class GroupPolicy < Namespaces::GroupProjectNamespaceSharedPolicy
     enable :read_group_member
     enable :read_custom_emoji
     enable :read_counts
+    enable :read_namespace
   end
 
   rule { achievements_enabled }.policy do
@@ -172,8 +173,6 @@ class GroupPolicy < Namespaces::GroupProjectNamespaceSharedPolicy
   rule { ~can?(:read_group) }.policy do
     prevent :read_design_activity
   end
-
-  rule { has_access }.enable :read_namespace
 
   rule { developer }.policy do
     enable :admin_metrics_dashboard_annotation

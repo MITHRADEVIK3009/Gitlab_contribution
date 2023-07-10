@@ -25,6 +25,12 @@ module Integrations
 
     field :service_account_key, api_only: true
 
+    field :google_play_protected_refs,
+      type: 'checkbox',
+      section: SECTION_TYPE_CONFIGURATION,
+      title: -> { s_('GooglePlayStore|Protected branches and tags only') },
+      checkbox_label: -> { s_('GooglePlayStore|Only set variables on protected branches and tags') }
+
     def title
       s_('GooglePlay|Google Play')
     end

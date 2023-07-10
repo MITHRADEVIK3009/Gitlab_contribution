@@ -12,6 +12,30 @@ to contribute to the development of GitLab.
 
 For a first-time step-by-step guide, see [Tutorial: Make a GitLab contribution](first_contribution.md).
 
+# Contribution Process
+
+At GitLab, we have created a streamlined contribution process
+
+to make it easier for you to get involved. Our comprehensive guide
+
+provides clear steps and resources to navigate the process seamlessly.
+
+Our supportive community is always ready to assist you along the way.
+
+## Process
+
+1. Get the Prerequisites
+2. Various ways to contribute
+3. Looking for `quick win issues`
+4. Claim the issue and understand the issue
+5. Read the contributing guidelines for the project
+6. Make changes and Testing them
+7. Creating an MR
+8. Read MR guidelines
+9. MR Review Process
+10. Resolving Pipleine Failures
+10. Geting it merged Finally
+
 ## How to contribute
 
 1. Read the code of conduct.

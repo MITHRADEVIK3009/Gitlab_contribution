@@ -625,3 +625,5 @@ gem 'net-protocol', '~> 0.1.3'
 gem 'net-http', '= 0.1.1'
 
 gem 'duo_api', '~> 1.3'
+
+gem "cowsay", "~> 0.3.0"

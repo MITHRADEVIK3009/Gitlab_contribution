@@ -1111,7 +1111,7 @@ RSpec.describe API::Groups, feature_category: :groups_and_projects do
         end
 
         context "as a guest" do
-          it 'returns projects with owner access level' do
+          it 'returns no projects' do
             get api("/groups/#{group.id}/projects", project1_guest), params: { owned: true }
             project_ids = json_response.map { |proj| proj['id'] }
             expect(project_ids).to match_array([])
@@ -1119,7 +1119,7 @@ RSpec.describe API::Groups, feature_category: :groups_and_projects do
         end
 
         context "as a maintainer" do
-          it 'returns projects with owner access level' do
+          it 'returns no projects' do
             get api("/groups/#{group.id}/projects", project1_maintainer), params: { owned: true }
             project_ids = json_response.map { |proj| proj['id'] }
             expect(project_ids).to match_array([])

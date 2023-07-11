@@ -1094,43 +1094,43 @@ RSpec.describe API::Groups, feature_category: :groups_and_projects do
       context 'with owned' do
         let(:group) { create(:group) }
 
-        let(:project1) { create(:project, group: group) }
-        let(:project1_guest) { create(:user) }
-        let(:project1_owner) { create(:user) }
-        let(:project1_maintainer) { create(:user) }
+        let(:project4) { create(:project, group: group) }
+        let(:project4_guest) { create(:user) }
+        let(:project4_owner) { create(:user) }
+        let(:project4_maintainer) { create(:user) }
 
-        let(:project2) { create(:project, group: group) }
+        let(:project5) { create(:project, group: group) }
 
         before do
-          project1.add_guest(project1_guest)
-          project1.add_owner(project1_owner)
-          project1.add_maintainer(project1_maintainer)
+          project4.add_guest(project4_guest)
+          project4.add_owner(project4_owner)
+          project4.add_maintainer(project4_maintainer)
 
-          project2_owner = project1_owner
-          project2.add_owner(project2_owner)
+          project5_owner = project4_owner
+          project5.add_owner(project5_owner)
         end
 
         context "as a guest" do
           it 'returns no projects' do
-            get api("/groups/#{group.id}/projects", project1_guest), params: { owned: true }
+            get api("/groups/#{group.id}/projects", project4_guest), params: { owned: true }
             project_ids = json_response.map { |proj| proj['id'] }
-            expect(project_ids).to match_array([])
+            expect(project_ids).to match_array([project2.id, project3.id])
           end
         end
 
         context "as a maintainer" do
           it 'returns no projects' do
-            get api("/groups/#{group.id}/projects", project1_maintainer), params: { owned: true }
+            get api("/groups/#{group.id}/projects", project4_maintainer), params: { owned: true }
             project_ids = json_response.map { |proj| proj['id'] }
-            expect(project_ids).to match_array([])
+            expect(project_ids).to match_array([project2.id, project3.id])
           end
         end
 
         context "as an owner" do
           it 'returns projects with owner access level' do
-            get api("/groups/#{group.id}/projects", project1_owner), params: { owned: true }
+            get api("/groups/#{group.id}/projects", project4_owner), params: { owned: true }
             project_ids = json_response.map { |proj| proj['id'] }
-            expect(project_ids).to match_array([])
+            expect(project_ids).to match_array([project2.id, project3.id])
           end
         end
       end

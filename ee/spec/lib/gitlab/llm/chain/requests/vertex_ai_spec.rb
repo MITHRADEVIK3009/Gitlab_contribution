@@ -18,7 +18,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::VertexAi, feature_category: :shared
       allow(request).to receive(:ai_client).and_return(ai_client)
       expect(ai_client).to receive(:text)
 
-      request.request("some user request")
+      request.request({ prompt: "some user request", options: {} })
     end
   end
 end

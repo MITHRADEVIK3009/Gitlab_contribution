@@ -17,10 +17,18 @@ module Gitlab
 
           def request(prompt)
             ai_client.complete(
-              prompt: prompt,
+              prompt: prompt[:prompt],
+              **default_options.merge(prompt.fetch(:options, {}))
+            )&.dig("completion").to_s.strip
+          end
+
+          private
+
+          def default_options
+            {
               temperature: TEMPERATURE,
               stop_sequences: STOP_WORDS
-            )&.dig("completion").to_s.strip
+            }
           end
         end
       end

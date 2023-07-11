@@ -249,11 +249,19 @@ export const i18nPolicyText = {
   none,
 };
 
-export const i18nStatusText = {
+export const i18nStatusHeaderText = {
   dropdownHeader: s__('IncidentManagement|Assign paging status'),
   dropdownInfo: s__(
     'IncidentManagement|Setting the status to Acknowledged or Resolved stops paging when escalation policies are selected for the incident.',
   ),
   learnMoreShort: __('Learn More.'),
   learnMoreFull: s__('IncidentManagement|Learn more about incident statuses'),
+};
+
+const STOPS_PAGING = s__('IncidentManagement|Stops paging');
+
+export const STATUS_SUBTEXTS = {
+  [STATUS_TRIGGERED]: '',
+  [STATUS_ACKNOWLEDGED]: STOPS_PAGING,
+  [STATUS_RESOLVED]: STOPS_PAGING,
 };

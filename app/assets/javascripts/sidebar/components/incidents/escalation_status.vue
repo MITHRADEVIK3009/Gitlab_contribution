@@ -26,18 +26,17 @@ export default {
       },
     },
     headerText: {
-  type: String,
-  required: false,
-  default: null,
-},
-statusSubtexts: {
-  type: Object,
-  required: false,
-  default() {
-    return {};
-  },
-},
-
+      type: String,
+      required: false,
+      default: null,
+    },
+    statusSubtexts: {
+      type: Object,
+      required: false,
+      default() {
+        return {};
+      },
+    },
 
     // preventDropdownClose: {
     //   type: Boolean,
@@ -46,10 +45,10 @@ statusSubtexts: {
     // },
   },
   data() {
-  return {
-    selected: this.value,
-  };
-},
+    return {
+      selected: this.value,
+    };
+  },
   computed: {
     statusDropdownOptions() {
       return this.$options.STATUS_LIST.map((status) => ({
@@ -82,8 +81,8 @@ statusSubtexts: {
 
 <template>
   <gl-collapsible-listbox
-   ref="dropdown"
-   v-model="selected"
+    ref="dropdown"
+    v-model="selected"
     header-text="header"
     block
     :toggle-text="currentStatusLabel"
@@ -92,10 +91,9 @@ statusSubtexts: {
     @hide="hideDropdown"
     @select="$emit('input', selected)"
   >
-  <template #list-item="{ item }">
-   <span class="gl-display-block">{{ item.text }}</span>
-   <span v-if="item.subtext" class="gl-font-sm gl-text-gray-500">{{ item.subtext }}</span>
- </template>
- </gl-collapsible-listbox>
-
+    <template #list-item="{ item }">
+      <span class="gl-display-block">{{ item.text }}</span>
+      <span v-if="item.subtext" class="gl-font-sm gl-text-gray-500">{{ item.subtext }}</span>
+    </template>
+  </gl-collapsible-listbox>
 </template>

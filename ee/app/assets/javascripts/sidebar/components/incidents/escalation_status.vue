@@ -10,23 +10,13 @@ export default {
     EscalationStatus,
   },
   mixins: [glFeatureFlagMixin()],
-  data() {
-    // return { isHelpVisible: false };
-  },
+  data() {},
   computed: {
     showHeader() {
       return this.glFeatures.escalationPolicies;
     },
   },
   methods: {
-    // // Pass through to wrapped component
-    // show() {
-    //   this.$refs.escalationStatus.show();
-    // },
-    // // Pass through to wrapped component
-    // hide() {
-    //   this.$refs.escalationStatus.hide();
-    // },
     showPopover() {
       this.isHelpVisible = true;
     },

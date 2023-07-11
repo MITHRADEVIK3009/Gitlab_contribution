@@ -25,11 +25,25 @@ export default {
         return [...STATUS_LIST, null].includes(value);
       },
     },
-    preventDropdownClose: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
+    headerText: {
+  type: String,
+  required: false,
+  default: null,
+},
+statusSubtexts: {
+  type: Object,
+  required: false,
+  default() {
+    return {};
+  },
+},
+
+
+    // preventDropdownClose: {
+    //   type: Boolean,
+    //   required: false,
+    //   default: false,
+    // },
   },
   data() {
   return {
@@ -40,6 +54,7 @@ export default {
     statusDropdownOptions() {
       return this.$options.STATUS_LIST.map((status) => ({
         text: this.getStatusLabel(status),
+        subtext: this.statusSubtexts[status],
         value: status,
       }));
     },
@@ -52,9 +67,9 @@ export default {
     show() {
       this.$refs.dropdown.open();
     },
-    hide() {
-      this.$refs.dropdown.close();
-    },
+    // hide() {
+    //   this.$refs.dropdown.close();
+    // },
     getStatusLabel,
     hideDropdown(event) {
       if (this.preventDropdownClose) {
@@ -68,12 +83,19 @@ export default {
 <template>
   <gl-collapsible-listbox
    ref="dropdown"
-    v-model="selected"
+   v-model="selected"
+    header-text="header"
     block
     :toggle-text="currentStatusLabel"
     :items="statusDropdownOptions"
     toggle-class="dropdown-menu-toggle gl-mb-2"
     @hide="hideDropdown"
     @select="$emit('input', selected)"
-  />
+  >
+  <template #list-item="{ item }">
+   <span class="gl-display-block">{{ item.text }}</span>
+   <span v-if="item.subtext" class="gl-font-sm gl-text-gray-500">{{ item.subtext }}</span>
+ </template>
+ </gl-collapsible-listbox>
+
 </template>

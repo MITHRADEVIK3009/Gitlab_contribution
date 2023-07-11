@@ -85,7 +85,7 @@ class GroupProjectsFinder < ProjectsFinder
   def filter_by_visibility(relation)
     if current_user
       if owned_projects?
-        relation.visible_to_user_and_access_level(current_user, Gitlab::Access::OWNER)
+        relation.private_only
       elsif min_access_level?
         relation.visible_to_user_and_access_level(current_user, params[:min_access_level])
       else

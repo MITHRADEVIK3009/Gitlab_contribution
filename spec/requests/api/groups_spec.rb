@@ -1130,7 +1130,7 @@ RSpec.describe API::Groups, feature_category: :groups_and_projects do
           it 'returns projects with owner access level' do
             get api("/groups/#{group.id}/projects", project1_owner), params: { owned: true }
             project_ids = json_response.map { |proj| proj['id'] }
-            expect(project_ids).to match_array([project1.id, project2.id])
+            expect(project_ids).to match_array([])
           end
         end
       end

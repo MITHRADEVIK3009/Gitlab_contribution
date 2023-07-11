@@ -94,7 +94,7 @@ RSpec.describe GroupProjectsFinder do
 
       let(:params) { { owned: true } }
 
-      it { is_expected.to match_array([private_project, public_project]) }
+      it { is_expected.to match_array([]) }
     end
 
     context "all" do

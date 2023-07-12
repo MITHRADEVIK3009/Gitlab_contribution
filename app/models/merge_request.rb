@@ -768,6 +768,8 @@ class MergeRequest < ApplicationRecord
     expire_etag_cache
   end
 
+  def squash_async(user_id); end
+
   def merge_participants
     participants = [author]
 

@@ -1895,6 +1895,9 @@ msgstr ""
 msgid "A sign-in to your account has been made from the following IP address: %{ip}"
 msgstr ""
 
+msgid "A squash is already in progress."
+msgstr ""
+
 msgid "A template for starting a new TYPO3 project"
 msgstr ""
 
@@ -40596,6 +40599,9 @@ msgstr ""
 msgid "Scheduled a rebase of branch %{branch}."
 msgstr ""
 
+msgid "Scheduled a squash of branch %{branch}."
+msgstr ""
+
 msgid "Scheduled pipelines cannot run more frequently than once per %{limit} minutes. A pipeline configured to run more frequently only starts after %{limit} minutes have elapsed since the last time it ran."
 msgstr ""
 
@@ -43952,6 +43958,12 @@ msgid "Squash commits"
 msgstr ""
 
 msgid "Squash commits when merge request is accepted."
+msgstr ""
+
+msgid "Squash source branch"
+msgstr ""
+
+msgid "Squash source branch into single commit."
 msgstr ""
 
 msgid "SquashTmIntegration|Secret token (optional)"

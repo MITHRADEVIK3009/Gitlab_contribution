@@ -228,6 +228,7 @@ module MergeRequests
       end
 
       merge_from_quick_action(merge_request) if params[:merge]
+      squash_from_quick_action(merge_request) if params[:squash]
     end
 
     def rebase_from_quick_action(merge_request)
@@ -240,6 +241,10 @@ module MergeRequests
       ::MergeRequests::MergeOrchestrationService
         .new(project, current_user, { sha: last_diff_sha })
         .execute(merge_request)
+    end
+
+    def squash_from_quick_action(merge_request)
+      merge_request.squash_async(current_user.id)
     end
 
     override :quick_action_options

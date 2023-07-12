@@ -88,6 +88,40 @@ module Gitlab
           @execution_message[:rebase] = _('Scheduled a rebase of branch %{branch}.') % { branch: branch }
         end
 
+        types MergeRequest
+        desc do
+          _('Squash source branch')
+        end
+        explanation do
+          _('Squash source branch into single commit.')
+        end
+        condition do
+          merge_request = quick_action_target
+
+          next false unless merge_request.open?
+          next false unless merge_request.source_branch_exists?
+
+          access_check = ::Gitlab::UserAccess
+                           .new(current_user, container: merge_request.source_project)
+
+          access_check.can_push_to_branch?(merge_request.source_branch)
+        end
+        command :squash do
+          unless quick_action_target.permits_force_push?
+            @execution_message[:rebase] = _('This merge request branch is protected from force push.')
+            next
+          end
+
+          if quick_action_target.squash_in_progress?
+            @execution_message[:squash] = _('A squash is already in progress.')
+            next
+          end
+
+          branch = quick_action_target.source_branch
+
+          @execution_message[:rebase] = _('Scheduled a squash of branch %{branch}.') % { branch: branch }
+        end
+
         desc { _('Set the Draft status') }
         explanation do
           draft_action_message(_("Marks"))

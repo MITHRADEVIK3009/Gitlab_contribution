@@ -65,7 +65,8 @@ class NotifyPreview < ActionMailer::Preview
   end
 
   def access_token_expired_email
-    Notify.access_token_expired_email(user, token_names = []).message
+    token_names = []
+    Notify.access_token_expired_email(user, token_names).message
   end
 
   def access_token_revoked_email

@@ -15,9 +15,9 @@ module Packages
       # TODO: Get advice from GitLab team where the best situation for this test is.
       project.package_protection_rules
              .for_package_type(@subject.package_type)
-             .for_package_name(@subject.name)
              .push_protection_applicable_for_access_level(current_user_project_authorization_access_level)
-             .exists?
+             .matching_package_name(@subject.name)
+             .present?
     end
 
     rule { push_protected_from_user }.prevent :create_package

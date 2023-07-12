@@ -44,6 +44,8 @@ module Integrations
       :google_iap_service_account_json,
       :google_iap_audience_client_id,
       :google_play_protected_refs,
+      :group_confidential_mention_events,
+      :group_mention_events,
       :incident_events,
       :inherit_from_id,
       # We're using `issues_events` and `merge_requests_events`

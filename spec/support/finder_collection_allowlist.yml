@@ -51,6 +51,7 @@
 - Packages::Go::VersionFinder
 - Packages::PackageFileFinder
 - Packages::PackageFinder
+- Packages::PackageProtectionRulePushFinder
 - Packages::Pypi::PackageFinder
 - Projects::Integrations::Jira::ByIdsFinder
 - Projects::Integrations::Jira::IssuesFinder

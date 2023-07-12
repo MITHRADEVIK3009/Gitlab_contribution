@@ -1531,4 +1531,36 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
       end
     end
   end
+
+  describe '#push_protected_from?' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:package) { create(:npm_package, project: project) }
+    let_it_be(:user) { project.owner }
+
+    subject { package.push_protected_from?(user) }
+
+    context 'without PackageProtectionRule' do
+      it { is_expected.to be_falsy }
+    end
+
+    context 'with PackageProtectionRule' do
+      let_it_be(:package_protection_rule) do
+        create(
+          :package_protection_rule,
+          project: project,
+          package_name_pattern: package.name,
+          package_type: package.package_type,
+          push_protected_up_to_access_level: Gitlab::Access::OWNER
+        )
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'without user' do
+      let(:user) { nil }
+
+      it { is_expected.to be_truthy }
+    end
+  end
 end

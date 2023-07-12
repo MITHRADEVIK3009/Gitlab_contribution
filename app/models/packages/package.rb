@@ -404,6 +404,13 @@ class Packages::Package < ApplicationRecord
     )
   end
 
+  def push_protected_from?(user)
+    return true unless user
+
+    # If there is one matching package protection rule, then we consider the package protected
+    Packages::PackageProtectionRulePushFinder.new(self, user).execute.present?
+  end
+
   private
 
   def composer_tag_version?

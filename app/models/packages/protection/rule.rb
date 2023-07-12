@@ -16,6 +16,18 @@ module Packages
           Gitlab::Access::MAINTAINER,
           Gitlab::Access::OWNER
         ] }
+
+      scope :for_package_type, ->(package_type) { where(package_type: package_type) }
+
+      scope :push_protection_applicable_for_access_level, ->(user_access_level) do
+        where(push_protected_up_to_access_level: user_access_level..)
+      end
+
+      def self.matching_package_name(package_name, scope)
+        scope.select do |package_protection_rule|
+          RefMatcher.new(package_protection_rule.package_name_pattern).matches?(package_name)
+        end
+      end
     end
   end
 end

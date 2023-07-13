@@ -79,7 +79,7 @@ module Namespaces
                   track_label: 'manage_members',
                   testid: 'user-over-limit-primary-cta'
                 }}) do
-          _('Manage members')
+                  _('Manage members')
       end
 
       def namespace_secondary_cta
@@ -88,7 +88,7 @@ module Namespaces
                         track_label: 'explore_paid_plans',
                         testid: 'user-over-limit-secondary-cta' 
                       }}) do
-          _('Explore paid plans')
+                        _('Explore paid plans')
       end
 
       def link_end

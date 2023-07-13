@@ -38,11 +38,6 @@ export default {
       },
     },
 
-    // preventDropdownClose: {
-    //   type: Boolean,
-    //   required: false,
-    //   default: false,
-    // },
   },
   data() {
     return {
@@ -66,9 +61,9 @@ export default {
     show() {
       this.$refs.dropdown.open();
     },
-    // hide() {
-    //   this.$refs.dropdown.close();
-    // },
+    hide() {
+      this.$refs.dropdown.close();
+    },
     getStatusLabel,
     hideDropdown(event) {
       if (this.preventDropdownClose) {

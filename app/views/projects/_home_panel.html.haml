@@ -19,7 +19,7 @@
           - if can?(current_user, :read_project, @project)
             %span.gl-display-inline-block.gl-vertical-align-middle
               = s_('ProjectPage|Project ID: %{project_id}') % { project_id: @project.id }
-              = render Pajamas::ButtonComponent.new(title: s_('ProjectPage|Copy project ID'), text: @project.id) do
+              = clipboard_button(title: s_('ProjectPage|Copy project ID'), text: @project.id)
           - if current_user
             %span.gl-ml-3.gl-mb-3
               = render 'shared/members/access_request_links', source: @project
@@ -47,7 +47,7 @@
       .home-panel-description.text-break
         .home-panel-description-markdown.read-more-container{ itemprop: 'description' }
           = markdown_field(@project, :description)
-        %button.btn.gl-button.btn-blank.btn-link.js-read-more-trigger.d-lg-none{ type: "button" }
+        = render Pajamas::ButtonComponent.new(button_options: { class: 'js-read-more-trigger' }) do
           = _("Read more")
 
     = render_if_exists "projects/home_mirror"

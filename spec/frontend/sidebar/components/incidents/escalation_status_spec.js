@@ -1,24 +1,58 @@
-import { GlCollapsibleListbox ,GlListboxItem} from '@gitlab/ui';
-import { mountExtended } from 'helpers/vue_test_utils_helper';
-import EscalationStatus from '~/sidebar/components/incidents/escalation_status.vue';
+import { GlCollapsibleListbox, GlListboxItem } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import EscalationStatus from 'ee/sidebar/components/incidents/escalation_status.vue';
+import InnerEscalationStatus from '~/sidebar/components/incidents/escalation_status.vue';
 import { STATUS_LABELS, STATUS_TRIGGERED, STATUS_ACKNOWLEDGED } from '~/sidebar/constants';
+import { i18nStatusHeaderText, STATUS_SUBTEXTS } from 'ee/sidebar/constants';
 
 describe('EscalationStatus', () => {
   let wrapper;
 
-  function createComponent(props) {
-    wrapper = mountExtended(EscalationStatus, {
+  function createComponent({ escalationPolicies = true } = {}) {
+    wrapper = shallowMount(EscalationStatus, {
       propsData: {
-        value: STATUS_TRIGGERED,
-        ...props,
+        status: STATUS_TRIGGERED,
+      },
+      provide: {
+        glFeatures: {
+          escalationPolicies,
+        },
       },
     });
   }
 
   const findDropdownComponent = () => wrapper.findComponent(GlCollapsibleListbox);
   const findDropdownItem = (at) => wrapper.findAllComponents(GlListboxItem).at(at);
-  
 
+  const findInnerStatusComponent = () => wrapper.findComponent(InnerEscalationStatus);
+
+  describe('when licensed features enabled', () => {
+    beforeEach(() => {
+      createComponent();
+    });
+
+    it('provides the dropdown header', () => {
+      expect(findInnerStatusComponent().props('headerText')).toBe(i18nStatusHeaderText);
+    });
+
+    it('provides the status subtexts', () => {
+      expect(findInnerStatusComponent().props('statusSubtexts')).toBe(STATUS_SUBTEXTS);
+    });
+  });
+
+  describe('when licensed features disabled', () => {
+    beforeEach(() => {
+      createComponent({ escalationPolicies: false });
+    });
+
+    it("doesn't provide the dropdown header", () => {
+      expect(findInnerStatusComponent().props('headerText')).toBe('');
+    });
+
+    it("doesn't provide the status subtexts", () => {
+      expect(findInnerStatusComponent().props('statusSubtexts')).toEqual({});
+    });
+  });
 
   describe('status', () => {
     it('shows the current status', () => {
@@ -41,7 +75,6 @@ describe('EscalationStatus', () => {
 
       expect(wrapper.emitted().input[0][0]).toBe(STATUS_ACKNOWLEDGED);
     });
-
   });
   it('renders headerText when it is provided', () => {
     const headerText = 'some text';
@@ -58,7 +91,3 @@ describe('EscalationStatus', () => {
     expect(findDropdownItem(1).text()).toContain(subText);
   });
 });
-
-
- 
-

@@ -1,7 +1,7 @@
 <script>
 import EscalationStatus from '~/sidebar/components/incidents/escalation_status.vue';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { i18nStatusHeaderText } from '../../constants';
+import { i18nStatusHeaderText, STATUS_SUBTEXTS } from '../../constants';
 
 export default {
   i18n: i18nStatusHeaderText,
@@ -11,13 +11,19 @@ export default {
   },
   mixins: [glFeatureFlagMixin()],
   computed: {
+    headerText() {
+      return this.escalationPoliciesEnabled ? this.$options.i18n : '';
+    },
+    statusSubtexts() {
+      return this.escalationPoliciesEnabled ? STATUS_SUBTEXTS : {};
+    },
+
     escalationPoliciesEnabled() {
       return this.glFeatures.escalationPolicies;
     },
-    
   },
   methods: {
-      show() {
+    show() {
       this.$refs.escalationStatus.show();
     },
     // Pass through to wrapped component
@@ -36,5 +42,4 @@ export default {
     v-bind="$attrs"
     v-on="$listeners"
   />
-
 </template>

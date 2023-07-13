@@ -21339,6 +21339,12 @@ msgstr ""
 msgid "GoogleCloud|Revoke authorizations granted to GitLab. This does not invalidate service accounts."
 msgstr ""
 
+msgid "GooglePlayStore|Only set variables on protected branches and tags"
+msgstr ""
+
+msgid "GooglePlayStore|Protected branches and tags only"
+msgstr ""
+
 msgid "GooglePlay|Drag your key file here or %{linkStart}click to upload%{linkEnd}."
 msgstr ""
 

@@ -12,6 +12,7 @@ export default {
   mixins: [glFeatureFlagMixin()],
   computed: {
     headerText() {
+      
       return this.escalationPoliciesEnabled ? this.$options.i18n : '';
     },
     statusSubtexts() {

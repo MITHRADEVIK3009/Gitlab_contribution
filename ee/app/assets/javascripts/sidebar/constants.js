@@ -258,6 +258,7 @@ const STOPS_PAGING = s__('IncidentManagement|Stops paging');
 
 export const STATUS_SUBTEXTS = {
   [STATUS_TRIGGERED]: '',
+  
   [STATUS_ACKNOWLEDGED]: STOPS_PAGING,
   [STATUS_RESOLVED]: STOPS_PAGING,
 };

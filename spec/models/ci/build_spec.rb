@@ -3766,11 +3766,18 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
 
     context 'for the google_play integration' do
       let_it_be(:google_play_integration) { create(:google_play_integration) }
+<<<<<<< HEAD
 
+=======
+>>>>>>> 6a880829cf4 (rubocop corrected build_spec.rb)
       let(:google_play_variables) do
         [
           { key: 'SUPPLY_JSON_KEY_DATA', value: google_play_integration.service_account_key, masked: true, public: false }
         ]
+      end
+
+      before do
+        allow(build.pipeline).to receive(:protected_ref?).and_return(pipeline_protected_ref)
       end
 
       context 'when the google_play integration exists' do

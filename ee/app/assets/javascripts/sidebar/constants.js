@@ -13,7 +13,6 @@ import {
   STATUS_TRIGGERED,
   STATUS_ACKNOWLEDGED,
   STATUS_RESOLVED,
-
 } from '~/sidebar/constants';
 import updateStatusMutation from '~/sidebar/queries/update_status.mutation.graphql';
 import issuableWeightSubscription from '../graphql_shared/subscriptions/issuable_weight.subscription.graphql';
@@ -258,7 +257,7 @@ const STOPS_PAGING = s__('IncidentManagement|Stops paging');
 
 export const STATUS_SUBTEXTS = {
   [STATUS_TRIGGERED]: '',
-  
+
   [STATUS_ACKNOWLEDGED]: STOPS_PAGING,
   [STATUS_RESOLVED]: STOPS_PAGING,
 };

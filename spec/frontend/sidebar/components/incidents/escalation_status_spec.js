@@ -13,7 +13,7 @@ describe('EscalationStatus', () => {
       propsData: {
         status: STATUS_TRIGGERED,
       },
-      
+
       provide: {
         glFeatures: {
           escalationPolicies,

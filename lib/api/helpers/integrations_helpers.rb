@@ -531,7 +531,7 @@ module API
             {
               required: false,
               name: :google_play_protected_refs,
-              type: Boolean,
+              type: ::Grape::API::Boolean,
               desc: 'Only enable for protected refs'
             }
           ],

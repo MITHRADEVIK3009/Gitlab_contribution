@@ -33,7 +33,7 @@ RSpec.describe Integrations::GooglePlay, feature_category: :mobile_devops do
     describe '#fields' do
       it 'returns custom fields' do
         expect(google_play_integration.fields.pluck(:name)).to match_array(%w[package_name service_account_key
-          service_account_key_file_name])
+          service_account_key_file_name google_play_protected_refs])
       end
     end
 
@@ -94,7 +94,7 @@ RSpec.describe Integrations::GooglePlay, feature_category: :mobile_devops do
 
     describe '#ci_variables' do
       it 'returns an empty array' do
-        expect(google_play_integration.ci_variables).to match_array([])
+        expect(google_play_integration.ci_variables(protected_ref: true)).to be_empty
       end
     end
   end

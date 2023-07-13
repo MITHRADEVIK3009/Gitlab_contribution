@@ -3765,10 +3765,13 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
     end
 
     context 'for the google_play integration' do
+
       let_it_be(:google_play_integration) { create(:google_play_integration) }
       let(:google_play_variables) do
         [
-          { key: 'SUPPLY_JSON_KEY_DATA', value: google_play_integration.service_account_key, masked: true, public: false }
+          { key: 'SUPPLY_JSON_KEY_DATA',
+            value: google_play_integration.service_account_key,
+            masked: true, public: false }
         ]
       end
 
@@ -3788,20 +3791,19 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
           end
         end
 
-        context 'when a build is not protected' do
+        context 'when google_play_protected_refs is false' do
           before do
-            allow(build.pipeline).to receive(:protected_ref?).and_return(false)
-            build.project.update!(google_play_integration: google_play_integration)
+            google_play_integration.update!(google_play_protected_refs: false)
           end
 
-          it 'does not include the google_play variable' do
+          it 'does not include the google_play variables' do
             expect(subject[:key] == 'SUPPLY_JSON_KEY_DATA').to eq(false)
           end
         end
       end
 
-      context 'when the googel_play integration does not exist' do
-        it 'does not include google_play variable' do
+      context 'when the google_play integration does not exist' do
+        it 'does not include google_play variables' do
           expect(subject[:key] == 'SUPPLY_JSON_KEY_DATA').to eq(false)
         end
       end

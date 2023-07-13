@@ -80,6 +80,7 @@ module Namespaces
                   testid: 'user-over-limit-primary-cta'
                 }}) do
                   _('Manage members')
+                end
       end
 
       def namespace_secondary_cta
@@ -89,6 +90,8 @@ module Namespaces
                         testid: 'user-over-limit-secondary-cta' 
                       }}) do
                         _('Explore paid plans')
+                      end
+                      
       end
 
       def link_end

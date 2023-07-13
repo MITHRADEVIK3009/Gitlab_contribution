@@ -11,21 +11,30 @@ export default {
   },
   mixins: [glFeatureFlagMixin()],
   computed: {
-    showHeader() {
+    escalationPoliciesEnabled() {
       return this.glFeatures.escalationPolicies;
     },
+    
   },
   methods: {
-    showPopover() {
-      this.isHelpVisible = true;
+      show() {
+      this.$refs.escalationStatus.show();
     },
-    hidePopover() {
-      this.isHelpVisible = false;
+    // Pass through to wrapped component
+    hide() {
+      this.$refs.escalationStatus.hide();
     },
   },
 };
 </script>
 
 <template>
-  <escalation-status ref="escalationStatus" v-bind="$attrs" v-on="$listeners" />
+  <escalation-status
+    ref="escalationStatus"
+    :header-text="headerText"
+    :status-subtexts="statusSubtexts"
+    v-bind="$attrs"
+    v-on="$listeners"
+  />
+
 </template>

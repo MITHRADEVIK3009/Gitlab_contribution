@@ -1,6 +1,4 @@
-import { GlCollapsibleListbox } from '@gitlab/ui';
-import { nextTick } from 'vue';
-import waitForPromises from 'helpers/wait_for_promises';
+import { GlCollapsibleListbox ,GlListboxItem} from '@gitlab/ui';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import EscalationStatus from '~/sidebar/components/incidents/escalation_status.vue';
 import { STATUS_LABELS, STATUS_TRIGGERED, STATUS_ACKNOWLEDGED } from '~/sidebar/constants';
@@ -18,11 +16,9 @@ describe('EscalationStatus', () => {
   }
 
   const findDropdownComponent = () => wrapper.findComponent(GlCollapsibleListbox);
-  const findDropdownMenu = () => findDropdownComponent().find('.dropdown-menu');
-  const toggleDropdown = async () => {
-    await findDropdownComponent().findComponent('button').trigger('click');
-    await waitForPromises();
-  };
+  const findDropdownItem = (at) => wrapper.findAllComponents(GlListboxItem).at(at);
+  
+
 
   describe('status', () => {
     it('shows the current status', () => {
@@ -47,36 +43,22 @@ describe('EscalationStatus', () => {
     });
 
   });
+  it('renders headerText when it is provided', () => {
+    const headerText = 'some text';
+    createComponent({ headerText });
 
-  describe('close behavior', () => {
-    it('allows the dropdown to be closed by default', async () => {
-      createComponent();
-      // Open dropdown
-      await toggleDropdown();
-      jest.runOnlyPendingTimers();
-      await nextTick();
+    expect(findDropdownComponent().text()).toContain(headerText);
+  });
 
-      expect(findDropdownMenu().classes('show')).toBe(true);
+  it('renders subtext when it is provided', () => {
+    const subText = 'some subtext';
+    const statusSubtexts = { [STATUS_ACKNOWLEDGED]: subText };
+    createComponent({ statusSubtexts });
 
-      // Attempt to close dropdown
-      await toggleDropdown();
-
-      expect(findDropdownMenu().classes('show')).toBe(false);
-    });
-
-    it('preventDropdownClose prevents the dropdown from closing', async () => {
-      createComponent({ preventDropdownClose: true });
-      // Open dropdown
-      await toggleDropdown();
-      jest.runOnlyPendingTimers();
-      await nextTick();
-
-      expect(findDropdownMenu().classes('show')).toBe(true);
-
-      // Attempt to close dropdown
-      await toggleDropdown();
-
-      expect(findDropdownMenu().classes('show')).toBe(true);
-    });
+    expect(findDropdownItem(1).text()).toContain(subText);
   });
 });
+
+
+ 
+

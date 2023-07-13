@@ -10,6 +10,10 @@ import {
   Tracking,
   defaultEpicSort,
   epicIidPattern,
+  STATUS_TRIGGERED,
+  STATUS_ACKNOWLEDGED,
+  STATUS_RESOLVED,
+
 } from '~/sidebar/constants';
 import updateStatusMutation from '~/sidebar/queries/update_status.mutation.graphql';
 import issuableWeightSubscription from '../graphql_shared/subscriptions/issuable_weight.subscription.graphql';
@@ -249,15 +253,7 @@ export const i18nPolicyText = {
   none,
 };
 
-export const i18nStatusHeaderText = {
-  dropdownHeader: s__('IncidentManagement|Assign paging status'),
-  dropdownInfo: s__(
-    'IncidentManagement|Setting the status to Acknowledged or Resolved stops paging when escalation policies are selected for the incident.',
-  ),
-  learnMoreShort: __('Learn More.'),
-  learnMoreFull: s__('IncidentManagement|Learn more about incident statuses'),
-};
-
+export const i18nStatusHeaderText = s__('IncidentManagement|Assign paging status');
 const STOPS_PAGING = s__('IncidentManagement|Stops paging');
 
 export const STATUS_SUBTEXTS = {

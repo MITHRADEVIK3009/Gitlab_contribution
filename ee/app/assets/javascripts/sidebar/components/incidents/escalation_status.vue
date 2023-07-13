@@ -10,7 +10,6 @@ export default {
     EscalationStatus,
   },
   mixins: [glFeatureFlagMixin()],
-  data() {},
   computed: {
     showHeader() {
       return this.glFeatures.escalationPolicies;

@@ -65,11 +65,6 @@ export default {
       this.$refs.dropdown.close();
     },
     getStatusLabel,
-    hideDropdown(event) {
-      if (this.preventDropdownClose) {
-        event.preventDefault();
-      }
-    },
   },
 };
 </script>
@@ -78,7 +73,7 @@ export default {
   <gl-collapsible-listbox
     ref="dropdown"
     v-model="selected"
-    header-text="header"
+    :header-text="headerText"
     block
     :toggle-text="currentStatusLabel"
     :items="statusDropdownOptions"

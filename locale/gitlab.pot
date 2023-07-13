@@ -39442,6 +39442,9 @@ msgstr ""
 msgid "Runners|Active"
 msgstr ""
 
+msgid "Runners|Active runners"
+msgstr ""
+
 msgid "Runners|Add notes such as the runner owner or what it should be used for."
 msgstr ""
 
@@ -39580,9 +39583,6 @@ msgstr ""
 msgid "Runners|Created %{timeAgo} by %{avatar}"
 msgstr ""
 
-msgid "Runners|Dashboard"
-msgstr ""
-
 msgid "Runners|Delete"
 msgstr ""
 
@@ -39652,6 +39652,9 @@ msgid "Runners|Fetch GitLab Runner release version data from GitLab.com"
 msgstr ""
 
 msgid "Runners|Filter projects"
+msgstr ""
+
+msgid "Runners|Fleet dashboard"
 msgstr ""
 
 msgid "Runners|Get started with runners"
@@ -39994,6 +39997,9 @@ msgstr ""
 msgid "Runners|Running"
 msgstr ""
 
+msgid "Runners|Running Jobs"
+msgstr ""
+
 msgid "Runners|Runs untagged jobs"
 msgstr ""
 
@@ -40090,6 +40096,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "Runners|The unique ID for each runner that uses this configuration."
+msgstr ""
+
+msgid "Runners|There are no runners running jobs right now. Active runners will populate here as they pick up jobs."
 msgstr ""
 
 msgid "Runners|These runners are assigned to this project."

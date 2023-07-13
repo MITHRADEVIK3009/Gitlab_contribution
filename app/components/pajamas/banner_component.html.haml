@@ -19,5 +19,5 @@
     - actions.each do |action|
       = action
 
-  %button.gl-button.gl-banner-close.btn-sm.btn-icon.js-close{ @close_options, class: close_class, type: 'button' }
-    = sprite_icon('close', size: 16, css_class: 'dismiss-icon')
+  = render Pajamas::ButtonComponent.new(variant: :small, icon: 'close' button_options: {class: 'js-close close_class gl-banner-close'}) do
+  

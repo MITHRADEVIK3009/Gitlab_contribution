@@ -90,14 +90,17 @@ module Namespaces
       end
 
       def namespace_secondary_cta
-        render Pajamas::ButtonComponent.new(size: :medium, href: group_billings_path(namespace, source: 'user-limit-alert-enforcement'), button_options: {
-          class: 'gl-alert-action',
-          data: {
-            track_action: 'click_button',
-            track_label: 'explore_paid_plans',
-            testid: 'user-over-limit-secondary-cta'
+        render Pajamas::ButtonComponent.new(size: :medium,
+          href: group_billings_path(namespace, source: 'user-limit-alert-enforcement'),
+          button_options: {
+            class: 'gl-alert-action',
+            data: {
+              track_action: 'click_button',
+              track_label: 'explore_paid_plans',
+              testid: 'user-over-limit-secondary-cta'
+            }
           }
-        }) do
+        ) do
           _('Explore paid plans')
         end
       end

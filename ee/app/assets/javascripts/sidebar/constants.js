@@ -2,6 +2,9 @@ import { invert } from 'lodash';
 import { TYPE_EPIC, TYPE_ISSUE } from '~/issues/constants';
 import { __, s__, sprintf } from '~/locale';
 import {
+  STATUS_TRIGGERED,
+  STATUS_ACKNOWLEDGED,
+  STATUS_RESOLVED,
   IssuableAttributeType as IssuableAttributeTypeFoss,
   IssuableAttributeState as IssuableAttributeStateFoss,
   LocalizedIssuableAttributeType as LocalizedIssuableAttributeTypeFoss,
@@ -10,9 +13,6 @@ import {
   Tracking,
   defaultEpicSort,
   epicIidPattern,
-  STATUS_TRIGGERED,
-  STATUS_ACKNOWLEDGED,
-  STATUS_RESOLVED,
 } from '~/sidebar/constants';
 import updateStatusMutation from '~/sidebar/queries/update_status.mutation.graphql';
 import issuableWeightSubscription from '../graphql_shared/subscriptions/issuable_weight.subscription.graphql';

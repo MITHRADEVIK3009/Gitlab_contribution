@@ -1,5 +1,12 @@
-import { GlDropdown, GlModal, GlSprintf, GlFormInput } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import {
+  GlDisclosureDropdown,
+  GlDisclosureDropdownGroup,
+  GlDisclosureDropdownItem,
+  GlModal,
+  GlSprintf,
+  GlFormInput,
+} from '@gitlab/ui';
+import { mount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import createMockApollo from 'helpers/mock_apollo_helper';
@@ -66,24 +73,31 @@ describe('StatesTableActions', () => {
 
     toast = jest.fn();
 
-    wrapper = shallowMount(StateActions, {
+    wrapper = mount(StateActions, {
       apolloProvider,
       propsData,
       provide: { projectPath: 'path/to/project' },
       mocks: { $toast: { show: toast } },
-      stubs: { GlDropdown, GlModal, GlSprintf },
+      stubs: {
+        GlDisclosureDropdown,
+        GlDisclosureDropdownGroup,
+        GlDisclosureDropdownItem,
+        GlModal,
+        GlSprintf,
+      },
     });
 
     await nextTick();
   };
 
-  const findActionsDropdown = () => wrapper.findComponent(GlDropdown);
-  const findCopyBtn = () => wrapper.find('[data-testid="terraform-state-copy-init-command"]');
+  const findActionsGlDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
+  const findCopyBtn = () =>
+    wrapper.findComponent('[data-testid="terraform-state-copy-init-command"]');
   const findCopyModal = () => wrapper.findComponent(InitCommandModal);
-  const findLockBtn = () => wrapper.find('[data-testid="terraform-state-lock"]');
-  const findUnlockBtn = () => wrapper.find('[data-testid="terraform-state-unlock"]');
-  const findDownloadBtn = () => wrapper.find('[data-testid="terraform-state-download"]');
-  const findRemoveBtn = () => wrapper.find('[data-testid="terraform-state-remove"]');
+  const findLockBtn = () => wrapper.findComponent('[data-testid="terraform-state-lock"]');
+  const findUnlockBtn = () => wrapper.findComponent('[data-testid="terraform-state-unlock"]');
+  const findDownloadBtn = () => wrapper.findComponent('[data-testid="terraform-state-download"]');
+  const findRemoveBtn = () => wrapper.findComponent('[data-testid="terraform-state-remove"]');
   const findRemoveModal = () => wrapper.findComponent(GlModal);
   const findFormInput = () => wrapper.findComponent(GlFormInput);
 
@@ -111,7 +125,7 @@ describe('StatesTableActions', () => {
       });
 
       it('disables the actions dropdown', () => {
-        expect(findActionsDropdown().props('disabled')).toBe(true);
+        expect(findActionsGlDropdown().props('disabled')).toBe(true);
       });
     });
 
@@ -126,7 +140,7 @@ describe('StatesTableActions', () => {
       });
 
       it('disables the actions dropdown', () => {
-        expect(findActionsDropdown().props('disabled')).toBe(true);
+        expect(findActionsGlDropdown().props('disabled')).toBe(true);
       });
     });
   });
@@ -138,7 +152,7 @@ describe('StatesTableActions', () => {
 
     describe('when clicking the copy init command button', () => {
       beforeEach(() => {
-        findCopyBtn().vm.$emit('click');
+        findCopyBtn().trigger('action');
 
         return waitForPromises();
       });
@@ -180,7 +194,7 @@ describe('StatesTableActions', () => {
 
     describe('when clicking the unlock button', () => {
       beforeEach(() => {
-        findUnlockBtn().vm.$emit('click');
+        findUnlockBtn().trigger('action');
 
         return waitForPromises();
       });
@@ -214,7 +228,7 @@ describe('StatesTableActions', () => {
 
     describe('when clicking the lock button', () => {
       beforeEach(() => {
-        findLockBtn().vm.$emit('click');
+        findLockBtn().trigger('action');
 
         return waitForPromises();
       });
@@ -272,7 +286,7 @@ describe('StatesTableActions', () => {
 
     describe('when clicking the remove button', () => {
       beforeEach(() => {
-        findRemoveBtn().vm.$emit('click');
+        findRemoveBtn().trigger('action');
         return waitForPromises();
       });
 

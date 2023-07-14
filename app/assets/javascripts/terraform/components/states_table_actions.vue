@@ -1,11 +1,9 @@
 <script>
 import {
-  GlDropdown,
-  GlDropdownDivider,
-  GlDropdownItem,
+  GlDisclosureDropdownGroup,
+  GlDisclosureDropdown,
   GlFormGroup,
   GlFormInput,
-  GlIcon,
   GlModal,
   GlSprintf,
   GlModalDirective,
@@ -20,12 +18,10 @@ import InitCommandModal from './init_command_modal.vue';
 
 export default {
   components: {
-    GlDropdown,
-    GlDropdownDivider,
-    GlDropdownItem,
+    GlDisclosureDropdownGroup,
+    GlDisclosureDropdown,
     GlFormGroup,
     GlFormInput,
-    GlIcon,
     GlModal,
     GlSprintf,
     InitCommandModal,
@@ -66,6 +62,81 @@ export default {
     copyCommand: s__('Terraform|Copy Terraform init command'),
   },
   computed: {
+    terraformCopyInitCommand() {
+      return {
+        text: this.$options.i18n.copyCommand,
+        extraAttrs: {
+          'data-testid': 'terraform-state-copy-init-command',
+        },
+        action: this.copyInitCommand,
+      };
+    },
+    terraformStateDownload() {
+      return {
+        text: this.$options.i18n.downloadJSON,
+        href: this.state.latestVersion.downloadPath,
+        extraAttrs: {
+          download: `${this.state.name}.json`,
+          'data-testid': 'terraform-state-download',
+        },
+      };
+    },
+    terraformStateUnlock() {
+      return {
+        text: this.$options.i18n.unlock,
+        extraAttrs: {
+          'data-testid': 'terraform-state-unlock',
+        },
+        action: this.unlock,
+      };
+    },
+    terraformStatelock() {
+      return {
+        text: this.$options.i18n.lock,
+        extraAttrs: {
+          'data-testid': 'terraform-state-lock',
+        },
+        action: this.unlock,
+      };
+    },
+    terraformStateRemove() {
+      return {
+        text: this.$options.i18n.remove,
+        extraAttrs: {
+          'data-testid': 'terraform-state-remove',
+        },
+        action: () => {
+          this.showRemoveModal = true;
+        },
+      };
+    },
+    terraformsGroup() {
+      const items = [];
+      if (this.state.latestVersion) {
+        items.push(this.terraformStateDownload);
+      }
+      if (this.state.lockedAt) {
+        items.push(this.terraformStateUnlock);
+      } else {
+        items.push(this.terraformStatelock);
+      }
+
+      items.push(this.terraformCopyInitCommand);
+
+      return {
+        items,
+      };
+    },
+    terraformsRemoveGroup() {
+      const items = [];
+
+      items.push(this.terraformStateRemove);
+
+      return {
+        items,
+      };
+    },
+
     cancelModalProps() {
       return {
         text: this.$options.i18n.modalCancel,
@@ -193,48 +264,16 @@ export default {
 
 <template>
   <div>
-    <gl-dropdown
+    <gl-disclosure-dropdown
       icon="ellipsis_v"
-      right
+      placement="right"
       :data-testid="`terraform-state-actions-${state.name}`"
       :disabled="loading"
       toggle-class="gl-px-3! gl-shadow-none!"
     >
-      <template #button-content>
-        <gl-icon class="gl-mr-0" name="ellipsis_v" />
-      </template>
-
-      <gl-dropdown-item
-        v-gl-modal-directive="commandModalId"
-        data-testid="terraform-state-copy-init-command"
-        @click="copyInitCommand"
-      >
-        {{ $options.i18n.copyCommand }}
-      </gl-dropdown-item>
-
-      <gl-dropdown-item
-        v-if="state.latestVersion"
-        data-testid="terraform-state-download"
-        :download="`${state.name}.json`"
-        :href="state.latestVersion.downloadPath"
-      >
-        {{ $options.i18n.downloadJSON }}
-      </gl-dropdown-item>
-
-      <gl-dropdown-item v-if="state.lockedAt" data-testid="terraform-state-unlock" @click="unlock">
-        {{ $options.i18n.unlock }}
-      </gl-dropdown-item>
-
-      <gl-dropdown-item v-else data-testid="terraform-state-lock" @click="lock">
-        {{ $options.i18n.lock }}
-      </gl-dropdown-item>
-
-      <gl-dropdown-divider />
-
-      <gl-dropdown-item data-testid="terraform-state-remove" @click="showRemoveModal = true">
-        {{ $options.i18n.remove }}
-      </gl-dropdown-item>
-    </gl-dropdown>
+      <gl-disclosure-dropdown-group :group="terraformsGroup" />
+      <gl-disclosure-dropdown-group :bordered="true" :group="terraformsRemoveGroup" />
+    </gl-disclosure-dropdown>
 
     <gl-modal
       :modal-id="`terraform-state-actions-remove-modal-${state.name}`"

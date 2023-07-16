@@ -41,6 +41,7 @@ export default {
         <div role="rowheader" class="table-section section-15">{{ __('Expires') }}</div>
         <!-- leave 10% space for actions --->
       </div>
+      {{ keys }}
       <deploy-key
         v-for="deployKey in keys"
         :key="deployKey.id"

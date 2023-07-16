@@ -87,10 +87,12 @@ export default {
       return this.service
         .getKeys()
         .then((data) => {
+          console.log('getKeys', data)
           this.isLoading = false;
           this.store.keys = data;
         })
         .catch(() => {
+          console.log('getKeys catch', data)
           this.isLoading = false;
           this.store.keys = {};
           return createAlert({

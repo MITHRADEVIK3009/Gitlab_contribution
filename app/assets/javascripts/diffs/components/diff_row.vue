@@ -323,14 +323,16 @@ export default {
           >
           </a>
         </div>
-        <div
-          :title="$options.coverageStateLeft(props).text"
-          :class="[
-            $options.parallelViewLeftLineType(props),
-            $options.coverageStateLeft(props).class,
-          ]"
-          class="diff-td line-coverage left-side has-tooltip"
-        ></div>
+        <div class="gl-display-flex">
+          <div
+            :title="$options.coverageStateLeft(props).text"
+            :class="[
+              $options.parallelViewLeftLineType(props),
+              $options.coverageStateLeft(props).class,
+            ]"
+            class="diff-td line-coverage left-side has-tooltip"
+          ></div>
+        </div>
         <div
           class="diff-td line-codequality left-side"
           :class="$options.parallelViewLeftLineType(props)"
@@ -463,15 +465,17 @@ export default {
             "
           />
         </div>
-        <div
-          :title="$options.coverageStateRight(props).text"
-          :class="[
-            props.line.right.type,
-            $options.coverageStateRight(props).class,
-            ...$options.classNameMapCellRight(props),
-          ]"
-          class="diff-td line-coverage right-side has-tooltip"
-        ></div>
+        <div class="gl-display-flex">
+          <div
+            :title="$options.coverageStateRight(props).text"
+            :class="[
+              props.line.right.type,
+              $options.coverageStateRight(props).class,
+              ...$options.classNameMapCellRight(props),
+            ]"
+            class="diff-td line-coverage right-side has-tooltip"
+          ></div>
+        </div>
         <div
           class="diff-td line-codequality right-side"
           :class="$options.classNameMapCellRight(props)"

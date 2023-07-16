@@ -47,7 +47,7 @@ export default {
     },
     projects() {
       const projects = [...this.deployKey.deploy_keys_projects];
-
+      debugger
       if (this.projectId !== null) {
         const indexOfCurrentProject = projects.findIndex(
           (project) =>
@@ -134,6 +134,7 @@ export default {
     <div class="table-section section-20 section-wrap">
       <div role="rowheader" class="table-mobile-header">{{ s__('DeployKeys|Project usage') }}</div>
       <div class="table-mobile-content deploy-project-list">
+        {{ projects.length }} {{ projects }}
         <template v-if="projects.length > 0">
           <gl-link
             v-gl-tooltip

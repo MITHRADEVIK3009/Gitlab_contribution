@@ -68,6 +68,10 @@ class NotifyPreview < ActionMailer::Preview
     Notify.access_token_revoked_email(user, 'token_name').message
   end
 
+  def access_token_about_to_expire_email
+    Notify.access_token_about_to_expire_email(user, ['%w', '%w']).message
+  end
+
   def new_mention_in_merge_request_email
     Notify.new_mention_in_merge_request_email(user.id, merge_request.id, user.id).message
   end
@@ -195,6 +199,10 @@ class NotifyPreview < ActionMailer::Preview
 
   def two_factor_otp_attempt_failed_email
     Notify.two_factor_otp_attempt_failed_email(user, '127.0.0.1').message
+  end
+
+  def disabled_two_factor_email
+    Notify.disabled_two_factor_email(user).message
   end
 
   def new_email_address_added_email

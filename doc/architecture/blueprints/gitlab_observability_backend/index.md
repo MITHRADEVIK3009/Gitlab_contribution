@@ -207,7 +207,7 @@ PRIMARY KEY (labels, series_id)
 ```
 
 ```sql
-CREATE TABLE IF NOT EXISTS group_to_series ON CLUSTER '{cluster}'' (
+CREATE TABLE IF NOT EXISTS group_to_series ON CLUSTER '{cluster}' (
   group_id Uint64,
   series_id UUID,
 ) ORDER BY (group_id, series_id)

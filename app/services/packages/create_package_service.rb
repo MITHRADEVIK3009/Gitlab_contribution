@@ -30,6 +30,10 @@ module Packages
         end
     end
 
+    def build_package(attrs = {})
+      project.packages.build(package_attrs(attrs))
+    end
+
     private
 
     def package_attrs(attrs)

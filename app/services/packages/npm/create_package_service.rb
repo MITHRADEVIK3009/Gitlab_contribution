@@ -9,6 +9,10 @@ module Packages
       DEFAULT_LEASE_TIMEOUT = 1.hour.to_i
 
       def execute
+        package = build_npm_package!
+
+        return error('Forbidden: User not allowed to create new packages.', 403) unless can_create_packages?(package)
+
         return error('Version is empty.', 400) if version.blank?
         return error('Attachment data is empty.', 400) if attachment['data'].blank?
         return error('Package already exists.', 403) if current_package_exists?
@@ -24,6 +28,18 @@ module Packages
       end
 
       private
+
+      def build_npm_package!
+        build_package(
+          name: name,
+          package_type: :npm,
+          version: version
+        )
+      end
+
+      def can_create_packages?(package)
+        can?(current_user, :create_package, package)
+      end
 
       def create_npm_package!
         package = create_package!(:npm, name: name, version: version)

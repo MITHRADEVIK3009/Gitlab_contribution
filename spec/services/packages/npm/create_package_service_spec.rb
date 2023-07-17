@@ -166,14 +166,28 @@ RSpec.describe Packages::Npm::CreatePackageService, feature_category: :package_r
     end
   end
 
-  describe '#execute' do
-    context 'scoped package' do
-      it_behaves_like 'valid package'
+  shared_examples 'a forbidden user role' do
+    it { is_expected.to be_a Hash }
+
+    it do
+      is_expected.to include(
+        http_status: 403,
+        message: 'Forbidden: User not allowed to create new packages.',
+        status: :error
+      )
     end
 
-    context 'when user is no project member' do
-      let(:user) { create(:user) }
+    it "does not create any npm-related package records" do
+      expect { subject }
+      .to change { Packages::Package.count }.by(0)
+      .and change { Packages::Package.npm.count }.by(0)
+      .and change { Packages::Tag.count }.by(0)
+      .and change { Packages::Npm::Metadatum.count }.by(0)
+    end
+  end
 
+  describe '#execute' do
+    context 'scoped package' do
       it_behaves_like 'valid package'
     end
 
@@ -260,18 +274,22 @@ RSpec.describe Packages::Npm::CreatePackageService, feature_category: :package_r
       end
     end
 
-    [
-      '@inv@lid_scope/package',
-      '@scope/sub/group',
-      '@scope/../../package',
-      '@scope%2e%2e%2fpackage'
-    ].each do |invalid_package_name|
-      context "with invalid name #{invalid_package_name}" do
+    context "with invalid package name" do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:invalid_package_name) do
+        [
+          '@inv@lid_scope/package',
+          '@scope/sub/group',
+          '@scope/../../package',
+          '@scope%2e%2e%2fpackage'
+        ]
+      end
+
+      with_them do
         let(:package_name) { invalid_package_name }
 
-        it 'raises a RecordInvalid error' do
-          expect { subject }.to raise_error(ActiveRecord::RecordInvalid)
-        end
+        it { expect { subject }.to raise_error(ActiveRecord::RecordInvalid) }
       end
     end
 
@@ -332,6 +350,22 @@ RSpec.describe Packages::Npm::CreatePackageService, feature_category: :package_r
       it 'creates all packages' do
         expect { create_packages_with_versions(project, user, params) }.to change { Packages::Package.count }.by(5)
       end
+    end
+
+    context 'when is no project member' do
+      let(:user) { create(:user) }
+
+      it_behaves_like 'a forbidden user role'
+    end
+
+    context 'when user is reporter role' do
+      let(:user) { create(:user) }
+
+      before do
+        project.add_reporter(user)
+      end
+
+      it_behaves_like 'a forbidden user role'
     end
 
     def create_packages(project, user, params)

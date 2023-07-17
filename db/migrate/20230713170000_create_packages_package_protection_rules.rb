@@ -5,11 +5,14 @@ class CreatePackagesPackageProtectionRules < Gitlab::Database::Migration[2.1]
 
   def change
     create_table :packages_package_protection_rules do |t|
-      t.references :project, null: false, default: nil, foreign_key: { on_delete: :cascade }
+      t.references :project, null: false, foreign_key: { on_delete: :cascade }
       t.timestamps_with_timezone null: false
-      t.integer :push_protected_up_to_access_level
+      t.integer :push_protected_up_to_access_level, null: false
       t.integer :package_type, limit: 2
       t.text :package_name_pattern, limit: 255
     end
+
+    add_index :packages_package_protection_rules, [:project_id, :package_type, :package_name_pattern], unique: true,
+      name: :i_packages_package_protection_rules_for_unique_pac_pattern_name
   end
 end

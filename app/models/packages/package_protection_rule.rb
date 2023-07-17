@@ -8,8 +8,7 @@ module Packages
     belongs_to :project, optional: false, inverse_of: :package_protection_rules
 
     validates :package_name_pattern, presence: true
-    validates :package_name_pattern, uniqueness: { scope: [:project_id, :package_type] },
-      if: :package_name_pattern_changed?
+    validates :package_name_pattern, uniqueness: { scope: [:project_id, :package_type] }
     validates :package_type, presence: true
     validates :push_protected_up_to_access_level,
       inclusion: { in: [Gitlab::Access::NO_ACCESS, *Gitlab::Access.all_values] }

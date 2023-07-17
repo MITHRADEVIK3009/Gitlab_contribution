@@ -20213,7 +20213,7 @@ CREATE TABLE packages_package_protection_rules (
     project_id bigint NOT NULL,
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
-    push_protected_up_to_access_level integer,
+    push_protected_up_to_access_level integer NOT NULL,
     package_type smallint,
     package_name_pattern text,
     CONSTRAINT check_4ad7e5d3c3 CHECK ((char_length(package_name_pattern) <= 255))
@@ -30445,6 +30445,8 @@ CREATE INDEX i_dast_pre_scan_verification_steps_on_pre_scan_verification_id ON d
 CREATE INDEX i_dast_profiles_tags_on_scanner_profiles_id ON dast_profiles_tags USING btree (dast_profile_id);
 
 CREATE INDEX i_dast_scanner_profiles_tags_on_scanner_profiles_id ON dast_scanner_profiles_tags USING btree (dast_scanner_profile_id);
+
+CREATE UNIQUE INDEX i_packages_package_protection_rules_for_unique_pac_pattern_name ON packages_package_protection_rules USING btree (project_id, package_type, package_name_pattern);
 
 CREATE INDEX i_pkgs_deb_file_meta_on_updated_at_package_file_id_when_unknown ON packages_debian_file_metadata USING btree (updated_at, package_file_id) WHERE (file_type = 1);
 

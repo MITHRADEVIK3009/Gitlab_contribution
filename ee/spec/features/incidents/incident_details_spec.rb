@@ -208,17 +208,15 @@ RSpec.describe 'Incident details', :js, feature_category: :incident_management d
 
   describe 'escalation status dropdown' do
     let_it_be(:current_user) { developer }
-        let_it_be(:help_info_text) { s_('IncidentManagement|Stops paging') }
-     
-    
+    let_it_be(:help_info_text) { s_('IncidentManagement|Stops paging') }
 
     before do
       stub_licensed_features(oncall_schedules: true, escalation_policies: true)
-  
+
       visit_incident_with_expanded_sidebar
 
       click_edit_status
-        end
+    end
 
     it 'includes help info as a subtext for status ACKNOWLEDGED and RESOLVED' do
       expect(page.find('[data-testid="listbox-item-ACKNOWLEDGED"]')).to have_text(help_info_text)
@@ -227,7 +225,6 @@ RSpec.describe 'Incident details', :js, feature_category: :incident_management d
 
     it 'doesn\'t include help info as a subtext for status TRIGGERED' do
       expect(page.find('[data-testid="listbox-item-TRIGGERED"]')).not_to have_text(help_info_text)
-
     end
   end
 

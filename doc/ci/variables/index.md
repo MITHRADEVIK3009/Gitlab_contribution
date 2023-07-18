@@ -691,20 +691,19 @@ can cause the pipeline to behave unexpectedly.
 
 ### Restrict who can override variables
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/295234) in GitLab 13.8.
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/126597) UI setting in GitLab 16.2
+> - Setting [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/295234) to the [projects API](../../api/projects.md#edit-project) in GitLab 13.8.
+> - Ability to set the setting in the UI [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/126597) in GitLab 16.3.
 
 You can limit the ability to override variables to only users with the Maintainer role.
 When other users try to run a pipeline with overridden variables, they receive the
 `Insufficient permissions to set pipeline variables` error message.
 
-To restrict the ability to override variables to users with the Maintainer role:
+To restrict the ability to override variables to users with at least the Maintainer role:
 
-1. On the left sidebar, at the top, select Search GitLab ({search}) to find your project.
-1. On the left sidebar, select **Settings > CI/CD**.
+1. On the left sidebar, at the top, select **Search GitLab** (**{search}**) to find your project.
+1. Select **Settings > CI/CD**.
 1. Expand **General pipelines**.
-1. Select the **Restrict overriding variables to users with the maintainer role** checkbox.
-1. Select **Save changes**.
+1. Select **Restrict overriding variables** checkbox.
 
 If you [store your CI/CD configurations in a different repository](../../ci/pipelines/settings.md#specify-a-custom-cicd-configuration-file),
 use this setting for control over the environment the pipeline runs in.

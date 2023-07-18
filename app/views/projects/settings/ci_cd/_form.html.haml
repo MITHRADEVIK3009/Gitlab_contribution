@@ -33,8 +33,8 @@
 
         .form-group
           = f.gitlab_ui_checkbox_component :restrict_user_defined_variables,
-            s_("CICD|Restrict overriding variables to users with the maintainer role"),
-            help_text: (s_('CICD|Users with a role below maintainer can not override variables.') + ' ' + help_restrict_override_variables).html_safe
+            s_("CICD|Restrict overriding variables"),
+            help_text: (s_('CICD|Only users with the maintainer or owner role can override variables.') + ' ' + help_restrict_override_variables).html_safe
 
         .form-group
           = f.label :ci_config_path, _('CI/CD configuration file'), class: 'label-bold'

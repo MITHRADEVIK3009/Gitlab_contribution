@@ -18,9 +18,6 @@ RSpec.describe Packages::PackageProtectionRule, type: :model, feature_category: 
 
   describe 'enums' do
     describe '#package_type' do
-      # As discussed in https://gitlab.com/groups/gitlab-org/-/epics/5574#note_1437348728,
-      # we focus on the package type `npm` at the moment.
-      # Other package types will be added later.
       it { is_expected.to define_enum_for(:package_type).with_values(npm: 2) }
     end
   end

@@ -13,6 +13,6 @@ class CreatePackagesPackageProtectionRules < Gitlab::Database::Migration[2.1]
     end
 
     add_index :packages_package_protection_rules, [:project_id, :package_type, :package_name_pattern], unique: true,
-      name: :i_packages_package_protection_rules_for_unique_pac_pattern_name
+      name: :i_packages_unique_project_id_package_type_package_name_pattern
   end
 end

@@ -77,6 +77,7 @@ export default {
     :toggle-text="currentStatusLabel"
     :items="statusDropdownOptions"
     toggle-class="dropdown-menu-toggle gl-mb-2"
+    data-testid="escalation-status-dropdown"
     @select="$emit('input', selected)"
   >
     <template #list-item="{ item }">

@@ -3776,7 +3776,7 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
           { key: "SUPPLY_JSON_KEY_DATA", value: google_play_integration.service_account_key, masked: true, public: false }
         ]
       end
-      
+
       shared_examples 'does not include the google_play_variables' do
         specify do
           expect(subject.find { |v| v[:key] == "SUPPLY_JSON_KEY_DATA" }).to be_nil

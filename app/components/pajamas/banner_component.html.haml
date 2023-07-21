@@ -19,5 +19,5 @@
     - actions.each do |action|
       = action
 
-  = render Pajamas::ButtonComponent.new(variant: :danger, size: :small, icon: 'close', button_options: {class: 'js-close close_class gl-banner-close'})
+  = render Pajamas::ButtonComponent.new(category: :tertiary, variant: close_button_variant, size: :small, icon: 'close', button_options: @close_options)
 

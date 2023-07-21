@@ -5,13 +5,6 @@ require 'spec_helper'
 RSpec.describe Packages::PackageProtectionRule, type: :model, feature_category: :package_registry do
   it_behaves_like 'having unique enum values'
 
-  describe 'factories' do
-    it do
-      package_protection_rule = create(:package_protection_rule)
-      expect(package_protection_rule).to be_valid
-    end
-  end
-
   describe 'relationships' do
     it { is_expected.to belong_to(:project).inverse_of(:package_protection_rules).required }
   end
@@ -25,25 +18,22 @@ RSpec.describe Packages::PackageProtectionRule, type: :model, feature_category: 
   describe 'validations' do
     subject { build(:package_protection_rule) }
 
-    it { is_expected.to validate_presence_of(:package_name_pattern) }
-    it { is_expected.to validate_presence_of(:package_type) }
-    it { is_expected.to validate_presence_of(:push_protected_up_to_access_level) }
-    it { is_expected.to validate_uniqueness_of(:package_name_pattern).scoped_to(:project_id, :package_type) }
-
     describe '#package_name_pattern' do
-      it { is_expected.to allow_value("@my-scope/my_package").for(:package_name_pattern) }
-      it { is_expected.to allow_value("@my-scope/my_package*").for(:package_name_pattern) }
-      it { is_expected.to allow_value("*****@my-scope/my_package*****").for(:package_name_pattern) }
+      it { is_expected.to validate_presence_of(:package_name_pattern) }
+      it { is_expected.to validate_uniqueness_of(:package_name_pattern).scoped_to(:project_id, :package_type) }
+      it { is_expected.to validate_length_of(:package_name_pattern).is_at_most(255) }
 
-      # Special cases
-      it { is_expected.to allow_value("@my-scope/my package with whitespace").for(:package_name_pattern) }
-      it { is_expected.to allow_value("@my-scope/my_package-with-umlauts-üäö").for(:package_name_pattern) }
-
-      it do
-        is_expected.to(
-          allow_value("@my-scope/my_package-with-special-characters-~!@#$%^&()<>?").for(:package_name_pattern)
-        )
+      it 'allows wildcard character' do
+        is_expected.to allow_value("my/domain/com/my-package*").for(:package_name_pattern)
       end
+    end
+
+    describe '#package_type' do
+      it { is_expected.to validate_presence_of(:package_type) }
+    end
+
+    describe '#push_protected_up_to_access_level' do
+      it { is_expected.to validate_presence_of(:push_protected_up_to_access_level) }
     end
   end
 

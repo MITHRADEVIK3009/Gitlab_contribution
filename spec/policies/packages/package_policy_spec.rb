@@ -53,7 +53,7 @@ RSpec.describe Packages::PackagePolicy, feature_category: :package_registry do
         it { is_expected.to be_allowed(:create_package) }
       end
 
-      describe "permission table" do
+      describe "permission table", :enable_admin_mode do
         let_it_be(:package_private_project) { create(:npm_package, project: private_project) }
 
         let(:access_level_developer) { Gitlab::Access::DEVELOPER }
@@ -71,19 +71,16 @@ RSpec.describe Packages::PackagePolicy, feature_category: :package_registry do
           ref(:developer)  | ref(:package_private_project) | ref(:access_level_developer)  | false
           ref(:maintainer) | ref(:package_private_project) | ref(:access_level_developer)  | true
           ref(:owner)      | ref(:package_private_project) | ref(:access_level_developer)  | true
-          # TODO: Tbd. behavior of user access level `admin`
-          # ref(:admin)      | ref(:package_private_project) | ref(:access_level_developer)  | true
+          ref(:admin)      | ref(:package_private_project) | ref(:access_level_developer)  | true
 
           ref(:developer)  | ref(:package_private_project) | ref(:access_level_maintainer) | false
           ref(:maintainer) | ref(:package_private_project) | ref(:access_level_maintainer) | false
           ref(:owner)      | ref(:package_private_project) | ref(:access_level_maintainer) | true
-          # TODO: Tbd. behavior of user access level `admin`
-          # ref(:admin)      | ref(:package_private_project) | ref(:access_level_maintainer) | true
+          ref(:admin)      | ref(:package_private_project) | ref(:access_level_maintainer) | true
 
           ref(:maintainer) | ref(:package_private_project) | ref(:access_level_owner)      | false
           ref(:owner)      | ref(:package_private_project) | ref(:access_level_owner)      | false
-          # TODO: Tbd. behavior of user access level `admin`
-          # ref(:admin)      | ref(:package_private_project) | ref(:access_level_owner)      | false
+          ref(:admin)      | ref(:package_private_project) | ref(:access_level_owner)      | true
 
           ref(:anonymous)  | ref(:package_private_project) | ref(:access_level_no_access)  | false
           ref(:non_member) | ref(:package_private_project) | ref(:access_level_no_access)  | false
@@ -92,8 +89,7 @@ RSpec.describe Packages::PackagePolicy, feature_category: :package_registry do
           ref(:developer)  | ref(:package_private_project) | ref(:access_level_no_access)  | false
           ref(:maintainer) | ref(:package_private_project) | ref(:access_level_no_access)  | false
           ref(:owner)      | ref(:package_private_project) | ref(:access_level_no_access)  | false
-          # TODO: Tbd. behavior of user access level `admin`
-          # ref(:admin)      | ref(:package_private_project) | ref(:access_level_owner)      | false
+          ref(:admin)      | ref(:package_private_project) | ref(:access_level_no_access)  | false
 
           # # TODO: Tbd. behavior for packages of internal projects
           # ref(:developer) | ref(:package_internal_project) | ref(:access_level_developer)  | false
@@ -149,6 +145,16 @@ RSpec.describe Packages::PackagePolicy, feature_category: :package_registry do
         end
 
         it { is_expected.to be_allowed(:create_package) }
+      end
+
+      context 'with deploy token' do
+        subject { described_class.new(deploy_token, package) }
+
+        context 'with active write_package_registry_deploy_token scope' do
+          let(:deploy_token) { create(:deploy_token, :project, write_package_registry: true, projects: [project]) }
+
+          it { is_expected.to be_allowed(:create_package) }
+        end
       end
     end
   end

@@ -40,7 +40,7 @@ The Pajamas Design System ([https://design.gitlab.com](https://design.gitlab.com
 
 #### ViewComponents in HAML Files
 
-HAML is a front-end framework used by GitLab. In this context, ViewComponents refer to HAML methods that generate a Pajamas compliant button component. You can fine more information in the [HAML View Components documentation](ee/development/fe_guide/view_component.md).
+HAML is a front-end framework used by GitLab. In this context, ViewComponents refer to HAML methods that generate a Pajamas compliant button component. You can fine more information in the [HAML View Components documentation](/ee/development/fe_guide/view_component.md).
 
 #### How to Use Pajamas Button ViewComponents
 

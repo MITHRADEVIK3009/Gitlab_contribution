@@ -7,38 +7,40 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 # Lesson 2
 
 <div class="video-fallback">
-  See the video: <a href="https://youtu.be/2qpkvIy9qiw">Lesson 2 intro</a>.
+  See the video: <a href="https://www.youtube.com/watch?v=2qpkvIy9qiw">Lesson 2 intro</a>.
 </div>
 <figure class="video-container">
-  <iframe src="https://youtu.be/2qpkvIy9qiw" frameborder="0" allowfullscreen> </iframe>
+  <iframe src="https://www.youtube-nocookie.com/embed/2qpkvIy9qiw" frameborder="0" allowfullscreen> </iframe>
 </figure>
 
-In this lesson we'll start to work on the Pajamas Migration project, the focus of this lesson is to help you get set up so that you can help us to migrate buttons styled with the outdated class `gl-button` to Pajama Compliant ViewComponents. To do so, we have to learn 4 things:
+In this lesson you work on the Pajamas Migration project.
+The focus of this lesson is to help you get set up so that you can help migrate buttons styled with the outdated class `gl-button` to Pajamas compliant ViewComponents.
+To do so, we have to learn:
 
 - What is the Pajamas Design System?
-- HAML basics
-- Issue maintenance at GitLab
-- How to ask for help at GitLab
+- HAML basics.
+- Issue maintenance at GitLab.
+- How to ask for help at GitLab.
 
 After we have learned these 4 things, a GitLab team member will do a live coding demo.
 In the demo, they'll use each of the things learned by completing a button migration, so that you can complete a migration by yourself.
 
-## Pajamas Design System: Migrating Button Components
+## Pajamas Design System: Migrating button components
 
 <div class="video-fallback">
   See the video: <a href="https://www.youtube.com/watch?v=6nZvB6rIY64">What is The Pajamas Design System</a>.
 </div>
 <figure class="video-container">
-  <iframe src="https://www.youtube.com/watch?v=6nZvB6rIY64" frameborder="0" allowfullscreen> </iframe>
+  <iframe src="https://www.youtube-nocookie.com/embed/6nZvB6rIY64" frameborder="0" allowfullscreen> </iframe>
 </figure>
 
-The Pajamas Design System is an integral part of GitLab frontend development, ensuring consistent styling and a unified user interface across the platform. This guide will help you understand the use of the Pajamas Design system, particularly when it comes to ViewComponents used in HAML files.
+The Pajamas Design System is an integral part of GitLab frontend development, ensuring consistent styling and a unified user interface across the platform. This guide will help you understand the use of the Pajamas Design System, particularly when it comes to ViewComponents used in HAML files.
 
 ### What is the Pajamas Design System?
 
 The Pajamas Design System ([https://design.gitlab.com](https://design.gitlab.com)) sets the standard for upholding the cohesive brand image at GitLab. It encompasses the GitLab UI component library, which includes both Vue Components for use with Vue.js and ViewComponents for use with HAML. By utilizing the component libraries, GitLab ensures consistency in styling across its application. When changes are needed, they can be made in one place, resulting in a uniform user experience.
 
-#### ViewComponents in HAML Files
+#### ViewComponents in HAML
 
 HAML is a front-end framework used by GitLab. In this context, ViewComponents refer to HAML methods that generate a Pajamas compliant button component. You can fine more information in the [HAML View Components documentation](/ee/development/fe_guide/view_component.md).
 
@@ -48,16 +50,17 @@ To use Pajamas button components, refer to the [GitLab UI component library's do
 
 #### Additional Resources
 
-To learn more about the Pajamas Design System and its components, refer to the comprehensive documentation available at [https://design.gitlab.com](https://design.gitlab.com). It provides in-depth information on various components, including buttons, and offers valuable insights for front-end development in GitLab.
-There is another useful more in-depth introduction to ViewComponents in this [video on YouTube](https://www.youtube.com/watch?v=akRhUbvtnmo).
+To learn more about the Pajamas Design System and its components, refer to the comprehensive [Pajamas Design System documentation](https://design.gitlab.com).
+It provides in-depth information on various components, including buttons, and offers valuable insights for front-end development in GitLab.
+There is a more in-depth introduction to ViewComponents in this [video on YouTube](https://www.youtube.com/watch?v=akRhUbvtnmo).
 
 ## Best Practices for Issue Maintenance at GitLab
 
 <div class="video-fallback">
-  See the video: <a href="https://youtu.be/_AqGA90D8FI">Issue/Ticket Maintenance at GitLab</a>.
+  See the video: <a href="https://www.youtube.com/watch?v=_AqGA90D8FI">Issue/Ticket Maintenance at GitLab</a>.
 </div>
 <figure class="video-container">
-  <iframe src="https://youtu.be/_AqGA90D8FI" frameborder="0" allowfullscreen> </iframe>
+  <iframe src="https://www.youtube-nocookie.com/embed/_AqGA90D8FI" frameborder="0" allowfullscreen> </iframe>
 </figure>
 
 ### Introduction
@@ -88,13 +91,13 @@ If you come across an issue that appears unnecessary or is likely to be deprecat
 
 When seeking assistance or providing updates on an issue, ensure your comments contain clear explanations of the problem, attempted solutions, and any errors encountered. This documentation serves as a valuable resource for future reference, both for yourself and others. It helps create a searchable knowledge base, enabling easy problem-solving and reducing duplicated efforts.
 
-## Introduction to HAML: A Simplified HTML Templating Language for Ruby on Rails
+## Introduction to HAML: A Simplified HTML templating language for Ruby on Rails
 
 <div class="video-fallback">
   See the video: <a href="https://www.youtube.com/watch?v=R-jNXOpqf04">Introduction to HAML at GitLab</a>.
 </div>
 <figure class="video-container">
-  <iframe src="https://www.youtube.com/watch?v=R-jNXOpqf04" frameborder="0" allowfullscreen> </iframe>
+  <iframe src="https://www.youtube-nocookie.com/embed/R-jNXOpqf04" frameborder="0" allowfullscreen> </iframe>
 </figure>
 
 In the world of web development, HTML plays a crucial role in defining the structure and layout of web pages. However, writing HTML code can often be cumbersome and repetitive, leading to increased development time and potential errors. To simplify the process, developers have turned to templating languages like HAML (HTML Abstraction Markup Language). In this blog post, we'll explore the basics of HAML and its usage within Ruby on Rails projects.
@@ -103,7 +106,7 @@ In the world of web development, HTML plays a crucial role in defining the struc
 
 HAML is an HTML templating language designed specifically for Ruby on Rails, a popular web application framework. It aims to streamline HTML syntax by using a more concise and intuitive approach. HAML achieves this by replacing the traditional opening and closing tags of HTML with percentage signs (%) followed by the HTML element name.
 
-### Simplified Syntax with HAML
+### Simplified syntax with HAML
 
 One of the main advantages of HAML is its simplified syntax. Let's take a look at a few key features:
 
@@ -127,7 +130,7 @@ HAML supports the usage of functions, symbols, and key-value pairs within its sy
 
 While the use of curly brackets ({}) is optional in HAML, they are employed to define key-value pairs or specify multiple items in certain cases. For instance, when passing options to a function, curly brackets can enclose the key-value pairs, but they are not mandatory if the options are the last parameter.
 
-### HAML Code Examples
+### HAML code examples
 
 To better understand HAML in practice, let's explore some code snippets and their corresponding functionality:
 
@@ -160,45 +163,48 @@ To ensure code quality and consistency, it is essential to utilize linting and f
 
 While there are other HAML-specific linting and formatting tools available, using RuboCop is a common practice in the Ruby on Rails community.
 
-## Effective Ways to Seek Help and Ask Questions in GitLab
+## Effective ways to seek help and ask questions in GitLab
 
 <div class="video-fallback">
-  See the video: <a href="https://youtu.be/tiuenI8W99g">How to ask for help</a>.
+  See the video: <a href="https://www.youtube.com/watch?v=tiuenI8W99g">How to ask for help</a>.
 </div>
 <figure class="video-container">
-  <iframe src="https://youtu.be/tiuenI8W99g" frameborder="0" allowfullscreen> </iframe>
+  <iframe src="https://www.youtube-nocookie.com/embed/tiuenI8W99g" frameborder="0" allowfullscreen> </iframe>
 </figure>
 
 Whether you encounter issues in your development process or need clarification on certain topics, knowing how to ask for help can significantly enhance your productivity and collaboration within the GitLab ecosystem.
 
-### Tagging a Team in an Issue or Merge Request
+### Tagging a GitLab team member in an issue or merge request
 
-When facing a challenge or seeking assistance related to a specific issue or merge request (MR), GitLab provides various options to get help. One approach is to tag the GitLab bot in a comment, explicitly requesting assistance. The GitLab bot acts as a liaison, connecting you with the merge review coaches who can provide guidance and support directly on the issue or MR.
+When facing a challenge or seeking assistance related to a specific issue or merge request (MR), GitLab provides various options to get help. One approach is to ask the GitLab bot: `@gitlab-bot help` in a comment, explicitly requesting assistance. The GitLab bot acts as a liaison, connecting you with the merge request coaches who can provide guidance and support directly on the issue or MR.
 
 Another method involves identifying the reviewers or maintainers of a GitLab project. You can locate this information in the handbook and mention them in your comment, allowing them to contribute their expertise to the discussion. By tagging relevant individuals or teams, you can ensure that your request reaches the right audience for timely assistance.
 
-### Finding the Right Team to Ask
+### Finding the right team to ask
 
 Determining which team to reach out to can sometimes be challenging. To address this, GitLab handbook offers comprehensive information on different teams within the organization. By referring to the handbook, you can locate the specific team responsible for the area you need help with. For example, if you have a question about product-related matters or design, you can directly approach the product manager or the engineering manager associated with that team. Having a clear understanding of which team to ask can streamline the process and lead to more effective resolutions.
 
 ### Leveraging GitLab Discord
 
-The GitLab Community Discord is an invaluable resource for immediate assistance and engaging with the GitLab community. Joining the Discord server allows you to interact with a diverse group of contributors from around the world. By asking questions in this collaborative environment, you can receive prompt responses and engage in discussions with fellow community members. The GitLab Discord community is known for its friendliness and willingness to help, making it an excellent platform for seeking guidance.
+The [GitLab Community Discord](https://discord.gg/gitlab) is an invaluable resource for immediate assistance and engaging with the GitLab community. Joining the Discord server allows you to interact with a diverse group of contributors from around the world. By asking questions in this collaborative environment, you can receive prompt responses and engage in discussions with fellow community members. The GitLab Discord community is known for its friendliness and willingness to help, making it an excellent platform for seeking guidance.
 
-### Asking Questions in an Asynchronous Environment
+### Asking questions in an asynchronous environment
 
 Asynchronous communication is a fundamental aspect of remote work at GitLab. Since team members work across different time zones, it's crucial to adapt to this communication style. When asking a question, it's essential to keep in mind that responses may take several hours or even days. By embracing this asynchronous approach, you enable flexibility and accommodate different schedules. GitLab provides guidelines on how to embrace asynchronous communication, ensuring effective collaboration across teams.
 
-### Providing Context and Demonstrating Efforts
+### Providing context and demonstrating efforts
 
 When seeking assistance, it's vital to share sufficient context to help others understand your problem quickly. Clearly articulate your problem statement and provide relevant details, such as the specific code snippet or component causing the issue. Linking to relevant documentation or resources that support your analysis can further assist the person helping you. Additionally, highlighting the steps you've taken to solve the problem by yourself demonstrates your effort and allows others to provide more targeted assistance.
 
-### Creating Draft Merge Requests or Pushing Branches
+### Creating draft merge requests or pushing branches
 
 In situations where you encounter a roadblock and need external input, GitLab recommends pushing a branch or creating a draft MR. By sharing your work in progress, others can review your changes and provide valuable feedback. This approach accelerates the troubleshooting process by enabling team members to explore the codebase directly and provide insights based on their expertise.
 
-### Embracing the Contributor Success Team
+### Embracing the Contributor Success team
 
-The Contributor Success Team plays a crucial role in supporting community members working on GitLab issues and MRs. They are dedicated to helping contributors succeed and can provide guidance and assistance across various topics. If you're unsure about a specific aspect or need help setting up a certain feature, reaching out to the Contributor Success Team is highly recommended. They possess in-depth knowledge of GitLab and can help you navigate any challenges you may encounter.
+The Contributor Success team plays a crucial role in supporting community members working on GitLab issues and MRs.
+They are dedicated to helping contributors succeed and can provide guidance and assistance across various topics.
+If you're unsure about a specific aspect or need help setting up a certain feature, reaching out to the Contributor Success Team is highly recommended.
+They possess in-depth knowledge of GitLab and can help you navigate any challenges you may encounter.
 
 For more information on embracing asynchronous communication and remote work practices, refer to GitLab handbook. It offers comprehensive insights into effective collaboration strategies and provides additional resources to enhance your GitLab experience.

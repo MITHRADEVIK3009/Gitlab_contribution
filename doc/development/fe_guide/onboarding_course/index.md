@@ -27,6 +27,7 @@ Join us on this journey of front-end development at GitLab. Say hello in [the Di
 ## Lessons
 
 - [Lesson 1](lesson_1.md)
+- [Lesson 2](lesson_2.md)
 
 ## Structure and timings
 

@@ -22,10 +22,6 @@ RSpec.describe Packages::PackageProtectionRule, type: :model, feature_category: 
       it { is_expected.to validate_presence_of(:package_name_pattern) }
       it { is_expected.to validate_uniqueness_of(:package_name_pattern).scoped_to(:project_id, :package_type) }
       it { is_expected.to validate_length_of(:package_name_pattern).is_at_most(255) }
-
-      it 'allows wildcard character' do
-        is_expected.to allow_value("my/domain/com/my-package*").for(:package_name_pattern)
-      end
     end
 
     describe '#package_type' do
@@ -156,12 +152,6 @@ RSpec.describe Packages::PackageProtectionRule, type: :model, feature_category: 
       end
 
       it { is_expected.to contain_exactly package_protection_rule_second_match, package_protection_rule }
-    end
-
-    context 'with scoped relation' do
-      subject { described_class.matching_package_name(package_name, described_class.none) }
-
-      it { is_expected.to be_empty }
     end
   end
 

@@ -20214,8 +20214,8 @@ CREATE TABLE packages_package_protection_rules (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
     push_protected_up_to_access_level integer NOT NULL,
-    package_type smallint,
-    package_name_pattern text,
+    package_type smallint NOT NULL,
+    package_name_pattern text NOT NULL,
     CONSTRAINT check_4ad7e5d3c3 CHECK ((char_length(package_name_pattern) <= 255))
 );
 

@@ -31,8 +31,8 @@ module Packages
                                                           end
                                                         }
 
-    def self.matching_package_name(package_name, relation = all)
-      relation.select do |package_protection_rule|
+    def self.matching_package_name(package_name)
+      all.select do |package_protection_rule|
         RefMatcher.new(package_protection_rule.package_name_pattern).matches?(package_name)
       end
     end

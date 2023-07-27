@@ -85,7 +85,7 @@ module Integrations
 
     def ci_variables(protected_ref:)
       return [] unless activated?
-      return [] unless google_play_protected_refs && !protected_ref
+      return [] if google_play_protected_refs && !protected_ref
 
       [
         { key: 'SUPPLY_JSON_KEY_DATA', value: service_account_key, masked: true, public: false },

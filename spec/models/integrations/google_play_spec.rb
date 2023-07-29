@@ -84,7 +84,7 @@ RSpec.describe Integrations::GooglePlay, feature_category: :mobile_devops do
           }
         ]
 
-        expect(google_play_integration.ci_variables).to match_array(ci_vars)
+        expect(google_play_integration.ci_variables(protected_ref: true)).to match_array(ci_vars)
       end
     end
   end

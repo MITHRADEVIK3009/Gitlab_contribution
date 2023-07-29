@@ -83,7 +83,7 @@ module Integrations
       { success: false, message: error }
     end
 
-    def ci_variables(protected_ref: true)
+    def ci_variables(protected_ref:)
       return [] unless activated?
       return [] if google_play_protected_refs && !protected_ref
 

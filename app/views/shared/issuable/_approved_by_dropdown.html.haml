@@ -1,10 +1,10 @@
 #js-dropdown-approved-by.filtered-search-input-dropdown-menu.dropdown-menu
   %ul{ data: { dropdown: true } }
     %li.filter-dropdown-item{ data: { value: 'None' } }
-      = render Pajamas::ButtonComponent.new(button_options: { class: 'btn-link' }) do
+      = render Pajamas::ButtonComponent.new(variant: :link) do
         = _('None')
     %li.filter-dropdown-item{ data: { value: 'Any' } }
-      = render Pajamas::ButtonComponent.new(button_options: { class : 'btn-link' }) do
+      = render Pajamas::ButtonComponent.new(variant: :link) do
         = _('Any')
     %li.divider.droplab-item-ignore
     - if current_user

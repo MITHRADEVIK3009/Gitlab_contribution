@@ -4,9 +4,10 @@ module Gitlab
   module Kas
     # The name of the cookie that will be used for the KAS cookie
     COOKIE_KEY = '_gitlab_kas'
-    DEFAULT_ENCRYPTED_COOKIE_CIPHER = 'aes-256-gcm'
 
     class UserAccess
+      include Encryptor
+
       class << self
         def enabled?
           ::Gitlab::Kas.enabled?
@@ -46,19 +47,6 @@ module Gitlab
         end
 
         private
-
-        def encryptor
-          action_dispatch_config = Gitlab::Application.config.action_dispatch
-          serializer = ActiveSupport::MessageEncryptor::NullSerializer
-          key_generator = ::Gitlab::Application.key_generator
-
-          cipher = action_dispatch_config.encrypted_cookie_cipher || DEFAULT_ENCRYPTED_COOKIE_CIPHER
-          salt = action_dispatch_config.authenticated_encrypted_cookie_salt
-          key_len = ActiveSupport::MessageEncryptor.key_len(cipher)
-          secret = key_generator.generate_key(salt, key_len)
-
-          ActiveSupport::MessageEncryptor.new(secret, cipher: cipher, serializer: serializer)
-        end
 
         def public_session_id_purpose
           "kas.user_public_session_id"

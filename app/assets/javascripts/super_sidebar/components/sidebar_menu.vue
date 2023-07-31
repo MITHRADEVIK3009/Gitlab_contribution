@@ -188,7 +188,6 @@ export default {
           v-if="isSection(item)"
           :key="item.id"
           :item="item"
-          :separated="item.separated"
           :has-flyout="showFlyoutMenus"
           @pin-add="createPin"
           @pin-remove="destroyPin"

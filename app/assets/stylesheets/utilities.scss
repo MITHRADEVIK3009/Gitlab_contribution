@@ -42,7 +42,7 @@
 // Override Bootstrap class with offset for system-header and
 // performance bar when present
 .fixed-top {
-  top: $calc-application-bars-height;
+  top: $calc-system-headers-height;
 }
 
 .gl-children-ml-sm-3 > * {
@@ -128,28 +128,23 @@
   }
 }
 
-.gl-md-w-15 {
-  @include gl-media-breakpoint-up(md) {
-    width: $gl-spacing-scale-15;
-  }
-}
-
-.gl-md-w-20 {
-  @include gl-media-breakpoint-up(md) {
-    width: $gl-spacing-scale-20;
-  }
-}
-
-.gl-md-w-30 {
-  @include gl-media-breakpoint-up(md) {
-    width: $gl-spacing-scale-30;
-  }
-}
-
 .gl-fill-orange-500 {
   fill: $orange-500;
 }
 
 .gl-fill-red-500 {
   fill: $red-500;
+}
+
+// Will be moved to @gitlab/ui in https://gitlab.com/gitlab-org/gitlab-ui/-/merge_requests/3569
+.gl-mb-n5 {
+  margin-bottom: -$gl-spacing-scale-5;
+}
+
+.gl-mb-n7 {
+  margin-bottom: -$gl-spacing-scale-7;
+}
+
+.gl-mb-n8 {
+  margin-bottom: -$gl-spacing-scale-8;
 }

@@ -7,9 +7,9 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
   let_it_be(:group) { create(:group_with_plan, plan: :bronze_plan) }
 
-  let(:project) { create(:project, :repository, group: group) }
+  let_it_be_with_refind(:project) { create(:project, :repository, group: group) }
 
-  let(:pipeline) do
+  let_it_be_with_refind(:pipeline) do
     create(
       :ci_pipeline,
       project: project,
@@ -900,6 +900,55 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         end
 
         it { expect(job.send_to_ai?).to eq(result) }
+      end
+    end
+  end
+
+  describe '#secrets_provider?' do
+    subject(:secrets_provider?) { job.secrets_provider? }
+
+    context 'when no secret CI variables are set' do
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when the VAULT_SERVER_URL is set' do
+      before do
+        project.variables.create!(key: 'VAULT_SERVER_URL', value: 'server_url')
+      end
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when only one Azure key vault CI variable is set' do
+      before do
+        project.variables.create!(key: 'AZURE_KEY_VAULT_SERVER_URL', value: 'server_url')
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when all Azure key vault CI variables are set' do
+      before do
+        project.variables.create!(key: 'AZURE_KEY_VAULT_SERVER_URL', value: 'server_url')
+        project.variables.create!(key: 'AZURE_CLIENT_ID', value: 'client_ID')
+        project.variables.create!(key: 'AZURE_TENANT_ID', value: 'tenant_id')
+      end
+
+      it { is_expected.to eq(true) }
+    end
+  end
+
+  context 'with loose foreign keys for partitioned tables' do
+    before do
+      create(:security_scan, build: job)
+    end
+
+    it 'removes records through partitioned LFK' do
+      pipeline.destroy!
+
+      Gitlab::Database::SharedModel.using_connection(job.connection) do
+        expect { LooseForeignKeys::ProcessDeletedRecordsService.new(connection: job.connection).execute }
+          .to change { Security::Scan.count }.by(-1)
       end
     end
   end

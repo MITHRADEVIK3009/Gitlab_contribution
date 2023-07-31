@@ -2,6 +2,7 @@
 import { GlAlert, GlKeysetPagination } from '@gitlab/ui';
 import { captureException } from '~/ci/runner/sentry_utils';
 import { convertToSnakeCase } from '~/lib/utils/text_utility';
+import { __ } from '~/locale';
 import NamespaceStorageQuery from '../queries/namespace_storage.query.graphql';
 import GetDependencyProxyTotalSizeQuery from '../queries/dependency_proxy_usage.query.graphql';
 import { parseGetStorageResults } from '../utils';
@@ -65,6 +66,7 @@ export default {
   i18n: {
     NAMESPACE_STORAGE_ERROR_MESSAGE,
     NAMESPACE_STORAGE_BREAKDOWN_SUBTITLE,
+    search: __('Search'),
   },
   data() {
     return {
@@ -86,7 +88,7 @@ export default {
       }
 
       return {
-        totalStorageUsed: this.namespace.rootStorageStatistics?.storageSize,
+        costFactoredStorageSize: this.namespace.rootStorageStatistics?.costFactoredStorageSize,
         additionalPurchasedStorageSize: this.namespace.additionalPurchasedStorageSize,
       };
     },
@@ -159,14 +161,14 @@ export default {
     <div v-if="storageStatistics">
       <storage-usage-statistics
         :additional-purchased-storage-size="storageStatistics.additionalPurchasedStorageSize"
-        :used-storage="storageStatistics.totalStorageUsed"
+        :used-storage="storageStatistics.costFactoredStorageSize"
         :loading="isStorageUsageStatisticsLoading"
       />
     </div>
 
-    <h4 data-testid="breakdown-subtitle">
+    <h3 data-testid="breakdown-subtitle">
       {{ $options.i18n.NAMESPACE_STORAGE_BREAKDOWN_SUBTITLE }}
-    </h4>
+    </h3>
 
     <dependency-proxy-usage
       v-if="!userNamespace"
@@ -176,6 +178,9 @@ export default {
     <template v-if="namespace.rootStorageStatistics">
       <container-registry-usage
         :container-registry-size="namespace.rootStorageStatistics.containerRegistrySize"
+        :container-registry-size-is-estimated="
+          namespace.rootStorageStatistics.containerRegistrySizeIsEstimated
+        "
       />
     </template>
 
@@ -183,7 +188,7 @@ export default {
       <div class="gl-bg-gray-10 gl-p-5 gl-display-flex">
         <search-and-sort-bar
           :namespace="namespaceId"
-          :search-input-placeholder="s__('UsageQuota|Search')"
+          :search-input-placeholder="$options.i18n.search"
           @onFilter="onSearch"
         />
       </div>

@@ -9,7 +9,6 @@ export default ({
   maxFreeNamespaceSeats = null,
   explorePlansPath = '',
   enforcementFreeUserCapEnabled = false,
-  notificationFreeUserCapEnabled = false,
 } = {}) => ({
   isLoadingBillableMembers: false,
   isLoadingGitlabSubscription: false,
@@ -23,6 +22,7 @@ export default ({
   pendingMembersCount,
   members: [],
   total: null,
+  planCode: null,
   page: null,
   perPage: null,
   billableMemberToRemove: null,
@@ -39,6 +39,7 @@ export default ({
   explorePlansPath,
   hasLimitedFreePlan: enforcementFreeUserCapEnabled,
   hasReachedFreePlanLimit: null,
-  notificationFreeUserCapEnabled,
   activeTrial: false,
+  subscriptionEndDate: null,
+  subscriptionStartDate: null,
 });

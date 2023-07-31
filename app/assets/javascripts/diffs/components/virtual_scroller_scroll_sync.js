@@ -49,7 +49,6 @@ export default {
 
       setTimeout(() => {
         handleLocationHash();
-        window.scrollBy(0, 150);
       });
     },
   },

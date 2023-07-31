@@ -33,5 +33,22 @@ module EE
     def summarize_llm_enabled?(project, user)
       ::Llm::MergeRequests::SummarizeDiffService.enabled?(group: project.root_ancestor, user: user)
     end
+
+    override :review_bar_data
+    def review_bar_data(merge_request, user)
+      super.merge({ can_summarize: Ability.allowed?(user, :summarize_draft_code_review, merge_request).to_s })
+    end
+
+    def diff_llm_summary(merge_request)
+      merge_request.latest_merge_request_diff&.merge_request_diff_llm_summary
+    end
+
+    def review_llm_summary_allowed?(merge_request, user)
+      Ability.allowed?(user, :summarize_submitted_review, merge_request)
+    end
+
+    def review_llm_summary(merge_request, reviewer)
+      merge_request.latest_merge_request_diff&.latest_review_summary_from_reviewer(reviewer)
+    end
   end
 end

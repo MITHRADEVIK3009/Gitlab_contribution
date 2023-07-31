@@ -489,6 +489,24 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: cronjob:package_metadata_advisories_sync
+  :worker_name: PackageMetadata::AdvisoriesSyncWorker
+  :feature_category: :software_composition_analysis
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:package_metadata_licenses_sync
+  :worker_name: PackageMetadata::LicensesSyncWorker
+  :feature_category: :software_composition_analysis
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:package_metadata_sync
   :worker_name: PackageMetadata::SyncWorker
   :feature_category: :software_composition_analysis
@@ -578,6 +596,15 @@
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: false
+  :tags: []
+- :name: cronjob:vulnerabilities_orphaned_remediations_cleanup
+  :worker_name: Vulnerabilities::OrphanedRemediationsCleanupWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
   :tags: []
 - :name: cronjob:vulnerabilities_statistics_schedule
   :worker_name: Vulnerabilities::Statistics::ScheduleWorker
@@ -1389,6 +1416,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: groups_enterprise_users_disassociate
+  :worker_name: Groups::EnterpriseUsers::DisassociateWorker
+  :feature_category: :user_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: groups_export_memberships
   :worker_name: Groups::ExportMembershipsWorker
   :feature_category: :compliance_management
@@ -1481,7 +1517,7 @@
   :tags: []
 - :name: llm_completion
   :worker_name: Llm::CompletionWorker
-  :feature_category: :team_planning
+  :feature_category: :ai_abstraction_layer
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1490,7 +1526,7 @@
   :tags: []
 - :name: llm_tanuki_bot_update
   :worker_name: Llm::TanukiBot::UpdateWorker
-  :feature_category: :global_search
+  :feature_category: :ai_abstraction_layer
   :has_external_dependencies: false
   :urgency: :throttled
   :resource_boundary: :unknown
@@ -1528,6 +1564,15 @@
   :worker_name: MergeRequests::Llm::SummarizeMergeRequestWorker
   :feature_category: :code_review_workflow
   :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: merge_requests_process_approval_auto_merge
+  :worker_name: MergeRequests::ProcessApprovalAutoMergeWorker
+  :feature_category: :continuous_delivery
+  :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
@@ -1598,7 +1643,7 @@
   :tags: []
 - :name: product_analytics_initialize_analytics
   :worker_name: ProductAnalytics::InitializeAnalyticsWorker
-  :feature_category: :product_analytics
+  :feature_category: :product_analytics_data_management
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -1607,7 +1652,7 @@
   :tags: []
 - :name: product_analytics_initialize_snowplow_product_analytics
   :worker_name: ProductAnalytics::InitializeSnowplowProductAnalyticsWorker
-  :feature_category: :product_analytics
+  :feature_category: :product_analytics_data_management
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -1616,7 +1661,7 @@
   :tags: []
 - :name: product_analytics_post_push
   :worker_name: ProductAnalytics::PostPushWorker
-  :feature_category: :product_analytics
+  :feature_category: :product_analytics_data_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1742,6 +1787,15 @@
   :tags: []
 - :name: search_wiki_elastic_delete_group_wiki
   :worker_name: Search::Wiki::ElasticDeleteGroupWikiWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_delete_project
+  :worker_name: Search::Zoekt::DeleteProjectWorker
   :feature_category: :global_search
   :has_external_dependencies: false
   :urgency: :throttled

@@ -81,11 +81,21 @@ describe('TanukiBot Store Actions', () => {
 
     describe('with error', () => {
       it(`should dispatch the correct actions`, () => {
+        const contentObject = {
+          content: '',
+          source: 'foo-bar',
+        };
+        const stringifiedContent = JSON.stringify(contentObject);
         return testAction({
           action: actions.receiveTanukiBotMessage,
-          payload: MOCK_TANUKI_ERROR_RES.data,
+          payload: MOCK_TANUKI_ERROR_RES(stringifiedContent).data,
           state,
-          expectedActions: [{ type: 'tanukiBotMessageError' }],
+          expectedActions: [
+            {
+              payload: contentObject,
+              type: 'tanukiBotMessageError',
+            },
+          ],
         });
       });
     });
@@ -143,7 +153,7 @@ describe('TanukiBot Store Actions', () => {
         expectedMutations: [{ type: types.SET_LOADING, payload: false }],
       });
     });
-    it('does not set loading to false if the last messages is from a user', () => {
+    it('sets loading to false even if the last message is from user', () => {
       return testAction({
         action: actions.setMessages,
         payload: [MOCK_TANUKI_MESSAGE, MOCK_USER_MESSAGE],
@@ -155,6 +165,7 @@ describe('TanukiBot Store Actions', () => {
           },
           { type: 'sendUserMessage', payload: MOCK_USER_MESSAGE.content },
         ],
+        expectedMutations: [{ type: types.SET_LOADING, payload: false }],
       });
     });
     it('if messge has an error, it correctly dispatches the tanukiBotMessageError action', () => {
@@ -171,7 +182,22 @@ describe('TanukiBot Store Actions', () => {
           },
         ],
         state,
-        expectedActions: [{ type: 'tanukiBotMessageError' }, { type: 'tanukiBotMessageError' }],
+        expectedActions: [
+          {
+            type: 'tanukiBotMessageError',
+            payload: {
+              ...MOCK_USER_MESSAGE,
+              errors: ['foo'],
+            },
+          },
+          {
+            type: 'tanukiBotMessageError',
+            payload: {
+              ...MOCK_TANUKI_MESSAGE,
+              errors: ['foo'],
+            },
+          },
+        ],
       });
     });
   });

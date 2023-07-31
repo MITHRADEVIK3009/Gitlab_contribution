@@ -8,10 +8,7 @@ import {
   mockFlowMetricsResponseData,
   mockLastVulnerabilityCountData,
   mockMergeRequestsResponseData,
-  mockMonthToDateApiResponse,
-  mockPreviousMonthApiResponse,
-  mockTwoMonthsAgoApiResponse,
-  mockThreeMonthsAgoApiResponse,
+  mockDoraPerformersScoreResponseData,
 } from './mock_data';
 
 export const doraMetricsParamsHelper = ({
@@ -26,10 +23,11 @@ export const doraMetricsParamsHelper = ({
   endDate: end.toISOString(),
 });
 
-export const flowMetricsParamsHelper = ({ start, end, fullPath = '' }) => ({
+export const flowMetricsParamsHelper = ({ start, end, fullPath = '', labelNames = [] }) => ({
   fullPath,
   startDate: start.toISOString(),
   endDate: end.toISOString(),
+  labelNames,
 });
 
 // For the vulnerabilities request we just query for the last date in the time period
@@ -39,19 +37,13 @@ export const vulnerabilityParamsHelper = ({ fullPath, end }) => ({
   endDate: utils.toYmd(end),
 });
 
-export const mergeRequestsParamsHelper = ({ start, end, fullPath = '' }) => ({
+export const mergeRequestsParamsHelper = ({ start, end, fullPath = '', labelNames = [] }) => ({
   fullPath,
   startDate: utils.toYmd(start),
   endDate: utils.toYmd(end),
   state: MERGE_REQUESTS_STATE_MERGED,
+  labelNames,
 });
-
-export const mockAllTimePeriodApiResponses = () =>
-  utils.fetchMetricsData
-    .mockReturnValueOnce(mockMonthToDateApiResponse)
-    .mockReturnValueOnce(mockPreviousMonthApiResponse)
-    .mockReturnValueOnce(mockTwoMonthsAgoApiResponse)
-    .mockReturnValueOnce(mockThreeMonthsAgoApiResponse);
 
 export const mockGraphqlVulnerabilityResponse = (
   mockDataResponse = mockLastVulnerabilityCountData,
@@ -88,6 +80,16 @@ export const mockGraphqlMergeRequestsResponse = (
     },
   });
 
+export const mockFilterLabelsResponse = (mockLabels) => ({
+  namespace: mockLabels.reduce(
+    (acc, label, index) =>
+      Object.assign(acc, {
+        [`label_${index}`]: { nodes: [{ id: label, title: label, color: '#FFFFFF' }] },
+      }),
+    { id: 'id' },
+  ),
+});
+
 export const expectTimePeriodRequests = ({ requestHandler, timePeriods, paramsFn }) => {
   let params = {};
   expect(requestHandler).toHaveBeenCalledTimes(timePeriods.length);
@@ -97,3 +99,21 @@ export const expectTimePeriodRequests = ({ requestHandler, timePeriods, paramsFn
     expect(requestHandler).toHaveBeenCalledWith(params);
   });
 };
+
+export const mockGraphqlDoraPerformanceScoreCountsResponse = ({
+  mockDataResponse = mockDoraPerformersScoreResponseData,
+  projectsCount = 0,
+} = {}) =>
+  jest.fn().mockResolvedValue({
+    data: {
+      namespace: {
+        id: 'fake-dora-performance-score-counts-request',
+        projects: {
+          count: projectsCount,
+        },
+        doraPerformanceScoreCounts: {
+          nodes: mockDataResponse,
+        },
+      },
+    },
+  });

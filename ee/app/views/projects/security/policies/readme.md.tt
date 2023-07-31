@@ -31,11 +31,11 @@ scan_execution_policy:
     site_profile: Site Profile D
 ```
 
-You can read more about the format and policies schema in the [documentation](https://docs.gitlab.com/ee/user/application_security/policies/#scan-execution-policies-schema).
+You can read more about the format and policies schema in the [documentation](<%= scan_execution_policies_docs_link %>).
 
 ## Default branch protection settings
 
 This project is preconfigured with the default branch set as a protected branch, and only maintainers/owners of
 [<%= @container.name %>](<%= @container.web_url %>) have permission to merge into that branch. This overrides any default branch protection both at the
-[group level](https://docs.gitlab.com/ee/user/group/manage.html#change-the-default-branch-protection-of-a-group) and at the
-[instance level](https://docs.gitlab.com/ee/user/admin_area/settings/visibility_and_access_controls.html#default-branch-protection).
+[group level](<%= group_level_branch_protection_docs_link %>) and at the
+[instance level](<%= instance_level_branch_protection_docs_link %>).

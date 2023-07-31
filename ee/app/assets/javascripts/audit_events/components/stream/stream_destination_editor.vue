@@ -11,12 +11,13 @@ import {
   GlSprintf,
   GlTableLite,
 } from '@gitlab/ui';
-import { isEmpty, isEqual } from 'lodash';
+import { isEqual } from 'lodash';
 import * as Sentry from '@sentry/browser';
 import { GlTooltipDirective as GlTooltip } from '@gitlab/ui/dist/directives/tooltip';
 import { createAlert } from '~/alert';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import externalAuditEventDestinationCreate from '../../graphql/mutations/create_external_destination.mutation.graphql';
+import externalAuditEventDestinationUpdate from '../../graphql/mutations/update_external_destination.mutation.graphql';
 import deleteExternalDestination from '../../graphql/mutations/delete_external_destination.mutation.graphql';
 import externalAuditEventDestinationHeaderCreate from '../../graphql/mutations/create_external_destination_header.mutation.graphql';
 import externalAuditEventDestinationHeaderUpdate from '../../graphql/mutations/update_external_destination_header.mutation.graphql';
@@ -24,10 +25,13 @@ import externalAuditEventDestinationHeaderDelete from '../../graphql/mutations/d
 import deleteExternalDestinationFilters from '../../graphql/mutations/delete_external_destination_filters.mutation.graphql';
 import addExternalDestinationFilters from '../../graphql/mutations/add_external_destination_filters.mutation.graphql';
 import instanceExternalAuditEventDestinationCreate from '../../graphql/mutations/create_instance_external_destination.mutation.graphql';
+import instanceExternalAuditEventDestinationUpdate from '../../graphql/mutations/update_instance_external_destination.mutation.graphql';
 import deleteInstanceExternalDestination from '../../graphql/mutations/delete_instance_external_destination.mutation.graphql';
 import externalInstanceAuditEventDestinationHeaderCreate from '../../graphql/mutations/create_instance_external_destination_header.mutation.graphql';
 import externalInstanceAuditEventDestinationHeaderUpdate from '../../graphql/mutations/update_instance_external_destination_header.mutation.graphql';
 import externalInstanceAuditEventDestinationHeaderDelete from '../../graphql/mutations/delete_instance_external_destination_header.mutation.graphql';
+import deleteInstanceExternalDestinationFilters from '../../graphql/mutations/delete_instance_external_destination_filters.mutation.graphql';
+import addInstanceExternalDestinationFilters from '../../graphql/mutations/add_instance_external_destination_filters.mutation.graphql';
 import {
   ADD_STREAM_EDITOR_I18N,
   AUDIT_STREAMS_NETWORK_ERRORS,
@@ -49,8 +53,9 @@ import StreamDeleteModal from './stream_delete_modal.vue';
 const { CREATING_ERROR, UPDATING_ERROR } = AUDIT_STREAMS_NETWORK_ERRORS;
 
 const thClasses = `gl-p-0! gl-border-0!`;
-const tdClasses = `gl-p-3! gl-pl-0! gl-border-0!`;
-const finalTdClasses = `gl-w-2 gl-py-3! gl-px-0! gl-border-0!`;
+const tdClasses = `gl-p-3! gl-pr-4! gl-pl-0! gl-border-0!`;
+const activeTdClasses = `gl-white-space-nowrap gl-w-2 ${tdClasses}`;
+const actionsTdClasses = `gl-w-2 gl-py-3! gl-px-0! gl-border-0!`;
 
 export default {
   components: {
@@ -82,6 +87,7 @@ export default {
   data() {
     return {
       destinationUrl: '',
+      destinationName: '',
       errors: [],
       loading: false,
       headers: [createBlankHeader()],
@@ -98,18 +104,36 @@ export default {
     hasHeaderValidationErrors() {
       return this.headers.some((header) => header.validationErrors.name !== '');
     },
-    hasMissingKeyValuePairs() {
-      return this.headers.some(
-        (header) =>
-          (header.name !== '' && header.value === '') ||
-          (header.name === '' && header.value !== ''),
-      );
+    hasEmptyHeaders() {
+      return this.headers.some((header) => !header.name || !header.value);
     },
     isSubmitButtonDisabled() {
-      return !this.destinationUrl || this.hasHeaderValidationErrors || this.hasMissingKeyValuePairs;
+      if (
+        !this.destinationUrl ||
+        !this.destinationName ||
+        this.hasHeaderValidationErrors ||
+        this.hasEmptyHeaders
+      ) {
+        return true;
+      }
+
+      return this.hasNoChanges;
+    },
+    hasNoChanges() {
+      return (
+        !this.headersToAdd.length &&
+        !this.headersToUpdate.length &&
+        !this.headersToDelete.length &&
+        !this.isEventTypeUpdated &&
+        this.item?.destinationUrl === this.destinationUrl &&
+        this.item?.name === this.destinationName
+      );
     },
     isEditing() {
-      return !isEmpty(this.item);
+      return (
+        Boolean(this.item?.destinationUrl) ||
+        (this.item?.name !== this.destinationName && Boolean(this.item?.destinationUrl))
+      );
     },
     addButtonName() {
       return this.isEditing
@@ -128,6 +152,11 @@ export default {
       return this.isInstance
         ? instanceExternalAuditEventDestinationCreate
         : externalAuditEventDestinationCreate;
+    },
+    destinationUpdateMutation() {
+      return this.isInstance
+        ? instanceExternalAuditEventDestinationUpdate
+        : externalAuditEventDestinationUpdate;
     },
     destinationDestroyMutation() {
       return this.isInstance ? deleteInstanceExternalDestination : deleteExternalDestination;
@@ -162,12 +191,49 @@ export default {
         ? 'auditEventsStreamingInstanceHeadersDestroy'
         : 'auditEventsStreamingHeadersDestroy';
     },
+    headersToAdd() {
+      return this.headers.filter((header) => header.id === null);
+    },
+    headersToUpdate() {
+      return this.headers.filter((changed) =>
+        this.existingHeaders.some(
+          (existing) =>
+            changed.id === existing.id &&
+            (changed.name !== existing.name || changed.value !== existing.value),
+        ),
+      );
+    },
+    headersToDelete() {
+      return this.existingHeaders.filter(
+        (existing) => !this.headers.some((changed) => existing.id === changed.id),
+      );
+    },
+    existingHeaders() {
+      return mapItemHeadersToFormData(this.item);
+    },
+    isEventTypeUpdated() {
+      return !isEqual(this.item?.eventTypeFilters || [], this.filters);
+    },
+    filterAddMutation() {
+      return this.isInstance
+        ? addInstanceExternalDestinationFilters
+        : addExternalDestinationFilters;
+    },
+    filterDestroyMutation() {
+      return this.isInstance
+        ? deleteInstanceExternalDestinationFilters
+        : deleteExternalDestinationFilters;
+    },
+  },
+  watch: {
+    item() {
+      this.headers = mapItemHeadersToFormData(this.item);
+    },
   },
   mounted() {
-    const existingHeaders = mapItemHeadersToFormData(this.item);
-
-    this.headers = existingHeaders;
+    this.headers = mapItemHeadersToFormData(this.item);
     this.destinationUrl = this.item.destinationUrl;
+    this.destinationName = this.item.name;
     this.filters = this.item.eventTypeFilters || [];
   },
   methods: {
@@ -195,38 +261,44 @@ export default {
         ? data.instanceExternalAuditEventDestinationCreate.errors
         : data.externalAuditEventDestinationCreate.errors;
     },
+    getDestinationUpdateErrors(data) {
+      return this.isInstance
+        ? data.instanceExternalAuditEventDestinationUpdate.errors
+        : data.externalAuditEventDestinationUpdate.errors;
+    },
     getCreateDestination(data) {
       return this.isInstance
         ? data.instanceExternalAuditEventDestinationCreate.instanceExternalAuditEventDestination
         : data.externalAuditEventDestinationCreate.externalAuditEventDestination;
     },
     async addDestinationUrl() {
+      const { groupPath: fullPath, isInstance } = this;
       const { data } = await this.$apollo.mutate({
         mutation: this.destinationCreateMutation,
         variables: {
           destinationUrl: this.destinationUrl,
           fullPath: this.groupPath,
-          isInstance: this.isInstance,
+          name: this.destinationName,
         },
         context: {
           isSingleRequest: true,
         },
-        update(cache, { data: updateData }, args) {
-          const errors = args.variables.isInstance
+        update(cache, { data: updateData }) {
+          const errors = isInstance
             ? updateData.instanceExternalAuditEventDestinationCreate.errors
             : updateData.externalAuditEventDestinationCreate.errors;
           if (errors.length) {
             return;
           }
 
-          const newDestination = args.variables.isInstance
+          const newDestination = isInstance
             ? updateData.instanceExternalAuditEventDestinationCreate
                 .instanceExternalAuditEventDestination
             : updateData.externalAuditEventDestinationCreate.externalAuditEventDestination;
 
           addAuditEventsStreamingDestination({
             store: cache,
-            fullPath: args.variables.fullPath,
+            fullPath,
             newDestination,
           });
         },
@@ -240,107 +312,113 @@ export default {
         externalAuditEventDestination,
       };
     },
+    async updateDestinationUrl(destinationId) {
+      const { data } = await this.$apollo.mutate({
+        mutation: this.destinationUpdateMutation,
+        variables: {
+          fullPath: this.groupPath,
+          id: destinationId,
+          name: this.destinationName,
+        },
+        context: {
+          isSingleRequest: true,
+        },
+      });
+
+      const errors = this.getDestinationUpdateErrors(data);
+      return { errors };
+    },
     async addDestinationHeaders(destinationId, headers) {
-      const { groupPath: fullPath } = this;
-      const mutations = headers
-        .filter((header) => this.isHeaderFilled(header))
-        .map((header) => {
-          return this.$apollo.mutate({
-            mutation: this.headersCreateMutation,
-            variables: {
+      const { groupPath: fullPath, isInstance } = this;
+      const mutations = headers.map((header) => {
+        return this.$apollo.mutate({
+          mutation: this.headersCreateMutation,
+          variables: {
+            destinationId,
+            key: header.name,
+            value: header.value,
+          },
+          update(cache, { data }) {
+            const errors = isInstance
+              ? data.auditEventsStreamingInstanceHeadersCreate.errors
+              : data.auditEventsStreamingHeadersCreate.errors;
+
+            if (errors.length) {
+              return;
+            }
+
+            const newHeader = isInstance
+              ? data.auditEventsStreamingInstanceHeadersCreate.header
+              : data.auditEventsStreamingHeadersCreate.header;
+
+            addAuditEventStreamingHeader({
+              store: cache,
+              fullPath,
               destinationId,
-              key: header.name,
-              value: header.value,
-              isInstance: this.isInstance,
-            },
-            update(cache, { data }, args) {
-              const errors = args.variables.isInstance
-                ? data.auditEventsStreamingInstanceHeadersCreate.errors
-                : data.auditEventsStreamingHeadersCreate.errors;
-
-              if (errors.length) {
-                return;
-              }
-
-              const newHeader = args.variables.isInstance
-                ? data.auditEventsStreamingInstanceHeadersCreate.header
-                : data.auditEventsStreamingHeadersCreate.header;
-
-              addAuditEventStreamingHeader({
-                store: cache,
-                fullPath,
-                destinationId,
-                newHeader,
-              });
-            },
-          });
+              newHeader,
+            });
+          },
         });
+      });
 
       return mapAllMutationErrors(mutations, this.headersCreateString);
     },
     async updateDestinationHeaders(headers) {
-      const mutations = headers
-        .filter((header) => this.isHeaderFilled(header))
-        .map((header) => {
-          return this.$apollo.mutate({
-            mutation: this.headersUpdateMutation,
-            variables: {
-              headerId: header.id,
-              key: header.name,
-              value: header.value,
-              isInstance: this.isInstance,
-            },
-          });
+      const mutations = headers.map((header) => {
+        return this.$apollo.mutate({
+          mutation: this.headersUpdateMutation,
+          variables: {
+            headerId: header.id,
+            key: header.name,
+            value: header.value,
+          },
         });
+      });
 
       return mapAllMutationErrors(mutations, this.headersUpdateString);
     },
     async deleteDestinationHeaders(headers) {
       const { id: destinationId } = this.item;
-      const { groupPath: fullPath } = this;
-      const mutations = headers
-        .filter((header) => this.isHeaderFilled(header))
-        .map((header) => {
-          return this.$apollo.mutate({
-            mutation: this.headersDestroyMutation,
-            variables: {
+      const { groupPath: fullPath, isInstance } = this;
+      const mutations = headers.map((header) => {
+        return this.$apollo.mutate({
+          mutation: this.headersDestroyMutation,
+          variables: {
+            headerId: header.id,
+          },
+          update(cache, { data }) {
+            const errors = isInstance
+              ? data.auditEventsStreamingInstanceHeadersDestroy.errors
+              : data.auditEventsStreamingHeadersDestroy.errors;
+
+            if (errors.length) {
+              return;
+            }
+
+            removeAuditEventStreamingHeader({
+              store: cache,
+              fullPath,
+              destinationId,
               headerId: header.id,
-              isInstance: this.isInstance,
-            },
-            update(cache, { data }, args) {
-              const errors = args.variables.isInstance
-                ? data.auditEventsStreamingInstanceHeadersDestroy.errors
-                : data.auditEventsStreamingHeadersDestroy.errors;
-
-              if (errors.length) {
-                return;
-              }
-
-              removeAuditEventStreamingHeader({
-                store: cache,
-                fullPath,
-                destinationId,
-                headerId: header.id,
-              });
-            },
-          });
+            });
+          },
         });
+      });
 
       return mapAllMutationErrors(mutations, this.headersDestroyString);
     },
     async deleteCreatedDestination(destinationId) {
-      const { groupPath: fullPath } = this;
+      const { groupPath: fullPath, isInstance } = this;
       return this.$apollo.mutate({
         mutation: this.destinationDestroyMutation,
         variables: {
           id: destinationId,
-          isInstance: this.isInstance,
         },
         context: {
           isSingleRequest: true,
         },
-        update(cache, { data }, args) {
-          const errors = args.variables.isInstance
+        update(cache, { data }) {
+          const errors = isInstance
             ? data.instanceExternalAuditEventDestinationDestroy.errors
             : data.externalAuditEventDestinationDestroy.errors;
           if (errors.length) {
@@ -355,69 +433,67 @@ export default {
         },
       });
     },
-    findHeadersToDelete(existingHeaders, changedHeaders) {
-      return existingHeaders.filter(
-        (existingHeader) =>
-          !changedHeaders.some((changedHeader) => existingHeader.id === changedHeader.id),
-      );
-    },
-    findHeadersToUpdate(existingHeaders, changedHeaders) {
-      return changedHeaders.filter((changedHeader) =>
-        existingHeaders.some(
-          (existingHeader) =>
-            changedHeader.id === existingHeader.id &&
-            (changedHeader.name !== existingHeader.name ||
-              changedHeader.value !== existingHeader.value),
-        ),
-      );
-    },
-    findHeadersToAdd(changedHeaders) {
-      return changedHeaders.filter((header) => header.id === null && this.isHeaderFilled(header));
-    },
     async removeDestinationFilters(destinationId, filters) {
+      const { isInstance } = this;
       const { data } = await this.$apollo.mutate({
-        mutation: deleteExternalDestinationFilters,
+        mutation: this.filterDestroyMutation,
         variables: {
           destinationId,
           eventTypeFilters: filters,
         },
         update(cache, { data: updateData }) {
-          if (updateData.auditEventsStreamingDestinationEventsRemove.errors.length) {
+          const errors = isInstance
+            ? updateData.auditEventsStreamingDestinationInstanceEventsRemove.errors
+            : updateData.auditEventsStreamingDestinationEventsRemove.errors;
+
+          if (errors.length) {
             return;
           }
 
           removeEventTypeFilters({
             store: cache,
+            isInstance,
             destinationId,
             filtersToRemove: filters,
           });
         },
       });
-      const error = data.auditEventsStreamingDestinationEventsRemove.errors || [];
+      const errorReturned = this.isInstance
+        ? data.auditEventsStreamingDestinationInstanceEventsRemove.errors
+        : data.auditEventsStreamingDestinationEventsRemove.errors;
+      const error = errorReturned || [];
 
       return error;
     },
     async addDestinationFilters(destinationId, filters) {
+      const { isInstance } = this;
       const { data } = await this.$apollo.mutate({
-        mutation: addExternalDestinationFilters,
+        mutation: this.filterAddMutation,
         variables: {
           destinationId,
           eventTypeFilters: filters,
         },
         update(cache, { data: updateData }) {
-          const { errors, eventTypeFilters } = updateData.auditEventsStreamingDestinationEventsAdd;
+          const { errors, eventTypeFilters } = isInstance
+            ? updateData.auditEventsStreamingDestinationInstanceEventsAdd
+            : updateData.auditEventsStreamingDestinationEventsAdd;
+
           if (errors.length) {
             return;
           }
 
           updateEventTypeFilters({
             store: cache,
+            isInstance,
             destinationId,
             filters: eventTypeFilters,
           });
         },
       });
-      const error = data.auditEventsStreamingDestinationEventsAdd.errors || [];
+      const errorReturned = this.isInstance
+        ? data.auditEventsStreamingDestinationInstanceEventsAdd.errors
+        : data.auditEventsStreamingDestinationEventsAdd.errors;
+      const error = errorReturned || [];
 
       return error;
     },
@@ -445,7 +521,7 @@ export default {
           }
         }
 
-        if (!this.isInstance && this.filters?.length > 0 && destinationId) {
+        if (this.filters?.length > 0 && destinationId) {
           const addDestinationFiltersErrors = await this.addDestinationFilters(
             destinationId,
             this.filters,
@@ -474,27 +550,21 @@ export default {
     async updateDestination() {
       this.errors = [];
       this.loading = true;
-      const existingHeaders = mapItemHeadersToFormData(this.item);
-      const changedHeaders = this.headers.filter(
-        (header) => header.name !== '' && header.value !== '',
-      );
 
       try {
         const errors = [];
 
-        if (existingHeaders.length > 0) {
-          const headersToDelete = this.findHeadersToDelete(existingHeaders, changedHeaders);
-          const headersToUpdate = this.findHeadersToUpdate(existingHeaders, changedHeaders);
-
-          errors.push(...(await this.deleteDestinationHeaders(headersToDelete)));
-          errors.push(...(await this.updateDestinationHeaders(headersToUpdate)));
+        if (this.existingHeaders.length > 0) {
+          errors.push(...(await this.deleteDestinationHeaders(this.headersToDelete)));
+          errors.push(...(await this.updateDestinationHeaders(this.headersToUpdate)));
         }
 
-        const headersToAdd = this.findHeadersToAdd(changedHeaders);
+        errors.push(...(await this.addDestinationHeaders(this.item.id, this.headersToAdd)));
 
-        errors.push(...(await this.addDestinationHeaders(this.item.id, headersToAdd)));
+        const { errors: destinationErrors = [] } = await this.updateDestinationUrl(this.item.id);
+        errors.push(...destinationErrors);
 
-        if (!this.isInstance && !isEqual(this.item?.eventTypeFilters, this.filters)) {
+        if (this.isEventTypeUpdated) {
           const removeFilters = this.item.eventTypeFilters.filter((f) => !this.filters.includes(f));
           const addFilters = this.filters.filter((f) => !this.item.eventTypeFilters.includes(f));
           if (removeFilters?.length) {
@@ -509,7 +579,7 @@ export default {
               this.item.id,
               addFilters,
             );
-            errors.push(...addDestinationFiltersErrors);
+            if (addDestinationFiltersErrors?.length) errors.push(...addDestinationFiltersErrors);
           }
         }
 
@@ -529,9 +599,6 @@ export default {
     },
     deleteDestination() {
       this.$refs.deleteModal.show();
-    },
-    isHeaderFilled(header) {
-      return header.name !== '' && header.value !== '';
     },
     headerNameExists(value) {
       return this.headers.some((header) => header.name === value);
@@ -579,7 +646,7 @@ export default {
       key: 'active',
       label: '',
       thClass: thClasses,
-      tdClass: tdClasses,
+      tdClass: activeTdClasses,
     },
     {
       key: 'name',
@@ -597,7 +664,7 @@ export default {
       key: 'actions',
       label: '',
       thClass: thClasses,
-      tdClass: finalTdClasses,
+      tdClass: actionsTdClasses,
     },
   ],
   DESTINATION_TYPE_HTTP,
@@ -630,6 +697,13 @@ export default {
     </gl-alert>
 
     <gl-form @submit.prevent="formSubmission">
+      <gl-form-group
+        :label="$options.i18n.DESTINATION_NAME_LABEL"
+        data-testid="destination-name-form-group"
+      >
+        <gl-form-input v-model="destinationName" data-testid="destination-name" />
+      </gl-form-group>
+
       <gl-form-group
         :label="$options.i18n.DESTINATION_URL_LABEL"
         data-testid="destination-url-form-group"
@@ -757,7 +831,7 @@ export default {
         </gl-button>
       </div>
 
-      <div v-if="!isInstance" class="gl-mb-5">
+      <div class="gl-mb-5">
         <label class="gl-display-block gl-font-lg" data-testid="filtering-header">{{
           $options.i18n.HEADER_FILTERING
         }}</label>

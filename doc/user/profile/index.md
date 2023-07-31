@@ -90,7 +90,7 @@ not.
 
 When visiting the public page of a user, you can only see the projects which you have privileges to.
 
-If the [public level is restricted](../admin_area/settings/visibility_and_access_controls.md#restrict-visibility-levels),
+If the [public level is restricted](../../administration/settings/visibility_and_access_controls.md#restrict-visibility-levels),
 user profiles are only visible to authenticated users.
 
 ## Add details to your profile with a README
@@ -337,14 +337,33 @@ You can disable searching with Zoekt and use Elasticsearch instead.
 1. Clear the **Enable advanced code search** checkbox.
 1. Select **Save changes**.
 
-## View your activity
+## View a user's activity
 
 GitLab tracks [user contribution activity](contributions_calendar.md).
-To view a summary of your activity, or the activity of other users:
+To view a user's activity:
 
-1. From a user's profile, select **Follow**.
+1. Go to the user's profile.
 1. In the GitLab menu, select **Activity**.
-1. Select the **Followed users** tab.
+
+A list of **Most Recent Activity** contributions is displayed.
+
+## View your activity
+
+To view your activity:
+
+1. On the left sidebar, expand the top-most chevron (**{chevron-down}**).
+1. Select **Your work**.
+1. Select **Activity**.
+1. Optional. To filter your activity by contribution type, in the **Your Activity** tab, select a tab:
+
+   - **All**: All contributions you made in your groups and projects.
+   - **Push events**: Push events you made in your projects.
+   - **Merge events**: Merge requests you accepted in your projects.
+   - **Issue events**: Issues you opened and closed in your projects.
+   - **Comments**: Comments you posted in your projects.
+   - **Wiki**: Wiki pages you created and updated in your projects.
+   - **Designs**: Designs you added, updated, and removed in your projects.
+   - **Team**: Projects you joined and left.
 
 ## Session duration
 
@@ -354,7 +373,7 @@ By default, you are signed out of GitLab after seven days (10080 minutes) of ina
 window, whichever comes first.
 
 GitLab administrators can
-[change this default](../admin_area/settings/account_and_limit_settings.md#customize-the-default-session-duration).
+[change this default](../../administration/settings/account_and_limit_settings.md#customize-the-default-session-duration).
 
 ### Stay signed in indefinitely
 
@@ -365,7 +384,7 @@ To remain signed in indefinitely, select the **Remember me** checkbox on the Git
 You remain signed in because, although the server sets a session time of one week, your browser stores a secure token
 that enables automatic reauthentication.
 
-GitLab administrators can [turn off the **Remember me** setting](../admin_area/settings/account_and_limit_settings.md#session-duration) for environments
+GitLab administrators can [turn off the **Remember me** setting](../../administration/settings/account_and_limit_settings.md#session-duration) for environments
 that require sessions to expire periodically for security or compliance purposes.
 
 ### Cookies used for sign-in

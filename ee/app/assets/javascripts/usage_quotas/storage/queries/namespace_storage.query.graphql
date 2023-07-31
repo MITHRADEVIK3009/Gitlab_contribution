@@ -21,9 +21,11 @@ query getNamespaceStorageStatistics(
     repositorySizeExcessProjectCount
     rootStorageStatistics {
       storageSize
+      costFactoredStorageSize
       repositorySize
       lfsObjectsSize
       containerRegistrySize
+      containerRegistrySizeIsEstimated
       buildArtifactsSize
       packagesSize
       wikiSize

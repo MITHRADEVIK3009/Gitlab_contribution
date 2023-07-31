@@ -28,4 +28,107 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :subscripti
     it { is_expected.to validate_presence_of(:purchase_xid) }
     it { is_expected.to validate_length_of(:purchase_xid).is_at_most(255) }
   end
+
+  describe 'scopes' do
+    shared_context 'with add-on purchases' do
+      let_it_be(:code_suggestions_add_on) { create(:gitlab_subscription_add_on) }
+
+      let_it_be(:code_suggestion_expired_purchase) do
+        create(:gitlab_subscription_add_on_purchase, expires_on: 1.day.ago, add_on: code_suggestions_add_on)
+      end
+
+      let_it_be(:code_suggestion_active_purchase) do
+        create(:gitlab_subscription_add_on_purchase, add_on: code_suggestions_add_on)
+      end
+
+      let_it_be(:code_suggestion_active_purchase_for_project) do
+        create(:gitlab_subscription_add_on_purchase, add_on: code_suggestions_add_on)
+      end
+
+      let_it_be(:project) do
+        create(:project, group: code_suggestion_active_purchase_for_project.namespace)
+      end
+    end
+
+    describe '.active' do
+      include_context 'with add-on purchases'
+
+      subject(:active_purchases) { described_class.active }
+
+      it 'returns all the purchases that are not expired' do
+        expect(active_purchases).to match_array(
+          [code_suggestion_active_purchase, code_suggestion_active_purchase_for_project]
+        )
+      end
+    end
+
+    describe '.by_add_on_name' do
+      include_context 'with add-on purchases'
+
+      it 'returns records filtered by namespace' do
+        expect(described_class.by_add_on_name('foo-bar')).to eq([])
+        expect(described_class.by_add_on_name('code_suggestions')).to match_array(
+          [code_suggestion_active_purchase, code_suggestion_active_purchase_for_project,
+            code_suggestion_expired_purchase]
+        )
+      end
+    end
+
+    describe '.for_code_suggestions' do
+      subject(:code_suggestion_purchases) { described_class.for_code_suggestions }
+
+      include_context 'with add-on purchases'
+
+      it 'returns all the purchases related to code_suggestions' do
+        expect(code_suggestion_purchases).to match_array(
+          [code_suggestion_active_purchase, code_suggestion_active_purchase_for_project,
+            code_suggestion_expired_purchase]
+        )
+      end
+    end
+
+    describe '.for_project' do
+      subject(:project_purchases) { described_class.for_project(project.id) }
+
+      include_context 'with add-on purchases'
+
+      it 'returns all the purchases related to a project' do
+        expect(project_purchases).to match_array(
+          [code_suggestion_active_purchase_for_project]
+        )
+      end
+    end
+  end
+
+  describe '#already_assigned?' do
+    let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
+
+    let(:user) { create(:user) }
+
+    subject { add_on_purchase.already_assigned?(user) }
+
+    context 'when the user has been already assigned' do
+      before do
+        create(:gitlab_subscription_user_add_on_assignment, add_on_purchase: add_on_purchase, user: user)
+      end
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when user is not already assigned' do
+      it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#active?' do
+    let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
+
+    subject { add_on_purchase.active? }
+
+    it { is_expected.to eq(true) }
+
+    context 'when subscription has expired' do
+      it { travel_to(add_on_purchase.expires_on + 1.day) { is_expected.to eq(false) } }
+    end
+  end
 end

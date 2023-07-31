@@ -64,6 +64,11 @@ class NotifyPreview < ActionMailer::Preview
     Notify.access_token_created_email(user, 'token_name').message
   end
 
+  def access_token_expired_email
+    token_names = []
+    Notify.access_token_expired_email(user, token_names).message
+  end
+
   def access_token_revoked_email
     Notify.access_token_revoked_email(user, 'token_name').message
   end
@@ -159,6 +164,13 @@ class NotifyPreview < ActionMailer::Preview
 
   def member_invited_email
     Notify.member_invited_email('project', member.id, '1234').message
+  end
+
+  def member_about_to_expire_email
+    cleanup do
+      member = project.add_member(user, Gitlab::Access::GUEST, expires_at: 7.days.from_now.to_date)
+      Notify.member_about_to_expire_email('project', member.id).message
+    end
   end
 
   def pages_domain_enabled_email
@@ -277,6 +289,13 @@ class NotifyPreview < ActionMailer::Preview
 
   def request_review_merge_request_email
     Notify.request_review_merge_request_email(user.id, merge_request.id, user.id).message
+  end
+
+  def new_review_email
+    review = Review.last
+    mr_author = review.merge_request.author
+
+    Notify.new_review_email(mr_author.id, review.id).message
   end
 
   def project_was_moved_email

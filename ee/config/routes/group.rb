@@ -195,7 +195,11 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       resources :compliance_framework_reports, only: [:index], constraints: { format: :csv }
     end
 
-    resources :dependencies, only: [:index]
+    resources :dependencies, only: [:index] do
+      collection do
+        get :locations, format: :json
+      end
+    end
 
     resource :push_rules, only: [:update]
 
@@ -206,6 +210,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       match :callback, to: 'omniauth_callbacks#group_saml', via: callback_methods
       get :sso, to: 'sso#saml'
       delete :unlink, to: 'sso#unlink'
+      post :microsoft_application
     end
 
     resource :scim_oauth, only: [:create], controller: :scim_oauth

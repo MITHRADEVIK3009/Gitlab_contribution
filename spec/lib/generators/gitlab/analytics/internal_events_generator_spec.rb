@@ -46,7 +46,7 @@ RSpec.describe Gitlab::Analytics::InternalEventsGenerator, :silence_stdout, feat
       "milestone" => "13.9",
       "introduced_by_url" => mr,
       "time_frame" => "7d",
-      "data_source" => "redis_hll",
+      "data_source" => "internal_events",
       "data_category" => "optional",
       "instrumentation_class" => "RedisHLLMetric",
       "distribution" => %w[ce ee],
@@ -83,7 +83,7 @@ RSpec.describe Gitlab::Analytics::InternalEventsGenerator, :silence_stdout, feat
     let(:identifiers) { %w[project user namespace] }
     let(:event_definition) do
       {
-        "category" => "GitlabInternalEvents",
+        "category" => "InternalEventTracking",
         "action" => event,
         "description" => description,
         "product_section" => section,
@@ -192,6 +192,14 @@ RSpec.describe Gitlab::Analytics::InternalEventsGenerator, :silence_stdout, feat
 
         it 'raises error' do
           expect { described_class.new([], options).invoke_all }.to raise_error(RuntimeError)
+        end
+      end
+
+      context 'with unique value passed with a dot' do
+        it 'creates a metric definition file using the template' do
+          described_class.new([], options.merge(unique: 'user.id')).invoke_all
+
+          expect(YAML.safe_load(File.read(metric_definition_path_7d))).to eq(metric_definition_7d)
         end
       end
 

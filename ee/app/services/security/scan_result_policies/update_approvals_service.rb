@@ -163,6 +163,8 @@ module Security
           vulnerability_states: approval_rule.vulnerability_states_for_branch,
           severity_levels: approval_rule.severity_levels,
           scanners: approval_rule.scanners,
+          fix_available: approval_rule.vulnerability_attribute_fix_available,
+          false_positive: approval_rule.vulnerability_attribute_false_positive,
           check_dismissed: check_dismissed
         }
 
@@ -179,7 +181,8 @@ module Security
           project: project,
           uuids: uuids,
           states: states_without_newly_detected(approval_rule.vulnerability_states),
-          allowed_count: approval_rule.vulnerabilities_allowed
+          allowed_count: approval_rule.vulnerabilities_allowed,
+          vulnerability_age: approval_rule.scan_result_policy_read&.vulnerability_age
         ).execute
       end
 

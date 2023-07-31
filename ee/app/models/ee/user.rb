@@ -36,6 +36,7 @@ module EE
       validate :cannot_be_admin_and_auditor
 
       after_create :perform_user_cap_check
+      after_update :email_changed_hook, if: :saved_change_to_email?
 
       delegate :shared_runners_minutes_limit, :shared_runners_minutes_limit=,
         :extra_shared_runners_minutes_limit, :extra_shared_runners_minutes_limit=,
@@ -135,6 +136,8 @@ module EE
       scope :with_invalid_expires_at_tokens, ->(expiration_date) do
         where(id: ::PersonalAccessToken.with_invalid_expires_at(expiration_date).select(:user_id))
       end
+
+      scope :with_scim_identities_by_extern_uid, ->(extern_uid) { joins(:scim_identities).merge(ScimIdentity.with_extern_uid(extern_uid)) }
 
       accepts_nested_attributes_for :namespace
       accepts_nested_attributes_for :custom_attributes
@@ -300,7 +303,7 @@ module EE
     def available_subgroups_with_custom_project_templates(group_id = nil)
       found_groups = GroupsWithTemplatesFinder.new(group_id).execute
 
-      GroupsFinder.new(self, min_access_level: ::Gitlab::Access::DEVELOPER)
+      ::GroupsFinder.new(self, min_access_level: ::Gitlab::Access::DEVELOPER)
         .execute
         .where(id: found_groups.select(:custom_project_templates_group_id))
         .preload(:projects)
@@ -456,6 +459,10 @@ module EE
       user_detail.enterprise_group_id == group.id
     end
 
+    def enterprise_user?
+      user_detail.enterprise_group_id.present?
+    end
+
     def gitlab_employee?
       gitlab_team_member?
     end
@@ -582,7 +589,7 @@ module EE
 
     def any_group_with_ai_available?
       Rails.cache.fetch(['users', id, 'group_with_ai_enabled'], expires_in: GROUP_WITH_AI_ENABLED_CACHE_PERIOD) do
-        groups.roots.namespace_settings_with_ai_enabled.with_ai_supported_plan.any?
+        member_namespaces.namespace_settings_with_ai_enabled.with_ai_supported_plan.any?
       end
     end
 
@@ -687,6 +694,14 @@ module EE
 
       run_after_commit do
         SetUserStatusBasedOnUserCapSettingWorker.perform_async(id)
+      end
+    end
+
+    def email_changed_hook
+      run_after_commit do
+        if enterprise_user?
+          ::Groups::EnterpriseUsers::DisassociateWorker.perform_async(id)
+        end
       end
     end
 

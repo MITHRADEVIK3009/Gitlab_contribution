@@ -338,13 +338,24 @@ module Gitlab
       # Return repo size in megabytes
       def size
         if Feature.enabled?(:use_repository_info_for_repository_size)
-          bytes = gitaly_repository_client.repository_info.size
-
-          (bytes.to_f / 1024 / 1024).round(2)
+          repository_info_size_megabytes
         else
           kilobytes = gitaly_repository_client.repository_size
+          repository_size_megabytes = (kilobytes.to_f / 1024).round(2)
 
-          (kilobytes.to_f / 1024).round(2)
+          if Feature.enabled?(:log_discrepancies_repository_info_for_repository_size)
+            repository_info_megabytes = repository_info_size_megabytes
+            if repository_info_megabytes != repository_size_megabytes
+              Gitlab::AppJsonLogger.info(
+                message: "Discrepancy between RepositorySize and RepositoryInfo",
+                repository_size_megabytes: repository_size_megabytes,
+                repository_info_megabytes: repository_info_megabytes,
+                project_id: container.id
+              )
+            end
+          end
+
+          repository_size_megabytes
         end
       end
 
@@ -406,20 +417,13 @@ module Gitlab
         return [] if newrevs.empty?
 
         newrevs = newrevs.uniq.sort
-        if Feature.enabled?(:fix_new_blobs_memoization, container)
-          @new_blobs ||= {}
-          @new_blobs[newrevs] ||= blobs(
-            ['--not', '--all', '--not'] + newrevs,
-            with_paths: true,
-            dynamic_timeout: dynamic_timeout
-          ).to_a
-        else
-          @new_blobs ||= Hash.new do |h, revs|
-            h[revs] = blobs(['--not', '--all', '--not'] + newrevs, with_paths: true, dynamic_timeout: dynamic_timeout)
-          end
 
-          @new_blobs[newrevs]
-        end
+        @new_blobs ||= {}
+        @new_blobs[newrevs] ||= blobs(
+          ['--not', '--all', '--not'] + newrevs,
+          with_paths: true,
+          dynamic_timeout: dynamic_timeout
+        ).to_a
       end
 
       # List blobs reachable via a set of revisions. Supports the
@@ -532,15 +536,13 @@ module Gitlab
         empty_diff_stats
       end
 
-      def find_changed_paths(commits, merge_commit_diff_mode: nil)
-        processed_commits = commits.reject { |ref| ref.blank? || Gitlab::Git.blank_ref?(ref) }
+      def find_changed_paths(treeish_objects, merge_commit_diff_mode: nil)
+        processed_objects = treeish_objects.compact
 
-        return [] if processed_commits.empty?
+        return [] if processed_objects.empty?
 
         wrapped_gitaly_errors do
-          gitaly_commit_client.find_changed_paths(
-            processed_commits, merge_commit_diff_mode: merge_commit_diff_mode
-          )
+          gitaly_commit_client.find_changed_paths(processed_objects, merge_commit_diff_mode: merge_commit_diff_mode)
         end
       rescue CommandError, TypeError, NoRepository
         []
@@ -746,6 +748,16 @@ module Gitlab
         delete_refs(branch_name)
       rescue CommandError => e
         raise DeleteBranchError, e
+      end
+
+      def async_delete_refs(*refs)
+        raise "async_delete_refs only supports project repositories" unless container.is_a?(Project)
+
+        records = refs.map do |ref|
+          BatchedGitRefUpdates::Deletion.new(project_id: container.id, ref: ref, created_at: Time.current, updated_at: Time.current)
+        end
+
+        BatchedGitRefUpdates::Deletion.bulk_insert!(records)
       end
 
       def delete_refs(...)
@@ -1172,6 +1184,12 @@ module Gitlab
       end
 
       private
+
+      def repository_info_size_megabytes
+        bytes = gitaly_repository_client.repository_info.size
+
+        Gitlab::Utils.bytes_to_megabytes(bytes).round(2)
+      end
 
       def empty_diff_stats
         Gitlab::Git::DiffStatsCollection.new([])

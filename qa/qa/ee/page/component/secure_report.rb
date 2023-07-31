@@ -35,11 +35,14 @@ module QA
             end
           end
 
-          def filter_report_type(report)
+          def filter_report_type(report, project_filter = true)
             click_element(:filter_tool_dropdown)
 
-            click_element "filter_#{report.downcase.tr(" ", "_")}_dropdown_item"
-
+            if project_filter
+              find("[data-testid='listbox-item-GitLab.#{report.upcase.tr(" ", "_")}']").click
+            else
+              find("[data-testid='listbox-item-#{report.upcase.tr(" ", "_")}']").click
+            end
             # Click the dropdown to close the modal and ensure it isn't open if this function is called again
             click_element(:filter_tool_dropdown)
           end
@@ -77,7 +80,7 @@ module QA
           end
 
           def status_dropdown_button_selector
-            "[data-qa-selector='filter_status_dropdown'] > button"
+            "[data-testid='filter-status-dropdown'] > button"
           end
 
           def status_item_selector(status)
@@ -90,7 +93,7 @@ module QA
           end
 
           def activity_dropdown_button_selector
-            "[data-qa-selector='filter_activity_dropdown'] > button"
+            "[data-testid='filter-activity-dropdown'] > button"
           end
 
           def activity_item_selector(activity_name)
@@ -104,9 +107,9 @@ module QA
           end
 
           def has_vulnerability_info_content?(name)
-            retry_until(reload: true, sleep_interval: 2, max_attempts: 3) do
+            retry_until(reload: true, sleep_interval: 2, max_attempts: 2, message: 'Finding "Security Finding" text') do
               click_link('Security') unless has_element?(:security_report_content)
-              has_element?(:vulnerability_info_content, text: name)
+              has_element?(:vulnerability_info_content, text: name, wait: 1)
             end
           end
 

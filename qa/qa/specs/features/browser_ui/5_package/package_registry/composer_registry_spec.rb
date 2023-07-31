@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Package', :object_storage, except: { job: 'relative-url' }, product_group: :package_registry do
-    describe 'Composer Repository' do
+  RSpec.describe 'Package', :object_storage, product_group: :package_registry do
+    describe 'Composer Repository', :external_api_calls do
       include Runtime::Fixtures
 
       let(:project) do
@@ -29,8 +29,7 @@ module QA
       end
 
       let!(:gitlab_address_with_port) do
-        uri = URI.parse(Runtime::Scenario.gitlab_address)
-        "#{uri.scheme}://#{uri.host}:#{uri.port}"
+        Support::GitlabAddress.address_with_port
       end
 
       before do

@@ -134,12 +134,12 @@ export default {
     </gl-button>
 
     <gl-button
-      v-if="canUpdate"
+      v-if="canUpdate && !glFeatures.moveCloseIntoDropdown"
       :loading="epicStatusChangeInProgress"
       :class="actionButtonClass"
       category="secondary"
       class="gl-display-none gl-sm-display-block gl-sm-ml-3"
-      data-qa-selector="close_reopen_epic_button"
+      data-testid="toggle-status-button"
       @click="toggleEpicStatus(isEpicOpen)"
     >
       {{ actionButtonText }}
@@ -155,6 +155,7 @@ export default {
       text-sr-only
       :title="$options.i18n.dropdownText"
       :aria-label="$options.i18n.dropdownText"
+      data-testid="desktop-dropdown"
       no-caret
       right
     >
@@ -166,6 +167,13 @@ export default {
         />
         <gl-dropdown-divider />
       </template>
+      <gl-dropdown-item
+        v-if="canUpdate && glFeatures.moveCloseIntoDropdown"
+        data-testid="toggle-status-button"
+        @click="toggleEpicStatus(isEpicOpen)"
+      >
+        {{ actionButtonText }}
+      </gl-dropdown-item>
       <gl-dropdown-item v-if="canCreate" :href="newEpicWebUrl">
         {{ $options.i18n.newEpicText }}
       </gl-dropdown-item>

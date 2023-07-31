@@ -30,6 +30,7 @@ module.exports = (path, options = {}) => {
       '^@gitlab/ui/dist/([^.]*)$': [
         '<rootDir>/node_modules/@gitlab/ui/src/$1.vue',
         '<rootDir>/node_modules/@gitlab/ui/src/$1.js',
+        '<rootDir>/node_modules/@gitlab/ui/dist/$1.js',
       ],
       '^@gitlab/ui$': '<rootDir>/node_modules/@gitlab/ui/src/index.js',
     });
@@ -202,6 +203,7 @@ module.exports = (path, options = {}) => {
     '@gitlab/favicon-overlay',
     '@gitlab/cluster-client',
     'bootstrap-vue',
+    'gridstack',
     'three',
     'monaco-editor',
     'monaco-yaml',

@@ -307,23 +307,15 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
 
     it 'changes the settings and saves successfully' do
-      date = Date.parse('2020-01-04')
-
       page.within('[data-testid="as-free-user-cap"]') do
         check _('Enable dashboard limits on namespaces')
         fill_in 'application_setting[dashboard_limit]', with: 5
-        fill_in 'application_setting[dashboard_notification_limit]', with: 6
-        fill_in 'application_setting[dashboard_enforcement_limit]', with: 7
-        fill_in 'application_setting[dashboard_limit_new_namespace_creation_enforcement_date]', with: date
         click_button 'Save changes'
       end
 
       expect(page).to have_content 'Application settings saved successfully'
       expect(current_settings.dashboard_limit_enabled).to be true
       expect(current_settings.dashboard_limit).to eq 5
-      expect(current_settings.dashboard_notification_limit).to eq 6
-      expect(current_settings.dashboard_enforcement_limit).to eq 7
-      expect(current_settings.dashboard_limit_new_namespace_creation_enforcement_date).to eq date
     end
   end
 
@@ -503,7 +495,7 @@ RSpec.describe 'Admin updates EE-only settings' do
         expect(page).to have_field(s_('GitAbuse|Number of repositories'), with: 5)
         expect(page).to have_field(s_('GitAbuse|Reporting time period (seconds)'), with: 300)
         expect(page).to have_content(user.name)
-        expect(page).to have_selector('[data-testid="auto-ban-users-toggle"] > .gl-toggle.is-checked')
+        expect(page).to have_selector('[data-testid="auto-ban-users-toggle"] .gl-toggle.is-checked')
       end
 
       it 'shows form errors when the input value is blank' do
@@ -563,6 +555,36 @@ RSpec.describe 'Admin updates EE-only settings' do
         click_button s_('GroupSAML|Generate a SCIM token')
         expect(page).to have_content s_('GroupSaml|Your SCIM token')
         expect(page).to have_content s_('GroupSaml|SCIM API endpoint URL')
+      end
+    end
+  end
+
+  describe 'Namespace storage cost factor for forks setting', feature_category: :consumables_cost_management do
+    context 'when checking namespace plans' do
+      before do
+        stub_ee_application_setting(check_namespace_plan: true)
+      end
+
+      it 'saves the cost factor for forks' do
+        visit namespace_storage_admin_application_settings_path
+
+        fill_in 'Cost factor for forks of projects', with: '0.008'
+
+        click_button 'Save changes'
+
+        expect(page).to have_content 'Application settings saved successfully'
+        expect(page).to have_field 'Cost factor for forks of projects', with: '0.008'
+      end
+
+      it 'shows an error when the cost factor is out of range' do
+        visit namespace_storage_admin_application_settings_path
+
+        fill_in 'Cost factor for forks of projects', with: '2.0'
+
+        click_button 'Save changes'
+
+        expect(page).to have_content 'Application settings update failed'
+        expect(page).to have_content 'Namespace storage forks cost factor must be less than or equal to 1'
       end
     end
   end

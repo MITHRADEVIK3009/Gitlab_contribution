@@ -73,7 +73,7 @@ describe('Audit Events GraphQL cache updates', () => {
       externalAuditEventDestination: newDestination,
     } = destinationCreateMutationPopulator().data.externalAuditEventDestinationCreate;
 
-    it('adds new destination to list of destinations for specific fullPath', () => {
+    it('adds new destination to beginning of list of destinations for specific fullPath', () => {
       const { length: originalDestinationsLengthForGroup1 } = getDestinations(GROUP1_PATH);
       const { length: originalDestinationsLengthForGroup2 } = getDestinations(GROUP2_PATH);
 
@@ -84,9 +84,7 @@ describe('Audit Events GraphQL cache updates', () => {
       });
 
       expect(getDestinations(GROUP1_PATH)).toHaveLength(originalDestinationsLengthForGroup1 + 1);
-      expect(getDestinations(GROUP1_PATH)).toStrictEqual(
-        expect.arrayContaining([expect.objectContaining({ id: newDestination.id })]),
-      );
+      expect(getDestinations(GROUP1_PATH)[0].id).toBe(newDestination.id);
       expect(getDestinations(GROUP2_PATH)).toHaveLength(originalDestinationsLengthForGroup2);
     });
 
@@ -367,6 +365,65 @@ describe('Audit Events GraphQL cache updates', () => {
           fullPath: 'instance',
           destinationId: 'non-existing-id',
           headerId: 'fake-id',
+        }),
+      ).not.toThrow();
+    });
+  });
+
+  describe('updateInstanceEventTypeFilters', () => {
+    it('updates event type filters on specified destination', () => {
+      const [, secondDestination] = getInstanceDestinations();
+
+      const newFilters = ['add_gpg_key', 'user_created'];
+
+      updateEventTypeFilters({
+        store: cache,
+        isInstance: true,
+        destinationId: secondDestination.id,
+        filters: newFilters,
+      });
+
+      const [, secondDestinationAfterUpdate] = getInstanceDestinations();
+
+      expect(secondDestinationAfterUpdate.eventTypeFilters).toStrictEqual(newFilters);
+    });
+
+    it('does not throw on non-existing destination', () => {
+      expect(() =>
+        updateEventTypeFilters({
+          store: cache,
+          isInstance: true,
+          destinationId: 'non-existing-id',
+          filters: [],
+        }),
+      ).not.toThrow();
+    });
+  });
+
+  describe('removeInstanceEventTypeFilters', () => {
+    it('removes event type filters on specified destination', () => {
+      const [firstDestination] = getInstanceDestinations();
+      const [firstFilter, ...restFilters] = firstDestination.eventTypeFilters;
+
+      removeEventTypeFilters({
+        store: cache,
+        fullPath: 'instance',
+        destinationId: firstDestination.id,
+        filtersToRemove: [firstFilter],
+      });
+
+      const [firstDestinationAfterUpdate] = getInstanceDestinations();
+
+      expect(firstDestinationAfterUpdate.eventTypeFilters).toStrictEqual(restFilters);
+    });
+
+    it('does not throw on non-existing destination', () => {
+      expect(() =>
+        removeEventTypeFilters({
+          store: cache,
+          fullPath: 'instance',
+          destinationId: 'non-existing-id',
+          filtersToRemove: [],
         }),
       ).not.toThrow();
     });

@@ -21,7 +21,7 @@ the tiers are no longer mentioned in GitLab documentation:
 - [Code owners](../user/project/codeowners/index.md)
 - Description templates:
   - [Setting a default template for merge requests and issues](../user/project/description_templates.md#set-a-default-template-for-merge-requests-and-issues)
-- [Email from GitLab](../user/admin_area/email_from_gitlab.md)
+- [Email from GitLab](../administration/email_from_gitlab.md)
 - Groups:
   - [Creating group memberships via CN](../user/group/access_and_permissions.md#create-group-links-via-cn)
   - [Group push rules](../user/group/access_and_permissions.md#group-push-rules)
@@ -84,7 +84,7 @@ the tiers are no longer mentioned in GitLab documentation:
 - Reference Architecture information:
   - [Zero downtime upgrades](../administration/reference_architectures/index.md#zero-downtime-upgrades)
 - Repositories:
-  - [Repository size limit](../user/admin_area/settings/account_and_limit_settings.md#repository-size-limit)
+  - [Repository size limit](../administration/settings/account_and_limit_settings.md#repository-size-limit)
   - Repository mirroring:
     - [Pull mirroring](../user/project/repository/mirror/pull.md) outside repositories in a GitLab repository
     - [Overwrite diverged branches](../user/project/repository/mirror/pull.md#overwrite-diverged-branches)
@@ -107,7 +107,7 @@ the tiers are no longer mentioned in GitLab documentation:
   - [Filtering merge requests](../user/project/merge_requests/index.md#filter-the-list-of-merge-requests) by approvers
   - [Filtering merge requests](../user/project/merge_requests/index.md#filter-the-list-of-merge-requests) by "approved by"
   - [Advanced search (Elasticsearch)](../user/search/advanced_search.md)
-- [Service Desk](../user/project/service_desk.md)
+- [Service Desk](../user/project/service_desk/index.md)
 - [Storage usage statistics](../user/usage_quotas.md#storage-usage-statistics)
 
 The following developer features continue to be available to Starter and

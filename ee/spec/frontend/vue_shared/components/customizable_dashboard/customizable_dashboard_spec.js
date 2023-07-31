@@ -15,7 +15,6 @@ import {
   NEW_DASHBOARD_SLUG,
 } from 'ee/vue_shared/components/customizable_dashboard/constants';
 import { loadCSSFile } from '~/lib/utils/css_utils';
-import { createAlert } from '~/alert';
 import waitForPromises from 'helpers/wait_for_promises';
 import {
   filtersToQueryParams,
@@ -26,13 +25,6 @@ import VisualizationSelector from 'ee/vue_shared/components/customizable_dashboa
 import { NEW_DASHBOARD } from 'ee/analytics/analytics_dashboards/constants';
 import { TEST_VISUALIZATION } from 'ee_jest/analytics/analytics_dashboards/mock_data';
 import { dashboard, builtinDashboard, mockDateRangeFilterChangePayload } from './mock_data';
-
-const mockAlertDismiss = jest.fn();
-jest.mock('~/alert', () => ({
-  createAlert: jest.fn().mockImplementation(() => ({
-    dismiss: mockAlertDismiss,
-  })),
-}));
 
 jest.mock('gridstack', () => ({
   GridStack: {
@@ -163,7 +155,6 @@ describe('CustomizableDashboard', () => {
 
     it.each(
       dashboard.panels.map((panel, index) => [
-        panel.id,
         panel.title,
         panel.visualization,
         panel.gridAttributes,
@@ -172,7 +163,7 @@ describe('CustomizableDashboard', () => {
       ]),
     )(
       'should render the panel for %s',
-      (id, title, visualization, gridAttributes, queryOverrides, index) => {
+      (title, visualization, gridAttributes, queryOverrides, index) => {
         expect(findPanels().at(index).props()).toMatchObject({
           title,
           visualization,
@@ -181,24 +172,12 @@ describe('CustomizableDashboard', () => {
         });
 
         expect(findGridStackPanels().at(index).attributes()).toMatchObject({
-          'gs-id': `${id}`,
+          'gs-id': `${index}`,
           'gs-h': `${gridAttributes.height}`,
           'gs-w': `${gridAttributes.width}`,
         });
       },
     );
-
-    it('calls createAlert when a panel emits an error', () => {
-      const error = new Error('foo');
-
-      findPanels().at(0).vm.$emit('error', error);
-
-      expect(createAlert).toHaveBeenCalledWith({
-        message: `An error occured while loading the ${dashboard.panels[0].title} panel.`,
-        captureError: true,
-        error,
-      });
-    });
 
     it('does not show the Edit Button for a custom dashboard', () => {
       expect(findEditButton().exists()).toBe(false);
@@ -216,16 +195,6 @@ describe('CustomizableDashboard', () => {
   describe('beforeDestroy', () => {
     beforeEach(() => {
       createWrapper();
-    });
-
-    it('should dismiss the alert', async () => {
-      findPanels().at(0).vm.$emit('error', new Error());
-
-      wrapper.destroy();
-
-      await nextTick();
-
-      expect(mockAlertDismiss).toHaveBeenCalled();
     });
   });
 
@@ -286,10 +255,10 @@ describe('CustomizableDashboard', () => {
       });
 
       it('updates panels when their values change', async () => {
-        await wrapper.vm.updatePanelWithGridStackItem({ id: 1, x: 10, y: 20, w: 30, h: 40 });
+        await wrapper.vm.updatePanelWithGridStackItem({ id: '0', x: 10, y: 20, w: 30, h: 40 });
 
         expect(findGridStackPanels().at(0).attributes()).toMatchObject({
-          id: 'panel-1',
+          id: 'panel-0',
           'gs-h': '40',
           'gs-w': '30',
           'gs-x': '10',

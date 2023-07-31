@@ -5,7 +5,7 @@ module Types
     graphql_name 'Epic'
     description 'Represents an epic'
 
-    connection_type_class(Types::CountableConnectionType)
+    connection_type_class Types::CountableConnectionType
 
     include ::Gitlab::Graphql::Aggregations::Epics::Constants
 
@@ -16,10 +16,10 @@ module Types
 
     present_using EpicPresenter
 
-    implements(Types::Notes::NoteableInterface)
-    implements(Types::CurrentUserTodos)
-    implements(Types::EventableType)
-    implements(Types::TodoableInterface)
+    implements Types::Notes::NoteableInterface
+    implements Types::CurrentUserTodos
+    implements Types::EventableType
+    implements Types::TodoableInterface
 
     field :confidential, GraphQL::Types::Boolean,
       null: true, description: 'Indicates if the epic is confidential.'
@@ -157,7 +157,7 @@ module Types
 
     field :award_emoji, Types::AwardEmojis::AwardEmojiType.connection_type,
       null: true,
-      description: 'List of award emojis associated with the epic.'
+      description: 'List of emoji reactions associated with the epic.'
 
     field :ancestors, Types::EpicType.connection_type,
       null: true, complexity: 5, resolver: ::Resolvers::EpicAncestorsResolver,

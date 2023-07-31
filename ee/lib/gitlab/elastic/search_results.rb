@@ -9,16 +9,17 @@ module Gitlab
       ELASTIC_COUNT_LIMIT = 10000
       DEFAULT_PER_PAGE = Gitlab::SearchResults::DEFAULT_PER_PAGE
 
-      attr_reader :current_user, :query, :public_and_internal_projects, :order_by, :sort, :filters
+      attr_reader :current_user, :query, :public_and_internal_projects, :order_by, :sort, :filters, :root_ancestor_ids
 
       # Limit search results by passed projects
       # It allows us to search only for projects user has access to
       attr_reader :limit_project_ids
 
-      def initialize(current_user, query, limit_project_ids = nil, public_and_internal_projects: true, order_by: nil, sort: nil, filters: {})
+      def initialize(current_user, query, limit_project_ids = nil, root_ancestor_ids: nil, public_and_internal_projects: true, order_by: nil, sort: nil, filters: {})
         @current_user = current_user
         @query = query
         @limit_project_ids = limit_project_ids
+        @root_ancestor_ids = root_ancestor_ids
         @public_and_internal_projects = public_and_internal_projects
         @order_by = order_by
         @sort = sort
@@ -39,6 +40,8 @@ module Gitlab
           eager_load(milestones, page, per_page, preload_method, project: [:route, :namespace])
         when 'notes'
           eager_load(notes, page, per_page, preload_method, project: [:route, :namespace])
+        when 'epics'
+          eager_load(epics, page, per_page, preload_method, nil)
         when 'blobs'
           blobs(page: page, per_page: per_page, preload_method: preload_method)
         when 'wiki_blobs'
@@ -87,6 +90,8 @@ module Gitlab
           elastic_search_limited_counter_with_delimiter(issues_count)
         when 'merge_requests'
           elastic_search_limited_counter_with_delimiter(merge_requests_count)
+        when 'epics'
+          elastic_search_limited_counter_with_delimiter(epics_count)
         when 'milestones'
           elastic_search_limited_counter_with_delimiter(milestones_count)
         when 'users'
@@ -156,6 +161,14 @@ module Gitlab
                                   else
                                     merge_requests(count_only: true).total_count
                                   end
+      end
+
+      def epics_count
+        @epics_count ||= if strong_memoized?(:epics)
+                           epics.total_count
+                         else
+                           epics(count_only: true).total_count
+                         end
       end
 
       def milestones_count
@@ -286,7 +299,7 @@ module Gitlab
         when :projects
           base_options.merge(filters.slice(:include_archived))
         when :merge_requests
-          base_options.merge(filters.slice(:order_by, :sort, :state))
+          base_options.merge(filters.slice(:order_by, :sort, :state, :include_archived))
         when :issues
           base_options.merge(filters.slice(:order_by, :sort, :confidential, :state, :labels, :include_archived))
         when :milestones
@@ -299,6 +312,8 @@ module Gitlab
           base_options.merge(admin: current_user&.admin?, routing_disabled: true) # rubocop:disable Cop/UserAdmin
         when :blobs
           base_options.merge(filters.slice(:language))
+        when :wiki_blobs
+          base_options.merge(root_ancestor_ids: root_ancestor_ids, routing_disabled: !reindex_wikis_to_fix_routing_done?)
         else
           base_options
         end
@@ -334,6 +349,10 @@ module Gitlab
 
       def notes(count_only: false)
         scope_results :notes, Note, count_only: count_only
+      end
+
+      def epics(count_only: false)
+        scope_results :epics, Epic, count_only: count_only
       end
 
       def users(page: 1, per_page: DEFAULT_PER_PAGE, count_only: false, preload_method: nil)
@@ -445,6 +464,10 @@ module Gitlab
       def self.get_highlight_content(result)
         content_key = use_separate_wiki_index?(result['_source']['type']) ? 'content' : 'blob.content'
         result.dig('highlight', content_key)&.first || ''
+      end
+
+      def reindex_wikis_to_fix_routing_done?
+        ::Elastic::DataMigrationService.migration_has_finished?(:reindex_wikis_to_fix_routing)
       end
     end
   end

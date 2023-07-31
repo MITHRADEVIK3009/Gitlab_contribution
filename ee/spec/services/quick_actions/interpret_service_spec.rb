@@ -450,66 +450,6 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
     end
 
-    context "summarize_diff command" do
-      let(:content) { "/summarize_diff" }
-      let(:summarize_flag) { true }
-      let(:summarize_diff_enabled) { true }
-
-      before do
-        stub_feature_flags(summarize_diff_quick_action: summarize_flag)
-
-        allow(::Llm::MergeRequests::SummarizeDiffService).to receive(:enabled?).and_return(summarize_diff_enabled)
-      end
-
-      context "when the checks are enabled" do
-        context 'when summarize_diff_vertex is enabled' do
-          before do
-            allow_next_instance_of(Gitlab::Llm::VertexAi::Client) do |llm_client|
-              allow(llm_client).to receive(:text)
-            end
-          end
-
-          it "applies /summarize_diff" do
-            _, _, msg = service.execute(content, merge_request)
-
-            expect(msg).to include("Request for summary queued")
-          end
-        end
-
-        context 'when summarize_diff_vertex is disabled' do
-          before do
-            stub_feature_flags(summarize_diff_vertex: false)
-          end
-
-          it "applies /summarize_diff" do
-            _, _, msg = service.execute(content, merge_request)
-
-            expect(msg).to include("Request for summary queued")
-          end
-        end
-      end
-
-      context "when :summarize_diff_quick_action feature flag is disabled" do
-        let(:summarize_flag) { false }
-
-        it "doesn't apply /summarize_diff" do
-          _, _, msg = service.execute(content, merge_request)
-
-          expect(msg).to include("Could not apply summarize_diff command")
-        end
-      end
-
-      context "when SummarizeDiffService is disabled" do
-        let(:summarize_diff_enabled) { false }
-
-        it "doesn't apply /summarize_diff" do
-          _, _, msg = service.execute(content, merge_request)
-
-          expect(msg).to include("Could not apply summarize_diff command")
-        end
-      end
-    end
-
     context 'iteration command' do
       let_it_be(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: group)) }
 
@@ -1484,10 +1424,29 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
     end
 
     context 'when the merge request is not approved' do
-      it_behaves_like 'failed command', 'Could not apply merge command.' do
-        let(:content) { '/merge' }
-        let(:issuable) { merge_request }
-        let!(:rule) { create(:any_approver_rule, merge_request: merge_request, approvals_required: 1) }
+      let!(:rule) { create(:any_approver_rule, merge_request: merge_request, approvals_required: 1) }
+      let(:content) { '/merge' }
+
+      context 'when "merge_when_checks_pass" is enabled' do
+        let(:service) { described_class.new(project, current_user, { merge_request_diff_head_sha: merge_request.diff_head_sha }) }
+
+        it 'runs merge command and returns merge message' do
+          _, updates, message = service.execute(content, merge_request)
+
+          expect(updates).to eq(merge: merge_request.diff_head_sha)
+
+          expect(message).to eq('Scheduled to merge this merge request (Merge when checks pass).')
+        end
+      end
+
+      context 'when "merge_when_checks_pass" is disabled' do
+        before do
+          stub_feature_flags(merge_when_checks_pass: false)
+        end
+
+        it_behaves_like 'failed command', 'Could not apply merge command.' do
+          let(:issuable) { merge_request }
+        end
       end
     end
 

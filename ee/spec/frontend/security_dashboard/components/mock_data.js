@@ -68,7 +68,6 @@ export const projectClusters = {
 };
 
 export const clusterImageScanningVulnerability = {
-  hasSolutions: null,
   mergeRequest: null,
   __typename: 'Vulnerability',
   id: 'gid://gitlab/Vulnerability/22087293',
@@ -110,7 +109,6 @@ export const generateVulnerabilities = () => [
   {
     id: 'id_0',
     detectedAt: '2020-07-29T15:36:54Z',
-    hasSolutions: true,
     mergeRequest: {
       id: 'mr-1',
       webUrl: 'www.testmr.com/1',
@@ -128,6 +126,7 @@ export const generateVulnerabilities = () => [
         name: 'Gemnasium-2018-1234',
       },
     ],
+    dismissalReason: 'USED_IN_TESTS',
     title: 'Vulnerability 0',
     severity: 'critical',
     state: 'DISMISSED',
@@ -177,7 +176,6 @@ export const generateVulnerabilities = () => [
     id: 'id_1',
     detectedAt: '2020-07-22T19:31:24Z',
     resolvedOnDefaultBranch: false,
-    hasSolutions: false,
     issueLinks: [],
     identifiers: [
       {
@@ -185,6 +183,7 @@ export const generateVulnerabilities = () => [
         name: 'Gemnasium-2018-1234',
       },
     ],
+    dismissalReason: null,
     title: 'Vulnerability 1',
     severity: 'high',
     state: 'DETECTED',
@@ -210,6 +209,7 @@ export const generateVulnerabilities = () => [
     resolvedOnDefaultBranch: false,
     issueLinks: [],
     identifiers: [],
+    dismissalReason: null,
     title: 'Vulnerability 2',
     severity: 'high',
     state: 'DETECTED',
@@ -236,6 +236,7 @@ export const generateVulnerabilities = () => [
     resolvedOnDefaultBranch: true,
     issueLinks: [],
     identifiers: [],
+    dismissalReason: null,
     reportType: '',
     severity: 'high',
     state: 'DETECTED',
@@ -260,6 +261,7 @@ export const generateVulnerabilities = () => [
     resolvedOnDefaultBranch: true,
     issueLinks: [],
     identifiers: [],
+    dismissalReason: null,
     reportType: 'DAST',
     location: {},
     project: {
@@ -280,6 +282,7 @@ export const generateVulnerabilities = () => [
     resolvedOnDefaultBranch: false,
     issueLinks: [],
     identifiers: [],
+    dismissalReason: null,
     reportType: 'DEPENDENCY_SCANNING',
     location: {
       path: '/v1/trees',
@@ -302,6 +305,7 @@ export const generateVulnerabilities = () => [
     resolvedOnDefaultBranch: false,
     issueLinks: [],
     identifiers: [],
+    dismissalReason: null,
     reportType: 'DEPENDENCY_SCANNING',
     location: {
       path: '/v1/trees',

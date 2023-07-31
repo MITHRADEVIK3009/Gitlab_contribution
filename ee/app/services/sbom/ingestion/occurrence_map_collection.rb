@@ -12,7 +12,7 @@ module Sbom
       def each
         return to_enum(:each) unless block_given?
 
-        sbom_report.components.each do |report_component|
+        sbom_report.components.sort.each do |report_component|
           yield OccurrenceMap.new(report_component, sbom_report.source)
         end
       end

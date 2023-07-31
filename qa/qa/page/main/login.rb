@@ -43,6 +43,7 @@ module QA
           element :github_login_button
           element :oidc_login_button
           element :gitlab_oauth_login_button
+          element :facebook_login_button
         end
 
         view 'app/views/layouts/devise.html.haml' do
@@ -186,6 +187,11 @@ module QA
           click_element :github_login_button
         end
 
+        def sign_in_with_facebook
+          set_initial_password_if_present
+          click_element :facebook_login_button
+        end
+
         def sign_in_with_saml
           set_initial_password_if_present
           click_element :saml_login_button
@@ -254,10 +260,6 @@ module QA
           end
 
           Flow::UserOnboarding.onboard_user
-
-          wait_for_gitlab_to_respond
-
-          Page::Main::Menu.perform(&:enable_new_navigation) if Runtime::Env.super_sidebar_enabled?
 
           wait_for_gitlab_to_respond
 

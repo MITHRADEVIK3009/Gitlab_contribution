@@ -6,8 +6,6 @@ module Namespaces
       CURRENT_SIZE_CACHE_KEY = 'root_storage_current_size'
       EXPIRATION_TIME = 10.minutes
       LIMIT_CACHE_NAME = 'root_storage_size_limit'
-      COST_FACTOR_FOR_FORKS = 1.0
-      COST_FACTOR = 1.0
 
       def initialize(root_namespace)
         @root_namespace = root_namespace.root_ancestor # just in case the true root isn't passed
@@ -80,7 +78,9 @@ module Namespaces
         [size, 0].max
       end
 
-      def changes_will_exceed_size_limit?(change_size)
+      def changes_will_exceed_size_limit?(change_size, project)
+        change_size *= ::Namespaces::Storage::CostFactor.cost_factor_for(project)
+
         limit != 0 && exceeded_size(change_size) > 0
       end
 

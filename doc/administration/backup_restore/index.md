@@ -42,7 +42,7 @@ a non-packaged Redis instance, or non-packaged Sidekiq.
 Prerequisites:
 
 - Some time before your migration, consider notifying your users of upcoming
-  scheduled maintenance with a [broadcast message banner](../../user/admin_area/broadcast_messages.md).
+  scheduled maintenance with a [broadcast message banner](../broadcast_messages.md).
 - Ensure your backups are complete and current. Create a complete system-level backup, or
   take a snapshot of all servers involved in the migration, in case destructive commands
   (like `rm`) are run incorrectly.
@@ -60,7 +60,7 @@ To prepare the new server:
    1. Install GitLab.
    1. Configure by copying `/etc/gitlab` files from the old server to the new server, and update as necessary.
       Read the
-      [Omnibus configuration backup and restore instructions](https://docs.gitlab.com/omnibus/settings/backups.html) for more detail.
+      [Linux package installation backup and restore instructions](https://docs.gitlab.com/omnibus/settings/backups.html) for more detail.
    1. If applicable, disable [incoming email](../incoming_email.md).
    1. Block new CI/CD jobs from starting upon initial startup after the backup and restore.
       Edit `/etc/gitlab/gitlab.rb` and set the following:
@@ -214,7 +214,7 @@ To prepare the new server:
    sudo gitlab-ctl reconfigure
    ```
 
-1. Remove the scheduled maintenance [broadcast message banner](../../user/admin_area/broadcast_messages.md).
+1. Remove the scheduled maintenance [broadcast message banner](../broadcast_messages.md).
 
 ## Additional notes
 

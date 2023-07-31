@@ -1,34 +1,57 @@
 import cronstrue from 'cronstrue/i18n';
 import { getPreferredLocales, sprintf, n__, s__ } from '~/locale';
-import { NO_RULE_MESSAGE } from '../../constants';
+import {
+  ACTIONS,
+  BRANCH_TYPE_KEY,
+  HUMANIZED_BRANCH_TYPE_TEXT_DICT,
+  INVALID_RULE_MESSAGE,
+  NO_RULE_MESSAGE,
+  SCAN_EXECUTION_BRANCH_TYPE_OPTIONS,
+} from '../../constants';
 import { createHumanizedScanners } from '../../utils';
 
 /**
  * Create a human-readable list of runner tags, adding the necessary punctuation and conjunctions
  * @param {string} scanner humanized scanner
  * @param {Array} originalTags all tags associated with the scanner
- * @returns {String} human-readable list of tags
+ * @returns {Object} human-readable list of tags
  */
-const humanizeRunnerTags = (scanner, originalTags) => {
-  const tags = originalTags ? [...originalTags] : [];
+const humanizeCriteria = (scanner, originalActions) => {
+  const tags = originalActions?.tags ? [...originalActions.tags] : [];
+  const variables = originalActions?.variables ? { ...originalActions.variables } : {};
 
-  if (tags?.length > 0) {
-    const textMessage = n__(
-      'SecurityOrchestration|Run %{scannerStart}%{scanner}%{scannerEnd} on runners with tag:',
-      'SecurityOrchestration|Run %{scannerStart}%{scanner}%{scannerEnd} on runners with the tags:',
-      tags.length,
-    );
+  const tagsMessage =
+    tags.length > 0
+      ? n__(
+          'SecurityOrchestration|On runners with tag:',
+          'SecurityOrchestration|On runners with the tags:',
+          tags.length,
+        )
+      : s__('SecurityOrchestration|Automatically selected runners');
 
-    return {
-      message: sprintf(textMessage, { scanner }),
+  const criteriaList = [
+    {
+      message: tagsMessage,
       tags,
-    };
+      action: ACTIONS.tags,
+    },
+  ];
+  if (Object.keys(variables).length) {
+    criteriaList.push({
+      message: s__('SecurityOrchestration|With the following customized CI variables:'),
+      variables: Object.entries(variables).map(([variable, value]) => ({ variable, value })),
+      action: ACTIONS.variables,
+    });
   }
 
   return {
-    message: sprintf(s__('SecurityOrchestration|Run %{scannerStart}%{scanner}%{scannerEnd}'), {
-      scanner,
-    }),
+    message: sprintf(
+      s__(
+        'SecurityOrchestration|Run %{scannerStart}%{scanner}%{scannerEnd} with the following options:',
+      ),
+      { scanner },
+    ),
+    criteriaList,
   };
 };
 
@@ -76,20 +99,24 @@ const humanizeAgent = (agents) => {
  * @param {Array} originalBranches strings representing branches
  * @returns {String}
  */
-const humanizeBranches = (originalBranches) => {
+const humanizeBranches = (originalBranches = []) => {
   const branches = [...originalBranches];
 
   if (branches.length === 1) {
-    return sprintf(s__('SecurityOrchestration|%{branches} branch'), {
+    return sprintf(s__('SecurityOrchestration|the %{branches} branch'), {
       branches: branches[0],
     });
   }
 
   const lastBranch = branches.pop();
-  return sprintf(s__('SecurityOrchestration|%{branches} and %{lastBranch} branches'), {
+  return sprintf(s__('SecurityOrchestration|the %{branches} and %{lastBranch} branches'), {
     branches: branches.join(', '),
     lastBranch,
   });
+};
+
+const humanizeBranchType = (branchType) => {
+  return HUMANIZED_BRANCH_TYPE_TEXT_DICT[branchType];
 };
 
 const humanizeCadence = (cadence) => {
@@ -98,9 +125,30 @@ const humanizeCadence = (cadence) => {
     .toLowerCase();
 };
 
+const hasBranchType = (rule) => BRANCH_TYPE_KEY in rule;
+
+const hasValidBranchType = (rule) => {
+  if (!rule) return false;
+
+  return (
+    hasBranchType(rule) &&
+    SCAN_EXECUTION_BRANCH_TYPE_OPTIONS()
+      .map(({ value }) => value)
+      .includes(rule.branch_type)
+  );
+};
+
 const humanizePipelineRule = (rule) => {
-  return sprintf(s__('SecurityOrchestration|on every pipeline on the %{branches}'), {
-    branches: humanizeBranches(rule.branches),
+  const humanizedValue = hasBranchType(rule)
+    ? humanizeBranchType(rule.branch_type)
+    : humanizeBranches(rule.branches);
+
+  if (hasBranchType(rule) && !hasValidBranchType(rule)) {
+    return INVALID_RULE_MESSAGE;
+  }
+
+  return sprintf(s__('SecurityOrchestration|Every time a pipeline runs for %{branches}'), {
+    branches: humanizedValue,
   });
 };
 
@@ -112,9 +160,17 @@ const humanizeScheduleRule = (rule) => {
     });
   }
 
-  return sprintf(s__('SecurityOrchestration|%{cadence} on the %{branches}'), {
+  const humanizedValue = hasBranchType(rule)
+    ? humanizeBranchType(rule.branch_type)
+    : humanizeBranches(rule.branches);
+
+  if (hasBranchType(rule) && !hasValidBranchType(rule)) {
+    return INVALID_RULE_MESSAGE;
+  }
+
+  return sprintf(s__('SecurityOrchestration|%{cadence} on %{branches}'), {
     cadence: humanizeCadence(rule.cadence),
-    branches: humanizeBranches(rule.branches),
+    branches: humanizedValue,
   });
 };
 
@@ -131,22 +187,21 @@ const HUMANIZE_RULES_METHODS = {
 export const humanizeActions = (actions) => {
   // de-duplicate scanners and merge tags (if any)
   const scanners = actions.reduce((acc, action) => {
-    if (action.tags) {
-      if (acc[action.scan]) {
-        acc[action.scan] = [...acc[action.scan], ...action.tags];
-      } else {
-        acc[action.scan] = action.tags;
-      }
-    } else if (!acc[action.scan]) {
-      acc[action.scan] = [];
+    if (!acc[action.scan]) {
+      acc[action.scan] = { tags: [], variables: [] };
     }
-
+    if (action.tags) {
+      acc[action.scan].tags = [...acc[action.scan].tags, ...action.tags];
+    }
+    if (action.variables) {
+      acc[action.scan].variables = { ...acc[action.scan].variables, ...action.variables };
+    }
     return acc;
   }, {});
 
-  const humanizedActions = Object.entries(scanners).map(([scanner, tags]) => {
+  const humanizedActions = Object.entries(scanners).map(([scanner, scannerActions]) => {
     const humanizedScanner = createHumanizedScanners([scanner])[0];
-    return humanizeRunnerTags(humanizedScanner, tags);
+    return humanizeCriteria(humanizedScanner, scannerActions);
   });
 
   return humanizedActions;
@@ -159,7 +214,9 @@ export const humanizeActions = (actions) => {
  */
 export const humanizeRules = (rules) => {
   const humanizedRules = rules.reduce((acc, curr) => {
-    return curr.branches || curr.agents ? [...acc, HUMANIZE_RULES_METHODS[curr.type](curr)] : acc;
+    return curr.branches || curr.branch_type || curr.agents
+      ? [...acc, HUMANIZE_RULES_METHODS[curr.type](curr)]
+      : acc;
   }, []);
 
   return humanizedRules.length ? humanizedRules : [NO_RULE_MESSAGE];

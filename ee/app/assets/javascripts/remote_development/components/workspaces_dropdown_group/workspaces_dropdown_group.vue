@@ -12,7 +12,6 @@ import {
   WORKSPACE_STATES,
 } from '../../constants';
 import UpdateWorkspaceMutation from '../common/update_workspace_mutation.vue';
-import GetProjectDetailsQuery from '../common/get_project_details_query.vue';
 import WorkspaceDropdownItem from './workspace_dropdown_item.vue';
 
 export const i18n = {
@@ -35,7 +34,6 @@ export default {
     GlLoadingIcon,
     WorkspaceDropdownItem,
     UpdateWorkspaceMutation,
-    GetProjectDetailsQuery,
   },
   props: {
     projectId: {
@@ -47,6 +45,14 @@ export default {
       required: true,
     },
     newWorkspacePath: {
+      type: String,
+      required: true,
+    },
+    supportsWorkspaces: {
+      type: Boolean,
+      required: true,
+    },
+    borderPosition: {
       type: String,
       required: true,
     },
@@ -74,6 +80,9 @@ export default {
           projectIds: [convertToGraphQLId(TYPENAME_PROJECT, this.projectId)],
         };
       },
+      skip() {
+        return !this.supportsWorkspaces;
+      },
       update(data) {
         this.loadingWorkspacesFailed = false;
 
@@ -90,8 +99,6 @@ export default {
       workspaces: [],
       loadingWorkspacesFailed: false,
       updateWorkspaceErrorMessage: null,
-      projectDetailsLoaded: false,
-      supportsWorkspaces: false,
     };
   },
   computed: {
@@ -99,7 +106,10 @@ export default {
       return this.workspaces.length > 0;
     },
     isLoading() {
-      return this.$apollo.queries.workspaces.loading || !this.projectDetailsLoaded;
+      return this.$apollo.queries.workspaces.loading;
+    },
+    newWorkspacePathWithProjectId() {
+      return `${this.newWorkspacePath}?project=${encodeURIComponent(this.projectFullPath)}`;
     },
   },
   methods: {
@@ -108,13 +118,6 @@ export default {
     },
     hideUpdateFailedAlert() {
       this.updateWorkspaceErrorMessage = null;
-    },
-    onProjectDetailsResult({ hasDevFile, clusterAgents }) {
-      this.projectDetailsLoaded = true;
-      this.supportsWorkspaces = hasDevFile && clusterAgents.length > 0;
-    },
-    onProjectDetailsError() {
-      this.projectDetailsLoaded = true;
     },
   },
   i18n,
@@ -127,15 +130,15 @@ export default {
     @updateFailed="displayUpdateFailedAlert"
   >
     <template #default="{ update }">
-      <gl-disclosure-dropdown-group bordered border-position="bottom" class="gl-max-w-48 gl-py-2">
+      <gl-disclosure-dropdown-group
+        bordered
+        :border-position="borderPosition"
+        class="edit-dropdown-group-width gl-pt-2 gl-pb-4"
+        data-testid="workspaces-dropdown-group"
+      >
         <template #group-label>
-          <span class="gl-display-flex gl-font-sm">{{ $options.i18n.workspacesGroupLabel }}</span>
+          <span class="gl-display-flex gl-font-base">{{ $options.i18n.workspacesGroupLabel }}</span>
         </template>
-        <get-project-details-query
-          :project-full-path="projectFullPath"
-          @result="onProjectDetailsResult"
-          @error="onProjectDetailsError"
-        />
         <gl-loading-icon v-if="isLoading" />
         <template v-else>
           <gl-alert
@@ -163,20 +166,29 @@ export default {
               @updateWorkspace="update(workspace.id, $event)"
             />
           </template>
-
-          <div v-else class="gl-px-4 gl-py-2 gl-font-sm" data-testid="no-workspaces-message">
-            {{ $options.i18n.noWorkspacesMessage }}
+          <div
+            v-else
+            class="gl-px-4 gl-py-2 gl-font-base gl-text-left"
+            data-testid="no-workspaces-message"
+          >
+            <p class="gl-mb-0">
+              {{ $options.i18n.noWorkspacesMessage }}
+            </p>
+            <p v-if="!supportsWorkspaces" class="gl-mb-0 gl-mt-2">
+              {{ $options.i18n.noWorkspacesSupportMessage }}
+            </p>
           </div>
-
-          <div class="gl-px-4 gl-py-3">
+          <div
+            v-if="supportsWorkspaces"
+            class="gl-px-4 gl-py-3 gl-display-flex gl-justify-content-start"
+          >
             <gl-button
               v-if="supportsWorkspaces"
-              :href="newWorkspacePath"
+              :href="newWorkspacePathWithProjectId"
               data-testid="new-workspace-button"
               block
               >{{ $options.i18n.newWorkspaceButton }}</gl-button
             >
-            <span v-else class="gl-font-sm">{{ $options.i18n.noWorkspacesSupportMessage }}</span>
           </div>
         </template>
       </gl-disclosure-dropdown-group>

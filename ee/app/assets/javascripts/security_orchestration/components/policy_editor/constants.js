@@ -54,6 +54,15 @@ export const GRAPHQL_ERROR_MESSAGE = s__(
 
 export const NO_RULE_MESSAGE = s__('SecurityOrchestration|No rules defined - policy will not run.');
 
+export const ACTIONS = {
+  tags: 'TAGS',
+  variables: 'VARIABLES',
+};
+
+export const INVALID_RULE_MESSAGE = s__(
+  'SecurityOrchestration|Invalid branch type detected - rule will not be applied.',
+);
+
 export const INVALID_PROTECTED_BRANCHES = s__(
   'SecurityOrchestration|The following branches do not exist on this development project: %{branches}. Please review all protected branches to ensure the values are accurate before updating this policy.',
 );
@@ -109,12 +118,20 @@ export const ALL_PROTECTED_BRANCHES = {
 
 export const ANY_OPERATOR = 'ANY';
 
-export const MORE_THAN_OPERATOR = 'MORE_THAN';
+export const GREATER_THAN_OPERATOR = 'greater_than';
 
-export const NUMBER_RANGE_I18N_MAP = {
-  [ANY_OPERATOR]: s__('ApprovalRule|Any'),
-  [MORE_THAN_OPERATOR]: s__('ApprovalRule|More than'),
-};
+export const LESS_THAN_OPERATOR = 'less_than';
+
+export const VULNERABILITIES_ALLOWED_OPERATORS = [
+  { value: ANY_OPERATOR, text: s__('ApprovalRule|Any') },
+  { value: GREATER_THAN_OPERATOR, text: s__('ApprovalRule|More than') },
+];
+
+export const VULNERABILITY_AGE_OPERATORS = [
+  { value: ANY_OPERATOR, text: s__('ApprovalRule|Any') },
+  { value: GREATER_THAN_OPERATOR, text: s__('ApprovalRule|Greater than') },
+  { value: LESS_THAN_OPERATOR, text: s__('ApprovalRule|Less than') },
+];
 
 export const SCAN_RESULT_BRANCH_TYPE_OPTIONS = (nameSpaceType = NAMESPACE_TYPES.GROUP) => [
   nameSpaceType === NAMESPACE_TYPES.GROUP ? GROUP_DEFAULT_BRANCHES : PROJECT_DEFAULT_BRANCH,
@@ -140,3 +157,10 @@ export const VALID_SCAN_RESULT_BRANCH_TYPE_OPTIONS = [
 
 export const BRANCHES_KEY = 'branches';
 export const BRANCH_TYPE_KEY = 'branch_type';
+
+export const HUMANIZED_BRANCH_TYPE_TEXT_DICT = {
+  [ALL_BRANCHES.value]: s__('SecurityOrchestration|any branch'),
+  [ALL_PROTECTED_BRANCHES.value]: s__('SecurityOrchestration|any protected branch'),
+  [GROUP_DEFAULT_BRANCHES.value]: s__('SecurityOrchestration|any default branch'),
+  [PROJECT_DEFAULT_BRANCH.value]: s__('SecurityOrchestration|the default branch'),
+};

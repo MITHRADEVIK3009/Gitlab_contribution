@@ -1,12 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Package', :object_storage,
-    quarantine: {
-      only: { job: %w[relative_url airgapped] },
-      issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/417600',
-      type: :investigating
-    } do
+  RSpec.describe 'Package', :object_storage, :external_api_calls do
     describe 'Maven project level endpoint', product_group: :package_registry do
       include Runtime::Fixtures
       include Support::Helpers::MaskToken
@@ -43,8 +38,7 @@ module QA
       end
 
       let(:gitlab_address_with_port) do
-        uri = URI.parse(Runtime::Scenario.gitlab_address)
-        "#{uri.scheme}://#{uri.host}:#{uri.port}"
+        Support::GitlabAddress.address_with_port
       end
 
       let(:project_deploy_token) do

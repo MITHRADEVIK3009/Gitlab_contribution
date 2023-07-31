@@ -92,12 +92,13 @@ module EE
           def dashboards_analytics_menu_item
             unless ::Feature.enabled?(:combined_analytics_dashboards, context.project) &&
                 context.project.licensed_feature_available?(:combined_project_analytics_dashboards) &&
-                can?(context.current_user, :read_combined_project_analytics_dashboards, context.project)
+                can?(context.current_user, :read_combined_project_analytics_dashboards, context.project) &&
+                can?(context.current_user, :read_product_analytics, context.project)
               return ::Sidebars::NilMenuItem.new(item_id: :dashboards_analytics)
             end
 
             ::Sidebars::MenuItem.new(
-              title: context.is_super_sidebar ? _('Application analytics') : _('Dashboards'),
+              title: _('Analytics dashboards'),
               link: project_analytics_dashboards_path(context.project),
               super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::AnalyzeMenu,
               container_html_options: { class: 'shortcuts-project-dashboards-analytics' },

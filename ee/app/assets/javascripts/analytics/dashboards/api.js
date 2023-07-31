@@ -2,30 +2,13 @@ import { parse } from 'yaml';
 import Api from '~/api';
 import { formatAsPercentageWithoutSymbol, secondsToDays } from 'ee/dora/components/util';
 import { VULNERABILITY_METRICS } from '~/analytics/shared/constants';
-import { fetchMetricsData } from '~/analytics/shared/utils';
-import { METRICS_REQUESTS } from '~/analytics/cycle_analytics/constants';
-import { TABLE_METRICS, UNITS, YAML_CONFIG_PATH } from './constants';
-
-/**
- * Takes a flat array of metrics and extracts only the DORA metrics,
- * returning and key value object of the resulting metrics
- *
- * Currently DORA metrics are spread across 2 API endpoints, we fetch the data from
- * both then flatten it into a single array. This function takes that single array and
- * extracts the DORA specific metrics into a key value object.
- *
- * @param {Array} metrics - array of all the time / summary metrics
- * @returns {Object} an object with each of the 4 DORA metrics as a key and their relevant data
- */
-export const extractDoraMetrics = (metrics = []) =>
-  metrics
-    .filter(({ identifier }) => Object.keys(TABLE_METRICS).includes(identifier))
-    .reduce((acc, curr) => {
-      return {
-        ...acc,
-        [curr.identifier]: curr,
-      };
-    }, {});
+import { groupDoraPerformanceScoreCountsByCategory } from './utils';
+import {
+  TABLE_METRICS,
+  UNITS,
+  YAML_CONFIG_PATH,
+  DORA_PERFORMERS_SCORE_CATEGORIES,
+} from './constants';
 
 /**
  * @typedef {Object} ValueStreamDashboardTableMetric
@@ -204,28 +187,6 @@ export const extractGraphqlMergeRequestsData = (data = {}) =>
   );
 
 /**
- * Fetches and merges DORA metrics into the given timePeriod objects.
- *
- * @param {Array} timePeriods - array of objects containing DORA metric values
- * @param {String} requestPath - URL path to use for the DORA metric API requests
- * @returns {Array} The original timePeriods array, with DORA metrics included
- */
-export const fetchDoraMetrics = async ({ timePeriods, requestPath }) => {
-  const promises = timePeriods.map((period) =>
-    fetchMetricsData(METRICS_REQUESTS, requestPath, {
-      created_after: period.start.toISOString(),
-      created_before: period.end.toISOString(),
-    }),
-  );
-
-  const results = await Promise.all(promises);
-  return timePeriods.map((period, index) => ({
-    ...period,
-    ...extractDoraMetrics(results[index]),
-  }));
-};
-
-/**
  * Takes an array of timePeriods, a query function to execute and query parameters
  * and will execute the queries, returning an array of data in order.
  *
@@ -269,4 +230,30 @@ export const fetchYamlConfig = async (projectId) => {
   } catch {
     return null;
   }
+};
+
+/**
+ * @typedef {Object} DoraPerformanceScoreCountItem
+ * @property {String} __typename - DoraPerformanceScoreCount
+ * @property {String} metricName - Metric identifier
+ * @property {Integer} lowProjectsCount - Count of projects that score 'low' on the metric
+ * @property {Integer} mediumProjectsCount - Count of projects that score 'medium' on the metric
+ * @property {Integer} highProjectsCount - Count of projects that score 'high' on the metric
+ * @property {Integer} noDataProjectsCount - Count of projects that have no data
+ */
+
+/**
+ * Takes the raw Group.doraPerformanceScoreCounts graphql response and prepares the data for display
+ * in the tiled column chart.
+ *
+ * @param {DoraPerformanceScoreCountItem[]} data
+ * @returns {Array} DORA performance score counts ready for rendering in the tiled column chart
+ */
+export const extractDoraPerformanceScoreCounts = (data = []) => {
+  const scoreCountsByCategory = groupDoraPerformanceScoreCountsByCategory(data);
+
+  return Object.entries(DORA_PERFORMERS_SCORE_CATEGORIES).map(([category, label]) => ({
+    name: label,
+    data: scoreCountsByCategory[category] ?? [],
+  }));
 };

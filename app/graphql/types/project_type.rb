@@ -4,7 +4,7 @@ module Types
   class ProjectType < BaseObject
     graphql_name 'Project'
 
-    connection_type_class(Types::CountableConnectionType)
+    connection_type_class Types::CountableConnectionType
 
     authorize :read_project
 
@@ -623,6 +623,11 @@ module Types
       alpha: { milestone: '16.0' },
       description: "Get tag names containing a given commit."
 
+    field :autocomplete_users,
+      null: true,
+      resolver: Resolvers::Projects::AutocompleteUsersResolver,
+      description: 'Search users for autocompletion'
+
     def timelog_categories
       object.project_namespace.timelog_categories if Feature.enabled?(:timelog_categories)
     end
@@ -707,7 +712,7 @@ module Types
 
       if project.repository.empty?
         raise Gitlab::Graphql::Errors::MutationError,
-            Gitlab::Utils::ErrorMessage.to_user_facing(_(format('You must %s before using Security features.', add_file_docs_link.html_safe)).html_safe)
+              _(format('You must %s before using Security features.', add_file_docs_link.html_safe)).html_safe
       end
 
       ::Security::CiConfiguration::SastParserService.new(object).configuration

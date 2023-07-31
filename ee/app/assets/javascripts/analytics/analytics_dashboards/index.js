@@ -1,7 +1,11 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
-import { convertObjectPropsToCamelCase, convertArrayToCamelCase } from '~/lib/utils/common_utils';
+import {
+  convertObjectPropsToCamelCase,
+  convertArrayToCamelCase,
+  parseBoolean,
+} from '~/lib/utils/common_utils';
 import DashboardsApp from './dashboards_app.vue';
 import createRouter from './router';
 import AnalyticsDashboardsBreadcrumbs from './components/analytics_dashboards_breadcrumbs.vue';
@@ -48,9 +52,11 @@ export default () => {
 
   const {
     dashboardProject: analyticsDashboardPointerJSON = '',
+    canConfigureDashboardsProject,
     trackingKey,
     namespaceId,
     namespaceFullPath,
+    isProject,
     collectorHost,
     chartEmptyStateIllustrationPath,
     dashboardEmptyStateIllustrationPath,
@@ -98,15 +104,17 @@ export default () => {
 
   return new Vue({
     el,
-    name: 'AnalyticsRoot',
+    name: 'AnalyticsDashboardsRoot',
     apolloProvider,
     router,
     provide: {
       breadcrumbState,
       customDashboardsProject: analyticsDashboardPointer,
+      canConfigureDashboardsProject: parseBoolean(canConfigureDashboardsProject),
       trackingKey,
       namespaceFullPath,
       namespaceId,
+      isProject: parseBoolean(isProject),
       collectorHost,
       chartEmptyStateIllustrationPath,
       dashboardEmptyStateIllustrationPath,

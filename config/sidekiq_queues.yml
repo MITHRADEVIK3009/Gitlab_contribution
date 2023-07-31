@@ -77,6 +77,8 @@
   - 1
 - - batched_background_migrations
   - 1
+- - batched_git_ref_updates_project_cleanup
+  - 1
 - - bitbucket_server_import_advance_stage
   - 1
 - - bitbucket_server_import_import_lfs_object
@@ -225,6 +227,8 @@
   - 1
 - - environments_canary_ingress_update
   - 1
+- - environments_stop_job_success
+  - 1
 - - epics
   - 2
 - - epics_new_epic_issue
@@ -272,6 +276,8 @@
 - - group_wikis_git_garbage_collect
   - 1
 - - groups_create_event
+  - 1
+- - groups_enterprise_users_disassociate
   - 1
 - - groups_export_memberships
   - 1
@@ -343,6 +349,8 @@
   - 2
 - - mailers
   - 2
+- - members_expiring_email_notification
+  - 1
 - - merge
   - 5
 - - merge_request_cleanup_refs
@@ -372,6 +380,8 @@
 - - merge_requests_llm_summarize_merge_request
   - 1
 - - merge_requests_mergeability_check_batch
+  - 1
+- - merge_requests_process_approval_auto_merge
   - 1
 - - merge_requests_resolve_todos
   - 1
@@ -521,6 +531,8 @@
   - 1
 - - rebase
   - 2
+- - redis_migration
+  - 1
 - - refresh_license_compliance_checks
   - 2
 - - releases_create_evidence
@@ -552,6 +564,8 @@
 - - search_project_index_integrity
   - 1
 - - search_wiki_elastic_delete_group_wiki
+  - 1
+- - search_zoekt_delete_project
   - 1
 - - search_zoekt_namespace_indexer
   - 1

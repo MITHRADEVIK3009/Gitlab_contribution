@@ -13,8 +13,8 @@ module Gitlab
           prompt_class: nil
         },
         summarize_review: {
-          service_class: ::Gitlab::Llm::OpenAi::Completions::SummarizeReview,
-          prompt_class: ::Gitlab::Llm::OpenAi::Templates::SummarizeReview
+          service_class: ::Gitlab::Llm::VertexAi::Completions::SummarizeReview,
+          prompt_class: ::Gitlab::Llm::Templates::SummarizeReview
         },
         explain_code: {
           service_class: ::Gitlab::Llm::VertexAi::Completions::ExplainCode,
@@ -29,8 +29,8 @@ module Gitlab
           prompt_class: ::Gitlab::Llm::Anthropic::Templates::TanukiBot
         },
         generate_test_file: {
-          service_class: ::Gitlab::Llm::OpenAi::Completions::GenerateTestFile,
-          prompt_class: ::Gitlab::Llm::OpenAi::Templates::GenerateTestFile
+          service_class: ::Gitlab::Llm::VertexAi::Completions::GenerateTestFile,
+          prompt_class: ::Gitlab::Llm::Templates::GenerateTestFile
         },
         generate_description: {
           service_class: ::Gitlab::Llm::OpenAi::Completions::GenerateDescription,
@@ -51,6 +51,10 @@ module Gitlab
         fill_in_merge_request_template: {
           service_class: ::Gitlab::Llm::VertexAi::Completions::FillInMergeRequestTemplate,
           prompt_class: ::Gitlab::Llm::Templates::FillInMergeRequestTemplate
+        },
+        summarize_submitted_review: {
+          service_class: ::Gitlab::Llm::VertexAi::Completions::SummarizeSubmittedReview,
+          prompt_class: ::Gitlab::Llm::Templates::SummarizeSubmittedReview
         }
       }.freeze
 

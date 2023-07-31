@@ -13,6 +13,7 @@ import {
   extendedWrapper,
 } from 'helpers/vue_test_utils_helper';
 import externalAuditEventDestinationCreate from 'ee/audit_events/graphql/mutations/create_external_destination.mutation.graphql';
+import externalAuditEventDestinationUpdate from 'ee/audit_events/graphql/mutations/update_external_destination.mutation.graphql';
 import externalAuditEventDestinationHeaderCreate from 'ee/audit_events/graphql/mutations/create_external_destination_header.mutation.graphql';
 import externalAuditEventDestinationHeaderUpdate from 'ee/audit_events/graphql/mutations/update_external_destination_header.mutation.graphql';
 import externalAuditEventDestinationHeaderDelete from 'ee/audit_events/graphql/mutations/delete_external_destination_header.mutation.graphql';
@@ -20,10 +21,13 @@ import deleteExternalDestination from 'ee/audit_events/graphql/mutations/delete_
 import deleteExternalDestinationFilters from 'ee/audit_events/graphql/mutations/delete_external_destination_filters.mutation.graphql';
 import addExternalDestinationFilters from 'ee/audit_events/graphql/mutations/add_external_destination_filters.mutation.graphql';
 import instanceExternalAuditEventDestinationCreate from 'ee/audit_events/graphql/mutations/create_instance_external_destination.mutation.graphql';
+import instanceExternalAuditEventDestinationUpdate from 'ee/audit_events/graphql/mutations/update_instance_external_destination.mutation.graphql';
 import deleteInstanceExternalDestination from 'ee/audit_events/graphql/mutations/delete_instance_external_destination.mutation.graphql';
 import externalInstanceAuditEventDestinationHeaderCreate from 'ee/audit_events/graphql/mutations/create_instance_external_destination_header.mutation.graphql';
 import externalInstanceAuditEventDestinationHeaderUpdate from 'ee/audit_events/graphql/mutations/update_instance_external_destination_header.mutation.graphql';
 import externalInstanceAuditEventDestinationHeaderDelete from 'ee/audit_events/graphql/mutations/delete_instance_external_destination_header.mutation.graphql';
+import deleteInstanceExternalDestinationFilters from 'ee/audit_events/graphql/mutations/delete_instance_external_destination_filters.mutation.graphql';
+import addInstanceExternalDestinationFilters from 'ee/audit_events/graphql/mutations/add_instance_external_destination_filters.mutation.graphql';
 import StreamDestinationEditor from 'ee/audit_events/components/stream/stream_destination_editor.vue';
 import StreamFilters from 'ee/audit_events/components/stream/stream_filters.vue';
 import StreamDeleteModal from 'ee/audit_events/components/stream/stream_delete_modal.vue';
@@ -31,6 +35,7 @@ import { AUDIT_STREAMS_NETWORK_ERRORS, ADD_STREAM_EDITOR_I18N } from 'ee/audit_e
 import {
   destinationCreateMutationPopulator,
   destinationDeleteMutationPopulator,
+  destinationUpdateMutationPopulator,
   destinationHeaderCreateMutationPopulator,
   destinationHeaderUpdateMutationPopulator,
   destinationHeaderDeleteMutationPopulator,
@@ -52,6 +57,9 @@ import {
   destinationInstanceHeaderCreateMutationPopulator,
   destinationInstanceHeaderUpdateMutationPopulator,
   destinationInstanceHeaderDeleteMutationPopulator,
+  destinationInstanceFilterRemoveMutationPopulator,
+  destinationInstanceFilterUpdateMutationPopulator,
+  destinationInstanceUpdateMutationPopulator,
 } from '../../mock_data';
 
 jest.mock('~/alert');
@@ -104,6 +112,9 @@ describe('StreamDestinationEditor', () => {
   const findDestinationUrlFormGroup = () => wrapper.findByTestId('destination-url-form-group');
   const findDestinationUrl = () => wrapper.findByTestId('destination-url');
 
+  const findDestinationNameFormGroup = () => wrapper.findByTestId('destination-name-form-group');
+  const findDestinationName = () => wrapper.findByTestId('destination-name');
+
   const findVerificationTokenFormGroup = () =>
     wrapper.findByTestId('verification-token-form-group');
   const findVerificationToken = () => wrapper.findByTestId('verification-token');
@@ -131,6 +142,24 @@ describe('StreamDestinationEditor', () => {
     await setHeaderValueInput(trIdx, value);
   };
 
+  const submitForm = async () => {
+    findDestinationName().vm.$emit('input', 'Name');
+    findDestinationUrl().vm.$emit('input', 'https://example.test');
+    findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
+    await waitForPromises();
+  };
+
+  const submitFormWithHeaders = async () => {
+    findDestinationName().vm.$emit('input', 'Name');
+    findDestinationUrl().vm.$emit('input', 'https://example.test');
+    await findAddHeaderBtn().trigger('click');
+    await setHeadersRowData(0, { name: 'row header', value: 'row value' });
+    await findAddHeaderBtn().trigger('click');
+    await setHeadersRowData(1, { name: 'row header 1', value: 'row value 1' });
+    findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
+    await waitForPromises();
+  };
+
   afterEach(() => {
     createAlert.mockClear();
   });
@@ -153,6 +182,10 @@ describe('StreamDestinationEditor', () => {
           expect(findDestinationUrl().attributes('placeholder')).toBe(
             ADD_STREAM_EDITOR_I18N.DESTINATION_URL_PLACEHOLDER,
           );
+        });
+
+        it('should render the destination name input', () => {
+          expect(findDestinationNameFormGroup().exists()).toBe(true);
         });
       });
 
@@ -206,9 +239,7 @@ describe('StreamDestinationEditor', () => {
       it('should emit add event after destination added', async () => {
         createComponent();
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitForm();
 
         expect(findAlertErrors()).toHaveLength(0);
         expect(wrapper.emitted('error')).toBeUndefined();
@@ -226,9 +257,7 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitForm();
 
         expect(findAlertErrors()).toHaveLength(1);
         expect(findAlertErrors().at(0).text()).toBe(AUDIT_STREAMS_NETWORK_ERRORS.CREATING_ERROR);
@@ -245,9 +274,7 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitForm();
 
         expect(findAlertErrors()).toHaveLength(1);
         expect(findAlertErrors().at(0).text()).toBe(AUDIT_STREAMS_NETWORK_ERRORS.CREATING_ERROR);
@@ -273,51 +300,9 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(0, { name: 'row header', value: 'row value' });
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(1, { name: 'row header 1', value: 'row value 1' });
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitFormWithHeaders();
 
         expect(findAlertErrors()).toHaveLength(0);
-        expect(wrapper.emitted('error')).toBeUndefined();
-        expect(wrapper.emitted('added')).toBeDefined();
-      });
-
-      it('should ignore empty headers and emit add event after destination and headers are added', async () => {
-        const headerCreateSpy = jest
-          .fn()
-          .mockResolvedValue(destinationHeaderCreateMutationPopulator());
-
-        createComponent({
-          mountFn: mountExtended,
-          apolloHandlers: [
-            [
-              externalAuditEventDestinationCreate,
-              jest.fn().mockResolvedValue(destinationCreateMutationPopulator()),
-            ],
-            [externalAuditEventDestinationHeaderCreate, headerCreateSpy],
-          ],
-        });
-
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(0, { name: 'row header', value: 'row value' });
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(1, { name: '', value: '' });
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
-
-        expect(findAlertErrors()).toHaveLength(0);
-        expect(headerCreateSpy).toHaveBeenCalledTimes(1);
-        expect(headerCreateSpy).toHaveBeenCalledWith({
-          destinationId: 'test-create-id',
-          isInstance: false,
-          key: 'row header',
-          value: 'row value',
-        });
         expect(wrapper.emitted('error')).toBeUndefined();
         expect(wrapper.emitted('added')).toBeDefined();
       });
@@ -342,13 +327,7 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(0, { name: 'row header', value: 'row value' });
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(1, { name: 'row header 1', value: 'row value 1' });
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitFormWithHeaders();
 
         expect(findAlertErrors()).toHaveLength(1);
         expect(findAlertErrors().at(0).text()).toBe(errorMsg);
@@ -377,13 +356,7 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(0, { name: 'row header', value: 'row value' });
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(1, { name: 'row header 1', value: 'row value 1' });
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitFormWithHeaders();
 
         expect(findAlertErrors()).toHaveLength(1);
         expect(findAlertErrors().at(0).text()).toBe(AUDIT_STREAMS_NETWORK_ERRORS.CREATING_ERROR);
@@ -420,12 +393,14 @@ describe('StreamDestinationEditor', () => {
 
       it.each`
         name     | value    | disabled
+        ${''}    | ${''}    | ${true}
         ${'abc'} | ${''}    | ${true}
         ${''}    | ${'abc'} | ${true}
         ${'abc'} | ${'abc'} | ${false}
       `(
         'should enable the add button only when both the name and value are filled',
         async ({ name, value, disabled }) => {
+          await findDestinationName().setValue('Name');
           await findDestinationUrl().setValue('https://example.test');
           await findAddHeaderBtn().trigger('click');
           await setHeadersRowData(0, { name, value });
@@ -433,6 +408,17 @@ describe('StreamDestinationEditor', () => {
           expect(findAddStreamBtn().props('disabled')).toBe(disabled);
         },
       );
+
+      it('disables add button when there are headers with the same name', async () => {
+        await findDestinationName().setValue('Name');
+        await findDestinationUrl().setValue('https://example.test');
+        await findAddHeaderBtn().trigger('click');
+        await setHeadersRowData(0, { name: 'a', value: 'b' });
+
+        await findAddHeaderBtn().trigger('click');
+        await setHeadersRowData(1, { name: 'a', value: 'c' });
+        expect(findAddStreamBtn().props('disabled')).toBe(true);
+      });
 
       it('should delete a row when the delete button is clicked', async () => {
         await findAddHeaderBtn().trigger('click');
@@ -510,6 +496,10 @@ describe('StreamDestinationEditor', () => {
           expect(findAddStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.SAVE_BUTTON_TEXT);
         });
 
+        it('disables the save button text at first', () => {
+          expect(findAddStreamBtn().props('disabled')).toBe(true);
+        });
+
         it('renders the delete button', () => {
           expect(findDeleteBtn().attributes('name')).toBe(
             ADD_STREAM_EDITOR_I18N.DELETE_BUTTON_TEXT,
@@ -526,6 +516,7 @@ describe('StreamDestinationEditor', () => {
         const addedHeader = mockExternalDestinationHeader();
 
         const setupUpdatedHeaders = async (updated, added) => {
+          findDestinationName().vm.$emit('input', 'Name');
           findDestinationUrl().vm.$emit('input', 'https://example.test');
           await setHeadersRowData(0, { name: updated.key, value: updated.newValue });
           await findHeaderDeleteBtn(1).trigger('click');
@@ -537,6 +528,9 @@ describe('StreamDestinationEditor', () => {
         };
 
         it('emits the updated event when the headers are added, updated, and deleted', async () => {
+          const destinationUpdateSpy = jest
+            .fn()
+            .mockResolvedValue(destinationUpdateMutationPopulator());
           const headerCreateSpy = jest
             .fn()
             .mockResolvedValue(destinationHeaderCreateMutationPopulator());
@@ -551,6 +545,7 @@ describe('StreamDestinationEditor', () => {
             mountFn: mountExtended,
             props: { item },
             apolloHandlers: [
+              [externalAuditEventDestinationUpdate, destinationUpdateSpy],
               [externalAuditEventDestinationHeaderCreate, headerCreateSpy],
               [externalAuditEventDestinationHeaderUpdate, headerUpdateSpy],
               [externalAuditEventDestinationHeaderDelete, headerDeleteSpy],
@@ -559,22 +554,21 @@ describe('StreamDestinationEditor', () => {
 
           await setupUpdatedHeaders(updatedHeader, addedHeader);
 
+          expect(destinationUpdateSpy).toHaveBeenCalledTimes(1);
+
           expect(headerDeleteSpy).toHaveBeenCalledTimes(1);
           expect(headerDeleteSpy).toHaveBeenCalledWith({
             headerId: deletedHeader.id,
-            isInstance: false,
           });
           expect(headerUpdateSpy).toHaveBeenCalledTimes(1);
           expect(headerUpdateSpy).toHaveBeenCalledWith({
             headerId: updatedHeader.id,
-            isInstance: false,
             key: updatedHeader.key,
             value: updatedHeader.newValue,
           });
           expect(headerCreateSpy).toHaveBeenCalledTimes(1);
           expect(headerCreateSpy).toHaveBeenCalledWith({
             destinationId: item.id,
-            isInstance: false,
             key: addedHeader.key,
             value: addedHeader.value,
           });
@@ -590,6 +584,10 @@ describe('StreamDestinationEditor', () => {
             mountFn: mountExtended,
             props: { item },
             apolloHandlers: [
+              [
+                externalAuditEventDestinationUpdate,
+                jest.fn().mockResolvedValue(destinationUpdateMutationPopulator()),
+              ],
               [
                 externalAuditEventDestinationHeaderCreate,
                 jest.fn().mockResolvedValue(destinationHeaderCreateMutationPopulator([errorMsg])),
@@ -622,8 +620,8 @@ describe('StreamDestinationEditor', () => {
             props: { item },
             apolloHandlers: [
               [
-                externalAuditEventDestinationHeaderCreate,
-                jest.fn().mockResolvedValue(destinationHeaderUpdateMutationPopulator()),
+                externalAuditEventDestinationUpdate,
+                jest.fn().mockResolvedValue(destinationUpdateMutationPopulator()),
               ],
               [externalAuditEventDestinationHeaderUpdate, jest.fn().mockRejectedValue(sentryError)],
               [
@@ -696,6 +694,10 @@ describe('StreamDestinationEditor', () => {
 
       describe('on change filters', () => {
         it('removes the deselected filters from a destination', async () => {
+          const destinationUpdateSpy = jest
+            .fn()
+            .mockResolvedValue(destinationUpdateMutationPopulator());
+
           const filterRemoveSpy = jest
             .fn()
             .mockResolvedValue(destinationFilterRemoveMutationPopulator());
@@ -703,10 +705,15 @@ describe('StreamDestinationEditor', () => {
           createComponent({
             mountFn: mountExtended,
             props: { item: mockExternalDestinations[1] },
-            apolloHandlers: [[deleteExternalDestinationFilters, filterRemoveSpy]],
+            apolloHandlers: [
+              [externalAuditEventDestinationUpdate, destinationUpdateSpy],
+              [deleteExternalDestinationFilters, filterRemoveSpy],
+            ],
           });
 
-          findFilters().vm.$emit('input', mockRemoveFilterSelect);
+          await findFilters().vm.$emit('input', mockRemoveFilterSelect);
+
+          expect(findAddStreamBtn().props('disabled')).toBe(false);
 
           findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
           await waitForPromises();
@@ -722,6 +729,10 @@ describe('StreamDestinationEditor', () => {
         });
 
         it('adds the selected filters for a destination', async () => {
+          const destinationUpdateSpy = jest
+            .fn()
+            .mockResolvedValue(destinationUpdateMutationPopulator());
+
           const filterAddSpy = jest
             .fn()
             .mockResolvedValue(destinationFilterUpdateMutationPopulator());
@@ -729,10 +740,15 @@ describe('StreamDestinationEditor', () => {
           createComponent({
             mountFn: mountExtended,
             props: { item: mockExternalDestinations[1] },
-            apolloHandlers: [[addExternalDestinationFilters, filterAddSpy]],
+            apolloHandlers: [
+              [externalAuditEventDestinationUpdate, destinationUpdateSpy],
+              [addExternalDestinationFilters, filterAddSpy],
+            ],
           });
 
-          findFilters().vm.$emit('input', mockAddFilterSelect);
+          await findFilters().vm.$emit('input', mockAddFilterSelect);
+
+          expect(findAddStreamBtn().props('disabled')).toBe(false);
 
           findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
           await waitForPromises();
@@ -750,12 +766,18 @@ describe('StreamDestinationEditor', () => {
         it('should not emit updated event and reports error when network error occurs while saving', async () => {
           const sentryError = new Error('Network error');
           const sentryCaptureExceptionSpy = jest.spyOn(Sentry, 'captureException');
+          const destinationUpdateSpy = jest
+            .fn()
+            .mockResolvedValue(destinationUpdateMutationPopulator());
           const filterRemoveSpy = jest.fn().mockRejectedValue(sentryError);
 
           createComponent({
             mountFn: mountExtended,
             props: { item: mockExternalDestinations[1] },
-            apolloHandlers: [[deleteExternalDestinationFilters, filterRemoveSpy]],
+            apolloHandlers: [
+              [externalAuditEventDestinationUpdate, destinationUpdateSpy],
+              [deleteExternalDestinationFilters, filterRemoveSpy],
+            ],
           });
 
           findFilters().vm.$emit('input', mockRemoveFilterSelect);
@@ -853,9 +875,7 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitForm();
 
         expect(findAlertErrors()).toHaveLength(0);
         expect(wrapper.emitted('error')).toBeUndefined();
@@ -873,9 +893,7 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitForm();
 
         expect(findAlertErrors()).toHaveLength(1);
         expect(findAlertErrors().at(0).text()).toBe(errorMsg);
@@ -892,9 +910,7 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitForm();
 
         expect(findAlertErrors()).toHaveLength(1);
         expect(findAlertErrors().at(0).text()).toBe(AUDIT_STREAMS_NETWORK_ERRORS.CREATING_ERROR);
@@ -920,51 +936,9 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(0, { name: 'row header', value: 'row value' });
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(1, { name: 'row header 1', value: 'row value 1' });
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitFormWithHeaders();
 
         expect(findAlertErrors()).toHaveLength(0);
-        expect(wrapper.emitted('error')).toBeUndefined();
-        expect(wrapper.emitted('added')).toBeDefined();
-      });
-
-      it('should ignore empty headers and emit add event after destination and headers are added', async () => {
-        const headerCreateSpy = jest
-          .fn()
-          .mockResolvedValue(destinationInstanceHeaderCreateMutationPopulator());
-
-        createComponent({
-          mountFn: mountExtended,
-          apolloHandlers: [
-            [
-              instanceExternalAuditEventDestinationCreate,
-              jest.fn().mockResolvedValue(destinationInstanceCreateMutationPopulator()),
-            ],
-            [externalInstanceAuditEventDestinationHeaderCreate, headerCreateSpy],
-          ],
-        });
-
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(0, { name: 'row header', value: 'row value' });
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(1, { name: '', value: '' });
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
-
-        expect(findAlertErrors()).toHaveLength(0);
-        expect(headerCreateSpy).toHaveBeenCalledTimes(1);
-        expect(headerCreateSpy).toHaveBeenCalledWith({
-          destinationId: 'test-create-id',
-          isInstance: true,
-          key: 'row header',
-          value: 'row value',
-        });
         expect(wrapper.emitted('error')).toBeUndefined();
         expect(wrapper.emitted('added')).toBeDefined();
       });
@@ -992,13 +966,7 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(0, { name: 'row header', value: 'row value' });
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(1, { name: 'row header 1', value: 'row value 1' });
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitFormWithHeaders();
 
         expect(findAlertErrors()).toHaveLength(1);
         expect(findAlertErrors().at(0).text()).toBe(errorMsg);
@@ -1030,13 +998,7 @@ describe('StreamDestinationEditor', () => {
           ],
         });
 
-        findDestinationUrl().vm.$emit('input', 'https://example.test');
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(0, { name: 'row header', value: 'row value' });
-        await findAddHeaderBtn().trigger('click');
-        await setHeadersRowData(1, { name: 'row header 1', value: 'row value 1' });
-        findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
-        await waitForPromises();
+        await submitFormWithHeaders();
 
         expect(findAlertErrors()).toHaveLength(1);
         expect(findAlertErrors().at(0).text()).toBe(AUDIT_STREAMS_NETWORK_ERRORS.CREATING_ERROR);
@@ -1073,12 +1035,14 @@ describe('StreamDestinationEditor', () => {
 
       it.each`
         name     | value    | disabled
+        ${''}    | ${''}    | ${true}
         ${'abc'} | ${''}    | ${true}
         ${''}    | ${'abc'} | ${true}
         ${'abc'} | ${'abc'} | ${false}
       `(
         'should enable the add button only when both the name and value are filled',
         async ({ name, value, disabled }) => {
+          await findDestinationName().setValue('Name');
           await findDestinationUrl().setValue('https://example.test');
           await findAddHeaderBtn().trigger('click');
           await setHeadersRowData(0, { name, value });
@@ -1086,6 +1050,17 @@ describe('StreamDestinationEditor', () => {
           expect(findAddStreamBtn().props('disabled')).toBe(disabled);
         },
       );
+
+      it('disables add button when there are headers with the same name', async () => {
+        await findDestinationName().setValue('Name');
+        await findDestinationUrl().setValue('https://example.test');
+        await findAddHeaderBtn().trigger('click');
+        await setHeadersRowData(0, { name: 'a', value: 'b' });
+
+        await findAddHeaderBtn().trigger('click');
+        await setHeadersRowData(1, { name: 'a', value: 'c' });
+        expect(findAddStreamBtn().props('disabled')).toBe(true);
+      });
 
       it('should delete a row when the delete button is clicked', async () => {
         await findAddHeaderBtn().trigger('click');
@@ -1164,6 +1139,19 @@ describe('StreamDestinationEditor', () => {
           );
           expect(findAddStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.SAVE_BUTTON_TEXT);
         });
+
+        it('disables the save button text at first', () => {
+          expect(findAddStreamBtn().props('disabled')).toBe(true);
+        });
+
+        it('renders the delete button', () => {
+          expect(findDeleteBtn().attributes('name')).toBe(
+            ADD_STREAM_EDITOR_I18N.DELETE_BUTTON_TEXT,
+          );
+          expect(findDeleteBtn().classes('gl-ml-auto')).toBe(true);
+          expect(findDeleteBtn().props('variant')).toBe('danger');
+          expect(findDeleteBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.DELETE_BUTTON_TEXT);
+        });
       });
 
       describe('update destinations headers', () => {
@@ -1172,6 +1160,7 @@ describe('StreamDestinationEditor', () => {
         const addedHeader = mockInstanceExternalDestinationHeader();
 
         const setupUpdatedHeaders = async (updated, added) => {
+          findDestinationName().vm.$emit('input', 'Name');
           findDestinationUrl().vm.$emit('input', 'https://example.test');
           await setHeadersRowData(0, { name: updated.key, value: updated.newValue });
           await findHeaderDeleteBtn(1).trigger('click');
@@ -1183,6 +1172,9 @@ describe('StreamDestinationEditor', () => {
         };
 
         it('emits the updated event when the headers are added, updated, and deleted', async () => {
+          const destinationUpdateSpy = jest
+            .fn()
+            .mockResolvedValue(destinationInstanceUpdateMutationPopulator());
           const headerCreateSpy = jest
             .fn()
             .mockResolvedValue(destinationInstanceHeaderCreateMutationPopulator());
@@ -1197,6 +1189,7 @@ describe('StreamDestinationEditor', () => {
             mountFn: mountExtended,
             props: { item },
             apolloHandlers: [
+              [instanceExternalAuditEventDestinationUpdate, destinationUpdateSpy],
               [externalInstanceAuditEventDestinationHeaderCreate, headerCreateSpy],
               [externalInstanceAuditEventDestinationHeaderUpdate, headerUpdateSpy],
               [externalInstanceAuditEventDestinationHeaderDelete, headerDeleteSpy],
@@ -1205,25 +1198,25 @@ describe('StreamDestinationEditor', () => {
 
           await setupUpdatedHeaders(updatedHeader, addedHeader);
 
+          expect(destinationUpdateSpy).toHaveBeenCalledTimes(1);
+
           expect(headerDeleteSpy).toHaveBeenCalledTimes(1);
           expect(headerDeleteSpy).toHaveBeenCalledWith({
             headerId: deletedHeader.id,
-            isInstance: true,
           });
           expect(headerUpdateSpy).toHaveBeenCalledTimes(1);
           expect(headerUpdateSpy).toHaveBeenCalledWith({
             headerId: updatedHeader.id,
-            isInstance: true,
             key: updatedHeader.key,
             value: updatedHeader.newValue,
           });
           expect(headerCreateSpy).toHaveBeenCalledTimes(1);
           expect(headerCreateSpy).toHaveBeenCalledWith({
             destinationId: item.id,
-            isInstance: true,
             key: addedHeader.key,
             value: addedHeader.value,
           });
+
           expect(findAlertErrors()).toHaveLength(0);
           expect(wrapper.emitted('error')).toBeUndefined();
           expect(wrapper.emitted('updated')).toBeDefined();
@@ -1237,6 +1230,10 @@ describe('StreamDestinationEditor', () => {
             mountFn: mountExtended,
             props: { item },
             apolloHandlers: [
+              [
+                instanceExternalAuditEventDestinationUpdate,
+                jest.fn().mockResolvedValue(destinationInstanceUpdateMutationPopulator()),
+              ],
               [
                 externalInstanceAuditEventDestinationHeaderCreate,
                 jest
@@ -1271,8 +1268,8 @@ describe('StreamDestinationEditor', () => {
             props: { item },
             apolloHandlers: [
               [
-                externalInstanceAuditEventDestinationHeaderCreate,
-                jest.fn().mockResolvedValue(destinationInstanceHeaderUpdateMutationPopulator()),
+                instanceExternalAuditEventDestinationUpdate,
+                jest.fn().mockResolvedValue(destinationInstanceUpdateMutationPopulator()),
               ],
               [
                 externalInstanceAuditEventDestinationHeaderUpdate,
@@ -1322,6 +1319,131 @@ describe('StreamDestinationEditor', () => {
             captureError: true,
             error: errorMsg,
           });
+        });
+      });
+    });
+
+    describe('destination event filters', () => {
+      describe('renders', () => {
+        beforeEach(() => {
+          createComponent({
+            mountFn: mountExtended,
+            props: { item: mockInstanceExternalDestinations[1] },
+          });
+        });
+
+        it('displays the correct text', () => {
+          expect(findFilteringHeader().text()).toBe(ADD_STREAM_EDITOR_I18N.HEADER_FILTERING);
+          expect(findEventTypeFilteringHeader().text()).toBe(
+            ADD_STREAM_EDITOR_I18N.FILTER_BY_AUDIT_EVENT_TYPE,
+          );
+        });
+
+        it('passes selected audit event types to StreamFilters', () => {
+          expect(findFilters().props()).toStrictEqual({
+            value: mockInstanceExternalDestinations[1].eventTypeFilters,
+          });
+        });
+      });
+
+      describe('on change filters', () => {
+        it('removes the deselected filters from a destination', async () => {
+          const destinationUpdateSpy = jest
+            .fn()
+            .mockResolvedValue(destinationInstanceUpdateMutationPopulator());
+
+          const filterRemoveSpy = jest
+            .fn()
+            .mockResolvedValue(destinationInstanceFilterRemoveMutationPopulator());
+
+          createComponent({
+            mountFn: mountExtended,
+            props: { item: mockInstanceExternalDestinations[1] },
+            apolloHandlers: [
+              [instanceExternalAuditEventDestinationUpdate, destinationUpdateSpy],
+              [deleteInstanceExternalDestinationFilters, filterRemoveSpy],
+            ],
+          });
+
+          await findFilters().vm.$emit('input', mockRemoveFilterSelect);
+
+          expect(findAddStreamBtn().props('disabled')).toBe(false);
+
+          findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
+          await waitForPromises();
+
+          expect(filterRemoveSpy).toHaveBeenCalledWith({
+            destinationId: mockInstanceExternalDestinations[1].id,
+            eventTypeFilters: mockRemoveFilterRemaining,
+          });
+
+          expect(findAlertErrors()).toHaveLength(0);
+          expect(wrapper.emitted('error')).toBeUndefined();
+          expect(wrapper.emitted('updated')).toBeDefined();
+        });
+
+        it('adds the selected filters for a destination', async () => {
+          const destinationUpdateSpy = jest
+            .fn()
+            .mockResolvedValue(destinationInstanceUpdateMutationPopulator());
+
+          const filterAddSpy = jest
+            .fn()
+            .mockResolvedValue(destinationInstanceFilterUpdateMutationPopulator());
+
+          createComponent({
+            mountFn: mountExtended,
+            props: { item: mockInstanceExternalDestinations[1] },
+            apolloHandlers: [
+              [instanceExternalAuditEventDestinationUpdate, destinationUpdateSpy],
+              [addInstanceExternalDestinationFilters, filterAddSpy],
+            ],
+          });
+
+          await findFilters().vm.$emit('input', mockAddFilterSelect);
+
+          expect(findAddStreamBtn().props('disabled')).toBe(false);
+
+          findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
+          await waitForPromises();
+
+          expect(filterAddSpy).toHaveBeenCalledWith({
+            destinationId: mockInstanceExternalDestinations[1].id,
+            eventTypeFilters: mockAddFilterRemaining,
+          });
+
+          expect(findAlertErrors()).toHaveLength(0);
+          expect(wrapper.emitted('error')).toBeUndefined();
+          expect(wrapper.emitted('updated')).toBeDefined();
+        });
+
+        it('should not emit updated event and reports error when network error occurs while saving', async () => {
+          const sentryError = new Error('Network error');
+          const sentryCaptureExceptionSpy = jest.spyOn(Sentry, 'captureException');
+          const destinationUpdateSpy = jest
+            .fn()
+            .mockResolvedValue(destinationInstanceUpdateMutationPopulator());
+          const filterRemoveSpy = jest.fn().mockRejectedValue(sentryError);
+
+          createComponent({
+            mountFn: mountExtended,
+            props: { item: mockInstanceExternalDestinations[1] },
+            apolloHandlers: [
+              [instanceExternalAuditEventDestinationUpdate, destinationUpdateSpy],
+              [deleteInstanceExternalDestinationFilters, filterRemoveSpy],
+            ],
+          });
+
+          findFilters().vm.$emit('input', mockRemoveFilterSelect);
+
+          findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
+          await waitForPromises();
+
+          expect(findAlertErrors()).toHaveLength(1);
+          expect(findAlertErrors().at(0).text()).toBe(AUDIT_STREAMS_NETWORK_ERRORS.UPDATING_ERROR);
+          expect(sentryCaptureExceptionSpy).toHaveBeenCalledWith(sentryError);
+          expect(wrapper.emitted('error')).toBeDefined();
+          expect(wrapper.emitted('updated')).toBeUndefined();
         });
       });
     });

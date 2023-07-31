@@ -12,7 +12,6 @@ module RemoteDevelopment
           value => { workspace: RemoteDevelopment::Workspace => workspace, current_user: User => current_user }
 
           if current_user.can?(:update_workspace, workspace)
-            # Pass along the value to the next step
             Result.ok(value)
           else
             Result.err(Unauthorized.new)

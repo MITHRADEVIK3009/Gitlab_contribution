@@ -26,7 +26,7 @@ module Security
         policy[:rules].first(Security::ScanResultPolicy::LIMIT).each_with_index do |rule, rule_index|
           next unless rule_type_allowed?(rule[:type])
 
-          scan_result_policy_read = create_scan_result_policy(rule, action_info, project)
+          scan_result_policy_read = create_scan_result_policy(rule, action_info, project, rule_index)
 
           create_software_license_policies(rule, rule_index, scan_result_policy_read) if license_finding?(rule)
 
@@ -54,14 +54,18 @@ module Security
         end
       end
 
-      def create_scan_result_policy(rule, action_info, project)
+      def create_scan_result_policy(rule, action_info, project, rule_index)
         policy_configuration.scan_result_policy_reads.create!(
           orchestration_policy_idx: policy_index,
+          rule_idx: rule_index,
           license_states: rule[:license_states],
           match_on_inclusion: rule[:match_on_inclusion] || false,
           role_approvers: role_access_levels(action_info[:role_approvers]),
           vulnerability_attributes: rule[:vulnerability_attributes],
-          project_id: project.id
+          project_id: project.id,
+          age_operator: rule.dig(:vulnerability_age, :operator),
+          age_interval: rule.dig(:vulnerability_age, :interval),
+          age_value: rule.dig(:vulnerability_age, :value)
         )
       end
 
@@ -96,8 +100,6 @@ module Security
       end
 
       def protected_branch_ids(rule)
-        return project.all_protected_branches.get_ids_by_name(rule[:branches]) unless branch_type_enabled?
-
         service = Security::SecurityOrchestrationPolicies::PolicyBranchesService.new(project: project)
         applicable_branches = service.scan_result_branches([rule])
         protected_branches = project.all_protected_branches.select do |protected_branch|
@@ -108,11 +110,7 @@ module Security
       end
 
       def applies_to_all_protected_branches?(rule)
-        branches = rule[:branches]
-
-        return branches == [] unless branch_type_enabled?
-
-        branches == [] || rule[:branch_type] == "protected"
+        rule[:branches] == [] || rule[:branch_type] == "protected"
       end
 
       def rule_type_allowed?(rule_type)
@@ -156,10 +154,6 @@ module Security
 
       def search_groups_globally?
         Gitlab::CurrentSettings.security_policy_global_group_approvers_enabled?
-      end
-
-      def branch_type_enabled?
-        Feature.enabled?(:security_policies_branch_type, project)
       end
     end
   end

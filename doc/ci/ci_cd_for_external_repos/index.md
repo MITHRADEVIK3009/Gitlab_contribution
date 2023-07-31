@@ -33,7 +33,7 @@ To connect to an external repository:
 
 If the **Run CI/CD for external repository** option is not available, the GitLab instance
 might not have any import sources configured. Ask an administrator for your instance to check
-the [import sources configuration](../../user/admin_area/settings/visibility_and_access_controls.md#configure-allowed-import-sources).
+the [import sources configuration](../../administration/settings/visibility_and_access_controls.md#configure-allowed-import-sources).
 
 ## Pipelines for external pull requests
 
@@ -103,3 +103,8 @@ references an open Pull Request, both contribute to the status of the Pull Reque
 via GitHub integration. If you want to exclusively run pipelines on external pull
 requests and not on branches you can add `except: [branches]` to the job specs.
 [Read more](https://gitlab.com/gitlab-org/gitlab/-/issues/24089#workaround).
+
+## Troubleshooting
+
+- [Pull mirroring is not triggering pipelines](../../user/project/repository/mirror/troubleshooting.md#pull-mirroring-is-not-triggering-pipelines).
+- [Fix hard failures when mirroring](../../user/project/repository/mirror/pull.md#fix-hard-failures-when-mirroring).

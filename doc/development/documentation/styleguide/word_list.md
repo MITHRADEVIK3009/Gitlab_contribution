@@ -188,6 +188,10 @@ Instead of:
 
 - As none of the endpoints return an ID...
 
+## as well as
+
+Instead of **as well as**, use **and**.
+
 ## associate
 
 Do not use **associate** when describing adding issues to epics, or users to issues, merge requests,
@@ -254,6 +258,10 @@ Instead of:
 Use **cannot** instead of **can not**.
 
 See also [contractions](index.md#contractions).
+
+## Chat, GitLab Duo Chat
+
+Use **Chat** with a capital `c` for **Chat** or **GitLab Duo Chat**.
 
 ## checkbox
 
@@ -616,6 +624,14 @@ Use title case for **Geo**.
 ## GitLab
 
 Do not make **GitLab** possessive (GitLab's). This guidance follows [GitLab Trademark Guidelines](https://about.gitlab.com/handbook/marketing/brand-and-product-marketing/brand/brand-activation/trademark-guidelines/).
+
+## GitLab Dedicated
+
+Do not use **Dedicated** by itself. Always use **GitLab Dedicated**.
+
+## GitLab Duo
+
+Do not use **Duo** by itself. Always use **GitLab Duo**.
 
 ## GitLab Flavored Markdown
 
@@ -1154,7 +1170,10 @@ Use lowercase for **personal access token**.
 
 ## please
 
-Do not use **please**. For more information, see the [Microsoft Style Guide](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/p/please).
+Do not use **please** in the product documentation.
+
+In UI text, use **please** when we've inconvenienced the user. For more information,
+see the [Microsoft Style Guide](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/p/please).
 
 ## Premium
 

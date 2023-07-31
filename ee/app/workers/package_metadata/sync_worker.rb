@@ -7,9 +7,8 @@ module PackageMetadata
     include ExclusiveLeaseGuard
 
     LEASE_TIMEOUT = 5.minutes
-    MAX_SYNC_DURATION = 4.minutes
 
-    data_consistency :always
+    data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency
     feature_category :software_composition_analysis
     urgency :low
 
@@ -17,36 +16,8 @@ module PackageMetadata
     sidekiq_options retry: false
     worker_has_external_dependencies!
 
-    def perform
-      return unless should_run?
-
-      try_obtain_lease do
-        stop_signal = StopSignal.new(exclusive_lease)
-        SyncService.execute(stop_signal)
-      end
-    end
-
-    def lease_timeout
-      LEASE_TIMEOUT
-    end
-
-    StopSignal = Struct.new(:lease) do
-      def stop?
-        MAX_SYNC_DURATION < lease_time_elapsed
-      end
-
-      def lease_time_elapsed
-        LEASE_TIMEOUT - lease.ttl
-      end
-    end
-
-    private
-
-    def should_run?
-      return false unless ::License.feature_available?(:license_scanning)
-      return false if Rails.env.development? && ENV.fetch('PM_SYNC_IN_DEV', 'false') != 'true'
-
-      true
-    end
+    # Functionality extracted to PackageMetadata::LicensesSyncWorker and to be removed in subsequent release:
+    # https://gitlab.com/gitlab-org/gitlab/-/issues/417692
+    def perform; end
   end
 end

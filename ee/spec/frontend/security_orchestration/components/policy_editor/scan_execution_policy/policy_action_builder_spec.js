@@ -1,25 +1,22 @@
-import { nextTick } from 'vue';
 import { GlSprintf, GlCollapsibleListbox } from '@gitlab/ui';
 import { __ } from '~/locale';
-import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import RunnerTagsList from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/runner_tags_list.vue';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import PolicyActionBuilder from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/policy_action_builder.vue';
-import ProjectDastProfileSelector from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/project_dast_profile_selector.vue';
+import ProjectDastProfileSelector from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/scan_filters/project_dast_profile_selector.vue';
 import projectRunnerTags from 'ee/vue_shared/components/runner_tags_dropdown/graphql/get_project_runner_tags.query.graphql';
 import groupRunnerTags from 'ee/vue_shared/components/runner_tags_dropdown/graphql/get_group_runner_tags.query.graphql';
-import GroupDastProfileSelector from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/group_dast_profile_selector.vue';
+import GroupDastProfileSelector from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/scan_filters/group_dast_profile_selector.vue';
 import GenericBaseLayoutComponent from 'ee/security_orchestration/components/policy_editor/generic_base_layout_component.vue';
+import RunnerTagsFilter from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/scan_filters/runner_tags_filter.vue';
 import CiVariablesSelectors from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/scan_filters/ci_variables_selectors.vue';
 import ScanFilterSelector from 'ee/security_orchestration/components/policy_editor/scan_filter_selector.vue';
 import { buildScannerAction } from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/lib';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
-import {
-  DAST_HUMANIZED_TEMPLATE,
-  SCANNER_HUMANIZED_TEMPLATE,
-} from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/constants';
+import { SCANNER_HUMANIZED_TEMPLATE } from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/constants';
 import { createMockApolloProvider } from 'ee_jest/security_configuration/dast_profiles/graphql/create_mock_apollo_provider';
 import { RUNNER_TAG_LIST_MOCK } from 'ee_jest/vue_shared/components/runner_tags_dropdown/mocks/mocks';
 import {
+  RUNNER_TAGS,
   CI_VARIABLE,
   FILTERS,
 } from 'ee/security_orchestration/components/policy_editor/scan_execution_policy/scan_filters/constants';
@@ -53,13 +50,12 @@ describe('PolicyActionBuilder', () => {
   };
 
   const factory = ({
-    mountFn = mountExtended,
     propsData = {},
     stubs = {},
     handlers = defaultHandlerValue(),
     provide = {},
   } = {}) => {
-    wrapper = mountFn(PolicyActionBuilder, {
+    wrapper = shallowMountExtended(PolicyActionBuilder, {
       apolloProvider: createApolloProvider(handlers),
       propsData: {
         initAction: DEFAULT_ACTION,
@@ -71,7 +67,11 @@ describe('PolicyActionBuilder', () => {
         namespaceType,
         ...provide,
       },
-      stubs: { ...stubs },
+      stubs: {
+        GenericBaseLayoutComponent,
+        GlSprintf,
+        ...stubs,
+      },
     });
   };
 
@@ -82,13 +82,12 @@ describe('PolicyActionBuilder', () => {
   const findDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
   const findScanFilterSelector = () => wrapper.findComponent(ScanFilterSelector);
   const findSprintf = () => wrapper.findComponent(GlSprintf);
-  const findTagsList = () => wrapper.findComponent(RunnerTagsList);
+  const findTagsFilter = () => wrapper.findComponent(RunnerTagsFilter);
   const findProjectDastSelector = () => wrapper.findComponent(ProjectDastProfileSelector);
   const findGroupDastSelector = () => wrapper.findComponent(GroupDastProfileSelector);
 
-  it('renders correctly with DAST as the default scanner', async () => {
-    factory({ stubs: { GlCollapsibleListbox: true } });
-    await nextTick();
+  it('renders DAST as the default scanner', () => {
+    factory();
 
     expect(findActionSeperator().exists()).toBe(false);
     expect(findDropdown().props()).toMatchObject({
@@ -97,56 +96,29 @@ describe('PolicyActionBuilder', () => {
     });
   });
 
-  it('renders correctly the message with DAST as the default scanner', async () => {
-    factory({
-      mountFn: shallowMountExtended,
-      stubs: { GenericBaseLayoutComponent, GlCollapsibleListbox: true },
-    });
-    await nextTick();
-
-    expect(findSprintf().attributes('message')).toBe(DAST_HUMANIZED_TEMPLATE);
+  it('renders the action message correctly', () => {
+    factory({ stubs: { GlSprintf: true } });
+    expect(findSprintf().attributes('message')).toBe(SCANNER_HUMANIZED_TEMPLATE);
   });
 
-  it('renders correctly with non-DAST scanner action', async () => {
-    factory({ stubs: { GlCollapsibleListbox: true } });
-    await nextTick();
-
-    findDropdown().vm.$emit('select', NEW_SCANNER);
-    await nextTick();
+  it('renders the scanner action with the newly selected scanner', async () => {
+    factory();
+    await findDropdown().vm.$emit('select', NEW_SCANNER);
 
     expect(findActionSeperator().exists()).toBe(false);
     expect(findDropdown().props('selected')).toBe(NEW_SCANNER);
   });
 
-  it('renders correctly the message with non-DAST scanner action', async () => {
-    factory({
-      mountFn: shallowMountExtended,
-      propsData: {
-        initAction: buildScannerAction({ scanner: 'sast' }),
-      },
-      stubs: { GenericBaseLayoutComponent },
-    });
-    await nextTick();
-
-    expect(findSprintf().attributes('message')).toBe(SCANNER_HUMANIZED_TEMPLATE);
-  });
-
-  it('renders an additional action correctly', async () => {
+  it('renders an additional action with the action seperator', () => {
     factory({ propsData: { actionIndex: 1 } });
-    await nextTick();
-
     expect(findActionSeperator().exists()).toBe(true);
   });
 
-  it('emits the "changed" event when an action scan type is changed', async () => {
+  it('emits the "changed" event with existing tags when an action scan type is changed', async () => {
     factory({ propsData: { initAction: { ...DEFAULT_ACTION, tags: ['production'] } } });
-    await nextTick();
-
     expect(wrapper.emitted('changed')).toBe(undefined);
 
-    findDropdown().vm.$emit('select', NEW_SCANNER);
-    await nextTick();
-
+    await findDropdown().vm.$emit('select', NEW_SCANNER);
     expect(wrapper.emitted('changed')).toStrictEqual([
       [{ ...buildScannerAction({ scanner: NEW_SCANNER }), tags: ['production'] }],
     ]);
@@ -154,51 +126,56 @@ describe('PolicyActionBuilder', () => {
 
   it('removes the variables when a action scan type is changed', async () => {
     factory({ propsData: { initAction: { ...DEFAULT_ACTION, variables: { key: 'value' } } } });
-    await nextTick();
-
-    findDropdown().vm.$emit('select', NEW_SCANNER);
-    await nextTick();
+    await findDropdown().vm.$emit('select', NEW_SCANNER);
 
     expect(wrapper.emitted('changed')).toStrictEqual([
       [buildScannerAction({ scanner: NEW_SCANNER })],
     ]);
   });
 
-  it('emits the "changed" event when action tags are changed', async () => {
-    factory({ propsData: { initAction: { ...DEFAULT_ACTION, tags: ['staging'] } } });
-    await nextTick();
-
-    expect(wrapper.emitted('changed')).toBe(undefined);
-
-    const NEW_TAGS = ['main', 'release'];
-    findTagsList().vm.$emit('input', NEW_TAGS);
-    await nextTick();
-
-    expect(wrapper.emitted('changed')).toStrictEqual([[{ ...DEFAULT_ACTION, tags: NEW_TAGS }]]);
-  });
-
   it('emits the "removed" event when an action is changed', async () => {
     factory();
-    await nextTick();
-
     expect(wrapper.emitted('remove')).toBe(undefined);
 
-    findGenericBaseLayoutComponent().vm.$emit('remove');
-    await nextTick();
-
+    await findGenericBaseLayoutComponent().vm.$emit('remove');
     expect(wrapper.emitted('remove')).toStrictEqual([[]]);
   });
 
   describe('scan filters', () => {
-    it('initially hides ci variable filter', () => {
-      factory();
-      expect(findCiVariablesSelectors().exists()).toBe(false);
+    describe('runner tags filter', () => {
+      it('initially hides runner tags filter', () => {
+        factory();
+
+        expect(findTagsFilter().exists()).toBe(false);
+      });
+
+      it('emits the "changed" event when action tags are changed', async () => {
+        factory({ propsData: { initAction: { ...DEFAULT_ACTION, tags: ['staging'] } } });
+        expect(wrapper.emitted('changed')).toBe(undefined);
+
+        const NEW_TAGS = ['main', 'release'];
+        await findTagsFilter().vm.$emit('input', { tags: NEW_TAGS });
+        expect(wrapper.emitted('changed')).toStrictEqual([[{ ...DEFAULT_ACTION, tags: NEW_TAGS }]]);
+      });
+
+      it('emits an error when tags parsing happens', async () => {
+        factory({ propsData: { initAction: { ...DEFAULT_ACTION, tags: ['staging'] } } });
+        await findTagsFilter().vm.$emit('error');
+
+        expect(wrapper.emitted('parsing-error')).toHaveLength(1);
+      });
     });
 
     describe('ci variable filter', () => {
-      const VARIABLES = { key: 'new key', value: 'new value' };
+      it('initially hides ci variable filter', () => {
+        factory();
 
-      beforeEach(() => {
+        expect(findCiVariablesSelectors().exists()).toBe(false);
+      });
+
+      it('emits "changed" with the updated variable when a variable is updated', () => {
+        const VARIABLES = { key: 'new key', value: 'new value' };
+
         factory({
           propsData: {
             initAction: {
@@ -208,9 +185,6 @@ describe('PolicyActionBuilder', () => {
             variables: { test: 'test_value' },
           },
         });
-      });
-
-      it('emits "changed" with the updated variable when a variable is updated', () => {
         const NEW_VARIABLES = { '': '' };
         findCiVariablesSelectors().vm.$emit('input', { variables: NEW_VARIABLES });
         expect(wrapper.emitted('changed')).toEqual([
@@ -227,23 +201,19 @@ describe('PolicyActionBuilder', () => {
       it('displays the scan filter selector', () => {
         expect(findScanFilterSelector().props()).toMatchObject({
           filters: FILTERS,
-          selected: { [CI_VARIABLE]: null },
+          selected: { [RUNNER_TAGS]: null, [CI_VARIABLE]: null },
         });
+      });
+
+      it('displays the runner tags filter when the scan filter selector selects it', async () => {
+        await findScanFilterSelector().vm.$emit('select', RUNNER_TAGS);
+        expect(findTagsFilter().exists()).toBe(true);
       });
 
       it('displays the ci variable filter when the scan filter selector selects it', async () => {
         await findScanFilterSelector().vm.$emit('select', CI_VARIABLE);
         expect(findCiVariablesSelectors().exists()).toBe(true);
       });
-    });
-  });
-
-  describe('parsing error', () => {
-    it('emits an error when tags parsing happens', () => {
-      factory();
-      findTagsList().vm.$emit('error');
-
-      expect(wrapper.emitted('parsing-error')).toHaveLength(1);
     });
   });
 

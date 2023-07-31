@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/browser';
 import { mount, shallowMount } from '@vue/test-utils';
-import { GlBadge } from '@gitlab/ui';
+import { GlBadge, GlLink } from '@gitlab/ui';
 import { DATA_VIZ_BLUE_500 } from '@gitlab/ui/dist/tokens/js/tokens';
 import MockAdapter from 'axios-mock-adapter';
 import last180DaysData from 'test_fixtures/api/dora/metrics/daily_deployment_frequency_for_last_180_days.json';
@@ -81,8 +81,44 @@ describe('deployment_frequency_charts.vue', () => {
       .replyOnce(HTTP_STATUS_OK, data);
   };
 
+  const setupDefaultMockTimePeriods = () => {
+    setUpMockDeploymentFrequencies({
+      start_date: '2015-06-27T00:00:00+0000',
+      data: lastWeekData,
+    });
+    setUpMockDeploymentFrequencies({
+      start_date: '2015-06-04T00:00:00+0000',
+      data: lastMonthData,
+    });
+    setUpMockDeploymentFrequencies({
+      start_date: '2015-04-05T00:00:00+0000',
+      data: last90DaysData,
+    });
+    setUpMockDeploymentFrequencies({
+      start_date: '2015-01-05T00:00:00+0000',
+      data: last180DaysData,
+    });
+  };
+
   const findValueStreamMetrics = () => wrapper.findComponent(ValueStreamMetrics);
   const findCiCdAnalyticsCharts = () => wrapper.findComponent(CiCdAnalyticsCharts);
+  const findDataForecastToggle = () => wrapper.findByTestId('data-forecast-toggle');
+  const findExperimentBadge = () => wrapper.findComponent(GlBadge);
+  const findForecastFeedbackAlert = () => wrapper.findByTestId('forecast-feedback');
+  const findForecastFeedbackLink = () => findForecastFeedbackAlert().findComponent(GlLink);
+  const getChartData = () => findCiCdAnalyticsCharts().props().charts;
+
+  const selectChartByIndex = async (id) => {
+    await findCiCdAnalyticsCharts().vm.$emit('select-chart', id);
+    await waitForPromises();
+  };
+
+  async function toggleDataForecast(confirmationValue = true) {
+    confirmAction.mockResolvedValueOnce(confirmationValue);
+
+    await findDataForecastToggle().vm.$emit('change', !findDataForecastToggle().props('value'));
+    await waitForPromises();
+  }
 
   afterEach(() => {
     mock.restore();
@@ -92,22 +128,7 @@ describe('deployment_frequency_charts.vue', () => {
     beforeEach(async () => {
       mock = new MockAdapter(axios);
 
-      setUpMockDeploymentFrequencies({
-        start_date: '2015-06-27T00:00:00+0000',
-        data: lastWeekData,
-      });
-      setUpMockDeploymentFrequencies({
-        start_date: '2015-06-04T00:00:00+0000',
-        data: lastMonthData,
-      });
-      setUpMockDeploymentFrequencies({
-        start_date: '2015-04-05T00:00:00+0000',
-        data: last90DaysData,
-      });
-      setUpMockDeploymentFrequencies({
-        start_date: '2015-01-05T00:00:00+0000',
-        data: last180DaysData,
-      });
+      setupDefaultMockTimePeriods();
 
       createComponent();
 
@@ -286,37 +307,11 @@ describe('deployment_frequency_charts.vue', () => {
       },
     };
 
-    const findDataForecastToggle = () => wrapper.findByTestId('data-forecast-toggle');
-    const findExperimentBadge = () => wrapper.findComponent(GlBadge);
-    const getChartData = () => findCiCdAnalyticsCharts().props().charts;
-
-    async function toggleDataForecast(confirmationValue = true) {
-      confirmAction.mockResolvedValueOnce(confirmationValue);
-
-      await findDataForecastToggle().vm.$emit('change', !findDataForecastToggle().props('value'));
-      await waitForPromises();
-    }
-
     beforeEach(async () => {
       mock = new MockAdapter(axios);
       window.gon = { features: { doraChartsForecast: true } };
 
-      setUpMockDeploymentFrequencies({
-        start_date: '2015-06-27T00:00:00+0000',
-        data: lastWeekData,
-      });
-      setUpMockDeploymentFrequencies({
-        start_date: '2015-06-04T00:00:00+0000',
-        data: lastMonthData,
-      });
-      setUpMockDeploymentFrequencies({
-        start_date: '2015-04-05T00:00:00+0000',
-        data: last90DaysData,
-      });
-      setUpMockDeploymentFrequencies({
-        start_date: '2015-01-05T00:00:00+0000',
-        data: last180DaysData,
-      });
+      setupDefaultMockTimePeriods();
 
       createComponent(mountOpts, mount);
       await axios.waitForAll();
@@ -338,6 +333,10 @@ describe('deployment_frequency_charts.vue', () => {
 
       expect(currentTimePeriodChartData.data).toHaveLength(2);
       expect(dataSeries.data).toEqual(result);
+    });
+
+    it('does not display info alert with link to forecast feedback issue by default', () => {
+      expect(findForecastFeedbackAlert().exists()).toBe(false);
     });
 
     describe('Show forecast toggle', () => {
@@ -368,6 +367,12 @@ describe('deployment_frequency_charts.vue', () => {
         expect(confirmAction).toHaveBeenCalledTimes(1);
       });
 
+      it('no change when the confirmation is cancelled', async () => {
+        await toggleDataForecast(false);
+
+        expect(findDataForecastToggle().props().value).toBe(false);
+      });
+
       it.each`
         timePeriod         | chartDataIndex | daysForecasted | result
         ${'Last week'}     | ${0}           | ${4}           | ${mockLastWeekForecastData}
@@ -377,6 +382,7 @@ describe('deployment_frequency_charts.vue', () => {
       `(
         'Calculates the forecasted data for $timePeriod',
         async ({ chartDataIndex, result, daysForecasted }) => {
+          await selectChartByIndex(chartDataIndex);
           await toggleDataForecast();
 
           const currentTimePeriodChartData = getChartData()[chartDataIndex];
@@ -390,10 +396,16 @@ describe('deployment_frequency_charts.vue', () => {
         },
       );
 
-      it('no change when the confirmation is cancelled', async () => {
-        await toggleDataForecast(false);
+      it('displays info alert with link to forecast feature feedback issue', async () => {
+        await toggleDataForecast();
 
-        expect(findDataForecastToggle().props().value).toBe(false);
+        const feedbackText =
+          'To help us improve the Show forecast feature, please share feedback about your experience in this issue.';
+        const feedbackLink = 'https://gitlab.com/gitlab-org/gitlab/-/issues/416833';
+
+        expect(findForecastFeedbackAlert().exists()).toBe(true);
+        expect(findForecastFeedbackAlert().text()).toBe(feedbackText);
+        expect(findForecastFeedbackLink().attributes('href')).toBe(feedbackLink);
       });
     });
   });

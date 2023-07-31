@@ -170,6 +170,10 @@ module EE
         left_joins(:gitlab_subscription).where(gitlab_subscriptions: { trial: true, trial_starts_on: date })
       end
 
+      scope :by_repository_storage, ->(storage) do
+        joins(group_wiki_repository: :shard).where(shards: { name: storage })
+      end
+
       state_machine :ldap_sync_status, namespace: :ldap_sync, initial: :ready do
         state :ready
         state :started
@@ -768,6 +772,7 @@ module EE
 
       members = members.not_banned_in(root_ancestor)
       users_without_bots(members).with_state(:active)
+        .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/417455")
     end
 
     # Members belonging to Groups invited to collaborate with Groups and Subgroups
@@ -786,6 +791,26 @@ module EE
 
       members = members.not_banned_in(root_ancestor)
       users_without_bots(members)
+    end
+
+    # Checks if user belongs to billed_group_users
+    def billed_group_user?(user, exclude_guests: false)
+      billed_group_users(exclude_guests: exclude_guests).exists?(id: user.id)
+    end
+
+    # Checks if user belongs to billed_project_users
+    def billed_project_user?(user, exclude_guests: false)
+      billed_project_users(exclude_guests: exclude_guests).exists?(id: user.id)
+    end
+
+    # Checks if user belongs to billed_shared_group_users
+    def billed_shared_group_user?(user, exclude_guests: false)
+      billed_shared_group_users(exclude_guests: exclude_guests).exists?(id: user.id)
+    end
+
+    # Checks if user belongs to billed_invited_group_to_project_users
+    def billed_shared_project_user?(user, exclude_guests: false)
+      billed_invited_group_to_project_users(exclude_guests: exclude_guests).exists?(id: user.id)
     end
 
     def parent_epic_ids_in_ancestor_groups

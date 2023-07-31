@@ -7,7 +7,8 @@ FactoryBot.define do
     scanner factory: :vulnerabilities_scanner
     report_type { :sast }
     severity { :high }
-    state { Vulnerability.states[:detected] }
+    state { :detected }
     uuid { SecureRandom.uuid }
+    traits_for_enum :dismissal_reason, Vulnerabilities::DismissalReasonEnum.values.keys
   end
 end

@@ -10,16 +10,19 @@ module EE
         before_action :elasticsearch_reindexing_task, only: [:advanced_search]
         before_action :elasticsearch_index_settings, only: [:advanced_search]
         before_action :elasticsearch_warn_if_not_using_aliases, only: [:advanced_search]
+        before_action :elasticsearch_pending_obsolete_migrations, only: [:advanced_search]
         before_action :search_error_if_version_incompatible, only: [:advanced_search]
         before_action :search_outdated_code_analyzer_detected, only: [:advanced_search]
         before_action :push_password_complexity_feature, only: [:general]
         before_action :new_license, only: [:general]
         before_action :scim_token, only: [:general]
+        before_action :verify_namespace_plan_check_enabled, only: [:namespace_storage]
 
         feature_category :sm_provisioning, [:seat_link_payload]
         feature_category :source_code_management, [:templates]
         feature_category :global_search, [:advanced_search]
         feature_category :software_composition_analysis, [:security_and_compliance]
+        feature_category :consumables_cost_management, [:namespace_storage]
         urgency :low, [:advanced_search, :seat_link_payload]
 
         def elasticsearch_reindexing_task
@@ -35,6 +38,11 @@ module EE
           @elasticsearch_warn_if_not_using_aliases = ::Gitlab::Elastic::Helper.default.alias_missing?
         rescue StandardError => e
           log_exception(e)
+        end
+
+        def elasticsearch_pending_obsolete_migrations
+          @elasticsearch_pending_obsolete_migrations =
+            Elastic::DataMigrationService.pending_migrations.select(&:obsolete?)
         end
 
         def search_error_if_version_incompatible
@@ -63,7 +71,7 @@ module EE
         end
       end
 
-      EE_VALID_SETTING_PANELS = %w(advanced_search templates security_and_compliance).freeze
+      EE_VALID_SETTING_PANELS = %w(advanced_search templates security_and_compliance namespace_storage).freeze
 
       EE_VALID_SETTING_PANELS.each do |action|
         define_method(action) { perform_update if submitted? }
@@ -124,6 +132,7 @@ module EE
         end
 
         attrs << :new_user_signups_cap
+        attrs << :namespace_storage_forks_cost_factor
 
         attrs
       end

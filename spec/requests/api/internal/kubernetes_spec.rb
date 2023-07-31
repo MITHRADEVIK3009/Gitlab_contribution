@@ -4,7 +4,11 @@ require 'spec_helper'
 
 RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_management do
   let(:jwt_auth_headers) do
-    jwt_token = JWT.encode({ 'iss' => Gitlab::Kas::JWT_ISSUER }, Gitlab::Kas.secret, 'HS256')
+    jwt_token = JWT.encode(
+      { 'iss' => Gitlab::Kas::JWT_ISSUER, 'aud' => Gitlab::Kas::JWT_AUDIENCE },
+      Gitlab::Kas.secret,
+      'HS256'
+    )
 
     { Gitlab::Kas::INTERNAL_API_REQUEST_HEADER => jwt_token }
   end
@@ -247,7 +251,7 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
             'gitaly_info' => a_hash_including(
               'address' => match(/\.socket$/),
               'token' => 'secret',
-              'features' => {}
+              'features' => Feature::Gitaly.server_feature_flags
             ),
             'gitaly_repository' => a_hash_including(
               'storage_name' => project.repository_storage,
@@ -290,7 +294,7 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
               'gitaly_info' => a_hash_including(
                 'address' => match(/\.socket$/),
                 'token' => 'secret',
-                'features' => {}
+                'features' => Feature::Gitaly.server_feature_flags
               ),
               'gitaly_repository' => a_hash_including(
                 'storage_name' => project.repository_storage,
@@ -545,18 +549,6 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
       send_request(params: { agent_id: another_agent.id, access_type: 'session_cookie', access_key: access_key, csrf_token: mask_token(token) })
 
       expect(response).to have_gitlab_http_status(:forbidden)
-    end
-
-    it 'returns 401 when global flag is disabled' do
-      stub_feature_flags(kas_user_access: false)
-
-      deployment_project.add_member(user, :developer)
-      token = new_token
-      public_id = stub_user_session(user, token)
-      access_key = Gitlab::Kas::UserAccess.encrypt_public_session_id(public_id)
-      send_request(params: { agent_id: agent.id, access_type: 'session_cookie', access_key: access_key, csrf_token: mask_token(token) })
-
-      expect(response).to have_gitlab_http_status(:unauthorized)
     end
 
     it 'returns 401 when user id is not found in session' do

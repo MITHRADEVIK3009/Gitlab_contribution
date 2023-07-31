@@ -1,5 +1,5 @@
 import mockGetNamespaceStorageStatisticsGraphQLResponse from 'test_fixtures/graphql/usage_quotas/storage/namespace_storage.query.graphql.json';
-import { projectHelpLinks } from 'jest/usage_quotas/storage/mock_data';
+import { storageTypeHelpPaths } from '~/usage_quotas/storage/constants';
 
 export { mockGetNamespaceStorageStatisticsGraphQLResponse };
 
@@ -11,12 +11,12 @@ export const defaultNamespaceProvideValues = {
   namespacePath: 'h5bp',
   userNamespace: false,
   defaultPerPage: 20,
-  purchaseStorageUrl: '',
+  purchaseStorageUrl: 'some-fancy-url',
   buyAddonTargetAttr: '_blank',
   namespacePlanName: 'Free',
   namespacePlanStorageIncluded: 1002321,
   enforcementType: 'project_repository_limit',
-  helpLinks: projectHelpLinks,
+  helpLinks: storageTypeHelpPaths,
 };
 
 export const namespaceData = {
@@ -37,7 +37,9 @@ export const withRootStorageStatistics = {
   actualRepositorySizeLimit: 1002321,
   rootStorageStatistics: {
     containerRegistrySize: 3_900_000,
+    containerRegistrySizeIsEstimated: true,
     storageSize: 129334601,
+    costFactoredStorageSize: 12933460,
     repositorySize: 46012030,
     lfsObjectsSize: 4329334601203,
     buildArtifactsSize: 1272375,
@@ -68,7 +70,9 @@ export const mockedNamespaceStorageResponse = {
       repositorySizeExcessProjectCount: 0,
       rootStorageStatistics: {
         containerRegistrySize: 3_900_000,
+        containerRegistrySizeIsEstimated: true,
         storageSize: 125771,
+        costFactoredStorageSize: 12577,
         repositorySize: 20971,
         lfsObjectsSize: 0,
         buildArtifactsSize: 0,
@@ -91,7 +95,7 @@ export const mockedNamespaceStorageResponse = {
             statistics: {
               commitCount: 1,
               storageSize: 125771,
-              costFactoredStorageSize: 125771,
+              costFactoredStorageSize: 12577,
               repositorySize: 20971,
               lfsObjectsSize: 0,
               containerRegistrySize: 0,
@@ -115,7 +119,7 @@ export const mockedNamespaceStorageResponse = {
             statistics: {
               commitCount: 1,
               storageSize: 125771,
-              costFactoredStorageSize: 125771,
+              costFactoredStorageSize: 12577,
               repositorySize: 20971,
               lfsObjectsSize: 0,
               containerRegistrySize: 0,

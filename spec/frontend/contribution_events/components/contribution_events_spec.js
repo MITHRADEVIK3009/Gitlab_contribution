@@ -6,6 +6,8 @@ import ContributionEventJoined from '~/contribution_events/components/contributi
 import ContributionEventLeft from '~/contribution_events/components/contribution_event/contribution_event_left.vue';
 import ContributionEventPushed from '~/contribution_events/components/contribution_event/contribution_event_pushed.vue';
 import ContributionEventPrivate from '~/contribution_events/components/contribution_event/contribution_event_private.vue';
+import ContributionEventMerged from '~/contribution_events/components/contribution_event/contribution_event_merged.vue';
+import ContributionEventCreated from '~/contribution_events/components/contribution_event/contribution_event_created.vue';
 import {
   eventApproved,
   eventExpired,
@@ -13,6 +15,8 @@ import {
   eventLeft,
   eventPushedBranch,
   eventPrivate,
+  eventMerged,
+  eventCreated,
 } from '../utils';
 
 describe('ContributionEvents', () => {
@@ -28,6 +32,8 @@ describe('ContributionEvents', () => {
           eventLeft(),
           eventPushedBranch(),
           eventPrivate(),
+          eventMerged(),
+          eventCreated(),
         ],
       },
     });
@@ -41,6 +47,8 @@ describe('ContributionEvents', () => {
     ${ContributionEventLeft}     | ${eventLeft()}
     ${ContributionEventPushed}   | ${eventPushedBranch()}
     ${ContributionEventPrivate}  | ${eventPrivate()}
+    ${ContributionEventMerged}   | ${eventMerged()}
+    ${ContributionEventCreated}  | ${eventCreated()}
   `(
     'renders `$expectedComponent.name` component and passes expected event',
     ({ expectedComponent, expectedEvent }) => {

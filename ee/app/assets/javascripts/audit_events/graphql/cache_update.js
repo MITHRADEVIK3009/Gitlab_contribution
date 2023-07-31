@@ -48,7 +48,7 @@ export function addAuditEventsStreamingDestination({ store, fullPath, newDestina
       fullPath === 'instance'
         ? draftData.instanceExternalAuditEventDestinations.nodes
         : draftData.group.externalAuditEventDestinations.nodes;
-    nodes.push(newDestination);
+    nodes.unshift(newDestination);
   });
 
   store.writeQuery({ query: getDestinationQuery, variables: { fullPath }, data });
@@ -115,8 +115,11 @@ export function removeAuditEventStreamingHeader({ store, fullPath, destinationId
   store.writeFragment({ ...destinationIdRecord, data: destination });
 }
 
-export function updateEventTypeFilters({ store, destinationId, filters }) {
-  const destinationIdRecord = makeDestinationIdRecord(store, destinationId);
+export function updateEventTypeFilters({ store, isInstance, destinationId, filters }) {
+  const destinationIdRecord = isInstance
+    ? makeInstanceDestinationIdRecord(store, destinationId)
+    : makeDestinationIdRecord(store, destinationId);
+
   const sourceDestination = store.readFragment(destinationIdRecord);
 
   if (!sourceDestination) {
@@ -129,8 +132,11 @@ export function updateEventTypeFilters({ store, destinationId, filters }) {
   store.writeFragment({ ...destinationIdRecord, data: destination });
 }
 
-export function removeEventTypeFilters({ store, destinationId, filtersToRemove = [] }) {
-  const destinationIdRecord = makeDestinationIdRecord(store, destinationId);
+export function removeEventTypeFilters({ store, isInstance, destinationId, filtersToRemove = [] }) {
+  const destinationIdRecord = isInstance
+    ? makeInstanceDestinationIdRecord(store, destinationId)
+    : makeDestinationIdRecord(store, destinationId);
+
   const sourceDestination = store.readFragment(destinationIdRecord);
 
   if (!sourceDestination) {
@@ -157,7 +163,7 @@ export function addGcpLoggingAuditEventsStreamingDestination({ store, fullPath, 
 
   const data = produce(sourceData, (draftData) => {
     const { nodes } = draftData.group.googleCloudLoggingConfigurations;
-    nodes.push(newDestination);
+    nodes.unshift(newDestination);
   });
 
   store.writeQuery({ query: gcpLoggingDestinationsQuery, variables: { fullPath }, data });

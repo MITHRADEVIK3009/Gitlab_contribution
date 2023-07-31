@@ -9,13 +9,13 @@ module Gitlab
         # errors. It is designed to provide an external file's validation context too.
         #
         class Interpolator
-          attr_reader :config, :args, :current_user, :errors
+          attr_reader :config, :args, :errors
 
-          def initialize(config, args, current_user: nil)
+          def initialize(config, args)
             @config = config
             @args = args.to_h
-            @current_user = current_user
             @errors = []
+            @interpolated = false
           end
 
           def valid?
@@ -38,6 +38,7 @@ module Gitlab
 
           def interpolate!
             return @errors.push(config.error) unless config.valid?
+            return @errors.push('unknown input arguments') if inputs_without_header?
             return @result ||= config.content unless config.has_header?
 
             return @errors.concat(header.errors) unless header.valid?
@@ -45,15 +46,20 @@ module Gitlab
             return @errors.concat(context.errors) unless context.valid?
             return @errors.concat(template.errors) unless template.valid?
 
-            if current_user.present?
-              ::Gitlab::UsageDataCounters::HLLRedisCounter
-                .track_event('ci_interpolation_users', values: current_user.id)
-            end
+            @interpolated = true
 
             @result ||= template.interpolated.to_h.deep_symbolize_keys
           end
 
+          def interpolated?
+            @interpolated
+          end
+
           private
+
+          def inputs_without_header?
+            args.any? && !config.has_header?
+          end
 
           def header
             @entry ||= Ci::Config::Header::Root.new(config.header).tap do |header|
@@ -72,7 +78,11 @@ module Gitlab
           end
 
           def inputs
-            @inputs ||= Ci::Input::Inputs.new(spec, args)
+            @inputs ||= if Feature.enabled?(:ci_interpolation_inputs_refactor)
+                          Ci::Interpolation::Inputs.new(spec, args)
+                        else
+                          Ci::Input::Inputs.new(spec, args)
+                        end
           end
 
           def context

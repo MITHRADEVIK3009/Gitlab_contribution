@@ -16,32 +16,11 @@ RSpec.describe 'Projects > Members > Manage members', :js, feature_category: :gr
 
     before do
       stub_ee_application_setting(dashboard_limit_enabled: true)
-      stub_feature_flags(preview_free_user_cap: false)
-    end
-
-    context 'when previewing free user limit' do
-      it 'shows the alert notification in the modal' do
-        stub_ee_application_setting(dashboard_limit: 1)
-        stub_ee_application_setting(dashboard_enforcement_limit: 1)
-        stub_feature_flags(preview_free_user_cap: true)
-        stub_feature_flags(free_user_cap: false)
-
-        sign_in(user)
-
-        visit project_project_members_path(project)
-
-        click_on _('Invite members')
-
-        page.within invite_modal_selector do
-          expect(page).to have_content "Your top-level group free-user-limit-project is over the 1 user limit."
-          expect(page).to have_content 'GitLab will enforce this limit in the future.'
-        end
-      end
     end
 
     context 'when at free user limit' do
       it 'shows the alert notification in the modal' do
-        stub_ee_application_setting(dashboard_enforcement_limit: 1)
+        stub_ee_application_setting(dashboard_limit: 1)
 
         sign_in(user)
 
@@ -56,10 +35,9 @@ RSpec.describe 'Projects > Members > Manage members', :js, feature_category: :gr
       end
     end
 
-    context 'when close to free user limit on new top-level group' do
+    context 'when close to free user limit on a top-level group' do
       it 'shows the alert notification in the modal' do
         stub_ee_application_setting(dashboard_limit: 4)
-        stub_ee_application_setting(dashboard_limit_new_namespace_creation_enforcement_date: 2.days.ago)
 
         sign_in(user)
 

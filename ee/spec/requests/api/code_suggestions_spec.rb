@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
+  include WorkhorseHelpers
+
   let(:current_user) { nil }
 
   shared_examples 'a response' do |case_name|
@@ -52,6 +54,15 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     end
   end
 
+  shared_examples 'a not found response' do
+    include_examples 'a response', 'not found' do
+      let(:result) { :not_found }
+      let(:body) do
+        { "message" => "404 Not Found" }
+      end
+    end
+  end
+
   describe 'POST /code_suggestions/tokens' do
     let(:headers) { {} }
     let(:access_code_suggestions) { true }
@@ -80,12 +91,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           stub_feature_flags(code_suggestions_tokens_api: false)
         end
 
-        include_examples 'a response', 'not found' do
-          let(:result) { :not_found }
-          let(:body) do
-            { "message" => "404 Not Found" }
-          end
-        end
+        include_examples 'a not found response'
       end
 
       context 'with no access to code suggestions' do
@@ -163,14 +169,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
   end
 
   describe 'POST /code_suggestions/completions' do
+    let_it_be(:token) { 'JWTTOKEN' }
     let(:access_code_suggestions) { true }
-    let(:headers) do
-      {
-        'X-Gitlab-Authentication-Type' => 'oidc',
-        'X-Gitlab-Oidc-Token' => "JWTTOKEN",
-        'Content-Type' => 'application/json'
-      }
-    end
 
     let(:body) do
       {
@@ -193,92 +193,192 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?).with(current_user, :access_code_suggestions, :global)
                                           .and_return(access_code_suggestions)
-      allow(Gitlab).to receive(:org_or_com?).and_return(true)
     end
 
-    context 'when user is not logged in' do
-      let(:current_user) { nil }
+    shared_examples 'code completions endpoint' do
+      context 'when user is not logged in' do
+        let(:current_user) { nil }
 
-      include_examples 'an unauthorized response'
-    end
-
-    context 'when user does not have access to code suggestions' do
-      let(:access_code_suggestions) { false }
-
-      include_examples 'an unauthorized response'
-    end
-
-    context 'when user is logged in' do
-      let(:current_user) { create(:user) }
-
-      it 'proxies request to code suggestions service' do
-        expect(Gitlab::HTTP).to receive(:post).with(
-          "https://codesuggestions.gitlab.com/v2/completions",
-          {
-            body: body.to_json,
-            headers: {
-              'X-Gitlab-Authentication-Type' => 'oidc',
-              'Authorization' => 'Bearer JWTTOKEN',
-              'Content-Type' => 'application/json'
-            },
-            open_timeout: 3,
-            read_timeout: 5,
-            write_timeout: 5
-          }
-        )
-
-        post_api
+        include_examples 'an unauthorized response'
       end
 
-      context 'when feature flag is disabled' do
+      context 'when user does not have access to code suggestions' do
+        let(:access_code_suggestions) { false }
+
+        include_examples 'an unauthorized response'
+      end
+
+      context 'when user is logged in' do
+        let(:current_user) { create(:user) }
+
+        before do
+          stub_env('CODE_SUGGESTIONS_BASE_URL', nil)
+        end
+
+        it 'delegates downstream service call to Workhorse with auth token from the DB' do
+          post_api
+
+          expect(response.status).to be(200)
+          expect(response.body).to eq("".to_json)
+          command, params = workhorse_send_data
+          expect(command).to eq('send-url')
+          expect(params).to eq({
+            'URL' => 'https://codesuggestions.gitlab.com/v2/completions',
+            'AllowRedirects' => false,
+            'Body' => body.to_json,
+            'Header' => {
+              'X-Gitlab-Authentication-Type' => ['oidc'],
+              'Authorization' => ["Bearer #{token}"],
+              'Content-Type' => ['application/json'],
+              'User-Agent' => ['Super Awesome Browser 43.144.12']
+            },
+            'Method' => 'POST'
+          })
+        end
+
+        context 'when overriding service base URL' do
+          before do
+            stub_env('CODE_SUGGESTIONS_BASE_URL', 'http://test.com')
+          end
+
+          it 'sends requests to this URL instead' do
+            post_api
+
+            _, params = workhorse_send_data
+            expect(params).to include({
+              'URL' => 'http://test.com/v2/completions'
+            })
+          end
+        end
+
+        context 'with telemetry headers' do
+          let(:headers) do
+            {
+              'X-Gitlab-Authentication-Type' => 'oidc',
+              'X-Gitlab-Oidc-Token' => token,
+              'Content-Type' => 'application/json',
+              'X-GitLab-CS-Accepts' => 'accepts',
+              'X-GitLab-CS-Requests' => "requests",
+              'X-GitLab-CS-Errors' => 'errors',
+              'X-GitLab-CS-Custom' => 'helloworld',
+              'X-GitLab-NO-Ignore' => 'ignoreme',
+              'User-Agent' => 'Super Cool Browser 14.5.2'
+            }
+          end
+
+          it 'proxies appropriate headers to code suggestions service' do
+            post_api
+
+            _, params = workhorse_send_data
+            expect(params).to include({
+              'Header' => {
+                'X-Gitlab-Authentication-Type' => ['oidc'],
+                'Authorization' => ["Bearer #{token}"],
+                'Content-Type' => ['application/json'],
+                'X-Gitlab-Cs-Accepts' => ['accepts'],
+                'X-Gitlab-Cs-Requests' => ['requests'],
+                'X-Gitlab-Cs-Errors' => ['errors'],
+                'X-Gitlab-Cs-Custom' => ['helloworld'],
+                'User-Agent' => ['Super Cool Browser 14.5.2']
+              }
+            })
+          end
+        end
+      end
+    end
+
+    context 'when the instance is Gitlab.org_or_com' do
+      before do
+        allow(Gitlab).to receive(:org_or_com?).and_return(true)
+      end
+
+      let(:headers) do
+        {
+          'X-Gitlab-Authentication-Type' => 'oidc',
+          'X-Gitlab-Oidc-Token' => token,
+          'Content-Type' => 'application/json',
+          'User-Agent' => 'Super Awesome Browser 43.144.12'
+        }
+      end
+
+      context 'when project does not have active code suggestions purchase' do
+        let(:current_user) { create(:user) }
+
+        include_examples 'a not found response'
+      end
+
+      context 'when project has active code suggestions purchase' do
+        let_it_be(:project) { create(:project) }
+        let_it_be(:code_suggestions_add_on) { create(:gitlab_subscription_add_on) }
+
+        let(:body) { super().merge!(project_id: project.id) }
+
+        before do
+          create(:gitlab_subscription_add_on_purchase, add_on: code_suggestions_add_on, namespace: project.namespace)
+        end
+
+        it_behaves_like 'code completions endpoint'
+      end
+
+      context 'when code_suggestions_completion_api feature flag is disabled' do
+        let(:current_user) { create(:user) }
+
         before do
           stub_feature_flags(code_suggestions_completion_api: false)
         end
 
-        include_examples 'a response', 'not found' do
-          let(:result) { :not_found }
+        include_examples 'a not found response'
+      end
+
+      context 'when purchase_code_suggestions feature flag is disabled' do
+        let(:current_user) { create(:user) }
+
+        before do
+          stub_feature_flags(purchase_code_suggestions: false)
+        end
+
+        it_behaves_like 'code completions endpoint'
+      end
+    end
+
+    context 'when the instance is Gitlab self-managed' do
+      before do
+        allow(Gitlab).to receive(:org_or_com?).and_return(false)
+      end
+
+      let(:headers) do
+        {
+          'X-Gitlab-Authentication-Type' => 'oidc',
+          'Content-Type' => 'application/json',
+          'User-Agent' => 'Super Awesome Browser 43.144.12'
+        }
+      end
+
+      let_it_be(:service_access_token) { create(:service_access_token, :code_suggestions, :active, token: token) }
+
+      it_behaves_like 'code completions endpoint'
+
+      context 'when there is no active code suggestions token' do
+        before do
+          create(:service_access_token, :code_suggestions, :expired, token: token)
+        end
+
+        include_examples 'a response', 'unauthorized' do
+          let(:result) { :unauthorized }
           let(:body) do
-            { "message" => "404 Not Found" }
+            { "message" => "401 Unauthorized" }
           end
         end
       end
 
-      context 'with telemetry headers' do
-        let(:headers) do
-          {
-            'X-Gitlab-Authentication-Type' => 'oidc',
-            'X-Gitlab-Oidc-Token' => "JWTTOKEN",
-            'Content-Type' => 'application/json',
-            'X-GitLab-CS-Accepts' => 'accepts',
-            'X-GitLab-CS-Requests' => "requests",
-            'X-GitLab-CS-Errors' => 'errors',
-            'X-GitLab-CS-Custom' => 'helloworld',
-            'X-GitLab-NO-Ignore' => 'ignoreme'
-          }
+      context 'when feature flag is disabled' do
+        let(:current_user) { create(:user) }
+
+        before do
+          stub_feature_flags(self_managed_code_suggestions_completion_api: false)
         end
 
-        it 'proxies appropriate headers to code suggestions service' do
-          expect(Gitlab::HTTP).to receive(:post).with(
-            "https://codesuggestions.gitlab.com/v2/completions",
-            {
-              body: body.to_json,
-              headers: {
-                'X-Gitlab-Authentication-Type' => 'oidc',
-                'Authorization' => 'Bearer JWTTOKEN',
-                'Content-Type' => 'application/json',
-                'X-Gitlab-Cs-Accepts' => 'accepts',
-                'X-Gitlab-Cs-Requests' => "requests",
-                'X-Gitlab-Cs-Errors' => 'errors',
-                'X-Gitlab-Cs-Custom' => 'helloworld'
-              },
-              open_timeout: 3,
-              read_timeout: 5,
-              write_timeout: 5
-            }
-          )
-
-          post_api
-        end
+        include_examples 'a not found response'
       end
     end
   end

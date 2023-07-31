@@ -48,13 +48,14 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
         let(:actual_state) { current_actual_state }
         let(:previous_actual_state) { RemoteDevelopment::Workspaces::States::STOPPING }
         let(:current_actual_state) { RemoteDevelopment::Workspaces::States::STOPPED }
-        let(:workspace_exists) { false }
+        let(:workspace_exists) { false } # todo: why is this false
         let(:deployment_resource_version_from_agent) { '2' }
         let(:expected_desired_state) { desired_state }
         let(:expected_actual_state) { actual_state }
         let(:expected_deployment_resource_version) { deployment_resource_version_from_agent }
         let(:expected_config_to_apply) { nil }
         let(:owning_inventory) { "#{workspace.name}-workspace-inventory" }
+        let(:error_from_agent) { nil }
 
         let(:workspace_agent_info) do
           create_workspace_agent_info(
@@ -68,7 +69,8 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
             current_actual_state: current_actual_state,
             workspace_exists: workspace_exists,
             user_name: user.name,
-            user_email: user.email
+            user_email: user.email,
+            error_details: error_from_agent
           )
         end
 
@@ -126,23 +128,74 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
           end
         end
 
+        context "when the agent encounters an error while starting the workspace" do
+          let(:actual_state) { RemoteDevelopment::Workspaces::States::STARTING }
+          let(:desired_state) { RemoteDevelopment::Workspaces::States::RUNNING }
+          let(:expected_actual_state) { RemoteDevelopment::Workspaces::States::ERROR }
+          let(:error_from_agent) do
+            {
+              "error_type" => RemoteDevelopment::Workspaces::Reconcile::ErrorType::APPLIER,
+              "error_message" => "some applier error"
+            }
+          end
+
+          let(:workspace) do
+            create(
+              :workspace,
+              :after_initial_reconciliation,
+              agent: agent,
+              user: user,
+              desired_state: desired_state,
+              actual_state: actual_state
+            )
+          end
+
+          it 'returns proper workspace_rails_info entry with no config to apply' do
+            # verify initial states in db (sanity check of match between factory and fixtures)
+            expect(workspace.desired_state).to eq(desired_state)
+            expect(workspace.actual_state).to eq(actual_state)
+
+            payload, error = subject.process(
+              agent: agent,
+              workspace_agent_infos: workspace_agent_infos,
+              update_type: update_type
+            )
+            expect(error).to be_nil
+            workspace_rails_infos = payload.fetch(:workspace_rails_infos)
+            expect(workspace_rails_infos.length).to eq(1)
+
+            workspace.reload
+
+            expect(workspace.deployment_resource_version)
+              .to eq(expected_deployment_resource_version)
+
+            # test the config to apply first to get a more specific diff if it fails
+            provisioned_workspace_rails_info =
+              workspace_rails_infos.detect { |info| info.fetch(:name) == workspace.name }
+            # Since the workspace is now in Error state, the config should not be returned to the agent
+            expect(provisioned_workspace_rails_info.fetch(:config_to_apply)).to be_nil
+
+            # then test everything in the infos
+            expect(workspace_rails_infos).to eq(expected_workspace_rails_infos)
+          end
+        end
+
         context 'with timestamp precondition checks' do
           # NOTE: rubocop:disable RSpec/ExpectInHook could be avoided with a helper method or custom expectation,
           #       but this works for now.
           # rubocop:disable RSpec/ExpectInHook
+          # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
           before do
             # Ensure that both desired_state_updated_at and responded_to_agent_at are before Time.current,
             # so that we can test for any necessary differences after processing updates them
-            # noinspection RubyResolve
             expect(workspace.desired_state_updated_at).to be_before(Time.current)
-            # noinspection RubyResolve
             expect(workspace.responded_to_agent_at).to be_before(Time.current)
           end
 
+          # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
           after do
             # After processing, the responded_to_agent_at should always have been updated
             workspace.reload
-            # noinspection RubyResolve
             expect(workspace.responded_to_agent_at)
               .not_to be_before(workspace.desired_state_updated_at)
           end
@@ -150,8 +203,8 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
 
           context 'when desired_state matches actual_state' do
             # rubocop:disable RSpec/ExpectInHook
+            # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
             before do
-              # noinspection RubyResolve
               expect(workspace.responded_to_agent_at)
                 .to be_after(workspace.desired_state_updated_at)
             end
@@ -216,13 +269,11 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
             end
           end
 
+          # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
           context 'when desired_state does not match actual_state' do
-            # noinspection RubyResolve
             let(:deployment_resource_version_from_agent) { workspace.deployment_resource_version }
-            # noinspection RubyResolve
             let(:owning_inventory) { "#{workspace.name}-workspace-inventory" }
 
-            # noinspection RubyResolve
             let(:expected_config_to_apply) do
               create_config_to_apply(
                 workspace_id: workspace.id,
@@ -240,16 +291,17 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
 
             # rubocop:disable RSpec/ExpectInHook
             before do
-              # noinspection RubyResolve
+              # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
               expect(workspace.responded_to_agent_at)
                 .to be_before(workspace.desired_state_updated_at)
             end
             # rubocop:enable RSpec/ExpectInHook
 
+            # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
             context 'when desired_state is Running' do
               let(:desired_state) { RemoteDevelopment::Workspaces::States::RUNNING }
 
-              # noinspection RubyResolve
+              # noinspection RubyLocalVariableNamingConvention - See https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/code-inspection/why-are-there-noinspection-comments/
               it 'returns proper workspace_rails_info entry with config_to_apply' do
                 # verify initial states in db (sanity check of match between factory and fixtures)
                 expect(workspace.desired_state).to eq(desired_state)
@@ -270,7 +322,6 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
                   .to eq(expected_deployment_resource_version)
 
                 # test the config to apply first to get a more specific diff if it fails
-                # noinspection RubyResolve
                 provisioned_workspace_rails_info =
                   workspace_rails_infos.detect { |info| info.fetch(:name) == workspace.name }
                 expect(provisioned_workspace_rails_info.fetch(:config_to_apply))
@@ -285,7 +336,7 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
               let(:desired_state) { RemoteDevelopment::Workspaces::States::TERMINATED }
               let(:expected_value_for_started) { false }
 
-              # noinspection RubyResolve
+              # noinspection RubyLocalVariableNamingConvention - See https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/code-inspection/why-are-there-noinspection-comments/
               it 'returns proper workspace_rails_info entry with config_to_apply' do
                 # verify initial states in db (sanity check of match between factory and fixtures)
                 expect(workspace.desired_state).to eq(desired_state)
@@ -306,7 +357,6 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
                   .to eq(expected_deployment_resource_version)
 
                 # test the config to apply first to get a more specific diff if it fails
-                # noinspection RubyResolve
                 provisioned_workspace_rails_info =
                   workspace_rails_infos.detect { |info| info.fetch(:name) == workspace.name }
                 expect(provisioned_workspace_rails_info.fetch(:config_to_apply))
@@ -321,7 +371,7 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
               let(:desired_state) { RemoteDevelopment::Workspaces::States::RESTART_REQUESTED }
               let(:expected_desired_state) { RemoteDevelopment::Workspaces::States::RUNNING }
 
-              # noinspection RubyResolve
+              # noinspection RubyLocalVariableNamingConvention - See https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/code-inspection/why-are-there-noinspection-comments/
               it 'changes desired_state to Running' do
                 # verify initial states in db (sanity check of match between factory and fixtures)
                 expect(workspace.desired_state).to eq(desired_state)
@@ -339,7 +389,6 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
                 expect(workspace.desired_state).to eq(expected_desired_state)
 
                 # test the config to apply first to get a more specific diff if it fails
-                # noinspection RubyResolve
                 provisioned_workspace_rails_info =
                   workspace_rails_infos.detect { |info| info.fetch(:name) == workspace.name }
                 expect(provisioned_workspace_rails_info[:config_to_apply])
@@ -407,10 +456,10 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
 
         let(:workspace_agent_infos) { [] }
 
-        # noinspection RubyResolve
+        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
         let(:owning_inventory) { "#{unprovisioned_workspace.name}-workspace-inventory" }
 
-        # noinspection RubyResolve
+        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
         let(:expected_config_to_apply) do
           create_config_to_apply(
             workspace_id: unprovisioned_workspace.id,
@@ -424,7 +473,7 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
           )
         end
 
-        # noinspection RubyResolve
+        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
         let(:expected_unprovisioned_workspace_rails_info) do
           {
             name: unprovisioned_workspace.name,
@@ -438,7 +487,8 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
 
         let(:expected_workspace_rails_infos) { [expected_unprovisioned_workspace_rails_info] }
 
-        # noinspection RubyResolve
+        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
+        # noinspection RubyLocalVariableNamingConvention - See https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/code-inspection/why-are-there-noinspection-comments/
         it 'returns proper workspace_rails_info entry' do
           # verify initial states in db (sanity check of match between factory and fixtures)
           expect(unprovisioned_workspace.desired_state).to eq(desired_state)
@@ -454,7 +504,7 @@ RSpec.describe ::RemoteDevelopment::Workspaces::Reconcile::ReconcileProcessor, :
           expect(workspace_rails_infos.length).to eq(1)
 
           # test the config to apply first to get a more specific diff if it fails
-          # noinspection RubyResolve
+          # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
           unprovisioned_workspace_rails_info =
             workspace_rails_infos.detect { |info| info.fetch(:name) == unprovisioned_workspace.name }
           expect(unprovisioned_workspace_rails_info.fetch(:config_to_apply))

@@ -12,6 +12,7 @@ module Sbom
 
     validates :commit_sha, presence: true
     validates :uuid, presence: true, uniqueness: { case_sensitive: false }
+    validates :package_manager, length: { maximum: 255 }
 
     delegate :name, to: :component
     delegate :version, to: :component_version, allow_nil: true
@@ -20,21 +21,26 @@ module Sbom
     scope :order_by_id, -> { order(id: :asc) }
 
     scope :order_by_component_name, ->(direction) do
-      sort_direction = direction&.downcase == 'desc' ? 'desc' : 'asc'
-      joins(:component).order("sbom_components.name #{sort_direction}")
+      joins(:component).order("sbom_components.name" => direction)
     end
 
     scope :order_by_package_name, ->(direction) do
-      sort_direction = direction&.downcase == 'desc' ? 'desc' : 'asc'
-      joins(:source).order(Arel.sql("sbom_sources.source->'package_manager'->'name' #{sort_direction}"))
+      order(package_manager: direction)
     end
 
     scope :filter_by_package_managers, ->(package_managers) do
-      where(source_id: Sbom::Source.filter_by_package_managers(package_managers).select(:id))
+      where(package_manager: package_managers)
     end
 
     scope :filter_by_component_names, ->(component_names) do
       joins(:component).where(sbom_components: { name: component_names })
+    end
+
+    scope :filter_by_search_with_component_and_group, ->(search, component_id, group) do
+      includes(project: :namespace).where(
+        source_id: Sbom::Source.select(:id).where("source->'input_file'->>'path' ILIKE ?", sanitize_sql("%#{search}%")),
+        component_id: component_id,
+        project: group.all_projects)
     end
 
     scope :with_component, -> { includes(:component) }

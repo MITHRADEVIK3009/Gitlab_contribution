@@ -110,6 +110,7 @@ module EE
       has_many :software_license_policies, inverse_of: :project, class_name: 'SoftwareLicensePolicy'
       has_many :software_licenses, through: :software_license_policies
       accepts_nested_attributes_for :software_license_policies, allow_destroy: true
+      # We should consider avoiding direct use of this relation and instead rely on MergeTrains::Train
       has_many :merge_train_cars, class_name: 'MergeTrains::Car', foreign_key: 'target_project_id', inverse_of: :target_project
 
       has_many :scan_result_policy_reads,
@@ -149,11 +150,14 @@ module EE
         class_name: 'Geo::ProjectState'
 
       has_many :compliance_standards_adherence, class_name: 'Projects::ComplianceStandards::Adherence'
+      has_many :security_policy_bots, -> { security_policy_bot }, through: :project_members, source: :user
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived, depends_on_finished_migration: :add_archived_to_issues
       elastic_index_dependant_association :merge_requests, on_change: :visibility_level
+      elastic_index_dependant_association :merge_requests, on_change: :archived, depends_on_finished_migration: :add_archived_to_merge_requests
       elastic_index_dependant_association :notes, on_change: :visibility_level
+      elastic_index_dependant_association :notes, on_change: :archived, depends_on_finished_migration: :add_archived_to_notes
       elastic_index_dependant_association :milestones, on_change: :visibility_level
 
       scope :mirror, -> { where(mirror: true) }
@@ -304,6 +308,10 @@ module EE
         joins(:project_state)
           .where(project_states: { verification_state: verification_state_value(state) })
       }
+
+      scope :with_sbom_component, -> (id) do
+        where(id: Sbom::Occurrence.select(:project_id).where(component_id: id))
+      end
 
       delegate :shared_runners_seconds, to: :statistics, allow_nil: true
 
@@ -704,7 +712,9 @@ module EE
 
     def applicable_approval_rules_for_user(user_id, target_branch = nil)
       visible_approval_rules(target_branch: target_branch).select do |rule|
-        rule.approvers.pluck(:id).include?(user_id)
+        rule.approvers
+          .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/417461")
+          .pluck(:id).include?(user_id)
       end
     end
 
@@ -1145,6 +1155,22 @@ module EE
 
     def resource_parent
       self
+    end
+
+    def merge_train_for(target_branch)
+      return unless merge_trains_enabled?
+
+      MergeTrains::Train.new(self.id, target_branch)
+    end
+
+    # Scan execution policies use a security_policy_bot to run pipelines.
+    # `security_policy_bots` association is used to preload the bots for scheduled pipelines and to prevent N+1 in
+    # `ee/app/workers/security/orchestration_policy_rule_schedule_worker.rb`
+    # It is expected to have only one security_policy_bot per project.
+    # A follow-up issue exists to make the relationship between the bot and the project more explicit:
+    # https://gitlab.com/gitlab-org/gitlab/-/issues/418013
+    def security_policy_bot
+      security_policy_bots.take
     end
 
     private

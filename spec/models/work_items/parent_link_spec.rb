@@ -18,9 +18,9 @@ RSpec.describe WorkItems::ParentLink, feature_category: :portfolio_management do
     it { is_expected.to validate_uniqueness_of(:work_item) }
 
     describe 'hierarchy' do
-      let_it_be(:issue) { build(:work_item, project: project) }
+      let_it_be(:issue) { create(:work_item, project: project) }
       let_it_be(:incident) { build(:work_item, :incident, project: project) }
-      let_it_be(:task1) { build(:work_item, :task, project: project) }
+      let_it_be(:task1) { create(:work_item, :task, project: project) }
       let_it_be(:task2) { build(:work_item, :task, project: project) }
 
       it 'is valid if issue parent has task child' do
@@ -51,8 +51,8 @@ RSpec.describe WorkItems::ParentLink, feature_category: :portfolio_management do
           it 'validates if child can be added to the parent' do
             parent_type = WorkItems::Type.default_by_type(parent_type_sym)
             child_type = WorkItems::Type.default_by_type(child_type_sym)
-            parent = build(:work_item, issue_type: parent_type_sym, work_item_type: parent_type, project: project)
-            child = build(:work_item, issue_type: child_type_sym, work_item_type: child_type, project: project)
+            parent = build(:work_item, work_item_type: parent_type, project: project)
+            child = build(:work_item, work_item_type: child_type, project: project)
             link = build(:parent_link, work_item: child, work_item_parent: parent)
 
             expect(link.valid?).to eq(is_valid)
@@ -158,6 +158,38 @@ RSpec.describe WorkItems::ParentLink, feature_category: :portfolio_management do
           end
         end
       end
+
+      context 'when parent is already linked' do
+        shared_examples 'invalid link' do |link_factory|
+          let_it_be(:parent_link) { build(:parent_link, work_item_parent: issue, work_item: task1) }
+          let(:error_msg) { 'cannot assign a linked work item as a parent' }
+
+          context 'when parent is the link target' do
+            before do
+              create(link_factory, source_id: task1.id, target_id: issue.id)
+            end
+
+            it do
+              expect(parent_link).not_to be_valid
+              expect(parent_link.errors[:work_item]).to include(error_msg)
+            end
+          end
+
+          context 'when parent is the link source' do
+            before do
+              create(link_factory, source_id: issue.id, target_id: task1.id)
+            end
+
+            it do
+              expect(parent_link).not_to be_valid
+              expect(parent_link.errors[:work_item]).to include(error_msg)
+            end
+          end
+        end
+
+        it_behaves_like 'invalid link', :work_item_link
+        it_behaves_like 'invalid link', :issue_link
+      end
     end
   end
 
@@ -174,6 +206,14 @@ RSpec.describe WorkItems::ParentLink, feature_category: :portfolio_management do
     describe 'for_parents' do
       it 'includes the correct records' do
         result = described_class.for_parents([issue1.id, issue2.id, issue3.id])
+
+        expect(result).to include(link1, link2)
+      end
+    end
+
+    describe 'for_children' do
+      it 'includes the correct records' do
+        result = described_class.for_children([task1.id, task2.id])
 
         expect(result).to include(link1, link2)
       end

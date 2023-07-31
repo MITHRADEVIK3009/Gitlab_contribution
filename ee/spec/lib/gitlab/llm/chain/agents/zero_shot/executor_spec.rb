@@ -89,16 +89,29 @@ RSpec.describe Gitlab::Llm::Chain::Agents::ZeroShot::Executor, :clean_gitlab_red
         .add(request_id: 'uuid2', role: 'assistant', content: 'response 2', errors: ['error'])
       # this should be ignored because it doesn't contain response
       Gitlab::Llm::Cache.new(user).add(request_id: 'uuid3', role: 'user', content: 'question 3')
-      Gitlab::Llm::Cache.new(user).add(request_id: 'uuid4', role: 'user', content: 'question 4')
-      Gitlab::Llm::Cache.new(user).add(request_id: 'uuid4', role: 'assistant', content: 'response 4')
+
+      travel(2.minutes) do
+        Gitlab::Llm::Cache.new(user).add(request_id: 'uuid4', role: 'user', content: 'question 4')
+      end
+      travel(2.minutes) do
+        Gitlab::Llm::Cache.new(user).add(request_id: 'uuid5', role: 'user', content: 'question 5')
+      end
+      travel(3.minutes) do
+        Gitlab::Llm::Cache.new(user).add(request_id: 'uuid4', role: 'assistant', content: 'response 4')
+      end
+      travel(4.minutes) do
+        Gitlab::Llm::Cache.new(user).add(request_id: 'uuid5', role: 'assistant', content: 'response 5')
+      end
     end
 
-    it 'includes cleaned chat in prompt options' do
+    it 'includes cleaned chat in prompt options with responses reordered to be paired with questions' do
       expected_chat = [
         an_object_having_attributes(content: 'question 1'),
         an_object_having_attributes(content: 'response 1'),
         an_object_having_attributes(content: 'question 4'),
-        an_object_having_attributes(content: 'response 4')
+        an_object_having_attributes(content: 'response 4'),
+        an_object_having_attributes(content: 'question 5'),
+        an_object_having_attributes(content: 'response 5')
       ]
       expect(Gitlab::Llm::Chain::Agents::ZeroShot::Prompts::Anthropic)
         .to receive(:prompt).once.with(a_hash_including(conversation: expected_chat))
@@ -119,33 +132,12 @@ RSpec.describe Gitlab::Llm::Chain::Agents::ZeroShot::Executor, :clean_gitlab_red
       end
     end
 
-    context 'with ai_chat_prompt_alternative feature flag' do
-      context 'with feature flag off' do
-        before do
-          stub_feature_flags(ai_chat_prompt_alternative: false)
-        end
+    it 'includes the prompt' do
+      expect(Gitlab::Llm::Chain::Agents::ZeroShot::Prompts::Anthropic)
+        .to receive(:prompt).once.with(a_hash_including(prompt_version:
+                                                          described_class::PROMPT_TEMPLATE))
 
-        it 'includes an older version of the prompt' do
-          expect(Gitlab::Llm::Chain::Agents::ZeroShot::Prompts::Anthropic)
-            .to receive(:prompt).once.with(a_hash_including(prompt_version: described_class::PROMPT_TEMPLATE))
-
-          agent.prompt
-        end
-      end
-
-      context 'with feature flag on' do
-        before do
-          stub_feature_flags(ai_chat_prompt_alternative: true)
-        end
-
-        it 'includes a newer version of the prompt' do
-          expect(Gitlab::Llm::Chain::Agents::ZeroShot::Prompts::Anthropic)
-            .to receive(:prompt).once.with(a_hash_including(prompt_version:
-              described_class::ALTERNATIVE_PROMPT_TEMPLATE))
-
-          agent.prompt
-        end
-      end
+      agent.prompt
     end
   end
 
@@ -202,9 +194,9 @@ RSpec.describe Gitlab::Llm::Chain::Agents::ZeroShot::Executor, :clean_gitlab_red
 
       # rubocop: disable Layout/LineLength
       where(:input_template, :tools, :answer_match) do
-        'Can you list all labels on %{issue_identifier} issue?'                       | ['IssueIdentifier', 'Resource Reader'] | /ai-enablement/
-        'How many days ago was %<issue_identifier>s issue created?'                   | ['IssueIdentifier', 'Resource Reader'] | /2 days/
-        'For which milestone is %<issue_identifier>s issue? And how long until then?' | ['IssueIdentifier', 'Resource Reader'] | /milestone1.*3 days/
+        'Can you list all labels on %{issue_identifier} issue?'                       | %w[IssueIdentifier ResourceReader] | /ai-enablement/
+        'How many days ago was %<issue_identifier>s issue created?'                   | %w[IssueIdentifier ResourceReader] | /2 days/
+        'For which milestone is %<issue_identifier>s issue? And how long until then?' | %w[IssueIdentifier ResourceReader] | /milestone1.*3 days/
       end
       # rubocop: enable Layout/LineLength
 
@@ -212,6 +204,24 @@ RSpec.describe Gitlab::Llm::Chain::Agents::ZeroShot::Executor, :clean_gitlab_red
         let(:input) { format(input_template, issue_identifier: issue.to_reference(full: true)) }
 
         it_behaves_like 'successful prompt processing'
+      end
+
+      context 'with issue as resource' do
+        let(:resource) { issue }
+
+        # rubocop: disable Layout/LineLength
+        where(:input_template, :tools, :answer_match) do
+          'Can you list all labels on this issue?'                      | %w[IssueIdentifier ResourceReader] | /ai-enablement/
+          'How many days ago was current issue created?'                | %w[IssueIdentifier ResourceReader] | /2 days/
+          'For which milestone is this issue? And how long until then?' | %w[IssueIdentifier ResourceReader] | /milestone1.*3 days/
+        end
+        # rubocop: enable Layout/LineLength
+
+        with_them do
+          let(:input) { input_template }
+
+          it_behaves_like 'successful prompt processing'
+        end
       end
 
       context 'with chat history' do
@@ -250,8 +260,8 @@ RSpec.describe Gitlab::Llm::Chain::Agents::ZeroShot::Executor, :clean_gitlab_red
           # IssueIdentifider overrides context.resource
           # JsonReader takes resource from context
           # So JsonReader twice with different action input
-          # 'Is it duplicate of issue %<issue_identifier2>s issue?' | ['IssueIdentifier', 'Resource Reader'] | /no/i
-          'Can you provide more details about that issue?' | ['IssueIdentifier', 'Resource Reader'] | /(reliability|providers)/
+          # 'Is it duplicate of issue %<issue_identifier2>s issue?' | ['IssueIdentifier', 'ResourceReader'] | /no/i
+          'Can you provide more details about that issue?' | %w[IssueIdentifier ResourceReader] | /(reliability|providers)/
           # Translation would have to be explicitly allowed in protmp rules first
           # 'Can you translate your last answer to German?' | [] | /Anbieter/ # Anbieter == provider
           'Can you reword your answer?' | [] | /provider/i

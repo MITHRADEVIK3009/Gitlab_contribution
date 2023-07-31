@@ -9,7 +9,9 @@ class MergeRequest::ReviewLlmSummary < ApplicationRecord
   validates :provider, presence: true
   validates :content, presence: true, length: { maximum: 2056 }
 
-  enum provider: { open_ai: 0 }
+  enum provider: { open_ai: 0, vertex_ai: 1 }
+
+  scope :from_reviewer, ->(reviewer) { joins(:review).where(review: { author_id: reviewer.id }) }
 
   def reviewer
     review.author

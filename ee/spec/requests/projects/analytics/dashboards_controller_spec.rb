@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Analytics::DashboardsController, type: :request, feature_category: :product_analytics do
+RSpec.describe Projects::Analytics::DashboardsController, type: :request, feature_category: :product_analytics_data_management do
   using RSpec::Parameterized::TableSyntax
 
   describe 'GET /:namespace/:project/-/analytics/dashboards' do
@@ -79,7 +79,7 @@ RSpec.describe Projects::Analytics::DashboardsController, type: :request, featur
       context 'with the licensed feature' do
         where(:access_level, :example_to_run) do
           nil         | 'returns not found'
-          :reporter   | 'returns success'
+          :reporter   | 'returns not found'
           :developer  | 'returns success'
           :maintainer | 'returns success'
         end

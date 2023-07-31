@@ -30,6 +30,12 @@ module Security
       scan_execution_policy.select { |config| config[:enabled] }.first(POLICY_LIMIT)
     end
 
+    def active_scan_execution_policies_for_pipelines
+      active_scan_execution_policies.select do |policy|
+        policy&.[](:rules)&.any? { |rule| rule&.[](:type) == RULE_TYPES[:pipeline] }
+      end
+    end
+
     def active_policy_names_with_dast_site_profile(profile_name)
       active_policy_names_with_dast_profiles.dig(:site_profiles, profile_name)
     end
@@ -77,12 +83,7 @@ module Security
       return false unless Gitlab::Git.branch_ref?(ref)
 
       ref_name = Gitlab::Git.ref_name(ref)
-
-      if Feature.enabled?(:security_policies_branch_type, service.project)
-        applicable_for_ref_by_branches_and_branch_type?(policy, ref_name, service)
-      else
-        applicable_for_ref_by_branches?(policy, ref_name)
-      end
+      applicable_for_ref_by_branches_and_branch_type?(policy, ref_name, service)
     end
 
     def applicable_for_ref_by_branches_and_branch_type?(policy, ref_name, service)
@@ -90,12 +91,6 @@ module Security
       applicable_branches = service.scan_execution_branches(pipeline_rules)
 
       ref_name.in?(applicable_branches)
-    end
-
-    def applicable_for_ref_by_branches?(policy, ref_name)
-      policy[:rules].any? do |rule|
-        rule[:type] == RULE_TYPES[:pipeline] && rule[:branches]&.any? { |branch| RefMatcher.new(branch).matches?(ref_name) }
-      end
     end
   end
 end

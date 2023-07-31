@@ -5,6 +5,10 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
   ALL_CUSTOMIZABLE_PERMISSIONS = {
     read_code:
       { description: 'Permission to read code', minimal_level: Gitlab::Access::GUEST },
+    read_dependency: {
+      description: 'Permission to read dependency',
+      minimal_level: Gitlab::Access::GUEST
+    },
     read_vulnerability:
       { descripition: 'Permission to read vulnerability', minimal_level: Gitlab::Access::GUEST },
     admin_vulnerability: {
@@ -20,6 +24,7 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
   belongs_to :namespace
 
   validates :namespace, presence: true
+  validates :name, presence: true
   validates :base_access_level, presence: true
   validate :belongs_to_top_level_namespace
   validate :max_count_per_group_hierarchy, on: :create

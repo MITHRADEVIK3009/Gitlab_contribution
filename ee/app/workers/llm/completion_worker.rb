@@ -6,7 +6,7 @@ module Llm
 
     idempotent!
     data_consistency :delayed
-    feature_category :team_planning
+    feature_category :ai_abstraction_layer
     urgency :low
     deduplicate :until_executed
 
@@ -28,7 +28,7 @@ module Llm
       resource = find_resource(resource_id, resource_class)
       return if resource && !user.can?("read_#{resource.to_ability_name}", resource)
 
-      params = options.extract!(:request_id, :internal_request)
+      params = options.extract!(:request_id, :internal_request, :skip_cache)
       ai_completion = ::Gitlab::Llm::CompletionsFactory.completion(ai_action_name.to_sym, params)
       logger.debug(message: "Getting Completion Service from factory", class_name: ai_completion.class.name)
 

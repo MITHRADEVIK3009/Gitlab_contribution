@@ -31,13 +31,6 @@ RSpec.describe Gitlab::Metrics::Dashboard::Finder, :use_clean_rails_memory_store
       it_behaves_like 'misconfigured dashboard service response', :unprocessable_entity
     end
 
-    context 'when the dashboard contains a metric without a query' do
-      let(:dashboard) { { 'panel_groups' => [{ 'panels' => [{ 'metrics' => [{ 'id' => 'mock' }] }] }] } }
-      let(:project) { project_with_dashboard(dashboard_path, dashboard.to_yaml) }
-
-      it_behaves_like 'misconfigured dashboard service response', :unprocessable_entity
-    end
-
     context 'when the system dashboard is specified' do
       let(:dashboard_path) { system_dashboard_path }
 
@@ -87,20 +80,6 @@ RSpec.describe Gitlab::Metrics::Dashboard::Finder, :use_clean_rails_memory_store
         end
 
         context 'as a project-defined panel' do
-          let(:dashboard_path) { '.gitlab/dashboard/test.yml' }
-          let(:params) do
-            {
-              environment: environment,
-              embedded: true,
-              dashboard_path: dashboard_path,
-              group: 'Group A',
-              title: 'Super Chart A1',
-              y_label: 'y_label'
-            }
-          end
-
-          it_behaves_like 'misconfigured dashboard service response', :not_found
-
           context 'when the metric exists' do
             let(:project) { project_with_dashboard(dashboard_path) }
 
@@ -137,10 +116,9 @@ RSpec.describe Gitlab::Metrics::Dashboard::Finder, :use_clean_rails_memory_store
   describe '.find_all_paths' do
     let(:all_dashboard_paths) { described_class.find_all_paths(project) }
     let(:system_dashboard) { { path: system_dashboard_path, display_name: 'Overview', default: true, system_dashboard: true, out_of_the_box_dashboard: true } }
-    let(:k8s_pod_health_dashboard) { { path: pod_dashboard_path, display_name: 'K8s pod health', default: false, system_dashboard: false, out_of_the_box_dashboard: true } }
 
     it 'includes OOTB dashboards by default' do
-      expect(all_dashboard_paths).to eq([k8s_pod_health_dashboard, system_dashboard])
+      expect(all_dashboard_paths).to eq([system_dashboard])
     end
 
     context 'when the project contains dashboards' do
@@ -171,7 +149,7 @@ RSpec.describe Gitlab::Metrics::Dashboard::Finder, :use_clean_rails_memory_store
           out_of_the_box_dashboard: false
         }
 
-        expect(all_dashboard_paths).to eq([project_dashboard2, k8s_pod_health_dashboard, project_dashboard1, system_dashboard])
+        expect(all_dashboard_paths).to eq([project_dashboard2, project_dashboard1, system_dashboard])
       end
     end
   end

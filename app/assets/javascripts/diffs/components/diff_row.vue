@@ -24,7 +24,8 @@ import * as utils from './diff_row_utils';
 
 export default {
   DiffGutterAvatars,
-  CodeQualityGutterIcon: () => import('ee_component/diffs/components/code_quality_gutter_icon.vue'),
+  InlineFindingsGutterIcon: () =>
+    import('ee_component/diffs/components/inline_findings_gutter_icon.vue'),
 
   // Temporary mixin for migration from Vue.js 2 to @vue/compat
   mixins: [compatFunctionalMixin],
@@ -79,7 +80,7 @@ export default {
       type: Function,
       required: true,
     },
-    codeQualityExpanded: {
+    inlineFindingsExpanded: {
       type: Boolean,
       required: false,
       default: false,
@@ -140,6 +141,18 @@ export default {
       return !props.inline && props.line.right?.codequality?.length > 0;
     },
     (props) => [props.inline, props.line.right?.codequality?.length].join(':'),
+  ),
+  showSecurityLeft: memoize(
+    (props) => {
+      return props.inline && props.line.left?.sast?.length > 0;
+    },
+    (props) => [props.inline, props.line.left?.sast?.length].join(':'),
+  ),
+  showSecurityRight: memoize(
+    (props) => {
+      return !props.inline && props.line.right?.sast?.length > 0;
+    },
+    (props) => [props.inline, props.line.right?.sast?.length].join(':'),
   ),
   classNameMapCellLeft: memoize(
     (props) => {
@@ -320,17 +333,22 @@ export default {
           class="diff-td line-coverage left-side has-tooltip"
         ></div>
         <div
-          class="diff-td line-codequality left-side"
+          class="diff-td line-inline-findings left-side"
           :class="$options.parallelViewLeftLineType(props)"
         >
           <component
-            :is="$options.CodeQualityGutterIcon"
-            v-if="$options.showCodequalityLeft(props)"
-            :code-quality-expanded="props.codeQualityExpanded"
+            :is="$options.InlineFindingsGutterIcon"
+            v-if="$options.showCodequalityLeft(props) || $options.showSecurityLeft(props)"
+            :inline-findings-expanded="props.inlineFindingsExpanded"
             :codequality="props.line.left.codequality"
+            :sast="props.line.left.sast"
             :file-path="props.filePath"
-            @showCodeQualityFindings="
-              listeners.toggleCodeQualityFindings(props.line.left.codequality[0].line)
+            @showInlineFindings="
+              listeners.toggleCodeQualityFindings(
+                props.line.left.codequality[0]
+                  ? props.line.left.codequality[0].line
+                  : props.line.left.sast[0].line,
+              )
             "
           />
         </div>
@@ -364,7 +382,7 @@ export default {
           :class="$options.classNameMapCellLeft(props)"
         ></div>
         <div
-          class="diff-td line-codequality left-side empty-cell"
+          class="diff-td line-inline-findings left-side empty-cell"
           :class="$options.classNameMapCellLeft(props)"
         ></div>
         <div
@@ -456,17 +474,22 @@ export default {
           class="diff-td line-coverage right-side has-tooltip"
         ></div>
         <div
-          class="diff-td line-codequality right-side"
+          class="diff-td line-inline-findings right-side"
           :class="$options.classNameMapCellRight(props)"
         >
           <component
-            :is="$options.CodeQualityGutterIcon"
-            v-if="$options.showCodequalityRight(props)"
+            :is="$options.InlineFindingsGutterIcon"
+            v-if="$options.showCodequalityRight(props) || $options.showSecurityRight(props)"
             :codequality="props.line.right.codequality"
+            :sast="props.line.right.sast"
             :file-path="props.filePath"
-            data-testid="codeQualityIcon"
-            @showCodeQualityFindings="
-              listeners.toggleCodeQualityFindings(props.line.right.codequality[0].line)
+            data-testid="inlineFindingsIcon"
+            @showInlineFindings="
+              listeners.toggleCodeQualityFindings(
+                props.line.right.codequality[0]
+                  ? props.line.right.codequality[0].line
+                  : props.line.right.sast[0].line,
+              )
             "
           />
         </div>
@@ -496,7 +519,7 @@ export default {
           :class="$options.classNameMapCellRight(props)"
         ></div>
         <div
-          class="diff-td line-codequality right-side empty-cell"
+          class="diff-td line-inline-findings right-side empty-cell"
           :class="$options.classNameMapCellRight(props)"
         ></div>
         <div

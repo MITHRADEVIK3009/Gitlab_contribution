@@ -11,7 +11,7 @@ module EE
       super.merge({
         show_promotions: show_promotions?(user),
         show_discover_project_security: show_discover_project_security?(project),
-        learn_gitlab_enabled: Onboarding::LearnGitlab.available?(project.namespace, user)
+        learn_gitlab_enabled: ::Onboarding::LearnGitlab.available?(project.namespace, user)
       })
     end
 
@@ -32,6 +32,8 @@ module EE
 
     override :super_sidebar_context
     def super_sidebar_context(user, group:, project:, panel:, panel_type:)
+      return super unless user
+
       context = super
       root_namespace = (project || group)&.root_ancestor
 

@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Package', :object_storage,
+  RSpec.describe 'Package', :object_storage, :external_api_calls,
     quarantine: {
-      only: { job: 'relative_url', condition: -> { QA::Support::FIPS.enabled? } },
+      only: { condition: -> { QA::Support::FIPS.enabled? } },
       issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/417600',
       type: :investigating
     }, product_group: :package_registry do
@@ -36,8 +36,7 @@ module QA
       end
 
       let(:gitlab_address_with_port) do
-        uri = URI.parse(Runtime::Scenario.gitlab_address)
-        "#{uri.scheme}://#{uri.host}:#{uri.port}"
+        Support::GitlabAddress.address_with_port
       end
 
       let(:project_deploy_token) do

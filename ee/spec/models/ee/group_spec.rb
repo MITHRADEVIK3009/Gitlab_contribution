@@ -251,6 +251,16 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         expect(described_class.with_trial_started_on(ten_days_ago)).to match_array([group])
       end
     end
+
+    describe '.by_repository_storage' do
+      let_it_be(:group_with_wiki) { create(:group, :wiki_repo) }
+      let_it_be(:group_without_wiki) { create(:group) }
+
+      it 'filters group by repository storage name' do
+        groups = described_class.by_repository_storage(group_with_wiki.repository_storage)
+        expect(groups).to eq([group_with_wiki])
+      end
+    end
   end
 
   describe 'validations' do
@@ -1530,6 +1540,110 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'excludes members that are banned in group' do
         expect(group.billed_invited_group_to_project_users).to exclude(banned)
       end
+    end
+  end
+
+  describe '#billed_group_user?' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:sub_group) { create(:group, parent: group) }
+    let_it_be(:developer) { group.add_developer(create(:user)).user }
+    let_it_be(:sub_developer) { sub_group.add_developer(create(:user)).user }
+    let_it_be(:guest) { group.add_guest(create(:user)).user }
+
+    where(:user, :exclude_guests, :result) do
+      ref(:developer)     | false | true
+      ref(:sub_developer) | false | true
+      ref(:guest)         | false | true
+      ref(:developer)     | true  | true
+      ref(:sub_developer) | true  | true
+      ref(:guest)         | true  | false
+    end
+
+    subject { group.billed_group_user?(user, exclude_guests: exclude_guests) }
+
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  describe '#billed_project_user?' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, namespace: group) }
+    let_it_be(:sub_group_project) { create(:project, namespace: create(:group, parent: group)) }
+    let_it_be(:developer) { project.add_developer(create(:user)).user }
+    let_it_be(:sub_developer) { sub_group_project.add_developer(create(:user)).user }
+    let_it_be(:guest) { project.add_guest(create(:user)).user }
+
+    where(:user, :exclude_guests, :result) do
+      ref(:developer)     | false | true
+      ref(:sub_developer) | false | true
+      ref(:guest)         | false | true
+      ref(:developer)     | true  | true
+      ref(:sub_developer) | true  | true
+      ref(:guest)         | true  | false
+    end
+
+    subject { group.billed_project_user?(user, exclude_guests: exclude_guests) }
+
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  describe '#billed_shared_group_user?' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:ancestor_invited_group) { create(:group) }
+    let_it_be(:invited_group) { create(:group, parent: ancestor_invited_group) }
+    let_it_be(:ancestor_invited_developer) { ancestor_invited_group.add_developer(create(:user)).user }
+    let_it_be(:invited_developer) { invited_group.add_developer(create(:user)).user }
+    let_it_be(:invited_guest) { invited_group.add_guest(create(:user)).user }
+
+    before_all do
+      create(:group_group_link, { shared_with_group: invited_group, shared_group: group })
+    end
+
+    where(:user, :exclude_guests, :result) do
+      ref(:ancestor_invited_developer) | false | true
+      ref(:invited_developer)          | false | true
+      ref(:invited_guest)              | false | true
+      ref(:ancestor_invited_developer) | true  | true
+      ref(:invited_developer)          | true  | true
+      ref(:invited_guest)              | true  | false
+    end
+
+    subject { group.billed_shared_group_user?(user, exclude_guests: exclude_guests) }
+
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  describe '#billed_shared_project_user?' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, namespace: group) }
+    let_it_be(:ancestor_invited_group) { create(:group) }
+    let_it_be(:invited_group) { create(:group, parent: ancestor_invited_group) }
+    let_it_be(:ancestor_invited_developer) { ancestor_invited_group.add_developer(create(:user)).user }
+    let_it_be(:invited_developer) { invited_group.add_developer(create(:user)).user }
+    let_it_be(:invited_guest) { invited_group.add_guest(create(:user)).user }
+
+    before_all do
+      create(:project_group_link, project: project, group: invited_group)
+    end
+
+    where(:user, :exclude_guests, :result) do
+      ref(:ancestor_invited_developer) | false | true
+      ref(:invited_developer)          | false | true
+      ref(:invited_guest)              | false | true
+      ref(:ancestor_invited_developer) | true  | true
+      ref(:invited_developer)          | true  | true
+      ref(:invited_guest)              | true  | false
+    end
+
+    subject { group.billed_shared_project_user?(user, exclude_guests: exclude_guests) }
+
+    with_them do
+      it { is_expected.to eq(result) }
     end
   end
 

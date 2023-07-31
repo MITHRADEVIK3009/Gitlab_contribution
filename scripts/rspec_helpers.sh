@@ -123,7 +123,7 @@ function rspec_simple_job_with_retry () {
 function rspec_db_library_code() {
   local db_files="spec/lib/gitlab/database/"
 
-  rspec_simple_job_with_retry "-- ${db_files}"
+  rspec_simple_job_with_retry "--tag ~click_house -- ${db_files}"
 }
 
 # Below is the list of options (https://linuxcommand.org/lc3_man_pages/seth.html)
@@ -482,4 +482,14 @@ function is_rspec_last_run_results_file_missing() {
   else
     return 1
   fi
+}
+
+function merge_auto_explain_logs() {
+  local auto_explain_logs_path="$(dirname "${RSPEC_AUTO_EXPLAIN_LOG_PATH}")/"
+
+  for file in ${auto_explain_logs_path}*.gz; do
+    (gunzip -c "${file}" && rm -f "${file}" || true)
+  done | \
+  scripts/merge-auto-explain-logs | \
+  gzip -c > "${RSPEC_AUTO_EXPLAIN_LOG_PATH}"
 }

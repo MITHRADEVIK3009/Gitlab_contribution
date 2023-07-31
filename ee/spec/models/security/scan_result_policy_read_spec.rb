@@ -28,6 +28,14 @@ RSpec.describe Security::ScanResultPolicyRead, feature_category: :security_polic
     it do
       is_expected.to allow_value({ false_positive: true, fix_available: false }).for(:vulnerability_attributes)
     end
+
+    it do
+      is_expected.to(
+        validate_uniqueness_of(:rule_idx)
+          .scoped_to(%i[security_orchestration_policy_configuration_id project_id orchestration_policy_idx]))
+    end
+
+    it { is_expected.to validate_numericality_of(:rule_idx).is_greater_than_or_equal_to(0).only_integer }
   end
 
   describe 'enums' do
@@ -51,6 +59,26 @@ RSpec.describe Security::ScanResultPolicyRead, feature_category: :security_polic
       let_it_be(:scan_result_policy_read) { create(:scan_result_policy_read, license_states: ['detected']) }
 
       it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#vulnerability_age' do
+    let_it_be(:scan_result_policy_read) do
+      create(:scan_result_policy_read, age_operator: 'less_than', age_interval: 'day', age_value: 1)
+    end
+
+    subject { scan_result_policy_read.vulnerability_age }
+
+    context 'when vulnerability age attributes are present' do
+      it { is_expected.to eq({ operator: :less_than, interval: :day, value: 1 }) }
+    end
+
+    context 'when vulnerability age attributes are not present' do
+      let_it_be(:scan_result_policy_read) do
+        create(:scan_result_policy_read)
+      end
+
+      it { is_expected.to eq({}) }
     end
   end
 end

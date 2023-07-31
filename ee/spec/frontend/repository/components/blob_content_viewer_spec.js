@@ -5,6 +5,7 @@ import VueApollo from 'vue-apollo';
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import AiGenie from 'ee_component/ai/components/ai_genie.vue';
+import CodeownersValidation from 'ee_component/blob/components/codeowners_validation.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import BlobButtonGroup from '~/repository/components/blob_button_group.vue';
@@ -13,6 +14,7 @@ import blobInfoQuery from 'shared_queries/repository/blob_info.query.graphql';
 import projectInfoQuery from '~/repository/queries/project_info.query.graphql';
 import { isLoggedIn } from '~/lib/utils/common_utils';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
+import WebIdeLink from 'ee_else_ce/vue_shared/components/web_ide_link.vue';
 import {
   simpleViewerMock,
   projectMock,
@@ -53,6 +55,8 @@ const createComponent = async (mockData = {}) => {
     path = propsMock.projectPath,
     explainCodeAvailable = true,
   } = mockData;
+
+  blob.fileType = 'podspec';
 
   const project = {
     ...projectMock,
@@ -101,17 +105,26 @@ const createComponent = async (mockData = {}) => {
 };
 
 const findAiGenie = () => wrapper.findComponent(AiGenie);
+const findCodeownersValidation = () => wrapper.findComponent(CodeownersValidation);
 
 describe('Blob content viewer component', () => {
   const findBlobButtonGroup = () => wrapper.findComponent(BlobButtonGroup);
 
   beforeEach(() => {
-    gon.features = { highlightJs: true };
     isLoggedIn.mockReturnValue(true);
   });
 
   afterEach(() => {
     mockAxios.reset();
+  });
+
+  it('provides project id and project path to web ide link component', async () => {
+    await createComponent();
+
+    expect(wrapper.findComponent(WebIdeLink).props()).toMatchObject({
+      projectId: 1234,
+      projectPath: propsMock.projectPath,
+    });
   });
 
   describe('AI Genie component', () => {
@@ -175,6 +188,18 @@ describe('Blob content viewer component', () => {
           expect(findBlobButtonGroup().props('canLock')).toBe(canLock);
         },
       );
+    });
+  });
+  describe('Codeowners validation', () => {
+    it('does not render codeowners validation when file is not CODEOWNERS', async () => {
+      await createComponent();
+      expect(findCodeownersValidation().exists()).toBe(false);
+    });
+    it('renders codeowners validation when validateCodeownerFile is present', async () => {
+      await createComponent({
+        path: 'doc/CODEOWNERS',
+      });
+      expect(findCodeownersValidation().exists()).toBe(true);
     });
   });
 });

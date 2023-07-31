@@ -2,7 +2,7 @@
 
 require 'carrierwave/orm/activerecord'
 
-class User < ApplicationRecord
+class User < MainClusterwide::ApplicationRecord
   extend Gitlab::ConfigHelper
 
   include Gitlab::ConfigHelper
@@ -170,8 +170,11 @@ class User < ApplicationRecord
   has_many :following_users, foreign_key: :followee_id, class_name: 'Users::UserFollowUser'
   has_many :followers, through: :following_users
 
-  # Groups
+  # Namespaces
   has_many :members
+  has_many :member_namespaces, through: :members
+
+  # Groups
   has_many :group_members, -> { where(requested_at: nil).where("access_level >= ?", Gitlab::Access::GUEST) }, class_name: 'GroupMember'
   has_many :groups, through: :group_members
   has_many :groups_with_active_memberships, -> { where(members: { state: ::Member::STATE_ACTIVE }) }, through: :group_members, source: :group
@@ -1544,7 +1547,7 @@ class User < ApplicationRecord
   end
 
   def full_website_url
-    return "http://#{website_url}" if website_url !~ %r{\Ahttps?://}
+    return "http://#{website_url}" unless %r{\Ahttps?://}.match?(website_url)
 
     website_url
   end
@@ -1830,8 +1833,12 @@ class User < ApplicationRecord
     Project.where(id: events).not_aimed_for_deletion
   end
 
+  # Returns true if the user can be removed, false otherwise.
+  # A user can be removed if they do not own any groups where they are the sole owner
+  # Method `none?` is used to ensure faster retrieval, See https://gitlab.com/gitlab-org/gitlab/-/issues/417105
+
   def can_be_removed?
-    !solo_owned_groups.present?
+    solo_owned_groups.none?
   end
 
   def can_remove_self?
@@ -2183,14 +2190,6 @@ class User < ApplicationRecord
     callout = callouts_by_feature_name[feature_name]
 
     callout_dismissed?(callout, ignore_dismissal_earlier_than)
-  end
-
-  def dismissed_callout_before?(feature_name, dismissed_before)
-    callout = callouts_by_feature_name[feature_name]
-
-    return false unless callout
-
-    callout.dismissed_before?(dismissed_before)
   end
 
   def dismissed_callout_for_group?(feature_name:, group:, ignore_dismissal_earlier_than: nil)

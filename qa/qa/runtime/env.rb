@@ -286,6 +286,14 @@ module QA
         ENV['QA_GITHUB_PASSWORD']
       end
 
+      def facebook_username
+        ENV['QA_FACEBOOK_USERNAME']
+      end
+
+      def facebook_password
+        ENV['QA_FACEBOOK_PASSWORD']
+      end
+
       def forker?
         !!(forker_username && forker_password)
       end
@@ -446,6 +454,10 @@ module QA
       # Specifies the token that can be used for the GitHub API
       def github_access_token
         ENV['QA_GITHUB_ACCESS_TOKEN'].to_s.strip
+      end
+
+      def github_additional_access_tokens
+        ENV['QA_ADDITIONAL_GITHUB_ACCESS_TOKENS']
       end
 
       def require_github_access_token!

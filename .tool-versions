@@ -1,8 +1,9 @@
 gitleaks 8.16.4
 minio 2022-07-15T03-44-22Z
-nodejs 18.16.1
-postgres 13.9 12.13
-redis 6.2.7
+nodejs 18.17.0
+postgres 13.9 14.8
+redis 7.0.12
 ruby 3.1.4
 rust 1.65.0
 yarn 1.22.19
+vale 2.27.0

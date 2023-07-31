@@ -241,6 +241,13 @@ module Elastic
         fields.map { |m| m.split('^').first }
       end
 
+      def archived_filter(query_hash)
+        exclude_archived_query = { term: { archived: { _name: context.name(:non_archived), value: false } } }
+        query_hash[:query][:bool][:filter] << exclude_archived_query
+
+        query_hash
+      end
+
       # Builds an elasticsearch query that will select projects the user is
       # granted access to.
       #
@@ -465,11 +472,15 @@ module Elastic
           query_hash[:query][:bool][:must_not] << rejected_project_filter(namespaces, options)
         end
 
+        traversal_ids_ancestry_filter(query_hash, namespace_ancestry, options)
+      end
+
+      def traversal_ids_ancestry_filter(query_hash, namespace_ancestry, options)
         context.name(:namespace) do
           query_hash[:query][:bool][:filter] ||= []
           query_hash[:query][:bool][:filter] << ancestry_filter(options[:current_user],
             namespace_ancestry,
-            prefix: options[:traversal_ids_prefix]
+            prefix: options.fetch(:traversal_ids_prefix, :traversal_ids)
           )
         end
 

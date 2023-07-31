@@ -81,6 +81,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           'group_runners_enabled' => '',
           'default_git_depth' => 'ci_',
           'forward_deployment_enabled' => 'ci_',
+          'forward_deployment_rollback_allowed' => 'ci_',
           'keep_latest_artifact' => '',
           'restrict_user_defined_variables' => '',
           'runner_token_expiration_interval' => '',
@@ -589,6 +590,15 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
         it { is_expected.to match_array([project_with_framework_1, project_with_framework_2]) }
       end
+    end
+
+    describe '.with_sbom_component' do
+      let_it_be(:project_with_occurrence) { create(:project) }
+      let(:occurrence) { create(:sbom_occurrence, project: project_with_occurrence) }
+
+      subject { described_class.with_sbom_component(occurrence.component_id) }
+
+      it { is_expected.to match_array([project_with_occurrence]) }
     end
   end
 
@@ -4197,7 +4207,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it "returns project members' usernames among the users" do
       result = project.member_usernames_among(User.where(id: users.map(&:id)))
 
-      expect(result).to eq([users.first.username, users.last.username])
+      expect(result).to match_array([users.first.username, users.last.username])
     end
 
     it 'returns empty array if users is empty' do
@@ -4250,6 +4260,26 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       project = build(:project, only_mirror_protected_branches: false, mirror_branch_regex: 'text')
 
       expect(project.mirror_branches_setting).to eq('regex')
+    end
+  end
+
+  describe '#merge_train_for' do
+    subject { project.merge_train_for(project.default_branch) }
+
+    before do
+      allow(project).to receive(:merge_trains_enabled?).and_return(setting)
+    end
+
+    context 'with merge_trains_enabled' do
+      let(:setting) { true }
+
+      it { is_expected.to be_a(MergeTrains::Train) }
+    end
+
+    context 'with merge_trains disabled' do
+      let(:setting) { false }
+
+      it { is_expected.to eq(nil) }
     end
   end
 
@@ -4332,5 +4362,27 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   include_examples 'a replicable model with a separate table for verification state' do
     let(:verifiable_model_record) { build(:project) }
     let(:unverifiable_model_record) { nil }
+  end
+
+  describe '#security_policy_bot' do
+    let_it_be(:project) { create(:project) }
+
+    subject { project.security_policy_bot }
+
+    it { is_expected.to be_nil }
+
+    context "when there is a security_policy_bot" do
+      let_it_be(:security_policy_bot) { create(:user, :security_policy_bot) }
+
+      it { is_expected.to be_nil }
+
+      context "when the security_policy_bot is assigned to the project" do
+        before_all do
+          project.add_guest(security_policy_bot)
+        end
+
+        it { is_expected.to eq security_policy_bot }
+      end
+    end
   end
 end

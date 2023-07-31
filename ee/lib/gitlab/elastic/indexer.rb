@@ -132,7 +132,7 @@ module Gitlab
       #
       # @return: whether the index has been purged
       def purge_unreachable_commits_from_index!(target)
-        target.delete_index_for_commits_and_blobs(wiki: index_wiki?)
+        target.delete_index_for_commits_and_blobs(is_wiki: index_wiki?)
       rescue ::Elasticsearch::Transport::Transport::Errors::BadRequest => e
         Gitlab::ErrorTracking.track_exception(e, group_id: group&.id, project_id: project&.id)
       end
@@ -173,13 +173,9 @@ module Gitlab
         command << "--full-path=#{container.full_path}"
 
         command += if index_wiki?
-                     %W[--blob-type=wiki_blob --skip-commits --wiki-access-level=#{container.wiki_access_level}]
+                     build_wiki_specific_flags
                    else
-                     %W[--repository-access-level=#{container.repository_access_level}].tap do |c|
-                       migration_done = migration_finished?(:add_hashed_root_namespace_id_to_commits)
-                       c << "--hashed-root-namespace-id=#{project.namespace.hashed_root_namespace_id}" if migration_done
-                       c << '--schema-version-commits=true' if migration_finished?(:add_schema_version_to_commits)
-                     end
+                     build_blob_specific_flags
                    end
 
         command << case container
@@ -190,6 +186,22 @@ module Gitlab
                    end
 
         command << repository_path
+      end
+
+      def build_wiki_specific_flags
+        %W[--blob-type=wiki_blob --skip-commits --wiki-access-level=#{container.wiki_access_level}].tap do |c|
+          c << "--archived=#{project.archived}" if project && migration_finished?(:add_archived_to_wikis)
+        end
+      end
+
+      def build_blob_specific_flags
+        %W[--repository-access-level=#{container.repository_access_level}].tap do |c|
+          migration_done = migration_finished?(:add_hashed_root_namespace_id_to_commits)
+          c << "--hashed-root-namespace-id=#{project.namespace.hashed_root_namespace_id}" if migration_done
+          c << '--schema-version-commits=true' if migration_finished?(:add_schema_version_to_commits)
+          c << "--archived=#{project.archived}" if migration_finished?(:add_archived_to_commits) &&
+            migration_finished?(:add_archived_to_main_index)
+        end
       end
 
       def build_aws_credentials_env(vars)

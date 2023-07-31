@@ -26,6 +26,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     it { is_expected.to validate_presence_of(:commit_sha) }
     it { is_expected.to validate_presence_of(:uuid) }
     it { is_expected.to validate_uniqueness_of(:uuid).case_insensitive }
+    it { is_expected.to validate_length_of(:package_manager).is_at_most(255) }
   end
 
   describe '.order_by_id' do
@@ -55,12 +56,22 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     let_it_be(:occurrence_npm) { create(:sbom_occurrence, packager_name: 'npm') }
     let_it_be(:occurrence_null) { create(:sbom_occurrence, source: nil) }
 
-    it 'returns records sorted by package name asc' do
-      expect(described_class.order_by_package_name('asc').map(&:packager)).to eq(%w[npm nuget])
+    subject(:relation) { described_class.order_by_package_name(order) }
+
+    context 'when the sort order is ascending' do
+      let(:order) { 'asc' }
+
+      it 'returns records sorted by package name asc' do
+        expect(relation.map(&:packager)).to eq(['npm', 'nuget', nil])
+      end
     end
 
-    it 'returns records sorted by package name desc' do
-      expect(described_class.order_by_package_name('desc').map(&:packager)).to eq(%w[nuget npm])
+    context 'when the sort order is descending' do
+      let(:order) { 'desc' }
+
+      it 'returns records sorted by package name desc' do
+        expect(relation.map(&:packager)).to eq([nil, 'nuget', 'npm'])
+      end
     end
   end
 
@@ -85,6 +96,56 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     context 'with empty array' do
       it 'returns no records' do
         expect(described_class.filter_by_package_managers([])).to eq([])
+      end
+    end
+  end
+
+  describe '.filter_by_search_with_component_and_group' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, namespace: group) }
+    let_it_be(:occurrence_npm) { create(:sbom_occurrence, project: project) }
+    let_it_be(:source_npm) { occurrence_npm.source }
+    let_it_be(:component) { occurrence_npm.component }
+    let_it_be(:source_bundler) { create(:sbom_source, packager_name: 'bundler', input_file_path: 'Gemfile.lock') }
+    let_it_be(:occurrence_bundler) do
+      create(:sbom_occurrence, source: source_bundler, component: component, project: project)
+    end
+
+    context 'with different search keywords' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:keyword, :occurrences) do
+        'file'  | [ref(:occurrence_bundler)]
+        'pack'  | [ref(:occurrence_npm)]
+        'lock'  | [ref(:occurrence_npm), ref(:occurrence_bundler)]
+      end
+
+      with_them do
+        it 'returns records filtered by search' do
+          result = described_class.filter_by_search_with_component_and_group(keyword, component.id, group)
+
+          expect(result).to eq(occurrences)
+        end
+      end
+    end
+
+    context 'with unrelated group' do
+      let_it_be(:unrelated_group) { create(:group) }
+
+      it 'returns empty array' do
+        result = described_class.filter_by_search_with_component_and_group('file', component.id, unrelated_group)
+
+        expect(result).to be_empty
+      end
+    end
+
+    context 'with unrelated component' do
+      let_it_be(:unrelated_component) { create(:sbom_component) }
+
+      it 'returns empty array' do
+        result = described_class.filter_by_search_with_component_and_group('file', unrelated_component.id, group)
+
+        expect(result).to be_empty
       end
     end
   end

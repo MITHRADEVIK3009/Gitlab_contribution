@@ -69,6 +69,7 @@ module EE
       {
         namespace_id: group.id,
         namespace_name: group.name,
+        full_path: group.full_path,
         seat_usage_export_path: group_seat_usage_path(group, format: :csv),
         pending_members_page_path: pending_members_page_path,
         pending_members_count: pending_members_count,
@@ -76,8 +77,7 @@ module EE
         has_no_subscription: group.has_free_or_no_subscription?.to_s,
         max_free_namespace_seats: ::Namespaces::FreeUserCap.dashboard_limit,
         explore_plans_path: group_billings_path(group),
-        enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s,
-        notification_free_user_cap_enabled: ::Namespaces::FreeUserCap::Notification.new(group).enforce_cap?.to_s
+        enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s
       }
     end
 

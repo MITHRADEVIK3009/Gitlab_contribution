@@ -7,7 +7,9 @@ FactoryBot.define do
     package_name { FFaker::Lorem.word }
     solution { FFaker::Lorem.paragraph }
     affected_range { ">=5.2.0 <5.2.1.1" }
+    fixed_versions { %w[5.2.1.1] }
     overridden_advisory_fields { { title: 'foo', published_date: Date.today - 1.day } }
+
     trait :os_advisory do
       purl_type { :deb }
       distro_version { 'debian 9' }

@@ -2,8 +2,10 @@
 
 fragment InstanceExternalAuditEventDestinationFragment on InstanceExternalAuditEventDestination {
   id
+  name
   destinationUrl
   verificationToken
+  eventTypeFilters
   headers {
     nodes {
       ...AuditEventStreamingHeaderFragment

@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Govern', :runner, product_group: :threat_insights do
+  RSpec.describe 'Govern', :runner, product_group: :threat_insights, quarantine: {
+    type: :investigating,
+    issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/420136'
+  } do
     describe 'Security Reports' do
       let(:number_of_dependencies_in_fixture) { 13 }
       let(:dependency_scan_example_vuln) { 'Prototype pollution attack in mixin-deep' }
@@ -10,6 +13,22 @@ module QA
       let(:dast_scan_example_vuln) { 'Flask debug mode identified on target:7777' }
       let(:sast_scan_fp_example_vuln) { "Possible unprotected redirect" }
       let(:sast_scan_fp_example_vuln_desc) { "Possible unprotected redirect near line 46" }
+      let(:secret_detection_vuln) { "Typeform API token" }
+
+      let!(:gitlab_ci_yaml_path) { File.join(EE::Runtime::Path.fixture('secure_premade_reports'), '.gitlab-ci.yml') }
+      let!(:ci_yaml_content) do
+        original_yaml = File.read(gitlab_ci_yaml_path)
+        original_yaml << "\n"
+        original_yaml << <<~YAML
+        secret_detection:
+          tags: [secure_report]
+          script:
+            - echo "Skipped"
+          artifacts:
+            reports:
+              secret_detection: gl-secret-detection-report.json
+        YAML
+      end
 
       let!(:project) do
         Resource::Project.fabricate_via_api! do |project|
@@ -54,56 +73,66 @@ module QA
       it 'displays security reports in the pipeline',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348036' do
         push_security_reports
+        project.visit!
+        wait_for_pipeline_success
         Flow::Pipeline.visit_latest_pipeline
         Page::Project::Pipeline::Show.perform do |pipeline|
           pipeline.click_on_security
 
-          filter_report_and_perform(pipeline, "Dependency Scanning") do
+          filter_report_and_perform(page: pipeline, filter_report: "Dependency Scanning", project_filter: false) do
             expect(pipeline).to have_vulnerability_info_content dependency_scan_example_vuln
           end
 
-          filter_report_and_perform(pipeline, "Container Scanning") do
+          filter_report_and_perform(page: pipeline, filter_report: "Container Scanning", project_filter: false) do
             expect(pipeline).to have_vulnerability_info_content container_scan_example_vuln
           end
 
-          filter_report_and_perform(pipeline, "SAST") do
+          filter_report_and_perform(page: pipeline, filter_report: "SAST", project_filter: false) do
             expect(pipeline).to have_vulnerability_info_content sast_scan_example_vuln
             expect(pipeline).to have_vulnerability_info_content sast_scan_fp_example_vuln
           end
 
-          filter_report_and_perform(pipeline, "DAST") do
+          filter_report_and_perform(page: pipeline, filter_report: "DAST", project_filter: false) do
             expect(pipeline).to have_vulnerability_info_content dast_scan_example_vuln
+          end
+
+          filter_report_and_perform(page: pipeline, filter_report: "Secret Detection", project_filter: false) do
+            expect(pipeline).to have_vulnerability_info_content secret_detection_vuln
           end
         end
       end
 
       it 'displays security reports in the project security dashboard',
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348037',
-        quarantine: {
-          type: :stale,
-          issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/416731'
-        } do
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348037' do
         push_security_reports
+        project.visit!
+        wait_for_pipeline_success
         Page::Project::Menu.perform(&:click_project)
         Page::Project::Menu.perform(&:go_to_vulnerability_report)
 
+        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_load)
+
         EE::Page::Project::Secure::Show.perform do |dashboard|
-          filter_report_and_perform(dashboard, "Dependency Scanning") do
+          filter_report_and_perform(page: dashboard, filter_report: "Dependency Scanning", project_filter: true) do
             expect(dashboard).to have_vulnerability dependency_scan_example_vuln
           end
 
-          filter_report_and_perform(dashboard, "Container Scanning") do
+          filter_report_and_perform(page: dashboard, filter_report: "Container Scanning", project_filter: true) do
             expect(dashboard).to have_vulnerability container_scan_example_vuln
           end
 
-          filter_report_and_perform(dashboard, "SAST") do
+          filter_report_and_perform(page: dashboard, filter_report: "SAST", project_filter: true) do
             expect(dashboard).to have_vulnerability sast_scan_example_vuln
             expect(dashboard).to have_vulnerability sast_scan_fp_example_vuln
             expect(dashboard).to have_false_positive_vulnerability
           end
 
-          filter_report_and_perform(dashboard, "DAST") do
+          filter_report_and_perform(page: dashboard, filter_report: "DAST", project_filter: true) do
             expect(dashboard).to have_vulnerability dast_scan_example_vuln
+          end
+
+          filter_report_and_perform(page: dashboard, filter_report: "Secret Detection", project_filter: true) do
+            expect(dashboard).to have_vulnerability secret_detection_vuln
           end
         end
       end
@@ -111,6 +140,8 @@ module QA
       it 'displays security reports in the group security dashboard',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348038' do
         push_security_reports
+        project.visit!
+        wait_for_pipeline_success
 
         project.group.visit!
 
@@ -123,39 +154,39 @@ module QA
         Page::Group::Menu.perform(&:click_group_vulnerability_link)
 
         EE::Page::Group::Secure::Show.perform do |dashboard|
-          dashboard.filter_project(project.name)
+          dashboard.filter_project(project.id)
 
-          filter_report_and_perform(dashboard, "Dependency Scanning") do
+          filter_report_and_perform(page: dashboard, filter_report: "Dependency Scanning", project_filter: false) do
             expect(dashboard).to have_vulnerability dependency_scan_example_vuln
           end
 
-          filter_report_and_perform(dashboard, "Container Scanning") do
+          filter_report_and_perform(page: dashboard, filter_report: "Container Scanning", project_filter: false) do
             expect(dashboard).to have_vulnerability container_scan_example_vuln
           end
 
-          filter_report_and_perform(dashboard, "SAST") do
+          filter_report_and_perform(page: dashboard, filter_report: "SAST", project_filter: false) do
             expect(dashboard).to have_vulnerability sast_scan_example_vuln
           end
 
-          filter_report_and_perform(dashboard, "DAST") do
+          filter_report_and_perform(page: dashboard, filter_report: "DAST", project_filter: false) do
             expect(dashboard).to have_vulnerability dast_scan_example_vuln
+          end
+
+          filter_report_and_perform(page: dashboard, filter_report: "Secret Detection", project_filter: false) do
+            expect(dashboard).to have_vulnerability secret_detection_vuln
           end
         end
       end
 
       it 'displays false positives for the vulnerabilities',
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/350412',
-        quarantine: {
-          type: :stale,
-          issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/416731'
-        } do
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/350412' do
         push_security_reports
-        Page::Project::Menu.perform(&:click_project)
-        Support::Waiter.wait_until(sleep_interval: 3) do
-          pipelines = project.pipelines
-          !pipelines.empty? && pipelines.last[:status] == "success"
-        end
+        project.visit!
+        wait_for_pipeline_success
+
         Page::Project::Menu.perform(&:go_to_vulnerability_report)
+
+        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_load)
 
         EE::Page::Project::Secure::Show.perform do |security_dashboard|
           security_dashboard.filter_report_type("SAST") do
@@ -188,6 +219,8 @@ module QA
 
       it 'displays the Dependency List', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348035' do
         push_security_reports
+        project.visit!
+        wait_for_pipeline_success
         Page::Project::Menu.perform(&:go_to_dependency_list)
 
         EE::Page::Project::Secure::DependencyList.perform do |dependency_list|
@@ -195,22 +228,40 @@ module QA
         end
       end
 
-      def filter_report_and_perform(page, report)
-        page.filter_report_type report
+      def filter_report_and_perform(page:, filter_report:, project_filter: true)
+        page.filter_report_type(filter_report, project_filter)
         yield
-        page.filter_report_type report # Disable filter to avoid combining
+        page.filter_report_type(filter_report, project_filter) # Disable filter to avoid combining
       end
 
       def push_security_reports
         Resource::Repository::Commit.fabricate_via_api! do |commit|
           commit.project = project
           commit.commit_message = 'Create Secure compatible application to serve premade reports'
+          commit.add_directory(Pathname.new(EE::Runtime::Path.fixture('dismissed_security_findings_mr_widget')))
           commit.add_directory(Pathname.new(EE::Runtime::Path.fixture('secure_premade_reports')))
+          commit.update_files([ci_file])
         end
+      end
 
-        project.visit!
+      def wait_for_pipeline_success
+        Support::Waiter.wait_until(sleep_interval: 10, message: "Check for pipeline success") do
+          latest_pipeline.status == 'success'
+        end
+      end
 
-        Flow::Pipeline.wait_for_latest_pipeline(status: 'passed')
+      def latest_pipeline
+        Resource::Pipeline.fabricate_via_api! do |pipeline|
+          pipeline.project = project
+          pipeline.id = project.pipelines.first&.fetch(:id)
+        end
+      end
+
+      def ci_file
+        {
+          file_path: '.gitlab-ci.yml',
+          content: ci_yaml_content
+        }
       end
     end
   end

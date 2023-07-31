@@ -1,48 +1,29 @@
-import {
-  GlPagination,
-  GlButton,
-  GlTable,
-  GlAvatarLink,
-  GlAvatarLabeled,
-  GlBadge,
-  GlModal,
-} from '@gitlab/ui';
-import { mount, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
 import Vue from 'vue';
 import Vuex from 'vuex';
+import CodeSuggestionsUsageStatisticsCard from 'ee/usage_quotas/seats/components/code_suggestions_usage_statistics_card.vue';
 import StatisticsCard from 'ee/usage_quotas/components/statistics_card.vue';
-import StatisticsSeatsCard from 'ee/usage_quotas/components/statistics_seats_card.vue';
+import StatisticsSeatsCard from 'ee/usage_quotas/seats/components/statistics_seats_card.vue';
 import SubscriptionUpgradeInfoCard from 'ee/usage_quotas/seats/components/subscription_upgrade_info_card.vue';
+import SubscriptionUsageStatisticsCard from 'ee/usage_quotas/seats/components/subscription_usage_statistics_card.vue';
 import SubscriptionSeats from 'ee/usage_quotas/seats/components/subscription_seats.vue';
-import {
-  CANNOT_REMOVE_BILLABLE_MEMBER_MODAL_CONTENT,
-  SORT_OPTIONS,
-} from 'ee/usage_quotas/seats/constants';
-
+import SubscriptionUserList from 'ee/usage_quotas/seats/components/subscription_user_list.vue';
 import { mockDataSeats, mockTableItems } from 'ee_jest/usage_quotas/seats/mock_data';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
-import SearchAndSortBar from 'ee/usage_quotas/components/search_and_sort_bar/search_and_sort_bar.vue';
 
 Vue.use(Vuex);
 
 const actionSpies = {
   fetchBillableMembersList: jest.fn(),
   fetchGitlabSubscription: jest.fn(),
-  setBillableMemberToRemove: jest.fn(),
-  setSearchQuery: jest.fn(),
-  changeMembershipState: jest.fn(),
 };
 
 const providedFields = {
-  namespaceName: 'Test Group Name',
-  namespaceId: '1000',
-  seatUsageExportPath: '/groups/test_group/-/seat_usage.csv',
   maxFreeNamespaceSeats: 5,
   explorePlansPath: '/groups/test_group/-/billings',
   hasNoSubscription: false,
   hasLimitedFreePlan: false,
   hasReachedFreePlanLimit: false,
-  notificationFreeUserCapEnabled: false,
   activeTrial: false,
 };
 
@@ -52,6 +33,7 @@ const fakeStore = ({ initialState, initialGetters }) =>
     getters: {
       tableItems: () => mockTableItems,
       isLoading: () => false,
+      hasFreePlan: () => false,
       ...initialGetters,
     },
     state: {
@@ -70,67 +52,29 @@ const fakeStore = ({ initialState, initialGetters }) =>
 describe('Subscription Seats', () => {
   let wrapper;
 
-  const createComponent = ({
-    initialState = {},
-    mountFn = shallowMount,
-    initialGetters = {},
-    provide = {},
-  } = {}) => {
+  const createComponent = ({ initialState = {}, initialGetters = {}, provide = {} } = {}) => {
     return extendedWrapper(
-      mountFn(SubscriptionSeats, {
+      shallowMount(SubscriptionSeats, {
         store: fakeStore({ initialState, initialGetters }),
-        provide,
+        provide: {
+          glFeatures: {
+            enableHamiltonInUsageQuotasUi: false,
+          },
+          ...provide,
+        },
       }),
     );
   };
 
-  const findTable = () => wrapper.findComponent(GlTable);
-
-  const findExportButton = () => wrapper.findByTestId('export-button');
-
-  const findSearchAndSortBar = () => wrapper.findComponent(SearchAndSortBar);
-  const findPagination = () => wrapper.findComponent(GlPagination);
-
-  const findAllRemoveUserItems = () => wrapper.findAllByTestId('remove-user');
-  const findErrorModal = () => wrapper.findComponent(GlModal);
+  const findCodeSuggestionsStatisticsCard = () =>
+    wrapper.findComponent(CodeSuggestionsUsageStatisticsCard);
   const findStatisticsCard = () => wrapper.findComponent(StatisticsCard);
   const findStatisticsSeatsCard = () => wrapper.findComponent(StatisticsSeatsCard);
   const findSubscriptionUpgradeCard = () => wrapper.findComponent(SubscriptionUpgradeInfoCard);
   const findSkeletonLoaderCards = () => wrapper.findByTestId('skeleton-loader-cards');
-
-  const serializeUser = (rowWrapper) => {
-    const avatarLink = rowWrapper.findComponent(GlAvatarLink);
-    const avatarLabeled = rowWrapper.findComponent(GlAvatarLabeled);
-
-    return {
-      avatarLink: {
-        href: avatarLink.attributes('href'),
-        alt: avatarLink.attributes('alt'),
-      },
-      avatarLabeled: {
-        src: avatarLabeled.attributes('src'),
-        size: avatarLabeled.attributes('size'),
-        text: avatarLabeled.text(),
-      },
-    };
-  };
-
-  const serializeTableRow = (rowWrapper) => {
-    const emailWrapper = rowWrapper.find('[data-testid="email"]');
-
-    return {
-      user: serializeUser(rowWrapper),
-      email: emailWrapper.text(),
-      tooltip: emailWrapper.find('span').attributes('title'),
-      removeUserButtonExists: rowWrapper.findComponent(GlButton).exists(),
-      lastActivityOn: rowWrapper.find('[data-testid="last_activity_on"]').text(),
-      lastLoginAt: rowWrapper.find('[data-testid="last_login_at"]').text(),
-    };
-  };
-
-  const findSerializedTable = (tableWrapper) => {
-    return tableWrapper.findAll('tbody tr').wrappers.map(serializeTableRow);
-  };
+  const findSubscriptionUsageStatisticsCard = () =>
+    wrapper.findComponent(SubscriptionUsageStatisticsCard);
+  const findSubscriptionUserList = () => wrapper.findComponent(SubscriptionUserList);
 
   describe('actions', () => {
     beforeEach(() => {
@@ -142,106 +86,9 @@ describe('Subscription Seats', () => {
     });
   });
 
-  describe('renders', () => {
-    beforeEach(() => {
-      wrapper = createComponent({
-        mountFn: mount,
-        initialGetters: {
-          tableItems: () => mockTableItems,
-        },
-      });
-    });
-
-    describe('export button', () => {
-      it('has the correct href', () => {
-        expect(findExportButton().attributes().href).toBe(providedFields.seatUsageExportPath);
-      });
-    });
-
-    describe('table content', () => {
-      it('renders the correct data', () => {
-        const serializedTable = findSerializedTable(findTable());
-
-        expect(serializedTable).toMatchSnapshot();
-      });
-    });
-
-    it('pagination is rendered and passed correct values', () => {
-      const pagination = findPagination();
-
-      expect(pagination.props()).toMatchObject({
-        perPage: 5,
-        totalItems: 300,
-      });
-    });
-
-    describe('with error modal', () => {
-      it('does not render the model if the user is not removable', async () => {
-        await findAllRemoveUserItems().at(0).trigger('click');
-
-        expect(findErrorModal().html()).toBe('');
-      });
-
-      it('renders the error modal if the user is removable', async () => {
-        await findAllRemoveUserItems().at(2).trigger('click');
-
-        expect(findErrorModal().text()).toContain(CANNOT_REMOVE_BILLABLE_MEMBER_MODAL_CONTENT);
-      });
-    });
-
-    describe('members avatar', () => {
-      it('shows the correct avatarLinks length', () => {
-        const avatarLinks = findTable().findAllComponents(GlAvatarLink);
-        expect(avatarLinks.length).toBe(6);
-      });
-
-      it.each(['group_invite', 'project_invite'])(
-        'shows the correct badge for membership_type %s',
-        (membershipType) => {
-          const avatarLinks = findTable().findAllComponents(GlAvatarLink);
-          const badgeText = (
-            membershipType.charAt(0).toUpperCase() + membershipType.slice(1)
-          ).replace('_', ' ');
-
-          avatarLinks.wrappers.forEach((avatarLinkWrapper) => {
-            const currentMember = mockTableItems.find(
-              (item) => item.user.name === avatarLinkWrapper.attributes().alt,
-            );
-
-            if (membershipType === currentMember.user.membership_type) {
-              expect(avatarLinkWrapper.findComponent(GlBadge).text()).toBe(badgeText);
-            }
-          });
-        },
-      );
-    });
-
-    describe('members details', () => {
-      it.each`
-        membershipType      | shouldShowDetails
-        ${'project_invite'} | ${false}
-        ${'group_invite'}   | ${false}
-        ${'project_member'} | ${true}
-        ${'group_member'}   | ${true}
-      `(
-        'when membershipType is $membershipType, shouldShowDetails should be $shouldShowDetails',
-        ({ membershipType, shouldShowDetails }) => {
-          mockTableItems.forEach((item) => {
-            const detailsExpandButtons = findTable().find(
-              `[data-testid="toggle-seat-usage-details-${item.user.id}"]`,
-            );
-
-            if (membershipType === item.user.membership_type) {
-              expect(detailsExpandButtons.exists()).toBe(shouldShowDetails);
-            }
-          });
-        },
-      );
-    });
-  });
-
   describe('statistics cards', () => {
     const defaultInitialState = {
+      hasNoSubscription: false,
       seatsInSubscription: 3,
       total: 2,
       seatsInUse: 2,
@@ -268,16 +115,24 @@ describe('Subscription Seats', () => {
     describe('renders <statistics-card>', () => {
       describe('when group has a subscription', () => {
         it('renders <statistics-card> with the necessary props', () => {
-          const statisticsCard = findStatisticsCard();
-
-          expect(statisticsCard.exists()).toBe(true);
-          expect(statisticsCard.props()).toMatchObject({
+          expect(findStatisticsCard().props()).toMatchObject({
             ...defaultProps,
             description: 'Seats in use / Seats in subscription',
             percentage: 67,
             totalValue: '3',
             usageValue: '2',
             helpTooltip: null,
+          });
+        });
+
+        describe('with `enable hamilton for usage quotas ui` enabled', () => {
+          it(`renders <subscription-usage-statistics-card> with the necessary props`, () => {
+            wrapper = createComponent({
+              initialState: defaultInitialState,
+              provide: { glFeatures: { enableHamiltonInUsageQuotasUi: true } },
+            });
+
+            expect(findSubscriptionUsageStatisticsCard().props()).toMatchObject({});
           });
         });
       });
@@ -292,6 +147,9 @@ describe('Subscription Seats', () => {
                 hasLimitedFreePlan: false,
                 activeTrial: false,
               },
+              initialGetters: {
+                hasFreePlan: () => true,
+              },
             });
           });
 
@@ -301,7 +159,7 @@ describe('Subscription Seats', () => {
             expect(statisticsCard.exists()).toBe(true);
             expect(statisticsCard.props()).toMatchObject({
               ...defaultProps,
-              description: 'Seats in use / Seats in subscription',
+              description: 'Free seats used',
               percentage: 0,
               totalValue: 'Unlimited',
               usageValue: '2',
@@ -391,32 +249,6 @@ describe('Subscription Seats', () => {
             });
           });
         });
-
-        describe('when notification free user cap is enabled', () => {
-          beforeEach(() => {
-            wrapper = createComponent({
-              initialState: {
-                ...defaultInitialState,
-                hasNoSubscription: true,
-                hasLimitedFreePlan: false,
-                notificationFreeUserCapEnabled: true,
-              },
-            });
-          });
-
-          it('renders <statistics-card> with the necessary props', () => {
-            const statisticsCard = findStatisticsCard();
-
-            expect(statisticsCard.exists()).toBe(true);
-            expect(statisticsCard.props()).toMatchObject({
-              ...defaultProps,
-              description: 'Seats in use / Seats available',
-              percentage: 0,
-              totalValue: 'Unlimited',
-              usageValue: '2',
-            });
-          });
-        });
       });
     });
 
@@ -429,6 +261,23 @@ describe('Subscription Seats', () => {
         seatsOwed: 1,
         seatsUsed: 3,
       });
+    });
+
+    it('renders <code-suggestions-usage-statistics-card>', () => {
+      wrapper = createComponent({
+        initialState: {
+          ...defaultInitialState,
+          hasNoSubscription: false,
+        },
+        provide: {
+          glFeatures: {
+            enableHamiltonInUsageQuotasUi: true,
+          },
+        },
+      });
+
+      expect(findStatisticsSeatsCard().exists()).toBe(false);
+      expect(findCodeSuggestionsStatisticsCard().exists()).toBe(true);
     });
 
     describe('for free namespace with limit', () => {
@@ -450,43 +299,9 @@ describe('Subscription Seats', () => {
         });
       });
     });
-
-    describe('for free namespace with free user cap notification enabled', () => {
-      beforeEach(() => {
-        wrapper = createComponent({
-          initialState: {
-            hasNoSubscription: true,
-            hasLimitedFreePlan: false,
-            notificationFreeUserCapEnabled: true,
-          },
-        });
-      });
-
-      it('renders <subscription-upgrade-info-card> with the necessary props', () => {
-        const upgradeInfoCard = findSubscriptionUpgradeCard();
-
-        expect(findStatisticsSeatsCard().exists()).toBe(false);
-        expect(upgradeInfoCard.exists()).toBe(true);
-        expect(upgradeInfoCard.props()).toMatchObject({
-          maxNamespaceSeats: providedFields.maxFreeNamespaceSeats,
-          explorePlansPath: providedFields.explorePlansPath,
-          activeTrial: false,
-        });
-      });
-    });
   });
 
   describe('Loading state', () => {
-    describe('When nothing is loading', () => {
-      beforeEach(() => {
-        wrapper = createComponent();
-      });
-
-      it('displays the table in a non-busy state', () => {
-        expect(findTable().attributes('busy')).toBe(undefined);
-      });
-    });
-
     describe.each([
       [true, false],
       [false, true],
@@ -503,56 +318,25 @@ describe('Subscription Seats', () => {
         expect(findStatisticsCard().exists()).toBe(false);
         expect(findStatisticsSeatsCard().exists()).toBe(false);
       });
-
-      it('displays table in busy state', () => {
-        expect(findTable().attributes('busy')).toBe('true');
-      });
-    });
-  });
-
-  describe('search box', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
-    });
-
-    it('input event triggers the setSearchQuery action', () => {
-      const SEARCH_STRING = 'search string';
-
-      findSearchAndSortBar().vm.$emit('onFilter', SEARCH_STRING);
-
-      expect(actionSpies.setSearchQuery).toHaveBeenCalledTimes(1);
-      expect(actionSpies.setSearchQuery).toHaveBeenCalledWith(expect.any(Object), SEARCH_STRING);
-    });
-
-    it('contains the correct sort options', () => {
-      expect(findSearchAndSortBar().props('sortOptions')).toMatchObject(SORT_OPTIONS);
     });
   });
 
   describe('pending members alert', () => {
     it.each`
-      pendingMembersPagePath | pendingMembersCount | hasLimitedFreePlan | notificationFreeUserCapEnabled | shouldBeRendered
-      ${undefined}           | ${undefined}        | ${false}           | ${false}                       | ${false}
-      ${undefined}           | ${0}                | ${false}           | ${false}                       | ${false}
-      ${'fake-path'}         | ${0}                | ${false}           | ${false}                       | ${false}
-      ${'fake-path'}         | ${3}                | ${true}            | ${false}                       | ${false}
-      ${'fake-path'}         | ${3}                | ${false}           | ${true}                        | ${false}
-      ${'fake-path'}         | ${3}                | ${false}           | ${false}                       | ${true}
+      pendingMembersPagePath | pendingMembersCount | hasLimitedFreePlan | shouldBeRendered
+      ${undefined}           | ${undefined}        | ${false}           | ${false}
+      ${undefined}           | ${0}                | ${false}           | ${false}
+      ${'fake-path'}         | ${0}                | ${false}           | ${false}
+      ${'fake-path'}         | ${3}                | ${true}            | ${false}
+      ${'fake-path'}         | ${3}                | ${false}           | ${true}
     `(
-      'rendering alert is $shouldBeRendered when pendingMembersPagePath=$pendingMembersPagePath and pendingMembersCount=$pendingMembersCount and hasLimitedFreePlan=$hasLimitedFreePlan and notificationFreeUserCapEnabled=$notificationFreeUserCapEnabled',
-      ({
-        pendingMembersPagePath,
-        pendingMembersCount,
-        shouldBeRendered,
-        hasLimitedFreePlan,
-        notificationFreeUserCapEnabled,
-      }) => {
+      'rendering alert is $shouldBeRendered when pendingMembersPagePath=$pendingMembersPagePath and pendingMembersCount=$pendingMembersCount and hasLimitedFreePlan=$hasLimitedFreePlan',
+      ({ pendingMembersPagePath, pendingMembersCount, shouldBeRendered, hasLimitedFreePlan }) => {
         wrapper = createComponent({
           initialState: {
             pendingMembersCount,
             pendingMembersPagePath,
             hasLimitedFreePlan,
-            notificationFreeUserCapEnabled,
           },
         });
 
@@ -561,5 +345,13 @@ describe('Subscription Seats', () => {
         );
       },
     );
+  });
+
+  describe('subscription user list', () => {
+    it('renders subscription users', () => {
+      wrapper = createComponent();
+
+      expect(findSubscriptionUserList().exists()).toBe(true);
+    });
   });
 });

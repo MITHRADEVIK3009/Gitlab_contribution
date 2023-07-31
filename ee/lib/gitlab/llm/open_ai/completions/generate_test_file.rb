@@ -5,24 +5,34 @@ module Gitlab
     module OpenAi
       module Completions
         class GenerateTestFile < Gitlab::Llm::Completions::Base
-          TOTAL_MODEL_TOKEN_LIMIT = 4000
-          OUTPUT_TOKEN_LIMIT = (TOTAL_MODEL_TOKEN_LIMIT * 0.25).to_i.freeze
+          DEFAULT_ERROR = 'An unexpected error has occurred.'
 
           def execute(user, merge_request, options)
-            return unless user
-            return unless merge_request
-
-            ai_options = ai_prompt_class.get_options(merge_request, options[:file_path])
-            ai_options[:max_tokens] = OUTPUT_TOKEN_LIMIT
-
-            ai_response = Gitlab::Llm::OpenAi::Client.new(user).chat(content: nil, **ai_options)
-            response_modifier = Gitlab::Llm::OpenAi::ResponseModifiers::Chat.new(ai_response)
-
-            options[:request_id] = params[:request_id]
+            response = response_for(user, merge_request, options[:file_path])
+            response_modifier = Gitlab::Llm::OpenAi::ResponseModifiers::Chat.new(response)
 
             ::Gitlab::Llm::GraphqlSubscriptionResponseService.new(
               user, merge_request, response_modifier, options: options
             ).execute
+          rescue StandardError => error
+            Gitlab::ErrorTracking.track_exception(error)
+
+            response_modifier = ::Gitlab::Llm::OpenAi::ResponseModifiers::Chat.new(
+              { error: { message: DEFAULT_ERROR } }.to_json
+            )
+
+            ::Gitlab::Llm::GraphqlSubscriptionResponseService.new(
+              user, merge_request, response_modifier, options: options
+            ).execute
+          end
+
+          private
+
+          def response_for(user, merge_request, path)
+            template = ai_prompt_class.new(merge_request, path)
+            client_class = ::Gitlab::Llm::OpenAi::Client
+            client_class.new(user)
+              .chat(content: template.to_prompt, **template.options(client_class))
           end
         end
       end

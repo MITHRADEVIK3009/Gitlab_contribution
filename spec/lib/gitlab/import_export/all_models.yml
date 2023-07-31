@@ -162,6 +162,7 @@ releases:
 - milestone_releases
 - milestones
 - evidences
+- catalog_resource_version
 links:
 - release
 project_members:
@@ -440,6 +441,7 @@ bridges:
 - needs
 - resource
 - sourced_pipeline
+- deployment
 - resource_group
 - metadata
 - trigger_request
@@ -516,6 +518,7 @@ container_repositories:
 - name
 project:
 - catalog_resource
+- catalog_resource_versions
 - external_status_checks
 - base_tags
 - project_topics
@@ -816,6 +819,7 @@ project:
 - compliance_standards_adherence
 - scan_result_policy_reads
 - project_state
+- security_policy_bots
 award_emoji:
 - awardable
 - user
@@ -1038,6 +1042,11 @@ iterations_cadence:
   - iterations
 catalog_resource:
   - project
+  - catalog_resource_versions
+catalog_resource_versions:
+  - project
+  - release
+  - catalog_resource
 approval_rules:
   - users
   - groups

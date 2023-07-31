@@ -207,6 +207,83 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
+  describe 'after_update' do
+    describe '#email_changed_hook' do
+      context 'for a new user' do
+        let(:user) { build(:user) }
+
+        it 'is not triggered' do
+          expect(user).not_to receive(:email_changed_hook)
+
+          user.save!
+        end
+      end
+
+      context 'for an existing user' do
+        let(:user) { create(:user) }
+
+        context 'when skip_reconfirmation is disabled' do
+          context 'when email change is not confirmed' do
+            it 'is not triggered' do
+              expect(user).not_to receive(:email_changed_hook)
+
+              user.update!(email: 'new-email@example.com')
+            end
+          end
+
+          context 'when email change is confirmed' do
+            it 'is triggered' do
+              user.update!(email: 'new-email@example.com')
+
+              expect(user).to receive(:email_changed_hook)
+              user.confirm
+            end
+          end
+        end
+
+        context 'when skip_reconfirmation is enabled' do
+          before do
+            user.skip_reconfirmation!
+          end
+
+          context 'when email was not changed' do
+            it 'is not triggered' do
+              expect(user).not_to receive(:email_changed_hook)
+
+              user.update!(name: 'New name')
+            end
+          end
+
+          context 'when email was changed' do
+            it 'is triggered' do
+              expect(user).to receive(:email_changed_hook)
+
+              user.update!(email: 'new-email@example.com')
+            end
+
+            context 'when user is not an enterprise user' do
+              it 'does not schedule Groups::EnterpriseUsers::DisassociateWorker' do
+                expect(Groups::EnterpriseUsers::DisassociateWorker).not_to receive(:perform_async)
+
+                user.update!(email: 'new-email@example.com')
+              end
+            end
+
+            context 'when user is an enterprise user' do
+              let(:user) { create(:user, :enterprise_user) }
+
+              it 'schedules Groups::EnterpriseUsers::DisassociateWorker' do
+                expect(Groups::EnterpriseUsers::DisassociateWorker).to receive(:perform_async).with(user.id)
+
+                user.update!(email: 'new-email@example.com')
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
   describe '.find_by_smartcard_identity' do
     let!(:user) { create(:user) }
     let!(:smartcard_identity) { create(:smartcard_identity, user: user) }
@@ -1158,6 +1235,30 @@ RSpec.describe User, feature_category: :system_access do
 
       it 'returns false' do
         expect(user.enterprise_user_of_group?(group)).to eq false
+      end
+    end
+  end
+
+  describe '#enterprise_user?' do
+    context 'when user is not an enterprise user' do
+      before do
+        user.user_detail.enterprise_group = nil
+      end
+
+      it 'returns false' do
+        expect(user.enterprise_user?).to eq false
+      end
+    end
+
+    context 'when user is an enterprise user' do
+      let_it_be(:group) { create(:group) }
+
+      before do
+        user.user_detail.enterprise_group = group
+      end
+
+      it 'returns true' do
+        expect(user.enterprise_user?).to eq true
       end
     end
   end
@@ -2300,44 +2401,28 @@ RSpec.describe User, feature_category: :system_access do
   end
 
   describe '#third_party_ai_features_enabled' do
-    subject { user.reload.third_party_ai_features_enabled? }
+    using RSpec::Parameterized::TableSyntax
 
-    let(:user) { create(:user) }
-    let(:group1) { create(:group) }
-    let(:group2) { create(:group) }
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group1, reload: true) { create(:group).tap { |r| r.add_reporter(user) } }
+    let_it_be(:group2, reload: true) { create(:group).tap { |r| r.add_reporter(user) } }
 
-    context 'when current_user is a member of two groups' do
+    subject { user.third_party_ai_features_enabled? }
+
+    where(:group1_enabled, :group2_enabled, :result) do
+      false | false | false
+      true  | false | false
+      false | true  | false
+      true  | true  | true
+    end
+
+    with_them do
       before do
-        group1.add_reporter(user)
-        group2.add_reporter(user)
+        group1.update_attribute(:third_party_ai_features_enabled, group1_enabled)
+        group2.update_attribute(:third_party_ai_features_enabled, group2_enabled)
       end
 
-      context 'when both groups have disabled third party AI services' do
-        before do
-          group1.update_attribute(:third_party_ai_features_enabled, false)
-          group2.update_attribute(:third_party_ai_features_enabled, false)
-        end
-
-        it { is_expected.to eq false }
-      end
-
-      context 'when one group disables and another enables third party AI services' do
-        before do
-          group1.update_attribute(:third_party_ai_features_enabled, true)
-          group2.update_attribute(:third_party_ai_features_enabled, false)
-        end
-
-        it { is_expected.to eq false }
-      end
-
-      context 'when both groups have enabled third party AI services' do
-        before do
-          group1.update_attribute(:third_party_ai_features_enabled, true)
-          group2.update_attribute(:third_party_ai_features_enabled, true)
-        end
-
-        it { is_expected.to eq true }
-      end
+      it { is_expected.to eq result }
     end
   end
 
@@ -2908,7 +2993,7 @@ RSpec.describe User, feature_category: :system_access do
     context 'when member of a sub-group only' do
       include_context 'with ai features enabled for group'
 
-      context 'with eligable group' do
+      context 'with eligible group' do
         let(:group) { ultimate_group }
 
         before do
@@ -2918,11 +3003,37 @@ RSpec.describe User, feature_category: :system_access do
         it { is_expected.to eq(true) }
       end
 
-      context 'with not eligable group' do
+      context 'with not eligible group' do
         let(:group) { bronze_group }
 
         before do
           bronze_sub_group.add_guest(user)
+        end
+
+        it { is_expected.to eq(false) }
+      end
+    end
+
+    context 'when member of a project only' do
+      include_context 'with ai features enabled for group'
+
+      context 'with eligible group' do
+        let(:group) { ultimate_group }
+        let_it_be(:project) { create(:project, group: ultimate_group) }
+
+        before do
+          project.add_guest(user)
+        end
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'with not eligible group' do
+        let(:group) { bronze_group }
+        let_it_be(:project) { create(:project, group: bronze_group) }
+
+        before do
+          project.add_guest(user)
         end
 
         it { is_expected.to eq(false) }

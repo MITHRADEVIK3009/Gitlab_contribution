@@ -15,8 +15,10 @@ release features incrementally.
 
 - [Environments and deployments](../ci/environments/index.md)
 - [Releases](../user/project/releases/index.md)
+- [Packages and registries](../user/packages/index.md)
 - [Review Apps](../ci/review_apps/index.md)
 - [Feature flags](../operations/feature_flags.md)
+- [GitLab Pages](../user/project/pages/index.md)
 
 ## Related topics
 
@@ -26,7 +28,6 @@ release features incrementally.
 - [Auto Deploy](autodevops/stages.md#auto-deploy) is the DevOps stage dedicated to software
   deployment using GitLab CI/CD. Auto Deploy has built-in support for EC2 and ECS deployments.
 - Deploy to Kubernetes clusters by using the [GitLab agent](../user/clusters/agent/install/index.md).
-- View an example of [how to structure a GitOps deployment repository](../user/clusters/agent/gitops/example_repository_structure.md).
 - Use Docker images to run AWS commands from GitLab CI/CD, and a template to
   facilitate [deployment to AWS](../ci/cloud_deployment).
 - Use GitLab CI/CD to target any type of infrastructure accessible by GitLab Runner.

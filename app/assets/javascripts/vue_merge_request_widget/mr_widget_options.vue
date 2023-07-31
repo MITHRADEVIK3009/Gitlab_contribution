@@ -56,7 +56,6 @@ import mergeRequestQueryVariablesMixin from './mixins/merge_request_query_variab
 import getStateQuery from './queries/get_state.query.graphql';
 import getStateSubscription from './queries/get_state.subscription.graphql';
 import accessibilityExtension from './extensions/accessibility';
-import codeQualityExtension from './extensions/code_quality';
 import testReportExtension from './extensions/test_report';
 import ReportWidgetContainer from './components/report_widget_container.vue';
 import MrWidgetReadyToMerge from './components/states/new_ready_to_merge.vue';
@@ -215,17 +214,6 @@ export default {
 
       return !hasCI && mergeRequestAddCiConfigPath && !isDismissedSuggestPipeline;
     },
-    shouldRenderCodeQuality() {
-      return this.mr?.codequalityReportsPath;
-    },
-    shouldRenderSourceBranchRemovalStatus() {
-      return (
-        !this.mr.canRemoveSourceBranch &&
-        this.mr.shouldRemoveSourceBranch &&
-        !this.mr.isNothingToMergeState &&
-        !this.mr.isMergedState
-      );
-    },
     shouldRenderCollaborationStatus() {
       return this.mr.allowCollaboration && this.mr.isOpen;
     },
@@ -286,11 +274,6 @@ export default {
       if (newVal !== oldVal && this.shouldRenderMergedPipeline) {
         // init polling
         this.initPostMergeDeploymentsPolling();
-      }
-    },
-    shouldRenderCodeQuality(newVal) {
-      if (newVal) {
-        this.registerCodeQualityExtension();
       }
     },
     shouldShowAccessibilityReport(newVal) {
@@ -542,11 +525,6 @@ export default {
         registerExtension(accessibilityExtension);
       }
     },
-    registerCodeQualityExtension() {
-      if (this.shouldRenderCodeQuality) {
-        registerExtension(codeQualityExtension);
-      }
-    },
     registerTestReportExtension() {
       if (this.shouldRenderTestReport) {
         registerExtension(testReportExtension);
@@ -576,7 +554,11 @@ export default {
       :user-callout-feature-id="mr.suggestPipelineFeatureId"
       @dismiss="dismissSuggestPipelines"
     />
-    <mr-widget-pipeline-container v-if="shouldRenderPipelines" :mr="mr" />
+    <mr-widget-pipeline-container
+      v-if="shouldRenderPipelines"
+      :mr="mr"
+      data-testid="pipeline-container"
+    />
     <mr-widget-approvals v-if="shouldRenderApprovals" :mr="mr" :service="service" />
     <report-widget-container>
       <extensions-container v-if="hasExtensions" :mr="mr" />
@@ -623,6 +605,7 @@ export default {
       class="js-post-merge-pipeline mr-widget-workflow"
       :mr="mr"
       :is-post-merge="true"
+      data-testid="merged-pipeline-container"
     />
   </div>
   <loading v-else />

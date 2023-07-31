@@ -286,7 +286,6 @@ module QA
         end
 
         def merge!
-          close_rich_text_promo_popover_if_present
           try_to_merge!
           finished_loading?
 
@@ -311,13 +310,14 @@ module QA
           end
         end
 
-        # Check if the MR is able to be merged
-        # Waits up 10 seconds and returns false if the MR can't be merged
-        def mergeable?
-          # The merge button is enabled via JS, but `has_element?` calls
-          # `wait_for_requests`, which should ensure the disabled/enabled
-          # state of the element is reliable
-          has_element?(:merge_button, disabled: false)
+        RSpec::Matchers.define :be_mergeable do
+          match do |page|
+            page.has_element?(:merge_button, disabled: false)
+          end
+
+          match_when_negated do |page|
+            page.has_no_element?(:merge_button, disabled: false)
+          end
         end
 
         # Waits up 10 seconds and returns false if the Revert button is not enabled
@@ -368,6 +368,7 @@ module QA
         end
 
         def merge_immediately!
+          close_rich_text_promo_popover_if_present
           retry_until(reload: true, sleep_interval: 1, max_attempts: 12) do
             if has_element?(:merge_moment_dropdown)
               click_element(:merge_moment_dropdown, skip_finished_loading_check: true)
@@ -381,6 +382,7 @@ module QA
         end
 
         def try_to_merge!
+          close_rich_text_promo_popover_if_present
           # Revisit after merge page re-architect is done https://gitlab.com/gitlab-org/gitlab/-/issues/300042
           # To remove page refresh logic if possible
           wait_until_ready_to_merge

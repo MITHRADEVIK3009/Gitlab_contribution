@@ -86,7 +86,6 @@ variables:
       dotenv: suite_status.env
     expire_in: 7 days
     when: always
-  allow_failure: true
 
 download-knapsack-report:
   extends:
@@ -134,12 +133,17 @@ gdk-qa-smoke-with-load-balancer:
   variables:
     QA_SCENARIO: Test::Instance::Smoke
     QA_RUN_TYPE: gdk-qa-smoke
+  artifacts:
+    paths:
+      - log
+    reports:
+      dotenv: ""
   rules:
     - changes:
         - ".gitlab/ci/test-on-gdk/**"
         - "lib/gitlab/database/load_balancing/**/*"
+  allow_failure: true
 
-# TODO: set non manual once smoke tests prove to be stable
 gdk-qa-reliable:
   extends:
     - .gdk-qa-base
@@ -147,9 +151,9 @@ gdk-qa-reliable:
   variables:
     QA_SCENARIO: Test::Instance::Blocking
     QA_RUN_TYPE: gdk-qa-blocking
-  allow_failure: true
   rules:
-    - when: manual
+    - when: always
+  allow_failure: true
 
 gdk-qa-reliable-with-load-balancer:
   extends:
@@ -159,11 +163,16 @@ gdk-qa-reliable-with-load-balancer:
   variables:
     QA_SCENARIO: Test::Instance::Blocking
     QA_RUN_TYPE: gdk-qa-blocking
-  allow_failure: true
+  artifacts:
+    paths:
+      - log
+    reports:
+      dotenv: ""
   rules:
     - changes:
         - ".gitlab/ci/test-on-gdk/**"
         - "lib/gitlab/database/load_balancing/**/*"
+  allow_failure: true
 
 gdk-qa-non-blocking:
   extends:
@@ -172,9 +181,9 @@ gdk-qa-non-blocking:
   variables:
     QA_SCENARIO: Test::Instance::NonBlocking
     QA_RUN_TYPE: gdk-qa-non-blocking
-  allow_failure: true
   rules:
     - when: manual
+  allow_failure: true
 
 # ==========================================
 # Post test stage

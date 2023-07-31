@@ -17,6 +17,7 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
   before do
     stub_feature_flags(usage_quotas_for_all_editions: false)
     stub_application_setting(check_namespace_plan: true)
+    stub_feature_flags(enable_hamilton_in_usage_quotas_ui: false)
 
     group.add_owner(user)
     group.add_maintainer(maintainer)
@@ -220,7 +221,6 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
   end
 
   context 'with free user limit' do
-    let(:preview_free_user_cap) { false }
     let(:free_user_cap) { false }
     let(:awaiting_user_names) { awaiting_members.map { |m| m.user.name } }
     let(:active_user_names) { active_members.map { |m| m.user.name } }
@@ -230,7 +230,7 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
     let_it_be(:active_members) { create_list(:group_member, 1, source: group) }
 
     before do
-      stub_feature_flags(preview_free_user_cap: preview_free_user_cap, free_user_cap: free_user_cap)
+      stub_feature_flags(free_user_cap: free_user_cap)
       stub_ee_application_setting(dashboard_limit_enabled: true)
       stub_ee_application_setting(dashboard_limit: 5)
       allow_next_instance_of(GitlabSubscriptions::FetchSubscriptionPlansService) do |instance|
@@ -255,7 +255,7 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
 
       context 'when on a free plan' do
         it 'has correct seats in use and plans link' do
-          expect(page).to have_content("4 / 5 Seats in use")
+          expect(page).to have_content("4 / 5 Seats in use / Seats available")
           expect(page).to have_link("Explore paid plans")
         end
       end
@@ -267,7 +267,7 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
           expect(page.text).not_to include(*awaiting_user_names)
           expect(page.text).to include(*active_user_names)
           expect(page).to have_content("You have 3 pending members")
-          expect(page).to have_content("4 / 10 Seats in use")
+          expect(page).to have_content("4 / 10 Seats in use / Seats in subscription")
         end
       end
 
@@ -299,7 +299,7 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
           expect(page.text).not_to include(*awaiting_user_names)
           expect(page.text).to include(*active_user_names)
           expect(page).to have_content("You have 3 pending members")
-          expect(page).to have_content("4 / Unlimited Seats in use")
+          expect(page).to have_content("4 / Unlimited Seats in use / Seats in subscription")
         end
       end
     end

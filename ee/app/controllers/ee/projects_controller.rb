@@ -19,6 +19,8 @@ module EE
 
       before_action do
         push_frontend_feature_flag(:product_analytics_snowplow_support)
+        push_frontend_feature_flag(:remote_development_feature_flag)
+        push_licensed_feature(:remote_development)
       end
 
       feature_category :groups_and_projects, [:restore]
@@ -98,10 +100,6 @@ module EE
       attributes = %i[
         prevent_merge_without_jira_issue
         cve_id_request_enabled
-        jitsu_host
-        jitsu_project_xid
-        jitsu_administrator_email
-        jitsu_administrator_password
         product_analytics_data_collector_host
         product_analytics_clickhouse_connection_string
         cube_api_base_url

@@ -406,6 +406,58 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       end
     end
 
+    shared_examples "branch_exceptions" do
+      let(:valid_exceptions) do
+        [
+          %w[master develop],
+          [{ name: "master", full_path: "foobar" }],
+          ["master", { name: "develop", full_path: "foobar" }]
+        ]
+      end
+
+      specify do
+        valid_exceptions.each do |exceptions|
+          rule[:branch_exceptions] = exceptions
+
+          expect(errors).not_to include(match("branch_exceptions"))
+        end
+      end
+
+      context "with empty branch_exceptions" do
+        let(:empty_exceptions) do
+          [[], [""]]
+        end
+
+        specify do
+          empty_exceptions.each do |exceptions|
+            rule[:branch_exceptions] = exceptions
+
+            expect(errors).to include(match("property '/.*branch_exceptions' is invalid: error_type=minItems"))
+          end
+        end
+      end
+
+      context "with repeated items" do
+        specify do
+          rule[:branch_exceptions] = %w[master master]
+
+          expect(errors).to include(match(%r{property '/.*branch_exceptions' is invalid: error_type=uniqueItems}))
+        end
+      end
+
+      context "with invalid branch_exceptions" do
+        let(:invalid_exceptions) { [{}, { name: "master" }, { full_path: "foobar" }] }
+
+        specify do
+          invalid_exceptions.each do |exceptions|
+            rule[:branch_exceptions] = [exceptions]
+
+            expect(errors).to include(match(%r{property '/.*branch_exceptions/0' is missing required keys}))
+          end
+        end
+      end
+    end
+
     describe "scan execution policies" do
       let(:scan_execution_policy) { build(:scan_execution_policy, rules: rules, actions: actions) }
       let(:rules) { [rule].compact }
@@ -512,6 +564,12 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           let(:rule) { { type: "pipeline", branch_type: "protected" } }
 
           specify { expect(errors).to be_empty }
+        end
+
+        context "with branch_exceptions" do
+          let(:rule) { {} }
+
+          it_behaves_like "branch_exceptions"
         end
       end
 
@@ -762,6 +820,8 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
               end
             end
           end
+
+          it_behaves_like "branch_exceptions"
         end
       end
 
@@ -969,6 +1029,27 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
     it 'returns only enabled policies' do
       expect(active_scan_execution_policies).to eq(expected_active_policies)
+    end
+  end
+
+  describe '#active_scan_execution_policies_for_pipelines' do
+    let(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [policy_pipeline_1, policy_pipeline_2, policy_schedule]) }
+
+    let(:policy_pipeline_1) { build(:scan_execution_policy, name: 'Run DAST in every pipeline', rules: [{ type: 'pipeline', branches: %w[production] }]) }
+    let(:policy_pipeline_2) { build(:scan_execution_policy, name: 'Run DAST in every pipeline_v1', rules: [{ type: 'pipeline', branches: %w[master] }]) }
+    let(:policy_schedule) { build(:scan_execution_policy, name: 'Run DAST every 20 mins', rules: [{ type: 'schedule', branches: %w[production], cadence: '*/20 * * * *' }]) }
+
+    let(:expected_active_scan_execution_policies_for_pipelines) { [policy_pipeline_1, policy_pipeline_2] }
+
+    subject(:active_scan_execution_policies_for_pipelines) { security_orchestration_policy_configuration.active_scan_execution_policies_for_pipelines }
+
+    before do
+      allow(security_policy_management_project).to receive(:repository).and_return(repository)
+      allow(repository).to receive(:blob_data_at).with(default_branch, Security::OrchestrationPolicyConfiguration::POLICY_PATH).and_return(policy_yaml)
+    end
+
+    it 'returns only active scan execution policies for pipelines' do
+      expect(active_scan_execution_policies_for_pipelines).to eq(expected_active_scan_execution_policies_for_pipelines)
     end
   end
 
@@ -1394,30 +1475,6 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
       it "filters" do
         expect(active_scan_actions).to match_array(dast_policy[:actions])
-      end
-    end
-
-    context "with `branch_type` feature disabled" do
-      before do
-        stub_feature_flags(security_policies_branch_type: false)
-      end
-
-      it "does not evaluate `branch_type`" do
-        allow_next_instance_of(Security::SecurityOrchestrationPolicies::PolicyBranchesService) do |service|
-          expect(service).not_to receive(:scan_execution_branches)
-        end
-
-        active_scan_actions
-      end
-
-      context "with `branch_type` rules" do
-        let(:scan_execution_policies) do
-          [build(:scan_result_policy, rules: [{ type: 'pipeline', branch_type: 'protected' }])]
-        end
-
-        it "is empty" do
-          expect(active_scan_actions).to be_empty
-        end
       end
     end
   end

@@ -306,6 +306,36 @@ RSpec.describe Gitlab::Git::Repository, feature_category: :source_code_managemen
 
         subject
       end
+
+      context 'when repository_size does not match repository_info' do
+        before do
+          allow(repository.gitaly_repository_client).to receive(:repository_size).and_return(0)
+          allow(repository.gitaly_repository_client).to receive(:repository_info).and_return(
+            Gitaly::RepositoryInfoResponse.new(size: 1.megabytes)
+          )
+        end
+
+        it 'logs the difference' do
+          expect(Gitlab::AppJsonLogger).to receive(:info).with(
+            message: "Discrepancy between RepositorySize and RepositoryInfo",
+            repository_size_megabytes: 0.0,
+            repository_info_megabytes: 1.0,
+            project_id: project.id
+          ).and_call_original
+          subject
+        end
+
+        context 'when the log_discrepancies_repository_info_for_repository_size flag is disabled' do
+          before do
+            stub_feature_flags(log_discrepancies_repository_info_for_repository_size: false)
+          end
+
+          it 'does not log' do
+            expect(Gitlab::AppJsonLogger).not_to receive(:info)
+            subject
+          end
+        end
+      end
     end
   end
 
@@ -1176,44 +1206,25 @@ RSpec.describe Gitlab::Git::Repository, feature_category: :source_code_managemen
     subject { repository.new_blobs(newrevs) }
 
     describe 'memoization' do
-      context 'when the fix_new_blobs_memoization feature flag is disabled' do
-        before do
-          stub_feature_flags(fix_new_blobs_memoization: false)
-        end
-
-        context 'when called with different revisions' do
-          it 'calls blobs with the same arguments and memoizes the result' do # for documenting bug behaviour
-            expect(repository).to receive(:blobs).twice.with(["--not", "--all", "--not", "revision1"], kind_of(Hash))
-              .and_return(['first_result'], ['second_result'])
-            expect(repository.new_blobs(['revision1'])).to eq(['first_result'])
-            expect(repository.new_blobs(['revision2'])).to eq(['second_result'])
-            expect(repository.new_blobs(['revision1'])).to eq(['first_result'])
-            expect(repository.new_blobs(['revision2'])).to eq(['second_result'])
-          end
-        end
+      before do
+        allow(repository).to receive(:blobs).once.with(["--not", "--all", "--not", "revision1"], kind_of(Hash))
+          .and_return(['first result'])
+        repository.new_blobs(['revision1'])
       end
 
-      context 'when the fix_new_blobs_memoization feature flag is enabled' do
+      it 'calls blobs only once' do
+        expect(repository.new_blobs(['revision1'])).to eq(['first result'])
+      end
+
+      context 'when called with a different revision' do
         before do
-          allow(repository).to receive(:blobs).once.with(["--not", "--all", "--not", "revision1"], kind_of(Hash))
-            .and_return(['first result'])
-          repository.new_blobs(['revision1'])
+          allow(repository).to receive(:blobs).once.with(["--not", "--all", "--not", "revision2"], kind_of(Hash))
+            .and_return(['second result'])
+          repository.new_blobs(['revision2'])
         end
 
-        it 'calls blobs only once' do
-          expect(repository.new_blobs(['revision1'])).to eq(['first result'])
-        end
-
-        context 'when called with a different revision' do
-          before do
-            allow(repository).to receive(:blobs).once.with(["--not", "--all", "--not", "revision2"], kind_of(Hash))
-              .and_return(['second result'])
-            repository.new_blobs(['revision2'])
-          end
-
-          it 'memoizes the different arguments' do
-            expect(repository.new_blobs(['revision2'])).to eq(['second result'])
-          end
+        it 'memoizes the different arguments' do
+          expect(repository.new_blobs(['revision2'])).to eq(['second result'])
         end
       end
     end
@@ -1694,9 +1705,13 @@ RSpec.describe Gitlab::Git::Repository, feature_category: :source_code_managemen
   end
 
   describe '#find_changed_paths' do
-    let(:commit_1) { TestEnv::BRANCH_SHA['with-executables'] }
-    let(:commit_2) { TestEnv::BRANCH_SHA['master'] }
-    let(:commit_3) { '6f6d7e7ed97bb5f0054f2b1df789b39ca89b6ff9' }
+    let_it_be(:commit_1) { repository.commit(TestEnv::BRANCH_SHA['with-executables']) }
+    let_it_be(:commit_2) { repository.commit(TestEnv::BRANCH_SHA['master']) }
+    let_it_be(:commit_3) { repository.commit('6f6d7e7ed97bb5f0054f2b1df789b39ca89b6ff9') }
+
+    let_it_be(:initial_commit) { repository.commit('1a0b36b3cdad1d2ee32457c102a8c0b7056fa863') }
+    let_it_be(:diff_tree) { Gitlab::Git::DiffTree.from_commit(initial_commit) }
+
     let(:commit_1_files) do
       [Gitlab::Git::ChangedPath.new(status: :ADDED, path: "files/executables/ls")]
     end
@@ -1712,18 +1727,26 @@ RSpec.describe Gitlab::Git::Repository, feature_category: :source_code_managemen
       ]
     end
 
-    it 'returns a list of paths' do
-      collection = repository.find_changed_paths([commit_1, commit_2, commit_3])
-
-      expect(collection).to be_a(Enumerable)
-      expect(collection.as_json).to eq((commit_1_files + commit_2_files + commit_3_files).as_json)
+    let(:diff_tree_files) do
+      [
+        Gitlab::Git::ChangedPath.new(status: :ADDED, path: ".gitignore"),
+        Gitlab::Git::ChangedPath.new(status: :ADDED, path: "LICENSE"),
+        Gitlab::Git::ChangedPath.new(status: :ADDED, path: "README.md")
+      ]
     end
 
-    it 'returns no paths when SHAs are invalid' do
+    it 'returns a list of paths' do
+      collection = repository.find_changed_paths([commit_1, commit_2, commit_3, diff_tree])
+
+      expect(collection).to be_a(Enumerable)
+      expect(collection.as_json).to eq((commit_1_files + commit_2_files + commit_3_files + diff_tree_files).as_json)
+    end
+
+    it 'returns only paths with valid SHAs' do
       collection = repository.find_changed_paths(['invalid', commit_1])
 
       expect(collection).to be_a(Enumerable)
-      expect(collection.to_a).to be_empty
+      expect(collection.as_json).to eq(commit_1_files.as_json)
     end
 
     it 'returns a list of paths even when containing a blank ref' do

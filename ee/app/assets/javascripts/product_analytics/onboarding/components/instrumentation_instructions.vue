@@ -31,24 +31,6 @@ export default {
       required: true,
     },
   },
-  computed: {
-    instructions() {
-      return {
-        install: INSTALL_NPM_PACKAGE,
-        import: IMPORT_NPM_PACKAGE,
-        init: this.replaceKeys(INIT_TRACKING),
-        htmlSetup: this.replaceKeys(HTML_SCRIPT_SETUP),
-      };
-    },
-  },
-  methods: {
-    replaceKeys(template) {
-      const hostKey = '$host';
-      const appIdKey = '$appId';
-
-      return template.replace(hostKey, this.collectorHost).replace(appIdKey, this.trackingKey);
-    },
-  },
   i18n: {
     sdkClientsTitle: s__('ProductAnalytics|SDK clients'),
     sdkHost: s__('ProductAnalytics|SDK host'),
@@ -76,6 +58,10 @@ export default {
     ),
   },
   BROWSER_SDK_DOCS_URL,
+  INSTALL_NPM_PACKAGE,
+  IMPORT_NPM_PACKAGE,
+  INIT_TRACKING,
+  HTML_SCRIPT_SETUP,
 };
 </script>
 
@@ -88,13 +74,16 @@ export default {
         <h5 class="gl-mb-5">{{ $options.i18n.jsModuleTitle }}</h5>
 
         <strong class="gl-display-block gl-mb-3">{{ $options.i18n.addNpmPackage }}</strong>
-        <pre class="gl-mb-5">{{ instructions.install }}</pre>
+        <pre class="gl-mb-5">{{ $options.INSTALL_NPM_PACKAGE }}</pre>
         <strong class="gl-display-block gl-mt-5 gl-mb-3">{{
           $options.i18n.importNpmPackage
         }}</strong>
-        <pre class="gl-mb-5">{{ instructions.import }}</pre>
+        <pre class="gl-mb-5">{{ $options.IMPORT_NPM_PACKAGE }}</pre>
         <strong class="gl-display-block gl-mt-5 gl-mb-3">{{ $options.i18n.initNpmPackage }}</strong>
-        <pre class="gl-mb-5">{{ instructions.init }}</pre>
+        <pre class="gl-mb-5"><gl-sprintf :message="$options.INIT_TRACKING">
+          <template #appId><span>{{ trackingKey }}</span></template>
+          <template #host><span>{{ collectorHost }}</span></template>
+        </gl-sprintf></pre>
       </section>
 
       <section class="gl-mb-6" data-testid="html-instrumentation-instructions">
@@ -102,7 +91,10 @@ export default {
         <strong class="gl-display-block gl-mb-3">{{
           $options.i18n.htmlScriptTagDescription
         }}</strong>
-        <pre class="gl-mb-5">{{ instructions.htmlSetup }}</pre>
+        <pre class="gl-mb-5"><gl-sprintf :message="$options.HTML_SCRIPT_SETUP">
+          <template #appId><span>{{ trackingKey }}</span></template>
+          <template #host><span>{{ collectorHost }}</span></template>
+        </gl-sprintf></pre>
       </section>
     </section>
 

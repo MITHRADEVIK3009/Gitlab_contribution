@@ -33,9 +33,11 @@ To enable the Google Play integration in GitLab:
 1. Select **Settings > Integrations**.
 1. Select **Google Play**.
 1. In **Enable integration**, select the **Active** checkbox.
-1. In **Package name**, enter the package name of the app (for example, `com.gitlab.app_name`).
-1. In **Service account key (.JSON)**, drag or upload your key file.
-1. Select **Protected branches and tags only**: Enable to only set variables on protected branches and tags.
+1. Provide the **Google Play** configuration information:
+   - In **Package name**, enter the package name of the app (for example, `com.gitlab.app_name`).
+   - In **Service account key (.JSON)**, drag or upload your key file.
+   - Select **Protected branches and tags only**: Enable to only set variables on protected branches and tags.
+
 1. Select **Save changes**.
 
 After you enable the integration, the global variables `$SUPPLY_PACKAGE_NAME` and `$SUPPLY_JSON_KEY_DATA` are created for CI/CD use.

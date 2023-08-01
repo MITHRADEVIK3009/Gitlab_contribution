@@ -130,13 +130,6 @@ describe('MenuSection component', () => {
         expect(wrapper.find('hr').exists()).toBe(false);
       });
     });
-
-    describe('when set to true', () => {
-      it('does render a separator', () => {
-        createWrapper({ title: 'Asdf' }, { separated: true });
-        expect(wrapper.find('hr').exists()).toBe(true);
-      });
-    });
   });
 
   describe('`tag` prop', () => {

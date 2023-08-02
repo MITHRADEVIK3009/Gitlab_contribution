@@ -92,6 +92,12 @@ module AuthHelper
     auth_providers.select { |provider| form_based_provider?(provider) }
   end
 
+  def openid_connect_providers
+    auth_providers.select do |provider|
+      provider == :openidconnect || auth_strategy_class(provider) == 'OmniAuth::Strategies::OpenIDConnect'
+    end
+  end
+
   def saml_providers
     providers = Gitlab.config.omniauth.providers.select do |provider|
       provider.name == 'saml' || provider.dig('args', 'strategy_class') == 'OmniAuth::Strategies::SAML'

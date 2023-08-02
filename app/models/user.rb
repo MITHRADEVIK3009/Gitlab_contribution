@@ -1381,9 +1381,9 @@ class User < MainClusterwide::ApplicationRecord
 
   def openid_connect_user?
     if identities.loaded?
-      identities.find { |identity| identity.provider == 'openid_connect'}
+      identities.find { |identity| ::AuthHelper.openid_connect_providers.include?(identity.provider) }
     else
-      identities.with_any_extern_uid('openid_connect').exists?
+      identities.with_any_extern_uid(::AuthHelper.openid_connect_providers).exists?
     end
   end
 

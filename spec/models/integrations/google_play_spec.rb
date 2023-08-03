@@ -116,4 +116,18 @@ RSpec.describe Integrations::GooglePlay, feature_category: :mobile_devops do
       end
     end
   end
+  it 'returns vars when the integration is activated' do
+    expect(google_play_integration.ci_variables(protected_ref: true)).to match_array(expected_ci_vars)
+   end
+
+  it "doesn't return vars for unprotected ref" do
+    expect(google_play_integration.ci_variables(protected_ref: false)).to be_empty
+  end
+
+  it "returns vars for unprotected ref when google_play_protected_refs is false" do
+    google_play_integration.google_play_protected_refs = false
+
+    expect(google_play_integration.ci_variables(protected_ref: false)).to match_array(expected_ci_vars)
+  end
+  
 end

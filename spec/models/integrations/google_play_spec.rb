@@ -98,4 +98,22 @@ RSpec.describe Integrations::GooglePlay, feature_category: :mobile_devops do
       end
     end
   end
+
+  describe '#initialize_properties' do
+    context 'when google_play_protected_refs is nil' do
+      let(:google_play_integration) { described_class.new(google_play_protected_refs: nil) }
+
+      it 'sets google_play_protected_refs to true' do
+        expect(google_play_integration.google_play_protected_refs).to be(true)
+      end
+    end
+
+    context 'when google_play_protected_refs is false' do
+      let(:google_play_integration) { described_class.new(google_play_protected_refs: false) }
+
+      it 'sets google_play_protected_refs to false' do
+        expect(google_play_integration.google_play_protected_refs).to be(false)
+      end
+    end
+  end
 end

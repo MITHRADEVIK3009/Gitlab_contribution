@@ -6,7 +6,7 @@ module Gitlab
     COOKIE_KEY = '_gitlab_kas'
 
     class UserAccess
-      include Encryptor
+      extend Encryptor
 
       class << self
         def enabled?

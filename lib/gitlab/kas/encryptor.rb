@@ -17,6 +17,8 @@ module Gitlab
 
         ActiveSupport::MessageEncryptor.new(secret, cipher: cipher, serializer: serializer)
       end
+
+      module_function :encryptor
     end
   end
 end

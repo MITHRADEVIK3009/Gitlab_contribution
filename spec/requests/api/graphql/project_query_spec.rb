@@ -78,6 +78,24 @@ RSpec.describe 'getting project information', feature_category: :groups_and_proj
           expect(graphql_data_at(:project, :pipeline_triggers, :nodes)).to eql([])
         end
       end
+
+      context 'when querying an invalid field' do
+        let(:project_fields) { query_nodes(:pipeline_triggers, :invalid_field) }
+
+        before do
+          post_graphql(query, current_user: current_user)
+        end
+
+        it 'returns an error for invalid fields' do
+          expect(graphql_errors).to include(a_hash_including(
+            'message' => "Field 'invalidField' doesn't exist on type 'PipelineTrigger'"))
+          expect(response).to have_gitlab_http_status(:success)
+        end
+
+        it 'raises a NoData exception' do
+          expect { graphql_data['project']['pipelineTriggers'] }.to raise_error(GraphqlHelpers::NoData)
+        end
+      end
     end
   end
 

@@ -3788,7 +3788,7 @@ RSpec.describe User, feature_category: :user_profile do
     end
 
     it 'is true if provider is oidc' do
-      user = create(:omniauth_user, provivder: 'openid_connect')
+      user = create(:omniauth_user, proviver: 'openid_connect')
 
       expect(user.openid_connect_user?).to be_truthy
     end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Auth::OpenidConnect::Authentication do
+RSpec.describe Gitlab::Auth::OpenidConnect::Authentication, feature_category: :user_management do
   let(:provider)           { 'openid_connect' }
   let(:login)              { generate(:username) }
   let(:password)           { 'password' }

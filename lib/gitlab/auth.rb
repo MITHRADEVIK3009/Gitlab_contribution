@@ -70,7 +70,6 @@ module Gitlab
         # `user_with_password_for_git` should be the last check
         # because it's the most expensive, especially when LDAP
         # is enabled.
-        # I Think this is the login components
         result =
           service_request_check(login, password, project) ||
           build_access_token_check(login, password) ||

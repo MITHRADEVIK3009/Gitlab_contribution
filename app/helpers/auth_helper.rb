@@ -94,7 +94,7 @@ module AuthHelper
 
   def openid_connect_providers
     auth_providers.select do |provider|
-      provider == :openidconnect || auth_strategy_class(provider) == 'OmniAuth::Strategies::OpenIDConnect'
+      provider == :openid_connect || auth_strategy_class(provider) == 'OmniAuth::Strategies::OpenIDConnect'
     end
   end
 

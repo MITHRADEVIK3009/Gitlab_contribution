@@ -5,16 +5,16 @@ group: Project Management
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Rate limits on issue and epics creation **(FREE SELF)**
+# Rate limits on issue and epic creation **(FREE SELF)**
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/28129) in GitLab 12.10.
 
 Rate limits control the pace at which new epics and issues can be created. 
-For example, if you set the limit to 300, the
+For example, if you set the limit to `300`, the
 [Projects::IssuesController#create](https://gitlab.com/gitlab-org/gitlab/blob/master/app/controllers/projects/issues_controller.rb)
-action blocks requests exceeding a rate of 300 per minute. Access to the endpoint is available after one minute.
+action blocks requests that exceed a rate of 300 per minute. Access to the endpoint is available after one minute.
 
-## Set a rate limit on issue and epics creation
+## Set the rate limit
 
 To limit the number of requests made to the issue and epic creation endpoints:
 
@@ -27,10 +27,10 @@ To limit the number of requests made to the issue and epic creation endpoints:
 
 ![Rate limits on issues creation](img/rate_limit_on_issues_creation_v14_2.png)
 
-The limit for creating [epics](../../user/group/epics/index.md) is the same limit applied to creating issues. The rate limit is:
+The limit for [epic](../../user/group/epics/index.md) creation is the same limit applied to issue creation. The rate limit:
 
-- Applied independently per project and per user.
-- Not applied per IP address.
-- Can be set to 0 to disable rate limiting.
+- Is applied independently per project and per user.
+- Is not applied per IP address.
+- Can be set to `0` to disable the rate limit.
 
 Requests over the rate limit are logged into the `auth.log` file.

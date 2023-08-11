@@ -21,7 +21,7 @@ GitLab instances.
 
 ## Change the syntax highlighting theme
 
->[Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25129) in GitLab 15.10.
+> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25129) in GitLab 15.10.
 
 You can change the syntax highlighting theme on the GitLab UI. Customizing the color of the syntax highlighting can make your code easier and more enjoyable to read.
 

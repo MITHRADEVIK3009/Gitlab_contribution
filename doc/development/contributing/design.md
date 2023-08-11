@@ -71,7 +71,7 @@ Check visual design properties using your browser's elements inspector ([Chrome]
   or propose new ones according to [iconography](https://design.gitlab.com/product-foundations/iconography/)
   and [illustration](https://design.gitlab.com/product-foundations/illustration/)
   guidelines.
-- Optional: Consider dark mode. For more information, see [Syntax highlighting theme](../../user/profile/preferences.md#syntax-highlighting-theme).
+- Optional: Consider dark mode. For more information, see [Change the syntax highlighting theme](../../user/profile/preferences.md#change-the-syntax-highlighting-theme).
 
 ### Dark Mode
 

@@ -19,65 +19,41 @@ GitLab instances.
 1. Select **Preferences**.
 1. In the **Color theme** section, select a theme.
 
-### Dark mode
+## Change the syntax highlighting theme
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/28252) in GitLab 13.1 as an [Experiment](../../policy/experiment-beta-support.md#experiment).
+>[Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25129) in GitLab 15.10.
 
-GitLab has started work on dark mode! The dark mode Experiment release is available in the
-spirit of iteration and the lower expectations of
-[Experiment features](../../policy/experiment-beta-support.md#experiment).
+You can change the syntax highlighting theme on the GitLab UI. Customizing the color of the syntax highlighting can make your code easier and more enjoyable to read.
 
-Progress on dark mode is tracked in the [Dark theme epic](https://gitlab.com/groups/gitlab-org/-/epics/2902).
-See the epic for:
+To modify the syntax highlighting theme:
 
-- A list of known issues.
-- Our planned direction and next steps.
+1. On the left sidebar, select your avatar.
+1. Select **Preferences**.
+1. In the **Syntax highlighting theme** section, select a theme.
+1. To save your changes, select the **save changes**.
 
-If you find an issue that isn't listed, leave a comment on the epic or create a
-new issue.
+To see the updated syntax highlighting theme, refresh your project's page. 
 
-Dark mode is available as a navigation theme, for MVC and compatibility reasons.
-[An issue exists](https://gitlab.com/gitlab-org/gitlab/-/issues/219512)
-to make it configurable in its own section along with support for
-different navigation themes.
+## Change the syntax highlighting theme through the API
 
-Dark mode works only with the **Dark** syntax highlighting theme.
+You can use an API call to change the syntax highlighting theme. Using an API call lets you customize the syntax highlighting colors on a more granular level. 
 
-## Syntax highlighting theme
+- To change the syntax highlighting theme with an API call, see the `default_syntax_highlighting_theme`
+in the [List of settings that can be accessed via API calls](../../api/settings.md#list-of-settings-that-can-be-accessed-via-api-calls).
 
-> Changing the default syntax highlighting theme for new users and users who are not signed in [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25129) in GitLab 15.10.
+## Change the diff colors
 
-GitLab uses the [Rouge Ruby library](https://github.com/rouge-ruby/rouge)
-for syntax highlighting outside of any Editor context. The WebIDE (like Snippets)
-uses [Monaco Editor](https://microsoft.github.io/monaco-editor/) and it's provided
-[Monarch](https://microsoft.github.io/monaco-editor/monarch.html) library for
-syntax highlighting. For a list of supported languages, see the documentation of
-the respective libraries.
+Customize the diff colors in the GitLab UI to match your preferences or needs.
 
-Changing this setting allows you to customize the color theme when viewing any
-syntax highlighted code on GitLab.
+To modify the diff colors on your UI:
 
-![Profile preferences syntax highlighting themes](img/profile-preferences-syntax-themes_v15_11.png)
-
-Introduced in GitLab 13.6, the themes [Solarized](https://gitlab.com/gitlab-org/gitlab/-/issues/221034) and [Monokai](https://gitlab.com/gitlab-org/gitlab/-/issues/221034) also apply to the [Web IDE](../project/web_ide/index.md) and [Snippets](../snippets.md).
-
-You can use an API call to change the default syntax highlighting theme for new users and users
-who are not signed in. For more information, see the `default_syntax_highlighting_theme`
-in the [list of settings that can be accessed through API calls](../../api/settings.md#list-of-settings-that-can-be-accessed-via-api-calls).
-
-## Diff colors
-
-A diff compares the old/removed content with the new/added content (for example, when
-[reviewing a merge request](../project/merge_requests/reviews/index.md#review-a-merge-request) or in a
-[Markdown inline diff](../markdown.md#inline-diff)).
-Typically, the colors red and green are used for removed and added lines in diffs.
-The exact colors depend on the selected [syntax highlighting theme](#syntax-highlighting-theme).
-The colors may lead to difficulties in case of red-green color blindness.
-
-For this reason, you can customize the following colors:
-
-- Color for removed lines
-- Color for added lines
+1. On the left sidebar, select your avatar.
+1. Select **Preferences**.
+1. Go to the **Diff colors** section. 
+1. In the space below **Color for removed lines** select one of the four colored squares. 
+1. In the space below **Color for added lines** select a color as you in the previous step.
+1. On the bottom bar, select **save changes**.
+1. Optional: Type a color code in the input fields above the colored squares.
 
 ## Behavior
 

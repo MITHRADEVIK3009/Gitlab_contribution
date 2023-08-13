@@ -36,6 +36,8 @@ If a project is public, the Container Registry is also public.
 
 ### View the tags of a specific container image in the Container Registry
 
+> `docker` CLI command and Dockerfile `FROM` details [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/111116) in GitLab 16.3.
+
 You can use the Container Registry **Tag Details** page to view a list of tags associated with a given container image:
 
 1. On the left sidebar, select **Search or go to** and find your project or group.

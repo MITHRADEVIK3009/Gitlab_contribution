@@ -48,7 +48,13 @@ You can view details about each tag, such as when it was published, how much sto
 and the manifest and configuration digests.
 
 [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/111116) with GitLab 16.3,
-you can view the command line to pull the tag, and the `FROM` line to use the tag as a base image in your `Dockerfile`.
+You can view details about each tag, including:
+
+- When it was published.
+- How much storage it consumes.
+- The manifest and configuration digests.
+- The CLI `docker` command to pull the tag.
+- The `FROM` line to use the tag as a base image in a `Dockerfile`.
 
 You can search, sort (by tag name), filter, and [delete](delete_container_registry_images.md#use-the-gitlab-ui)
 tags on this page. You can share a filtered view by copying the URL from your browser.

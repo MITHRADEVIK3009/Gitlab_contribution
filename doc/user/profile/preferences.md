@@ -23,7 +23,7 @@ To change the color theme:
 
 ### Turn on Dark mode
 
-> [Introduced](.../.../gitlab-org/gitlab/-/issues/25129) in GitLab 13.1 as an [Experiment](https://docs.gitlab.com/ee/policy/experiment-beta-support.html#experiment).
+> [Introduced](.../.../gitlab-org/gitlab/-/merge_requests/28252) in GitLab 13.1 as an [Experiment](.../.../ee/policy/experiment-beta-support.md#experiment).
 
 Dark mode makes elements on the GitLab UI stand out on a dark background. 
 

@@ -23,15 +23,13 @@ To change the color theme:
 
 ### Turn on Dark mode
 
-> [Introduced](.../.../gitlab-org/gitlab/-/merge_requests/28252) in GitLab 13.1 as an [Experiment](.../.../ee/policy/experiment-beta-support.md#experiment).
+> [Introduced](.../.../gitlab-org/gitlab/-/merge_requests/28252) in GitLab 13.1 as an [Experiment](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/28252).
 
 Dark mode makes elements on the GitLab UI stand out on a dark background. 
 
 - To turn on Dark mode, Select **Preferences > Color theme > Dark Mode**.
 
-> Dark mode works only with the Dark Syntax highlighting theme.
-
-You can report and view issues, send feedback and track progress in the [Dark theme epic](https://gitlab.com/groups/gitlab-org/-/epics/2902).
+Dark mode works only with the Dark Syntax highlighting theme. You can report and view issues, send feedback and track progress in [epic 2092](https://gitlab.com/groups/gitlab-org/-/epics/2902).
 
 ## Change the syntax highlighting theme
 
@@ -50,7 +48,7 @@ To view the updated syntax highlighting theme, refresh your project's page.
 
 To customize the syntax highlighting theme, you can also [use the Application settings API](../../api/settings.md#list-of-settings-that-can-be-accessed-via-api-calls). Use `default_syntax_highlighting_theme` to change the syntax highlighting colors on a more granular level.
 
-> If these steps do not work, your programming language might not be supported by the syntax highlighters. 
+If these steps do not work, your programming language might not be supported by the syntax highlighters. 
 For more information, view [Rouge Ruby Library](https://github.com/rouge-ruby/rouge) for guidance on code files and Snippets. View [Moncaco Editor](https://microsoft.github.io/monaco-editor/) and [Monarch](https://microsoft.github.io/monaco-editor/monarch.html) for guidance on the Web IDE.  
 
 ## Change the diff colors

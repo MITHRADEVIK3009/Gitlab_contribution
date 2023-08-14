@@ -13,47 +13,59 @@ You can update your preferences to change the look and feel of GitLab.
 
 You can change the color theme of the GitLab UI. These colors are displayed on the left sidebar.
 Using individual color themes might help you differentiate between your different
-GitLab instances.
+GitLab instances. 
+
+To change the color theme:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. In the **Color theme** section, select a theme.
 
+### Turn on Dark mode
+
+> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25129) in GitLab 13.1 as an [Experiment](https://docs.gitlab.com/ee/policy/experiment-beta-support.html#experiment).
+
+Dark mode makes elements on the GitLab UI stand out on a dark background. 
+
+- To turn on Dark mode, Select **Preferences > Color theme > Dark Mode**.
+
+NOTE:
+Dark mode works only with the Dark Syntax highlighting theme.
+
+You can report and view issues, send feedback and track progress in the [Dark theme epic](.../.../groups/gitlab-org/-/epics/2902).
+
 ## Change the syntax highlighting theme
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25129) in GitLab 15.10.
+> Changing the default syntax highlighting theme for authenticated and unauthenticated users [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25129) in GitLab 15.1.
 
-You can change the syntax highlighting theme on the GitLab UI. Customizing the color of the syntax highlighting can make your code easier and more enjoyable to read.
+You can pick a theme to change your syntax highlighting. Syntax highlighting is a feature in code editors and IDEs that assigns a color to each type of code, such as strings and comments. 
 
-To modify the syntax highlighting theme:
+To change the syntax highlighting theme:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. In the **Syntax highlighting theme** section, select a theme.
-1. To save your changes, select the **save changes**.
+1. Select **Save changes**.
 
-To see the updated syntax highlighting theme, refresh your project's page. 
+To view the updated syntax highlighting theme, refresh your project's page. 
 
-## Change the syntax highlighting theme through the API
+To customize the syntax highlighting theme, you can also [use the Application settings API](../../api/settings.md#list-of-settings-that-can-be-accessed-via-api-calls). Use `default_syntax_highlighting_theme` to change the syntax highlighting colors on a more granular level.
 
-You can use an API call to change the syntax highlighting theme. Using an API call lets you customize the syntax highlighting colors on a more granular level. 
-
-- To change the syntax highlighting theme with an API call, see the `default_syntax_highlighting_theme`
-in the [List of settings that can be accessed via API calls](../../api/settings.md#list-of-settings-that-can-be-accessed-via-api-calls).
+NOTE: If these steps do not work, your programming language might not be supported by the syntax highlighters. 
+For more information, view [Rouge Ruby Library](https://github.com/rouge-ruby/rouge) for guidance on code files and Snippets. View [Moncaco Editor](https://microsoft.github.io/monaco-editor/) and [Monarch](https://microsoft.github.io/monaco-editor/monarch.html) for guidance on the Web IDE.  
 
 ## Change the diff colors
 
-Customize the diff colors in the GitLab UI to match your preferences or needs.
+Diff view is a feature that uses two different background colors to show changes between versions of code or files. By default, diff view shows the original file in red and the changes made in green. You can customize the specific colors in the diff view. 
 
-To modify the diff colors on your UI:
+To change the diff colors:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Diff colors** section. 
-1. In the space below **Color for removed lines** select one of the four colored squares. 
-1. In the space below **Color for added lines** select a color as you in the previous step.
-1. On the bottom bar, select **save changes**.
-1. Optional: Type a color code in the input fields above the colored squares.
+1. Complete the fields.
+1. Select **Save changes**.
+1. Optional. Type a color code in the fields.
 
 ## Behavior
 

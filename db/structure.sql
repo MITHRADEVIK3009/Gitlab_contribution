@@ -23822,7 +23822,7 @@ CREATE TABLE user_achievements (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
     revoked_at timestamp with time zone,
-    "order" integer DEFAULT 0 NOT NULL
+    priority integer
 );
 
 CREATE SEQUENCE user_achievements_id_seq

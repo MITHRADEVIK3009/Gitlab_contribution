@@ -67,9 +67,9 @@ RSpec.describe 'UserAchievements', feature_category: :user_profile do
     expect(graphql_data_at(:namespace, :achievements, :nodes, :userAchievements, :count)).to contain_exactly(1)
   end
 
-  context 'when user_achievement has order set' do
-    let_it_be(:achievement_with_order) do
-      create(:user_achievement, achievement: achievement, user: user, order: 0)
+  context 'when user_achievement has priority set' do
+    let_it_be(:achievement_with_priority) do
+      create(:user_achievement, achievement: achievement, user: user, priority: 0)
     end
 
     let(:userquery_fields) do
@@ -82,7 +82,7 @@ RSpec.describe 'UserAchievements', feature_category: :user_profile do
 
     it 'returns achievements in correct order' do
       expect(graphql_data_at(:user, :userAchievements, :nodes).pluck('id')).to eq([
-        achievement_with_order.to_global_id.to_s,
+        achievement_with_priority.to_global_id.to_s,
         non_revoked_achievement1.to_global_id.to_s
       ])
     end

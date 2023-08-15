@@ -11,7 +11,7 @@ RSpec.describe Achievements::UpdateUserAchievementService, feature_category: :us
     let_it_be(:user_achievement) { create(:user_achievement, achievement: achievement, user: achievement_owner) }
 
     let(:params) do
-      { order: 2 }
+      { priority: 2 }
     end
 
     subject(:response) { described_class.new(current_user, user_achievement, params).execute }
@@ -31,7 +31,7 @@ RSpec.describe Achievements::UpdateUserAchievementService, feature_category: :us
 
       it 'updates the achievement' do
         expect(response).to be_success
-        expect(user_achievement.reload.order).to eq(2)
+        expect(user_achievement.reload.priority).to eq(2)
       end
     end
   end

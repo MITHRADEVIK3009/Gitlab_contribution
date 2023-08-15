@@ -282,21 +282,21 @@ If you don't want to display achievements on your profile, you can opt out. To d
 1. In the **Main settings** section, clear the **Display achievements on your profile** checkbox.
 1. Select **Update profile settings**.
 
-## Change order of achievements
+## Reorder achievements
 
-If you want to change which achievements are shown on your profile, you can change
-the order of the achievements which have been awarded to you.
+By default, achievements on your profile are displayed in ascending order by awarded date.
 
-To change the order of your achievements, call the [`achievementsDelete` GraphQL mutation](../../api/graphql/reference/index.md#mutationuserachievementsupdate).
+To change the order of your achievements, call the [`userAchievementPrioritiesUpdate` GraphQL mutation](../../api/graphql/reference/index.md#mutationuserachievementprioritiesupdate)
+with an ordered list of all prioritiesed achievements.
 
 ```graphql
 mutation {
-  userAchievementsUpdate(input: {
-    userAchievementId: "gid://gitlab/Achievements::UserAchievement/<user achievement id>",
-    order: <order priority> }) {
-    userAchievement {
+  userAchievementPrioritiesUpdate(input: {
+    userAchievementIds: ["gid://gitlab/Achievements::UserAchievement/<first user achievement id>", "gid://gitlab/Achievements::UserAchievement/<second user achievement id>"],
+    }) {
+    userAchievements {
       id
-      order
+      priority
     }
     errors
   }

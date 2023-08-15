@@ -2,15 +2,6 @@
 
 module Achievements
   class UserAchievement < ApplicationRecord
-    KEYSET_ORDER_BY_ORDER = Gitlab::Pagination::Keyset::Order.build([
-      Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
-        attribute_name: 'order',
-        order_expression: ::Achievements::UserAchievement.arel_table[:order].asc,
-        nullable: :not_nullable,
-        distinct: false
-      )
-    ])
-
     belongs_to :achievement, inverse_of: :user_achievements, optional: false
     belongs_to :user, inverse_of: :user_achievements, optional: false
 
@@ -24,8 +15,24 @@ module Achievements
       optional: true
 
     scope :not_revoked, -> { where(revoked_by_user_id: nil) }
-    scope :order_by_order_asc, -> { reorder(KEYSET_ORDER_BY_ORDER) }
-    scope :order_by_order_desc, -> { order(order: :desc) }
+    scope :prioritised, -> { where.not(priority: nil) }
+    scope :order_by_priority_asc, -> {
+      keyset_order = Gitlab::Pagination::Keyset::Order.build([
+        Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
+          attribute_name: 'priority',
+          order_expression: ::Achievements::UserAchievement.arel_table[:priority].asc,
+          nullable: :nulls_last,
+          distinct: false
+        ),
+        Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
+          attribute_name: 'id',
+          order_expression: ::Achievements::UserAchievement.arel_table[:priority].asc,
+          nullable: :not_nullable,
+          distinct: true
+        )
+      ])
+      reorder(keyset_order)
+    }
     scope :order_by_id_asc, -> { order(id: :asc) }
 
     def revoked?

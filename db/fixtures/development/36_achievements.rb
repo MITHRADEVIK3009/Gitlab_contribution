@@ -22,7 +22,7 @@ class Gitlab::Seeder::Achievements
           awarded_by_user_id: maintainer_ids.sample,
           revoked_by_user_id: achievement_index == 0 ? maintainer_ids.sample : nil,
           revoked_at: achievement_index == 0 ? DateTime.current : nil,
-          order: achievement_index
+          priority: achievement_index
         )
 
         print '.'

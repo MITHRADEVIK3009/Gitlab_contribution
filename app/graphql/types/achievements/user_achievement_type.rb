@@ -49,10 +49,10 @@ module Types
         null: true,
         description: 'Timestamp the achievement was revoked.'
 
-      field :order,
+      field :priority,
         GraphQL::Types::Int,
-        null: false,
-        description: 'Order index of the user achievement.'
+        null: true,
+        description: 'Priority of the user achievement.'
     end
   end
 end

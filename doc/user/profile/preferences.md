@@ -21,7 +21,7 @@ To change the color theme:
 1. Select **Preferences**.
 1. In the **Color theme** section, select a theme.
 
-### Turn on Dark mode
+### Dark mode
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/28252) in GitLab 13.1 as an [Experiment](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/28252).
 
@@ -29,13 +29,13 @@ Dark mode makes elements on the GitLab UI stand out on a dark background.
 
 - To turn on Dark mode, Select **Preferences > Color theme > Dark Mode**.
 
-Dark mode works only with the Dark Syntax highlighting theme. You can report and view issues, send feedback and track progress in [epic 2092](https://gitlab.com/groups/gitlab-org/-/epics/2902).
+Dark mode works only with the **Dark** Syntax highlighting theme. You can report and view issues, send feedback, and track progress in [epic 2092](https://gitlab.com/groups/gitlab-org/-/epics/2902).
 
 ## Change the syntax highlighting theme
 
 > Changing the default syntax highlighting theme for authenticated and unauthenticated users [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25129) in GitLab 15.1.
 
-You can pick a theme to change your syntax highlighting. Syntax highlighting is a feature in code editors and IDEs that assigns a color to each type of code, such as strings and comments. 
+Syntax highlighting is a feature in code editors and IDEs. The highlighter assigns a color to each type of code, such as strings and comments.
 
 To change the syntax highlighting theme:
 
@@ -53,7 +53,7 @@ For more information, view [Rouge Ruby Library](https://github.com/rouge-ruby/ro
 
 ## Change the diff colors
 
-Diff view is a feature that uses two different background colors to show changes between versions of code or files. By default, diff view shows the original file in red and the changes made in green. You can customize the specific colors in the diff view. 
+Diffs use two different background colors to show changes between versions of code. By default, the original file in red and the changes made in green.
 
 To change the diff colors:
 

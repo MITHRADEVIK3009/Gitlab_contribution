@@ -14,11 +14,9 @@ module QA
             element :protected_branch_dropdown_content
           end
 
-          view 'app/views/protected_branches/_create_protected_branch.html.haml' do
-            element :select_allowed_to_push_dropdown
-            element :allowed_to_push_dropdown_content
-            element :select_allowed_to_merge_dropdown
-            element :allowed_to_merge_dropdown_content
+          view 'app/assets/javascripts/protected_branches/protected_branch_create.js' do
+            element :allowed_to_push_dropdown
+            element :allowed_to_merge_dropdown
           end
 
           view 'app/views/protected_branches/shared/_create_protected_branch.html.haml' do
@@ -62,7 +60,7 @@ module QA
           end
 
           def select_name(name)
-            fill_element(:dropdown_input_field, name)
+            find('.gl-listbox-search-input').set(name)
             click_on name
           end
         end

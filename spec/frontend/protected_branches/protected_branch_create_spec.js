@@ -9,7 +9,7 @@ const IS_LOADING_CLASS = 'toggle-loading';
 
 describe('ProtectedBranchCreate', () => {
   beforeEach(() => {
-    jest.spyOn(ProtectedBranchCreate.prototype, 'buildDropdowns').mockImplementation();
+    jest.spyOn(ProtectedBranchCreate.prototype, 'initDropdowns').mockImplementation();
   });
 
   const findForcePushToggle = () =>
@@ -85,14 +85,6 @@ describe('ProtectedBranchCreate', () => {
         forcePushToggleChecked: false,
         codeOwnerToggleChecked: true,
       });
-
-      // Mock access levels. This should probably be improved in future iterations.
-      protectedBranchCreate.merge_access_levels_dropdown = {
-        getSelectedItems: () => [],
-      };
-      protectedBranchCreate.push_access_levels_dropdown = {
-        getSelectedItems: () => [],
-      };
     });
 
     afterEach(() => {

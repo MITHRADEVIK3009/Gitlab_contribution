@@ -8,10 +8,12 @@ module Resolvers
       type Types::WorkItemType.connection_type, null: true
 
       def resolve_with_lookahead(**args)
-        return unless Feature.enabled?(:namespace_level_work_items)
+        return unless Feature.enabled?(:namespace_level_work_items, resource_parent)
         return WorkItem.none if resource_parent.nil?
 
-        finder = ::WorkItems::NamespaceWorkItemsFinder.new(current_user, args)
+        finder = ::WorkItems::NamespaceWorkItemsFinder.new(current_user, args.merge(
+          namespace_id: resource_parent
+        ))
 
         Gitlab::Graphql::Loaders::IssuableLoader.new(resource_parent, finder).batching_find_all do |q|
           apply_lookahead(q)

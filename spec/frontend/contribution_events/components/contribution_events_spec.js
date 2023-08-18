@@ -9,6 +9,8 @@ import ContributionEventPrivate from '~/contribution_events/components/contribut
 import ContributionEventMerged from '~/contribution_events/components/contribution_event/contribution_event_merged.vue';
 import ContributionEventCreated from '~/contribution_events/components/contribution_event/contribution_event_created.vue';
 import ContributionEventClosed from '~/contribution_events/components/contribution_event/contribution_event_closed.vue';
+import ContributionEventReopened from '~/contribution_events/components/contribution_event/contribution_event_reopened.vue';
+import ContributionEventCommented from '~/contribution_events/components/contribution_event/contribution_event_commented.vue';
 import {
   eventApproved,
   eventExpired,
@@ -19,6 +21,8 @@ import {
   eventMerged,
   eventCreated,
   eventClosed,
+  eventReopened,
+  eventCommented,
 } from '../utils';
 
 describe('ContributionEvents', () => {
@@ -37,22 +41,26 @@ describe('ContributionEvents', () => {
           eventMerged(),
           eventCreated(),
           eventClosed(),
+          eventReopened(),
+          eventCommented(),
         ],
       },
     });
   };
 
   it.each`
-    expectedComponent            | expectedEvent
-    ${ContributionEventApproved} | ${eventApproved()}
-    ${ContributionEventExpired}  | ${eventExpired()}
-    ${ContributionEventJoined}   | ${eventJoined()}
-    ${ContributionEventLeft}     | ${eventLeft()}
-    ${ContributionEventPushed}   | ${eventPushedBranch()}
-    ${ContributionEventPrivate}  | ${eventPrivate()}
-    ${ContributionEventMerged}   | ${eventMerged()}
-    ${ContributionEventCreated}  | ${eventCreated()}
-    ${ContributionEventClosed}   | ${eventClosed()}
+    expectedComponent             | expectedEvent
+    ${ContributionEventApproved}  | ${eventApproved()}
+    ${ContributionEventExpired}   | ${eventExpired()}
+    ${ContributionEventJoined}    | ${eventJoined()}
+    ${ContributionEventLeft}      | ${eventLeft()}
+    ${ContributionEventPushed}    | ${eventPushedBranch()}
+    ${ContributionEventPrivate}   | ${eventPrivate()}
+    ${ContributionEventMerged}    | ${eventMerged()}
+    ${ContributionEventCreated}   | ${eventCreated()}
+    ${ContributionEventClosed}    | ${eventClosed()}
+    ${ContributionEventReopened}  | ${eventReopened()}
+    ${ContributionEventCommented} | ${eventCommented()}
   `(
     'renders `$expectedComponent.name` component and passes expected event',
     ({ expectedComponent, expectedEvent }) => {

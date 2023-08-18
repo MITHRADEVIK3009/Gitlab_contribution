@@ -35,15 +35,6 @@ module IssuesHelper
     end
   end
 
-  def issue_status_visibility(issue, status_box:)
-    case status_box
-    when :open
-      'hidden' if issue.closed?
-    when :closed
-      'hidden' unless issue.closed?
-    end
-  end
-
   def confidential_icon(issue)
     sprite_icon('eye-slash', css_class: 'gl-vertical-align-text-bottom') if issue.confidential?
   end
@@ -128,24 +119,6 @@ module IssuesHelper
       can?(current_user, :create_merge_request_in, @project)
   end
 
-  def issue_closed_link(issue, current_user, css_class: '')
-    if issue.moved? && can?(current_user, :read_issue, issue.moved_to)
-      link_to(s_('IssuableStatus|moved'), issue.moved_to, class: css_class)
-    elsif issue.duplicated? && can?(current_user, :read_issue, issue.duplicated_to)
-      link_to(s_('IssuableStatus|duplicated'), issue.duplicated_to, class: css_class)
-    end
-  end
-
-  def issue_closed_text(issue, current_user)
-    link = issue_closed_link(issue, current_user, css_class: 'text-underline gl-reset-color!')
-
-    if link
-      s_('IssuableStatus|Closed (%{link})').html_safe % { link: link }
-    else
-      s_('IssuableStatus|Closed')
-    end
-  end
-
   def show_moved_service_desk_issue_warning?(issue)
     return false unless issue.moved_from
     return false unless issue.from_service_desk?
@@ -196,7 +169,7 @@ module IssuesHelper
       jira_integration_path: help_page_url('integration/jira/issues', anchor: 'view-jira-issues'),
       rss_path: url_for(safe_params.merge(rss_url_options)),
       sign_in_path: new_user_session_path,
-      has_issue_date_filter_feature: Feature.enabled?(:issue_date_filter, namespace)
+      has_issue_date_filter_feature: Feature.enabled?(:issue_date_filter, namespace).to_s
     }
   end
 

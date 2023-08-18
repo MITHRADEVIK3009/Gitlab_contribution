@@ -4,7 +4,7 @@ group: Code Review
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Draft Notes API **(FREE)**
+# Draft Notes API **(FREE ALL)**
 
 Draft notes are pending, unpublished comments on merge requests. They can be either start a discussion, or be associated with an existing discussion as a reply. They are viewable only by the author until they are published.
 
@@ -108,7 +108,7 @@ POST /projects/:id/merge_requests/:merge_request_iid/draft_notes
 | `merge_request_iid`                      | integer           | yes         | The IID of a project merge request.
 | `note`                                   | string            | yes         | The content of a note.
 | `commit_id`                              | string            | no          | The SHA of a commit to associate the draft note to.
-| `in_reply_to_discussion_id`              | integer           | no          | The ID of a discussion the draft note replies to.
+| `in_reply_to_discussion_id`              | string            | no          | The ID of a discussion the draft note replies to.
 | `resolve_discussion`                     | boolean           | no          | The associated discussion should be resolved.
 | `position[base_sha]`                     | string            | yes         | Base commit SHA in the source branch. |
 | `position[head_sha]`                     | string            | yes         | SHA referencing HEAD of this merge request. |

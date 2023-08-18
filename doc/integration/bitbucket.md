@@ -79,7 +79,7 @@ you to use.
 
 1. Add the Bitbucket provider configuration:
 
-   For Omnibus packages:
+   For Linux package installations:
 
    ```ruby
    gitlab_rails['omniauth_providers'] = [
@@ -93,7 +93,7 @@ you to use.
    ]
    ```
 
-   For installations from source:
+   For self-compiled installations:
 
    ```yaml
    omniauth:
@@ -111,7 +111,7 @@ you to use.
 
 1. Save the configuration file.
 1. For the changes to take effect, [reconfigure GitLab](../administration/restart_gitlab.md#reconfigure-a-linux-package-installation)
-   if you installed using the Linux package, or [restart](../administration/restart_gitlab.md#installations-from-source)
+   if you installed using the Linux package, or [restart](../administration/restart_gitlab.md#self-compiled-installations)
    if you self-compiled your installation.
 
 On the sign-in page there should now be a Bitbucket icon below the regular

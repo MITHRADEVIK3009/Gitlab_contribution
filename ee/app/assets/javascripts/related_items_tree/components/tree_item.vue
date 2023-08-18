@@ -1,5 +1,6 @@
 <script>
 import { GlTooltipDirective, GlLoadingIcon, GlButton, GlIcon } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapGetters, mapActions, mapState } from 'vuex';
 
 import { __ } from '~/locale';
@@ -90,7 +91,7 @@ export default {
         :aria-label="chevronTooltip"
         :class="chevronType"
         variant="link"
-        class="btn-svg btn-tree-item-chevron align-self-start"
+        class="btn-tree-item-chevron align-self-start"
         @click="handleChevronClick"
       >
         <gl-icon :name="chevronType" />

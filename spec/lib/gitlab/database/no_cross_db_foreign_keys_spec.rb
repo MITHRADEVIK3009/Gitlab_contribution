@@ -11,10 +11,22 @@ RSpec.describe 'cross-database foreign keys' do
   # should be added as a comment along with the name of the column.
   let!(:allowed_cross_database_foreign_keys) do
     [
-      'routes.namespace_id',                    # https://gitlab.com/gitlab-org/gitlab/-/issues/420869
-      'group_import_states.user_id',            # https://gitlab.com/gitlab-org/gitlab/-/issues/421210
-      'user_group_callouts.user_id',            # https://gitlab.com/gitlab-org/gitlab/-/issues/421287
-      'group_import_states.user_id'             # https://gitlab.com/gitlab-org/gitlab/-/issues/421210
+      'gitlab_subscriptions.hosted_plan_id',      # https://gitlab.com/gitlab-org/gitlab/-/issues/422012
+      'group_import_states.user_id',              # https://gitlab.com/gitlab-org/gitlab/-/issues/421210
+      'identities.saml_provider_id',              # https://gitlab.com/gitlab-org/gitlab/-/issues/422010
+      'issues.author_id',                         # https://gitlab.com/gitlab-org/gitlab/-/issues/422154
+      'issues.closed_by_id',                      # https://gitlab.com/gitlab-org/gitlab/-/issues/422154
+      'issues.updated_by_id',                     # https://gitlab.com/gitlab-org/gitlab/-/issues/422154
+      'issue_assignees.user_id',                  # https://gitlab.com/gitlab-org/gitlab/-/issues/422154
+      'project_authorizations.user_id',           # https://gitlab.com/gitlab-org/gitlab/-/issues/422044
+      'merge_requests.assignee_id',               # https://gitlab.com/gitlab-org/gitlab/-/issues/422080
+      'merge_requests.updated_by_id',             # https://gitlab.com/gitlab-org/gitlab/-/issues/422080
+      'merge_requests.merge_user_id',             # https://gitlab.com/gitlab-org/gitlab/-/issues/422080
+      'merge_requests.author_id',                 # https://gitlab.com/gitlab-org/gitlab/-/issues/422080
+      'projects.creator_id',                      # https://gitlab.com/gitlab-org/gitlab/-/issues/421844
+      'projects.marked_for_deletion_by_user_id',  # https://gitlab.com/gitlab-org/gitlab/-/issues/421844
+      'routes.namespace_id',                      # https://gitlab.com/gitlab-org/gitlab/-/issues/420869
+      'user_group_callouts.user_id'               # https://gitlab.com/gitlab-org/gitlab/-/issues/421287
     ]
   end
 

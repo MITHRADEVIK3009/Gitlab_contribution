@@ -3,9 +3,10 @@
 module GitlabSubscriptions
   module AddOnPurchases
     class UpdateService < ::GitlabSubscriptions::AddOnPurchases::BaseService
-      def execute
-        super
+      extend ::Gitlab::Utils::Override
 
+      override :execute
+      def execute
         return error_response unless add_on_purchase
 
         update_add_on_purchase ? successful_response : error_response
@@ -14,6 +15,7 @@ module GitlabSubscriptions
       private
 
       # rubocop: disable CodeReuse/ActiveRecord
+      override :add_on_purchase
       def add_on_purchase
         @add_on_purchase ||= GitlabSubscriptions::AddOnPurchase.find_by(
           namespace: namespace,
@@ -32,10 +34,11 @@ module GitlabSubscriptions
         add_on_purchase.update(attributes)
       end
 
+      override :error_response
       def error_response
         if add_on_purchase.nil?
           ServiceResponse.error(
-            message: 'Add-on purchase for namespace and add-on does not exist, use the create endpoint instead'
+            message: "Add-on purchase for #{add_on_human_reference} does not exist, create a new record instead"
           )
         else
           super

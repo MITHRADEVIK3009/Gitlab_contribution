@@ -1,5 +1,6 @@
 <script>
 import { GlButton, GlIcon, GlLabel, GlTooltip } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 import { getIdFromGraphQLId, getNodesOrDefault } from '~/graphql_shared/utils';
 import { convertObjectPropsToCamelCase, isScopedLabel } from '~/lib/utils/common_utils';
@@ -163,7 +164,6 @@ export default {
           size="small"
           :icon="expandIconName"
           :loading="childrenFetchInProgress"
-          data-testid="expand-icon-button"
           @click="toggleIsEpicExpanded"
         />
       </span>

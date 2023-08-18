@@ -1,5 +1,6 @@
 <script>
-import { GlLoadingIcon } from '@gitlab/ui';
+import { GlEmptyState, GlLoadingIcon } from '@gitlab/ui';
+import { s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { CI_CATALOG_RESOURCE_TYPE } from '../../graphql/settings';
@@ -16,10 +17,13 @@ export default {
     CiResourceDetails,
     CiResourceHeader,
     CiResourceHeaderSkeletonLoader,
+    GlEmptyState,
     GlLoadingIcon,
   },
+  inject: ['ciCatalogPath'],
   data() {
     return {
+      isEmpty: false,
       resourceSharedData: {},
       resourceAdditionalDetails: {},
     };
@@ -36,6 +40,7 @@ export default {
         return data.ciCatalogResource;
       },
       error(e) {
+        this.isEmpty = true;
         createAlert({ message: e.message });
       },
     },
@@ -50,6 +55,7 @@ export default {
         return data.ciCatalogResource;
       },
       error(e) {
+        this.isEmpty = true;
         createAlert({ message: e.message });
       },
     },
@@ -67,12 +73,33 @@ export default {
     versions() {
       return this.resourceAdditionalDetails?.versions?.nodes || [];
     },
+    pipelineStatus() {
+      return (
+        this.resourceAdditionalDetails?.versions?.nodes[0]?.commit?.pipelines?.nodes[0]
+          ?.detailedStatus || null
+      );
+    },
+  },
+  i18n: {
+    emptyStateTitle: s__('CiCatalog|No component available'),
+    emptyStateDescription: s__(
+      'CiCatalog|Component ID not found, or you do not have permission to access component.',
+    ),
+    emptyStateButtonText: s__('CiCatalog|Back to the CI/CD Catalog'),
   },
 };
 </script>
 <template>
   <div>
-    <div class="gl-display-flex">
+    <div v-if="isEmpty" class="gl-display-flex">
+      <gl-empty-state
+        :title="$options.i18n.emptyStateTitle"
+        :description="$options.i18n.emptyStateDescription"
+        :primary-button-text="$options.i18n.emptyStateButtonText"
+        :primary-button-link="ciCatalogPath"
+      />
+    </div>
+    <div v-else class="gl-display-flex">
       <div class="gl-w-70p">
         <ci-resource-header-skeleton-loader
           v-if="isLoadingSharedData"
@@ -83,7 +110,9 @@ export default {
           :description="resourceSharedData.description"
           :icon="resourceSharedData.icon"
           :is-loading="isLoadingSharedData"
+          :latest-version="resourceSharedData.latestVersion"
           :name="resourceSharedData.name"
+          :pipeline-status="pipelineStatus"
           :resource-id="resourceSharedData.id"
           :root-namespace="resourceSharedData.rootNamespace"
           :web-path="resourceSharedData.webPath"

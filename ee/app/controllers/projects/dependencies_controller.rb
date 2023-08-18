@@ -3,11 +3,13 @@
 module Projects
   class DependenciesController < Projects::ApplicationController
     include SecurityAndCompliancePermissions
+    include GovernUsageProjectTracking
 
     before_action :authorize_read_dependency_list!
 
     feature_category :dependency_management
     urgency :low
+    track_govern_activity 'dependencies', :index
 
     def index
       respond_to do |format|
@@ -37,7 +39,7 @@ module Projects
     end
 
     def authorize_read_dependency_list!
-      render_not_authorized unless can?(current_user, :read_dependencies, project)
+      render_not_authorized unless can?(current_user, :read_dependency, project)
     end
 
     def dependencies

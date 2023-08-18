@@ -1,6 +1,7 @@
 import { GlEmptyState, GlModal } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import MockAdapter from 'axios-mock-adapter';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import VueDraggable from 'vuedraggable';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
@@ -24,7 +25,7 @@ describe('dashboard component', () => {
 
   const emptyDashboardHelpPath = '/help/user/operations_dashboard/index.html';
   const operationsDashboardHelpPath = '/help/user/operations_dashboard/index.html';
-  const emptyDashboardSvgPath = '/assets/illustrations/operations-dashboard_empty.svg';
+  const emptyDashboardSvgPath = '/assets/illustrations/empty-state/empty-radar-md.svg';
 
   const mountComponent = ({ state = {} } = {}) =>
     mountExtended(Dashboard, {

@@ -4,7 +4,7 @@ group: Compliance
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Audit events **(PREMIUM)**
+# Audit events **(PREMIUM ALL)**
 
 Use audit events to track important events, including who performed the related action and when.
 You can use audit events to track, for example:
@@ -116,7 +116,7 @@ The first row contains the headers, which are listed in the following table alon
 | **IP Address**       | IP address of the author who performed the action.                 |
 | **Created At (UTC)** | Formatted as `YYYY-MM-DD HH:MM:SS`.                                |
 
-## View sign-in events **(FREE)**
+## View sign-in events **(FREE ALL)**
 
 Successful sign-in events are the only audit events available at all tiers. To see successful sign-in events:
 
@@ -406,7 +406,7 @@ The following user actions on a GitLab instance generate instance audit events:
 
 Instance events can also be accessed using the [Instance Audit Events API](../api/audit_events.md#instance-audit-events).
 
-#### Application settings **(PREMIUM)**
+#### Application settings **(PREMIUM ALL)**
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/282428) in GitLab 16.2.
 

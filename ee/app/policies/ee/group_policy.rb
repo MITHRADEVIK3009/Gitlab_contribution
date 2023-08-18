@@ -202,6 +202,13 @@ module EE
         ::Feature.enabled?(:custom_roles_on_groups, @subject.root_ancestor)
       end
 
+      desc "Custom role on group that enables read dependency"
+      condition(:role_enables_read_dependency) do
+        next unless @user.is_a?(User)
+
+        @user.custom_permission_for?(@subject, :read_dependency)
+      end
+
       desc "Custom role on group that enables read vulnerability"
       condition(:role_enables_read_vulnerability) do
         next unless @user.is_a?(User)
@@ -461,6 +468,10 @@ module EE
         enable :admin_vulnerability
       end
 
+      rule { custom_roles_allowed & custom_roles_on_groups_allowed & role_enables_read_dependency }.policy do
+        enable :read_dependency
+      end
+
       rule { custom_roles_allowed & custom_roles_on_groups_allowed & role_enables_read_vulnerability }.policy do
         enable :read_group_security_dashboard
       end
@@ -473,7 +484,7 @@ module EE
       rule { can?(:read_group_security_dashboard) }.policy do
         enable :create_vulnerability_export
         enable :read_security_resource
-        enable :read_dependencies
+        enable :read_dependency
       end
 
       rule { admin | owner }.policy do
@@ -562,8 +573,9 @@ module EE
         prevent :create_epic
         prevent :update_epic
         prevent :admin_pipeline
-        prevent :admin_group_runners
         prevent :register_group_runners
+        prevent :create_runner
+        prevent :update_runner
         prevent :add_cluster
         prevent :create_cluster
         prevent :update_cluster

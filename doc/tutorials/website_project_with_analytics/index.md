@@ -4,7 +4,7 @@ group: Optimize
 info: For assistance with this tutorial, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments-to-other-projects-and-subjects.
 ---
 
-# Tutorial: Set up an analytics-powered website project **(ULTIMATE)**
+# Tutorial: Set up an analytics-powered website project **(ULTIMATE ALL)**
 
 When you work on a complex project (for example, a website), you likely collaborate with other people to build and maintain it.
 The way you collaborate and communicate in your team can make or break the project, so you want processes in place that help team members follow and achieve the common goal.
@@ -82,7 +82,7 @@ To create a project label, in the `My website` project:
 
 1. Select **Manage > Labels**.
 1. Select **New label**.
-1. In the **Title** field, enter `feature request`. 
+1. In the **Title** field, enter `feature request`.
 1. Optional. In the **Description** field, enter additional information about how and when to use this label.
 1. Optional. Select a color by selecting from the available colors, or enter a hex color value for a specific color in the **Background color** field.
 1. Select **Create label**.

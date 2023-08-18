@@ -19,7 +19,7 @@ Configure Gitaly in one of two ways:
 :::TabTitle Self-compiled (source)
 
 1. Edit `/home/git/gitaly/config.toml` and add or change the [Gitaly settings](https://gitlab.com/gitlab-org/gitaly/blob/master/config.toml.example).
-1. Save the file and [restart GitLab](../restart_gitlab.md#installations-from-source).
+1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations).
 
 ::EndTabs
 
@@ -183,7 +183,7 @@ Edit `/etc/gitlab/gitlab.rb`:
        token: 'abc123secret'
    ```
 
-1. Save the file and [restart GitLab](../restart_gitlab.md#installations-from-source).
+1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations).
 1. On the Gitaly servers, edit `/home/git/gitaly/config.toml`:
 
    ```toml
@@ -191,7 +191,7 @@ Edit `/etc/gitlab/gitlab.rb`:
    token = 'abc123secret'
    ```
 
-1. Save the file and [restart GitLab](../restart_gitlab.md#installations-from-source).
+1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations).
 
 ::EndTabs
 
@@ -351,7 +351,7 @@ Configure Gitaly server in one of two ways:
    gitlab_url: https://gitlab.example.com
    ```
 
-1. Save the files and [restart GitLab](../restart_gitlab.md#installations-from-source).
+1. Save the files and [restart GitLab](../restart_gitlab.md#self-compiled-installations).
 1. Confirm that Gitaly can perform callbacks to the GitLab internal API:
    - For GitLab 15.3 and later, run `sudo /opt/gitlab/embedded/bin/gitaly check /var/opt/gitlab/gitaly/config.toml`.
    - For GitLab 15.2 and earlier, run `sudo /opt/gitlab/embedded/bin/gitaly-hooks check /var/opt/gitlab/gitaly/config.toml`.
@@ -456,7 +456,7 @@ Configure Gitaly clients in one of two ways:
    this folder. This requirement is scheduled to be removed when
    [this issue](https://gitlab.com/gitlab-org/gitaly/-/issues/1282) is resolved.
 
-1. Save the file and [restart GitLab](../restart_gitlab.md#installations-from-source).
+1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations).
 1. Run `sudo -u git -H bundle exec rake gitlab:gitaly:check RAILS_ENV=production` to confirm the
    Gitaly client can connect to Gitaly servers.
 1. Tail the logs to see the requests:
@@ -570,7 +570,7 @@ Disable Gitaly on a GitLab server in one of two ways:
    gitaly_enabled=false
    ```
 
-1. Save the file and [restart GitLab](../restart_gitlab.md#installations-from-source).
+1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations).
 
 ::EndTabs
 
@@ -705,7 +705,7 @@ Configure Gitaly with TLS in one of two ways:
    in this folder. This requirement is scheduled to be removed when
    [Gitaly issue #1282](https://gitlab.com/gitlab-org/gitaly/-/issues/1282) is resolved.
 
-1. Save the file and [restart GitLab](../restart_gitlab.md#installations-from-source).
+1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations).
 1. On the Gitaly servers, create or edit `/etc/default/gitlab` and add:
 
    ```shell
@@ -740,14 +740,14 @@ Configure Gitaly with TLS in one of two ways:
    key_path = '/etc/gitlab/ssl/key.pem'
    ```
 
-1. Save the file and [restart GitLab](../restart_gitlab.md#installations-from-source).
+1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations).
 1. Verify Gitaly traffic is being served over TLS by
    [observing the types of Gitaly connections](#observe-type-of-gitaly-connections).
 1. Optional. Improve security by:
    1. Disabling non-TLS connections by commenting out or deleting `listen_addr` in
       `/home/git/gitaly/config.toml`.
    1. Saving the file.
-   1. [Restarting GitLab](../restart_gitlab.md#installations-from-source).
+   1. [Restarting GitLab](../restart_gitlab.md#self-compiled-installations).
 
 ::EndTabs
 
@@ -1496,7 +1496,13 @@ value = "/etc/gitlab/instance_wide_ignored_git_blobs.txt"
 
 ## Configure commit signing for GitLab UI commits
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/19185) in GitLab 15.4.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/19185) in GitLab 15.4.
+> - Displaying **Verified** badge for signed GitLab UI commits [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/124218) in GitLab 16.3 [with a flag](../feature_flags.md) named `gitaly_gpg_signing`. Disabled by default.
+
+FLAG:
+On self-managed GitLab, by default this feature is not available. To make it available,
+an administrator can [enable the feature flag](../feature_flags.md) named `gitaly_gpg_signing`.
+On GitLab.com, this feature is not available.
 
 By default, Gitaly doesn't sign commits made using GitLab UI. For example, commits made using:
 
@@ -1514,10 +1520,18 @@ Configure Gitaly to sign commits made with the GitLab UI in one of two ways:
 :::TabTitle Linux package (Omnibus)
 
 1. [Create a GPG key](../../user/project/repository/gpg_signed_commits/index.md#create-a-gpg-key)
-   and export it. For optimal performance, consider using an EdDSA key.
+   and export it, or [create an SSH key](../../user/ssh.md#generate-an-ssh-key-pair). For optimal performance, use an EdDSA key.
+
+   Export GPG key:
 
    ```shell
    gpg --export-secret-keys <ID> > signing_key.gpg
+   ```
+
+   Or create an SSH key (with no passphrase):
+
+   ```shell
+   ssh-keygen -t ed25519 -f signing_key.ssh
    ```
 
 1. On the Gitaly nodes, copy the key into `/etc/gitlab/gitaly/`.
@@ -1538,10 +1552,18 @@ Configure Gitaly to sign commits made with the GitLab UI in one of two ways:
 :::TabTitle Self-compiled (source)
 
 1. [Create a GPG key](../../user/project/repository/gpg_signed_commits/index.md#create-a-gpg-key)
-   and export it. For optimal performance, consider using an EdDSA key.
+   and export it, or [create an SSH key](../../user/ssh.md#generate-an-ssh-key-pair). For optimal performance, use an EdDSA key.
+
+   Export GPG key:
 
    ```shell
    gpg --export-secret-keys <ID> > signing_key.gpg
+   ```
+
+   Or create an SSH key (with no passphrase):
+
+   ```shell
+   ssh-keygen -t ed25519 -f signing_key.ssh
    ```
 
 1. On the Gitaly nodes, copy the key into `/etc/gitlab`.
@@ -1552,7 +1574,7 @@ Configure Gitaly to sign commits made with the GitLab UI in one of two ways:
    signing_key = "/etc/gitlab/gitaly/signing_key.gpg"
    ```
 
-1. Save the file and [restart GitLab](../restart_gitlab.md#installations-from-source).
+1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations).
 
 ::EndTabs
 

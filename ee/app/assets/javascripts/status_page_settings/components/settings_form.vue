@@ -8,6 +8,7 @@ import {
   GlFormInput,
   GlFormCheckbox,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { __, s__ } from '~/locale';
@@ -90,7 +91,7 @@ export default {
       <gl-button ref="toggleBtn" class="js-settings-toggle">{{
         $options.i18n.expandBtnLabel
       }}</gl-button>
-      <p ref="sectionSubHeader">
+      <p ref="sectionSubHeader" class="gl-text-secondary">
         {{ $options.i18n.subHeaderText }}
       </p>
     </div>

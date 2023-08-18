@@ -27,22 +27,10 @@ module QA
         end
       end
 
-      let(:gitlab_address_with_port) { Support::GitlabAddress.address_with_port }
-      let(:gitlab_host_with_port) { Support::GitlabAddress.host_with_port }
-
-      let!(:project) do
-        Resource::Project.fabricate_via_api! do |project|
-          project.name = 'npm-group-level-publish'
-        end
-      end
-
-      let!(:another_project) do
-        Resource::Project.fabricate_via_api! do |another_project|
-          another_project.name = 'npm-group-level-install'
-          another_project.group = project.group
-        end
-      end
-
+      let(:gitlab_address_without_port) { Support::GitlabAddress.address_with_port(with_default_port: false) }
+      let(:gitlab_host_without_port) { Support::GitlabAddress.host_with_port(with_default_port: false) }
+      let!(:project) { create(:project, name: 'npm-group-level-publish') }
+      let!(:another_project) { create(:project, name: 'npm-group-level-install', group: project.group) }
       let!(:runner) do
         Resource::GroupRunner.fabricate! do |runner|
           runner.name = "qa-runner-#{Time.now.to_i}"

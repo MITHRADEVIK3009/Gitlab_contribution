@@ -413,7 +413,7 @@ module EE
         prevent(*create_read_update_admin_destroy(:iteration))
       end
 
-      rule { dependency_scanning_enabled & can?(:download_code) }.enable :read_dependencies
+      rule { dependency_scanning_enabled & can?(:download_code) }.enable :read_dependency
 
       rule { license_scanning_enabled & can?(:download_code) }.enable :read_licenses
 
@@ -623,8 +623,10 @@ module EE
       rule { custom_roles_allowed & role_enables_admin_vulnerability }.policy do
         enable :admin_vulnerability
       end
+
       rule { custom_roles_allowed & role_enables_read_dependency & dependency_scanning_enabled }.policy do
-        enable :read_dependencies
+        enable :access_security_and_compliance
+        enable :read_dependency
       end
 
       rule { can?(:create_issue) & okrs_enabled }.policy do
@@ -684,8 +686,7 @@ module EE
 
     override :namespace_catalog_available?
     def namespace_catalog_available?
-      project.licensed_feature_available?(:ci_namespace_catalog) &&
-        ::Feature.enabled?(:ci_namespace_catalog_experimental, project)
+      project.licensed_feature_available?(:ci_namespace_catalog)
     end
   end
 end

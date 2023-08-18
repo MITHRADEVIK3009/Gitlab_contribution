@@ -1,5 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import * as Sentry from '@sentry/browser';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import Component from 'ee/subscriptions/new/components/app.vue';
@@ -103,6 +104,7 @@ describe('App component', () => {
           error,
           errorDictionary: PURCHASE_ERROR_DICTIONARY,
           defaultError: CONTACT_SUPPORT_DEFAULT_MESSAGE,
+          dismissible: false,
         });
       });
 

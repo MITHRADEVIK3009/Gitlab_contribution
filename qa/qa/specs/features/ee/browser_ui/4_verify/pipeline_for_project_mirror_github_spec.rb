@@ -20,11 +20,7 @@ module QA
         }
       end
 
-      let(:group) do
-        Resource::Group.fabricate_via_api! do |resource|
-          resource.api_client = admin_api_client
-        end
-      end
+      let(:group) { create(:group, api_client: admin_api_client) }
 
       let(:user) do
         Resource::User.fabricate_via_api! do |resource|
@@ -63,7 +59,11 @@ module QA
 
       it(
         'user commits to GitHub triggers CI pipeline',
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347679'
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347679',
+        quarantine: {
+          type: :investigating,
+          issue: "https://gitlab.com/gitlab-org/gitlab/-/issues/417675"
+        }
       ) do
         Page::Project::Menu.perform(&:go_to_pipelines)
         Page::Project::Pipeline::Index.perform do |index|

@@ -10,6 +10,7 @@ import {
   GlAlert,
   GlOutsideDirective as Outside,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState, mapGetters } from 'vuex';
 import { uniq } from 'lodash';
 import { rgbFromHex } from '@gitlab/ui/dist/utils/utils';
@@ -247,15 +248,10 @@ export default {
             <gl-form-checkbox-group v-model="selectedFilters">
               <label-dropdown-items
                 v-if="hasSelectedLabels"
-                data-testid="selected-lavel-items"
                 :labels="filteredAppliedSelectedLabels"
               />
               <gl-dropdown-divider v-if="hasSelectedLabels && hasUnselectedLabels" />
-              <label-dropdown-items
-                v-if="hasUnselectedLabels"
-                data-testid="unselected-lavel-items"
-                :labels="filteredUnselectedLabels"
-              />
+              <label-dropdown-items v-if="hasUnselectedLabels" :labels="filteredUnselectedLabels" />
             </gl-form-checkbox-group>
           </gl-dropdown-form>
         </div>

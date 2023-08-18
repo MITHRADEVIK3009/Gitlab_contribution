@@ -195,7 +195,7 @@ module Gitlab
             end
 
             def extract_project(text, type)
-              projects_from_context.first unless projects_from_context.blank?
+              return projects_from_context.first unless projects_from_context.blank?
 
               project_path = text.match(PROJECT_REGEX[type])&.values_at(:namespace, :project)
               context.current_user.authorized_projects.find_by_full_path(project_path.join('/')) if project_path

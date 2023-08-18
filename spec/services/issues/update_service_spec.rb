@@ -15,11 +15,14 @@ RSpec.describe Issues::UpdateService, :mailer, feature_category: :team_planning 
   let_it_be(:milestone) { create(:milestone, project: project) }
 
   let(:issue) do
-    create(:issue, title: 'Old title',
-                   description: "for #{user2.to_reference}",
-                   assignee_ids: [user3.id],
-                   project: project,
-                   author: create(:user))
+    create(
+      :issue,
+      title: 'Old title',
+      description: "for #{user2.to_reference}",
+      assignee_ids: [user3.id],
+      project: project,
+      author: create(:user)
+    )
   end
 
   before_all do
@@ -996,6 +999,7 @@ RSpec.describe Issues::UpdateService, :mailer, feature_category: :team_planning 
       let(:label_a) { label }
       let(:label_b) { label2 }
       let(:label_c) { label3 }
+      let(:label_locked) { create(:label, title: 'locked', project: project, lock_on_merge: true) }
       let(:issuable) { issue }
 
       it_behaves_like 'updating issuable labels'

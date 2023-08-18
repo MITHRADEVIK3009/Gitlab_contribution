@@ -1,6 +1,7 @@
 import { GlButton, GlEmptyState, GlModal, GlSprintf, GlLink, GlPagination } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import component from 'ee/environments_dashboard/components/dashboard/dashboard.vue';
 import Environment from 'ee/environments_dashboard/components/dashboard/environment.vue';
@@ -44,7 +45,7 @@ describe('dashboard', () => {
     propsData = {
       addPath: 'mock-addPath',
       listPath: 'mock-listPath',
-      emptyDashboardSvgPath: '/assets/illustrations/operations-dashboard_empty.svg',
+      emptyDashboardSvgPath: '/assets/illustrations/empty-state/empty-radar-md.svg',
       emptyDashboardHelpPath: '/help/user/operations_dashboard/index.html',
       environmentsDashboardHelpPath: '/help/user/operations_dashboard/index.html',
     };

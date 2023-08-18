@@ -44,8 +44,7 @@ Under this objective the following steps are expected:
 
 1. **Allow to share cluster-wide data with database-level data access layer.**
 
-    Cells can connect to a database containing shared data. For example:
-    application settings, users, or routing information.
+    Cells can connect to a database containing shared data. For example: application settings, users, or routing information.
 
 1. **Evaluate the efficiency of database-level access vs. API-oriented access layer.**
 
@@ -108,8 +107,7 @@ The first 2-3 quarters are required to define a general split of data and build 
 
 1. **User can push to Git repository.**
 
-    The purpose is to ensure that essential joins from the Projects table are properly attributed to be
-    Cell-local, and as a result the essential Git workflow is supported.
+    The purpose is to ensure that essential joins from the Projects table are properly attributed to be Cell-local, and as a result the essential Git workflow is supported.
 
 1. **User can run CI pipeline.**
 
@@ -269,13 +267,12 @@ One iteration describes one quarter's worth of work.
 
     - Essential workflows: User can create Project.
     - Routing: Technology.
+    - Data access layer: Evaluate the efficiency of database-level access vs. API-oriented access layer
 
 1. [Iteration 4](https://gitlab.com/groups/gitlab-org/-/epics/10998) - FY24Q4
 
     - Essential workflows: User can push to Git repository.
-    - Essential workflows: User can run CI pipeline.
     - Essential workflows: User can create issue, merge request, and merge it after it is green.
-    - Data access layer: Evaluate the efficiency of database-level access vs. API-oriented access layer
     - Data access layer: Cluster-unique identifiers.
     - Routing: Cell discovery.
     - Routing: Router endpoints classification.
@@ -283,6 +280,26 @@ One iteration describes one quarter's worth of work.
 
 1. Iteration 5 - FY25Q1
 
+    - Essential workflows: User can run CI pipeline.
+    - Essential workflows: Instance-wide settings are shared across cluster.
+    - Essential workflows: User can change profile avatar that is shared in cluster.
+    - Essential workflows: User can create issue, merge request, and merge it after it is green.
+    - Essential workflows: User can manage Group and Project members.
+    - Essential workflows: User can manage instance-wide runners.
+    - Essential workflows: User is part of Organization and can only see information from the Organization.
+    - Routing: GraphQL and other ambiguous endpoints.
+    - Data access layer: Allow to share cluster-wide data with database-level data access layer.
+    - Data access layer: Cluster-wide deletions.
+    - Data access layer: Data access layer.
+    - Data access layer: Database migrations.
+
+1. Iteration 6 - FY25Q2
+    - TBD
+
+1. Iteration 7 - FY25Q3
+    - TBD
+
+1. Iteration 8 - FY25Q4
     - TBD
 
 ## Technical Proposals
@@ -296,30 +313,37 @@ This section links all different technical proposals that are being evaluated.
 ## Impacted features
 
 The Cells architecture will impact many features requiring some of them to be rewritten, or changed significantly.
-This is the list of known affected features with proposed solutions.
+Below is a list of known affected features with preliminary proposed solutions.
 
 - [Cells: Admin Area](cells-feature-admin-area.md)
-- [Cells: Agent for Kubernetes](cells-feature-agent-for-kubernetes.md)
 - [Cells: Backups](cells-feature-backups.md)
 - [Cells: CI Runners](cells-feature-ci-runners.md)
 - [Cells: Container Registry](cells-feature-container-registry.md)
 - [Cells: Contributions: Forks](cells-feature-contributions-forks.md)
-- [Cells: Dashboard: Projects, Todos, Issues, Merge Requests, Activity, ...](cells-feature-dashboard.md)
 - [Cells: Database Sequences](cells-feature-database-sequences.md)
 - [Cells: Data Migration](cells-feature-data-migration.md)
 - [Cells: Explore](cells-feature-explore.md)
 - [Cells: Git Access](cells-feature-git-access.md)
-- [Cells: GitLab Pages](cells-feature-gitlab-pages.md)
 - [Cells: Global Search](cells-feature-global-search.md)
 - [Cells: GraphQL](cells-feature-graphql.md)
 - [Cells: Organizations](cells-feature-organizations.md)
+- [Cells: Secrets](cells-feature-secrets.md)
+- [Cells: Snippets](cells-feature-snippets.md)
+- [Cells: User Profile](cells-feature-user-profile.md)
+- [Cells: Your Work](cells-feature-your-work.md)
+
+### Impacted features: Placeholders
+
+The following list of impacted features only represents placeholders that still require work to estimate the impact of Cells and develop solution proposals.
+
+- [Cells: Agent for Kubernetes](cells-feature-agent-for-kubernetes.md)
+- [Cells: GitLab Pages](cells-feature-gitlab-pages.md)
+- [Cells: Personal Access Tokens](cells-feature-personal-access-tokens.md)
 - [Cells: Personal Namespaces](cells-feature-personal-namespaces.md)
 - [Cells: Router Endpoints Classification](cells-feature-router-endpoints-classification.md)
 - [Cells: Schema changes (Postgres and Elasticsearch migrations)](cells-feature-schema-changes.md)
-- [Cells: Secrets](cells-feature-secrets.md)
-- [Cells: Snippets](cells-feature-snippets.md)
 - [Cells: Uploads](cells-feature-uploads.md)
-- [Cells: User Profile](cells-feature-user-profile.md)
+- ...
 
 ## Frequently Asked Questions
 
@@ -350,7 +374,6 @@ In iteration 4 we are going to evaluate the option of Cells calling each other v
 ## Links
 
 - [Internal Pods presentation](https://docs.google.com/presentation/d/1x1uIiN8FR9fhL7pzFh9juHOVcSxEY7d2_q4uiKKGD44/edit#slide=id.ge7acbdc97a_0_155)
-- [Internal link to all diagrams](https://drive.google.com/file/d/13NHzbTrmhUM-z_Bf0RjatUEGw5jWHSLt/view?usp=sharing)
 - [Cells Epic](https://gitlab.com/groups/gitlab-org/-/epics/7582)
 - [Database group investigation](https://about.gitlab.com/handbook/engineering/development/enablement/data_stores/database/doc/root-namespace-sharding.html)
 - [Shopify Pods architecture](https://shopify.engineering/a-pods-architecture-to-allow-shopify-to-scale)

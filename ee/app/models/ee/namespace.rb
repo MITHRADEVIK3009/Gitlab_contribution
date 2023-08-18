@@ -468,7 +468,13 @@ module EE
     end
 
     def use_zoekt?
+      # TODO: rename to index_code_with_zoekt?
+      # https://gitlab.com/gitlab-org/gitlab/-/issues/421613
       ::Zoekt::IndexedNamespace.enabled_for_namespace?(self)
+    end
+
+    def search_code_with_zoekt?
+      ::Zoekt::IndexedNamespace.search_enabled_for_namespace?(self)
     end
 
     def has_index_assignment?(type:)
@@ -593,6 +599,7 @@ module EE
     def sync_name_with_customers_dot
       return unless ::Gitlab.com?
       return if user_namespace? && owner.privatized_by_abuse_automation?
+      return unless root? && (trial? || actual_plan&.paid?)
 
       ::Namespaces::SyncNamespaceNameWorker.perform_async(id)
     end

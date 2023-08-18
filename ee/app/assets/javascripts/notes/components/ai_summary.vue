@@ -1,5 +1,12 @@
 <script>
-import { GlBadge, GlIcon, GlLink } from '@gitlab/ui';
+import {
+  GlBadge,
+  GlDisclosureDropdown,
+  GlDisclosureDropdownItem,
+  GlIcon,
+  GlLink,
+  GlSkeletonLoader,
+} from '@gitlab/ui';
 import { fetchPolicies } from '~/lib/graphql';
 import { __ } from '~/locale';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
@@ -8,15 +15,22 @@ import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completio
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import { getMarkdown } from '~/rest_api';
 import { TYPENAME_USER } from '~/graphql_shared/constants';
+import { MAX_REQUEST_TIMEOUT } from 'ee/notes/constants';
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
+import Tracking from '~/tracking';
 
 export default {
   components: {
     GlBadge,
+    GlDisclosureDropdown,
+    GlDisclosureDropdownItem,
     GlIcon,
     GlLink,
+    GlSkeletonLoader,
   },
   directives: { SafeHtml },
+  mixins: [Tracking.mixin()],
+  trackingLabel: 'ai_discussion_summary',
   inject: {
     resourceGlobalId: { default: null },
   },
@@ -32,6 +46,7 @@ export default {
       errorAlert: null,
       aiCompletionResponse: {},
       markdown: null,
+      textForClipboard: null,
     };
   },
   computed: {
@@ -41,6 +56,14 @@ export default {
         resourceId: this.resourceGlobalId,
       };
     },
+  },
+  mounted() {
+    this.timeout = window.setTimeout(this.handleError, MAX_REQUEST_TIMEOUT);
+  },
+  destroyed() {
+    if (this.timeout) {
+      clearTimeout(this.timeout);
+    }
   },
   apollo: {
     $subscribe: {
@@ -62,14 +85,16 @@ export default {
           }
 
           if (data?.aiCompletionResponse?.responseBody) {
-            this.$emit('set-ai-loading', false);
+            clearTimeout(this.timeout);
             const markdownResponse = await getMarkdown({
               text: data.aiCompletionResponse.responseBody,
               gfm: true,
             });
             this.markdown = markdownResponse.data.html;
+            this.textForClipboard = data.aiCompletionResponse.responseBody;
 
             this.$nextTick(() => {
+              this.$emit('set-ai-loading', false);
               renderGFM(this.$refs.markdown);
             });
           }
@@ -86,6 +111,12 @@ export default {
       });
       this.$emit('set-ai-loading', false);
     },
+    dismissSummary() {
+      this.markdown = null;
+    },
+    copyToClipboard() {
+      this.$toast.show(__('Copied'));
+    },
   },
   feedback: {
     link: 'https://gitlab.com/gitlab-org/gitlab/-/issues/407779',
@@ -93,28 +124,68 @@ export default {
   i18n: {
     onlyVisibleToYou: __('Only visible to you'),
   },
+  items: {
+    copy: { text: __('Copy to clipboard') },
+    remove: {
+      text: __('Remove summary'),
+      extraAttrs: {
+        variant: 'danger',
+        class: 'gl-text-red-500!',
+      },
+    },
+  },
 };
 </script>
 
 <template>
-  <div v-if="markdown" class="ai-summary-card gl-rounded-base gl-border gl-bg-gray-10">
+  <div v-if="markdown || aiLoading" class="ai-summary-card gl-rounded-base gl-border gl-bg-gray-10">
     <div class="gl-px-5 gl-py-4 gl-bg-white gl-rounded-top-base gl-border-b">
       <div class="gl-display-flex gl-align-items-center gl-gap-3">
         <gl-icon name="tanuki-ai" class="gl-text-purple-600" />
         <h5 class="gl-my-0">{{ __('AI-generated summary') }}</h5>
         <gl-badge variant="neutral">{{ __('Experiment') }}</gl-badge>
+        <gl-disclosure-dropdown
+          icon="ellipsis_v"
+          category="tertiary"
+          class="gl-ml-auto"
+          :toggle-text="__('Actions')"
+          text-sr-only
+          data-testid="dropdown-actions"
+          no-caret
+          placement="right"
+        >
+          <gl-disclosure-dropdown-item
+            :item="$options.items.copy"
+            :data-clipboard-text="textForClipboard"
+            data-testid="copy-ai-summary"
+            :tracking-label="$options.trackingLabel"
+            tracking-action="copy_summary"
+            @action="copyToClipboard"
+          />
+          <gl-disclosure-dropdown-item
+            :item="$options.items.remove"
+            data-testid="remove-ai-summary"
+            :tracking-label="$options.trackingLabel"
+            tracking-action="remove_summary"
+            @action="dismissSummary"
+          />
+        </gl-disclosure-dropdown>
       </div>
     </div>
     <div class="gl-px-5 gl-py-4">
-      <div v-if="markdown" ref="markdown" v-safe-html="markdown" class="gl-mb-2"></div>
-      <div class="gl-text-secondary gl-font-sm">
-        <gl-icon name="eye-slash" class="gl-text-gray-400 gl-mr-2" :size="12" />{{
-          $options.i18n.onlyVisibleToYou
-        }}
-        &middot;
-        <gl-link :href="$options.feedback.link" target="_blank" class="gl-font-sm">{{
-          __('Leave feedback')
-        }}</gl-link>
+      <gl-skeleton-loader v-if="aiLoading" :lines="5" />
+      <div v-else>
+        <div v-if="markdown" ref="markdown" v-safe-html="markdown" class="gl-mb-2"></div>
+
+        <div class="gl-text-secondary gl-font-sm">
+          <gl-icon name="eye-slash" class="gl-text-gray-400 gl-mr-2" :size="12" />{{
+            $options.i18n.onlyVisibleToYou
+          }}
+          &middot;
+          <gl-link :href="$options.feedback.link" target="_blank" class="gl-font-sm">{{
+            __('Leave feedback')
+          }}</gl-link>
+        </div>
       </div>
     </div>
   </div>

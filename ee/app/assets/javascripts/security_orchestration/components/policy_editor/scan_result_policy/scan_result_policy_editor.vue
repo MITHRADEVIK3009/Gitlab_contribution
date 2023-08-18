@@ -16,7 +16,7 @@ import {
   RULES_LABEL,
   MAX_ALLOWED_RULES_LENGTH,
 } from '../constants';
-import PolicyEditorLayout from '../policy_editor_layout.vue';
+import EditorLayout from '../editor_layout.vue';
 import { assignSecurityPolicyProject, modifyPolicy } from '../utils';
 import DimDisableContainer from '../dim_disable_container.vue';
 import ApprovalSettings from './approval_settings.vue';
@@ -36,6 +36,7 @@ import {
   invalidVulnerabilitiesAllowed,
   invalidVulnerabilityStates,
   invalidVulnerabilityAge,
+  invalidVulnerabilityAttributes,
   humanizeInvalidBranchesError,
   invalidBranchType,
 } from './lib';
@@ -63,7 +64,7 @@ export default {
     GlButton,
     GlEmptyState,
     PolicyActionBuilder,
-    PolicyEditorLayout,
+    EditorLayout,
     PolicyRuleBuilder,
   },
   mixins: [glFeatureFlagsMixin()],
@@ -295,7 +296,8 @@ export default {
         invalidVulnerabilitiesAllowed(rules) ||
         invalidVulnerabilityStates(rules) ||
         invalidBranchType(rules) ||
-        invalidVulnerabilityAge(rules)
+        invalidVulnerabilityAge(rules) ||
+        invalidVulnerabilityAttributes(rules)
       );
     },
   },
@@ -303,7 +305,7 @@ export default {
 </script>
 
 <template>
-  <policy-editor-layout
+  <editor-layout
     v-if="!disableScanPolicyUpdate"
     :custom-save-button-text="$options.i18n.createMergeRequest"
     :has-parsing-error="hasParsingError"
@@ -320,7 +322,7 @@ export default {
     @update-editor-mode="changeEditorMode"
   >
     <template #rules>
-      <dim-disable-container data-testid="rule-builder-container" :disabled="hasParsingError">
+      <dim-disable-container :disabled="hasParsingError">
         <template #title>
           <h4>{{ $options.RULES_LABEL }}</h4>
         </template>
@@ -349,7 +351,7 @@ export default {
       </dim-disable-container>
     </template>
     <template #actions>
-      <dim-disable-container data-testid="action-container" :disabled="hasParsingError">
+      <dim-disable-container :disabled="hasParsingError">
         <template #title>
           <h4>{{ $options.i18n.ACTIONS_LABEL }}</h4>
         </template>
@@ -387,7 +389,7 @@ export default {
         />
       </dim-disable-container>
     </template>
-  </policy-editor-layout>
+  </editor-layout>
   <gl-empty-state
     v-else
     :description="$options.i18n.notOwnerDescription"

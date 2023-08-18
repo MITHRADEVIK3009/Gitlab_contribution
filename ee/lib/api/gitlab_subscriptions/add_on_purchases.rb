@@ -9,8 +9,6 @@ module API
       before do
         authenticated_as_admin!
 
-        not_found!('REST API endpoint not found') unless Feature.enabled?(:purchase_code_suggestions)
-
         @namespace = find_namespace!(params[:id])
         @add_on = find_or_create_subscription_add_on!(params[:add_on_name])
       end
@@ -32,7 +30,6 @@ module API
         end
         post ":id/subscription_add_on_purchase/:add_on_name" do
           result = ::GitlabSubscriptions::AddOnPurchases::CreateService.new(
-            current_user,
             @namespace,
             @add_on,
             declared_params
@@ -78,7 +75,6 @@ module API
         end
         put ":id/subscription_add_on_purchase/:add_on_name" do
           result = ::GitlabSubscriptions::AddOnPurchases::UpdateService.new(
-            current_user,
             @namespace,
             @add_on,
             declared_params

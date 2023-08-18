@@ -467,7 +467,7 @@ only. For example:
 }
 ```
 
-## `audit_json.log` **(FREE)**
+## `audit_json.log` **(FREE ALL)**
 
 NOTE:
 GitLab Free tracks a small number of different audit events.
@@ -553,7 +553,7 @@ For Linux package installations, add the configuration option:
 sidekiq['log_format'] = 'json'
 ```
 
-For installations from source, edit the `gitlab.yml` and set the Sidekiq
+For self-compiled installations, edit the `gitlab.yml` and set the Sidekiq
 `log_format` configuration option:
 
 ```yaml

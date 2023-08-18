@@ -20,6 +20,8 @@ options:
     - i_code_review_merge_request_widget_security_reports_expand
     - users_visiting_security_policies
     - users_creating_merge_requests_with_security_policies
+    - users_visiting_dependencies
+    - users_visiting_licenses
 performance_indicator_type:
 - smau
 distribution:

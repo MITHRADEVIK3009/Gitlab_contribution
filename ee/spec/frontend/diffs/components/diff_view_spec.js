@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils';
 import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 
 import { getDiffFileMock } from 'jest/diffs/mock_data/diff_file';
@@ -60,8 +61,8 @@ describe('EE DiffView', () => {
       }));
     });
 
-    it('has the with-codequality class', () => {
-      expect(wrapper.classes('with-codequality')).toBe(true);
+    it('has the with-inline-findings class', () => {
+      expect(wrapper.classes('with-inline-findings')).toBe(true);
     });
   });
 
@@ -70,8 +71,8 @@ describe('EE DiffView', () => {
       ({ wrapper } = createComponent({ withCodequality: false }));
     });
 
-    it('does not have the with-codequality class', () => {
-      expect(wrapper.classes('with-codequality')).toBe(false);
+    it('does not have the with-inline-findings class', () => {
+      expect(wrapper.classes('with-inline-findings')).toBe(false);
     });
   });
 });

@@ -40,6 +40,7 @@ const getTrialStatusWidgetData = (sidebarData) => {
       lastName,
       companyName,
       glmContent,
+      createHandRaiseLeadPath,
     } = convertObjectPropsToCamelCase(sidebarData.trial_status_popover_data_attrs);
 
     return {
@@ -53,6 +54,7 @@ const getTrialStatusWidgetData = (sidebarData) => {
       plansHref,
       daysRemaining,
       targetId,
+      createHandRaiseLeadPath,
       trialEndDate: new Date(trialEndDate),
       user: { namespaceId, userName, firstName, lastName, companyName, glmContent },
     };
@@ -78,6 +80,9 @@ export const initSuperSidebar = () => {
 
   const sidebarData = JSON.parse(sidebar);
   const searchData = convertObjectPropsToCamelCase(sidebarData.search);
+
+  const projectsPath = sidebarData.projects_path;
+  const groupsPath = sidebarData.groups_path;
 
   const commandPaletteData = JSON.parse(commandPalette);
   const projectFilesPath = commandPaletteData.project_files_url;
@@ -105,6 +110,8 @@ export const initSuperSidebar = () => {
       searchContext,
       projectFilesPath,
       projectBlobPath,
+      projectsPath,
+      groupsPath,
     },
     store: createStore({
       searchPath,

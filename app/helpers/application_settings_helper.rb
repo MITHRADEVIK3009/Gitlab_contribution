@@ -241,6 +241,7 @@ module ApplicationSettingsHelper
       :default_artifacts_expire_in,
       :default_branch_name,
       :default_branch_protection,
+      :default_branch_protection_defaults,
       :default_ci_config_path,
       :default_group_visibility,
       :default_preferred_language,
@@ -501,7 +502,8 @@ module ApplicationSettingsHelper
       :ci_max_includes,
       :allow_account_deletion,
       :gitlab_shell_operation_limit,
-      :namespace_aggregation_schedule_lease_duration_in_seconds
+      :namespace_aggregation_schedule_lease_duration_in_seconds,
+      :ci_max_total_yaml_size_bytes
     ].tap do |settings|
       next if Gitlab.com?
 

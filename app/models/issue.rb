@@ -224,7 +224,10 @@ class Issue < ApplicationRecord
   scope :counts_by_state, -> { reorder(nil).group(:state_id).count }
 
   scope :service_desk, -> { where(author: ::User.support_bot) }
-  scope :inc_relations_for_view, -> { includes(author: :status, assignees: :status) }
+  scope :inc_relations_for_view, -> do
+    includes(author: :status, assignees: :status)
+    .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422155')
+  end
 
   # An issue can be uniquely identified by project_id and iid
   # Takes one or more sets of composite IDs, expressed as hash-like records of
@@ -316,6 +319,10 @@ class Issue < ApplicationRecord
         'issues.title NOT SIMILAR TO :pattern OR issues.description NOT SIMILAR TO :pattern',
         pattern: IssuableFinder::FULL_TEXT_SEARCH_TERM_PATTERN
       )
+    end
+
+    def related_link_class
+      IssueLink
     end
   end
 
@@ -642,12 +649,13 @@ class Issue < ApplicationRecord
   end
 
   def issue_link_type
+    link_class = self.class.related_link_class
     return unless respond_to?(:issue_link_type_value) && respond_to?(:issue_link_source_id)
 
-    type = IssueLink.link_types.key(issue_link_type_value) || IssueLink::TYPE_RELATES_TO
+    type = link_class.link_types.key(issue_link_type_value) || link_class::TYPE_RELATES_TO
     return type if issue_link_source_id == id
 
-    IssueLink.inverse_link_type(type)
+    link_class.inverse_link_type(type)
   end
 
   def relocation_target

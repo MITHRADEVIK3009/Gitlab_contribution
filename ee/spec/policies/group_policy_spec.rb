@@ -1574,7 +1574,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
   describe 'read_group_security_dashboard & create_vulnerability_export' do
     let(:abilities) do
-      %i[read_group_security_dashboard create_vulnerability_export read_security_resource read_dependencies]
+      %i[read_group_security_dashboard create_vulnerability_export read_security_resource read_dependency]
     end
 
     before do
@@ -1672,7 +1672,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         expect_allowed(*auditor_permissions)
         expect_disallowed(*(reporter_permissions - auditor_permissions))
         expect_disallowed(*(developer_permissions - auditor_permissions))
-        expect_disallowed(*maintainer_permissions)
+        expect_disallowed(*(maintainer_permissions - auditor_permissions))
         expect_disallowed(*(owner_permissions - auditor_permissions))
       end
     end
@@ -2027,8 +2027,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   context 'when group is read only' do
     let(:current_user) { owner }
     let(:policies) do
-      %i[create_epic update_epic admin_pipeline admin_group_runners register_group_runners add_cluster
-         create_cluster update_cluster admin_cluster create_deploy_token create_subgroup create_package]
+      %i[create_epic update_epic admin_pipeline register_group_runners add_cluster create_cluster
+        update_cluster admin_cluster create_deploy_token create_subgroup create_package]
     end
 
     before do
@@ -2846,8 +2846,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       it { is_expected.to be_allowed(:read_group_runners) }
       it { is_expected.to be_allowed(:read_group_all_available_runners) }
-      it { is_expected.to be_disallowed(:admin_group_runners) }
       it { is_expected.to be_disallowed(:register_group_runners) }
+      it { is_expected.to be_disallowed(:create_runner) }
     end
   end
 
@@ -3030,6 +3030,30 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         let(:disallowed_abilities) { [:admin_vulnerability] }
+
+        it { is_expected.to be_disallowed(*disallowed_abilities) }
+      end
+    end
+
+    context 'for a member role with read_dependency true' do
+      context 'with custom_roles_on_groups FF enabled' do
+        before do
+          stub_feature_flags(custom_roles_on_groups: [parent_group])
+        end
+
+        let(:member_role_abilities) { { read_dependency: true } }
+        let(:allowed_abilities) { [:read_dependency] }
+
+        it_behaves_like 'custom roles abilities'
+      end
+
+      context 'with custom_roles_on_groups FF disabled' do
+        before do
+          stub_feature_flags(custom_roles_on_groups: false)
+          create_member_role(group_member_guest)
+        end
+
+        let(:disallowed_abilities) { [:read_dependency] }
 
         it { is_expected.to be_disallowed(*disallowed_abilities) }
       end

@@ -1,4 +1,5 @@
 import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import VueRouter from 'vue-router';
 import VueApollo from 'vue-apollo';
@@ -156,7 +157,7 @@ describe('Blob content viewer component', () => {
 
     it('sets correct props on the AI Genie component', async () => {
       await prepGonAndLoad();
-      expect(findAiGenie().props('containerId')).toBe('fileHolder');
+      expect(findAiGenie().props('containerSelector')).toBe('.file-content');
       expect(findAiGenie().props('filePath')).toBe(propsMock.projectPath);
     });
   });

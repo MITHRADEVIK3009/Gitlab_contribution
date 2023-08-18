@@ -4,7 +4,7 @@ group: Optimize
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Repository analytics for projects **(FREE)**
+# Repository analytics for projects **(FREE ALL)**
 
 Use repository analytics to view information about a project's Git repository:
 
@@ -20,7 +20,7 @@ Repository analytics is part of [GitLab Community Edition](https://gitlab.com/gi
 Repository analytics requires:
 
 - An initialized Git repository.
-- At least one commit in the default branch (`master` by default).
+- At least one commit in the default branch (`main` by default).
 
 NOTE:
 Without a Git commit in the default branch, the menu item isn't visible.

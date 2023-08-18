@@ -536,6 +536,10 @@ module EE
       vulnerability_statistic&.pipeline
     end
 
+    def latest_ingested_sbom_pipeline
+      latest_default_branch_pipeline_with_reports(::Ci::JobArtifact.of_report_type(:sbom))
+    end
+
     def latest_default_branch_pipeline_with_reports(reports)
       latest_pipeline_with_reports_for_ref(default_branch, reports)
     end
@@ -913,11 +917,24 @@ module EE
     end
 
     def use_zoekt?
-      # Only use Zoekt for public repositories since legacy Zoekt indexer does not support permissions
-      is_public_project = self.public? && self.repository_access_level > ::ProjectFeature::PRIVATE
-      return false unless is_public_project || (::Feature.enabled?(:use_new_zoekt_indexer) && ::Feature.enabled?(:zoekt_index_private_repositories))
+      # TODO: rename to index_code_with_zoekt?
+      # https://gitlab.com/gitlab-org/gitlab/-/issues/421613
+      return false unless zoekt_indexable?
 
       ::Zoekt::IndexedNamespace.enabled_for_project?(self)
+    end
+
+    def search_code_with_zoekt?
+      return false unless zoekt_indexable?
+
+      ::Zoekt::IndexedNamespace.search_enabled_for_project?(self)
+    end
+
+    def zoekt_indexable?
+      return true if self.public? && self.repository_access_level > ::ProjectFeature::PRIVATE
+      return true if ::Feature.enabled?(:use_new_zoekt_indexer) && ::Feature.enabled?(:zoekt_index_private_repositories)
+
+      false
     end
 
     def elastic_namespace_ancestry

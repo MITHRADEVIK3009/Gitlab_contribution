@@ -148,7 +148,8 @@ module BillingPlansHelper
       first_name: current_user.first_name,
       last_name: current_user.last_name,
       company_name: current_user.organization,
-      glm_content: glm_content
+      glm_content: glm_content,
+      create_hand_raise_lead_path: subscriptions_hand_raise_leads_path
     }
   end
 
@@ -174,7 +175,7 @@ module BillingPlansHelper
     {
       track_action: 'click_button',
       track_label: 'start_trial',
-      qa_selector: 'start_your_free_trial'
+      testid: 'start-your-free-trial'
     }
   end
 

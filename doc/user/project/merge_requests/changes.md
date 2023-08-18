@@ -5,7 +5,7 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 type: index, reference
 ---
 
-# Changes in merge requests **(FREE)**
+# Changes in merge requests **(FREE ALL)**
 
 A [merge request](index.md) proposes a set of changes to files in a branch in your repository. These
 changes are shown as a _diff_ (difference) between the current state and the proposed
@@ -15,6 +15,10 @@ By default, the diff view compares the versions of files in the merge request so
 to the files in the target branch, and shows only the parts of a file that have changed.
 
 ![Example screenshot of a source code diff](img/mr-diff-example_v15.png)
+
+For technical details on how GitLab calculates the diff between the two revisions,
+read [Working with diffs](../../../development/merge_request_concepts/diffs/index.md)
+in our development documentation.
 
 ## Show all changes in a merge request
 

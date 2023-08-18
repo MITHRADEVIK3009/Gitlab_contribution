@@ -188,15 +188,24 @@ change, you must update the `CODEOWNERS` file:
 
 When you update the `codeowners.rake` file:
 
-- To specify multiple writers for a single group, use a space between writer names:
+- To specify multiple writers for a single group, use a space between writer names. Files are assigned to both writers.
 
-  ```plaintext
+  ```ruby
   CodeOwnerRule.new('Group Name', '@writer1 @writer2'),
   ```
 
+  - To assign different writers within a group to docs in different directories, use the `path` parameter to specify a directory:
+
+    ```ruby
+    CodeOwnerRule.new('Group Name', ->(path) { path.start_with?('/doc/user') ? '@writer1' : '@writer2' }),
+    ```
+
+    In this example, `writer1` is a code owner for files related to this group that are in `/doc/user`.
+    For everything else, `writer2` is made code owner. For an example, see [MR 127903](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/127903).
+
 - For a group that does not have an assigned writer, include the group name in the file and comment out the line:
 
-  ```plaintext
+  ```ruby
   # CodeOwnerRule.new('Group Name', ''),
   ```
 
@@ -640,10 +649,10 @@ To help keep tables easier to maintain, you can:
 - Add additional spaces to make the column widths consistent. For example:
 
   ```markdown
-  | App name | Description         | Requirements   |
-  |----------|---------------------|----------------|
-  | App 1    | Description text 1. | Requirements 1 |
-  | App 2    | Description text 2. | None           |
+  | App name | Description         | Requirements |
+  |----------|---------------------|--------------|
+  | App 1    | Description text 1. | A, B, and C. |
+  | App 2    | Description text 2. | None         |
   ```
 
 - Skip the additional spaces in the rightmost column for tables that are very wide.
@@ -657,11 +666,32 @@ To help keep tables easier to maintain, you can:
   | Setting 3 | `0`     | Another short description. |
   ```
 
-Consider installing a plugin or extension in your editor for formatting tables:
+### Editor extensions for table formatting
 
-- [Markdown Table Prettifier](https://marketplace.visualstudio.com/items?itemName=darkriszty.markdown-table-prettify) for Visual Studio Code
-- [Markdown Table Formatter](https://packagecontrol.io/packages/Markdown%20Table%20Formatter) for Sublime Text
-- [Markdown Table Formatter](https://atom.io/packages/markdown-table-formatter) for Atom
+To ensure consistent table formatting across all Markdown files, consider formatting your tables
+with the VS Code [Markdown Table Formatter](https://github.com/fcrespo82/vscode-markdown-table-formatter).
+To configure this extension to follow the guidelines above, enable the **Follow header row length** setting.
+To enable the setting:
+
+- In the UI:
+
+  1. In the VS Code menu, go to **Code > Settings > Settings**.
+  1. Search for `Limit Last Column Length`.
+  1. In the **Limit Last Column Length** dropdown list, select **Follow header row length**.
+
+- In your VS Code `settings.json`, add a new line with:
+
+  ```json
+  {
+    "markdown-table-formatter.limitLastColumnLength": "Follow header row length"
+  }
+  ```
+
+To format a table with this extension, select the entire table, right-click the selection,
+and select **Format selection**.
+
+Alternatively, if you use Sublime Text you can try the [Markdown Table Formatter](https://packagecontrol.io/packages/Markdown%20Table%20Formatter)
+plugin, but it does not have a **Follow header row length** setting.
 
 ### Updates to existing tables
 
@@ -694,31 +724,44 @@ Instead, follow the [API topic template](../restful_api_styleguide.md#api-topic-
 ### Footnotes
 
 To indicate a footnote, use the HTML tag `<sup>` with a number.
-Put the tag at the end of the sentence or term.
-
-For the footnotes below the table, use a bold number followed by a sentence.
-
-For example:
+Put the tag at the end of the sentence or term. For example:
 
 ```markdown
 | App name | Description                    |
 |:---------|:-------------------------------|
 | App A    | Description text. <sup>1</sup> |
 | App B    | Description text. <sup>2</sup> |
-
-1. This is the footnote.
-1. This is the other footnote.
 ```
 
-This text renders this output:
+For the footnotes below the table, use the HTML tags `<small>`, `<ol>` and `<li>`.
+For example:
+
+```html
+<html>
+<small>Footnotes
+  <ol>
+    <li>This is the footnote.</li>
+    <li>This is the other footnote.</li>
+  </ol>
+</small>
+</html>
+```
+
+This text renders as this output:
 
 | App name | Description                    |
 |:---------|:-------------------------------|
 | App A    | Description text. <sup>1</sup> |
 | App B    | Description text. <sup>2</sup> |
 
-1. This is the footnote.
-1. This is the other footnote.
+<html>
+<small>Footnotes
+  <ol>
+    <li>This is the footnote.</li>
+    <li>This is the other footnote.</li>
+  </ol>
+</small>
+</html>
 
 ## Quotes
 
@@ -773,7 +816,7 @@ but do not use it. Link to the page instead.
 
 If a topic title has a [product tier badge](#product-tier-badges),
 do not include it in the anchor link. For example, for the topic
-`## This is an example **(FREE)**`, use the anchor `#this-is-an-example`.
+`## This is an example **(FREE ALL)**`, use the anchor `#this-is-an-example`.
 
 With Kramdown, you can add a custom ID to an HTML element, but these IDs
 don't work in `/help`, so you should not use them.
@@ -1587,8 +1630,7 @@ When names change, it is more complicated to search or grep text that has line b
 
 ### Product tier badges
 
-Tier badges are displayed as orange text next to a topic title. These badges link to the GitLab
-pricing page.
+Tier badges provide information about a feature and are displayed next to the topic title.
 
 You should assign a tier badge:
 
@@ -1597,37 +1639,59 @@ You should assign a tier badge:
 
 The H1 tier badge should be the badge that applies to the lowest tier for the features on the page.
 
-Some pages won't have a tier badge, because no obvious tier badge applies. For example:
+#### Available product tier badges
 
-- Tutorials.
-- Pages that compare features from different tiers.
+Tier badges must include two components, in this order: a subscription tier and an offering.
+These components are surrounded by bold and parentheses, for example `**(ULTIMATE SAAS)**`.
+
+Subscription tiers:
+
+- `FREE` - Applies to all tiers.
+- `PREMIUM` - Applies to Premium and Ultimate tiers.
+- `ULTIMATE` - Applies to Ultimate tier only.
+
+Offerings:
+
+- `SELF`
+- `SAAS`
+- `ALL` - Applies to both self-managed and SaaS.
+
+You can also add a third component for the feature's status:
+
+- `EXPERIMENT`
+- `BETA`
 
 #### Add a tier badge
 
-To add a tier badge to a topic title, add the relevant tier badge
-after the title text. For example:
+To add a tier badge to a topic title, add the two relevant components
+after the title text. You must include the subscription tier first, and then the offering.
+For example:
 
 ```markdown
-# Topic title **(FREE)**
+# Topic title **(FREE ALL)**
 ```
+
+Optionally, you can add the feature status as the last part of the badge:
+
+```markdown
+# Topic title **(FREE ALL EXPERIMENT)**
+```
+
+##### Inline tier badges
 
 Do not add tier badges inline with other text, except for [API attributes](../restful_api_styleguide.md).
 The single source of truth for a feature should be the topic where the
 functionality is described.
 
-#### Available product tier badges
+##### Pages that don't need a tier badge
 
-| Where feature is available                                                               | Tier badge            |
-|:-----------------------------------------------------------------------------------------|:----------------------|
-| On GitLab self-managed and GitLab SaaS, available in all tiers.                          | `**(FREE)**`          |
-| On GitLab self-managed and GitLab SaaS, available in Premium and Ultimate.               | `**(PREMIUM)**`       |
-| On GitLab self-managed and GitLab SaaS, available in Ultimate.                           | `**(ULTIMATE)**`      |
-| On GitLab self-managed, available in all tiers. Not available on GitLab SaaS.            | `**(FREE SELF)**`     |
-| On GitLab self-managed, available in Premium and Ultimate. Not available on GitLab SaaS. | `**(PREMIUM SELF)**`  |
-| On GitLab self-managed, available in Ultimate. Not available on GitLab SaaS.             | `**(ULTIMATE SELF)**` |
-| On GitLab SaaS, available in all tiers. Not available on self-managed.                   | `**(FREE SAAS)**`     |
-| On GitLab SaaS, available in Premium and Ultimate. Not available on self-managed.        | `**(PREMIUM SAAS)**`  |
-| On GitLab SaaS, available in Ultimate. Not available on self-managed.                    | `**(ULTIMATE SAAS)**` |
+Some pages won't have a tier badge, because no obvious tier badge applies. For example:
+
+- Tutorials.
+- Pages that compare features from different tiers.
+- Pages in the `/development` folder. These pages are automatically assigned a `Contribute` badge.
+
+##### Administrator documentation tier badges
 
 Topics that are only for instance administrators should be badged `<TIER> SELF`. Instance
 administrator documentation often includes sections that mention:
@@ -1644,7 +1708,7 @@ instance administrator.
 Certain styles should be applied to specific sections. Styles for specific
 sections are outlined in this section.
 
-## Help and feedback section
+### Help and feedback section
 
 This section ([introduced](https://gitlab.com/gitlab-org/gitlab-docs/-/merge_requests/319) in GitLab 11.4)
 is displayed at the end of each document and can be omitted by adding a key into

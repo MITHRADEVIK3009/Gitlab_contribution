@@ -2,10 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe GitlabSubscriptions::AddOnPurchases::UpdateService, :aggregate_failures, feature_category: :purchase do
+RSpec.describe GitlabSubscriptions::AddOnPurchases::UpdateService, :aggregate_failures, feature_category: :saas_provisioning do
   describe '#execute' do
-    let_it_be(:admin) { build(:user, :admin) }
-    let_it_be(:namespace) { create(:namespace) }
+    let_it_be(:root_namespace) { create(:group) }
     let_it_be(:add_on) { create(:gitlab_subscription_add_on) }
     let_it_be(:purchase_xid) { 'S-A00000001' }
 
@@ -17,29 +16,9 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::UpdateService, :aggregate_fa
       }
     end
 
-    subject(:result) { described_class.new(user, namespace, add_on, params).execute }
+    subject(:result) { described_class.new(namespace, add_on, params).execute }
 
-    context 'with a non-admin user' do
-      let(:non_admin) { build(:user) }
-      let(:user) { non_admin }
-
-      it 'raises an error' do
-        expect { result }.to raise_error(Gitlab::Access::AccessDeniedError)
-      end
-    end
-
-    context 'with an admin user' do
-      let(:user) { admin }
-
-      context 'when no record exists' do
-        it 'returns an error' do
-          expect(result[:status]).to eq(:error)
-          expect(result[:message]).to eq(
-            'Add-on purchase for namespace and add-on does not exist, use the create endpoint instead'
-          )
-        end
-      end
-
+    shared_examples 'record exists' do
       context 'when a record exists' do
         let_it_be(:expires_on) { Date.current + 6.months }
         let_it_be(:add_on_purchase) do
@@ -80,6 +59,41 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::UpdateService, :aggregate_fa
           end
         end
       end
+    end
+
+    context 'when on .com', :saas do
+      let_it_be_with_reload(:namespace) { root_namespace }
+
+      before do
+        stub_ee_application_setting(should_check_namespace_plan: true)
+      end
+
+      context 'when no record exists' do
+        it 'returns an error' do
+          expect(result[:status]).to eq(:error)
+          expect(result[:message]).to eq(
+            "Add-on purchase for namespace #{namespace.name} and add-on #{add_on.name.titleize} does not exist, " \
+            'create a new record instead'
+          )
+        end
+      end
+
+      include_examples 'record exists'
+    end
+
+    context 'when not on .com' do
+      let_it_be(:namespace) { nil }
+
+      context 'when no record exists' do
+        it 'returns an error' do
+          expect(result[:status]).to eq(:error)
+          expect(result[:message]).to eq(
+            "Add-on purchase for add-on #{add_on.name.titleize} does not exist, create a new record instead"
+          )
+        end
+      end
+
+      include_examples 'record exists'
     end
   end
 end

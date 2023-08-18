@@ -4,7 +4,7 @@ group: Import and Integrate
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Import API **(FREE)**
+# Import API **(FREE ALL)**
 
 Use the Import API to import repositories from GitHub or Bitbucket Server.
 
@@ -221,7 +221,7 @@ curl --request POST \
 }'
 ```
 
-## Automate group and project import **(PREMIUM)**
+## Automate group and project import **(PREMIUM ALL)**
 
 For information on automating user, group, and project import API calls, see
 [Automate group and project import](../user/project/import/index.md#automate-group-and-project-import).

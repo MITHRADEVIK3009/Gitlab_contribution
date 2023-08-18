@@ -89,6 +89,13 @@ RSpec.describe Groups::LabelsController, feature_category: :team_planning do
         expect { label.reload }.to raise_error(ActiveRecord::RecordNotFound)
       end
 
+      it 'does not remove the label if it is locked' do
+        label = create(:group_label, group: group, lock_on_merge: true)
+        delete :destroy, params: { group_id: group.to_param, id: label.to_param }
+
+        expect(label.reload).to eq label
+      end
+
       context 'when label is succesfuly destroyed' do
         it 'redirects to the group labels page' do
           label = create(:group_label, group: group)
@@ -111,6 +118,37 @@ RSpec.describe Groups::LabelsController, feature_category: :team_planning do
         delete :destroy, params: { group_id: group.to_param, id: label.to_param }
 
         expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+  end
+
+  describe 'PUT #update' do
+    context 'when updating lock_on_merge' do
+      let_it_be(:params) { { lock_on_merge: true } }
+      let_it_be_with_reload(:label) { create(:group_label, group: group) }
+
+      subject(:update_request) { put :update, params: { group_id: group.to_param, id: label.to_param, label: params } }
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(enforce_locked_labels_on_merge: false)
+        end
+
+        it 'does not allow setting lock_on_merge' do
+          update_request
+
+          expect(response).to redirect_to(group_labels_path)
+          expect(label.reload.lock_on_merge).to be_falsey
+        end
+      end
+
+      context 'when feature flag is enabled' do
+        it 'allows setting lock_on_merge' do
+          update_request
+
+          expect(response).to redirect_to(group_labels_path)
+          expect(label.reload.lock_on_merge).to be_truthy
+        end
       end
     end
   end

@@ -4,6 +4,7 @@ import {
   TARGET_TYPE_MERGE_REQUEST,
   EVENT_CLOSED_ICONS,
 } from 'ee_else_ce/contribution_events/constants';
+import { getValueByEventTarget } from '../../utils';
 import ContributionEventBase from './contribution_event_base.vue';
 
 export default {
@@ -16,20 +17,14 @@ export default {
     },
   },
   computed: {
-    target() {
-      return this.event.target;
-    },
     targetType() {
-      return this.target.type;
-    },
-    issueType() {
-      return this.target.issue_type;
+      return this.event.target.type;
     },
     message() {
-      return EVENT_CLOSED_I18N[this.issueType || this.targetType] || EVENT_CLOSED_I18N.fallback;
+      return getValueByEventTarget(EVENT_CLOSED_I18N, this.event);
     },
     iconName() {
-      return EVENT_CLOSED_ICONS[this.issueType || this.targetType] || EVENT_CLOSED_ICONS.fallback;
+      return getValueByEventTarget(EVENT_CLOSED_ICONS, this.event);
     },
     iconClass() {
       return this.targetType === TARGET_TYPE_MERGE_REQUEST ? 'gl-text-red-500' : 'gl-text-blue-500';

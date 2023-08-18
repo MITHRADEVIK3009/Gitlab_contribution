@@ -5,7 +5,7 @@ group: Utilization
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Storage usage quota **(FREE)**
+# Storage usage quota **(FREE ALL)**
 
 Storage usage statistics are available for projects and namespaces. You can use that information to
 manage storage usage within the applicable quotas.
@@ -114,6 +114,8 @@ Depending on your role, you can also use the following methods to manage or redu
 - [Reduce wiki repository size](../administration/wikis/index.md#reduce-wiki-repository-size).
 - [Manage artifact expiration period](../ci/yaml/index.md#artifactsexpire_in).
 - [Reduce build artifact storage](../ci/jobs/job_artifacts.md#delete-job-log-and-artifacts).
+
+To automate storage usage analysis and management, see the [storage management automation](storage_management_automation.md) documentation.
 
 ## Manage your transfer usage
 

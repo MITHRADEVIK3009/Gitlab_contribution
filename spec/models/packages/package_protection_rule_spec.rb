@@ -156,7 +156,7 @@ RSpec.describe Packages::PackageProtectionRule, type: :model, feature_category: 
         create(:package_protection_rule, package_name_pattern: "#{package_name}*")
       end
 
-      it { is_expected.to contain_exactly package_protection_rule_second_match, package_protection_rule }
+      it { is_expected.to contain_exactly(package_protection_rule_second_match, package_protection_rule) }
     end
 
     context 'with scope `none`' do

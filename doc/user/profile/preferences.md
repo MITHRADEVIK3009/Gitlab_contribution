@@ -126,7 +126,7 @@ To hide shortcut buttons on the project overview page:
 1. Clear the **Show shortcut buttons above files on project overview** checkbox.
 1. Select **Save changes**.
 
-### Render whitespace characters in the Web IDE
+### Show whitespace characters in the Web IDE
 
 Whitespace characters are any blank characters in a text, such as spaces and indentations. You might use whitespace to structure content in code. If your programming language is sensitive to whitespaces, the Web IDE can detect changes to them.
 
@@ -142,7 +142,7 @@ You can view changes to whitespace in diffs.
 
 ### Show whitespace changes in diffs
 
-View changes to whitespace in diff files. For more information on whitespaces, view [Render whitespace characters in the Web IDE](#render-whitespace-characters-in-the-Web-IDE).
+View changes to whitespace in diff files. For more information on whitespaces, view [Show whitespace characters in the Web IDE](#show-whitespace-characters-in-the-Web-IDE).
 
 To view changes to whitespace in diffs:
 

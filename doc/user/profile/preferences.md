@@ -96,7 +96,7 @@ You can change the main content on your group overview page. Your group overview
 - Details Dashboard (default), which includes an overview of group activities and projects.
 - Security Dashboard, which might include group security policies and other security topics.
 
-For more information, view [Groups](../../../user/groups.md).
+For more information, view [Groups](../../user/group/index.md).
 
 To change the default content on your group overview page:
 
@@ -138,11 +138,16 @@ To render whitespace in the Web IDE:
 1. Select the **Render whitespace characters in the Web IDE** checkbox.
 1. Select **Save changes**.
 
-You can view changes to whitespace in diffs.
+You can view changes to whitespace in diffs. 
+
+To view diffs on the Web IDE, follow these steps:
+
+1. On the left sidebar, select **Source Control**(**{branch}**).
+1. Select the **(Changed)** file.
 
 ### Show whitespace changes in diffs
 
-View changes to whitespace in diff files. For more information on whitespaces, view [Show whitespace characters in the Web IDE](#show-whitespace-characters-in-the-Web-IDE).
+View changes to whitespace in diff files. For more information on whitespaces, view the previous task.
 
 To view changes to whitespace in diffs:
 
@@ -151,11 +156,6 @@ To view changes to whitespace in diffs:
 1. Go to the **Behavior** section.
 1. Select the **Show whitespace changes in diffs** checkbox.
 1. Select **Save changes**.
-
-To view diffs in the Web IDE:
-
-1. On the left sidebar, select **Source Control**(**{branch}**).
-1. Select the **(Changed)** file.
 
 For more information on diffs, view [Change the diff colors](#change-the-diff-colors).
 

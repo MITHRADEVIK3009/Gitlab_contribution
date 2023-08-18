@@ -53,7 +53,7 @@ For more information, view [Rouge Ruby Library](https://github.com/rouge-ruby/ro
 
 ## Change the diff colors
 
-Diffs use two different background colors to show changes between versions of code. By default, the original file in red and the changes made in green.
+Diffs use two different background colors to show changes between versions of code. By default, the original file is in red, and the changes are in green.
 
 To change the diff colors:
 
@@ -64,25 +64,25 @@ To change the diff colors:
 1. Select **Save changes**.
 1. Optional. Type a color code in the fields.
 
-## Behavior 
+## Behavior
 
-The **Behavior** section lets you customize the behavior and layout of your GitLab self-managed instance. You can change your layout width and choose the default content for your homepage, group and project overview pages. You have options to customize appearence and function, such as whitespace rendering, file display, and text automation. 
+The **Behavior** section lets you customize the behavior and layout of your GitLab self-managed instance. You can change your layout width and choose the default content for your homepage, group and project overview pages. You have options to customize appearence and function, such as whitespace rendering, file display, and text automation.
 
 ### Change the layout width on the UI
 
-You can stretch content on the GitLab UI to fill the entire page. By default, page content is fixed at 1280 pixels wide. 
+You can stretch content on the GitLab UI to fill the entire page. By default, page content is fixed at 1280 pixels wide.
 
-To change the layout width of your UI: 
+To change the layout width of your UI:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
-1. Complete the fields. 
+1. Complete the fields.
 1. Select **Save changes**.
 
 ### Choose your homepage
 
-Control what page you view when you click the GitLab logo (**{tanuki}**). You can set your homepage to be Projects (default), Your Groups, Your Activity, and other content.
+Control what page you view when you select the GitLab logo (**{tanuki}**). You can set your homepage to be Projects (default), Your Groups, Your Activity, and other content.
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
@@ -94,9 +94,9 @@ Control what page you view when you click the GitLab logo (**{tanuki}**). You ca
 You can change the main content on your group overview page. Your group overview page is the page that shows when you select **Groups** on the left sidebar. You can customize the default content for your group overview page to the:
 
 - Details Dashboard (default), which includes an overview of group activities and projects.
-- Security Dashboard, which might include group security policies and other security topics. 
+- Security Dashboard, which might include group security policies and other security topics.
 
-For more information, view [Groups](../../../user/group/).
+For more information, view [Groups](../../../user/groups.md).
 
 To change the default content on your group overview page:
 
@@ -105,32 +105,31 @@ To change the default content on your group overview page:
 1. Go to the **Behavior** section.
 1. Complete the fields.
 
-### Customize default content on your project overview page 
+### Customize default content on your project overview page
 
-Your project overview page is the page you view when you click **Project overview** on the left sidebar. You can set your main project overview page to the Activity page, the Readme file, and other content. 
+Your project overview page is the page you view when you select **Project overview** on the left sidebar. You can set your main project overview page to the Activity page, the Readme file, and other content.
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
 1. Complete the fields.
 
-### Hide shortcut buttons 
+### Hide shortcut buttons
 
-Shortcut buttons precede the list of files on a project's overview page. 
-These buttons provide links to parts of a project, such as the README file or license agreements.
+Shortcut buttons precede the list of files on a project's overview page. These buttons provide links to parts of a project, such as the README file or license agreements.
 
 To hide shortcut buttons on the project overview page:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
-1. Clear the **Show shortcut buttons above files on project overview** checkbox. 
+1. Clear the **Show shortcut buttons above files on project overview** checkbox.
 1. Select **Save changes**.
 
 ### Render whitespace characters in the Web IDE
 
-Whitespace characters are any blank characters in a text, such as spaces and indentations. You might use whitespace to structure content in code. If your programming language is sensitive to whitespaces, the Web IDE can detect changes to them. 
- 
+Whitespace characters are any blank characters in a text, such as spaces and indentations. You might use whitespace to structure content in code. If your programming language is sensitive to whitespaces, the Web IDE can detect changes to them.
+
 To render whitespace in the Web IDE:
 
 1. On the left sidebar, select your avatar.
@@ -139,12 +138,12 @@ To render whitespace in the Web IDE:
 1. Select the **Render whitespace characters in the Web IDE** checkbox.
 1. Select **Save changes**.
 
-You can view changes to whitespace in diffs. 
-  
+You can view changes to whitespace in diffs.
+
 ### Show whitespace changes in diffs
 
-View changes to whitespace in diff files. For more information on whitespaces, view [Render whitespace characters in the Web IDE](#Render-whitespace-characters-in-the-Web-IDE).
- 
+View changes to whitespace in diff files. For more information on whitespaces, view [Render whitespace characters in the Web IDE](#render-whitespace-characters-in-the-Web-IDE).
+
 To view changes to whitespace in diffs:
 
 1. On the left sidebar, select your avatar.
@@ -155,48 +154,48 @@ To view changes to whitespace in diffs:
 
 To view diffs in the Web IDE:
 
-1. On the left sidebar, select **Source Control**(**{branch}**). 
+1. On the left sidebar, select **Source Control**(**{branch}**).
 1. Select the **(Changed)** file.
-  
-For more information on diffs, view [Change the diff colors](#Change-the-diff-colors).
+
+For more information on diffs, view [Change the diff colors](#change-the-diff-colors).
 
 ### Show one file per page in a merge request
 
 The **Changes** tab lets you view all file changes in a merge request on one page.
-Instead, you can choose to view one file at a time, and navigate between different files on one page. 
+Instead, you can choose to view one file at a time, and navigate between different files on one page.
 
-To show one file per page in the **Changes** tab: 
+To show one file per page in the **Changes** tab:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
-1. Select the **Show one file at a time on merge request's Changes tab** checkbox. 
+1. Select the **Show one file at a time on merge request's Changes tab** checkbox.
 1. Select **Save changes**.
 
-Click the **Previous** and **Next** buttons in the file viewer to move between files in the **Changes** tab.
+Select the **Previous** and **Next** buttons in the file viewer to move between files in the **Changes** tab.
 
-### Autocomplete characters  
+### Autocomplete characters
 
-Automatically end sentences with the character you type first in comment and description boxes. Autocompletion works only for the following characters: **", ', `, (, [, {, <, *, _**. 
+Automatically end sentences with the character you type first in comment and description boxes. Autocompletion works only for the following characters: **", ', `, (, [, {, <, *, _**.
 
 To autocomplete characters in description and comment boxes:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
-1. Select the **Surround text selection when typing quotes or brackets** checkbox. 
+1. Select the **Surround text selection when typing quotes or brackets** checkbox.
 1. Select **Save changes**.
 
 ### Automate new list items
 
-Create a new list item when you press <kbd>Enter</kbd> within a list in description and comment boxes. 
+Create a new list item when you press <kbd>Enter</kbd> within a list in description and comment boxes.
 
 To add a new list item when you press the enter key:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
-1. Select the **Automatically add new list items** checkbox. 
+1. Select the **Automatically add new list items** checkbox.
 1. Select **Save changes**.
 
 ### Change the tab width

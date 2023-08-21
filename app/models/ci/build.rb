@@ -213,10 +213,6 @@ module Ci
     state_machine :status do
       # Validating only relevant to admission controller
       # Do not transition if no admin controller
-      event :validate do
-        transition [:created, :skipped, :manual, :scheduled] => :validating, if: :runner_admission_controller?
-      end
-
       event :validated do
         transition validating: :pending, if: :admission_acceptance?
         # If job is not accepted, it is rejected, and as such has failed
@@ -224,16 +220,22 @@ module Ci
       end
 
       event :enqueue do
+        # Ensure all prerequisites are met
+        # and all jobs to be added to the queue are first
+        # validated
         transition [:created, :skipped, :manual, :scheduled] => :preparing, if: :any_unmet_prerequisites?
+        transition [:created, :skipped, :manual, :scheduled] => :validating, if: :all_met_to_become_pending?
       end
 
       event :enqueue_scheduled do
         transition scheduled: :preparing, if: :any_unmet_prerequisites?
-        transition scheduled: :pending
+        transition scheduled: :validating
       end
 
       event :enqueue_preparing do
-        transition preparing: :pending
+        # jobs must be validated before they're ready
+        # to be picked up by a runner
+        transition preparing: :validating
       end
 
       event :actionize do
@@ -348,6 +350,14 @@ module Ci
           end
         end
       end
+
+      after_transition any => validating do
+        next if enabled_runner_admission_controller?
+
+        # If the admission controller is not enabled
+        # then we immediately enqueue jobs
+        validated!
+      end
     end
 
     def self.build_matchers(project)
@@ -452,7 +462,7 @@ module Ci
       prerequisites.present?
     end
 
-    def runner_admissio_controller?
+    def enabled_runner_admission_controller?
       Feature.enabled?('runner_admission_controller')
     end
 

@@ -37,11 +37,15 @@ module Ci
         end
       end
 
+      event :enqueue do
+        transition [:created, :skipped, :manual, :scheduled] => :pending
+      end
+
       event :pending do
         transition all => :pending
       end
 
-      event :manual do
+      event nual do
         transition all => :manual
       end
 

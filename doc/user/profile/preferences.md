@@ -60,13 +60,14 @@ To change the diff colors:
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Diff colors** section. 
-1. Complete the fields.
+1. Select a color or enter a color code.
 1. Select **Save changes**.
-1. Optional. Type a color code in the fields.
+
+To change back to the default colors, clear the **Color for removed lines** and **Color for added lines** text boxes and select **Save changes**.
 
 ## Behavior
 
-The **Behavior** section lets you customize the behavior and layout of your GitLab self-managed instance. You can change your layout width and choose the default content for your homepage, group and project overview pages. You have options to customize appearence and function, such as whitespace rendering, file display, and text automation.
+Use the **Behavior** section to customize the behavior and layout of your GitLab self-managed instance. You can change your layout width and choose the default content for your homepage, group and project overview pages. You have options to customize appearance and function, like whitespace rendering, file display, and text automation.
 
 ### Change the layout width on the UI
 
@@ -77,7 +78,7 @@ To change the layout width of your UI:
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
-1. Complete the fields.
+1. Under **Layout width**, choose **Fixed** or **Fluid**.
 1. Select **Save changes**.
 
 ### Choose your homepage
@@ -87,7 +88,8 @@ Control what page you view when you select the GitLab logo (**{tanuki}**). You c
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
-1. Complete the fields.
+1. For **Homepage**, select a default.
+1. Select **Save changes**.
 
 ### Customize default content on your group overview page
 
@@ -103,7 +105,8 @@ To change the default content on your group overview page:
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
-1. Complete the fields.
+1. For **Group overivew content**, select an option.
+1. Select **Save changes**.
 
 ### Customize default content on your project overview page
 
@@ -112,7 +115,8 @@ Your project overview page is the page you view when you select **Project overvi
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
-1. Complete the fields.
+1. For **Project overivew content**, select an option.
+1. Select **Save changes**.
 
 ### Hide shortcut buttons
 
@@ -142,8 +146,8 @@ You can view changes to whitespace in diffs.
 
 To view diffs on the Web IDE, follow these steps:
 
-1. On the left sidebar, select **Source Control**(**{branch}**).
-1. Select the **(Changed)** file.
+1. On the left sidebar, select **Source Control** (**{branch}**).
+1. Under the **Changes** tab, select your file.
 
 ### Show whitespace changes in diffs
 
@@ -162,9 +166,9 @@ For more information on diffs, view [Change the diff colors](#change-the-diff-co
 ### Show one file per page in a merge request
 
 The **Changes** tab lets you view all file changes in a merge request on one page.
-Instead, you can choose to view one file at a time, and navigate between different files on one page.
+Instead, you can choose to view one file at a time.
 
-To show one file per page in the **Changes** tab:
+To show one file per page on the **Changes** tab:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
@@ -172,11 +176,11 @@ To show one file per page in the **Changes** tab:
 1. Select the **Show one file at a time on merge request's Changes tab** checkbox.
 1. Select **Save changes**.
 
-Select the **Previous** and **Next** buttons in the file viewer to move between files in the **Changes** tab.
+Then, to move between files on the **Changes** tab, below each file, select the **Previous** and **Next** buttons.
 
 ### Autocomplete characters
 
-Automatically end sentences with the character you type first in comment and description boxes. Autocompletion works only for the following characters: **", ', `, (, [, {, <, *, _**.
+When you type an opening character, such as `**"`, `'`, ```, `(`, `[`, `{`, `<`, `*`, `_**`, automatically insert the associated closing character as you type. For example, if you begin your text with an open parenthesis, GitLab can insert the closing parenthesis. Autocompletion works only in description and comment boxes.
 
 To autocomplete characters in description and comment boxes:
 
@@ -190,7 +194,7 @@ To autocomplete characters in description and comment boxes:
 
 Create a new list item when you press <kbd>Enter</kbd> within a list in description and comment boxes.
 
-To add a new list item when you press the enter key:
+To add a new list item when you press the <kbd>Enter</kbd> key:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
@@ -206,8 +210,8 @@ To adjust the default tab width:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
-1. In the **Behavior** section, find **Tab width**.
-1. Complete the fields.
+1. Go to the **Behavior** section.
+1. For **Tab width**, enter a value.
 1. Select **Save changes**.
 
 ## Localization

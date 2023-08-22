@@ -214,7 +214,7 @@ module Ci
     state_machine :status do
       # Validating only relevant to admission controller
       # Do not transition if no admin controller
-      event :validate do
+      event :validate_admission do
         transition validating: :pending, if: :admission_acceptance?
         # If job is not accepted, it is rejected, and as such has failed
         transition validating: :failed
@@ -360,7 +360,7 @@ module Ci
         # normally we'd hook into the admission controller
         # here per
         # https://docs.gitlab.com/ee/architecture/blueprints/runner_admission_controller/#mvc
-        build.validate!
+        build.validate_admission!
       end
     end
 

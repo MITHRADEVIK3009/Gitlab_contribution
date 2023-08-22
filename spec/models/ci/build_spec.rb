@@ -789,6 +789,37 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
     end
   end
 
+  describe '#validated' do
+    # Note - other tests will need updating to handle
+    # admission controller enabled state transitions
+    # once we've established this is the right path forward
+    let(:build) { create(:ci_build, :validating, pipeline: pipeline) }
+
+    before do
+      allow(build).to receive(:admission_acceptance?).and_return(accepted_admission)
+    end
+
+    context 'with accepted admission' do
+      let(:accepted_admission) { true }
+
+      it 'transitions to pending' do
+        build.validate_admission
+
+        expect(build).to be_pending
+      end
+    end
+
+    context 'with rejected admission' do
+      let(:accepted_admission) { false }
+
+      it 'transitions to failed' do
+        build.validate_admission
+
+        expect(build).to be_failed
+      end
+    end
+  end
+
   describe '#any_runners_online?' do
     subject { build.any_runners_online? }
 

@@ -108,6 +108,10 @@ FactoryBot.define do
       status { 'running' }
     end
 
+    trait :validating do
+      status { 'validating' }
+    end
+
     trait :pending do
       with_token
       queued_at { 'Di 29. Okt 09:50:59 CET 2013' }

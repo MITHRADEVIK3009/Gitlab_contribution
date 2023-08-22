@@ -37,7 +37,7 @@ module Ci
     has_one :pending_state, class_name: 'Ci::BuildPendingState', foreign_key: :build_id, inverse_of: :build
     has_one :queuing_entry, class_name: 'Ci::PendingBuild', foreign_key: :build_id, inverse_of: :build
     has_one :runtime_metadata, class_name: 'Ci::RunningBuild', foreign_key: :build_id, inverse_of: :build
-    has_one :validation_state, class_name: 'Ci::BuildValidation', foreign_key: :build_id, inverse_of: :build
+    has_one :validating_state, class_name: 'Ci::BuildValidatingState', foreign_key: :build_id, inverse_of: :build
     has_many :trace_chunks, class_name: 'Ci::BuildTraceChunk', foreign_key: :build_id, inverse_of: :build
     has_many :report_results, class_name: 'Ci::BuildReportResult', foreign_key: :build_id, inverse_of: :build
     has_one :namespace, through: :project
@@ -352,11 +352,14 @@ module Ci
         end
       end
 
-      after_transition any => validating do
+      after_transition any => :validating do
         next if enabled_runner_admission_controller?
 
         # If the admission controller is not enabled
         # then we immediately enqueue jobs
+        # normally we'd hook into the admission controller
+        # here per
+        # https://docs.gitlab.com/ee/architecture/blueprints/runner_admission_controller/#mvc
         validated!
       end
     end
@@ -470,7 +473,11 @@ module Ci
     def admission_acceptance?
       # Until this admission controller is implemented
       # this is just "true"
-      true
+      return true unless enabled_runner_admission_controller?
+
+      # when admin controller is implemented
+      # query validation state table
+      validating_state.accepted?
     end
 
     def prerequisites

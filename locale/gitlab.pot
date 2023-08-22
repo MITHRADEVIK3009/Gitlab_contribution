@@ -1330,10 +1330,10 @@ msgstr ""
 msgid "%{verb} this %{noun} as a draft."
 msgstr ""
 
-msgid "%{webhooks_link_start}%{webhook_type}%{link_end} enable you to send notifications to web applications in response to events in a group or project."
+msgid "%{webhooks_link_start}%{webhook_type}%{webhooks_link_end} enable you to send notifications to web applications in response to events in a group or project."
 msgstr ""
 
-msgid "%{webhooks_link_start}%{webhook_type}%{link_end} enable you to send notifications to web applications in response to events in a group or project. We recommend using an %{integrations_link_start}integration%{link_end} in preference to a webhook."
+msgid "%{webhooks_link_start}%{webhook_type}%{webhooks_link_end} enable you to send notifications to web applications in response to events in a group or project. We recommend using an %{integrations_link_start}integration%{integrations_link_end} in preference to a webhook."
 msgstr ""
 
 msgid "%{widget} options"
@@ -5417,6 +5417,9 @@ msgstr ""
 msgid "Analytics|Host"
 msgstr ""
 
+msgid "Analytics|Invalid visualization configuration"
+msgstr ""
+
 msgid "Analytics|Language"
 msgstr ""
 
@@ -5475,6 +5478,9 @@ msgid "Analytics|Select a visualization type"
 msgstr ""
 
 msgid "Analytics|Single Statistic"
+msgstr ""
+
+msgid "Analytics|Something is wrong with your panel visualization configuration. See %{linkStart}troubleshooting documentation%{linkEnd}."
 msgstr ""
 
 msgid "Analytics|Something went wrong while connecting to your data source. See %{linkStart}troubleshooting documentation%{linkEnd}."
@@ -15828,6 +15834,9 @@ msgstr ""
 msgid "Dependencies|Packager"
 msgstr ""
 
+msgid "Dependencies|Project list unavailable"
+msgstr ""
+
 msgid "Dependencies|Projects"
 msgstr ""
 
@@ -15844,6 +15853,9 @@ msgid "Dependencies|The component dependency path is based on the lock file. The
 msgstr ""
 
 msgid "Dependencies|There may be multiple paths"
+msgstr ""
+
+msgid "Dependencies|This group exceeds the maximum number of sub-groups of 600. We cannot accurately display a project list at this time. Please access a sub-group dependency list to view this information or see the %{linkStart}dependency list help %{linkEnd} page to learn more."
 msgstr ""
 
 msgid "Dependencies|Toggle vulnerability list"
@@ -20149,9 +20161,6 @@ msgstr ""
 msgid "Filter users"
 msgstr ""
 
-msgid "Filter..."
-msgstr ""
-
 msgid "Finalizing"
 msgstr ""
 
@@ -21541,6 +21550,9 @@ msgstr ""
 msgid "GitLabPages|Updating your Pages configuration..."
 msgstr ""
 
+msgid "GitLabPages|Use multiple versions"
+msgstr ""
+
 msgid "GitLabPages|Use unique domain"
 msgstr ""
 
@@ -21554,6 +21566,9 @@ msgid "GitLabPages|When enabled, a unique domain is generated to access pages."
 msgstr ""
 
 msgid "GitLabPages|When enabled, all attempts to visit your website through HTTP are automatically redirected to HTTPS using a response with status code 301. Requires a valid certificate for all domains. %{docs_link_start}Learn more.%{link_end}"
+msgstr ""
+
+msgid "GitLabPages|When enabled, you can create multiple versions of your pages site."
 msgstr ""
 
 msgid "GitLabPages|When using Pages under the general domain of a GitLab instance (%{pages_host}), you cannot use HTTPS with subdomains of subdomains. If your namespace or groupname contains a dot, it does not work. This is a limitation of the HTTP Over TLS protocol. HTTP pages work if you don't redirect HTTP to HTTPS. %{docs_link_start}Learn more.%{link_end}"
@@ -41501,7 +41516,7 @@ msgstr ""
 msgid "ScanResultPolicy|Attributes are automatically applied by the scanners"
 msgstr ""
 
-msgid "ScanResultPolicy|Block users from unprotecting branches"
+msgid "ScanResultPolicy|Block users from modifying protected branches"
 msgstr ""
 
 msgid "ScanResultPolicy|Choose criteria type"
@@ -48494,7 +48509,13 @@ msgstr ""
 msgid "This merge request is from an internal project to a public project."
 msgstr ""
 
+msgid "This merge request is hidden because its author has been banned"
+msgstr ""
+
 msgid "This merge request is locked."
+msgstr ""
+
+msgid "This merge request is locked. Only project members can comment."
 msgstr ""
 
 msgid "This merge request was merged. To apply this suggestion, edit this file directly."
@@ -53507,9 +53528,6 @@ msgstr ""
 msgid "WorkItem|Create %{workItemType}"
 msgstr ""
 
-msgid "WorkItem|Create objective"
-msgstr ""
-
 msgid "WorkItem|Create work item"
 msgstr ""
 
@@ -53555,7 +53573,7 @@ msgstr ""
 msgid "WorkItem|Milestone"
 msgstr ""
 
-msgid "WorkItem|New objective"
+msgid "WorkItem|New %{workItemType}"
 msgstr ""
 
 msgid "WorkItem|New task"
@@ -53697,9 +53715,6 @@ msgid "WorkItem|Test case"
 msgstr ""
 
 msgid "WorkItem|This %{workItemType} is confidential and should only be visible to team members with at least Reporter access"
-msgstr ""
-
-msgid "WorkItem|This objective is confidential and should only be visible to team members with at least Reporter access"
 msgstr ""
 
 msgid "WorkItem|This work item is not available. It either doesn't exist or you don't have permission to view it."
@@ -56158,6 +56173,9 @@ msgstr ""
 msgid "jigsaw is not defined"
 msgstr ""
 
+msgid "key result"
+msgstr ""
+
 msgid "kuromoji custom analyzer"
 msgstr ""
 
@@ -56729,6 +56747,9 @@ msgstr ""
 msgid "nounSeries|%{item}, and %{lastItem}"
 msgstr ""
 
+msgid "objective"
+msgstr ""
+
 msgid "on or after"
 msgstr ""
 
@@ -57070,6 +57091,9 @@ msgid "tag name"
 msgstr ""
 
 msgid "targeting "
+msgstr ""
+
+msgid "task"
 msgstr ""
 
 msgid "terraform states"

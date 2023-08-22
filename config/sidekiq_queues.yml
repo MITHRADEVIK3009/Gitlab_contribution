@@ -107,6 +107,8 @@
   - 1
 - - bulk_imports_finish_batched_relation_export
   - 1
+- - bulk_imports_finish_project_import
+  - 1
 - - bulk_imports_pipeline
   - 1
 - - bulk_imports_pipeline_batch
@@ -596,6 +598,8 @@
 - - security_process_scan_result_policy
   - 1
 - - security_refresh_project_policies
+  - 1
+- - security_scan_execution_policies_rule_schedule
   - 1
 - - security_scan_result_policies_sync_opened_merge_requests
   - 1

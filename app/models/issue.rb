@@ -14,7 +14,6 @@ class Issue < ApplicationRecord
   include TimeTrackable
   include ThrottledTouch
   include LabelEventable
-  include IgnorableColumns
   include MilestoneEventable
   include WhereComposite
   include StateEventable
@@ -55,8 +54,6 @@ class Issue < ApplicationRecord
 
   # This default came from the enum `issue_type` column. Defined as default in the DB
   DEFAULT_ISSUE_TYPE = :issue
-
-  ignore_column :issue_type, remove_with: '16.4', remove_after: '2023-08-22'
 
   belongs_to :project
   belongs_to :namespace, inverse_of: :issues
@@ -223,7 +220,7 @@ class Issue < ApplicationRecord
 
   scope :counts_by_state, -> { reorder(nil).group(:state_id).count }
 
-  scope :service_desk, -> { where(author: ::User.support_bot) }
+  scope :service_desk, -> { where(author: ::Users::Internal.support_bot) }
   scope :inc_relations_for_view, -> do
     includes(author: :status, assignees: :status)
     .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422155')
@@ -645,7 +642,7 @@ class Issue < ApplicationRecord
   end
 
   def from_service_desk?
-    author.id == User.support_bot.id
+    author.id == Users::Internal.support_bot.id
   end
 
   def issue_link_type

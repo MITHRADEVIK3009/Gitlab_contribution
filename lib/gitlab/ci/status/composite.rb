@@ -53,6 +53,8 @@ module Gitlab
               'created'
             elsif only_of?(:preparing, :success_with_warnings, :ignored)
               'preparing'
+            elsif only_of?(:validating, :success_with_warnings, :ignored)
+              'validating'
             elsif only_of?(:canceled, :success, :skipped, :success_with_warnings, :ignored)
               'canceled'
             elsif only_of?(:pending, :created, :skipped, :success_with_warnings, :ignored)
@@ -67,6 +69,8 @@ module Gitlab
               'scheduled'
             elsif any_of?(:preparing)
               'preparing'
+            elsif any_of?(:validating)
+              'validating'
             elsif any_of?(:created)
               'running'
             else

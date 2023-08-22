@@ -37,6 +37,7 @@ module Ci
     has_one :pending_state, class_name: 'Ci::BuildPendingState', foreign_key: :build_id, inverse_of: :build
     has_one :queuing_entry, class_name: 'Ci::PendingBuild', foreign_key: :build_id, inverse_of: :build
     has_one :runtime_metadata, class_name: 'Ci::RunningBuild', foreign_key: :build_id, inverse_of: :build
+    has_one :validation_state, class_name: 'Ci::BuildValidation', foreign_key: :build_id, inverse_of: :build
     has_many :trace_chunks, class_name: 'Ci::BuildTraceChunk', foreign_key: :build_id, inverse_of: :build
     has_many :report_results, class_name: 'Ci::BuildReportResult', foreign_key: :build_id, inverse_of: :build
     has_one :namespace, through: :project
@@ -262,11 +263,11 @@ module Ci
         build.scheduled_at = build.options_scheduled_at
       end
 
-      before_transition on: :enqueue_preparing do |build|
+      before_transition on: :validating do |build|
         !build.any_unmet_prerequisites? # If false is returned, it stops the transition
       end
 
-      before_transition any => [:pending] do |build|
+      before_transition validating: :pending do |build|
         build.ensure_token
         true
       end
@@ -284,7 +285,7 @@ module Ci
       end
 
       # rubocop:disable CodeReuse/ServiceClass
-      after_transition any => [:pending] do |build, transition|
+      after_transition validating: :pending do |build, transition|
         Ci::UpdateBuildQueueService.new.push(build, transition)
 
         build.run_after_commit do

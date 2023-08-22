@@ -12,6 +12,7 @@ module Gitlab
               Status::Build::Canceled,
               Status::Build::Created,
               Status::Build::Preparing,
+              Statys::Build::Validating,
               Status::Build::Pending,
               Status::Build::Skipped,
               Status::Build::WaitingForApproval],

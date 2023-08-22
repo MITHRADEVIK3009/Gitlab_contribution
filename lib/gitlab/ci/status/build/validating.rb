@@ -14,7 +14,7 @@ module Gitlab
               content: _('This job is being validated. ' \
                          'Job parameters are being validated ' \
                          'against policy dictating runner entity ' \
-                         'accesibility for the given job'
+                         'accesibility for the given job.'
                         )
             }
           end

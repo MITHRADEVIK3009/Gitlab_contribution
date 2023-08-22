@@ -178,17 +178,19 @@ To show one file per page on the **Changes** tab:
 
 Then, to move between files on the **Changes** tab, below each file, select the **Previous** and **Next** buttons.
 
-### Autocomplete characters
+### Auto-enclose characters
 
-When you type an opening character, such as `**"`, `'`, ```, `(`, `[`, `{`, `<`, `*`, `_**`, automatically insert the associated closing character as you type. For example, if you begin your text with an open parenthesis, GitLab can insert the closing parenthesis. Autocompletion works only in description and comment boxes.
+Set text to automatically add the corresponding closing character, such as a bracket, when you type the opening one. This setting works only in description and comment boxes and for the following characters: `**"`, `'`, ```, `(`, `[`, `{`, `<`, `*`, `_**`.
 
-To autocomplete characters in description and comment boxes:
+To auto-enclose characters in description and comment boxes:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Go to the **Behavior** section.
 1. Select the **Surround text selection when typing quotes or brackets** checkbox.
 1. Select **Save changes**.
+
+In a description or comment box, type a word, highlight it, then type an opening character while the word is highlighted. The word will enclose with the opening and closing characters automatically.
 
 ### Automate new list items
 

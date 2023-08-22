@@ -45,7 +45,7 @@ module Ci
         transition all => :pending
       end
 
-      event nual do
+      event :manual do
         transition all => :manual
       end
 

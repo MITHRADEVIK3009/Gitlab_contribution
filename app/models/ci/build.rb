@@ -352,15 +352,15 @@ module Ci
         end
       end
 
-      after_transition any => :validating do
-        next if enabled_runner_admission_controller?
+      after_transition any => :validating do |build|
+        next if build.enabled_runner_admission_controller?
 
         # If the admission controller is not enabled
         # then we immediately enqueue jobs
         # normally we'd hook into the admission controller
         # here per
         # https://docs.gitlab.com/ee/architecture/blueprints/runner_admission_controller/#mvc
-        validated!
+        build.validated!
       end
     end
 
@@ -467,7 +467,11 @@ module Ci
     end
 
     def enabled_runner_admission_controller?
-      Feature.enabled?('runner_admission_controller')
+      false
+      # admission controller is not a feature as of yet
+      # nor should this change introduce one
+      # but this check should be made as below once it is
+      # Feature.enabled?('runner_admission_controller')
     end
 
     def admission_acceptance?

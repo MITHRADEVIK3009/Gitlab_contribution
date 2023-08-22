@@ -217,7 +217,7 @@ To adjust the default tab width:
 
 ## Localization
 
-Change localization setings such as your language, calendar start day, and time preferences.
+Change localization settings such as your language, calendar start day, and time preferences.
 
 ### Change your display language on the GitLab UI
 

@@ -219,28 +219,53 @@ RSpec.describe User, feature_category: :user_profile do
     end
 
     describe '#user_detail' do
-      it 'does not persist `user_detail` by default' do
-        expect(create(:user).user_detail).not_to be_persisted
+      context 'when user is not persisted' do
+        let(:user) { build(:user) }
+
+        it 'builds `user_detail`' do
+          expect(user.user_detail).to be_instance_of(UserDetail)
+          expect(user.user_detail).not_to be_persisted
+        end
       end
 
-      shared_examples 'delegated field' do |field|
-        it 'creates `user_detail` when the field is given' do
-          user = create(:user, field => 'my field')
+      context 'when user is persisted' do
+        let(:user) { create(:user) }
 
+        it 'creates `user_detail`' do
+          expect(UserDetail.exists?(user_id: user.id)).to eq(false)
+
+          user.user_detail
+
+          expect(UserDetail.exists?(user_id: user.id)).to eq(true)
+
+          expect(user.user_detail).to be_instance_of(UserDetail)
           expect(user.user_detail).to be_persisted
-          expect(user.user_detail[field]).to eq('my field')
         end
+      end
 
-        it 'delegates to `user_detail`' do
-          user = create(:user, field => 'my field')
+      shared_examples 'delegated field' do |field, value = 'field value'|
+        context "when #{field} field" do
+          it 'creates `user_detail` when the field is given', :aggregate_failures do
+            user = create(:user, field => value)
 
-          expect(user.public_send(field)).to eq(user.user_detail[field])
-        end
+            expect(user.user_detail).to be_persisted
+            expect(user.user_detail[field]).to eq(value)
+          end
 
-        it 'creates `user_detail` when first updated' do
-          user = create(:user)
+          it 'delegates the field to `user_detail`' do
+            user = create(:user, field => value)
 
-          expect { user.update!(field => 'my field') }.to change { user.user_detail.persisted? }.from(false).to(true)
+            expect(user.public_send(field)).to eq(user.user_detail[field])
+          end
+
+          it 'creates `user_detail` when the field is first updated', :aggregate_failures do
+            user = create(:user)
+
+            user.update!(field => value)
+
+            expect(user.user_detail).to be_persisted
+            expect(user.user_detail[field]).to eq(value)
+          end
         end
       end
 
@@ -250,36 +275,27 @@ RSpec.describe User, feature_category: :user_profile do
       it_behaves_like 'delegated field', :skype
       it_behaves_like 'delegated field', :location
       it_behaves_like 'delegated field', :organization
+      it_behaves_like 'delegated field', :website_url, 'https://example.com'
+      it_behaves_like 'delegated field', :pronouns, 'they/them'
+      it_behaves_like 'delegated field', :pronunciation, 'uhg-zaam-pl'
 
-      it 'creates `user_detail` when `website_url` is given' do
-        user = create(:user, website_url: 'https://example.com')
+      context 'when race condition' do
+        it 'handles it properly' do
+          user = create(:user)
+          stale_user = described_class.find(user.id)
 
-        expect(user.user_detail).to be_persisted
-        expect(user.user_detail.website_url).to eq('https://example.com')
-      end
+          user.user_detail
+          stale_user.user_detail
 
-      it 'delegates `website_url` to `user_detail`' do
-        user = create(:user, website_url: 'http://example.com')
+          user.update!(bio: 'hello')
 
-        expect(user.website_url).to eq(user.user_detail.website_url)
-      end
+          expect { stale_user.update!(pronunciation: 'my-pronunciation') }.not_to raise_error
 
-      it 'creates `user_detail` when `website_url` is first updated' do
-        user = create(:user)
+          user.reload
 
-        expect { user.update!(website_url: 'https://example.com') }.to change { user.user_detail.persisted? }.from(false).to(true)
-      end
-
-      it 'delegates `pronouns` to `user_detail`' do
-        user = create(:user, pronouns: 'they/them')
-
-        expect(user.pronouns).to eq(user.user_detail.pronouns)
-      end
-
-      it 'delegates `pronunciation` to `user_detail`' do
-        user = create(:user, name: 'Example', pronunciation: 'uhg-zaam-pl')
-
-        expect(user.pronunciation).to eq(user.user_detail.pronunciation)
+          expect(user.bio).to eq('hello')
+          expect(user.pronunciation).to eq('my-pronunciation')
+        end
       end
     end
 
@@ -450,7 +466,7 @@ RSpec.describe User, feature_category: :user_profile do
 
   describe 'validations' do
     describe 'password' do
-      let!(:user) { build_stubbed(:user) }
+      let!(:user) { build_stubbed(:user, user_detail: build_stubbed(:user_detail)) }
 
       before do
         allow(Devise).to receive(:password_length).and_return(8..128)
@@ -622,7 +638,7 @@ RSpec.describe User, feature_category: :user_profile do
       end
 
       context 'when username is changed' do
-        let(:user) { build_stubbed(:user, username: 'old_path', namespace: build_stubbed(:user_namespace)) }
+        let(:user) { build_stubbed(:user, username: 'old_path', namespace: build_stubbed(:user_namespace), user_detail: build_stubbed(:user_detail)) }
 
         it 'validates move_dir is allowed for the namespace' do
           expect(user.namespace).to receive(:any_project_has_container_registry_tags?).and_return(true)
@@ -5343,56 +5359,6 @@ RSpec.describe User, feature_category: :user_profile do
     end
   end
 
-  describe '.ghost' do
-    it "creates a ghost user if one isn't already present" do
-      ghost = described_class.ghost
-
-      expect(ghost).to be_ghost
-      expect(ghost).to be_persisted
-      expect(ghost.namespace).not_to be_nil
-      expect(ghost.namespace).to be_persisted
-      expect(ghost.user_type).to eq 'ghost'
-    end
-
-    it 'does not create a second ghost user if one is already present' do
-      expect do
-        described_class.ghost
-        described_class.ghost
-      end.to change { described_class.count }.by(1)
-      expect(described_class.ghost).to eq(described_class.ghost)
-    end
-
-    context "when a regular user exists with the username 'ghost'" do
-      it 'creates a ghost user with a non-conflicting username' do
-        create(:user, username: 'ghost')
-        ghost = described_class.ghost
-
-        expect(ghost).to be_persisted
-        expect(ghost.username).to eq('ghost1')
-      end
-    end
-
-    context "when a regular user exists with the email 'ghost@example.com'" do
-      it 'creates a ghost user with a non-conflicting email' do
-        create(:user, email: 'ghost@example.com')
-        ghost = described_class.ghost
-
-        expect(ghost).to be_persisted
-        expect(ghost.email).to eq('ghost1@example.com')
-      end
-    end
-
-    context 'when a domain allowlist is in place' do
-      before do
-        stub_application_setting(domain_allowlist: ['gitlab.com'])
-      end
-
-      it 'creates a ghost user' do
-        expect(described_class.ghost).to be_persisted
-      end
-    end
-  end
-
   describe '#update_two_factor_requirement' do
     let(:user) { create :user }
 
@@ -6088,7 +6054,7 @@ RSpec.describe User, feature_category: :user_profile do
           it 'creates an abuse report with the correct data' do
             expect { subject }.to change { AbuseReport.count }.from(0).to(1)
             expect(AbuseReport.last.attributes).to include({
-              reporter_id: described_class.security_bot.id,
+              reporter_id: Users::Internal.security_bot.id,
               user_id: user.id,
               category: "spam",
               message: 'Potential spammer account deletion'
@@ -6109,7 +6075,9 @@ RSpec.describe User, feature_category: :user_profile do
           end
 
           context 'when there is an existing abuse report' do
-            let!(:abuse_report) { create(:abuse_report, user: user, reporter: described_class.security_bot, message: 'Existing') }
+            let!(:abuse_report) do
+              create(:abuse_report, user: user, reporter: Users::Internal.security_bot, message: 'Existing')
+            end
 
             it 'updates the abuse report' do
               subject
@@ -7535,66 +7503,6 @@ RSpec.describe User, feature_category: :user_profile do
     end
   end
 
-  context 'bot users' do
-    shared_examples 'bot users' do |bot_type|
-      it 'creates the user if it does not exist' do
-        expect do
-          described_class.public_send(bot_type)
-        end.to change { User.where(user_type: bot_type).count }.by(1)
-      end
-
-      it 'creates a route for the namespace of the created user' do
-        bot_user = described_class.public_send(bot_type)
-
-        expect(bot_user.namespace.route).to be_present
-      end
-
-      it 'does not create a new user if it already exists' do
-        described_class.public_send(bot_type)
-
-        expect do
-          described_class.public_send(bot_type)
-        end.not_to change { User.count }
-      end
-    end
-
-    shared_examples 'bot user avatars' do |bot_type, avatar_filename|
-      it 'sets the custom avatar for the created bot' do
-        bot_user = described_class.public_send(bot_type)
-
-        expect(bot_user.avatar.url).to be_present
-        expect(bot_user.avatar.filename).to eq(avatar_filename)
-      end
-    end
-
-    it_behaves_like 'bot users', :alert_bot
-    it_behaves_like 'bot users', :support_bot
-    it_behaves_like 'bot users', :migration_bot
-    it_behaves_like 'bot users', :security_bot
-    it_behaves_like 'bot users', :ghost
-    it_behaves_like 'bot users', :automation_bot
-    it_behaves_like 'bot users', :admin_bot
-
-    it_behaves_like 'bot user avatars', :alert_bot, 'alert-bot.png'
-    it_behaves_like 'bot user avatars', :support_bot, 'support-bot.png'
-    it_behaves_like 'bot user avatars', :security_bot, 'security-bot.png'
-    it_behaves_like 'bot user avatars', :automation_bot, 'support-bot.png'
-    it_behaves_like 'bot user avatars', :admin_bot, 'admin-bot.png'
-
-    context 'when bot is the support_bot' do
-      subject { described_class.support_bot }
-
-      it { is_expected.to be_confirmed }
-    end
-
-    context 'when bot is the admin bot' do
-      subject { described_class.admin_bot }
-
-      it { is_expected.to be_admin }
-      it { is_expected.to be_confirmed }
-    end
-  end
-
   describe '#confirmation_required_on_sign_in?' do
     subject { user.confirmation_required_on_sign_in? }
 
@@ -7868,7 +7776,7 @@ RSpec.describe User, feature_category: :user_profile do
     let_it_be(:external_user) { create(:user, :external) }
     let_it_be(:unconfirmed_user) { create(:user, confirmed_at: nil) }
     let_it_be(:omniauth_user) { create(:omniauth_user, provider: 'twitter', extern_uid: '123456') }
-    let_it_be(:internal_user) { User.alert_bot.tap { |u| u.confirm } }
+    let_it_be(:internal_user) { Users::Internal.alert_bot.tap { |u| u.confirm } }
 
     it 'does not return blocked or banned users' do
       expect(described_class.without_forbidden_states).to match_array(

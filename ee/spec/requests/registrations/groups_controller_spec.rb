@@ -3,8 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe 'Project creation via Registrations::GroupsController',
-  type: :request, feature_category: :groups_and_projects do
-  let_it_be(:user) { create(:user) }
+  type: :request, feature_category: :onboarding do
+  let_it_be(:user) { create(:user, :with_user_detail) }
   let_it_be(:group) { create(:group) }
 
   describe 'POST #create' do

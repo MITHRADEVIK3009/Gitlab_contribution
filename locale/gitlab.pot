@@ -1330,10 +1330,10 @@ msgstr ""
 msgid "%{verb} this %{noun} as a draft."
 msgstr ""
 
-msgid "%{webhooks_link_start}%{webhook_type}%{link_end} enable you to send notifications to web applications in response to events in a group or project."
+msgid "%{webhooks_link_start}%{webhook_type}%{webhooks_link_end} enable you to send notifications to web applications in response to events in a group or project."
 msgstr ""
 
-msgid "%{webhooks_link_start}%{webhook_type}%{link_end} enable you to send notifications to web applications in response to events in a group or project. We recommend using an %{integrations_link_start}integration%{link_end} in preference to a webhook."
+msgid "%{webhooks_link_start}%{webhook_type}%{webhooks_link_end} enable you to send notifications to web applications in response to events in a group or project. We recommend using an %{integrations_link_start}integration%{integrations_link_end} in preference to a webhook."
 msgstr ""
 
 msgid "%{widget} options"
@@ -5017,6 +5017,9 @@ msgstr ""
 msgid "An error occurred while fetching label colors."
 msgstr ""
 
+msgid "An error occurred while fetching labels, please try again."
+msgstr ""
+
 msgid "An error occurred while fetching participants"
 msgstr ""
 
@@ -5200,6 +5203,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "An error occurred while saving your settings. Try saving them again."
+msgstr ""
+
+msgid "An error occurred while searching for labels, please try again."
 msgstr ""
 
 msgid "An error occurred while triggering the job."
@@ -5417,6 +5423,9 @@ msgstr ""
 msgid "Analytics|Host"
 msgstr ""
 
+msgid "Analytics|Invalid visualization configuration"
+msgstr ""
+
 msgid "Analytics|Language"
 msgstr ""
 
@@ -5475,6 +5484,9 @@ msgid "Analytics|Select a visualization type"
 msgstr ""
 
 msgid "Analytics|Single Statistic"
+msgstr ""
+
+msgid "Analytics|Something is wrong with your panel visualization configuration. See %{linkStart}troubleshooting documentation%{linkEnd}."
 msgstr ""
 
 msgid "Analytics|Something went wrong while connecting to your data source. See %{linkStart}troubleshooting documentation%{linkEnd}."
@@ -7890,9 +7902,6 @@ msgid "BoardNewEpic|No matching results"
 msgstr ""
 
 msgid "BoardNewEpic|Search groups"
-msgstr ""
-
-msgid "BoardNewEpic|Select a group"
 msgstr ""
 
 msgid "BoardNewIssue|No matching results"
@@ -15828,6 +15837,9 @@ msgstr ""
 msgid "Dependencies|Packager"
 msgstr ""
 
+msgid "Dependencies|Project list unavailable"
+msgstr ""
+
 msgid "Dependencies|Projects"
 msgstr ""
 
@@ -15844,6 +15856,9 @@ msgid "Dependencies|The component dependency path is based on the lock file. The
 msgstr ""
 
 msgid "Dependencies|There may be multiple paths"
+msgstr ""
+
+msgid "Dependencies|This group exceeds the maximum number of sub-groups of 600. We cannot accurately display a project list at this time. Please access a sub-group dependency list to view this information or see the %{linkStart}dependency list help %{linkEnd} page to learn more."
 msgstr ""
 
 msgid "Dependencies|Toggle vulnerability list"
@@ -20149,9 +20164,6 @@ msgstr ""
 msgid "Filter users"
 msgstr ""
 
-msgid "Filter..."
-msgstr ""
-
 msgid "Finalizing"
 msgstr ""
 
@@ -21541,6 +21553,9 @@ msgstr ""
 msgid "GitLabPages|Updating your Pages configuration..."
 msgstr ""
 
+msgid "GitLabPages|Use multiple versions"
+msgstr ""
+
 msgid "GitLabPages|Use unique domain"
 msgstr ""
 
@@ -21554,6 +21569,9 @@ msgid "GitLabPages|When enabled, a unique domain is generated to access pages."
 msgstr ""
 
 msgid "GitLabPages|When enabled, all attempts to visit your website through HTTP are automatically redirected to HTTPS using a response with status code 301. Requires a valid certificate for all domains. %{docs_link_start}Learn more.%{link_end}"
+msgstr ""
+
+msgid "GitLabPages|When enabled, you can create multiple versions of your pages site."
 msgstr ""
 
 msgid "GitLabPages|When using Pages under the general domain of a GitLab instance (%{pages_host}), you cannot use HTTPS with subdomains of subdomains. If your namespace or groupname contains a dot, it does not work. This is a limitation of the HTTP Over TLS protocol. HTTP pages work if you don't redirect HTTP to HTTPS. %{docs_link_start}Learn more.%{link_end}"
@@ -21811,9 +21829,6 @@ msgstr ""
 msgid "GlobalSearch|Search GitLab"
 msgstr ""
 
-msgid "GlobalSearch|Search GitLab %{kbdOpen}/%{kbdClose}"
-msgstr ""
-
 msgid "GlobalSearch|Search for projects, issues, etc."
 msgstr ""
 
@@ -21842,6 +21857,9 @@ msgid "GlobalSearch|There was an error fetching search autocomplete suggestions.
 msgstr ""
 
 msgid "GlobalSearch|There was an error fetching the \"Syntax Options\" document."
+msgstr ""
+
+msgid "GlobalSearch|Type %{kbdOpen}/%{kbdClose} to search"
 msgstr ""
 
 msgid "GlobalSearch|Type and press the enter key to submit search."
@@ -26241,7 +26259,7 @@ msgstr ""
 msgid "Issues, merge requests, pushes, and comments."
 msgstr ""
 
-msgid "IssuesAnalytics|After you begin creating issues for your projects, we can start tracking and displaying metrics for them"
+msgid "IssuesAnalytics|After you begin creating issues for your projects, we can start tracking and displaying metrics for them."
 msgstr ""
 
 msgid "IssuesAnalytics|Avg/Month:"
@@ -26253,7 +26271,7 @@ msgstr ""
 msgid "IssuesAnalytics|Issues created per month"
 msgstr ""
 
-msgid "IssuesAnalytics|Last 12 months"
+msgid "IssuesAnalytics|Last 12 months (%{chartDateRange})"
 msgstr ""
 
 msgid "IssuesAnalytics|Sorry, your filter produced no results"
@@ -26262,7 +26280,7 @@ msgstr ""
 msgid "IssuesAnalytics|There are no issues for the projects in your group"
 msgstr ""
 
-msgid "IssuesAnalytics|To widen your search, change or remove filters in the filter bar above"
+msgid "IssuesAnalytics|To widen your search, change or remove filters in the filter bar above."
 msgstr ""
 
 msgid "IssuesAnalytics|Total:"
@@ -41501,7 +41519,7 @@ msgstr ""
 msgid "ScanResultPolicy|Attributes are automatically applied by the scanners"
 msgstr ""
 
-msgid "ScanResultPolicy|Block users from unprotecting branches"
+msgid "ScanResultPolicy|Block users from modifying protected branches"
 msgstr ""
 
 msgid "ScanResultPolicy|Choose criteria type"
@@ -41783,13 +41801,10 @@ msgstr ""
 msgid "Search or filter commits"
 msgstr ""
 
-msgid "Search or filter results"
-msgstr ""
-
-msgid "Search or filter results..."
-msgstr ""
-
 msgid "Search or filter results…"
+msgstr ""
+
+msgid "Search or go to…"
 msgstr ""
 
 msgid "Search page"
@@ -42345,9 +42360,6 @@ msgstr ""
 msgid "SecurityOrchestration|If any scanner finds a newly detected critical vulnerability in an open merge request targeting the master branch, then require two approvals from any member of App security."
 msgstr ""
 
-msgid "SecurityOrchestration|Important info about protected branch"
-msgstr ""
-
 msgid "SecurityOrchestration|Individual users"
 msgstr ""
 
@@ -42633,9 +42645,6 @@ msgid "SecurityOrchestration|When license scanner finds any license except %{lic
 msgstr ""
 
 msgid "SecurityOrchestration|When license scanner finds any license matching %{licenses}%{detection} in an open merge request %{targeting}%{branches}%{branchExceptionsString}"
-msgstr ""
-
-msgid "SecurityOrchestration|When this policy is enabled, protected branches cannot be unprotected and users will not be allowed to force push to protected branches."
 msgstr ""
 
 msgid "SecurityOrchestration|With the following customized CI variables:"
@@ -47456,9 +47465,6 @@ msgstr ""
 msgid "The parent epic is confidential and can only contain confidential epics and issues"
 msgstr ""
 
-msgid "The parsed YAML is too big"
-msgstr ""
-
 msgid "The password for the Jenkins server."
 msgstr ""
 
@@ -47901,6 +47907,9 @@ msgid "There was an error fetching the top labels for the selected group"
 msgstr ""
 
 msgid "There was an error fetching the variables."
+msgstr ""
+
+msgid "There was an error fetching this merge request's pipelines."
 msgstr ""
 
 msgid "There was an error fetching value stream analytics stages."
@@ -48494,7 +48503,13 @@ msgstr ""
 msgid "This merge request is from an internal project to a public project."
 msgstr ""
 
+msgid "This merge request is hidden because its author has been banned"
+msgstr ""
+
 msgid "This merge request is locked."
+msgstr ""
+
+msgid "This merge request is locked. Only project members can comment."
 msgstr ""
 
 msgid "This merge request was merged. To apply this suggestion, edit this file directly."
@@ -53507,9 +53522,6 @@ msgstr ""
 msgid "WorkItem|Create %{workItemType}"
 msgstr ""
 
-msgid "WorkItem|Create objective"
-msgstr ""
-
 msgid "WorkItem|Create work item"
 msgstr ""
 
@@ -53555,7 +53567,7 @@ msgstr ""
 msgid "WorkItem|Milestone"
 msgstr ""
 
-msgid "WorkItem|New objective"
+msgid "WorkItem|New %{workItemType}"
 msgstr ""
 
 msgid "WorkItem|New task"
@@ -53697,9 +53709,6 @@ msgid "WorkItem|Test case"
 msgstr ""
 
 msgid "WorkItem|This %{workItemType} is confidential and should only be visible to team members with at least Reporter access"
-msgstr ""
-
-msgid "WorkItem|This objective is confidential and should only be visible to team members with at least Reporter access"
 msgstr ""
 
 msgid "WorkItem|This work item is not available. It either doesn't exist or you don't have permission to view it."
@@ -56158,6 +56167,9 @@ msgstr ""
 msgid "jigsaw is not defined"
 msgstr ""
 
+msgid "key result"
+msgstr ""
+
 msgid "kuromoji custom analyzer"
 msgstr ""
 
@@ -56633,6 +56645,9 @@ msgstr ""
 msgid "must be less than the limit of %{tag_limit} tags"
 msgstr ""
 
+msgid "must be owned by the user's enterprise group"
+msgstr ""
+
 msgid "must be set for a project namespace"
 msgstr ""
 
@@ -56727,6 +56742,9 @@ msgid "nounSeries|%{item}, %{nextItem}"
 msgstr ""
 
 msgid "nounSeries|%{item}, and %{lastItem}"
+msgstr ""
+
+msgid "objective"
 msgstr ""
 
 msgid "on or after"
@@ -57070,6 +57088,9 @@ msgid "tag name"
 msgstr ""
 
 msgid "targeting "
+msgstr ""
+
+msgid "task"
 msgstr ""
 
 msgid "terraform states"

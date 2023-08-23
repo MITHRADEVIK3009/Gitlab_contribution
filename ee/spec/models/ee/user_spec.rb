@@ -56,6 +56,120 @@ RSpec.describe User, feature_category: :system_access do
 
       expect(user).to be_invalid
     end
+
+    describe 'enterprise_user_email_change', :saas, :aggregate_failures do
+      let(:new_email) { 'new-email@example.com' }
+
+      before do
+        stub_licensed_features(domain_verification: true)
+      end
+
+      context 'when user is not an enterprise user' do
+        let(:user) { create(:user) }
+
+        context 'when email is not changed' do
+          it 'is not applied' do
+            expect(user).not_to receive(:enterprise_user_email_change)
+
+            expect(user).to be_valid
+          end
+        end
+
+        context 'when email is changed' do
+          it 'is not applied' do
+            user.email = new_email
+
+            expect(user).not_to receive(:enterprise_user_email_change)
+
+            expect(user).to be_valid
+          end
+        end
+      end
+
+      context 'when user is an enterprise user' do
+        let(:user) { create(:user, :enterprise_user) }
+
+        # Neither domain removal/expiration nor change in group plan disassociates related enterprise users from enterprise group
+        # see https://gitlab.com/gitlab-org/gitlab/-/issues/406277.
+        # However, in that case, the group will not be considered an owner of the existing emails of their enterprise users anymore.
+        # To prevent making enterprise users of the group invalid in that case,
+        # this validation should be only applied when an enterprise user's email is being changed.
+        context 'when email is not changed' do
+          it 'is not applied' do
+            expect(user).not_to receive(:enterprise_user_email_change)
+
+            expect(user).to be_valid
+          end
+        end
+
+        context 'when email is changed' do
+          context 'when new email is not owned by the enterprise group' do
+            it 'is applied and makes user record invalid' do
+              user.email = new_email
+
+              expect(user).to receive(:enterprise_user_email_change).and_call_original
+
+              expect(user).to be_invalid
+              expect(user.errors.full_messages).to include("Email must be owned by the user's enterprise group")
+            end
+
+            context 'when skip_enterprise_user_email_change_restrictions! is enabled' do
+              before do
+                user.skip_enterprise_user_email_change_restrictions!
+              end
+
+              it 'is not applied' do
+                user.email = new_email
+
+                expect(user).not_to receive(:enterprise_user_email_change)
+
+                expect(user).to be_valid
+              end
+            end
+
+            context 'when enterprise_users_automatic_claim FF is disabled' do
+              before do
+                stub_feature_flags(enterprise_users_automatic_claim: false)
+              end
+
+              it 'is not applied' do
+                user.email = new_email
+
+                expect(user).not_to receive(:enterprise_user_email_change)
+
+                expect(user).to be_valid
+              end
+            end
+
+            context 'when new email has invalid format' do
+              let(:new_email) { 'invalid_email_format' }
+
+              it 'is applied and makes user record invalid' do
+                user.email = new_email
+
+                expect(user).to receive(:enterprise_user_email_change).and_call_original
+
+                expect(user).to be_invalid
+                expect(user.errors.full_messages).to include("Email must be owned by the user's enterprise group")
+              end
+            end
+          end
+
+          context 'when new email is owned by the enterprise group' do
+            let(:enterprise_group_verified_domain) { create(:pages_domain, project: create(:project, group: user.user_detail.enterprise_group)) }
+            let(:new_email) { "new-email@#{enterprise_group_verified_domain.domain}" }
+
+            it 'is applied but does not make user record invalid' do
+              user.email = new_email
+
+              expect(user).to receive(:enterprise_user_email_change).and_call_original
+
+              expect(user).to be_valid
+            end
+          end
+        end
+      end
+    end
   end
 
   describe "scopes" do
@@ -275,6 +389,7 @@ RSpec.describe User, feature_category: :system_access do
               it 'schedules Groups::EnterpriseUsers::DisassociateWorker' do
                 expect(Groups::EnterpriseUsers::DisassociateWorker).to receive(:perform_async).with(user.id)
 
+                user.skip_enterprise_user_email_change_restrictions!
                 user.update!(email: 'new-email@example.com')
               end
             end
@@ -645,18 +760,29 @@ RSpec.describe User, feature_category: :system_access do
       let!(:group_1) { create(:group, name: 'group-1') }
       let!(:group_2) { create(:group, name: 'group-2') }
       let!(:group_3) { create(:group, name: 'group-3') }
+      let!(:group_4) { create(:group, name: 'group-4') }
 
       let!(:subgroup_1) { create(:group, parent: group_1, name: 'subgroup-1') }
       let!(:subgroup_2) { create(:group, parent: group_2, name: 'subgroup-2') }
       let!(:subgroup_3) { create(:group, parent: group_3, name: 'subgroup-3') }
+      let!(:subgroup_4) { create(:group, parent: group_4, name: 'subgroup-4') }
+
+      let!(:subsubgroup_1) { create(:group, parent: subgroup_1, name: 'sub-subgroup-1') }
+      let!(:subsubgroup_4) { create(:group, parent: subgroup_4, name: 'sub-subgroup-4') }
 
       before do
         group_1.update!(custom_project_templates_group_id: subgroup_1.id)
         group_2.update!(custom_project_templates_group_id: subgroup_2.id)
         group_3.update!(custom_project_templates_group_id: subgroup_3.id)
 
+        subgroup_1.update!(custom_project_templates_group_id: subsubgroup_1.id)
+        subgroup_4.update!(custom_project_templates_group_id: subsubgroup_4.id)
+
         create(:project, namespace: subgroup_1)
         create(:project, namespace: subgroup_2)
+
+        create(:project, namespace: subsubgroup_1)
+        create(:project, namespace: subsubgroup_4)
       end
 
       context 'when the access level of the user is below the required one' do
@@ -674,6 +800,7 @@ RSpec.describe User, feature_category: :system_access do
           group_1.add_developer(user)
           group_2.add_maintainer(user)
           group_3.add_developer(user)
+          subgroup_4.add_developer(user)
         end
 
         context 'when a Group ID is passed' do
@@ -689,8 +816,8 @@ RSpec.describe User, feature_category: :system_access do
           it 'returns all available Groups' do
             groups = user.available_subgroups_with_custom_project_templates
 
-            expect(groups.to_a.size).to eq(2)
-            expect(groups.map(&:name)).to include('subgroup-1', 'subgroup-2')
+            expect(groups.to_a.size).to eq(4)
+            expect(groups.map(&:name)).to include('subgroup-1', 'subgroup-2', 'sub-subgroup-1', 'sub-subgroup-4')
           end
 
           it 'excludes Groups with the configured setting but without projects' do
@@ -701,17 +828,22 @@ RSpec.describe User, feature_category: :system_access do
         end
 
         context 'when namespace plan is checked', :saas do
+          let(:bronze_plan) { create(:bronze_plan) }
+          let(:ultimate_plan) { create(:ultimate_plan) }
+
           before do
-            create(:gitlab_subscription, namespace: group_1, hosted_plan: create(:bronze_plan))
-            create(:gitlab_subscription, namespace: group_2, hosted_plan: create(:ultimate_plan))
-            allow(Gitlab::CurrentSettings).to receive(:should_check_namespace_plan?) { true }
+            stub_ee_application_setting(should_check_namespace_plan: true)
+
+            create(:gitlab_subscription, namespace: group_1, hosted_plan: bronze_plan)
+            create(:gitlab_subscription, namespace: group_2, hosted_plan: ultimate_plan)
+            create(:gitlab_subscription, namespace: group_4, hosted_plan: ultimate_plan)
           end
 
           it 'returns groups on ultimate or premium plans' do
             groups = user.available_subgroups_with_custom_project_templates
 
-            expect(groups.to_a.size).to eq(1)
-            expect(groups.map(&:name)).to include('subgroup-2')
+            expect(groups.to_a.size).to eq(2)
+            expect(groups.map(&:name)).to match_array(%w[subgroup-2 sub-subgroup-4])
           end
         end
       end
@@ -2934,7 +3066,7 @@ RSpec.describe User, feature_category: :system_access do
   end
 
   describe '#lock_access!' do
-    let_it_be(:gitlab_admin_bot) { described_class.admin_bot }
+    let_it_be(:gitlab_admin_bot) { Users::Internal.admin_bot }
     let_it_be_with_reload(:user) { create(:user) }
 
     subject { user.lock_access! }
@@ -3153,6 +3285,44 @@ RSpec.describe User, feature_category: :system_access do
       }
 
       expect(subject).to eql(details_hash)
+    end
+  end
+
+  describe 'audits' do
+    context 'audit events' do
+      it 'audits the confirmation request' do
+        user = create :user
+        unconfirmed_email = 'first-unconfirmed-email@example.com'
+
+        expect(::Gitlab::Audit::Auditor).to(receive(:audit).with(hash_including({
+          author: user,
+          scope: user,
+          target: user,
+          name: 'email_confirmation_sent',
+          message: "Confirmation instructions sent to: #{unconfirmed_email}",
+          additional_details: hash_including({
+            current_email: user.email,
+            target_type: 'Email',
+            unconfirmed_email: unconfirmed_email
+          })
+        })).and_call_original)
+
+        user.update!(email: unconfirmed_email)
+      end
+    end
+  end
+
+  describe '#skip_enterprise_user_email_change_restrictions?' do
+    it 'returns false by default' do
+      expect(user.skip_enterprise_user_email_change_restrictions?).to be_falsey
+    end
+
+    context 'when skip_enterprise_user_email_change_restrictions! is enabled' do
+      it 'returns true' do
+        user.skip_enterprise_user_email_change_restrictions!
+
+        expect(user.skip_enterprise_user_email_change_restrictions?).to be_truthy
+      end
     end
   end
 end

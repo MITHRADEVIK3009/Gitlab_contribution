@@ -1352,7 +1352,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   end
 
   context 'visual review bot' do
-    let(:current_user) { User.visual_review_bot }
+    let(:current_user) { Users::Internal.visual_review_bot }
 
     it { expect_allowed(:create_note) }
     it { expect_disallowed(:read_note) }
@@ -2537,7 +2537,12 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     context 'for a member role with read_vulnerability true' do
       let(:member_role_abilities) { { read_vulnerability: true } }
       let(:allowed_abilities) do
-        [:read_vulnerability, :read_security_resource, :create_vulnerability_export]
+        [
+          :access_security_and_compliance,
+          :create_vulnerability_export,
+          :read_security_resource,
+          :read_vulnerability
+        ]
       end
 
       it_behaves_like 'custom roles abilities'
@@ -2579,7 +2584,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     let(:project) { build_stubbed(:project, namespace: namespace) }
 
     context 'when user is suggested_reviewers_bot' do
-      let(:current_user) { User.suggested_reviewers_bot }
+      let(:current_user) { Users::Internal.suggested_reviewers_bot }
 
       where(:suggested_reviewers_available, :token_creation_allowed, :allowed) do
         false | false | false

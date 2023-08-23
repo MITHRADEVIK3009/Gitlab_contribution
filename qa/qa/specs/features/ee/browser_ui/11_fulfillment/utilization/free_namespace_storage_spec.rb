@@ -4,7 +4,11 @@ module QA
   RSpec.describe 'Fulfillment', :runner, :requires_admin,
     only: { subdomain: :staging },
     feature_flag: { name: 'namespace_storage_limit', scope: :group },
-    product_group: :utilization do
+    product_group: :utilization,
+    quarantine: {
+      issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422570',
+      type: :stale
+    } do
     describe 'Utilization' do
       include Runtime::Fixtures
 
@@ -13,12 +17,7 @@ module QA
       let(:hash) { SecureRandom.hex(8) }
       let(:content) { Faker::Lorem.paragraph(sentence_count: 1000) }
 
-      let(:owner_user) do
-        Resource::User.fabricate_via_api! do |user|
-          user.api_client = admin_api_client
-          user.hard_delete_on_api_removal = true
-        end
-      end
+      let(:owner_user) { create(:user, :hard_delete, api_client: admin_api_client) }
 
       let(:free_plan_group) do
         Resource::Sandbox.fabricate! do |sandbox|

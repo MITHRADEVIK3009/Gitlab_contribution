@@ -35,6 +35,10 @@ module EE
       validate :auditor_requires_license_add_on, if: :auditor
       validate :cannot_be_admin_and_auditor
 
+      validate :enterprise_user_email_change, on: :update, if: ->(user) {
+        user.email_changed? && user.enterprise_user? && !user.skip_enterprise_user_email_change_restrictions? && ::Feature.enabled?(:enterprise_users_automatic_claim, user.user_detail.enterprise_group)
+      }
+
       after_create :perform_user_cap_check
       after_update :email_changed_hook, if: :saved_change_to_email?
 
@@ -164,24 +168,6 @@ module EE
     class_methods do
       extend ::Gitlab::Utils::Override
 
-      def visual_review_bot
-        email_pattern = "visual_review%s@#{Settings.gitlab.host}"
-
-        unique_internal(where(user_type: :visual_review_bot), 'visual-review-bot', email_pattern) do |u|
-          u.bio = 'The Gitlab Visual Review feedback bot'
-          u.name = 'Gitlab Visual Review Bot'
-        end
-      end
-
-      def suggested_reviewers_bot
-        email_pattern = "suggested-reviewers-bot%s@#{Settings.gitlab.host}"
-
-        unique_internal(where(user_type: :suggested_reviewers_bot), 'suggested-reviewers-bot', email_pattern) do |u|
-          u.bio = 'The GitLab suggested reviewers bot used for suggested reviewers'
-          u.name = 'GitLab Suggested Reviewers Bot'
-        end
-      end
-
       def non_ldap
         joins('LEFT JOIN identities ON identities.user_id = users.id')
           .where('identities.provider IS NULL OR identities.provider NOT LIKE ?', 'ldap%')
@@ -303,7 +289,7 @@ module EE
     end
 
     def available_subgroups_with_custom_project_templates(group_id = nil)
-      found_groups = GroupsWithTemplatesFinder.new(group_id).execute
+      found_groups = GroupsWithTemplatesFinder.new(self, group_id).execute
 
       ::GroupsFinder.new(self, min_access_level: ::Gitlab::Access::DEVELOPER)
         .execute
@@ -626,6 +612,14 @@ module EE
       }
     end
 
+    def skip_enterprise_user_email_change_restrictions!
+      @skip_enterprise_user_email_change_restrictions = true # rubocop:disable Gitlab/ModuleWithInstanceVariables
+    end
+
+    def skip_enterprise_user_email_change_restrictions?
+      @skip_enterprise_user_email_change_restrictions
+    end
+
     protected
 
     override :password_required?
@@ -635,7 +629,31 @@ module EE
       super
     end
 
+    # override, from Devise::Confirmable
+    def send_confirmation_instructions
+      super
+
+      ::Gitlab::Audit::Auditor.audit({
+        name: 'email_confirmation_sent',
+        author: self,
+        scope: self,
+        message: "Confirmation instructions sent to: #{unconfirmed_email}",
+        target: self,
+        additional_details: {
+          target_type: "Email",
+          current_email: email,
+          unconfirmed_email: unconfirmed_email
+        }
+      })
+    end
+
     private
+
+    def enterprise_user_email_change
+      return if user_detail.enterprise_group.owner_of_email?(email)
+
+      errors.add(:email, _("must be owned by the user's enterprise group"))
+    end
 
     def gitlab_com_member?
       ::Gitlab::Com.gitlab_com_group_member?(self)
@@ -753,7 +771,7 @@ module EE
 
       ::Gitlab::Audit::Auditor.audit(
         name: 'user_access_locked',
-        author: ::User.admin_bot,
+        author: ::Users::Internal.admin_bot,
         scope: self,
         target: self,
         message: ['User access locked', reason].compact.join(' - ')

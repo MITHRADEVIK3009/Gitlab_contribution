@@ -238,7 +238,9 @@ You might need to refresh your page to view the updated language.
 
 ### Customize your contribution calendar start day
 
-Choose which day of the week the contribution calendar starts with. The contribution calendar shows project contributions over the past year. You can view this calendar on user profiles. To access your user profile, view [Access your user profile](../../user/profile.md).
+Choose which day of the week the contribution calendar starts with. The contribution calendar shows project contributions over the past year. You can view this calendar on user profiles. To access your user profile:
+
+- On the left sidebar, select your avatar > select your name or username.
 
 To change your contribution calendar start day:
 

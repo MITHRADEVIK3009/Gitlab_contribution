@@ -238,7 +238,7 @@ You might need to refresh your page to view the updated language.
 
 ### Customize your contribution calendar start day
 
-Choose which day of the week the contribution calendar starts with. The contribution calendar shows project contributions over the past year. You can view this calendar on user profiles. To access your user profile, view [Access your user profile](../../user/profile/#access-your-user-profile.md).
+Choose which day of the week the contribution calendar starts with. The contribution calendar shows project contributions over the past year. You can view this calendar on user profiles. To access your user profile, view [Access your user profile](../../user/profile.md#access-your-user-profile).
 
 To change your contribution calendar start day:
 
@@ -250,7 +250,7 @@ To change your contribution calendar start day:
 
 After you change your calendar start day, refresh your user profile page.
 
-### Change how times display
+### Time preferences
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/65570) in GitLab 14.1.
 

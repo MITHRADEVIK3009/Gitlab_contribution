@@ -33,18 +33,18 @@ module API
           def validate_param!(attr_name, params)
             return if params[attr_name].blank?
 
-            return if params[attr_name] =~ Gitlab::Regex.bulk_import_destination_namespace_path_regex
+            return if params[attr_name] =~ Gitlab::Regex::BulkImports.destination_namespace_path_regex
 
             raise Grape::Exceptions::Validation.new(
               params: [@scope.full_name(attr_name)],
-              message: Gitlab::Regex.bulk_import_destination_namespace_path_regex_message
+              message: Gitlab::Regex::BulkImports.destination_namespace_path_regex_message
             )
           end
         end
 
         class SourceFullPath < Grape::Validations::Validators::Base
           def validate_param!(attr_name, params)
-            return if params[attr_name] =~ Gitlab::Regex.bulk_import_source_full_path_regex
+            return if params[attr_name] =~ Gitlab::Regex::BulkImports.source_full_path_regex
 
             raise Grape::Exceptions::Validation.new(
               params: [@scope.full_name(attr_name)],

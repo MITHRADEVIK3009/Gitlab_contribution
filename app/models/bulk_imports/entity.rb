@@ -42,8 +42,8 @@ class BulkImports::Entity < ApplicationRecord
   validates :group, absence: true, if: :project
   validates :source_type, presence: true
   validates :source_full_path, presence: true, format: {
-    with: Gitlab::Regex.bulk_import_source_full_path_regex,
-    message: Gitlab::Regex.bulk_import_source_full_path_regex_message
+    with: Gitlab::Regex::BulkImports.source_full_path_regex,
+    message: Gitlab::Regex::BulkImports.source_full_path_regex_message
   }
 
   validates :destination_name, presence: true, if: -> { group || project }

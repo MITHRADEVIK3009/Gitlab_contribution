@@ -268,13 +268,6 @@ To use relative times on the GitLab UI:
 1. Clear the **Use relative times** checkbox.
 1. Select **Save changes**.
 
-## User identities in CI job JSON web tokens
-
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/387537) in GitLab 16.0. False by default.
-
-You can select to include the list of your external identities in the JSON Web Token information that is generated for a CI job.
-For more information and examples, see [Token Payload](../../ci/secrets/id_token_authentication.md#token-payload).
-
 ## Integrations
 
 Configure your preferences with third-party services which provide enhancements to your GitLab experience.
@@ -293,6 +286,16 @@ for more information.
 Enable and disable the [GitLab-Gitpod integration](../../integration/gitpod.md). This is only
 visible after the integration is configured by a GitLab administrator. View
 [the Gitpod feature documentation](../../integration/gitpod.md) for more information.
+
+## User identities and authentication
+
+### User identities in CI job JSON web tokens
+
+> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/387537) in GitLab 16.0. False by default.
+
+Include a list of your external identities in the JSON Web Token information that is generated for each CI job. Instead of making seperate API calls to get individual accounts, you can now find all of your user identities in a single authentication token. 
+
+To include a list of your external identities in this web token, view [Token Payload](../../ci/secrets/id_token_authentication.md#token-payload).
 
 <!-- ## Troubleshooting
 

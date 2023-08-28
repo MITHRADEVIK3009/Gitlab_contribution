@@ -39,10 +39,7 @@ This guide will help you understand the use of the Pajamas Design System, partic
 
 ### What is the Pajamas Design System?
 
-The Pajamas Design System ([https://design.gitlab.com](https://design.gitlab.com)) sets the standard for upholding the cohesive brand image at GitLab.
-It encompasses the GitLab UI component library, which includes both Vue Components for use with Vue.js and ViewComponents for use with HAML.
-By utilizing the component libraries, GitLab ensures consistency in styling across its application.
-When changes are needed, they can be made in one place, resulting in a uniform user experience.
+The [Pajamas Design System](https://design.gitlab.com) is the style guide for [the GitLab project](https://gitlab.com/gitlab-org/gitlab). It includes the [GitLab UI](https://gitlab-org.gitlab.io/gitlab-ui) component library, which contains both Vue Components for use with Vue.js and ViewComponents for use with HAML. By utilizing the component libraries, we can ensure consistency in styling across GitLab (the product). When changes are needed, they can be made in one place, resulting in a uniform user experience.
 
 #### ViewComponents in HAML
 
@@ -75,7 +72,7 @@ There is a more in-depth introduction to ViewComponents in this [video on YouTub
 
 In software development projects, effective issue maintenance plays a vital role in ensuring the smooth progression of tasks.
 Properly managing and addressing issues can greatly enhance project efficiency and collaboration among team members.
-This blog post aims to provide a comprehensive guide on the best practices for issue maintenance, enabling software developers to make informed decisions and contribute effectively to the project.
+This lesson aims to provide a comprehensive guide on the best practices for issue maintenance, enabling software developers to make informed decisions and contribute effectively to the project.
 
 ### Selecting relevant issues
 
@@ -106,7 +103,7 @@ This practice promotes collaboration and enables the smooth continuation of work
 
 If you come across an issue that appears unnecessary or is likely to be deprecated due to project changes, it is highly valuable to bring this to the attention of the relevant team.
 Comment on the issue and tag the appropriate team to ensure proper resolution or removal.
-This proactive approach assists in maintaining a clean and up-to-date issue backlog.
+This proactive approach assists in maintaining a clean and up-to-date issue backlog. If you can't find who to ping, you can always tag our MR coaches team with the handle `@gitlab-org/coaches`.
 
 ### Documentation and knowledge sharing
 
@@ -126,7 +123,7 @@ It helps create a searchable knowledge base, enabling easy problem-solving and r
 In the world of web development, HTML plays a crucial role in defining the structure and layout of web pages.
 However, writing HTML code can often be cumbersome and repetitive, leading to increased development time and potential errors.
 To simplify the process, developers have turned to templating languages like HAML (HTML Abstraction Markup Language).
-In this blog post, we'll explore the basics of HAML and its usage within Ruby on Rails projects.
+In this lesson, we'll explore the basics of HAML and its usage within Ruby on Rails projects.
 
 ### What is HAML?
 
@@ -222,7 +219,7 @@ One approach is to ask the GitLab bot: `@gitlab-bot help` in a comment, explicit
 The GitLab bot acts as a liaison, connecting you with the merge request coaches who can provide guidance and support directly on the issue or MR.
 
 Another method involves identifying the reviewers or maintainers of a GitLab project.
-You can locate this information in the handbook and mention them in your comment, allowing them to contribute their expertise to the discussion.
+You can locate this information in the [handbook](https://about.gitlab.com/handbook/product/categories/) and mention them in your comment, allowing them to contribute their expertise to the discussion.
 By tagging relevant individuals or teams, you can ensure that your request reaches the right audience for timely assistance.
 
 ### Finding the right team to ask

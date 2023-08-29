@@ -3782,18 +3782,21 @@ RSpec.describe User, feature_category: :user_profile do
 
   describe "#openid_connect_user?" do
     it 'is false if provider is not oidc' do
+      allow(Devise).to receive(:omniauth_providers).and_return([:openid_connect])
       user = create(:omniauth_user, provider: 'not-oidc')
 
       expect(user.openid_connect_user?).to be_falsey
     end
 
     it 'is true if provider is oidc' do
-      user = create(:omniauth_user, provider: :openid_connect)
+      allow(Devise).to receive(:omniauth_providers).and_return([:openid_connect])
+      user = create(:omniauth_user, provider: 'openid_connect')
 
       expect(user.openid_connect_user?).to be_truthy
     end
 
     it 'is false if no extern_uid is provided' do
+      allow(Devise).to receive(:omniauth_providers).and_return([:openid_connect])
       user = create(:omniauth_user, extern_uid: nil)
 
       expect(user.openid_connect_user?).to be_falsey

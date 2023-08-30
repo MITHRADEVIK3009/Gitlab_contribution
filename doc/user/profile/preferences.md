@@ -270,11 +270,12 @@ To use relative times on the GitLab UI:
 
 ## User identities in CI job JSON web tokens
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/387537) in GitLab 16.0. False by default.
+> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/387537) in GitLab 16.0. Inactive when configured.
 
-Include a list of your external identities in the JSON Web Token information that is generated for each CI job. Instead of making seperate API calls to get individual accounts, you can now find all of your user identities in a single authentication token. 
+CI/CD jobs generate JSON web tokens, which can include a list of your external identities.
+Instead of making separate API calls to get individual accounts, you can find your user identities in a single authentication token.
 
-To include a list of your external identities in this web token, view [Token Payload](../../ci/secrets/id_token_authentication.md#token-payload)..
+To enable including external identities, see [Token payload](../../ci/secrets/id_token_authentication.md#token-payload).
 
 ### Control follower engagement
 

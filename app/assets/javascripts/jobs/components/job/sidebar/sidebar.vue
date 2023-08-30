@@ -1,5 +1,4 @@
 <script>
-import { GlButton, GlIcon } from '@gitlab/ui';
 import { isEmpty } from 'lodash';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapGetters, mapState } from 'vuex';
@@ -18,13 +17,10 @@ export default {
   i18n: {
     ...JOB_SIDEBAR_COPY,
   },
-  borderTopClass: ['gl-border-t-solid', 'gl-border-t-1', 'gl-border-t-gray-100'],
   forwardDeploymentFailureModalId,
   components: {
     ArtifactsBlock,
     CommitBlock,
-    GlButton,
-    GlIcon,
     JobsContainer,
     JobRetryForwardDeploymentModal,
     JobSidebarDetailsContainer,
@@ -83,59 +79,23 @@ export default {
           :job-id="job.id"
           @updateVariables="$emit('updateVariables')"
         />
-        <div
-          v-if="job.terminal_path || job.new_issue_path"
-          class="gl-py-5"
-          :class="$options.borderTopClass"
-        >
-          <gl-button
-            v-if="job.new_issue_path"
-            :href="job.new_issue_path"
-            category="secondary"
-            variant="confirm"
-            data-testid="job-new-issue"
-          >
-            {{ $options.i18n.newIssue }}
-          </gl-button>
-          <gl-button
-            v-if="job.terminal_path"
-            :href="job.terminal_path"
-            target="_blank"
-            data-testid="terminal-link"
-          >
-            {{ $options.i18n.debug }}
-            <gl-icon name="external-link" />
-          </gl-button>
-        </div>
 
-        <job-sidebar-details-container class="gl-py-5" :class="$options.borderTopClass" />
+        <job-sidebar-details-container class="gl-py-4 gl-border-t" />
 
         <artifacts-block
           v-if="hasArtifact"
-          class="gl-py-5"
-          :class="$options.borderTopClass"
+          class="gl-py-4"
           :artifact="job.artifact"
           :help-url="artifactHelpUrl"
         />
 
-        <trigger-block
-          v-if="hasTriggers"
-          class="gl-py-5"
-          :class="$options.borderTopClass"
-          :trigger="job.trigger"
-        />
+        <trigger-block v-if="hasTriggers" class="gl-py-4" :trigger="job.trigger" />
 
-        <commit-block
-          :commit="commit"
-          class="gl-py-5"
-          :class="$options.borderTopClass"
-          :merge-request="job.merge_request"
-        />
+        <commit-block :commit="commit" class="gl-py-4" :merge-request="job.merge_request" />
 
         <stages-dropdown
           v-if="job.pipeline"
-          class="gl-py-5"
-          :class="$options.borderTopClass"
+          class="gl-py-4"
           :pipeline="job.pipeline"
           :selected-stage="selectedStage"
           :stages="stages"

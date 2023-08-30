@@ -4,7 +4,7 @@ module Gitlab
   module Ci
     module Build
       module Status
-        class Reason
+        class FailureReason
           attr_reader :build, :failure_reason, :exit_code
 
           def initialize(build, failure_reason, exit_code = nil)

@@ -20,6 +20,7 @@ class StuckCiJobsWorker # rubocop:disable Scalability/IdempotentWorker
 
     try_obtain_lease do
       Ci::StuckBuilds::DropPendingService.new.execute
+      Ci::StuckBuilds::DropPreparingService.new.execute
     end
   end
 

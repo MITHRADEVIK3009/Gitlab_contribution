@@ -5,10 +5,11 @@ module Gitlab
     module Build
       module Prerequisite
         class Factory
+          include Gitlab::Utils::StrongMemoize
           attr_reader :build
 
           def self.prerequisites
-            [KubernetesNamespace]
+            [KubernetesNamespace, AdmissionValidation]
           end
 
           def initialize(build)
@@ -22,10 +23,13 @@ module Gitlab
           private
 
           def build_prerequisites
+            # we're calling this more now, so we should avoid
+            # the penalty of constantly re-allocating new objects
             self.class.prerequisites.map do |prerequisite|
               prerequisite.new(build)
             end
           end
+          strong_memoize_attr :build_prerequisites
         end
       end
     end

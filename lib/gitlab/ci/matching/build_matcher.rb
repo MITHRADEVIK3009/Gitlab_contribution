@@ -9,6 +9,8 @@ module Gitlab
           tag_list
           build_ids
           project
+          runner_allowlist
+          runner_denylist
         ].freeze
 
         attr_reader(*ATTRIBUTES)
@@ -22,6 +24,14 @@ module Gitlab
 
         def has_tags?
           tag_list.present?
+        end
+
+        def has_runner_allowlist?
+          runner_allowlist.present?
+        end
+
+        def has_runner_denylist?
+          runner_denylist.present?
         end
       end
     end

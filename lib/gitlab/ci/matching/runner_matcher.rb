@@ -39,7 +39,7 @@ module Gitlab
           ensure_build_matcher_instance!(build_matcher)
           return false if ref_protected? && !build_matcher.protected?
 
-          accepting_tags?(build_matcher)
+          accepting_tags?(build_matcher) && accepting_runner?(build_matcher)
         end
 
         def instance_type?
@@ -54,6 +54,17 @@ module Gitlab
 
         def accepting_tags?(build_matcher)
           (run_untagged || build_matcher.has_tags?) && (build_matcher.tag_list - tag_list).empty?
+        end
+
+        def accepting_runner?(build_matcher)
+          if build_matcher.has_runner_allowlist?
+            build_matcher.runner_allowlist.include?(runner_id)
+          elsif build_matcher.has_runner_denylist?
+            build_matcher.runner_denylist.exclude?(runner_id)
+          else
+            # If runnner has no runner criteria, pass
+            true
+          end
         end
 
         def ensure_build_matcher_instance!(build_matcher)

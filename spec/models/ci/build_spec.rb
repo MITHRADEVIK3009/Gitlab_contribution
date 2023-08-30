@@ -631,7 +631,7 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
 
       context 'when a failure reason is an object' do
         it 'correctly sets a failure reason' do
-          reason = ::Gitlab::Ci::Build::Status::Reason.new(build, :script_failure)
+          reason = ::Gitlab::Ci::Build::Status::FailureReason.new(build, :script_failure)
 
           build.drop!(reason)
 

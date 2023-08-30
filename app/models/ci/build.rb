@@ -42,6 +42,7 @@ module Ci
 
     DEPLOYMENT_NAMES = %w[deploy release rollout].freeze
 
+    has_one :validating_state, class_name: 'Ci::BuildValidatingState', foreign_key: :build_id, inverse_of: :build
     has_one :pending_state, class_name: 'Ci::BuildPendingState', foreign_key: :build_id, inverse_of: :build
     has_one :queuing_entry, class_name: 'Ci::PendingBuild', foreign_key: :build_id, inverse_of: :build
     has_one :runtime_metadata, class_name: 'Ci::RunningBuild', foreign_key: :build_id, inverse_of: :build
@@ -476,8 +477,50 @@ module Ci
       prerequisites.present?
     end
 
+    def fetch_prereq(name)
+      prerequisites.select { |prereq| prereq.name == name }
+    end
+
     def prerequisites
       Gitlab::Ci::Build::Prerequisite::Factory.new(self).unmet
+    end
+
+    def admission_controller_enabled_present?
+      # TODO (john.parent): bool below should be check for
+      # configured admission controller webhook when that
+      # change is introduced
+      Feature.enabled?(:admission_controller_hook) && false
+    end
+
+    def admission_failed!(reason: :unknown_admission_failure)
+      unless reason == :unknown_admission_failure
+        update_admission_reason(reason, :rejection)
+      end
+      # TODO (john.parent@kitware.com): Find better exit code
+      drop_with_exit_code!(:admission_rejected, 1)
+    end
+
+    def admission_accepted!(params: :no_context, reason: :no_reason)
+      unless params == :no_context
+        accepted = params.fetch(:accepted, nil)
+        if accepted
+          tags = accepted.fetch(:tags, nil)
+          runners = accepted.fetch(:runners, nil)
+          unless tags.nil?
+            update_tag_list(tags)
+          end
+
+          unless runners.nil?
+            update_runner_matching_criteria(runners)
+          end
+        end
+      end
+
+      unless reason == :no_reason
+        update_admission_reason(reason, :acceptance)
+      end
+
+      enqueue_preparing!
     end
 
     def triggered_by?(current_user)
@@ -684,6 +727,19 @@ module Ci
     override :custom_contexts
     def custom_contexts
       []
+    end
+
+    def add_tags(tags)
+      tag_list.add(tags)
+    end
+
+    def remove_tags(tags)
+      tag_list.remove(tags)
+    end
+
+    def update_tag_list(tags)
+      add_tags(tags.fetch(:additions, []))
+      remove_tags(tags.fetch(:removals, []))
     end
 
     def tag_list
@@ -1013,7 +1069,7 @@ module Ci
 
     def drop_with_exit_code!(failure_reason, exit_code)
       failure_reason ||= :unknown_failure
-      result = drop!(::Gitlab::Ci::Build::Status::Reason.new(self, failure_reason, exit_code))
+      result = drop!(::Gitlab::Ci::Build::Status::FailureReason.new(self, failure_reason, exit_code))
       ::Ci::TrackFailedBuildWorker.perform_async(id, exit_code, failure_reason)
       result
     end

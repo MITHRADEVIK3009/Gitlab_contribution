@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Build::Status::Reason do
-  let(:build) { double('build') }
+RSpec.describe Gitlab::Ci::Build::Status::FailureReason feature_category: :pipeline_composition do
+  let(:build) { instance_double('build') }
 
   describe '.fabricate' do
     context 'when failure symbol reason is being passed' do

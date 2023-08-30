@@ -11,7 +11,7 @@ module Gitlab
               missing_namespace?
           end
 
-          def complete!
+          def satisfy_prerequisite
             return unless unmet?
 
             create_namespace

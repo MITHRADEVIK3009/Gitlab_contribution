@@ -189,7 +189,7 @@ class CommitStatus < Ci::ApplicationRecord
     end
 
     before_transition any => :failed do |commit_status, transition|
-      reason = ::Gitlab::Ci::Build::Status::Reason
+      reason = ::Gitlab::Ci::Build::Status::FailureReason
         .fabricate(commit_status, transition.args.first)
 
       commit_status.failure_reason = reason.failure_reason_enum

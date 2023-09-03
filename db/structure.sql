@@ -20208,26 +20208,6 @@ CREATE SEQUENCE packages_package_files_id_seq
 
 ALTER SEQUENCE packages_package_files_id_seq OWNED BY packages_package_files.id;
 
-CREATE TABLE packages_package_protection_rules (
-    id bigint NOT NULL,
-    project_id bigint NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    push_protected_up_to_access_level integer NOT NULL,
-    package_type smallint NOT NULL,
-    package_name_pattern text NOT NULL,
-    CONSTRAINT check_4ad7e5d3c3 CHECK ((char_length(package_name_pattern) <= 255))
-);
-
-CREATE SEQUENCE packages_package_protection_rules_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE packages_package_protection_rules_id_seq OWNED BY packages_package_protection_rules.id;
-
 CREATE TABLE packages_packages (
     id bigint NOT NULL,
     project_id integer NOT NULL,
@@ -20250,6 +20230,26 @@ CREATE SEQUENCE packages_packages_id_seq
     CACHE 1;
 
 ALTER SEQUENCE packages_packages_id_seq OWNED BY packages_packages.id;
+
+CREATE TABLE packages_protection_rules (
+    id bigint NOT NULL,
+    project_id bigint NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    push_protected_up_to_access_level integer NOT NULL,
+    package_type smallint NOT NULL,
+    package_name_pattern text NOT NULL,
+    CONSTRAINT check_d2d75d206d CHECK ((char_length(package_name_pattern) <= 255))
+);
+
+CREATE SEQUENCE packages_protection_rules_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE packages_protection_rules_id_seq OWNED BY packages_protection_rules.id;
 
 CREATE TABLE packages_pypi_metadata (
     package_id bigint NOT NULL,
@@ -26136,9 +26136,9 @@ ALTER TABLE ONLY packages_package_file_build_infos ALTER COLUMN id SET DEFAULT n
 
 ALTER TABLE ONLY packages_package_files ALTER COLUMN id SET DEFAULT nextval('packages_package_files_id_seq'::regclass);
 
-ALTER TABLE ONLY packages_package_protection_rules ALTER COLUMN id SET DEFAULT nextval('packages_package_protection_rules_id_seq'::regclass);
-
 ALTER TABLE ONLY packages_packages ALTER COLUMN id SET DEFAULT nextval('packages_packages_id_seq'::regclass);
+
+ALTER TABLE ONLY packages_protection_rules ALTER COLUMN id SET DEFAULT nextval('packages_protection_rules_id_seq'::regclass);
 
 ALTER TABLE ONLY packages_rpm_repository_files ALTER COLUMN id SET DEFAULT nextval('packages_rpm_repository_files_id_seq'::regclass);
 
@@ -28477,11 +28477,11 @@ ALTER TABLE ONLY packages_package_file_build_infos
 ALTER TABLE ONLY packages_package_files
     ADD CONSTRAINT packages_package_files_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY packages_package_protection_rules
-    ADD CONSTRAINT packages_package_protection_rules_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY packages_packages
     ADD CONSTRAINT packages_packages_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY packages_protection_rules
+    ADD CONSTRAINT packages_protection_rules_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY packages_pypi_metadata
     ADD CONSTRAINT packages_pypi_metadata_pkey PRIMARY KEY (package_id);
@@ -30446,7 +30446,7 @@ CREATE INDEX i_dast_profiles_tags_on_scanner_profiles_id ON dast_profiles_tags U
 
 CREATE INDEX i_dast_scanner_profiles_tags_on_scanner_profiles_id ON dast_scanner_profiles_tags USING btree (dast_scanner_profile_id);
 
-CREATE UNIQUE INDEX i_packages_unique_project_id_package_type_package_name_pattern ON packages_package_protection_rules USING btree (project_id, package_type, package_name_pattern);
+CREATE UNIQUE INDEX i_packages_unique_project_id_package_type_package_name_pattern ON packages_protection_rules USING btree (project_id, package_type, package_name_pattern);
 
 CREATE INDEX i_pkgs_deb_file_meta_on_updated_at_package_file_id_when_unknown ON packages_debian_file_metadata USING btree (updated_at, package_file_id) WHERE (file_type = 1);
 
@@ -32918,8 +32918,6 @@ CREATE INDEX index_packages_package_files_on_status ON packages_package_files US
 
 CREATE INDEX index_packages_package_files_on_verification_state ON packages_package_files USING btree (verification_state);
 
-CREATE INDEX index_packages_package_protection_rules_on_project_id ON packages_package_protection_rules USING btree (project_id);
-
 CREATE INDEX index_packages_packages_on_creator_id ON packages_packages USING btree (creator_id);
 
 CREATE INDEX index_packages_packages_on_id_and_created_at ON packages_packages USING btree (id, created_at);
@@ -32939,6 +32937,8 @@ CREATE INDEX index_packages_packages_on_project_id_and_status_and_id ON packages
 CREATE INDEX index_packages_packages_on_project_id_and_version ON packages_packages USING btree (project_id, version);
 
 CREATE INDEX index_packages_project_id_name_partial_for_nuget ON packages_packages USING btree (project_id, name) WHERE (((name)::text <> 'NuGet.Temporary.Package'::text) AND (version IS NOT NULL) AND (package_type = 4));
+
+CREATE INDEX index_packages_protection_rules_on_project_id ON packages_protection_rules USING btree (project_id);
 
 CREATE INDEX index_packages_rpm_metadata_on_package_id ON packages_rpm_metadata USING btree (package_id);
 
@@ -37330,9 +37330,6 @@ ALTER TABLE ONLY project_authorizations
 ALTER TABLE ONLY boards_epic_lists
     ADD CONSTRAINT fk_rails_0f9c7f646f FOREIGN KEY (epic_board_id) REFERENCES boards_epic_boards(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY packages_package_protection_rules
-    ADD CONSTRAINT fk_rails_0fa05e57a5 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY issue_email_participants
     ADD CONSTRAINT fk_rails_0fdfd8b811 FOREIGN KEY (issue_id) REFERENCES issues(id) ON DELETE CASCADE;
 
@@ -38793,6 +38790,9 @@ ALTER TABLE ONLY clusters_integration_prometheus
 
 ALTER TABLE ONLY vulnerability_occurrence_identifiers
     ADD CONSTRAINT fk_rails_e4ef6d027c FOREIGN KEY (occurrence_id) REFERENCES vulnerability_occurrences(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY packages_protection_rules
+    ADD CONSTRAINT fk_rails_e52adb5267 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY vulnerability_flags
     ADD CONSTRAINT fk_rails_e59393b48b FOREIGN KEY (vulnerability_occurrence_id) REFERENCES vulnerability_occurrences(id) ON DELETE CASCADE;

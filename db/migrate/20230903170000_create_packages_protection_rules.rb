@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-class CreatePackagesPackageProtectionRules < Gitlab::Database::Migration[2.1]
+class CreatePackagesProtectionRules < Gitlab::Database::Migration[2.1]
   enable_lock_retries!
 
   def change
-    create_table :packages_package_protection_rules do |t|
+    create_table :packages_protection_rules do |t|
       t.references :project, null: false, foreign_key: { on_delete: :cascade }
       t.timestamps_with_timezone null: false
       t.integer :push_protected_up_to_access_level, null: false
@@ -12,7 +12,7 @@ class CreatePackagesPackageProtectionRules < Gitlab::Database::Migration[2.1]
       t.text :package_name_pattern, limit: 255, null: false
     end
 
-    add_index :packages_package_protection_rules, [:project_id, :package_type, :package_name_pattern], unique: true,
+    add_index :packages_protection_rules, [:project_id, :package_type, :package_name_pattern], unique: true,
       name: :i_packages_unique_project_id_package_type_package_name_pattern
   end
 end

@@ -269,7 +269,7 @@ class Project < ApplicationRecord
   has_many :npm_metadata_caches, class_name: 'Packages::Npm::MetadataCache'
   has_one :packages_cleanup_policy, class_name: 'Packages::Cleanup::Policy', inverse_of: :project
   has_many :package_protection_rules,
-    class_name: 'Packages::PackageProtectionRule',
+    class_name: 'Packages::Protection::Rule',
     inverse_of: :project
 
   has_one :import_state, autosave: true, class_name: 'ProjectImportState', inverse_of: :project

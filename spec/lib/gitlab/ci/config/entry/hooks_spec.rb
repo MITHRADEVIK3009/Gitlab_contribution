@@ -8,8 +8,20 @@ RSpec.describe Gitlab::Ci::Config::Entry::Hooks do
   end
 
   describe 'validations' do
-    context 'when passing a valid hook' do
+    context 'when passing a valid pre_get_sources_script hook' do
       let(:config) { { pre_get_sources_script: ['ls'] } }
+
+      it { is_expected.to be_valid }
+    end
+
+    context 'when passing a valid pre_stop_k8s_container_handler hook' do
+      let(:config) { { pre_stop_k8s_container_handler: { exec: ['ls'] } } }
+
+      it { is_expected.to be_valid }
+    end
+
+    context 'when passing two valid hooks' do
+      let(:config) { { pre_stop_k8s_container_handler: { exec: ['ls'] }, pre_get_sources_script: ['ls'] } }
 
       it { is_expected.to be_valid }
     end

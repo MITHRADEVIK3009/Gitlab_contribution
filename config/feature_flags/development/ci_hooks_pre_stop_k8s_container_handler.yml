@@ -1,0 +1,8 @@
+---
+name: ci_hooks_pre_stop_k8s_container_handler
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab-runner/-/issues/27877
+rollout_issue_url:
+milestone: '16.4'
+type: development
+group: group::pipeline authoring
+default_enabled: false

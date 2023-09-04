@@ -18,30 +18,18 @@ Write code more efficiently by using generative AI to suggest code while you're 
 Usage of Code Suggestions is governed by the [GitLab Testing Agreement](https://about.gitlab.com/handbook/legal/testing-agreement/).
 Learn about [data usage when using Code Suggestions](index.md#code-suggestions-data-usage).
 
-## Enable Code Suggestions for a group
-
-You can enable Code Suggestions [for all members of a group](../../../group/manage.md#enable-code-suggestions).
-
-## Enable Code Suggestions for an individual user
+## Enable Code Suggestions 
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/121079) in GitLab 16.1 as [Beta](../../../../policy/experiment-beta-support.md#beta).
 
-If Code Suggestions is not enabled for the group, each user can still enable Code Suggestions for themselves:
+You can enable code suggestions on an individual and  group level:
 
-1. On the left sidebar, select your avatar.
-1. Select **Preferences**.
-1. In the **Code Suggestions** section, select the **Enable Code Suggestions** checkbox.
-1. Select **Save changes**.
-
-If Code Suggestions is enabled for the group, the group setting overrides the user setting.
-
-NOTE:
-This setting controls Code Suggestions for all IDEs. Support for [more granular control per IDE](https://gitlab.com/groups/gitlab-org/-/epics/10624) is proposed.
-
-## Use Code Suggestions
+- To enable Code Suggestions as a group adminstrator for all group members, view [Enable Code Suggestions](../../../group/manage.md#enable-code-suggestions).
+- To enable Code Suggestions in your projects, view [Show Code Suggestions in the GitLab Web IDE](../../user/profile/preferences.md#show-code-suggestions-in-the-GitLab-Web-IDE).
 
 Prerequisites:
 
+- If your group adminstrator did not turn on Code Suggestions, you can get Code Suggestions within the group with the previous steps.
 - Code Suggestions must be enabled [for the top-level group](../../../group/manage.md#enable-code-suggestions) and [for your user account](#enable-code-suggestions-for-an-individual-user).
 - You must have installed and configured a [supported IDE editor extension](index.md#supported-editor-extensions).
 

@@ -278,7 +278,7 @@ Instead of making separate API calls to get individual accounts, you can find yo
 External identities are not included by default.
 To enable including external identities, see [Token payload](../../ci/secrets/id_token_authentication.md#token-payload).
 
-### Control follower engagement
+## Control follower engagement
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/325558) in GitLab 16.0.
 
@@ -299,7 +299,31 @@ To access your **Followers** and **Following** tabs:
 - On the left sidebar, select your avatar > select your name or username.
 - Select **Followers** or **Following**.
 
+## Show Code Suggestions in the GitLab Web IDE
+
+> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/121079) in GitLab 16.1 as [Beta](../../../../policy/experiment-beta-support.md#beta).
+
+As you type text in the GitLab Web IDE, view predictions for your next line of code based on your recent activity. For example, when you type a comment in the Web IDE such as:
+
+- `List the code's dependencies`, you might receive suggestions like `import math` if you've used that dependency recently.
+
+To show Code Suggestions in the GitLab Web IDE:
+
+1. On the left sidebar, select your avatar.
+1. Select **Preferences**.
+1. Select the **Enable Code Suggestions** checkbox.
+1. Select **Save changes**.
+
+To generate a Code Suggestion, type anything in the Web IDE in a recent or new file. Press the <kbd>Tab</kbd> key to apply the suggestion.
+
+Group adminstrators can control Code Suggestions settings for their group:
+
+- If your group adminstrator has Code Suggestions off, you can use Code Suggestions within the group as you did in the previous steps.
+- If Code Suggestions are on for the group, the group setting overrides your user setting.
+
 ## Integrate your GitLab instance with third-party services
+
+Give third-party services access to your GitLab account.
 
 ### Integrate your GitLab instance with Gitpod
 

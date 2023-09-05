@@ -36,7 +36,7 @@ module Achievements
     private
 
     def allowed?
-      user_achievements.all? { |user_achievement| current_user&.can?(:update_user_achievement, user_achievement) }
+      user_achievements.all? { |user_achievement| current_user&.can?(:update_owned_user_achievement, user_achievement) }
     end
 
     def error(message)
@@ -44,7 +44,7 @@ module Achievements
     end
 
     def error_no_permissions
-      error('You have insufficient permission to update all given user achievements')
+      error("You can't update at least one of the given user achievements.")
     end
   end
 end

@@ -89,6 +89,8 @@ RSpec.describe Achievements::UserAchievementPolicy, feature_category: :user_prof
   end
 
   context 'when the achievements feature flag is disabled' do
+    let(:current_user) { achievement_owner }
+
     before do
       stub_feature_flags(achievements: false)
     end

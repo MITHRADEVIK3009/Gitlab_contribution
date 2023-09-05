@@ -4,6 +4,10 @@ module Achievements
   class UpdateUserAchievementService
     attr_reader :current_user, :user_achievement, :params
 
+    PARAM_ABILITIES = {
+      priority: :update_owned_user_achievement
+    }.freeze
+
     def initialize(current_user, user_achievement, params)
       @current_user = current_user
       @user_achievement = user_achievement
@@ -23,7 +27,12 @@ module Achievements
     private
 
     def allowed?
-      current_user&.can?(:update_user_achievement, user_achievement)
+      return false unless current_user&.can?(:update_user_achievement, user_achievement)
+
+      params.all? do |param, _|
+        !PARAM_ABILITIES.key?(param.to_sym) ||
+          Ability.allowed?(current_user, PARAM_ABILITIES[param.to_sym], user_achievement)
+      end
     end
 
     def error_no_permissions

@@ -26,7 +26,8 @@ import {
   NOT_AVAILABLE_TEXT,
   NOT_AVAILABLE_SIZE,
   MORE_ACTIONS_TEXT,
-  COPY_IMAGE_PATH_TITLE, DOCKER_PULL_TEXT,
+  COPY_IMAGE_PATH_TITLE,
+  DOCKER_PULL_TEXT,
 } from '../../constants/index';
 
 export default {
@@ -132,7 +133,7 @@ export default {
     },
     fromLocationTitle() {
       return `${__('FROM')} ${this.tag.location}`;
-    }
+    },
   },
 };
 </script>

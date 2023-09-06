@@ -13077,6 +13077,9 @@ msgstr ""
 msgid "ContainerRegistry|You can add an image to this registry with the following commands:"
 msgstr ""
 
+msgid "ContainerRegistry|docker pull"
+msgstr ""
+
 msgid "Containers"
 msgstr ""
 
@@ -19638,6 +19641,9 @@ msgid "ExternalWikiService|Link to an external wiki from the sidebar."
 msgstr ""
 
 msgid "ExternalWikiService|https://example.com/xxx/wiki/..."
+msgstr ""
+
+msgid "FROM"
 msgstr ""
 
 msgid "Facebook"

@@ -42,6 +42,8 @@ export const REMOVE_TAGS_BUTTON_TITLE = s__('ContainerRegistry|Delete selected t
 export const REMOVE_TAG_CONFIRMATION_TEXT = s__(
   `ContainerRegistry|You are about to remove %{item}. Are you sure?`,
 );
+
+export const DOCKER_PULL_TEXT = s__('ContainerRegistry|docker pull');
 export const REMOVE_TAGS_CONFIRMATION_TEXT = s__(
   `ContainerRegistry|You are about to remove %{item} tags. Are you sure?`,
 );

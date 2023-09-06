@@ -8,7 +8,7 @@ import {
 } from '@gitlab/ui';
 import { formatDate } from '~/lib/utils/datetime_utility';
 import { numberToHumanSize } from '~/lib/utils/number_utils';
-import { n__ } from '~/locale';
+import { n__, __ } from '~/locale';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import DetailsRow from '~/vue_shared/components/registry/details_row.vue';
 import ListItem from '~/vue_shared/components/registry/list_item.vue';
@@ -26,7 +26,7 @@ import {
   NOT_AVAILABLE_TEXT,
   NOT_AVAILABLE_SIZE,
   MORE_ACTIONS_TEXT,
-  COPY_IMAGE_PATH_TITLE,
+  COPY_IMAGE_PATH_TITLE, DOCKER_PULL_TEXT,
 } from '../../constants/index';
 
 export default {
@@ -76,6 +76,7 @@ export default {
     MISSING_MANIFEST_WARNING_TOOLTIP,
     MORE_ACTIONS_TEXT,
     COPY_IMAGE_PATH_TITLE,
+    DOCKER_PULL_TEXT,
   },
   computed: {
     items() {
@@ -126,6 +127,12 @@ export default {
     isInvalidTag() {
       return !this.tag.digest;
     },
+    locationTitle() {
+      return `${this.$options.i18n.DOCKER_PULL_TEXT} ${this.tag.location}`;
+    },
+    fromLocationTitle() {
+      return `${__('FROM')} ${this.tag.location}`;
+    }
   },
 };
 </script>
@@ -231,8 +238,8 @@ export default {
         </gl-sprintf>
         <clipboard-button
           v-if="tag.location"
-          :title="'docker pull ' + tag.location"
-          :text="'docker pull ' + tag.location"
+          :title="locationTitle"
+          :text="locationTitle"
           category="tertiary"
           size="small"
           :disabled="disabled"
@@ -248,8 +255,8 @@ export default {
         </gl-sprintf>
         <clipboard-button
           v-if="tag.location"
-          :title="'FROM ' + tag.location"
-          :text="'FROM ' + tag.location"
+          :title="fromLocationTitle"
+          :text="fromLocationTitle"
           category="tertiary"
           size="small"
           :disabled="disabled"

@@ -5,7 +5,7 @@ class CreatePackagesProtectionRules < Gitlab::Database::Migration[2.1]
 
   def change
     create_table :packages_protection_rules do |t|
-      t.references :project, null: false, foreign_key: { on_delete: :cascade }
+      t.references :project, null: false, index: false, foreign_key: { on_delete: :cascade }
       t.timestamps_with_timezone null: false
       t.integer :push_protected_up_to_access_level, null: false
       t.integer :package_type, limit: 2, null: false

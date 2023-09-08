@@ -5,7 +5,7 @@ module Packages
     class Rule < ApplicationRecord
       enum package_type: Packages::Package.package_types.slice(:npm)
 
-      belongs_to :project, optional: false, inverse_of: :package_protection_rules
+      belongs_to :project, inverse_of: :package_protection_rules
 
       validates :package_name_pattern, presence: true, uniqueness: { scope: [:project_id, :package_type] },
         length: { maximum: 255 }

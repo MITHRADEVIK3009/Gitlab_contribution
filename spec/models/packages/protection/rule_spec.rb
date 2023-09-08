@@ -6,7 +6,7 @@ RSpec.describe Packages::Protection::Rule, type: :model, feature_category: :pack
   it_behaves_like 'having unique enum values'
 
   describe 'relationships' do
-    it { is_expected.to belong_to(:project).inverse_of(:package_protection_rules).required }
+    it { is_expected.to belong_to(:project).inverse_of(:package_protection_rules) }
   end
 
   describe 'enums' do

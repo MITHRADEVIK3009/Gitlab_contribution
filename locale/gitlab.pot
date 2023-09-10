@@ -53216,6 +53216,15 @@ msgstr ""
 msgid "Will be released"
 msgstr ""
 
+msgid "Created and released"
+msgstr ""
+
+msgid "and will be released"
+msgstr ""
+
+msgid "and released"
+msgstr ""
+
 msgid "Will deploy to"
 msgstr ""
 

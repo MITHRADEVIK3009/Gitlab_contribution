@@ -59,28 +59,28 @@ export default {
     },
   },
   computed: {
-    isSortedByReleaseDate() {
-      return this.sort === RELEASED_AT_ASC || this.sort === RELEASED_AT_DESC;
+    createdAtTimeAgo() {
+      return this.timeFormatted(this.createdAt);
     },
-    timeAt() {
-      return this.isSortedByReleaseDate ? this.releasedAt : this.createdAt;
+    releasedAtTimeAgo() {
+      return this.timeFormatted(this.releasedAt);
     },
-    atTimeAgo() {
-      return this.timeFormatted(this.timeAt);
+    releasedAtEqualsCreatedAt() {
+      return this.releasedAt === null || this.createdAt.getTime() == this.releasedAt.getTime();
+    },
+    createdAtDescription() {
+      return this.releasedAtEqualsCreatedAt ? __('Created and released') : __('Created');
+    },
+    releasedAtDescription() {
+      const now = new Date();
+      const isFuture = now < new Date(this.releasedAt);
+      return isFuture ? __('and will be released') : __('and released');
     },
     userImageAltDescription() {
       return this.author && this.author.username
         ? sprintf(__("%{username}'s avatar"), { username: this.author.username })
         : null;
-    },
-    createdTime() {
-      const now = new Date();
-      const isFuture = now < new Date(this.timeAt);
-      if (this.isSortedByReleaseDate) {
-        return isFuture ? __('Will be released') : __('Released');
-      }
-      return isFuture ? __('Will be created') : __('Created');
-    },
+    }
   },
 };
 </script>
@@ -113,17 +113,28 @@ export default {
     </div>
 
     <div
-      v-if="timeAt || author"
+      v-if="createdAt || releasedAt || author"
       class="gl-float-left gl-display-flex gl-align-items-center js-author-date-info"
     >
-      <span class="gl-text-secondary">{{ createdTime }}&nbsp;</span>
-      <template v-if="timeAt">
+      <span class="gl-text-secondary">{{ createdAtDescription }}&nbsp;</span>
+      <template v-if="createdAt">
         <span
           v-gl-tooltip.bottom
-          :title="tooltipTitle(timeAt)"
+          :title="tooltipTitle(createdAt)"
           class="gl-text-secondary gl-flex-shrink-0"
         >
-          {{ atTimeAgo }}&nbsp;
+          {{ createdAtTimeAgo }}&nbsp;
+        </span>
+      </template>
+
+      <template v-if="releasedAt && !releasedAtEqualsCreatedAt">
+        <span class="gl-text-secondary">{{ releasedAtDescription }}&nbsp; </span>
+        <span
+          v-gl-tooltip.bottom
+          :title="tooltipTitle(releasedAt)"
+          class="gl-text-secondary gl-flex-shrink-0"
+        >
+          {{ releasedAtTimeAgo }}&nbsp;
         </span>
       </template>
 

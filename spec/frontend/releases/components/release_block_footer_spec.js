@@ -10,7 +10,9 @@ import ReleaseBlockFooter from '~/releases/components/release_block_footer.vue';
 
 // TODO: Encapsulate date helpers https://gitlab.com/gitlab-org/gitlab/-/issues/320883
 const MONTHS_IN_MS = 1000 * 60 * 60 * 24 * 31;
-const mockFutureDate = new Date(new Date().getTime() + MONTHS_IN_MS);
+const mockDateFutureOneMonth = new Date(new Date().getTime() + MONTHS_IN_MS);
+const mockDatePastOneMonth = new Date(new Date().getTime() - MONTHS_IN_MS);
+const mockDatePastTwoMonths = new Date(new Date().getTime() - 2 * MONTHS_IN_MS);
 
 const originalRelease = convertOneReleaseGraphQLResponse(originalOneReleaseQueryResponse).data;
 
@@ -39,118 +41,136 @@ describe('Release block footer', () => {
   const tagInfoSectionLink = () => tagInfoSection().findComponent(GlLink);
   const authorDateInfoSection = () => wrapper.find('.js-author-date-info');
 
-  describe.each`
-    sortFlag            | expectedInfoString
-    ${null}             | ${'Created'}
-    ${CREATED_ASC}      | ${'Created'}
-    ${CREATED_DESC}     | ${'Created'}
-    ${RELEASED_AT_ASC}  | ${'Released'}
-    ${RELEASED_AT_DESC} | ${'Released'}
-  `('with sorting set to $sortFlag', ({ sortFlag, expectedInfoString }) => {
-    const dateAt =
-      expectedInfoString === 'Created' ? originalRelease.createdAt : originalRelease.releasedAt;
+  describe('with all props provided', () => {
+    beforeEach(() => factory());
 
-    describe.each`
-      dateType           | dateFlag          | expectedInfoStringPrefix | expectedDateString
-      ${'empty'}         | ${undefined}      | ${null}                  | ${null}
-      ${'in the past'}   | ${dateAt}         | ${null}                  | ${'1 year ago'}
-      ${'in the future'} | ${mockFutureDate} | ${'Will be'}             | ${'in 1 month'}
-    `(
-      'with date set to $dateType',
-      ({ dateFlag, expectedInfoStringPrefix, expectedDateString }) => {
-        describe.each`
-          authorType   | authorFlag                | expectedAuthorString
-          ${'empty'}   | ${undefined}              | ${null}
-          ${'present'} | ${originalRelease.author} | ${'by user1'}
-        `('with author set to $authorType', ({ authorFlag, expectedAuthorString }) => {
-          const propsData = { sort: sortFlag, author: authorFlag };
-          if (dateFlag !== '') {
-            propsData.createdAt = dateFlag;
-            propsData.releasedAt = dateFlag;
-          }
+    it('renders the commit icon', () => {
+      const commitIcon = commitInfoSection().findComponent(GlIcon);
 
-          beforeEach(() => {
-            factory({ ...propsData });
-          });
+      expect(commitIcon.exists()).toBe(true);
+      expect(commitIcon.props('name')).toBe('commit');
+    });
 
-          const expectedString = [
-            expectedInfoStringPrefix,
-            expectedInfoStringPrefix ? expectedInfoString.toLowerCase() : expectedInfoString,
-            expectedDateString,
-            expectedAuthorString,
-          ];
+    it('renders the commit SHA with a link', () => {
+      const commitLink = commitInfoSectionLink();
 
-          if (authorFlag || dateFlag) {
-            it('renders the author and creation time info', () => {
-              expect(trimText(authorDateInfoSection().text())).toBe(
-                expectedString.filter((n) => n).join(' '),
-              );
-            });
-            if (authorFlag) {
-              it("renders the author's avatar image", () => {
-                const avatarImg = authorDateInfoSection().find('img');
+      expect(commitLink.exists()).toBe(true);
+      expect(commitLink.text()).toBe(release.commit.shortId);
+      expect(commitLink.attributes('href')).toBe(release.commitPath);
+    });
 
-                expect(avatarImg.exists()).toBe(true);
-                expect(avatarImg.attributes('src')).toBe(release.author.avatarUrl);
-              });
+    it('renders the tag icon', () => {
+      const commitIcon = tagInfoSection().findComponent(GlIcon);
 
-              it("renders a link to the author's profile", () => {
-                const authorLink = authorDateInfoSection().findComponent(GlLink);
+      expect(commitIcon.exists()).toBe(true);
+      expect(commitIcon.props('name')).toBe('tag');
+    });
 
-                expect(authorLink.exists()).toBe(true);
-                expect(authorLink.attributes('href')).toBe(release.author.webUrl);
-              });
-            } else {
-              it("does not render the author's avatar image", () => {
-                const avatarImg = authorDateInfoSection().find('img');
+    it('renders the tag name with a link', () => {
+      const commitLink = tagInfoSection().findComponent(GlLink);
 
-                expect(avatarImg.exists()).toBe(false);
-              });
+      expect(commitLink.exists()).toBe(true);
+      expect(commitLink.text()).toBe(release.tagName);
+      expect(commitLink.attributes('href')).toBe(release.tagPath);
+    });
 
-              it("does not render a link to the author's profile", () => {
-                const authorLink = authorDateInfoSection().findComponent(GlLink);
+    it('renders the author and creation time info', () => {
+      expect(trimText(authorDateInfoSection().text())).toBe(
+        `Created 1 year ago and released 1 year ago by ${release.author.username}`,
+      );
+    });
 
-                expect(authorLink.exists()).toBe(false);
-              });
-            }
-          } else {
-            it('does not render the author and creation time info', () => {
-              expect(authorDateInfoSection().exists()).toBe(false);
-            });
-          }
+    describe('when the release created date and released date equal', () => {
+      beforeEach(() => factory({ createdAt: mockDatePastOneMonth, releasedAt: mockDatePastOneMonth }));
 
-          it('renders the commit icon', () => {
-            const commitIcon = commitInfoSection().findComponent(GlIcon);
+      it('renders the created and released date only once', () => {
+        expect(trimText(authorDateInfoSection().text())).toBe(
+          `Created and released 1 month ago by ${release.author.username}`,
+        );
+      });
+    });
 
-            expect(commitIcon.exists()).toBe(true);
-            expect(commitIcon.props('name')).toBe('commit');
-          });
+    describe('when the release created date and released date differ', () => {
+      describe('when the release released date is in the past', () => {
+        beforeEach(() => factory({ createdAt: mockDatePastTwoMonths, releasedAt: mockDatePastOneMonth }));
 
-          it('renders the commit SHA with a link', () => {
-            const commitLink = commitInfoSectionLink();
-
-            expect(commitLink.exists()).toBe(true);
-            expect(commitLink.text()).toBe(release.commit.shortId);
-            expect(commitLink.attributes('href')).toBe(release.commitPath);
-          });
-
-          it('renders the tag icon', () => {
-            const commitIcon = tagInfoSection().findComponent(GlIcon);
-
-            expect(commitIcon.exists()).toBe(true);
-            expect(commitIcon.props('name')).toBe('tag');
-          });
-
-          it('renders the tag name with a link', () => {
-            const commitLink = tagInfoSection().findComponent(GlLink);
-
-            expect(commitLink.exists()).toBe(true);
-            expect(commitLink.text()).toBe(release.tagName);
-            expect(commitLink.attributes('href')).toBe(release.tagPath);
-          });
+        it('renders release created date and the released date in the past', () => {
+          expect(trimText(authorDateInfoSection().text())).toBe(
+            `Created 2 months ago and released 1 month ago by ${release.author.username}`,
+          );
         });
-      },
-    );
+      });
+      describe('when the release released date is in the past, even before the created date', () => {
+        beforeEach(() => factory({ createdAt: mockDatePastOneMonth, releasedAt: mockDatePastTwoMonths }));
+
+        it('renders release created date and the released date in the past before the created date', () => {
+          expect(trimText(authorDateInfoSection().text())).toBe(
+            `Created 1 month ago and released 2 months ago by ${release.author.username}`,
+          );
+        });
+      });
+
+      describe('when the release released date is in the future', () => {
+        beforeEach(() => factory({ createdAt: mockDatePastTwoMonths, releasedAt: mockDateFutureOneMonth }));
+
+        it('renders release created date and the released date in the future', () => {
+          expect(trimText(authorDateInfoSection().text())).toBe(
+            `Created 2 months ago and will be released in 1 month by ${release.author.username}`,
+          );
+        });
+      });
+    });
+
+    it("renders the author's avatar image", () => {
+      const avatarImg = authorDateInfoSection().find('img');
+
+      expect(avatarImg.exists()).toBe(true);
+      expect(avatarImg.attributes('src')).toBe(release.author.avatarUrl);
+    });
+
+    it("renders a link to the author's profile", () => {
+      const authorLink = authorDateInfoSection().findComponent(GlLink);
+
+      expect(authorLink.exists()).toBe(true);
+      expect(authorLink.attributes('href')).toBe(release.author.webUrl);
+    });
+  });
+
+
+  describe('without any author info', () => {
+    beforeEach(() => factory({ author: undefined }));
+
+    it('renders the release created and released date without the author name', () => {
+      expect(trimText(authorDateInfoSection().text())).toBe(`Created 1 year ago and released 1 year ago`);
+    });
+    it("does not render the author's avatar image", () => {
+      const avatarImg = authorDateInfoSection().find('img');
+      expect(avatarImg.exists()).toBe(false);
+    });
+    it("does not render a link to the author's profile", () => {
+      const authorLink = authorDateInfoSection().findComponent(GlLink);
+      expect(authorLink.exists()).toBe(false);
+    });
+  });
+
+  describe('without a release released date', () => {
+    beforeEach(() => factory({ releasedAt: undefined }));
+
+    it('renders the release created date and released date as equal dates', () => {
+      expect(trimText(authorDateInfoSection().text())).toBe(
+        `Created and released 1 year ago by ${release.author.username}`,
+      );
+    });
+  });
+
+  describe('without any author info or a release released date', () => {
+    beforeEach(() => factory({ author: undefined, releasedAt: undefined }));
+
+    it('renders the release created date and released date as equal dates and without the author name', () => {
+      expect(trimText(authorDateInfoSection().text())).toBe(
+        `Created and released 1 year ago`,
+      );
+    });
   });
 
   describe('without any commit info', () => {

@@ -3,7 +3,6 @@ import { GlTooltipDirective, GlLink, GlIcon } from '@gitlab/ui';
 import { __, sprintf } from '~/locale';
 import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
-import { RELEASED_AT_ASC, RELEASED_AT_DESC } from '~/releases/constants';
 
 export default {
   name: 'ReleaseBlockFooter',
@@ -66,7 +65,7 @@ export default {
       return this.timeFormatted(this.releasedAt);
     },
     releasedAtEqualsCreatedAt() {
-      return this.releasedAt === null || this.createdAt.getTime() == this.releasedAt.getTime();
+      return this.releasedAt === null || this.createdAt.getTime() === this.releasedAt.getTime();
     },
     createdAtDescription() {
       return this.releasedAtEqualsCreatedAt ? __('Created and released') : __('Created');

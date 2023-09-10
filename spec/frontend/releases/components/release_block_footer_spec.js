@@ -80,7 +80,9 @@ describe('Release block footer', () => {
     });
 
     describe('when the release created date and released date equal', () => {
-      beforeEach(() => factory({ createdAt: mockDatePastOneMonth, releasedAt: mockDatePastOneMonth }));
+      beforeEach(() =>
+        factory({ createdAt: mockDatePastOneMonth, releasedAt: mockDatePastOneMonth }),
+      );
 
       it('renders the created and released date only once', () => {
         expect(trimText(authorDateInfoSection().text())).toBe(
@@ -91,7 +93,9 @@ describe('Release block footer', () => {
 
     describe('when the release created date and released date differ', () => {
       describe('when the release released date is in the past', () => {
-        beforeEach(() => factory({ createdAt: mockDatePastTwoMonths, releasedAt: mockDatePastOneMonth }));
+        beforeEach(() =>
+          factory({ createdAt: mockDatePastTwoMonths, releasedAt: mockDatePastOneMonth }),
+        );
 
         it('renders release created date and the released date in the past', () => {
           expect(trimText(authorDateInfoSection().text())).toBe(
@@ -100,7 +104,9 @@ describe('Release block footer', () => {
         });
       });
       describe('when the release released date is in the past, even before the created date', () => {
-        beforeEach(() => factory({ createdAt: mockDatePastOneMonth, releasedAt: mockDatePastTwoMonths }));
+        beforeEach(() =>
+          factory({ createdAt: mockDatePastOneMonth, releasedAt: mockDatePastTwoMonths }),
+        );
 
         it('renders release created date and the released date in the past before the created date', () => {
           expect(trimText(authorDateInfoSection().text())).toBe(
@@ -110,7 +116,9 @@ describe('Release block footer', () => {
       });
 
       describe('when the release released date is in the future', () => {
-        beforeEach(() => factory({ createdAt: mockDatePastTwoMonths, releasedAt: mockDateFutureOneMonth }));
+        beforeEach(() =>
+          factory({ createdAt: mockDatePastTwoMonths, releasedAt: mockDateFutureOneMonth }),
+        );
 
         it('renders release created date and the released date in the future', () => {
           expect(trimText(authorDateInfoSection().text())).toBe(
@@ -135,12 +143,13 @@ describe('Release block footer', () => {
     });
   });
 
-
   describe('without any author info', () => {
     beforeEach(() => factory({ author: undefined }));
 
     it('renders the release created and released date without the author name', () => {
-      expect(trimText(authorDateInfoSection().text())).toBe(`Created 1 year ago and released 1 year ago`);
+      expect(trimText(authorDateInfoSection().text())).toBe(
+        `Created 1 year ago and released 1 year ago`,
+      );
     });
     it("does not render the author's avatar image", () => {
       const avatarImg = authorDateInfoSection().find('img');
@@ -166,9 +175,7 @@ describe('Release block footer', () => {
     beforeEach(() => factory({ author: undefined, releasedAt: undefined }));
 
     it('renders the release created date and released date as equal dates and without the author name', () => {
-      expect(trimText(authorDateInfoSection().text())).toBe(
-        `Created and released 1 year ago`,
-      );
+      expect(trimText(authorDateInfoSection().text())).toBe(`Created and released 1 year ago`);
     });
   });
 

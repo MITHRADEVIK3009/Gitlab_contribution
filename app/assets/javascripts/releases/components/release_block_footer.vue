@@ -79,7 +79,7 @@ export default {
       return this.author && this.author.username
         ? sprintf(__("%{username}'s avatar"), { username: this.author.username })
         : null;
-    }
+    },
   },
 };
 </script>

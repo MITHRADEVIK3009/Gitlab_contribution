@@ -52,7 +52,7 @@ class Profiles::PersonalAccessTokensController < Profiles::ApplicationController
   private
 
   def finder(options = {})
-    PersonalAccessTokensFinder.new({ user: current_user, impersonation: false }.merge(options))
+    PersonalAccessTokensFinder.new({ user: current_user }.merge(options))
   end
 
   def personal_access_token_params

@@ -926,12 +926,35 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       group.destroy!
     end
 
-    let!(:group_1) { create(:group, name: 'Y group') }
-    let!(:group_2) { create(:group, name: 'J group', created_at: 2.days.ago, updated_at: 1.day.ago) }
-    let!(:group_3) { create(:group, name: 'A group') }
-    let!(:group_4) { create(:group, name: 'F group', created_at: 1.day.ago, updated_at: 1.day.ago) }
+    let_it_be(:group_1) { create(:group, name: 'Y group') }
+    let_it_be(:group_2) { create(:group, name: 'J group', created_at: 2.days.ago, updated_at: 1.day.ago) }
+    let_it_be(:group_3) { create(:group, name: 'A group') }
+    let_it_be(:group_4) { create(:group, name: 'F group', created_at: 1.day.ago, updated_at: 1.day.ago) }
 
     subject { described_class.with_statistics.with_route.sort_by_attribute(sort) }
+
+    context 'when sort by members' do
+      before_all do
+        users = create_list(:user, 4)
+        [[group_1, 3], [group_2, 2], [group_3, 4], [group_4, 1]].each do |group, members|
+          members.times do |index|
+            create(:group_member, source: group, user_id: users[index].id, access_level: Gitlab::Access::DEVELOPER)
+          end
+        end
+      end
+
+      context 'when sort by member_count_desc' do
+        let(:sort) { 'member_count_desc' }
+
+        it { is_expected.to eq([group_3, group_1, group_2, group_4]) }
+      end
+
+      context 'when sort by member_count_asc' do
+        let(:sort) { 'member_count_asc' }
+
+        it { is_expected.to eq([group_4, group_2, group_1, group_3]) }
+      end
+    end
 
     context 'when sort by is not provided (id desc by default)' do
       let(:sort) { nil }
@@ -1248,6 +1271,32 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
           it { is_expected.to match_array([group, internal_group, public_group, accessible_group, accessible_subgroup]) }
         end
+      end
+    end
+
+    context 'order by member count' do
+      let_it_be(:group_1) { create(:group, name: 'A group') }
+      let_it_be(:group_2) { create(:group, name: 'F group', created_at: 1.day.ago, updated_at: 1.day.ago) }
+
+      before_all do
+        users = create_list(:user, 2)
+        [[group_1, 2], [group_2, 1]].each do |group, members|
+          members.times do |index|
+            create(:group_member, source: group, user_id: users[index].id, access_level: Gitlab::Access::DEVELOPER)
+          end
+        end
+      end
+
+      describe '.order_member_count_asc' do
+        subject { described_class.order_member_count_asc }
+
+        it { is_expected.to eq([group_2, group_1]) }
+      end
+
+      describe '.order_member_count_desc' do
+        subject { described_class.order_member_count_desc }
+
+        it { is_expected.to eq([group_1, group_2]) }
       end
     end
   end

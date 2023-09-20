@@ -164,7 +164,9 @@ RSpec.describe SortingHelper do
         sort_value_recently_created => sort_title_recently_created,
         sort_value_oldest_created => sort_title_oldest_created,
         sort_value_latest_activity => sort_title_recently_updated,
-        sort_value_oldest_activity => sort_title_oldest_updated
+        sort_value_oldest_activity => sort_title_oldest_updated,
+        sort_value_member_count_asc => sort_title_member_count_asc,
+        sort_value_member_count_desc => sort_title_member_count_desc
       }
     end
 

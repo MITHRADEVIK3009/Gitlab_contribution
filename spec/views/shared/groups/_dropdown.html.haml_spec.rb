@@ -17,7 +17,7 @@ RSpec.describe 'shared/groups/_dropdown.html.haml' do
         html_rendered = Nokogiri::HTML(rendered)
         sort_options = Gitlab::Json.parse(html_rendered.css('div.dropdown')[0]['data-items'])
 
-        expect(sort_options.size).to eq(6)
+        expect(sort_options.size).to eq(8)
         expect(sort_options[0]['value']).to eq('name_asc')
         expect(sort_options[0]['text']).to eq(s_('SortOptions|Name'))
 
@@ -35,6 +35,12 @@ RSpec.describe 'shared/groups/_dropdown.html.haml' do
 
         expect(sort_options[5]['value']).to eq('latest_activity_asc')
         expect(sort_options[5]['text']).to eq(s_('SortOptions|Oldest updated'))
+
+        expect(sort_options[6]['value']).to eq('member_count_asc')
+        expect(sort_options[6]['text']).to eq(s_('SortOptions|Members'))
+
+        expect(sort_options[7]['value']).to eq('member_count_desc')
+        expect(sort_options[7]['text']).to eq(s_('SortOptions|Members, descending'))
       end
     end
 

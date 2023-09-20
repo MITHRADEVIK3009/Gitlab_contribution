@@ -248,12 +248,20 @@ class Group < Namespace
     end
   end
 
+  scope :order_member_count_asc, -> { joins(:group_members).group(arel_table[:id]).order(GroupMember.arel_table[:source_id].count.asc) }
+  scope :order_member_count_desc, -> { joins(:group_members).group(arel_table[:id]).order(GroupMember.arel_table[:source_id].count.desc) }
+
   class << self
     def sort_by_attribute(method)
-      if method == 'storage_size_desc'
+      case method.to_s
+      when 'storage_size_desc'
         # storage_size is a virtual column so we need to
         # pass a string to avoid AR adding the table name
         reorder('storage_size DESC, namespaces.id DESC')
+      when 'member_count_asc'
+        order_member_count_asc
+      when 'member_count_desc'
+        order_member_count_desc
       else
         order_by(method)
       end

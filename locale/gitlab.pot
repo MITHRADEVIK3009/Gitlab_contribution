@@ -45072,6 +45072,12 @@ msgstr ""
 msgid "SortOptions|Manual"
 msgstr ""
 
+msgid "SortOptions|Members"
+msgstr ""
+
+msgid "SortOptions|Members, descending"
+msgstr ""
+
 msgid "SortOptions|Merged date"
 msgstr ""
 

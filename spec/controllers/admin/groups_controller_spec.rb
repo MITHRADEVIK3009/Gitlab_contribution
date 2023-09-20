@@ -33,7 +33,7 @@ RSpec.describe Admin::GroupsController do
 
       expect(response).to render_template('shared/groups/_dropdown')
 
-      expect(sort_options.size).to eq(7)
+      expect(sort_options.size).to eq(9)
       expect(sort_options[0]['value']).to eq('name_asc')
       expect(sort_options[0]['text']).to eq(s_('SortOptions|Name'))
 
@@ -52,8 +52,14 @@ RSpec.describe Admin::GroupsController do
       expect(sort_options[5]['value']).to eq('latest_activity_asc')
       expect(sort_options[5]['text']).to eq(s_('SortOptions|Oldest updated'))
 
-      expect(sort_options[6]['value']).to eq('storage_size_desc')
-      expect(sort_options[6]['text']).to eq(s_('SortOptions|Largest group'))
+      expect(sort_options[6]['value']).to eq('member_count_asc')
+      expect(sort_options[6]['text']).to eq(s_('SortOptions|Members'))
+
+      expect(sort_options[7]['value']).to eq('member_count_desc')
+      expect(sort_options[7]['text']).to eq(s_('SortOptions|Members, descending'))
+
+      expect(sort_options[8]['value']).to eq('storage_size_desc')
+      expect(sort_options[8]['text']).to eq(s_('SortOptions|Largest group'))
     end
 
     context 'when a sort param is present' do

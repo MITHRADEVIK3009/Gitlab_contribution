@@ -190,6 +190,14 @@ module SortingTitlesValuesHelper
     s_('SortOptions|Expired date')
   end
 
+  def sort_title_member_count_desc
+    s_('SortOptions|Members, descending')
+  end
+
+  def sort_title_member_count_asc
+    s_('SortOptions|Members')
+  end
+
   # Values.
   def sort_value_created_date
     'created_date'
@@ -373,6 +381,14 @@ module SortingTitlesValuesHelper
 
   def sort_value_expire_date
     'expired_asc'
+  end
+
+  def sort_value_member_count_desc
+    'member_count_desc'
+  end
+
+  def sort_value_member_count_asc
+    'member_count_asc'
   end
 end
 

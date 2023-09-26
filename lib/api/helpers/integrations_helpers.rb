@@ -262,6 +262,26 @@ module API
               desc: 'Custom tags in Datadog. Specify one tag per line in the format: "key:value\nkey2:value2"'
             }
           ],
+          'diffblue-cover' => [
+            {
+              required: true,
+              name: :diffblue_license_key,
+              type: String,
+              desc: 'Diffblue Cover license key'
+            },
+            {
+              required: true,
+              name: :diffblue_access_token_name,
+              type: String,
+              desc: 'Access token name used by Diffblue Cover in pipelines'
+            },
+            {
+              required: true,
+              name: :diffblue_access_token_secret,
+              type: String,
+              desc: 'Access token secret used by Diffblue Cover in pipelines'
+            }
+          ],
           'discord' => [
             {
               required: true,
@@ -865,6 +885,7 @@ module API
           ::Integrations::Confluence,
           ::Integrations::CustomIssueTracker,
           ::Integrations::Datadog,
+          ::Integrations::DiffblueCover,
           ::Integrations::Discord,
           ::Integrations::DroneCi,
           ::Integrations::EmailsOnPush,

@@ -73,7 +73,7 @@ parameter, which are securely bound to the user agent", with each request to the
 
 ### Use HTTPS in production
 
-For production, please use HTTPS for your `redirect_uri`.
+For production, use HTTPS for your `redirect_uri`.
 For development, GitLab allows insecure HTTP redirect URIs.
 
 As OAuth 2.0 bases its security entirely on the transport layer, you should not use unprotected
@@ -259,7 +259,7 @@ You can now make requests to the API with the access token returned.
 ### Resource owner password credentials flow
 
 NOTE:
-Check the [RFC spec](https://www.rfc-editor.org/rfc/rfc6749#section-4.3) for a
+Check [RFC spec](https://www.rfc-editor.org/rfc/rfc6749#section-4.3) for a
 detailed flow description.
 
 NOTE:

@@ -719,14 +719,14 @@ For example:
 ```plaintext
 [root ~]# echo 'puts "hello world"' > ./helloworld.rb
 [root ~]# sudo gitlab-rails runner ./helloworld.rb
-Please specify a valid ruby command or the path of a script to run.
+Specify a valid ruby command or the path of a script to run.
 Run 'rails runner -h' for help.
 
 /opt/gitlab/..../runner_command.rb:45: syntax error, unexpected '.'
 ./helloworld.rb
 ^
 [root ~]# sudo gitlab-rails runner /root/helloworld.rb
-Please specify a valid ruby command or the path of a script to run.
+Specify a valid ruby command or the path of a script to run.
 Run 'rails runner -h' for help.
 
 /opt/gitlab/..../runner_command.rb:45: unknown regexp options - hllwrld
@@ -749,7 +749,7 @@ In case you encounter a similar error to this:
 
 ```plaintext
 [root ~]# sudo gitlab-rails runner helloworld.rb
-Please specify a valid ruby command or the path of a script to run.
+Specify a valid ruby command or the path of a script to run.
 Run 'rails runner -h' for help.
 
 undefined local variable or method `helloworld' for main:Object

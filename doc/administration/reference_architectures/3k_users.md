@@ -892,7 +892,7 @@ in the second step, do not supply the `EXTERNAL_URL` value.
    consul['monitoring_service_discovery'] =  true
 
    # START user configuration
-   # Please set the real values as explained in Required Information section
+   # Set the real values. For more information, view the Required information section.
    #
    # Replace PGBOUNCER_PASSWORD_HASH with a generated md5 value
    postgresql['pgbouncer_user_password'] = '<pgbouncer_password_hash>'
@@ -1173,7 +1173,7 @@ in the second step, do not supply the `EXTERNAL_URL` value.
    consul['monitoring_service_discovery'] =  true
 
    # START user configuration
-   # Please set the real values as explained in Required Information section
+   # Set the real values. For more information, view the Required information section.
    #
    # Replace PRAEFECT_POSTGRESQL_PASSWORD_HASH with a generated md5 value
    postgresql['sql_user_password'] = "<praefect_postgresql_password_hash>"
@@ -1340,7 +1340,7 @@ Updates to example must be made at:
    consul['monitoring_service_discovery'] = true
 
    # START user configuration
-   # Please set the real values as explained in Required Information section
+   # Set the real values. For more information, view the Required information section.
    #
 
    praefect['configuration'] = {
@@ -1514,7 +1514,7 @@ Updates to example must be made at:
    consul['monitoring_service_discovery'] = true
 
    # START user configuration
-   # Please set the real values as explained in Required Information section
+   # Set the real values. For more information, view the Required information section.
    #
    ## The IPs of the Consul server nodes
    ## You can also use FQDNs and intermix them with IPs

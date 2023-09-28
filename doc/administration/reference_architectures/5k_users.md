@@ -1334,7 +1334,7 @@ Updates to example must be made at:
    consul['monitoring_service_discovery'] = true
 
    # START user configuration
-   # Set the real values. For more information, view the Required information section.
+   # Please set the real values as explained in Required Information section
    #
 
    praefect['configuration'] = {

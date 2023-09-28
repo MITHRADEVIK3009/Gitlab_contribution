@@ -259,7 +259,7 @@ You can now make requests to the API with the access token returned.
 ### Resource owner password credentials flow
 
 NOTE:
-Check [RFC spec](https://www.rfc-editor.org/rfc/rfc6749#section-4.3) for a
+Check the [RFC spec](https://www.rfc-editor.org/rfc/rfc6749#section-4.3) for a
 detailed flow description.
 
 NOTE:

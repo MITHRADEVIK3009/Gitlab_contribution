@@ -116,7 +116,7 @@ RSpec.describe LabelsHelper do
     it 'html escapes the bg_color correctly' do
       xss_payload = '"><img src=x onerror=prompt(1)>'
       label_text = render_label_text('xss', bg_color: xss_payload)
-      expect(label_text).to include(html_escape(xss_payload))
+      expect(label_text).to include(ERB::Util.html_escape(xss_payload))
     end
   end
 

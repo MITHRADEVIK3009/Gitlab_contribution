@@ -11,7 +11,7 @@ module Diffs
     end
 
     def message
-      html_escape(message_text) % {
+      ERB::Util.html_escape(message_text) % {
         display_size: @diff_files.size,
         real_size: @diffs.real_size,
         strong_open: '<strong>'.html_safe,

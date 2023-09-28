@@ -143,7 +143,7 @@ RSpec.describe Projects::Integrations::Zentao::IssuesController, feature_categor
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(response.body).not_to include(payload)
-          expect(response.body).to include(html_escape(payload))
+          expect(response.body).to include(ERB::Util.html_escape(payload))
         end
       end
     end

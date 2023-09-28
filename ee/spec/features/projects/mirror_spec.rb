@@ -378,7 +378,7 @@ RSpec.describe 'Project mirror', :js, feature_category: :source_code_management 
           select('Pull', from: 'Mirror direction')
 
           expect(page).to have_content(key.fingerprint_sha256)
-          expect(page).to have_content("Verified by #{h(user.name)} less than a minute ago")
+          expect(page).to have_content("Verified by #{ERB::Util.html_escape(user.name)} less than a minute ago")
         end
       end
     end

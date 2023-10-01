@@ -40,7 +40,7 @@ RSpec.describe 'Triggers', :js, feature_category: :continuous_integration do
         click_button 'Create pipeline trigger token'
 
         aggregate_failures 'display creation notice and trigger is created' do
-          expect(page.find('[data-testid="alert-info"]')).to have_content 'Trigger was created successfully.'
+          expect(page.find('[data-testid="alert-info"]')).to have_content 'Trigger token was created successfully.'
           expect(page.find('.triggers-list')).to have_content 'trigger desc'
           expect(page.find('.triggers-list .trigger-owner')).to have_content user.name
         end
@@ -69,7 +69,7 @@ RSpec.describe 'Triggers', :js, feature_category: :continuous_integration do
         click_button 'Save trigger'
 
         aggregate_failures 'display update notice and trigger is updated' do
-          expect(page.find('[data-testid="alert-info"]')).to have_content 'Trigger was successfully updated.'
+          expect(page.find('[data-testid="alert-info"]')).to have_content 'Trigger token was successfully updated.'
           expect(page.find('.triggers-list')).to have_content new_trigger_title
           expect(page.find('.triggers-list .trigger-owner')).to have_content user.name
         end
@@ -94,7 +94,7 @@ RSpec.describe 'Triggers', :js, feature_category: :continuous_integration do
         end
 
         aggregate_failures 'trigger is removed' do
-          expect(page.find('[data-testid="alert-info"]')).to have_content 'Trigger removed'
+          expect(page.find('[data-testid="alert-info"]')).to have_content 'Trigger token removed'
           expect(page).to have_css('[data-testid="no_triggers_content"]')
         end
       end

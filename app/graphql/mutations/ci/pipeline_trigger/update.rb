@@ -16,14 +16,13 @@ module Mutations
 
         def resolve(id:, description:)
           trigger = authorized_find!(id: id)
+          project = trigger.project
 
-          trigger.description = description
-
-          trigger.save
+          response = ::Ci::PipelineTriggers::UpdateService.new(project, current_user, trigger, description).execute
 
           {
-            pipeline_trigger: trigger,
-            errors: trigger.errors.full_messages
+            pipeline_trigger: response.payload[:trigger],
+            errors: response.errors
           }
         end
       end

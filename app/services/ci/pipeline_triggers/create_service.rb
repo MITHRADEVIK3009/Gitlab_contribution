@@ -1,0 +1,43 @@
+# frozen_string_literal: true
+
+module Ci
+  module PipelineTriggers
+    class CreateService
+      include Gitlab::Allowable
+
+      attr_accessor :project, :current_user, :description
+
+      def initialize(project, user = nil, description = "")
+        @project = project
+        @current_user = user
+        @description = description
+      end
+
+      def execute
+        unless can?(current_user, :admin_build, project)
+          return ServiceResponse.error(
+            message: _('The current user is not authorized to create a pipeline trigger token'),
+            payload: { trigger: nil }
+          )
+        end
+
+        trigger = project.triggers.create(**create_params)
+
+        if trigger.present? && trigger.persisted?
+          ServiceResponse.success(payload: { trigger: trigger })
+        else
+          ServiceResponse.error(
+            message: _('Attempted to create the pipeline trigger token but failed'),
+            payload: { trigger: nil }
+          )
+        end
+      end
+
+      private
+
+      def create_params
+        { description: description, owner: current_user }
+      end
+    end
+  end
+end

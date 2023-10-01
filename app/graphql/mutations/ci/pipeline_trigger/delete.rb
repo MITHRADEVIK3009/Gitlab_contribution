@@ -8,10 +8,9 @@ module Mutations
 
         def resolve(id:)
           trigger = authorized_find!(id: id)
+          response = ::Ci::PipelineTriggers::DestroyService.new(trigger.project, current_user, trigger).execute
 
-          errors = trigger.destroy ? [] : ['Could not remove the trigger']
-
-          { errors: errors }
+          { errors: response.errors }
         end
       end
     end

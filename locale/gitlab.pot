@@ -6847,6 +6847,15 @@ msgstr ""
 msgid "Attempted sign in to %{host} using an incorrect verification code"
 msgstr ""
 
+msgid "Attempted to create the pipeline trigger token but failed"
+msgstr ""
+
+msgid "Attempted to destroy the pipeline trigger token but failed"
+msgstr ""
+
+msgid "Attempted to update the pipeline trigger token but failed"
+msgstr ""
+
 msgid "Audit Events"
 msgstr ""
 
@@ -13967,9 +13976,6 @@ msgid "Could not load usage counts. Please refresh the page to try again."
 msgstr ""
 
 msgid "Could not remove %{user} from %{group}. Cannot remove last group owner."
-msgstr ""
-
-msgid "Could not remove the trigger."
 msgstr ""
 
 msgid "Could not restore the group"
@@ -47832,13 +47838,22 @@ msgstr ""
 msgid "The current user is not authorized to access the job log."
 msgstr ""
 
+msgid "The current user is not authorized to create a pipeline trigger token"
+msgstr ""
+
 msgid "The current user is not authorized to create the pipeline schedule"
+msgstr ""
+
+msgid "The current user is not authorized to manage the pipeline trigger token"
 msgstr ""
 
 msgid "The current user is not authorized to set pipeline schedule variables"
 msgstr ""
 
 msgid "The current user is not authorized to update the pipeline schedule"
+msgstr ""
+
+msgid "The current user is not authorized to update the pipeline trigger token"
 msgstr ""
 
 msgid "The data in this pipeline is too old to be rendered as a graph. Please check the Jobs tab to access historical data."
@@ -50591,22 +50606,22 @@ msgstr ""
 msgid "Trigger pipelines when branches or tags are updated in the upstream repository. Depending on the activity of the upstream repository, this may greatly increase the load on your CI runners. Only enable this if you know they can handle the load. %{strong_start}CI will run using the credentials assigned above.%{strong_end} %{link_start}Learn more.%{link_end}"
 msgstr ""
 
-msgid "Trigger removed."
+msgid "Trigger repository check"
 msgstr ""
 
-msgid "Trigger repository check"
+msgid "Trigger token removed."
+msgstr ""
+
+msgid "Trigger token was created successfully."
+msgstr ""
+
+msgid "Trigger token was successfully updated."
 msgstr ""
 
 msgid "Trigger token:"
 msgstr ""
 
 msgid "Trigger variables"
-msgstr ""
-
-msgid "Trigger was created successfully."
-msgstr ""
-
-msgid "Trigger was successfully updated."
 msgstr ""
 
 msgid "Triggerer"
@@ -55027,9 +55042,6 @@ msgid "You can’t edit files directly in this project."
 msgstr ""
 
 msgid "You can’t edit files directly in this project. Fork this project and submit a merge request with your changes."
-msgstr ""
-
-msgid "You could not create a new trigger."
 msgstr ""
 
 msgid "You currently have no custom domains."

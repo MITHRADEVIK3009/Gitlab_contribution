@@ -99,9 +99,14 @@ to a management project:
 | Staging     | `staging`         |
 | Production  | `production`      |
 
-The following environments set in
-[`.gitlab-ci.yml`](../../ci/yaml/index.md) deploy to the
-Development, Staging, and Production cluster respectively.
+The environments set in
+[`.gitlab-ci.yml`](../../ci/yaml/index.md) deploy to the following clusters in the order that they are listed:
+
+1. Development cluster
+1. Staging cluster
+1. Production cluster
+
+
 
 ```yaml
 stages:

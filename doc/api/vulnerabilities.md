@@ -15,11 +15,10 @@ This document now describes the new Vulnerabilities API that provides access to
 [Vulnerabilities](https://gitlab.com/groups/gitlab-org/-/epics/634).
 
 WARNING:
-This API is in the process of being deprecated and considered unstable.
+The  Vulnerabilities API is in the process of being deprecated and considered unstable.
 The response payload may be subject to change or breakage
-across GitLab releases. Please use the
-[GraphQL API](graphql/reference/index.md#queryvulnerabilities)
-instead. See the [GraphQL examples](#replace-vulnerability-rest-api-with-graphql) to get started.
+across GitLab releases. The use of this API is no longer recommended. Instead, use the
+[GraphQL API](graphql/reference/index.md#queryvulnerabilities). For more information, see [GraphQL examples](#replace-vulnerability-rest-api-with-graphql).
 
 Every API call to vulnerabilities must be [authenticated](rest/index.md#authentication).
 

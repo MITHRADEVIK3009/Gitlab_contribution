@@ -1,6 +1,6 @@
 import { nextTick } from 'vue';
-import { GlBadge } from '@gitlab/ui';
-import { mountExtended } from 'helpers/vue_test_utils_helper';
+import { GlBadge, GlSprintf } from '@gitlab/ui';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import Api from 'ee/api';
 import BranchExceptionSelector from 'ee/security_orchestration/components/policy_editor/branch_exception_selector.vue';
 import SecurityScanRuleBuilder from 'ee/security_orchestration/components/policy_editor/scan_result/rule/security_scan_rule_builder.vue';
@@ -9,6 +9,7 @@ import BranchSelection from 'ee/security_orchestration/components/policy_editor/
 import SeverityFilter from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/severity_filter.vue';
 import StatusFilter from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/status_filter.vue';
 import AgeFilter from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/age_filter.vue';
+import SectionLayout from 'ee/security_orchestration/components/policy_editor/section_layout.vue';
 import AttributeFilters from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/attribute_filters.vue';
 import ScanTypeSelect from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_type_select.vue';
 import ScanFilterSelector from 'ee/security_orchestration/components/policy_editor/scan_filter_selector.vue';
@@ -52,7 +53,7 @@ describe('SecurityScanRuleBuilder', () => {
   };
 
   const factory = (propsData = {}, provide = {}) => {
-    wrapper = mountExtended(SecurityScanRuleBuilder, {
+    wrapper = shallowMountExtended(SecurityScanRuleBuilder, {
       propsData: {
         initRule: securityScanBuildRule(),
         ...propsData,
@@ -67,7 +68,8 @@ describe('SecurityScanRuleBuilder', () => {
         ...provide,
       },
       stubs: {
-        BranchSelection: true,
+        SectionLayout,
+        GlSprintf,
       },
     });
   };

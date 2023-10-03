@@ -132,6 +132,10 @@ module Gitlab
           options['sync_ssh_keys']
         end
 
+        def photo
+          options['jpegPhoto']
+        end
+
         def user_filter
           options['user_filter']
         end
@@ -206,7 +210,8 @@ module Gitlab
             'email' => %w[mail email userPrincipalName],
             'name' => 'cn',
             'first_name' => 'givenName',
-            'last_name' => 'sn'
+            'last_name' => 'sn',
+            'photo' => %w[jpegPhoto thumbnailPhoto]
           }
         end
 

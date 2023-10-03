@@ -14072,6 +14072,9 @@ msgstr ""
 msgid "Created a branch and a merge request to resolve this issue."
 msgstr ""
 
+msgid "Created and released"
+msgstr ""
+
 msgid "Created branch '%{branch_name}' and a merge request to resolve this issue."
 msgstr ""
 
@@ -38750,9 +38753,6 @@ msgstr ""
 msgid "ReleaseAssetLinkType|Runbooks"
 msgstr ""
 
-msgid "Released"
-msgstr ""
-
 msgid "Released date"
 msgstr ""
 
@@ -53207,22 +53207,7 @@ msgstr ""
 msgid "Wiki|Wiki Pages"
 msgstr ""
 
-msgid "Will be created"
-msgstr ""
-
 msgid "Will be mapped to"
-msgstr ""
-
-msgid "Will be released"
-msgstr ""
-
-msgid "Created and released"
-msgstr ""
-
-msgid "and will be released"
-msgstr ""
-
-msgid "and released"
 msgstr ""
 
 msgid "Will deploy to"
@@ -54974,6 +54959,12 @@ msgid "already shared with this group"
 msgstr ""
 
 msgid "and"
+msgstr ""
+
+msgid "and released"
+msgstr ""
+
+msgid "and will be released"
 msgstr ""
 
 msgid "any-approver for the merge request already exists"

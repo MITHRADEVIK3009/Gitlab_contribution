@@ -64,6 +64,11 @@
   }
 }
 
+.gl-display-flex.timeline-event-border {
+  display: flex;
+  justify-content: space-between;
+}
+
 .timeline-group:last-child {
   .timeline-entry:last-child,
   .create-timeline-event {

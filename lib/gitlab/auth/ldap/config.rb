@@ -132,10 +132,6 @@ module Gitlab
           options['sync_ssh_keys']
         end
 
-        def photo
-          options['jpegPhoto']
-        end
-
         def user_filter
           options['user_filter']
         end

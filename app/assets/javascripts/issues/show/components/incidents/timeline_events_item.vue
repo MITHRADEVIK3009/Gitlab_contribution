@@ -76,34 +76,36 @@ export default {
     >
       <gl-icon :name="getEventIcon(action)" class="note-icon" />
     </div>
-    <div class="timeline-event-note timeline-event-border">
-      <div class="gl-display-flex gl-flex-wrap gl-align-items-center gl-gap-3 gl-mb-2">
-        <h3
-          class="timeline-event-note-date gl-font-weight-bold gl-font-sm gl-my-0"
-          data-testid="event-time"
-        >
-          <gl-sprintf :message="$options.i18n.timeUTC">
-            <template #time>
-              <span class="gl-font-lg">{{ time }}</span>
-            </template>
-          </gl-sprintf>
-        </h3>
-        <gl-badge v-for="tag in eventTags" :key="tag.key" variant="muted" icon="tag">
-          {{ tag.name }}
-        </gl-badge>
+    <div class="gl-display-flex timeline-event-border">
+      <div class="timeline-event-note">
+        <div class="gl-display-flex gl-flex-wrap gl-align-items-center gl-gap-3 gl-mb-2">
+          <h3
+            class="timeline-event-note-date gl-font-weight-bold gl-font-sm gl-my-0"
+            data-testid="event-time"
+          >
+            <gl-sprintf :message="$options.i18n.timeUTC">
+              <template #time>
+                <span class="gl-font-lg">{{ time }}</span>
+              </template>
+            </gl-sprintf>
+          </h3>
+          <gl-badge v-for="tag in eventTags" :key="tag.key" variant="muted" icon="tag">
+            {{ tag.name }}
+          </gl-badge>
+        </div>
+        <div v-safe-html="noteHtml" class="md"></div>
       </div>
-      <div v-safe-html="noteHtml" class="md"></div>
+      <gl-disclosure-dropdown
+        v-if="canUpdateTimelineEvent"
+        placement="right"
+        class="event-note-actions gl-align-self-start"
+        icon="ellipsis_v"
+        text-sr-only
+        :toggle-text="$options.i18n.moreActions"
+        category="tertiary"
+        no-caret
+        :items="items"
+      />
     </div>
-    <gl-disclosure-dropdown
-      v-if="canUpdateTimelineEvent"
-      placement="right"
-      class="event-note-actions gl-align-self-start"
-      icon="ellipsis_v"
-      text-sr-only
-      :toggle-text="$options.i18n.moreActions"
-      category="tertiary"
-      no-caret
-      :items="items"
-    />
   </div>
 </template>

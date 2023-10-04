@@ -7,11 +7,12 @@ module Namespaces
 
       # @param [Namespace, Group or Project] context
       # @param [User] user
-      def initialize(context:, user:)
+      def initialize(context:, user:, repository_size_excess_project:)
         @context = context
         @root_namespace = context.root_ancestor
         @user = user
         @root_storage_size = root_namespace.root_storage_size
+        @repository_size_excess_project = repository_size_excess_project
       end
 
       private
@@ -19,7 +20,7 @@ module Namespaces
       delegate :sprite_icon, :usage_quotas_path, :buy_storage_path,
         :purchase_storage_url, :promo_url, :link_button_to,
         to: :helpers
-      attr_reader :context, :root_namespace, :user, :root_storage_size
+      attr_reader :context, :root_namespace, :user, :root_storage_size, :repository_size_excess_project
 
       def render?
         return false unless ::Gitlab::CurrentSettings.should_check_namespace_plan?
@@ -44,8 +45,28 @@ module Namespaces
       def alert_message
         [
           alert_message_explanation << " " << alert_message_cta,
+          alert_list_project_title,
+          alert_list_project,
           alert_message_faq
         ]
+      end
+
+      def alert_list_project_title
+        return unless root_storage_size.above_size_limit?
+
+        s_("ProjectExceededSize|Project(s) exceeds the storage quota:")
+      end
+
+      def alert_list_project
+        return unless @repository_size_excess_project.any? && root_storage_size.above_size_limit?
+
+        list_projects = @repository_size_excess_project.map do |project|
+          "<li>" \
+          "<a href='#{Rails.application.routes.url_helpers.project_url(project)}'>#{project.full_path}</a>" \
+          "</li>".html_safe
+        end
+
+        content_tag(:ul, list_projects.join.html_safe)
       end
 
       def alert_variant

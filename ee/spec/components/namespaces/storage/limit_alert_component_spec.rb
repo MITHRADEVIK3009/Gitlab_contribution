@@ -17,6 +17,7 @@ RSpec.describe Namespaces::Storage::LimitAlertComponent, :saas, type: :component
     )
   end
 
+  let(:repository_size_excess_project_custom) { [] }
   let(:usage_ratio) { 0.8 }
   let(:above_size_limit) { false }
   let(:alert_title) { /You have used \d+% of the storage quota for #{group.name}/ }
@@ -29,22 +30,30 @@ RSpec.describe Namespaces::Storage::LimitAlertComponent, :saas, type: :component
   end
 
   let(:alert_message_above_limit_no_purchased_storage) do
+    list_string = repository_size_excess_project_custom.map(&:full_path).join('')
     "#{group.name} is now read-only. Your ability to write new data to this namespace is restricted. " \
       "Which actions are restricted? To remove the read-only state manage your storage usage, or purchase " \
-      "more storage. For more information about storage limits, see our FAQ."
+      "more storage. Project(s) exceeds the storage quota: #{list_string} " \
+      "For more information about storage limits, see our FAQ."
   end
 
   let(:alert_message_above_limit_with_purchased_storage) do
+    list_string = repository_size_excess_project_custom.map(&:full_path).join('')
     "#{group.name} is now read-only. Your ability to write new data to this namespace is restricted. " \
       "Which actions are restricted? To remove the read-only state manage your storage usage, or purchase " \
-      "more storage. For more information about storage limits, see our FAQ."
+      "more storage. Project(s) exceeds the storage quota: #{list_string} " \
+      "For more information about storage limits, see our FAQ."
   end
 
   let(:alert_message_non_owner_copy) do
     "contact a user with the owner role for this namespace and ask them to purchase more storage"
   end
 
-  subject(:component) { described_class.new(context: group, user: user) }
+  subject(:component) do
+    described_class.new(context: group,
+      user: user,
+      repository_size_excess_project: repository_size_excess_project_custom)
+  end
 
   describe 'namespace enforcement' do
     before do
@@ -61,6 +70,7 @@ RSpec.describe Namespaces::Storage::LimitAlertComponent, :saas, type: :component
 
     context 'when namespace has no additional storage' do
       let(:additional_purchased_storage_size) { 0 }
+      let(:repository_size_excess_project_custom) { [] }
 
       context 'and under storage size limit' do
         let(:usage_ratio) { 0.8 }
@@ -85,6 +95,7 @@ RSpec.describe Namespaces::Storage::LimitAlertComponent, :saas, type: :component
       context 'and above storage size limit' do
         let(:usage_ratio) { 1 }
         let(:above_size_limit) { true }
+        let(:repository_size_excess_project_custom) { build_stubbed_list(:project, 3) }
 
         it 'renders the alert title' do
           render_inline(component)
@@ -109,6 +120,7 @@ RSpec.describe Namespaces::Storage::LimitAlertComponent, :saas, type: :component
       context 'and under storage size limit' do
         let(:usage_ratio) { 0.8 }
         let(:above_size_limit) { false }
+        let(:repository_size_excess_project_custom) { [] }
 
         it 'renders the alert title' do
           render_inline(component)
@@ -124,6 +136,7 @@ RSpec.describe Namespaces::Storage::LimitAlertComponent, :saas, type: :component
       context 'and above storage size limit' do
         let(:usage_ratio) { 1 }
         let(:above_size_limit) { true }
+        let(:repository_size_excess_project_custom) { build_stubbed_list(:project, 3) }
 
         it 'renders the alert title' do
           render_inline(component)

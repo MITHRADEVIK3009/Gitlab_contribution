@@ -76,7 +76,7 @@ export default {
     >
       <gl-icon :name="getEventIcon(action)" class="note-icon" />
     </div>
-    <div class="gl-display-flex timeline-event-border">
+    <div class="gl-display-flex gl-justify-content-space-between timeline-event-border">
       <div class="timeline-event-note">
         <div class="gl-display-flex gl-flex-wrap gl-align-items-center gl-gap-3 gl-mb-2">
           <h3

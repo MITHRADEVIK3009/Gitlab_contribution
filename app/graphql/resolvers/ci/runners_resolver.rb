@@ -41,6 +41,14 @@ module Resolvers
                required: false,
                description: 'Filter by upgrade status.'
 
+      argument :project_id, ::Types::GlobalIDType[::Project].as('ProjectID'),
+               required: false,
+               description: 'Filter runners by project ID.'
+
+      argument :group_id, ::Types::GlobalIDType[::Group].as('GroupID'),
+               required: false,
+               description: 'Filter runners by group ID.'
+
       def resolve_with_lookahead(**args)
         apply_lookahead(
           ::Ci::RunnersFinder
@@ -59,6 +67,18 @@ module Resolvers
       def runners_finder_params(params)
         # Give preference to paused argument over the deprecated 'active' argument
         paused = params.fetch(:paused, params[:active] ? !params[:active] : nil)
+        project = nil
+        group = nil
+
+        if params[:project_id]
+          project = ::GitlabSchema.parse_gid(
+            params[:project_id], expected_type: ::Project).model_id
+        end
+
+        if params[:group_id]
+          group = ::GitlabSchema.parse_gid(
+            params[:group_id], expected_type: ::Group).model_id
+        end
 
         {
           active: paused.nil? ? nil : !paused,
@@ -68,6 +88,8 @@ module Resolvers
           upgrade_status: params[:upgrade_status],
           search: params[:search],
           sort: params[:sort]&.to_s,
+          project_id: project,
+          group_id: group,
           preload: false # we'll handle preloading ourselves
         }.compact
          .merge(parent_param)

@@ -80,7 +80,9 @@ RSpec.describe Resolvers::Ci::RunnersResolver, feature_category: :runner_fleet d
             type: :instance_type,
             tag_list: ['active_runner'],
             search: 'abc',
-            sort: :contacted_asc
+            sort: :contacted_asc,
+            project_id: 'gid://gitlab/Project/1',
+            group_id: 'gid://gitlab/Group/1'
           }
         end
 
@@ -93,7 +95,9 @@ RSpec.describe Resolvers::Ci::RunnersResolver, feature_category: :runner_fleet d
             tag_name: ['active_runner'],
             preload: false,
             search: 'abc',
-            sort: 'contacted_asc'
+            sort: 'contacted_asc',
+            project_id: '1',
+            group_id: '1'
           }
         end
 

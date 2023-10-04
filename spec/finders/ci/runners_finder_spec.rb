@@ -148,6 +148,22 @@ RSpec.describe Ci::RunnersFinder, feature_category: :runner_fleet do
               described_class.new(current_user: admin, params: { tag_name: %w[tag1 tag2] }).execute
             end
           end
+
+          context 'by project' do
+            it 'calls the corresponding scope on Ci::Runner' do
+              expect(Ci::Runner).to receive(:belonging_to_project).with('1').and_call_original
+
+              described_class.new(current_user: admin, params: { project_id: '1' }).execute
+            end
+          end
+
+          context 'by group' do
+            it 'calls the corresponding scope on Ci::Runner' do
+              expect(Ci::Runner).to receive(:belonging_to_group).with('1').and_call_original
+
+              described_class.new(current_user: admin, params: { group_id: '1' }).execute
+            end
+          end
         end
 
         context 'sorting' do
@@ -606,6 +622,24 @@ RSpec.describe Ci::RunnersFinder, feature_category: :runner_fleet do
 
             it 'returns correct runners' do
               expect(subject).to match_array([runner_project_active, runner_project_inactive])
+            end
+          end
+
+          context 'by project' do
+            let(:extra_params) { { project_id: project.id } }
+
+            it 'returns correct runners' do
+              expect(subject).to match_array([runner_project_active, runner_project_inactive])
+            end
+          end
+
+          context 'by group' do
+            let_it_be(:runner_group) { create(:ci_runner, :group, groups: [group]) }
+
+            let(:extra_params) { { group_id: group.id } }
+
+            it 'returns correct runners' do
+              expect(subject).to match_array([runner_group])
             end
           end
         end

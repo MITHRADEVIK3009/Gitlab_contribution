@@ -20,6 +20,8 @@ module Ci
       filter_by_upgrade_status!
       filter_by_runner_type!
       filter_by_tag_list!
+      filter_by_project_id!
+      filter_by_group_id!
       sort!
       request_tag_list!
 
@@ -111,6 +113,16 @@ module Ci
       if tag_list
         @runners = @runners.tagged_with(tag_list)
       end
+    end
+
+    def filter_by_project_id!
+      project_id = @params[:project_id]
+      @runners = @runners.belonging_to_project(project_id) if project_id.present?
+    end
+
+    def filter_by_group_id!
+      group_id = @params[:group_id]
+      @runners = @runners.belonging_to_group(group_id) if group_id.present?
     end
 
     def sort!

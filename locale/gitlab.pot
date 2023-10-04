@@ -37172,6 +37172,9 @@ msgstr ""
 msgid "ProjectCreationLevel|Roles allowed to create projects"
 msgstr ""
 
+msgid "ProjectExceededSize|Project(s) exceeds the storage quota:"
+msgstr ""
+
 msgid "ProjectFileTree|Name"
 msgstr ""
 

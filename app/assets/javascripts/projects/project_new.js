@@ -257,19 +257,14 @@ const bindEvents = () => {
     const $selectedTemplate = this;
     $selectedTemplate.checked = true;
 
-    // eslint-disable-next-line no-unused-vars
-    const { value } = $selectedTemplate;
+    // TODO pull templateIcon from below after setting them in backend table
+    const { templateText } = $selectedTemplate.dataset;
 
-    // TODO remove below
-    const sample = {
-      text: 'ProjectTemplates|Sample GitLab Project',
-      icon: '.template-option .icon-sample',
-    };
+    const templateIcon = '.template-option .icon-sample';
 
-    const selectedTemplate = sample; // DEFAULT_PROJECT_TEMPLATES[value];
-    $selectedTemplateText.textContent = selectedTemplate.text;
-    const clone = document.querySelector(selectedTemplate.icon).cloneNode(true);
-    clone.classList.add('gl-block');
+    $selectedTemplateText.textContent = templateText;
+    const clone = document.querySelector(templateIcon).cloneNode(true);
+    clone.classList.add('d-block');
 
     $selectedIcon.append(clone);
 

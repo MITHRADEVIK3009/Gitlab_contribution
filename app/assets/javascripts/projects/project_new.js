@@ -257,10 +257,7 @@ const bindEvents = () => {
     const $selectedTemplate = this;
     $selectedTemplate.checked = true;
 
-    // TODO pull templateIcon from below after setting them in backend table
-    const { templateText } = $selectedTemplate.dataset;
-
-    const templateIcon = '.template-option .icon-sample';
+    const { templateText, templateIcon } = $selectedTemplate.dataset;
 
     $selectedTemplateText.textContent = templateText;
     const clone = document.querySelector(templateIcon).cloneNode(true);

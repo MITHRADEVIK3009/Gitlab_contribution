@@ -8,6 +8,7 @@ RSpec.describe Namespaces::Storage::RepositoryLimitAlertComponent, :saas, type: 
   let(:alert_title) { /You have used \d+% of the purchased storage for #{group.name}/ }
   let(:alert_title_over_storage_limit) { "You have used all available storage for #{group.name}" }
   let(:alert_title_free_tier) { "You have reached the free storage limit of 1,000 MiB on 72 projects" }
+  let(:repository_size_excess_project_custom) { build_stubbed_list(:project, 3) }
 
   let(:alert_message_below_limit) do
     "If a project reaches 100% of the storage quota (1,000 MiB) the project will be in a read-only state, " \
@@ -16,22 +17,30 @@ RSpec.describe Namespaces::Storage::RepositoryLimitAlertComponent, :saas, type: 
   end
 
   let(:alert_message_above_limit_no_purchased_storage) do
+    list_string = repository_size_excess_project_custom.map(&:full_path).join('')
     "You have consumed all available storage and you can't push or add large files to projects over the " \
       "free tier limit (1,000 MiB). To remove the read-only state, reduce git repository and git LFS storage, " \
-      "or purchase more storage. For more information about storage limits, see our FAQ."
+      "or purchase more storage. Project(s) exceeds the storage quota: #{list_string} " \
+      "For more information about storage limits, see our FAQ."
   end
 
   let(:alert_message_above_limit_with_purchased_storage) do
+    list_string = repository_size_excess_project_custom.map(&:full_path).join('')
     "You have consumed all available storage and you can't push or add large files to projects over the " \
       "free tier limit (1,000 MiB). To remove the read-only state, reduce git repository and git LFS storage, " \
-      "or purchase more storage. For more information about storage limits, see our FAQ."
+      "or purchase more storage. Project(s) exceeds the storage quota: #{list_string} " \
+      "For more information about storage limits, see our FAQ."
   end
 
   let(:alert_message_non_owner_copy) do
     "contact a user with the owner role for this namespace and ask them to purchase more storage"
   end
 
-  subject(:component) { described_class.new(context: group, user: user) }
+  subject(:component) do
+    described_class.new(context: group,
+      user: user,
+      repository_size_excess_project: repository_size_excess_project_custom)
+  end
 
   describe 'repository enforcement' do
     before do

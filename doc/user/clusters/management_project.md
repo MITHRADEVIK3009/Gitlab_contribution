@@ -106,8 +106,6 @@ The environments set in
 1. Staging cluster
 1. Production cluster
 
-
-
 ```yaml
 stages:
   - deploy

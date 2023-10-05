@@ -54,7 +54,7 @@ module Namespaces
       def alert_list_project_title
         return unless root_storage_size.above_size_limit?
 
-        s_("ProjectExceededSize|Project(s) exceeds the storage quota:")
+        s_("ProjectExceededSize|Project(s) exceeding the storage quota:")
       end
 
       def alert_list_project

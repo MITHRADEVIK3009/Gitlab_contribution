@@ -20,7 +20,7 @@ RSpec.describe Namespaces::Storage::RepositoryLimitAlertComponent, :saas, type: 
     list_string = repository_size_excess_project_custom.map(&:full_path).join('')
     "You have consumed all available storage and you can't push or add large files to projects over the " \
       "free tier limit (1,000 MiB). To remove the read-only state, reduce git repository and git LFS storage, " \
-      "or purchase more storage. Project(s) exceeds the storage quota: #{list_string} " \
+      "or purchase more storage. Project(s) exceeding the storage quota: #{list_string} " \
       "For more information about storage limits, see our FAQ."
   end
 
@@ -28,7 +28,7 @@ RSpec.describe Namespaces::Storage::RepositoryLimitAlertComponent, :saas, type: 
     list_string = repository_size_excess_project_custom.map(&:full_path).join('')
     "You have consumed all available storage and you can't push or add large files to projects over the " \
       "free tier limit (1,000 MiB). To remove the read-only state, reduce git repository and git LFS storage, " \
-      "or purchase more storage. Project(s) exceeds the storage quota: #{list_string} " \
+      "or purchase more storage. Project(s) exceeding the storage quota: #{list_string} " \
       "For more information about storage limits, see our FAQ."
   end
 

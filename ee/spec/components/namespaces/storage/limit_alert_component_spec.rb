@@ -33,7 +33,7 @@ RSpec.describe Namespaces::Storage::LimitAlertComponent, :saas, type: :component
     list_string = repository_size_excess_project_custom.map(&:full_path).join('')
     "#{group.name} is now read-only. Your ability to write new data to this namespace is restricted. " \
       "Which actions are restricted? To remove the read-only state manage your storage usage, or purchase " \
-      "more storage. Project(s) exceeds the storage quota: #{list_string} " \
+      "more storage. Project(s) exceeding the storage quota: #{list_string} " \
       "For more information about storage limits, see our FAQ."
   end
 
@@ -41,7 +41,7 @@ RSpec.describe Namespaces::Storage::LimitAlertComponent, :saas, type: :component
     list_string = repository_size_excess_project_custom.map(&:full_path).join('')
     "#{group.name} is now read-only. Your ability to write new data to this namespace is restricted. " \
       "Which actions are restricted? To remove the read-only state manage your storage usage, or purchase " \
-      "more storage. Project(s) exceeds the storage quota: #{list_string} " \
+      "more storage. Project(s) exceeding the storage quota: #{list_string} " \
       "For more information about storage limits, see our FAQ."
   end
 

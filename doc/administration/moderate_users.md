@@ -142,7 +142,8 @@ Administrators can temporarily restrict users with no recent activity. To be dea
 - Cannot use slash commands. For more information, see [Slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
 - Does not occupy a seat. For more information, see [Billable users](../subscriptions/self_managed/index.md#billable-users).
 - Can become an active user again if they log into the GitLab UI.
-- Will not receive notifications from GitLab after deactivation. GitLab sends email notifications to users when their account has been deactivated. For more information about this feature, see [User deactivation emails](../../administration/settings/email..d#user-deactivation-emails).
+
+GitLab sends email notifications to users when their account has been deactivated. For more information about this feature, see [User deactivation emails](../../administration/settings/email..d#user-deactivation-emails). After deactiviation, users will no longer receive notifications. 
 
 To deactivate a user from the Admin Area:
 

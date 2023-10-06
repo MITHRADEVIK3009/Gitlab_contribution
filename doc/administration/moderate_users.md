@@ -136,44 +136,24 @@ GitLab administrators can deactivate and activate users.
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/22257) in GitLab 12.4.
 
-To temporarily prevent access by a GitLab user that has no recent activity,
-administrators can choose to deactivate the user.
-
-Deactivating a user is functionally identical to [blocking a user](#block-and-unblock-users),
-with the following differences:
-
-- It does not prohibit the user from logging back in via the UI.
-- Once a deactivated user logs back into the GitLab UI, their account is set to active.
-
-A deactivated user:
+Administrators can temporarily restrict users with no recent activity. To be deactivated, a user must be both dormant and active. When a user is deactivated, their projects, group, and user history remain visible. A deactivated user:
 
 - Cannot access Git repositories or the API.
-- Does not receive any notifications from GitLab.
-- Cannot use [slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
-- Does not consume a [seat](../subscriptions/self_managed/index.md#billable-users).
+- Cannot use slash commands. For more information, see [Slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
+- Does not occupy a seat. For more information, see [Billable users](../subscriptions/self_managed/index.md#billable-users).
+- Can become an active user again if they log into the GitLab UI.
+- Will not receive notifications from GitLab after deactivation. GitLab sends email notifications to users when their account has been deactivated. For more information about this feature, see [User deactivation emails](../../administration/settings/email..d#user-deactivation-emails).
 
-Personal projects, and group and user history of the deactivated user are left intact.
-
-NOTE:
-Users are notified about account deactivation if
-[user deactivation emails](../administration/settings/email.md#user-deactivation-emails) are enabled.
-
-A user can be deactivated from the Admin Area. To do this:
+To deactivate a user from the Admin Area:
 
 1. On the left sidebar, select **Search or go to**.
 1. Select **Admin Area**.
 1. Select **Overview > Users**.
 1. Optional. Select a user.
-1. Select the **{settings}** **User administration** dropdown list.
-1. Select **Deactivate**.
+1. Go to the **Settings** section.
+1. From the **User administration** dropdown list, select **Deactivate**.
 
-For the deactivation option to be visible to an administrator, the user:
-
-- Must have a state of active.
-- Must be [dormant](#automatically-deactivate-dormant-users).
-
-NOTE:
-Users can also be deactivated using the [GitLab API](../api/users.md#deactivate-user).
+To deactivate users with the GitLab API, see [Deactivate user](../api/users.md#deactivate-user). For information about permanent user restrictions, see [Block and unblock users](#block-and-unblock-users).
 
 ### Automatically deactivate dormant users
 

@@ -552,13 +552,17 @@ AtlErSqafbECNDSwS5BX8yDpu5yRBJ4xegO/rNlmb8ICRYkuJapD1xXicFOsmfUK
       stub_ldap_config(
         options: {
           'attributes' => {
+            'photo' => %w[jpegPhoto thumbnailPhoto],
             'username' => %w(sAMAccountName),
             'email' => %w(userPrincipalName)
           }
         }
       )
 
-      expect(config.attributes).to include({
+      expect(config.attributes).to eq({
+        'photo' => %w[jpegPhoto thumbnailPhoto],
+        'first_name' => 'givenName',
+        'last_name' => 'sn',
         'username' => %w(sAMAccountName),
         'email' => %w(userPrincipalName),
         'name' => 'cn'
@@ -577,6 +581,12 @@ AtlErSqafbECNDSwS5BX8yDpu5yRBJ4xegO/rNlmb8ICRYkuJapD1xXicFOsmfUK
       stub_ldap_config(options: { 'uid' => 'uid' })
 
       expect(config.default_attributes['username']).to contain_exactly('uid', 'sAMAccountName', 'userid')
+    end
+
+    it 'only includes unique values for photo attributes' do
+      stub_ldap_config(options: { 'uid' => 'uid' })
+
+      expect(config.default_attributes['photo']).to contain_exactly('jpegPhoto', 'thumbnailPhoto')
     end
   end
 

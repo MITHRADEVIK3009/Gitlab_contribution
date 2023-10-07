@@ -99,6 +99,18 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
     end
   end
 
+  describe '#photo' do
+    it 'returns the value of photo (in binary format), if present' do
+      image_path = './public/apple-touch-icon.png'
+      photo = File.binread(image_path)
+      entry['jpegPhoto'] = photo
+
+      person = described_class.new(entry, 'ldapmain')
+
+      expect(person.photo).to eq(photo)
+    end
+  end
+
   describe '#username' do
     context 'with default uid username attribute' do
       let(:username_attribute) { 'uid' }

@@ -76,6 +76,8 @@ module Users
       # 74 removed in https://gitlab.com/gitlab-org/gitlab/-/merge_requests/132751
       vsd_feedback_banner: 75, # EE-only
       security_policy_protected_branch_modification: 76 # EE-only
+      feature_id: 77
+      next_available_feature_id: 78
     }
 
     validates :feature_name,

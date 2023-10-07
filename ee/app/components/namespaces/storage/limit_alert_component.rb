@@ -7,12 +7,11 @@ module Namespaces
 
       # @param [Namespace, Group or Project] context
       # @param [User] user
-      def initialize(context:, user:, repository_size_excess_project:)
+      def initialize(context:, user:)
         @context = context
         @root_namespace = context.root_ancestor
         @user = user
         @root_storage_size = root_namespace.root_storage_size
-        @repository_size_excess_project = repository_size_excess_project
       end
 
       private
@@ -58,9 +57,9 @@ module Namespaces
       end
 
       def alert_list_project
-        return unless @repository_size_excess_project.any? && root_storage_size.above_size_limit?
+        return unless @context.root_ancestor.repository_size_excess_projects.any? && root_storage_size.above_size_limit?
 
-        list_projects = @repository_size_excess_project.map do |project|
+        list_projects = @context.root_ancestor.repository_size_excess_projects.map do |project|
           "<li>" \
           "<a href='#{Rails.application.routes.url_helpers.project_url(project)}'>#{project.full_path}</a>" \
           "</li>".html_safe

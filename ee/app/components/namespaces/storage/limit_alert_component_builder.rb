@@ -5,14 +5,9 @@ module Namespaces
     class LimitAlertComponentBuilder
       def self.build(context:, user:)
         if Enforcement.enforce_limit?(context.root_ancestor)
-          LimitAlertComponent.new(context: context,
-            user: user,
-            repository_size_excess_project: context.root_ancestor.repository_size_excess_project)
-
+          LimitAlertComponent.new(context: context, user: user)
         else
-          RepositoryLimitAlertComponent.new(context: context,
-            user: user,
-            repository_size_excess_project: context.root_ancestor.repository_size_excess_project)
+          RepositoryLimitAlertComponent.new(context: context, user: user)
         end
       end
     end

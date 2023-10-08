@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'base64'
 
 RSpec.describe Gitlab::Auth::Ldap::Person do
   include LdapHelpers
@@ -100,14 +101,15 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
   end
 
   describe '#photo' do
-    it 'returns the value of photo (in binary format), if present' do
+    it 'returns the value of photo (in Base64 format), if present' do
       image_path = './public/apple-touch-icon.png'
-      photo = File.binread(image_path)
-      entry['jpegPhoto'] = photo
+      binary_photo = File.binread(image_path)
+      base64_photo = Base64.strict_encode64(binary_photo)
+      entry['jpegPhoto'] = base64_photo
 
       person = described_class.new(entry, 'ldapmain')
 
-      expect(person.photo).to eq(photo)
+      expect(person.photo).to eq([base64_photo])
     end
   end
 

@@ -37,7 +37,9 @@ RSpec.shared_examples 'authorizable for protected environments' do |factory_name
       context 'when admin user does not have specific access' do
         let(:authorizable) { create(factory_name, :maintainer_access, protected_environment: protected_environment) }
 
-        it { is_expected.to be_truthy }
+        it "is still accessible" do
+          is_expected.to be_truthy
+        end
       end
     end
 

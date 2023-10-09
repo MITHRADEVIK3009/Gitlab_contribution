@@ -68,9 +68,9 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
     end
   end
 
-  describe 'GET /projects/:id/cluster_agents/:agent_id' do
+  describe 'GET /projects/:id/cluster_agents/:agent' do
     context 'authorized user' do
-      it 'returns a project agent' do
+      it 'returns a project agent if agent id is available' do
         get api("/projects/#{project.id}/cluster_agents/#{agent.id}", user)
 
         aggregate_failures "testing response" do
@@ -80,8 +80,24 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
         end
       end
 
+      it 'returns a project agent if agent name is available' do
+        get api("/projects/#{project.id}/cluster_agents/#{agent.name}", user)
+
+        aggregate_failures "testing response" do
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(response).to match_response_schema('public_api/v4/agent')
+          expect(json_response['id']).to eq(agent.id)
+        end
+      end
+
       it 'returns a 404 error if agent id is not available' do
         get api("/projects/#{project.id}/cluster_agents/#{non_existing_record_id}", user)
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+
+      it 'returns a 404 error if agent name is not available' do
+        get api("/projects/#{project.id}/cluster_agents/foobazbar123", user)
 
         expect(response).to have_gitlab_http_status(:not_found)
       end

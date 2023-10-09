@@ -136,7 +136,7 @@ GitLab administrators can deactivate and activate users.
 
 > [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/22257) in GitLab 12.4.
 
-Administrators can temporarily restrict users with no recent activity. To be deactivated, a user must be both dormant and active. The user's projects, group, and user history remain visible. A deactivated user:
+Administrators can temporarily restrict users with no recent activity. To be deactivated, a user must be both dormant and active. The user's projects, group, and user history will remain. A deactivated user:
 
 - Cannot access Git repositories or the API.
 - Cannot use slash commands. For more information, see [Slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).

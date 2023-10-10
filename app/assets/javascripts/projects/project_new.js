@@ -257,10 +257,10 @@ const bindEvents = () => {
     const $selectedTemplate = this;
     $selectedTemplate.checked = true;
 
-    const { templateText, templateIcon } = $selectedTemplate.dataset;
+    const { templateTitle, templateName } = $selectedTemplate.dataset;
 
-    $selectedTemplateText.textContent = templateText;
-    const clone = document.querySelector(templateIcon).cloneNode(true);
+    $selectedTemplateText.textContent = templateTitle;
+    const clone = document.querySelector(`.template-option .icon-${templateName}`).cloneNode(true);
     clone.classList.add('d-block');
 
     $selectedIcon.append(clone);

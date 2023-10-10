@@ -96,7 +96,7 @@ Gets a single agent details.
 You must have at least the Developer role to use this endpoint.
 
 ```plaintext
-GET /projects/:id/cluster_agents/:agent_id
+GET /projects/:id/cluster_agents/:agent
 ```
 
 Parameters:
@@ -104,7 +104,7 @@ Parameters:
 | Attribute  | Type              | Required | Description                                                                                                     |
 |------------|-------------------|----------|-----------------------------------------------------------------------------------------------------------------|
 | `id`       | integer or string | yes      | ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding) maintained by the authenticated user |
-| `agent_id` | integer           | yes      | ID of the agent                                                                                                 |
+| `agent` | integer or string    | yes      | ID or name of the agent                                                                                                 |
 
 Response:
 
@@ -222,7 +222,7 @@ Deletes an existing agent registration.
 You must have at least the Maintainer role to use this endpoint.
 
 ```plaintext
-DELETE /projects/:id/cluster_agents/:agent_id
+DELETE /projects/:id/cluster_agents/:agent
 ```
 
 Parameters:
@@ -230,7 +230,7 @@ Parameters:
 | Attribute  | Type              | Required | Description                                                                                                     |
 |------------|-------------------|----------|-----------------------------------------------------------------------------------------------------------------|
 | `id`       | integer or string | yes      | ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding) maintained by the authenticated user |
-| `agent_id` | integer           | yes      | ID of the agent                                                                                                 |
+| `agent` | integer or string    | yes      | ID or name of the agent                                                                                                 |
 
 Example request:
 

@@ -13,8 +13,6 @@ RSpec.describe Gitlab::Shell do
     described_class.instance_variable_set(:@secret_token, nil)
   end
 
-  it { is_expected.to respond_to :remove_repository }
-
   describe '.secret_token' do
     let(:secret_file) { 'tmp/tests/.secret_shell_test' }
     let(:link_file) { 'tmp/tests/shell-secret-test/.gitlab_shell_secret' }
@@ -83,19 +81,6 @@ RSpec.describe Gitlab::Shell do
       allow(Gitlab.config.gitlab_shell).to receive(:git_timeout).and_return(800)
     end
 
-    describe '#remove_repository' do
-      let!(:project) { create(:project, :repository, :legacy_storage) }
-      let(:disk_path) { "#{project.disk_path}.git" }
-
-      it 'returns true when the command succeeds' do
-        expect(project.repository.raw).to exist
-
-        expect(gitlab_shell.remove_repository(project.repository_storage, project.disk_path)).to be(true)
-
-        expect(project.repository.raw).not_to exist
-      end
-    end
-
     describe '#mv_repository' do
       let!(:project2) { create(:project, :repository) }
 
@@ -125,16 +110,6 @@ RSpec.describe Gitlab::Shell do
 
     let(:storage) { Gitlab.config.repositories.storages.each_key.first }
 
-    describe '#add_namespace' do
-      it 'creates a namespace' do
-        Gitlab::GitalyClient::NamespaceService.allow do
-          subject.add_namespace(storage, "mepmep")
-
-          expect(Gitlab::GitalyClient::NamespaceService.new(storage).exists?("mepmep")).to be(true)
-        end
-      end
-    end
-
     describe '#repository_exists?' do
       context 'when the repository does not exist' do
         it 'returns false' do
@@ -147,29 +122,6 @@ RSpec.describe Gitlab::Shell do
           project = create(:project, :repository, :legacy_storage)
 
           expect(subject.repository_exists?(storage, project.repository.disk_path + ".git")).to be(true)
-        end
-      end
-    end
-
-    describe '#remove' do
-      it 'removes the namespace' do
-        Gitlab::GitalyClient::NamespaceService.allow do
-          subject.add_namespace(storage, "mepmep")
-          subject.rm_namespace(storage, "mepmep")
-
-          expect(Gitlab::GitalyClient::NamespaceService.new(storage).exists?("mepmep")).to be(false)
-        end
-      end
-    end
-
-    describe '#mv_namespace' do
-      it 'renames the namespace' do
-        Gitlab::GitalyClient::NamespaceService.allow do
-          subject.add_namespace(storage, "mepmep")
-          subject.mv_namespace(storage, "mepmep", "2mep")
-
-          expect(Gitlab::GitalyClient::NamespaceService.new(storage).exists?("mepmep")).to be(false)
-          expect(Gitlab::GitalyClient::NamespaceService.new(storage).exists?("2mep")).to be(true)
         end
       end
     end

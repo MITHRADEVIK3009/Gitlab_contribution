@@ -14,7 +14,6 @@ module Groups
     GROUP_COUNT_LIMIT = 600
 
     before_action only: :index do
-      push_frontend_feature_flag(:group_level_licenses, group)
       push_frontend_feature_flag(:group_level_dependencies_filtering, group)
     end
 
@@ -26,8 +25,8 @@ module Groups
           render status: :ok
         end
         format.json do
-          render json: dependencies_serializer
-            .represent(dependencies_finder.execute)
+          dependencies = dependencies_finder.execute.with_component.with_version.with_source.with_project_route
+          render json: dependencies_serializer.represent(dependencies)
         end
       end
     end
@@ -44,7 +43,7 @@ module Groups
     private
 
     def authorize_read_dependency_list!
-      return if can?(current_user, :read_dependency, group) && Feature.enabled?(:group_level_dependencies, group)
+      return if can?(current_user, :read_dependency, group)
 
       render_not_authorized
     end
@@ -61,6 +60,7 @@ module Groups
           :sort,
           :sort_by,
           component_names: [],
+          licenses: [],
           package_managers: []
         )
       else

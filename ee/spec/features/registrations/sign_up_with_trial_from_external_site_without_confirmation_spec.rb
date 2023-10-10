@@ -16,7 +16,7 @@ RSpec.describe 'Sign up with trial from external site without confirmation', :sa
     # The groups_and_projects_controller (on `click_on 'Create project'`) is over
     # the query limit threshold, so we have to adjust it.
     # https://gitlab.com/gitlab-org/gitlab/-/issues/340302
-    allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(159)
+    allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(163)
 
     subscription_portal_url = ::Gitlab::Routing.url_helpers.subscription_portal_url
 
@@ -44,8 +44,7 @@ RSpec.describe 'Sign up with trial from external site without confirmation', :sa
     fill_in 'company_name', with: 'Company name'
     select '1 - 99', from: 'company_size'
     select 'Australia', from: 'country'
-    find('button.gl-toggle').click
-    click_button 'Continue'
+    click_button 'Start GitLab Ultimate free trial'
 
     fill_in 'group_name', with: 'Group name'
     fill_in 'blank_project_name', with: 'Project name'

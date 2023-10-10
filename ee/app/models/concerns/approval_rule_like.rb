@@ -29,7 +29,7 @@ module ApprovalRuleLike
     belongs_to :scan_result_policy_read,
       class_name: 'Security::ScanResultPolicyRead',
       foreign_key: 'scan_result_policy_id',
-      inverse_of: :security_orchestration_policy_configuration,
+      inverse_of: :approval_merge_request_rules,
       optional: true
 
     enum report_type: {
@@ -111,7 +111,11 @@ module ApprovalRuleLike
   end
 
   def from_scan_result_policy?
-    scan_finding? || (license_scanning? && scan_result_policy_id.present?)
+    return true if scan_finding?
+    return true if license_scanning? && scan_result_policy_id.present?
+    return true if any_merge_request? && ::Feature.enabled?(:scan_result_any_merge_request, project)
+
+    false
   end
 
   private

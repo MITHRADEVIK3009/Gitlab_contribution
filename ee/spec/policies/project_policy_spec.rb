@@ -796,7 +796,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     let(:project) { private_project }
 
     let(:permissions) do
-      %i(
+      %i[
         reporter_access
         push_code
         create_merge_request_from
@@ -804,7 +804,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         create_vulnerability_feedback
         read_project
         admin_merge_request
-      )
+      ]
     end
 
     context 'when auto_fix feature is enabled' do
@@ -3071,6 +3071,58 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
 
       it { is_expected.to be_allowed(:read_target_branch_rule) }
+    end
+  end
+
+  describe 'read_tracing policy' do
+    let(:current_user) { reporter }
+
+    before do
+      stub_licensed_features(tracing: true)
+    end
+
+    describe 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(observability_tracing: false)
+      end
+
+      it { is_expected.to be_disallowed(:read_tracing) }
+    end
+
+    describe 'when feature flag is enabled for project' do
+      before do
+        stub_feature_flags(observability_tracing: false)
+        stub_feature_flags(observability_tracing: project)
+      end
+
+      it { is_expected.to be_allowed(:read_tracing) }
+    end
+
+    describe 'when feature flag is enabled for root namespace' do
+      before do
+        stub_feature_flags(observability_tracing: false)
+        stub_feature_flags(observability_tracing: project.root_namespace)
+      end
+
+      it { is_expected.to be_allowed(:read_tracing) }
+    end
+
+    describe 'when the project does not have the correct license' do
+      before do
+        stub_licensed_features(tracing: false)
+      end
+
+      it { is_expected.to be_disallowed(:read_tracing) }
+    end
+
+    describe 'when the user does not have permission' do
+      let(:current_user) { guest }
+
+      it { is_expected.to be_disallowed(:read_tracing) }
+    end
+
+    describe 'when the user has permission' do
+      it { is_expected.to be_allowed(:read_tracing) }
     end
   end
 end

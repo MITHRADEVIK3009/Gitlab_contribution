@@ -10,7 +10,12 @@ module Gitlab
       ROLE_SYSTEM = 'system'
       ALLOWED_ROLES = [ROLE_USER, ROLE_ASSISTANT, ROLE_SYSTEM].freeze
 
-      attr_accessor :id, :request_id, :content, :role, :timestamp, :errors, :extras, :user
+      ATTRIBUTES_LIST = [
+        :id, :request_id, :content, :role, :timestamp, :errors, :extras,
+        :user, :resource, :ai_action, :client_subscription_id, :type, :chunk_id
+      ].freeze
+
+      attr_accessor(*ATTRIBUTES_LIST)
 
       def self.for(action:)
         if action.to_s == 'chat'
@@ -21,11 +26,12 @@ module Gitlab
       end
 
       def initialize(attributes = {})
-        attributes = attributes.with_indifferent_access
+        attributes = attributes.with_indifferent_access.slice(*ATTRIBUTES_LIST)
 
         raise ArgumentError, "Invalid role '#{attributes['role']}'" unless ALLOWED_ROLES.include?(attributes['role'])
+        raise ArgumentError, "User is required" unless attributes['user']
 
-        assign_attributes(attributes) if attributes
+        assign_attributes(attributes)
 
         @id ||= SecureRandom.uuid
         @timestamp ||= Time.current
@@ -33,16 +39,9 @@ module Gitlab
       end
 
       def to_h
-        {
-          id: id,
-          request_id: request_id,
-          content: content,
-          role: role,
-          timestamp: timestamp,
-          errors: errors,
-          extras: extras,
-          user: user
-        }.with_indifferent_access
+        ATTRIBUTES_LIST.index_with do |attr|
+          public_send(attr) # rubocop:disable GitlabSecurity/PublicSend
+        end.compact.with_indifferent_access
       end
 
       def save!
@@ -55,6 +54,18 @@ module Gitlab
 
       def size
         content&.size.to_i
+      end
+
+      def user?
+        role == ROLE_USER
+      end
+
+      def system?
+        role == ROLE_SYSTEM
+      end
+
+      def assistant?
+        role == ROLE_ASSISTANT
       end
     end
   end

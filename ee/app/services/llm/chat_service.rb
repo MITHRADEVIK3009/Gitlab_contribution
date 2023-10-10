@@ -4,8 +4,14 @@ module Llm
   class ChatService < BaseService
     private
 
+    def ai_action
+      :chat
+    end
+
     def perform
-      worker_perform(user, resource, :chat, options.merge(cache_response: true, emit_user_messages: true))
+      prompt_message.save!
+      GraphqlTriggers.ai_completion_response(prompt_message)
+      schedule_completion_worker unless prompt_message.conversation_reset?
     end
 
     # We need to broadcast this content over the websocket as well

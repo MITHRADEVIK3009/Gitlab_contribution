@@ -16,6 +16,7 @@ module Sbom
     validates :component_name, length: { maximum: 255 }
     validates :input_file_path, length: { maximum: 255 }
     validates :licenses, json_schema: { filename: 'sbom_occurrences-licenses' }
+    validates :vulnerabilities, json_schema: { filename: 'sbom_occurrences-vulnerabilities' }
 
     delegate :name, to: :component
     delegate :purl_type, to: :component
@@ -47,6 +48,14 @@ module Sbom
       ))
     end
 
+    scope :by_licenses, ->(licenses, depth: 1) do
+      query_parts = (0..depth).map do |index|
+        "(licenses#>'{#{index},spdx_identifier}' ?| array[:licenses])"
+      end
+
+      where(query_parts.join(' OR '), licenses: Array(licenses))
+    end
+
     scope :filter_by_package_managers, ->(package_managers) do
       where(package_manager: package_managers)
     end
@@ -65,6 +74,7 @@ module Sbom
     end
 
     scope :with_component, -> { includes(:component) }
+    scope :with_project_route, -> { includes(project: :route).allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/420046") }
     scope :with_source, -> { includes(:source) }
     scope :with_version, -> { includes(:component_version) }
     scope :with_component_source_version_project_and_pipeline, -> do

@@ -11,9 +11,9 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   let_it_be(:auditor) { create(:user, :auditor) }
 
   let(:epic_rules) do
-    %i(read_epic create_epic admin_epic destroy_epic read_confidential_epic
+    %i[read_epic create_epic admin_epic destroy_epic read_confidential_epic
        read_epic_board read_epic_board_list admin_epic_board
-       admin_epic_board_list)
+       admin_epic_board_list]
   end
 
   let(:auditor_permissions) do
@@ -1515,7 +1515,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
   describe 'read_group_security_dashboard & create_vulnerability_export' do
     let(:abilities) do
-      %i[read_group_security_dashboard create_vulnerability_export read_security_resource read_dependency]
+      %i[read_group_security_dashboard create_vulnerability_export read_security_resource read_dependency read_licenses]
     end
 
     before do

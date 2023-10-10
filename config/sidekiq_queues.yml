@@ -163,6 +163,8 @@
   - 1
 - - ci_upstream_projects_subscriptions_cleanup
   - 1
+- - click_house_ci_finished_builds_sync
+  - 1
 - - cluster_agent
   - 1
 - - compliance_management_chain_of_custody_report
@@ -271,6 +273,8 @@
   - 1
 - - environments_canary_ingress_update
   - 1
+- - environments_stop_job_failed
+  - 1
 - - environments_stop_job_success
   - 1
 - - epics
@@ -299,8 +303,8 @@
   - 1
 - - gitlab_performance_bar_stats
   - 1
-- - gitlab_shell
-  - 2
+- - gitlab_subscriptions_add_on_purchases_bulk_refresh_user_assignments
+  - 1
 - - gitlab_subscriptions_add_on_purchases_cleanup_user_add_on_assignment
   - 1
 - - gitlab_subscriptions_add_on_purchases_refresh_user_assignments
@@ -397,7 +401,11 @@
   - 1
 - - llm_embedding_gitlab_documentation_set_embeddings_on_the_record
   - 1
+- - llm_namespace_access_cache_reset
+  - 1
 - - llm_tanuki_bot_update
+  - 1
+- - llm_vertex_ai_access_token_refresh
   - 1
 - - mail_scheduler
   - 2
@@ -456,6 +464,8 @@
 - - ml_experiment_tracking_associate_ml_candidate_to_package
   - 1
 - - namespaces_process_sync_events
+  - 1
+- - namespaces_storage_usage_export
   - 1
 - - namespaces_sync_namespace_name
   - 1

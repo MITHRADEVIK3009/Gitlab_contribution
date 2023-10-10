@@ -8,7 +8,7 @@ import {
   GlPopover,
   GlLink,
 } from '@gitlab/ui';
-import { cloneDeep, uniqBy } from 'lodash';
+import { cloneDeep } from 'lodash';
 import { DOCS_URL_IN_EE_DIR } from 'jh_else_ce/lib/utils/url_utility';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { NAMESPACE_PROJECT, DEPENDENCIES_TABLE_I18N } from '../constants';
@@ -74,7 +74,7 @@ export default {
       return this.localDependencies.some(({ vulnerabilities }) => vulnerabilities?.length > 0);
     },
     fields() {
-      return this.isProjectNamespace ? this.$options.projectFields : this.groupFields;
+      return this.isProjectNamespace ? this.$options.projectFields : this.$options.groupFields;
     },
     isProjectNamespace() {
       return this.namespaceType === NAMESPACE_PROJECT;
@@ -82,21 +82,7 @@ export default {
     localDependencies() {
       return this.isProjectNamespace
         ? this.transformDependenciesForUI(this.dependencies)
-        : this.uniqueBasedOnComponentId(this.dependencies);
-    },
-    // Once the feature flag is removed, we can move this from a computed property to an option, like `projectFields`
-    // Rollout issue: https://gitlab.com/gitlab-org/gitlab/-/issues/422978
-    groupFields() {
-      const {
-        glFeatures: { groupLevelLicenses },
-      } = this;
-
-      const withoutLicenseField = (fields) => fields.filter((field) => field.key !== 'license');
-
-      return [
-        ...(groupLevelLicenses ? sharedFields : withoutLicenseField(sharedFields)),
-        { key: 'projects', label: DEPENDENCIES_TABLE_I18N.projects, tdClass: tdClass() },
-      ];
+        : this.dependencies;
     },
   },
   methods: {
@@ -112,9 +98,6 @@ export default {
         vulnerabilities: vulnerabilities ? cloneDeep(vulnerabilities) : [],
       }));
     },
-    uniqueBasedOnComponentId(dependencies) {
-      return uniqBy(dependencies, 'componentId');
-    },
     displayLocation(item) {
       return this.isProjectNamespace || item.occurrenceCount < 2;
     },
@@ -122,6 +105,10 @@ export default {
       return dependency.packager || this.$options.i18n.unknown;
     },
   },
+  groupFields: [
+    ...sharedFields,
+    { key: 'projects', label: DEPENDENCIES_TABLE_I18N.projects, tdClass: tdClass() },
+  ],
   projectFields: [
     ...sharedFields,
     { key: 'isVulnerable', label: '', tdClass: tdClass(['gl-text-right']) },

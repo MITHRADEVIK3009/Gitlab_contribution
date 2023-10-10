@@ -41,7 +41,7 @@ export default {
         item.extraAttrs = {
           ...USER_MENU_TRACKING_DEFAULTS,
           'data-track-label': 'user_profile',
-          'data-testid': 'user_profile_link',
+          'data-testid': 'user-profile-link',
         };
       }
 
@@ -65,7 +65,7 @@ export default {
             </gl-badge>
           </span>
 
-          <span class="gl-text-gray-400">@{{ user.username }}</span>
+          <span class="gl-text-gray-400 gl-word-break-all">@{{ user.username }}</span>
 
           <span
             v-if="user.status.customized"

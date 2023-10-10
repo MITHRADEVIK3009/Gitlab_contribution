@@ -17,7 +17,6 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
       context 'when security dashboard feature is enabled' do
         before do
           stub_licensed_features(security_dashboard: true)
-          stub_feature_flags(group_level_dependencies: true)
         end
 
         context 'and user is allowed to access group level dependencies' do
@@ -42,18 +41,6 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
             expect(response.body).to include('data-support-documentation-path')
             expect(response.body).to include('data-export-endpoint')
             expect(response.body).to include('data-enable-project-search')
-          end
-
-          context 'when feature flag group_level_dependencies is disabled' do
-            before do
-              stub_feature_flags(group_level_dependencies: false)
-            end
-
-            it 'return http status :not_found' do
-              subject
-
-              expect(response).to have_gitlab_http_status(:not_found)
-            end
           end
 
           it_behaves_like 'tracks govern usage event', 'users_visiting_dependencies' do
@@ -95,7 +82,6 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
       context 'when security dashboard feature is enabled' do
         before do
           stub_licensed_features(security_dashboard: true)
-          stub_feature_flags(group_level_dependencies: true)
         end
 
         context 'and user is allowed to access group level dependencies' do
@@ -205,7 +191,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               end
 
               expect(project_routes_count).to eq(1)
-              expect(project_count).to eq(2)
+              expect(project_count).to eq(1)
               expect(component_versions_count).to eq(1)
               expect(sbom_sources_count).to eq(1)
               expect(sbom_components_count).to eq(1)
@@ -336,18 +322,22 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
                   end
                 end
               end
-            end
-          end
 
-          context 'when feature flag group_level_dependencies is disabled' do
-            before do
-              stub_feature_flags(group_level_dependencies: false)
-            end
+              context 'when filtered by licenses' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    licenses: ['Apache-2.0']
+                  }
+                end
 
-            it 'returns http status :forbidden' do
-              subject
+                it 'returns a filtered list' do
+                  subject
 
-              expect(response).to have_gitlab_http_status(:forbidden)
+                  expect(json_response['dependencies'].count).to eq(1)
+                  expect(json_response['dependencies'].pluck('name')).to eq([sbom_occurrence_bundler.name])
+                end
+              end
             end
           end
         end
@@ -381,7 +371,6 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
     context 'when security dashboard feature is enabled' do
       before do
         stub_licensed_features(security_dashboard: true)
-        stub_feature_flags(group_level_dependencies: true)
       end
 
       context 'and user is allowed to access group level dependencies' do
@@ -439,18 +428,6 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
 
               expect(json_response['locations']).to be_empty
             end
-          end
-        end
-
-        context 'when feature flag group_level_dependencies is disabled' do
-          before do
-            stub_feature_flags(group_level_dependencies: false)
-          end
-
-          it 'returns http status :forbidden' do
-            subject
-
-            expect(response).to have_gitlab_http_status(:forbidden)
           end
         end
       end

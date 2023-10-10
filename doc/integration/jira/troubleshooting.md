@@ -65,10 +65,12 @@ There is a [known bug](https://gitlab.com/gitlab-org/gitlab/-/issues/341571)
 where the Jira integration sometimes does not work for a project that has been imported.
 As a workaround, disable the integration and then re-enable it.
 
-## Bulk change all Jira integrations to Jira group-level or instance-level values
+## Bulk change all Jira integrations to Jira instance-level or group-level values
 
 WARNING:
 Commands that change data can cause damage if not run correctly or under the right conditions. Always run commands in a test environment first and have a backup instance ready to restore.
+
+### Change all projects instance wide
 
 To change all Jira projects to use instance-level integration settings:
 
@@ -98,6 +100,42 @@ To change all Jira projects to use instance-level integration settings:
      ```
 
 1. Modify and save the instance-level integration from the UI to propagate the changes to all group-level and project-level integrations.
+
+### Change all projects in a group
+
+To change all Jira projects in a group (and its subgroups) to use group-level integration settings:
+
+- In a [Rails console](../../administration/operations/rails_console.md#starting-a-rails-console-session), run the following:
+
+  ```ruby
+  def reset_integration(target)
+    integration = target.integrations.find_by(type: Integrations::Jira)
+
+    return if integration.nil? # Skip if the project has no Jira integration
+    return unless integration.inherit_from_id.nil? # Skip integrations that are already inheriting
+
+    default_integration = Integration.default_integration(integration.type, target)
+
+    integration.inherit_from_id = default_integration.id
+
+    if integration.save(context: :manual_change)
+      BulkUpdateIntegrationService.new(default_integration, [integration]).execute
+    end
+  end
+
+  parent_group = Group.find_by_full_path('top-level-group') # Add the full path of your top-level group
+  current_user = User.find_by_username('admin-user') # Add the username of a user with administrator access
+
+  groups = GroupsFinder.new(current_user, { parent: parent_group, include_parent_descendants: true }).execute
+
+  groups.find_each do |group|
+    reset_integration(group)
+
+    group.projects.find_each do |project|
+      reset_integration(project)
+    end
+  end
+  ```
 
 ## Bulk update the service integration password for all projects
 
@@ -142,6 +180,40 @@ Ensure the authentication details are correct, enter your API token or password 
 The Jira issue list does not load if the project key contains a reserved JQL word.
 For more information, see [issue 426176](https://gitlab.com/gitlab-org/gitlab/-/issues/426176).
 Your Jira project key must not have [restricted words and characters](https://confluence.atlassian.com/jirasoftwareserver/advanced-searching-939938733.html#Advancedsearching-restrictionsRestrictedwordsandcharacters).
+
+## Jira credentials not allowed to access the data
+
+When you try to view the Jira issue list in GitLab, you might see this message:
+
+```plaintext
+The credentials for accessing Jira are not allowed to access the data. Check your Jira integration credentials and try again.
+```
+
+This error occurs when the Jira credentials cannot access the Jira project key
+you specified in the [Jira issue integration](configure.md#configure-the-integration).
+To resolve this issue, ensure the Jira user you configured in the Jira issue integration
+has permission to view issues associated with the specified Jira project key.
+
+To verify the Jira user has this permission, do one of the following:
+
+- In your browser, sign into Jira with the user you configured in the Jira issue integration. Because the Jira API supports
+  [cookie-based authentication](https://developer.atlassian.com/server/jira/platform/security-overview/#cookie-based-authentication),
+  you can see if any issues are returned in the browser:
+
+  ```plaintext
+  https://<ATLASSIAN_SUBDOMAIN>.atlassian.net/rest/api/2/search?jql=project=<JIRA PROJECT KEY>
+  ```
+
+- Use `curl` for HTTP basic authentication to access the API and see if any issues are returned:
+
+  ```shell
+  curl --verbose --user "$USER:$API_TOKEN" "https://$ATLASSIAN_SUBDOMAIN.atlassian.net/rest/api/2/search?jql=project=$JIRA_PROJECT_KEY" | jq
+  ```
+
+Both methods should return a JSON response:
+
+- `total` gives a count of the issues that match the Jira project key.
+- `issues` contains an array of the issues that match the Jira project key.
 
 ## GitLab cannot link to a Jira issue
 

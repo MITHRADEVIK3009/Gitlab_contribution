@@ -2,7 +2,7 @@
 import { QueryBuilder } from '@cubejs-client/vue';
 import { GlButton, GlFormGroup, GlFormInput } from '@gitlab/ui';
 
-import { s__ } from '~/locale';
+import { __, s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { slugify } from '~/lib/utils/text_utility';
 import { HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
@@ -16,7 +16,7 @@ import { PANEL_DISPLAY_TYPES } from '../constants';
 import MeasureSelector from './visualization_designer/selectors/product_analytics/measure_selector.vue';
 import DimensionSelector from './visualization_designer/selectors/product_analytics/dimension_selector.vue';
 import VisualizationPreview from './visualization_designer/analytics_visualization_preview.vue';
-import VisualizationInspector from './visualization_designer/analytics_visualization_inspector.vue';
+import VisualizationTypeSelector from './visualization_designer/analytics_visualization_type_selector.vue';
 
 export default {
   name: 'AnalyticsVisualizationDesigner',
@@ -27,7 +27,7 @@ export default {
     GlFormGroup,
     MeasureSelector,
     DimensionSelector,
-    VisualizationInspector,
+    VisualizationTypeSelector,
     VisualizationPreview,
   },
   inject: {
@@ -49,7 +49,8 @@ export default {
         measureSubType: '',
       },
       visualizationTitle: '',
-      titleValidationState: null,
+      titleValidationError: null,
+      typeValidationError: null,
       selectedDisplayType: PANEL_DISPLAY_TYPES.DATA,
       selectedVisualizationType: '',
       hasTimeDimension: false,
@@ -121,34 +122,51 @@ export default {
     selectVisualizationType(newType) {
       this.selectDisplayType(PANEL_DISPLAY_TYPES.VISUALIZATION);
       this.selectedVisualizationType = newType;
+      this.validateType();
     },
-    onTitleInput() {
+    getRequiredFieldError(fieldValue) {
+      return fieldValue.length > 0 ? '' : __('This field is required.');
+    },
+    validateType(isSubmitting) {
+      // Don't validate if the type has not been submitted
+      if (this.typeValidationError !== null || isSubmitting) {
+        this.typeValidationError = this.getRequiredFieldError(this.selectedVisualizationType);
+      }
+    },
+    validateTitle(areSubmitting) {
       // Don't validate if the title has not been submitted
-      if (this.titleValidationState !== null) {
-        this.titleValidationState = this.visualizationTitle.length > 0;
+      if (this.titleValidationError !== null || areSubmitting) {
+        this.titleValidationError = this.getRequiredFieldError(this.visualizationTitle);
       }
     },
-    getSaveVisualizationValidationError() {
-      if (!this.selectedVisualizationType) {
-        return s__('Analytics|Select a visualization type');
-      }
+    getMetricsValidationError() {
       if (!this.queryState.measureSubType) {
         return s__('Analytics|Select a measurement');
       }
       return null;
     },
     async saveVisualization() {
-      this.titleValidationState = this.visualizationTitle?.length > 0;
-      if (!this.titleValidationState) {
-        this.$refs.titleInput.$el.focus();
-        return;
+      let invalid = false;
+
+      this.validateType(true);
+      if (this.typeValidationError) {
+        this.$refs.typeSelector.$el.querySelector('button').focus();
+        invalid = true;
       }
 
-      const validationError = this.getSaveVisualizationValidationError();
+      this.validateTitle(true);
+      if (this.titleValidationError) {
+        this.$refs.titleInput.$el.focus();
+        invalid = true;
+      }
+
+      const validationError = this.getMetricsValidationError();
       if (validationError) {
         this.showAlert(validationError);
-        return;
+        invalid = true;
       }
+
+      if (invalid) return;
 
       this.isSaving = true;
 
@@ -183,7 +201,9 @@ export default {
 
         // eslint-disable-next-line @gitlab/require-i18n-strings
         if (message === 'A file with this name already exists') {
-          this.showAlert(s__('Analytics|A visualization with that name already exists.'));
+          this.titleValidationError = s__(
+            'Analytics|A visualization with that name already exists.',
+          );
         } else {
           this.showAlert(`${this.$options.i18n.saveError} ${message}`.trimEnd(), error, true);
         }
@@ -221,14 +241,14 @@ export default {
 <template>
   <div>
     <div class="gl-display-flex gl-py-6">
-      <div class="gl-display-flex flex-fill">
+      <div class="gl-display-flex flex-fill gl-flex-direction-column">
         <gl-form-group
           :label="s__('Analytics|Visualization title')"
           label-for="title"
-          class="gl-w-30p gl-min-w-20 gl-m-0 gl-xs-w-full"
+          class="gl-w-30p gl-min-w-20 gl-xs-w-full"
           data-testid="visualization-title-form-group"
-          :invalid-feedback="__('This field is required.')"
-          :state="titleValidationState"
+          :invalid-feedback="titleValidationError"
+          :state="!titleValidationError"
         >
           <gl-form-input
             id="title"
@@ -240,9 +260,22 @@ export default {
             :aria-label="s__('Analytics|Visualization title')"
             class="form-control gl-mr-4 gl-border-gray-200"
             data-testid="visualization-title-input"
-            :state="titleValidationState"
+            :state="!titleValidationError"
             required
-            @input="onTitleInput"
+            @input="validateTitle"
+          />
+        </gl-form-group>
+        <gl-form-group
+          :label="s__('Analytics|Visualization type')"
+          class="gl-w-30p gl-min-w-20 gl-m-0 gl-xs-w-full"
+          data-testid="visualization-type-form-group"
+          :invalid-feedback="typeValidationError"
+          :state="!typeValidationError"
+        >
+          <visualization-type-selector
+            ref="typeSelector"
+            :selected-visualization-type="selectedVisualizationType"
+            @selectVisualizationType="selectVisualizationType"
           />
         </gl-form-group>
       </div>
@@ -322,12 +355,6 @@ export default {
               :result-visualization="resultSet && isQueryPresent ? resultVisualization : null"
               :title="visualizationTitle"
               @selectedDisplayType="selectDisplayType"
-            />
-          </div>
-          <div class="gl-ml-4" style="min-width: 240px">
-            <visualization-inspector
-              :selected-visualization-type="selectedVisualizationType"
-              @selectVisualizationType="selectVisualizationType"
             />
           </div>
         </template>

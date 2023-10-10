@@ -2892,6 +2892,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: environments_stop_job_failed
+  :worker_name: Environments::StopJobFailedWorker
+  :feature_category: :continuous_delivery
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: environments_stop_job_success
   :worker_name: Environments::StopJobSuccessWorker
   :feature_category: :continuous_delivery
@@ -2963,15 +2972,6 @@
   :resource_boundary: :cpu
   :weight: 1
   :idempotent: true
-  :tags: []
-- :name: gitlab_shell
-  :worker_name: GitlabShellWorker
-  :feature_category: :source_code_management
-  :has_external_dependencies: false
-  :urgency: :high
-  :resource_boundary: :unknown
-  :weight: 2
-  :idempotent: false
   :tags: []
 - :name: google_cloud_create_cloudsql_instance
   :worker_name: GoogleCloud::CreateCloudsqlInstanceWorker

@@ -8,14 +8,14 @@ module QA
           extend QA::Page::PageConcern
 
           def wait_for_repository_replication(max_wait: Runtime::Geo.max_file_replication_time)
-            QA::Runtime::Logger.debug(%[#{self.class.name} - wait_for_repository_replication])
+            QA::Runtime::Logger.debug(%(#{self.class.name} - wait_for_repository_replication))
             wait_until_geo_max_replication_time(max_wait: max_wait) do
               has_no_text?(/No repository|The repository for this project is empty/)
             end
           end
 
           def wait_for_repository_replication_with(text, max_wait: Runtime::Geo.max_file_replication_time)
-            QA::Runtime::Logger.debug(%[#{self.class.name} - wait_for_repository_replication_with_text "#{text}"])
+            QA::Runtime::Logger.debug(%(#{self.class.name} - wait_for_repository_replication_with_text "#{text}"))
             wait_until_geo_max_replication_time(max_wait: max_wait) do
               page.has_text?(text)
             end
@@ -27,7 +27,7 @@ module QA
 
           def wait_for_import_success
             wait_until(max_duration: 120, sleep_interval: 1) do
-              has_element?(:project_name_content)
+              has_element?('project-name-content')
             end
           end
         end

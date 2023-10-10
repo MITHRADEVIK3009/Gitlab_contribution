@@ -7,12 +7,9 @@ module EE
 
       MissingFeatureError = Class.new(StandardError)
 
-      FEATURES = %w[purchases/additional_minutes].freeze
+      FEATURES = %w[purchases/additional_minutes onboarding].freeze
 
       class_methods do
-        extend ::Gitlab::Utils::Override
-
-        override :feature_available?
         def feature_available?(feature)
           raise MissingFeatureError, 'Feature does not exist' unless FEATURES.include?(feature)
 

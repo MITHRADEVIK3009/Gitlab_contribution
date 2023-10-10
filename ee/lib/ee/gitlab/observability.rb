@@ -7,13 +7,8 @@ module EE
       extend ::Gitlab::Utils::Override
 
       class_methods do
-        def tracing_enabled?(project)
-          ::Feature.enabled?(:observability_tracing,
-            project) && project.licensed_feature_available?(:tracing)
-        end
-
         def tracing_url(project)
-          "#{::Gitlab::Observability.observability_url}/query/#{project.group.id}/#{project.id}/v1/traces"
+          "#{::Gitlab::Observability.observability_url}/v3/query/#{project.id}/traces"
         end
       end
     end

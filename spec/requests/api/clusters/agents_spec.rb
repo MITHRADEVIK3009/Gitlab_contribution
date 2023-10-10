@@ -70,7 +70,8 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
 
   describe 'GET /projects/:id/cluster_agents/:agent' do
     context 'authorized user' do
-      it 'returns a project agent if agent id is available' do
+      it 'returns a project agent by agent ID first if both agent id and name are available' do
+        create(:cluster_agent, project: project, name: agent.id, created_by_user: user)
         get api("/projects/#{project.id}/cluster_agents/#{agent.id}", user)
 
         aggregate_failures "testing response" do
@@ -90,14 +91,8 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
         end
       end
 
-      it 'returns a 404 error if agent id is not available' do
+      it 'returns a 404 error if agent id or name is not available' do
         get api("/projects/#{project.id}/cluster_agents/#{non_existing_record_id}", user)
-
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-
-      it 'returns a 404 error if agent name is not available' do
-        get api("/projects/#{project.id}/cluster_agents/foobazbar123", user)
 
         expect(response).to have_gitlab_http_status(:not_found)
       end
@@ -149,10 +144,18 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
     end
   end
 
-  describe 'DELETE /projects/:id/cluster_agents/:agent_id' do
-    it 'deletes agent from project' do
+  describe 'DELETE /projects/:id/cluster_agents/:agent' do
+    it 'deletes agent from project using id' do
       expect do
         delete api("/projects/#{project.id}/cluster_agents/#{agent.id}", user)
+
+        expect(response).to have_gitlab_http_status(:no_content)
+      end.to change { project.cluster_agents.count }.by(-1)
+    end
+
+    it 'deletes agent from project using name' do
+      expect do
+        delete api("/projects/#{project.id}/cluster_agents/#{agent.name}", user)
 
         expect(response).to have_gitlab_http_status(:no_content)
       end.to change { project.cluster_agents.count }.by(-1)
@@ -164,7 +167,7 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
       expect(response).to have_gitlab_http_status(:not_found)
     end
 
-    it 'returns a 404 error if agent id not given' do
+    it 'returns a 404 error if agent not given' do
       delete api("/projects/#{project.id}/cluster_agents", user)
 
       expect(response).to have_gitlab_http_status(:not_found)

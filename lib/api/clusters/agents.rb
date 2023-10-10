@@ -74,12 +74,17 @@ module API
           tags %w[cluster_agents]
         end
         params do
-          requires :agent_id, type: Integer, desc: 'The ID of an agent'
+          requires :agent, types: [Integer, String], desc: 'The ID or name of an agent'
         end
-        delete ':id/cluster_agents/:agent_id' do
+        delete ':id/cluster_agents/:agent' do
           authorize! :admin_cluster, user_project
 
-          agent = ::Clusters::AgentsFinder.new(user_project, current_user).find(params[:agent_id])
+          agents_finder = ::Clusters::AgentsFinder.new(user_project, current_user)
+          agent = if params[:agent].is_a?(String)
+                    agents_finder.find_by!(name: params[:agent]) # rubocop: disable CodeReuse/ActiveRecord
+                  else
+                    agents_finder.find_by(id: params[:agent]) || agents_finder.find_by!(name: params[:agent]) # rubocop: disable CodeReuse/ActiveRecord
+                  end
 
           destroy_conditionally!(agent)
         end

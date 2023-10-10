@@ -19,7 +19,7 @@ module Namespaces
       delegate :sprite_icon, :usage_quotas_path, :buy_storage_path,
         :purchase_storage_url, :promo_url, :link_button_to,
         to: :helpers
-      attr_reader :context, :root_namespace, :user, :root_storage_size, :repository_size_excess_project
+      attr_reader :context, :root_namespace, :user, :root_storage_size
 
       def render?
         return false unless ::Gitlab::CurrentSettings.should_check_namespace_plan?
@@ -44,15 +44,15 @@ module Namespaces
       def alert_message
         [
           alert_message_explanation << " " << alert_message_cta,
-          alert_list_project,
+          alert_excess_storage_projects,
           alert_message_faq
         ]
       end
 
-      def alert_list_project
+      def alert_excess_storage_projects
         return unless (root_namespace.repository_size_excess_project_count > 0) && root_storage_size.above_size_limit?
 
-        list_projects = @root_namespace.repository_size_excess_projects.map do |project|
+        list_projects = root_namespace.repository_size_excess_projects.map do |project|
           "<li>" \
           "<a href='#{Rails.application.routes.url_helpers.project_url(project)}'>#{project.full_path}</a>" \
           "</li>".html_safe

@@ -73,9 +73,9 @@ GitLab administrators can block and unblock users.
 
 ### Block a user
 
-As an administrator, you can block a user's access to the instance. When you block a user, they will receive an email notification that their account has been blocked. After this email, they will no longer receive notifications. A blocker user:
+You can block a user's access to the instance. When you block a user, their projects, group, and history remain. A blocked user:
 
-- Cannot sign in or access any repositories, but all of their data will remain.
+- Cannot sign in or access any repositories.
 - Cannot use slash commands. For more information, see [Slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
 - Does not occupy a seat. For more information, see [Billable users](../subscriptions/self_managed/index.md#billable-users).
 
@@ -84,8 +84,11 @@ To block a user as a GitLab adminstrator:
 1. On the left sidebar, select **Search or go to**.
 1. Select **Admin Area**.
 1. Select **Overview > Users**.
-1. Optional. Select a user.
-1. From the **User administration** dropdown list, select **Block**.
+1. Select the vertical ellipsis (**{ellipsis_v}**).
+1. For the user you want to deactivate, select the vertical ellipsis (**{ellipsis_v}**) and then **Deactivate**.
+1. In the dialog box, select **Block**.
+
+When you block a user, they will receive an email notification that their account has been blocked. After this email, they will no longer receive notifications.
 
 To report abuse from other users, see [Report abuse](../user/report_abuse.md). For more information on abuse reports in the Admin area, see [Resolving abuse reports](../administration/review_abuse_reports.md#resolving-abuse-reports).
 

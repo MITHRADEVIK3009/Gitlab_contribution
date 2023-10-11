@@ -12,8 +12,9 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 > - [The permission model for create, update and delete actions was fixed](https://gitlab.com/gitlab-org/gitlab/-/issues/327505) in GitLab 14.1.
     For more information, see [Release permissions](../../user/project/releases/index.md#release-permissions).
 
-To manipulate GitLab release entries, see [Release](../../user/project/releases/index.md)
-entries. To maniuplate links as a release asset, see [Release Links API](links.md).
+Use this API to manipulate [release entries](../../user/project/releases/index.md).
+
+To manipulate links as a release asset, see [Release Links API](links.md).
 
 ## Authentication
 

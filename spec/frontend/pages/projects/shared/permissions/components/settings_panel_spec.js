@@ -29,7 +29,7 @@ const defaultProps = {
     analyticsAccessLevel: 20,
     containerRegistryAccessLevel: 20,
     lfsEnabled: true,
-    emailsDisabled: false,
+    emailsEnabled: true,
     packagesEnabled: true,
     showDefaultAwardEmojis: true,
     warnAboutPotentiallyUnwantedCharacters: true,
@@ -717,7 +717,7 @@ describe('Settings Panel', () => {
 
       // It seems like we need the "interactivity" to ensure that the disabled
       // attribute appears.
-      await findEmailSettings().findComponent(GlFormCheckbox).find('input').setChecked(true);
+      await findEmailSettings().findComponent(GlFormCheckbox).find('input').setChecked(false);
       expect(
         findShowDiffPreviewSetting()
           .findComponent(GlFormCheckbox)
@@ -731,7 +731,7 @@ describe('Settings Panel', () => {
         {
           canDisableEmails: true,
           canEnableDiffPreview: true,
-          emailsDisabled: false,
+          emailsEnabled: true,
         },
         mount,
       );

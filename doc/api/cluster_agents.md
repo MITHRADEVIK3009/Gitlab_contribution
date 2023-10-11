@@ -151,6 +151,9 @@ Example response:
 }
 ```
 
+NOTE:
+If both agent ID and name are available, it gets the agent by ID.
+
 ## Register an agent with a project
 
 Registers an agent to the project.
@@ -237,6 +240,9 @@ Example request:
 ```shell
 curl --request DELETE --header "Private-Token: <your_access_token>" "https://gitlab.example.com/api/v4/projects/20/cluster_agents/1
 ```
+
+NOTE:
+If both agent ID and name are available, it deletes the agent by ID.
 
 ## List tokens for an agent
 

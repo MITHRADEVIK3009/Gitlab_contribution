@@ -73,31 +73,21 @@ GitLab administrators can block and unblock users.
 
 ### Block a user
 
-To completely prevent access of a user to the GitLab instance,
-administrators can choose to block the user.
+As an administrator, you can block a user's access to the instance. When you block a user, they will receive an email notification that their account has been blocked. After this email, they will no longer receive notifications. A blocker user:
 
-Users can be blocked [via an abuse report](../administration/review_abuse_reports.md#blocking-users),
-by removing them in LDAP, or directly from the Admin Area. To do this:
+- Cannot sign in or access any repositories, but all of their data will remain.
+- Cannot use slash commands. For more information, see [Slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
+- Does not occupy a seat. For more information, see [Billable users](../subscriptions/self_managed/index.md#billable-users).
+
+To block a user as a GitLab adminstrator:
 
 1. On the left sidebar, select **Search or go to**.
 1. Select **Admin Area**.
 1. Select **Overview > Users**.
 1. Optional. Select a user.
-1. Select the **{settings}** **User administration** dropdown list.
-1. Select **Block**.
+1. From the **User administration** dropdown list, select **Block**.
 
-A blocked user:
-
-- Cannot sign in.
-- Cannot access Git repositories or the API.
-- Does not receive any notifications from GitLab.
-- Cannot use [slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
-- Does not consume a [seat](../subscriptions/self_managed/index.md#billable-users).
-
-Personal projects, and group and user history of the blocked user are left intact.
-
-NOTE:
-Users can also be blocked using the [GitLab API](../api/users.md#block-user).
+To report abuse from other users, see [Report abuse](../user/report_abuse.md). For more information on abuse reports in the Admin area, see [Resolving abuse reports](../administration/review_abuse_reports.md#resolving-abuse-reports).
 
 ### Unblock a user
 
@@ -138,24 +128,23 @@ GitLab administrators can deactivate and activate users.
 
 You can temporarily deactivate a user who has no recent activity.
 
-The user you deactivate must be both dormant and active.
-When you deactivate a user, their projects, group, and history remain. A deactivated user:
+The user you deactivate must be dormant. When you deactivate a user, their projects, group, and history remain. A deactivated user:
 
-- Cannot access Git repositories or the API.
+- Cannot access repositories or the API. 
 - Cannot use slash commands. For more information, see [Slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
 - Does not occupy a seat. For more information, see [Billable users](../subscriptions/self_managed/index.md#billable-users).
-- Can become an active user again if they sign in to the GitLab UI.
 
-Email notifications will stop after deactivation. GitLab sends email notifications to users when their account has been deactivated. For more information about this feature, see [User deactivation emails](../administration/settings/email.md#user-deactivation-emails). 
+Deactiviation is similar to blocking, but there are a few important differences. Deactivating a user does not prohibit the user from signing into the GitLab UI. A deactivated user can become active again by signing in. 
 
 To deactivate a user from the Admin Area:
 
 1. On the left sidebar, select **Search or go to**.
 1. Select **Admin Area**.
 1. Select **Overview > Users**.
-1. Optional. Select a user.
-1. Go to the **Settings** section.
-1. From the **User administration** dropdown list, select **Deactivate**.
+1. For the user you want to deactivate, select the vertical ellipsis (**{ellipsis_v}**) and then **Deactivate**.
+1. In the dialog box, select **Deactivate**.
+
+Email notifications will stop after deactivation. GitLab sends email notifications to users when their account has been deactivated. For more information about this feature, see [User deactivation emails](../administration/settings/email.md#user-deactivation-emails).
 
 To deactivate users with the GitLab API, see [Deactivate user](../api/users.md#deactivate-user). For information about permanent user restrictions, see [Block and unblock users](#block-and-unblock-users).
 

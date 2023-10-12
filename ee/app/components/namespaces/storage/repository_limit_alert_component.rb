@@ -15,7 +15,7 @@ module Namespaces
         }
 
         Kernel.format(
-          s_("ProjectExceededSize|Projects exceeding the storage quota:%{projects_list}"),
+          s_("ProjectExceededSize|Projects that exceed the storage quota:%{projects_list}"),
           text_args
         ).html_safe
       end

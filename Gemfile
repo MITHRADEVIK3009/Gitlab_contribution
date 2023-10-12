@@ -479,9 +479,9 @@ group :test do
   gem 'rspec-benchmark', '~> 0.6.0', feature_category: :tooling
   gem 'rspec-parameterized', '~> 1.0', require: false, feature_category: :tooling
 
-  gem 'capybara', '~> 3.39', '>= 3.39.2' feature_category: :quality
-  gem 'capybara-screenshot', '~> 1.0.26' feature_category: :quality
-  gem 'selenium-webdriver', '= 4.12.0' feature_category: :quality
+  gem 'capybara', '~> 3.39', '>= 3.39.2', feature_category: :quality
+  gem 'capybara-screenshot', '~> 1.0.26', feature_category: :quality
+  gem 'selenium-webdriver', '= 4.12.0', feature_category: :quality
 
   gem 'graphlyte', '~> 1.0.0' # rubocop:todo Gemfile/MissingFeatureCategory
 

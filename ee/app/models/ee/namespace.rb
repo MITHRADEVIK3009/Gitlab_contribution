@@ -252,6 +252,19 @@ module EE
       end
     end
 
+    def projects_for_repository_size_excess
+      projects_with_limits = ::Project.without_unlimited_repository_size_limit
+
+      if actual_repository_size_limit.to_i > 0
+        # When the instance or namespace level limit is set, we need to include those without project level limits
+        projects_with_limits = projects_with_limits.or(::Project.without_repository_size_limit)
+      end
+
+      all_projects
+        .merge(projects_with_limits)
+        .with_total_repository_size_greater_than(repository_size_limit_arel)
+    end
+
     def repository_size_excess_projects
       projects_for_repository_size_excess
     end
@@ -631,19 +644,6 @@ module EE
     def total_repository_size_arel
       arel_table = ::ProjectStatistics.arel_table
       arel_table[:repository_size] + arel_table[:lfs_objects_size]
-    end
-
-    def projects_for_repository_size_excess
-      projects_with_limits = ::Project.without_unlimited_repository_size_limit
-
-      if actual_repository_size_limit.to_i > 0
-        # When the instance or namespace level limit is set, we need to include those without project level limits
-        projects_with_limits = projects_with_limits.or(::Project.without_repository_size_limit)
-      end
-
-      all_projects
-        .merge(projects_with_limits)
-        .with_total_repository_size_greater_than(repository_size_limit_arel)
     end
 
     def repository_size_limit_arel

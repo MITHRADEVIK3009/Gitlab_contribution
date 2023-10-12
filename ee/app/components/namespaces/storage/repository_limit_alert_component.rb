@@ -3,6 +3,23 @@
 module Namespaces
   module Storage
     class RepositoryLimitAlertComponent < LimitAlertComponent
+      def alert_detailed_explanaition
+        return unless root_storage_size.above_size_limit?
+
+        excess_storage_projects = root_namespace.projects_for_repository_size_excess.map do |project|
+          content_tag(:li) { link_to(project.full_path, project_path(project)) }
+        end
+
+        text_args = {
+          projects_list: content_tag(:ul, excess_storage_projects.join.html_safe)
+        }
+
+        Kernel.format(
+          s_("ProjectExceededSize|Projects exceeding the storage quota:%{projects_list}"),
+          text_args
+        ).html_safe
+      end
+
       def usage_percentage_alert_title
         text_args = {
           usage_in_percent: used_storage_percentage(root_storage_size.usage_ratio),

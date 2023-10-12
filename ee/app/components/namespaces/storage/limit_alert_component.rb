@@ -44,28 +44,14 @@ module Namespaces
       def alert_message
         [
           alert_message_explanation << " " << alert_message_cta,
-          alert_excess_storage_projects,
+          alert_detailed_explanaition,
           alert_message_faq
         ]
       end
 
-      def alert_excess_storage_projects
-        return unless (root_namespace.repository_size_excess_project_count > 0) && root_storage_size.above_size_limit?
-
-        list_projects = root_namespace.repository_size_excess_projects.map do |project|
-          "<li>" \
-          "<a href='#{Rails.application.routes.url_helpers.project_url(project)}'>#{project.full_path}</a>" \
-          "</li>".html_safe
-        end
-
-        text_args = {
-          list_projects_string: content_tag(:ul, list_projects.join.html_safe)
-        }
-
-        Kernel.format(
-          s_("ProjectExceededSize|Project(s) exceeding the storage quota:%{list_projects_string}"),
-          text_args
-        ).html_safe
+      # To be overridden in RepositoryLimitAlertComponent
+      def alert_detailed_explanaition
+        ""
       end
 
       def alert_variant

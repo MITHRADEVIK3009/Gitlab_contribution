@@ -65,7 +65,7 @@ export default {
       return this.timeFormatted(this.releasedAt);
     },
     releasedAtEqualsCreatedAt() {
-      return this.releasedAt === null || this.createdAt.getTime() === this.releasedAt.getTime();
+      return this.releasedAt == null || this.createdAt.getTime() === this.releasedAt.getTime();
     },
     createdAtDescription() {
       return this.releasedAtEqualsCreatedAt ? __('Created and released') : __('Created');

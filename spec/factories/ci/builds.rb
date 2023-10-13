@@ -39,6 +39,10 @@ FactoryBot.define do
       end
     end
 
+    trait :with_runner_manager do
+      runner_manager factory: :ci_runner_machine
+    end
+
     trait :with_token do
       transient do
         generate_token { true }

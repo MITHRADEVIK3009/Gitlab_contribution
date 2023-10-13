@@ -35,6 +35,10 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
     create(:ci_build, :success, :tags, pipeline: pipeline, artifacts_expire_at: 1.day.since)
   end
 
+  let_it_be(:job_with_manager) do
+    create(:ci_build, :success, :tags, :with_runner_manager, pipeline: pipeline, artifacts_expire_at: 1.day.since)
+  end
+
   before do
     project.add_developer(user)
   end
@@ -47,6 +51,19 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
       expect(json_response['pipeline']['ref']).to eq jobx.pipeline.ref
       expect(json_response['pipeline']['sha']).to eq jobx.pipeline.sha
       expect(json_response['pipeline']['status']).to eq jobx.pipeline.status
+    end
+  end
+
+  shared_examples 'returns common runner manager data' do
+    it 'returns common runner manager data' do
+      expect(json_response['runner_manager']).not_to be_empty
+      expect(json_response['runner_manager']['id']).to eq jobx.runner_manager.id
+      expect(json_response['runner_manager']['executor_type']).to eq jobx.runner_manager.executor_type
+      expect(json_response['runner_manager']['ip_address']).to eq jobx.runner_manager.ip_address
+      expect(json_response['runner_manager']['version']).to eq jobx.runner_manager.version
+      expect(json_response['runner_manager']['platform']).to eq jobx.runner_manager.platform
+      expect(json_response['runner_manager']['architecture']).to eq jobx.runner_manager.architecture
+      expect(json_response['runner_manager']['system_xid']).to eq jobx.runner_manager.system_xid
     end
   end
 
@@ -141,6 +158,10 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
       it_behaves_like 'returns common pipeline data' do
         let(:jobx) { running_job }
       end
+
+      it_behaves_like 'returns common runner manager data' do
+        let(:jobx) { job_with_manager }
+      end
     end
 
     context 'with job token authentication params' do
@@ -158,6 +179,10 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
 
       it_behaves_like 'returns common pipeline data' do
         let(:jobx) { running_job }
+      end
+
+      it_behaves_like 'returns common runner manager data' do
+        let(:jobx) { job_with_manager }
       end
     end
 
@@ -592,6 +617,10 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
 
       it_behaves_like 'returns common pipeline data' do
         let(:jobx) { job }
+      end
+
+      it_behaves_like 'returns common runner manager data' do
+        let(:jobx) { job_with_manager }
       end
     end
 

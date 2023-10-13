@@ -73,7 +73,11 @@ GitLab administrators can block and unblock users.
 
 ### Block a user
 
-As an administrator, you can block a user's access to the instance. When you block a user, they will receive an email notification that their account has been blocked. After this email, they will no longer receive notifications. A blocker user:
+Prerequisite:
+
+- You must be an administrator for the instance.
+
+You can block a user's access to the instance. When you block a user, they receive an email notification that their account has been blocked. After this email, they no longer receive notifications. A blocked user:
 
 - Cannot sign in or access any repositories, but all of their data will remain.
 - Cannot use slash commands. For more information, see [Slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).

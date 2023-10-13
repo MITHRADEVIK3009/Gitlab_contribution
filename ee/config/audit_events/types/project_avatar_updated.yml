@@ -2,8 +2,8 @@
 name: project_avatar_updated
 description: Triggered when a project's avatar is updated
 introduced_by_issue: https://gitlab.com/gitlab-org/gitlab/-/issues/8056
-introduced_by_mr: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/128978
+introduced_by_mr: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/133375
 feature_category: groups_and_projects
-milestone: '16.3'
+milestone: '16.5'
 saved_to_database: false
 streamed: true

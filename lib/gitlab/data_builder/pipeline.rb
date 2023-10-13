@@ -130,6 +130,7 @@ module Gitlab
           allow_failure: build.allow_failure,
           user: build.user.try(:hook_attrs),
           runner: build.runner && runner_hook_attrs(build.runner),
+          runner_manager: build.runner_manager && build.runner_manager.hook_attrs,
           artifacts_file: {
             filename: build.artifacts_file&.filename,
             size: build.artifacts_size

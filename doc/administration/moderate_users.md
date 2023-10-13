@@ -79,19 +79,18 @@ Prerequisite:
 
 You can block a user's access to the instance. When you block a user, they receive an email notification that their account has been blocked. After this email, they no longer receive notifications. A blocked user:
 
-- Cannot sign in or access any repositories, but all of their data will remain.
-- Cannot use slash commands. For more information, see [Slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
-- Does not occupy a seat. For more information, see [Billable users](../subscriptions/self_managed/index.md#billable-users).
+- Cannot sign in or access any repositories, but all of their data remains in those repositories.
+- Cannot use slash commands. For more information, see [slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
+- Does not occupy a seat. For more information, see [billable users](../subscriptions/self_managed/index.md#billable-users).
 
-To block a user as a GitLab adminstrator:
+To block a user:
 
 1. On the left sidebar, select **Search or go to**.
 1. Select **Admin Area**.
 1. Select **Overview > Users**.
-1. Optional. Select a user.
-1. From the **User administration** dropdown list, select **Block**.
+1. For the user you want to deactivate, select the vertical ellipsis (**{ellipsis_v}**) and then **Block**.
 
-To report abuse from other users, see [Report abuse](../user/report_abuse.md). For more information on abuse reports in the Admin area, see [Resolving abuse reports](../administration/review_abuse_reports.md#resolving-abuse-reports).
+To report abuse from other users, see [report abuse](../user/report_abuse.md). For more information on abuse reports in the Admin area, see [resolving abuse reports](../administration/review_abuse_reports.md#resolving-abuse-reports).
 
 ### Unblock a user
 
@@ -134,9 +133,9 @@ You can temporarily deactivate a user who has no recent activity.
 
 The user you deactivate must be dormant. When you deactivate a user, their projects, group, and history remain. A deactivated user:
 
-- Cannot access repositories or the API. 
-- Cannot use slash commands. For more information, see [Slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
-- Does not occupy a seat. For more information, see [Billable users](../subscriptions/self_managed/index.md#billable-users).
+- Cannot access repositories or the API.
+- Cannot use slash commands. For more information, see [slash commands](../user/project/integrations/gitlab_slack_application.md#slash-commands).
+- Does not occupy a seat. For more information, see [billable users](../subscriptions/self_managed/index.md#billable-users).
 
 Deactiviation is similar to blocking, but there are a few important differences. Deactivating a user does not prohibit the user from signing into the GitLab UI. A deactivated user can become active again by signing in. 
 
@@ -146,11 +145,11 @@ To deactivate a user from the Admin Area:
 1. Select **Admin Area**.
 1. Select **Overview > Users**.
 1. For the user you want to deactivate, select the vertical ellipsis (**{ellipsis_v}**) and then **Deactivate**.
-1. In the dialog box, select **Deactivate**.
+1. On the dialog, select **Deactivate**.
 
-Email notifications will stop after deactivation. GitLab sends email notifications to users when their account has been deactivated. For more information about this feature, see [User deactivation emails](../administration/settings/email.md#user-deactivation-emails).
+Email notifications stop after deactivation. GitLab sends email notifications to users when their account has been deactivated. For more information about this feature, see [user deactivation emails](../administration/settings/email.md#user-deactivation-emails).
 
-To deactivate users with the GitLab API, see [Deactivate user](../api/users.md#deactivate-user). For information about permanent user restrictions, see [Block and unblock users](#block-and-unblock-users).
+To deactivate users with the GitLab API, see [deactivate user](../api/users.md#deactivate-user). For information about permanent user restrictions, see [block and unblock users](#block-and-unblock-users).
 
 ### Automatically deactivate dormant users
 

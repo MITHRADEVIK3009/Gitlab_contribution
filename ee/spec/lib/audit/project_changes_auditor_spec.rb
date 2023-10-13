@@ -15,6 +15,7 @@ RSpec.describe Audit::ProjectChangesAuditor, feature_category: :audit_events do
         visibility_level: 0,
         name: 'interesting name',
         description: "Prince",
+        avatar: "interesting avatar",
         path: 'interesting-path',
         repository_size_limit: 10,
         packages_enabled: true,
@@ -102,6 +103,19 @@ RSpec.describe Audit::ProjectChangesAuditor, feature_category: :audit_events do
 
         before do
           project.update!(description: 'The Artist formerly known as Prince')
+        end
+
+        it_behaves_like 'project_audit_events_from_to'
+      end
+
+      context 'when project avatar is updated' do
+        let(:change) { "avatar" }
+        let(:event) { "project_avatar_updated" }
+        let(:change_from) { "interesting avatar" }
+        let(:change_to) { "super cool avatar" }
+
+        before do
+          project.update!(avatar: "super cool avatar")
         end
 
         it_behaves_like 'project_audit_events_from_to'

@@ -68,7 +68,7 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
     end
   end
 
-  describe 'GET /projects/:id/cluster_agents/:agent' do
+  describe 'GET /projects/:id/cluster_agents/:agent_id' do
     context 'authorized user' do
       it 'returns a project agent by agent ID first if both agent id and name are available' do
         create(:cluster_agent, project: project, name: agent.id, created_by_user: user)
@@ -91,7 +91,7 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
         end
       end
 
-      it 'returns a 404 error if agent id or name is not available' do
+      it 'returns a 404 error if agent id and name are not available' do
         get api("/projects/#{project.id}/cluster_agents/#{non_existing_record_id}", user)
 
         expect(response).to have_gitlab_http_status(:not_found)
@@ -144,7 +144,7 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
     end
   end
 
-  describe 'DELETE /projects/:id/cluster_agents/:agent' do
+  describe 'DELETE /projects/:id/cluster_agents/:agent_id' do
     it 'deletes agent from project using id' do
       expect do
         delete api("/projects/#{project.id}/cluster_agents/#{agent.id}", user)

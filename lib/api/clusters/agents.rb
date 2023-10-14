@@ -4,6 +4,7 @@ module API
   module Clusters
     class Agents < ::API::Base
       include PaginationParams
+      include Helpers
 
       before { authenticate! }
 
@@ -36,10 +37,10 @@ module API
           tags %w[cluster_agents]
         end
         params do
-          requires :agent, types: [Integer, String], desc: 'The ID or name of an agent'
+          requires :agent_id, types: [String, Integer], desc: 'The ID or name of an agent'
         end
-        get ':id/cluster_agents/:agent' do
-          agent = find_agent(params[:agent])
+        get ':id/cluster_agents/:agent_id' do
+          agent = find_agent(params[:agent_id])
 
           present agent, with: Entities::Clusters::Agent
         end
@@ -69,11 +70,11 @@ module API
           tags %w[cluster_agents]
         end
         params do
-          requires :agent, types: [Integer, String], desc: 'The ID or name of an agent'
+          requires :agent_id, types: [String, Integer], desc: 'The ID or name of an agent'
         end
-        delete ':id/cluster_agents/:agent' do
+        delete ':id/cluster_agents/:agent_id' do
           authorize! :admin_cluster, user_project
-          agent = find_agent(params[:agent])
+          agent = find_agent(params[:agent_id])
 
           destroy_conditionally!(agent)
         end
@@ -81,11 +82,12 @@ module API
 
       helpers do
         def find_agent(agent_param)
-          agents_finder = ::Clusters::AgentsFinder.new(user_project, current_user)
-          if agent_param.is_a?(String)
-            agents_finder.find_by!(name: agent_param) # rubocop: disable CodeReuse/ActiveRecord
+          if agent_param.is_a?(Integer) || agent_param =~ INTEGER_ID_REGEX
+            agent_finder = ::Clusters::AgentsFinder.new(user_project, current_user, params: { id_or_name: agent_param })
+            agent_finder.find_by(id: agent_param) || agent_finder.find_by!(name: agent_param) # rubocop: disable CodeReuse/ActiveRecord
           else
-            agents_finder.find_by(id: agent_param) || agents_finder.find_by!(name: agent_param) # rubocop: disable CodeReuse/ActiveRecord
+            ::Clusters::AgentsFinder.new(user_project, current_user,
+              params: { name: agent_param }).find_by!(name: agent_param) # rubocop: disable CodeReuse/ActiveRecord
           end
         end
       end

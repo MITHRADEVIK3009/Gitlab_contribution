@@ -96,7 +96,7 @@ Gets a single agent details.
 You must have at least the Developer role to use this endpoint.
 
 ```plaintext
-GET /projects/:id/cluster_agents/:agent
+GET /projects/:id/cluster_agents/:agent_id
 ```
 
 Parameters:
@@ -104,7 +104,7 @@ Parameters:
 | Attribute  | Type              | Required | Description                                                                                                     |
 |------------|-------------------|----------|-----------------------------------------------------------------------------------------------------------------|
 | `id`       | integer or string | yes      | ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding) maintained by the authenticated user |
-| `agent` | integer or string    | yes      | ID or name of the agent                                                                                                 |
+| `agent_id` | integer or string    | yes      | ID or name of the agent                                                                                                 |
 
 Response:
 
@@ -152,7 +152,7 @@ Example response:
 ```
 
 NOTE:
-If both agent ID and name are available, it gets the agent by ID.
+When the argument is a numeric value, it finds by ID first before finding by name.
 
 ## Register an agent with a project
 
@@ -225,7 +225,7 @@ Deletes an existing agent registration.
 You must have at least the Maintainer role to use this endpoint.
 
 ```plaintext
-DELETE /projects/:id/cluster_agents/:agent
+DELETE /projects/:id/cluster_agents/:agent_id
 ```
 
 Parameters:
@@ -233,7 +233,7 @@ Parameters:
 | Attribute  | Type              | Required | Description                                                                                                     |
 |------------|-------------------|----------|-----------------------------------------------------------------------------------------------------------------|
 | `id`       | integer or string | yes      | ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding) maintained by the authenticated user |
-| `agent` | integer or string    | yes      | ID or name of the agent                                                                                                 |
+| `agent_id` | integer or string    | yes      | ID or name of the agent                                                                                                 |
 
 Example request:
 
@@ -242,7 +242,7 @@ curl --request DELETE --header "Private-Token: <your_access_token>" "https://git
 ```
 
 NOTE:
-If both agent ID and name are available, it deletes the agent by ID.
+When the argument is a numeric value, it deletes by ID first before deleting by name.
 
 ## List tokens for an agent
 

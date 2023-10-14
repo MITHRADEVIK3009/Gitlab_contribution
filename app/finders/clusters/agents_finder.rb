@@ -24,6 +24,9 @@ module Clusters
 
     def filter_clusters(agents)
       agents = agents.with_name(params[:name]) if params[:name].present?
+      if params[:id_or_name].present?
+        agents = agents.where(id: params[:id_or_name]).or(agents.where(name: params[:id_or_name])) # rubocop: disable CodeReuse/ActiveRecord
+      end
 
       agents
     end

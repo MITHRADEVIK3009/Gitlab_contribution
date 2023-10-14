@@ -104,7 +104,7 @@ Parameters:
 | Attribute  | Type              | Required | Description                                                                                                     |
 |------------|-------------------|----------|-----------------------------------------------------------------------------------------------------------------|
 | `id`       | integer or string | yes      | ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding) maintained by the authenticated user |
-| `agent_id` | integer or string    | yes      | ID or name of the agent                                                                                                 |
+| `agent_id` | integer or string    | yes      | ID or name of the agent. When the argument is a numeric value, it finds by ID first before finding by name.                                                                                                 |
 
 Response:
 
@@ -150,9 +150,6 @@ Example response:
   "created_by_user_id": 42
 }
 ```
-
-NOTE:
-When the argument is a numeric value, it finds by ID first before finding by name.
 
 ## Register an agent with a project
 
@@ -233,16 +230,13 @@ Parameters:
 | Attribute  | Type              | Required | Description                                                                                                     |
 |------------|-------------------|----------|-----------------------------------------------------------------------------------------------------------------|
 | `id`       | integer or string | yes      | ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding) maintained by the authenticated user |
-| `agent_id` | integer or string    | yes      | ID or name of the agent                                                                                                 |
+| `agent_id` | integer or string    | yes      | ID or name of the agent. When the argument is a numeric value, it deletes by ID first before deleting by name.                                                                                                 |
 
 Example request:
 
 ```shell
 curl --request DELETE --header "Private-Token: <your_access_token>" "https://gitlab.example.com/api/v4/projects/20/cluster_agents/1
 ```
-
-NOTE:
-When the argument is a numeric value, it deletes by ID first before deleting by name.
 
 ## List tokens for an agent
 

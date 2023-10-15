@@ -83,11 +83,17 @@ module API
       helpers do
         def find_agent(agent_param)
           if agent_param.is_a?(Integer) || agent_param =~ INTEGER_ID_REGEX
-            agent_finder = ::Clusters::AgentsFinder.new(user_project, current_user, params: { id_or_name: agent_param })
-            agent_finder.find_by(id: agent_param) || agent_finder.find_by!(name: agent_param) # rubocop: disable CodeReuse/ActiveRecord
+            agents = ::Clusters::AgentsFinder.new(user_project, current_user,
+              params: { id_or_name: agent_param }).execute
+
+            if agents.size == 2
+              agents.first.id == agent_param.to_i ? agents.first : agents.second
+            else
+              agents.first! # rubocop: disable CodeReuse/ActiveRecord
+            end
           else
             ::Clusters::AgentsFinder.new(user_project, current_user,
-              params: { name: agent_param }).find_by!(name: agent_param) # rubocop: disable CodeReuse/ActiveRecord
+              params: { name: agent_param }).execute.first! # rubocop: disable CodeReuse/ActiveRecord
           end
         end
       end

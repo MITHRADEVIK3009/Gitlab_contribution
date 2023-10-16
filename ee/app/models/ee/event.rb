@@ -15,6 +15,16 @@ module EE
     end
 
     EPIC_ACTIONS = [:created, :closed, :reopened].freeze
+    EE_CONTRIBUTABLE_TARGET_TYPES = %w[Epic].freeze
+
+    class_methods do
+      extend ::Gitlab::Utils::Override
+
+      override :contributable_target_types
+      def contributable_target_types
+        super + EE_CONTRIBUTABLE_TARGET_TYPES
+      end
+    end
 
     override :set_last_repository_updated_at
     def set_last_repository_updated_at

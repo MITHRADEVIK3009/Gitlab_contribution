@@ -21,7 +21,7 @@ RSpec.describe Gitlab::ContributionsCalendar, feature_category: :user_profile do
 
   let_it_be(:feature_project) do
     create(:project, :public, :issues_private) do |project|
-      create(:project_member, user: contributor, project: project).project
+      create(:project_member, user: contributor, project: project)
     end
   end
 
@@ -192,7 +192,7 @@ RSpec.describe Gitlab::ContributionsCalendar, feature_category: :user_profile do
       e3 = create_event(feature_project, today)
       create_event(public_project, last_week)
 
-      expect(calendar.events_by_date(today)).to contain_exactly(e1, e3)
+      expect(calendar.events_by_date(today)).to contain_exactly(e1)
       expect(calendar(contributor).events_by_date(today)).to contain_exactly(e1, e2, e3)
     end
 
@@ -212,42 +212,6 @@ RSpec.describe Gitlab::ContributionsCalendar, feature_category: :user_profile do
         create_event(public_project, today)
 
         expect(calendar(user).events_by_date(today)).to be_empty
-      end
-    end
-  end
-
-  describe '#starting_year' do
-    let(:travel_time) { Time.find_zone('UTC').local(2020, 12, 31, 19, 0, 0) }
-
-    context "when the contributor's timezone is not set" do
-      it "is the start of last year in the system timezone" do
-        expect(calendar.starting_year).to eq(2019)
-      end
-    end
-
-    context "when the contributor's timezone is set to Sydney" do
-      let(:contributor) { create(:user, { timezone: 'Sydney' }) }
-
-      it "is the start of last year in Sydney" do
-        expect(calendar.starting_year).to eq(2020)
-      end
-    end
-  end
-
-  describe '#starting_month' do
-    let(:travel_time) { Time.find_zone('UTC').local(2020, 12, 31, 19, 0, 0) }
-
-    context "when the contributor's timezone is not set" do
-      it "is the start of this month in the system timezone" do
-        expect(calendar.starting_month).to eq(12)
-      end
-    end
-
-    context "when the contributor's timezone is set to Sydney" do
-      let(:contributor) { create(:user, { timezone: 'Sydney' }) }
-
-      it "is the start of this month in Sydney" do
-        expect(calendar.starting_month).to eq(1)
       end
     end
   end

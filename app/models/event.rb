@@ -51,6 +51,7 @@ class Event < ApplicationRecord
 
   RESET_PROJECT_ACTIVITY_INTERVAL = 1.hour
   REPOSITORY_UPDATED_AT_INTERVAL = 5.minutes
+  CONTRIBUTABLE_TARGET_TYPES = %w[MergeRequest Issue WorkItem].freeze
 
   sha_attribute :fingerprint
 
@@ -89,6 +90,7 @@ class Event < ApplicationRecord
   scope :for_wiki_page, -> { where(target_type: 'WikiPage::Meta') }
   scope :for_design, -> { where(target_type: 'DesignManagement::Design') }
   scope :for_issue, -> { where(target_type: ISSUE_TYPES) }
+  scope :for_merge_request, -> { where(target_type: 'MergeRequest') }
   scope :for_fingerprint, ->(fingerprint) do
     fingerprint.present? ? where(fingerprint: fingerprint) : none
   end
@@ -104,6 +106,21 @@ class Event < ApplicationRecord
   scope :for_milestone_id, ->(milestone_id) { where(target_type: "Milestone", target_id: milestone_id) }
   scope :for_wiki_meta, ->(meta) { where(target_type: 'WikiPage::Meta', target_id: meta.id) }
   scope :created_at, ->(time) { where(created_at: time) }
+  scope :created_between, ->(start_time, end_time) { where(created_at: start_time..end_time) }
+  scope :count_by_dates, ->(date_interval = nil) do
+    group("DATE(created_at#{" + #{date_interval}" if date_interval})").count
+  end
+
+  scope :contributions, -> do
+    contribution_actions = %i[pushed commented]
+    target_contribution_actions = %i[created closed merged approved]
+
+    where(
+      arel_table[:action].in(contribution_actions).or(
+        arel_table[:target_type].in(contributable_target_types).and(arel_table[:action].in(target_contribution_actions))
+      )
+    )
+  end
 
   # Authors are required as they're used to display who pushed data.
   #
@@ -133,13 +150,8 @@ class Event < ApplicationRecord
       end
     end
 
-    # Update Gitlab::ContributionsCalendar#activity_dates if this changes
-    def contributions
-      where(
-        'action IN (?) OR (target_type IN (?) AND action IN (?))',
-        [actions[:pushed], actions[:commented]],
-        %w[MergeRequest Issue WorkItem], [actions[:created], actions[:closed], actions[:merged]]
-      )
+    def contributable_target_types
+      CONTRIBUTABLE_TARGET_TYPES
     end
 
     def limit_recent(limit = 20, offset = nil)

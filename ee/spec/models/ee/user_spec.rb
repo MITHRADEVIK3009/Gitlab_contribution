@@ -3627,4 +3627,34 @@ RSpec.describe User, feature_category: :system_access do
       end
     end
   end
+
+  describe '#contributed_groups' do
+    subject { user.contributed_groups }
+
+    let(:user) { create(:user) }
+
+    let!(:group1) { create(:group) }
+    let!(:group2) { create(:group) }
+    let!(:group_aimed_for_deletion) do
+      create(:group).tap { |group| create(:group_deletion_schedule, group: group, deleting_user: user) }
+    end
+
+    before do
+      [group1, group2, group_aimed_for_deletion].each do |group|
+        group.add_maintainer(user)
+      end
+
+      create(:event, :epic_create_event, group: group1, author: user, target: create(:epic, group: group1))
+      create(
+        :event, :epic_create_event,
+        group: group_aimed_for_deletion,
+        author: user,
+        target: create(:epic, group: group_aimed_for_deletion)
+      )
+    end
+
+    it 'returns groups not aimed for deletion where user triggered epic events occured' do
+      expect(subject).to contain_exactly(group1)
+    end
+  end
 end

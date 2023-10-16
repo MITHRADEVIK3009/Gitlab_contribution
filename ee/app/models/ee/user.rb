@@ -605,6 +605,17 @@ module EE
       @skip_enterprise_user_email_change_restrictions
     end
 
+    def contributed_groups
+      events = ::Event.select(:group_id)
+        .contributions
+        .where(author_id: self)
+        .created_after(Time.current - 1.year)
+        .distinct
+        .reorder(nil)
+
+      ::Group.where(id: events).not_aimed_for_deletion
+    end
+
     protected
 
     override :password_required?

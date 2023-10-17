@@ -22,14 +22,15 @@ module Gitlab
               admission_invalid?
           end
 
-          def complete!
+          def satisfy_prerequisite
             return unless unmet?
 
             kickoff_validation
           end
 
           def kickoff_validation
-            return
+            # TODO (john.parent): dispatch webhook payload
+            nil
           end
 
           def runner_admission_active?
@@ -37,7 +38,7 @@ module Gitlab
           end
 
           def admission_invalid?
-            
+            build.admission.valid?
           end
         end
       end

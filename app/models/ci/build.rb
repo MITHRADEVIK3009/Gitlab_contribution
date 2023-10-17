@@ -551,8 +551,19 @@ module Ci
       prerequisites.present?
     end
 
+    def fetch_prereq(name)
+      prerequisites.select { |prereq| prereq.name == name }
+    end
+
     def prerequisites
       Gitlab::Ci::Build::Prerequisite::Factory.new(self).unmet
+    end
+
+    def admission_controller_enabled_present?
+      # TODO (john.parent): bool below should be check for
+      # configured admission controller webhook when that
+      # change is introduced
+      Feature.enabled?(:admission_controller_hook) && false
     end
 
     def triggered_by?(current_user)

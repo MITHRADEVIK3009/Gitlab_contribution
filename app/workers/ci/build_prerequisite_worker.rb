@@ -4,7 +4,7 @@ module Ci
   class BuildPrerequisiteWorker # rubocop:disable Scalability/IdempotentWorker
     include ApplicationWorker
 
-    data_consistency :sticky
+    data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency
 
     sidekiq_options retry: 3
     include PipelineQueue

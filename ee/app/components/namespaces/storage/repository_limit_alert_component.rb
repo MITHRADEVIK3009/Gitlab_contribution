@@ -6,16 +6,20 @@ module Namespaces
       def alert_detailed_explanaition
         return unless root_storage_size.above_size_limit?
 
-        excess_storage_projects = root_namespace.projects_for_repository_size_excess.map do |project|
+        excess_storage_projects = root_namespace.top_most_excess_storage_projects.map do |project|
           content_tag(:li) { link_to(project.full_path, project_path(project)) }
         end
 
         text_args = {
-          projects_list: content_tag(:ul, excess_storage_projects.join.html_safe)
+          projects_list: content_tag(:ul, excess_storage_projects.join.html_safe),
+          repository_size_excess_project_count: root_namespace.repository_size_excess_project_count
         }
 
         Kernel.format(
-          s_("ProjectExceededSize|Projects that exceed the storage quota:%{projects_list}"),
+          s_(
+            "ProjectExceededSize|From the %{repository_size_excess_project_count} projects exceeding the quota, " \
+            "below are the projects using the most storage:%{projects_list}"
+          ),
           text_args
         ).html_safe
       end

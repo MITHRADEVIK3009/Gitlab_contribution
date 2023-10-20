@@ -49,9 +49,8 @@ module Namespaces
         ]
       end
 
-      # To be overridden in RepositoryLimitAlertComponent
       def alert_detailed_explanaition
-        ""
+        # no-op: overridden in RepositoryLimitAlertComponent
       end
 
       def alert_variant

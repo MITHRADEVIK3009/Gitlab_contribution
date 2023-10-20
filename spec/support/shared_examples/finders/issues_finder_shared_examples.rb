@@ -911,11 +911,17 @@ RSpec.shared_examples 'issues or work items finder' do |factory, execute_context
 
       context 'filtering by subscribed' do
         let_it_be(:subscribed_item) { create(factory, project: project1) }
-        let_it_be(:subscription) { create(:subscription, subscribable: subscribed_item, user: user) }
+        let_it_be(:unsubscribed_item) { create(factory, project: project1) }
+        let_it_be(:regular_item) { create(factory, project: project1) }
+        let_it_be(:subscription) { create(:subscription, subscribable: subscribed_item, user: user, subscribed: true) }
+        let_it_be(:unsubscription) do
+          create(:subscription, subscribable: unsubscribed_item, user: user, subscribed: false)
+        end
 
         context 'no filtering' do
           it 'returns all items' do
-            expect(items).to contain_exactly(item1, item2, item3, item4, item5, subscribed_item)
+            expect(items)
+              .to contain_exactly(item1, item2, item3, item4, item5, subscribed_item, unsubscribed_item, regular_item)
           end
         end
 
@@ -931,8 +937,7 @@ RSpec.shared_examples 'issues or work items finder' do |factory, execute_context
           let(:params) { { subscribed: false } }
 
           it 'returns only unsubscribed items' do
-            expect(items).not_to include(subscribed_item)
-            expect(items).to contain_exactly(item1, item2, item3, item4, item5)
+            expect(items).to contain_exactly(unsubscribed_item)
           end
         end
 
@@ -940,7 +945,8 @@ RSpec.shared_examples 'issues or work items finder' do |factory, execute_context
           let(:params) { { subscribed: nil } }
 
           it 'returns only unsubscribed items' do
-            expect(items).to contain_exactly(item1, item2, item3, item4, item5, subscribed_item)
+            expect(items)
+              .to contain_exactly(item1, item2, item3, item4, item5, subscribed_item, unsubscribed_item, regular_item)
           end
         end
       end

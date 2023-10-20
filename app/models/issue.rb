@@ -208,9 +208,6 @@ class Issue < ApplicationRecord
     joins(:work_item_type).where.not(work_item_types: { base_type: types })
   }
 
-  scope :subscribed, ->(user) { joins(:subscriptions).where(subscriptions: { user_id: user.id }) }
-  scope :unsubscribed, -> { left_outer_joins(:subscriptions).where(subscriptions: { subscribable_id: nil }) }
-
   scope :public_only, -> { where(confidential: false) }
 
   scope :confidential_only, -> { where(confidential: true) }

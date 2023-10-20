@@ -72,6 +72,7 @@ module Resolvers
                required: false
       argument :subscribed, GraphQL::Types::Boolean,
                description: 'Issues the current user is subscribed to.',
+               alpha: { milestone: '16.6' },
                required: false
       argument :types, [Types::IssueTypeEnum],
                as: :issue_types,

@@ -54,16 +54,21 @@ RSpec.describe Resolvers::ProjectIssuesResolver do
 
       context 'with subscribed issue' do
         let_it_be(:subscribed_issue) { create(:issue, project: project) }
-        let_it_be(:subscription) { create(:subscription, subscribable: subscribed_issue, user: current_user) }
+        let_it_be(:unsubscribed_issue) { create(:issue, project: project) }
+        let_it_be(:regular_issue) { create(:issue, project: project) }
+        let_it_be(:subscription) { create(:subscription, subscribable: subscribed_issue, user: current_user, subscribed: true) }
+        let_it_be(:unsubscription) { create(:subscription, subscribable: unsubscribed_issue, user: current_user, subscribed: false) }
 
         it 'filters to subscribed issues' do
           expect(resolve_issues(subscribed: true)).to contain_exactly(subscribed_issue)
         end
 
-        it 'filters out subscribed issues' do
-          issues = resolve_issues(subscribed: false)
+        it 'filters to unsubscribed issues' do
+          expect(resolve_issues(subscribed: false)).to contain_exactly(unsubscribed_issue)
+        end
 
-          expect(issues).not_to contain_exactly(subscribed_issue)
+        it 'does not filter out subscribed issues' do
+          expect(resolve_issues).to include(subscribed_issue, unsubscribed_issue, regular_issue)
         end
       end
 

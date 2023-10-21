@@ -11,6 +11,33 @@ RSpec.describe 'Pipeline Badge', feature_category: :continuous_integration do
     let!(:pipeline) { create(:ci_empty_pipeline, project: project, ref: ref, sha: project.commit(ref).sha) }
     let!(:job) { create(:ci_build, pipeline: pipeline) }
 
+    context 'and the most recent pipeline was skipped' do
+      let!(:next_pipeline) do
+        create(:ci_empty_pipeline, project: project, ref: ref, sha: TestEnv::BRANCH_SHA['branch-merged'])
+      end
+
+      let!(:next_job) { create(:ci_build, pipeline: next_pipeline) }
+
+      before do
+        job.success
+        next_job.skip
+      end
+
+      it 'shows the previous status with ignore_skipped', :sidekiq_might_not_need_inline do
+        visit pipeline_project_badges_path(project, ref: ref, format: :svg, params: { ignore_skipped: true })
+
+        expect(page.status_code).to eq(200)
+        expect_badge('passed')
+      end
+
+      it 'shows skipped status without ignore_skipped', :sidekiq_might_not_need_inline do
+        visit pipeline_project_badges_path(project, ref: ref, format: :svg)
+
+        expect(page.status_code).to eq(200)
+        expect_badge('skipped')
+      end
+    end
+
     context 'when the pipeline was successful' do
       it 'displays so on the badge', :sidekiq_might_not_need_inline do
         job.success
@@ -71,11 +98,11 @@ RSpec.describe 'Pipeline Badge', feature_category: :continuous_integration do
         expect(page.response_headers['Cache-Control']).to eq('private, no-store')
       end
     end
+  end
 
-    def expect_badge(status)
-      svg = Nokogiri::XML.parse(page.body)
-      expect(page.response_headers['Content-Type']).to include('image/svg+xml')
-      expect(svg.at(%{text:contains("#{status}")})).to be_truthy
-    end
+  def expect_badge(status)
+    svg = Nokogiri::XML.parse(page.body)
+    expect(page.response_headers['Content-Type']).to include('image/svg+xml')
+    expect(svg.at(%{text:contains("#{status}")})).to be_truthy
   end
 end

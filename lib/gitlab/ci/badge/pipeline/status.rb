@@ -27,10 +27,10 @@ module Gitlab::Ci
 
         # rubocop: disable CodeReuse/ActiveRecord
         def status
-          pipelines = @project.ci_pipelines
-            .where(sha: @sha)
+          relation = @project.all_pipelines.ci_sources.for_branch(@ref)
 
-          relation = @ignore_skipped ? pipelines.without_statuses([:skipped]) : pipelines
+          relation = relation.without_statuses([:skipped]) if @ignore_skipped
+
           relation.latest_status(@ref) || 'unknown'
         end
         # rubocop: enable CodeReuse/ActiveRecord

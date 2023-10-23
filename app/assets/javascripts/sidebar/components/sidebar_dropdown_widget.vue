@@ -242,7 +242,7 @@ export default {
         : false;
     },
     showDropdown() {
-      this.$refs.dropdown.show();
+      // this.$refs.dropdown.show();
     },
     handlePopoverClose() {
       this.$refs.popover.$emit('close');
@@ -358,15 +358,6 @@ export default {
         :issuable-type="issuableType"
         @change="updateAttribute"
       >
-        <template #list="{ attributesList, isAttributeChecked, updateAttribute: update }">
-          <slot
-            name="list"
-            :attributes-list="attributesList"
-            :is-attribute-checked="isAttributeChecked"
-            :update-attribute="update"
-          >
-          </slot>
-        </template>
       </sidebar-dropdown>
     </template>
   </sidebar-editable-item>

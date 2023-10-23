@@ -1,11 +1,11 @@
 <script>
 import {
-  GlDropdown,
-  GlDropdownDivider,
-  GlDropdownItem,
-  GlDropdownText,
-  GlLoadingIcon,
+  GlDisclosureDropdown,
+  GlDisclosureDropdownItem,
+  GlDisclosureDropdownGroup,
+  GlIcon,
   GlSearchBoxByType,
+  GlLoadingIcon,
 } from '@gitlab/ui';
 import { kebabCase, snakeCase } from 'lodash';
 import {
@@ -36,10 +36,10 @@ export default {
     expired: __('(expired)'),
   },
   components: {
-    GlDropdown,
-    GlDropdownItem,
-    GlDropdownText,
-    GlDropdownDivider,
+    GlDisclosureDropdown,
+    GlDisclosureDropdownItem,
+    GlDisclosureDropdownGroup,
+    GlIcon,
     GlSearchBoxByType,
     GlLoadingIcon,
   },
@@ -92,7 +92,7 @@ export default {
     return {
       attributesList: [],
       searchTerm: '',
-      skipQuery: true,
+      skipQuery: false,
     };
   },
   apollo: {
@@ -187,11 +187,8 @@ export default {
     handleShow() {
       this.skipQuery = false;
     },
-    setFocus() {
-      this.$refs.search.focusInput();
-    },
-    show() {
-      this.$refs.dropdown.show();
+    handleSearch(searchTerm) {
+      this.searchTerm = searchTerm;
     },
     updateAttribute(attribute) {
       this.$emit('change', attribute);
@@ -201,36 +198,48 @@ export default {
 </script>
 
 <template>
-  <gl-dropdown
-    ref="dropdown"
+  <gl-disclosure-dropdown
     block
     :header-text="i18n.assignAttribute"
-    lazy
-    :text="dropdownText"
+    start-opened
     toggle-class="gl-m-0"
-    @show="handleShow"
-    @shown="setFocus"
+    :toggle-text="dropdownText"
+    :no-results-text="i18n.noAttributesFound"
+    @select="updateAttribute"
+    @shown="handleShow"
   >
-    <gl-search-box-by-type ref="search" v-model="searchTerm" :placeholder="__('Search')" />
-    <gl-dropdown-item
-      :data-testid="`no-${formatIssuableAttribute.kebab}-item`"
-      is-check-item
-      :is-checked="isAttributeChecked($options.noAttributeId)"
-      @click="$emit('change', { id: $options.noAttributeId })"
-    >
-      {{ i18n.noAttribute }}
-    </gl-dropdown-item>
-    <gl-dropdown-divider />
+    <gl-disclosure-dropdown-group :bordered="true" border-position="bottom">
+      <gl-search-box-by-type ref="search" v-model="searchTerm" :placeholder="__('Search')" />
+
+      <gl-disclosure-dropdown-item
+        :data-testid="`no-${formatIssuableAttribute.kebab}-item`"
+        @action="$emit('change', { id: $options.noAttributeId })"
+      >
+        <template #list-item>
+          <span class="gl-display-flex gl-flex-direction-row">
+            <gl-icon
+              :class="[
+                'gl-flex-shrink-0',
+                { 'gl-visibility-hidden': !isAttributeChecked($options.noAttributeId) },
+              ]"
+              :aria-hidden="!isAttributeChecked($options.noAttributeId)"
+              name="check"
+            />
+            <span class="gl-pl-2">{{ i18n.noAttribute }}</span>
+          </span>
+        </template>
+      </gl-disclosure-dropdown-item>
+    </gl-disclosure-dropdown-group>
     <gl-loading-icon
       v-if="$apollo.queries.attributesList.loading"
       size="sm"
       class="gl-py-4"
       data-testid="loading-icon-dropdown"
     />
-    <template v-else>
-      <gl-dropdown-text v-if="emptyPropsList">
+    <gl-disclosure-dropdown-group v-else>
+      <span v-if="emptyPropsList" class="gl-display-flex gl-flex-direction-row">
         {{ i18n.noAttributesFound }}
-      </gl-dropdown-text>
+      </span>
       <slot
         v-else
         name="list"
@@ -238,21 +247,32 @@ export default {
         :is-attribute-checked="isAttributeChecked"
         :update-attribute="updateAttribute"
       >
-        <gl-dropdown-item
+        <gl-disclosure-dropdown-item
           v-for="attrItem in attributesList"
           :key="attrItem.id"
-          is-check-item
-          :is-checked="isAttributeChecked(attrItem.id)"
           :data-testid="`${formatIssuableAttribute.kebab}-items`"
-          @click="updateAttribute(attrItem)"
+          @action="updateAttribute(attrItem)"
         >
-          {{ attrItem.title }}
-          <template v-if="isAttributeOverdue(attrItem)">{{ $options.i18n.expired }}</template>
-        </gl-dropdown-item>
+          <template #list-item>
+            <span class="gl-display-flex gl-flex-direction-row">
+              <gl-icon
+                :class="[
+                  'gl-flex-shrink-0',
+                  { 'gl-visibility-hidden': !isAttributeChecked(attrItem.id) },
+                ]"
+                :aria-hidden="!isAttributeChecked(attrItem.id)"
+                name="check"
+              />
+              <span class="gl-pl-2"
+                >{{ attrItem.title }}
+                <template v-if="isAttributeOverdue(attrItem)">{{
+                  $options.i18n.expired
+                }}</template></span
+              >
+            </span>
+          </template>
+        </gl-disclosure-dropdown-item>
       </slot>
-    </template>
-    <template #footer>
-      <slot name="footer"></slot>
-    </template>
-  </gl-dropdown>
+    </gl-disclosure-dropdown-group>
+  </gl-disclosure-dropdown>
 </template>

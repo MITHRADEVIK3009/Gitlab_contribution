@@ -6,6 +6,7 @@ RSpec.describe RemoteDevelopment::Workspaces::Create::ToolsComponentInjector, fe
   include_context 'with remote development shared fixtures'
 
   let(:agent) { create(:ee_cluster_agent, :with_remote_development_agent_config) }
+  let(:other_registry_image_name) { 'other.registry.com/gitlab-org/gitlab-web-ide-vscode-fork/web-ide-injector' }
   let(:input_processed_devfile_name) { 'example.flattened-devfile.yaml' }
   let(:input_processed_devfile) { YAML.safe_load(read_devfile(input_processed_devfile_name)).to_h }
   let(:expected_processed_devfile_name) { 'example.tools-injected-devfile.yaml' }
@@ -41,6 +42,19 @@ RSpec.describe RemoteDevelopment::Workspaces::Create::ToolsComponentInjector, fe
 
     it 'injects the tools injector component' do
       expect(returned_value[:processed_devfile]).to eq(expected_processed_devfile)
+    end
+  end
+
+  context 'when the project_editor_image setting is configured' do
+    before do
+      Settings.remote_development.project_editor_image = other_registry_image_name
+    end
+
+    it 'injects the specified image instead of the default' do
+      components = returned_value.dig(:processed_devfile, "components")
+      editor_injector_component = components.find { |component| component.fetch("name") == component_name }
+
+      expect(editor_injector_component.dig('container', 'image')).to eq("#{other_registry_image_name}:2")
     end
   end
 end

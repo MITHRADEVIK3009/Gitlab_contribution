@@ -21,8 +21,8 @@ module RemoteDevelopment
           # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/408448
           #       replace the alpine/git docker image with one that is published by gitlab for security / reliability
           #       reasons
-          image_name = 'alpine/git'
-          image_tag = '2.36.3'
+          image_name = Settings.remote_development.project_cloner_image || 'alpine/git'
+          image_tag = Settings.remote_development.project_cloner_tag || '2.36.3'
           clone_dir = "#{volume_path}/#{project.path}"
           project_url = project.http_url_to_repo
           project_ref = project.default_branch

@@ -131,8 +131,9 @@ module RemoteDevelopment
         # @return [Array]
         def self.tools_components(tools_dir)
           # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/409775 - choose image based on which editor is passed.
-          image_name = 'registry.gitlab.com/gitlab-org/gitlab-web-ide-vscode-fork/web-ide-injector'
-          image_tag = '7'
+          image_name = Settings.remote_development.project_editor_image ||
+            'registry.gitlab.com/gitlab-org/gitlab-web-ide-vscode-fork/web-ide-injector'
+          image_tag = Settings.remote_development.project_editor_tag || '7'
 
           [
             {

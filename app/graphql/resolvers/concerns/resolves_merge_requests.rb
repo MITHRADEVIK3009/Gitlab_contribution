@@ -16,6 +16,8 @@ module ResolvesMergeRequests
       args[:include_subgroups] = true
     end
 
+    args.delete(:subscribed) unless filter_subscriptions_enabled?
+
     mr_finder = MergeRequestsFinder.new(current_user, args.compact)
     finder = Gitlab::Graphql::Loaders::IssuableLoader.new(mr_parent, mr_finder)
 
@@ -62,5 +64,9 @@ module ResolvesMergeRequests
       suggested_reviewers: [:predictions],
       diff_stats: [latest_merge_request_diff: [:merge_request_diff_commits]]
     }
+  end
+
+  def filter_subscriptions_enabled?
+    ::Feature.enabled?(:filter_subscriptions, mr_parent)
   end
 end

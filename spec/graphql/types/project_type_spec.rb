@@ -352,7 +352,8 @@ RSpec.describe GitlabSchema.types['Project'] do
         :reviewer_username,
         :milestone_title,
         :not,
-        :sort
+        :sort,
+        :subscribed
       )
     end
   end

@@ -194,6 +194,16 @@ RSpec.describe Resolvers::EpicsResolver, feature_category: :portfolio_management
         it 'does not filter out subscribed epics' do
           expect(resolve_epics).to include(subscribed_epic, unsubscribed_epic, regular_epic)
         end
+
+        context 'when filter_subscriptions feature flag disabled' do
+          before do
+            stub_feature_flags(filter_subscriptions: false)
+          end
+
+          it 'does not filter out subscribed epics' do
+            expect(resolve_epics(subscribed: false)).to include(subscribed_epic, unsubscribed_epic, regular_epic)
+          end
+        end
       end
 
       context 'with sort' do

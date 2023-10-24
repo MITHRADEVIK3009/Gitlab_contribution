@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Resolvers::ProjectIssuesResolver do
+RSpec.describe Resolvers::ProjectIssuesResolver, feature_category: :team_planning do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -380,6 +380,16 @@ RSpec.describe Resolvers::ProjectIssuesResolver do
 
         it 'does not filter out subscribed issues' do
           expect(resolve_issues).to include(subscribed_issue, unsubscribed_issue, regular_issue)
+        end
+
+        context 'when filter_subscriptions feature flag disabled' do
+          before do
+            stub_feature_flags(filter_subscriptions: false)
+          end
+
+          it 'does not filter out subscribed issues' do
+            expect(resolve_issues(subscribed: true)).to include(subscribed_issue, unsubscribed_issue, regular_issue)
+          end
         end
       end
 

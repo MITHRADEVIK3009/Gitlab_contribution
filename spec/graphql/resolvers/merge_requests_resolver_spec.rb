@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Resolvers::MergeRequestsResolver do
+RSpec.describe Resolvers::MergeRequestsResolver, feature_category: :code_review_workflow do
   include GraphqlHelpers
   include SortingHelper
 
@@ -327,6 +327,16 @@ RSpec.describe Resolvers::MergeRequestsResolver do
 
       it 'does not filter out subscribed merge_requests' do
         expect(resolve_mr(project)).to include(subscribed_merge_request, unsubscribed_merge_request, regular_merge_request)
+      end
+
+      context 'when filter_subscriptions feature flag disabled' do
+        before do
+          stub_feature_flags(filter_subscriptions: false)
+        end
+
+        it 'does not filter out subscribed merge requests' do
+          expect(resolve_mr(project, subscribed: true)).to include(subscribed_merge_request, unsubscribed_merge_request, regular_merge_request)
+        end
       end
     end
 

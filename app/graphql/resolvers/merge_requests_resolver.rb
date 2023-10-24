@@ -63,7 +63,8 @@ module Resolvers
              DESC
 
     argument :subscribed, GraphQL::Types::Boolean,
-             description: 'Merge requests the current user is subscribed to.',
+             description: 'Merge requests the current user is subscribed to. Is ignored if ' \
+                          '`filter_subscriptions` feature flag is disabled.',
              alpha: { milestone: '16.6' },
              required: false
 

@@ -3,7 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_profile do
-  let(:user) { create(:user) }
+  let(:user) { create(:user, :no_super_sidebar) }
+  let(:follow_service) { Users::FollowService.new(user) }
   let(:contributed_project) { create(:project, :public, :repository) }
 
   def push_code_contribution
@@ -171,9 +172,10 @@ RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_pr
 
     describe 'user has less then 20 followers' do
       let(:follower) { create(:user) }
+      let(:follow_service) { Users::FollowService.new(follower) }
 
       before do
-        follower.follow(user)
+        follow_service.execute(user)
         visit user.username
         click_nav 'Followers'
       end
@@ -192,7 +194,8 @@ RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_pr
 
       before do
         other_users.each do |follower|
-          follower.follow(user)
+          follow_service = Users::FollowService.new(follower)
+          follow_service.execute(user)
         end
 
         visit user.username
@@ -233,7 +236,7 @@ RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_pr
       let(:followee) { create(:user) }
 
       before do
-        user.follow(followee)
+        follow_service.execute(followee)
         visit user.username
         click_nav 'Following'
       end
@@ -252,7 +255,7 @@ RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_pr
 
       before do
         other_users.each do |followee|
-          user.follow(followee)
+          follow_service.execute(followee)
         end
 
         visit user.username

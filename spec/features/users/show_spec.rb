@@ -6,6 +6,7 @@ RSpec.describe 'User page', feature_category: :user_profile do
   include ExternalAuthorizationServiceHelpers
 
   let_it_be(:user) { create(:user, bio: '<b>Lorem</b> <i>ipsum</i> dolor sit <a href="https://example.com">amet</a>') }
+  let(:follow_service) { Users::FollowService.new(user) }
 
   subject(:visit_profile) { visit(user_path(user)) }
 
@@ -182,8 +183,8 @@ RSpec.describe 'User page', feature_category: :user_profile do
         end
 
         it 'shows count if followers / following' do
-          follower.follow(user)
-          user.follow(followee)
+          Users::FollowService.new(follower).execute(user)
+          follow_service.execute(followee)
 
           subject
 
@@ -213,7 +214,7 @@ RSpec.describe 'User page', feature_category: :user_profile do
 
       it 'does show link to unfollow' do
         sign_in(user)
-        user.follow(followee)
+        follow_service.execute(followee)
 
         visit user_path(followee)
 

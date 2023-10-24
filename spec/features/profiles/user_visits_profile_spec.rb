@@ -141,9 +141,10 @@ RSpec.describe 'User visits their profile', feature_category: :user_profile do
 
     context 'for followers' do
       let_it_be(:fan) { create(:user) }
+      let(:follow_service) { Users::FollowService.new(fan) }
 
       before do
-        fan.follow(user)
+        follow_service.execute(user)
       end
 
       it_behaves_like 'shows expected content' do
@@ -155,9 +156,10 @@ RSpec.describe 'User visits their profile', feature_category: :user_profile do
 
     context 'for following' do
       let_it_be(:star) { create(:user) }
+      let(:follow_service) { Users::FollowService.new(user) }
 
       before do
-        user.follow(star)
+        follow_service.execute(star)
       end
 
       it_behaves_like 'shows expected content' do

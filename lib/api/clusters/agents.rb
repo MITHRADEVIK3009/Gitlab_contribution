@@ -85,12 +85,8 @@ module API
           if agent_param.is_a?(Integer) || agent_param =~ INTEGER_ID_REGEX
             agents = ::Clusters::AgentsFinder.new(user_project, current_user,
               params: { id_or_name: agent_param }).execute
-
-            if agents.size == 2
-              agents.first.id == agent_param.to_i ? agents.first : agents.second
-            else
-              agents.first! # rubocop: disable CodeReuse/ActiveRecord
-            end
+            # If there is more than one result, we make sure to return the record with ID equal to the parameter
+            agents.detect(agents.first!) { |a| a.id == agent_param.to_i } # rubocop: disable CodeReuse/ActiveRecord
           else
             ::Clusters::AgentsFinder.new(user_project, current_user,
               params: { name: agent_param }).execute.first! # rubocop: disable CodeReuse/ActiveRecord

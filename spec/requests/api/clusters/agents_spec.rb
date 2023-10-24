@@ -70,8 +70,7 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
 
   describe 'GET /projects/:id/cluster_agents/:agent_id' do
     context 'authorized user' do
-      it 'returns a project agent by agent ID first if both agent id and name are available' do
-        create(:cluster_agent, project: project, name: agent.id, created_by_user: user)
+      it 'returns a project agent if a record with the given ID is present' do
         get api("/projects/#{project.id}/cluster_agents/#{agent.id}", user)
 
         aggregate_failures "testing response" do
@@ -81,7 +80,7 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
         end
       end
 
-      it 'returns a project agent if agent name is available' do
+      it 'returns a project agent if a record with the given name is present' do
         get api("/projects/#{project.id}/cluster_agents/#{agent.name}", user)
 
         aggregate_failures "testing response" do
@@ -95,6 +94,19 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
         get api("/projects/#{project.id}/cluster_agents/#{non_existing_record_id}", user)
 
         expect(response).to have_gitlab_http_status(:not_found)
+      end
+
+      context 'if there are agent records with ID and name matching the given parameter' do
+        it 'returns the record with the matching ID' do
+          create(:cluster_agent, project: project, name: agent.id, created_by_user: user)
+          get api("/projects/#{project.id}/cluster_agents/#{agent.id}", user)
+
+          aggregate_failures "testing response" do
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(response).to match_response_schema('public_api/v4/agent')
+            expect(json_response['name']).to eq(agent.name)
+          end
+        end
       end
     end
 

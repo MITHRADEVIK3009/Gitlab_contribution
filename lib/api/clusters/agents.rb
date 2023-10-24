@@ -86,7 +86,7 @@ module API
             agents = ::Clusters::AgentsFinder.new(user_project, current_user,
               params: { id_or_name: agent_param }).execute
             # If there is more than one result, we make sure to return the record with ID equal to the parameter
-            agents.detect(agents.first!) { |a| a.id == agent_param.to_i } # rubocop: disable CodeReuse/ActiveRecord
+            agents.detect { |a| a.id == agent_param.to_i } || agents.first! # rubocop: disable CodeReuse/ActiveRecord
           else
             ::Clusters::AgentsFinder.new(user_project, current_user,
               params: { name: agent_param }).execute.first! # rubocop: disable CodeReuse/ActiveRecord

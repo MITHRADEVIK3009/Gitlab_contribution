@@ -217,7 +217,7 @@ module API
         user = find_user(params[:id])
         not_found!('User') unless user
 
-        followee = current_user.follow(user)
+        followee = ::Users::FollowService.new(current_user).execute(user)
 
         not_modified! unless followee
 

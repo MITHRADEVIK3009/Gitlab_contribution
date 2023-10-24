@@ -310,6 +310,26 @@ RSpec.describe Resolvers::MergeRequestsResolver do
       end
     end
 
+    context 'with subscribed argument' do
+      let_it_be(:subscribed_merge_request) { create(:merge_request, :unique_branches, project: project, **common_attrs) }
+      let_it_be(:unsubscribed_merge_request) { create(:merge_request, :unique_branches, project: project, **common_attrs) }
+      let_it_be(:regular_merge_request) { create(:merge_request, :unique_branches, project: project, **common_attrs) }
+      let_it_be(:subscription) { create(:subscription, subscribable: subscribed_merge_request, user: current_user, subscribed: true) }
+      let_it_be(:unsubscription) { create(:subscription, subscribable: unsubscribed_merge_request, user: current_user, subscribed: false) }
+
+      it 'filters to subscribed merge_requests' do
+        expect(resolve_mr(project, subscribed: true)).to contain_exactly(subscribed_merge_request)
+      end
+
+      it 'filters to unsubscribed merge_requests' do
+        expect(resolve_mr(project, subscribed: false)).to contain_exactly(unsubscribed_merge_request)
+      end
+
+      it 'does not filter out subscribed merge_requests' do
+        expect(resolve_mr(project)).to include(subscribed_merge_request, unsubscribed_merge_request, regular_merge_request)
+      end
+    end
+
     describe 'combinations' do
       it 'requires all filters' do
         create(:merge_request, :closed, **common_attrs, source_branch: merge_request_4.source_branch)

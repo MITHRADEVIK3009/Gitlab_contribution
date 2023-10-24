@@ -62,6 +62,11 @@ module Resolvers
                Available only when the feature flag `mr_approved_filter` is enabled.
              DESC
 
+    argument :subscribed, GraphQL::Types::Boolean,
+             description: 'Merge requests the current user is subscribed to.',
+             alpha: { milestone: '16.6' },
+             required: false
+
     argument :created_after, Types::TimeType,
              required: false,
              description: 'Merge requests created after this timestamp.'

@@ -56,6 +56,11 @@ module Resolvers
              required: false,
              description: 'Filter by reaction emoji applied by the current user.'
 
+    argument :subscribed, GraphQL::Types::Boolean,
+             description: 'Epics the current user is subscribed to.',
+             alpha: { milestone: '16.6' },
+             required: false
+
     argument :created_after, Types::TimeType,
              required: false,
              description: 'Epics created after this date.'

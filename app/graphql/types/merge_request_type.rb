@@ -138,7 +138,11 @@ module Types
                                                         resolver: Resolvers::UserDiscussionsCountResolver
     field :user_notes_count, GraphQL::Types::Int, null: true,
                                                   description: 'User notes count of the merge request.',
-                                                  resolver: Resolvers::UserNotesCountResolver
+                                                  resolver: Resolvers::UserNotesCountResolver,
+                                                  deprecated: {
+                                                    reason: '`userNotesCount` is being removed. This can be replaced with `notes.count` instead, using the appropriate filter to only get the user notes',
+                                                    milestone: '17.0'
+                                                  }
     field :web_url, GraphQL::Types::String, null: true,
                                             description: 'Web URL of the merge request.'
 

@@ -84,7 +84,11 @@ module Types
                                                         resolver: Resolvers::UserDiscussionsCountResolver
     field :user_notes_count, GraphQL::Types::Int, null: false,
                                                   description: 'Number of user notes of the issue.',
-                                                  resolver: Resolvers::UserNotesCountResolver
+                                                  resolver: Resolvers::UserNotesCountResolver,
+                                                  deprecated: {
+                                                    reason: '`userNotesCount` is being removed. This can be replaced with `notes.count` instead, using the appropriate filter to only get the user notes',
+                                                    milestone: '17.0'
+                                                  }
     field :web_path, GraphQL::Types::String, null: false, method: :issue_path,
                                              description: 'Web path of the issue.'
     field :web_url, GraphQL::Types::String, null: false,

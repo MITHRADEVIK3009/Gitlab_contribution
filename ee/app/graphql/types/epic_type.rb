@@ -83,7 +83,11 @@ module Types
 
     field :user_notes_count, GraphQL::Types::Int,
       null: false, resolver: Resolvers::UserNotesCountResolver,
-      description: 'Number of user notes of the epic.'
+      description: 'Number of user notes of the epic.',
+      deprecated: {
+        reason: '`userNotesCount` is being removed. This can be replaced with `notes.count` instead, using the appropriate filter to only get the user notes',
+        milestone: '17.0'
+      }
 
     field :closed_at, Types::TimeType,
         null: true, description: 'Timestamp of when the epic was closed.'

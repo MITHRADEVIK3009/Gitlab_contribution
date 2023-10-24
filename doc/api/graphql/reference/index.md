@@ -14181,7 +14181,7 @@ Represents an epic on an issue board.
 | <a id="boardepicupdatedat"></a>`updatedAt` | [`Time`](#time) | Timestamp of when the epic was updated. |
 | <a id="boardepicupvotes"></a>`upvotes` | [`Int!`](#int) | Number of upvotes the epic has received. |
 | <a id="boardepicuserdiscussionscount"></a>`userDiscussionsCount` | [`Int!`](#int) | Number of user discussions in the epic. |
-| <a id="boardepicusernotescount"></a>`userNotesCount` | [`Int!`](#int) | Number of user notes of the epic. |
+| <a id="boardepicusernotescount"></a>`userNotesCount` **{warning-solid}** | [`Int!`](#int) | **Deprecated** in 17.0. `userNotesCount` is being removed. This can be replaced with `notes.count` instead, using the appropriate filter to only get the user notes. |
 | <a id="boardepicuserpermissions"></a>`userPermissions` | [`EpicPermissions!`](#epicpermissions) | Permissions for the current user on the resource. |
 | <a id="boardepicuserpreferences"></a>`userPreferences` | [`BoardEpicUserPreferences`](#boardepicuserpreferences) | User preferences for the epic on the issue board. |
 | <a id="boardepicwebpath"></a>`webPath` | [`String!`](#string) | Web path of the epic. |
@@ -16800,7 +16800,7 @@ Represents an epic.
 | <a id="epicupdatedat"></a>`updatedAt` | [`Time`](#time) | Timestamp of when the epic was updated. |
 | <a id="epicupvotes"></a>`upvotes` | [`Int!`](#int) | Number of upvotes the epic has received. |
 | <a id="epicuserdiscussionscount"></a>`userDiscussionsCount` | [`Int!`](#int) | Number of user discussions in the epic. |
-| <a id="epicusernotescount"></a>`userNotesCount` | [`Int!`](#int) | Number of user notes of the epic. |
+| <a id="epicusernotescount"></a>`userNotesCount` **{warning-solid}** | [`Int!`](#int) | **Deprecated** in 17.0. `userNotesCount` is being removed. This can be replaced with `notes.count` instead, using the appropriate filter to only get the user notes. |
 | <a id="epicuserpermissions"></a>`userPermissions` | [`EpicPermissions!`](#epicpermissions) | Permissions for the current user on the resource. |
 | <a id="epicwebpath"></a>`webPath` | [`String!`](#string) | Web path of the epic. |
 | <a id="epicweburl"></a>`webUrl` | [`String!`](#string) | Web URL of the epic. |
@@ -17070,7 +17070,7 @@ Relationship between an epic and an issue.
 | <a id="epicissueupdatedby"></a>`updatedBy` | [`UserCore`](#usercore) | User that last updated the issue. |
 | <a id="epicissueupvotes"></a>`upvotes` | [`Int!`](#int) | Number of upvotes the issue has received. |
 | <a id="epicissueuserdiscussionscount"></a>`userDiscussionsCount` | [`Int!`](#int) | Number of user discussions in the issue. |
-| <a id="epicissueusernotescount"></a>`userNotesCount` | [`Int!`](#int) | Number of user notes of the issue. |
+| <a id="epicissueusernotescount"></a>`userNotesCount` **{warning-solid}** | [`Int!`](#int) | **Deprecated** in 17.0. `userNotesCount` is being removed. This can be replaced with `notes.count` instead, using the appropriate filter to only get the user notes. |
 | <a id="epicissueuserpermissions"></a>`userPermissions` | [`IssuePermissions!`](#issuepermissions) | Permissions for the current user on the resource. |
 | <a id="epicissuewebpath"></a>`webPath` | [`String!`](#string) | Web path of the issue. |
 | <a id="epicissueweburl"></a>`webUrl` | [`String!`](#string) | Web URL of the issue. |
@@ -19410,7 +19410,7 @@ Describes an issuable resource link for incident issues.
 | <a id="issueupdatedby"></a>`updatedBy` | [`UserCore`](#usercore) | User that last updated the issue. |
 | <a id="issueupvotes"></a>`upvotes` | [`Int!`](#int) | Number of upvotes the issue has received. |
 | <a id="issueuserdiscussionscount"></a>`userDiscussionsCount` | [`Int!`](#int) | Number of user discussions in the issue. |
-| <a id="issueusernotescount"></a>`userNotesCount` | [`Int!`](#int) | Number of user notes of the issue. |
+| <a id="issueusernotescount"></a>`userNotesCount` **{warning-solid}** | [`Int!`](#int) | **Deprecated** in 17.0. `userNotesCount` is being removed. This can be replaced with `notes.count` instead, using the appropriate filter to only get the user notes. |
 | <a id="issueuserpermissions"></a>`userPermissions` | [`IssuePermissions!`](#issuepermissions) | Permissions for the current user on the resource. |
 | <a id="issuewebpath"></a>`webPath` | [`String!`](#string) | Web path of the issue. |
 | <a id="issueweburl"></a>`webUrl` | [`String!`](#string) | Web URL of the issue. |
@@ -19941,7 +19941,7 @@ Defines which user roles, users, or groups can merge into a protected branch.
 | <a id="mergerequestupdatedat"></a>`updatedAt` | [`Time!`](#time) | Timestamp of when the merge request was last updated. |
 | <a id="mergerequestupvotes"></a>`upvotes` | [`Int!`](#int) | Number of upvotes for the merge request. |
 | <a id="mergerequestuserdiscussionscount"></a>`userDiscussionsCount` | [`Int`](#int) | Number of user discussions in the merge request. |
-| <a id="mergerequestusernotescount"></a>`userNotesCount` | [`Int`](#int) | User notes count of the merge request. |
+| <a id="mergerequestusernotescount"></a>`userNotesCount` **{warning-solid}** | [`Int`](#int) | **Deprecated** in 17.0. `userNotesCount` is being removed. This can be replaced with `notes.count` instead, using the appropriate filter to only get the user notes. |
 | <a id="mergerequestuserpermissions"></a>`userPermissions` | [`MergeRequestPermissions!`](#mergerequestpermissions) | Permissions for the current user on the resource. |
 | <a id="mergerequestweburl"></a>`webUrl` | [`String`](#string) | Web URL of the merge request. |
 

@@ -4371,6 +4371,12 @@ msgstr ""
 msgid "Admin|Your instance has reached its user cap"
 msgstr ""
 
+msgid "Admission Controller endpoint"
+msgstr ""
+
+msgid "Admission Controller endpoint auth token"
+msgstr ""
+
 msgid "Advanced"
 msgstr ""
 
@@ -37705,6 +37711,9 @@ msgstr ""
 msgid "ProjectService|Jenkins server URL"
 msgstr ""
 
+msgid "ProjectService|Leave blank to use current token"
+msgstr ""
+
 msgid "ProjectService|Leave blank to use your current API key"
 msgstr ""
 
@@ -37742,6 +37751,9 @@ msgid "ProjectService|TeamCity server URL"
 msgstr ""
 
 msgid "ProjectService|The build configuration ID of the TeamCity project."
+msgstr ""
+
+msgid "ProjectService|The token required to authenticate against the admissiomn controller endpoint"
 msgstr ""
 
 msgid "ProjectService|The token you get after you create a Buildkite pipeline with a GitLab repository."

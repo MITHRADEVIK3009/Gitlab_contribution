@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Build::Status::FailureReason feature_category: :pipeline_composition do
+RSpec.describe Gitlab::Ci::Build::Status::FailureReason, feature_category: :build do
   let(:build) { instance_double('build') }
 
   describe '.fabricate' do

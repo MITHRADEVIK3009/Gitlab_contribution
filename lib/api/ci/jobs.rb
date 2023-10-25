@@ -55,7 +55,7 @@ module API
 
           builds = user_project.builds.order(id: :desc)
           builds = filter_builds(builds, params[:scope])
-          builds = builds.preload(:user, :job_artifacts_archive, :job_artifacts, :runner, :tags, pipeline: :project)
+          builds = builds.preload(:user, :job_artifacts_archive, :job_artifacts, :runner, :runner_manager, :tags, pipeline: :project)
 
           present paginate_with_strategies(builds, paginator_params: { without_count: true }), with: Entities::Ci::Job
         end

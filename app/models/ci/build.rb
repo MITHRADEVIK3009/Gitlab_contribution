@@ -88,6 +88,8 @@ module Ci
 
     has_many :terraform_state_versions, class_name: 'Terraform::StateVersion', foreign_key: :ci_build_id, inverse_of: :build
 
+    has_one :tag_mutations, class_name: 'Ci::TagMutation', foreign_key: :tag_mutation_id, inverse_of: :job
+
     accepts_nested_attributes_for :runner_session, update_only: true
     accepts_nested_attributes_for :job_variables
 
@@ -697,6 +699,16 @@ module Ci
     def has_tags?
       tag_list.any?
     end
+
+    def has_tag_mutations?
+      tag_mutations.any?
+    end
+
+    def tag_mutations; end
+
+    def tag_negations; end
+
+    def tag_additions; end
 
     def any_runners_online?
       cache_for_online_runners do

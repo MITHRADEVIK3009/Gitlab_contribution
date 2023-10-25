@@ -89,6 +89,7 @@ module Ci
     has_many :terraform_state_versions, class_name: 'Terraform::StateVersion', foreign_key: :ci_build_id, inverse_of: :build
 
     has_one :tag_mutations, class_name: 'Ci::TagMutation', foreign_key: :tag_mutation_id, inverse_of: :job
+    has_one :admission_status, class_name: 'Ci::AdmissionStatus'
 
     accepts_nested_attributes_for :runner_session, update_only: true
     accepts_nested_attributes_for :job_variables

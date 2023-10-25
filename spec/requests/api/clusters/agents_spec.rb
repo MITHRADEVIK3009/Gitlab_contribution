@@ -194,5 +194,16 @@ RSpec.describe API::Clusters::Agents, feature_category: :deployment_management d
     it_behaves_like '412 response' do
       let(:request) { api("/projects/#{project.id}/cluster_agents/#{agent.id}", user) }
     end
+
+    context 'if there are agent records with ID and name matching the given parameter' do
+      it 'deletes the record with the matching ID' do
+        create(:cluster_agent, project: project, name: agent.id, created_by_user: user)
+        expect do
+          delete api("/projects/#{project.id}/cluster_agents/#{agent.id}", user)
+          expect(response).to have_gitlab_http_status(:no_content)
+          expect(project.cluster_agents).to include(an_object_satisfying { |a| a.name == agent.id.to_s })
+        end.to change { project.cluster_agents.count }.by(-1)
+      end
+    end
   end
 end

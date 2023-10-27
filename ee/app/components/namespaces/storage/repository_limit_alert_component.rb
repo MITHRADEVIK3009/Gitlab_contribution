@@ -3,7 +3,7 @@
 module Namespaces
   module Storage
     class RepositoryLimitAlertComponent < LimitAlertComponent
-      def alert_detailed_explanaition
+      def alert_detailed_explanation
         return unless root_storage_size.above_size_limit?
 
         excess_storage_projects = root_namespace.top_most_excess_storage_projects.map do |project|

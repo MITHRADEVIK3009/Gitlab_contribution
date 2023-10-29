@@ -2,13 +2,14 @@
 
 module Users
   class FollowService
-    attr_accessor :current_user
+    attr_accessor :current_user, :user
 
-    def initialize(current_user)
+    def initialize(current_user, user)
       @current_user = current_user
+      @user = user
     end
 
-    def execute(user)
+    def execute
       return false unless current_user.following_users_allowed?(user)
 
       begin

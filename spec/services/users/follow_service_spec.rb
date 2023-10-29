@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Users::FollowService, feature_category: :user_management do
-  describe '#follow' do
+  describe '#execute' do
     it 'follow another user' do
       user = create :user
       followee1 = create :user
@@ -11,13 +11,13 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
 
       expect(user.followees).to be_empty
 
-      expect(described_class.new(user, followee1).execute).to be_truthy
-      expect(described_class.new(user, followee1).execute).to be_falsey
+      expect(described_class.new(user, followee1).execute.status).to eq :success
+      expect(described_class.new(user, followee1).execute.status).to eq :error
 
       expect(user.followees).to contain_exactly(followee1)
 
-      expect(described_class.new(user, followee2).execute).to be_truthy
-      expect(described_class.new(user, followee2).execute).to be_falsey
+      expect(described_class.new(user, followee2).execute.status).to eq :success
+      expect(described_class.new(user, followee2).execute.status).to eq :error
 
       expect(user.followees).to contain_exactly(followee1, followee2)
     end
@@ -26,7 +26,7 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       user = create :user
       expect(user.followees).to be_empty
 
-      expect(described_class.new(user, user).execute).to be_falsey
+      expect(described_class.new(user, user).execute.message).to eq 'You cannot follow yourself'
 
       expect(user.followees).to be_empty
     end
@@ -38,13 +38,13 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       Users::UserFollowUser::MAX_FOLLOWEE_LIMIT.times { described_class.new(user, create(:user)).execute }
 
       followee = create(:user)
-      user_follow_user = described_class.new(user, followee).execute
+      service_response = described_class.new(user, followee).execute
 
-      expect(user_follow_user).not_to be_persisted
+      expect(service_response.payload).not_to be_persisted
       expected_message = format(
         _("You can't follow more than %{limit} users. To follow more users, unfollow some others."),
         limit: Users::UserFollowUser::MAX_FOLLOWEE_LIMIT)
-      expect(user_follow_user.errors.messages[:base].first).to eq(expected_message)
+      expect(service_response.errors.first).to eq(expected_message)
 
       expect(user.following?(followee)).to be_falsey
     end
@@ -54,7 +54,7 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       user.enabled_following = false
       followee = create(:user)
 
-      expect(described_class.new(user, followee).execute).to eq(false)
+      expect(described_class.new(user, followee).execute.message).to eq 'You have disabled following'
 
       expect(user.following?(followee)).to be_falsey
     end
@@ -64,7 +64,8 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       followee = create(:user)
       followee.enabled_following = false
 
-      expect(described_class.new(user, followee).execute).to eq(false)
+      expect(described_class.new(user,
+        followee).execute.message).to eq 'The user you are trying to follow has disabled following'
 
       expect(user.following?(followee)).to be_falsey
     end

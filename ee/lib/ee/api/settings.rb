@@ -77,6 +77,11 @@ module EE
               attrs = attrs.except(:delete_unconfirmed_users_attributes)
             end
 
+            unless License.feature_available?(:disable_private_profiles) &&
+              ::Feature.enabled?(:disallow_private_profiles)
+              attrs = attrs.except(:disable_private_profiles)
+            end
+
             attrs
           end
           # rubocop:enable Metrics/CyclomaticComplexity

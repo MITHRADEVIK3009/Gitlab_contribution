@@ -10,14 +10,24 @@ module Users
     end
 
     def execute
-      return false unless current_user.following_users_allowed?(user)
+      return ServiceResponse.error(message: 'You cannot follow yourself') if current_user.id == user.id
+      return ServiceResponse.error(message: 'You have disabled following') unless current_user.enabled_following
+
+      unless user.enabled_following
+        return ServiceResponse.error(message: 'The user you are trying to follow has disabled following')
+      end
 
       begin
-        followee = Users::UserFollowUser.create(follower_id: current_user.id, followee_id: user.id)
-        current_user.followees.reset if followee.persisted?
-        followee
-      rescue ActiveRecord::RecordNotUnique
-        nil
+        user_follow_user = Users::UserFollowUser.create(follower_id: current_user.id, followee_id: user.id)
+        if user_follow_user.persisted?
+          current_user.followees.reset
+          ServiceResponse.success(payload: user_follow_user)
+        else
+          ServiceResponse.error(message: user_follow_user.errors.full_messages.to_sentence)
+        end
+      rescue ActiveRecord::RecordNotUnique => e
+        error_message = e.to_s
+        ServiceResponse.error(message: error_message)
       end
     end
   end

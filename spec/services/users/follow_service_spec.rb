@@ -6,29 +6,27 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
   describe '#follow' do
     it 'follow another user' do
       user = create :user
-      service = described_class.new(user)
       followee1 = create :user
       followee2 = create :user
 
       expect(user.followees).to be_empty
 
-      expect(service.execute(followee1)).to be_truthy
-      expect(service.execute(followee1)).to be_falsey
+      expect(described_class.new(user, followee1).execute).to be_truthy
+      expect(described_class.new(user, followee1).execute).to be_falsey
 
       expect(user.followees).to contain_exactly(followee1)
 
-      expect(service.execute(followee2)).to be_truthy
-      expect(service.execute(followee2)).to be_falsey
+      expect(described_class.new(user, followee2).execute).to be_truthy
+      expect(described_class.new(user, followee2).execute).to be_falsey
 
       expect(user.followees).to contain_exactly(followee1, followee2)
     end
 
     it 'follow itself is not possible' do
       user = create :user
-      service = described_class.new(user)
       expect(user.followees).to be_empty
 
-      expect(service.execute(user)).to be_falsey
+      expect(described_class.new(user, user).execute).to be_falsey
 
       expect(user.followees).to be_empty
     end
@@ -37,11 +35,10 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       stub_const('Users::UserFollowUser::MAX_FOLLOWEE_LIMIT', 2)
 
       user = create(:user)
-      service = described_class.new(user)
-      Users::UserFollowUser::MAX_FOLLOWEE_LIMIT.times { service.execute(create(:user)) }
+      Users::UserFollowUser::MAX_FOLLOWEE_LIMIT.times { described_class.new(user, create(:user)).execute }
 
       followee = create(:user)
-      user_follow_user = service.execute(followee)
+      user_follow_user = described_class.new(user, followee).execute
 
       expect(user_follow_user).not_to be_persisted
       expected_message = format(
@@ -55,23 +52,19 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
     it 'does not follow if user disabled following' do
       user = create(:user)
       user.enabled_following = false
-      service = described_class.new(user)
-
       followee = create(:user)
 
-      expect(service.execute(followee)).to eq(false)
+      expect(described_class.new(user, followee).execute).to eq(false)
 
       expect(user.following?(followee)).to be_falsey
     end
 
     it 'does not follow if followee user disabled following' do
       user = create(:user)
-      service = described_class.new(user)
-
       followee = create(:user)
       followee.enabled_following = false
 
-      expect(service.execute(followee)).to eq(false)
+      expect(described_class.new(user, followee).execute).to eq(false)
 
       expect(user.following?(followee)).to be_falsey
     end

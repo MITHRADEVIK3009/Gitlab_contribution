@@ -25,9 +25,8 @@ module Users
         else
           ServiceResponse.error(message: user_follow_user.errors.full_messages.to_sentence)
         end
-      rescue ActiveRecord::RecordNotUnique => e
-        error_message = e.to_s
-        ServiceResponse.error(message: error_message)
+      rescue ActiveRecord::RecordNotUnique => error
+        ServiceResponse.error(message: error.to_s)
       end
     end
   end

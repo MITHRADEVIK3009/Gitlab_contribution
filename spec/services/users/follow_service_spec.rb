@@ -44,7 +44,7 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       expected_message = format(
         _("You can't follow more than %{limit} users. To follow more users, unfollow some others."),
         limit: Users::UserFollowUser::MAX_FOLLOWEE_LIMIT)
-      expect(service_response.errors.first).to eq(expected_message)
+      expect(service_response.message).to eq(expected_message)
 
       expect(user.following?(followee)).to be_falsey
     end

@@ -11,13 +11,13 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
 
       expect(user.followees).to be_empty
 
-      expect(described_class.new(user, followee1).execute.status).to eq :success
-      expect(described_class.new(user, followee1).execute.status).to eq :error
+      expect(described_class.new(user, followee1).execute.success?).to be_truthy
+      expect(described_class.new(user, followee1).execute.success?).to be_falsey
 
       expect(user.followees).to contain_exactly(followee1)
 
-      expect(described_class.new(user, followee2).execute.status).to eq :success
-      expect(described_class.new(user, followee2).execute.status).to eq :error
+      expect(described_class.new(user, followee2).execute.success?).to be_truthy
+      expect(described_class.new(user, followee2).execute.success?).to be_falsey
 
       expect(user.followees).to contain_exactly(followee1, followee2)
     end

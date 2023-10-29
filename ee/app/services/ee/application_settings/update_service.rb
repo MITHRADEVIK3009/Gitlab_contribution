@@ -31,6 +31,7 @@ module EE
           # There are cases when current user is passed as nil like in elastic.rake
           # we should not log audit events in such cases
           log_audit_events if current_user
+          make_profiles_public if make_profiles_public?
         end
 
         result
@@ -119,6 +120,20 @@ module EE
 
       def elasticsearch_client
         ::Gitlab::Elastic::Client.build(application_setting.elasticsearch_config)
+      end
+
+      def make_profiles_public?
+        return unless current_user
+
+        return if ::Feature.disabled?(:disallow_private_profiles)
+
+        return unless License.feature_available?(:disable_private_profiles)
+
+        !application_setting.make_profile_private
+      end
+
+      def make_profiles_public
+        ::Users::MakePrivateProfilePublicWorker.perform_async(current_user.id)
       end
     end
   end

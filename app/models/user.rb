@@ -569,6 +569,7 @@ class User < MainClusterwide::ApplicationRecord
   scope :with_emails, -> { preload(:emails) }
   scope :with_dashboard, -> (dashboard) { where(dashboard: dashboard) }
   scope :with_public_profile, -> { where(private_profile: false) }
+  scope :with_private_profile, -> { where(private_profile: true) }
   scope :with_expiring_and_not_notified_personal_access_tokens, ->(at) do
     where('EXISTS (?)', ::PersonalAccessToken
       .where('personal_access_tokens.user_id = users.id')

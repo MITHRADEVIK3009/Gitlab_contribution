@@ -45,7 +45,7 @@ module EE
         super
 
         discard_name unless name_updatable?
-        discard_private_profile unless can_make_profile_private?
+        discard_private_profile if params[:private_profile] && !can_make_profile_private?
       end
 
       def discard_name

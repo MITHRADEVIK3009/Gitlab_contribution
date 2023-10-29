@@ -40,6 +40,7 @@ class UserPolicy < BasePolicy
   rule { (user_is_self | admin) & ~blocked }.enable :create_user_personal_access_token
   rule { (user_is_self | admin) & ~blocked }.enable :manage_user_personal_access_token
   rule { (user_is_self | admin) & ~blocked }.enable :get_user_associations_count
+  rule { (user_is_self | admin) }.enable :make_profile_private
 end
 
 UserPolicy.prepend_mod_with('UserPolicy')

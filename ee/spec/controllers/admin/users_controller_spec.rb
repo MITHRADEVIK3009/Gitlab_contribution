@@ -90,6 +90,54 @@ RSpec.describe Admin::UsersController, feature_category: :user_management do
         it_behaves_like 'admin can update the name of a user'
       end
     end
+
+    context 'making a user profile private' do
+      shared_examples_for 'admin can make a user profile private' do
+        it 'updates the profile_private flag' do
+          params = {
+            id: user.to_param,
+            user: {
+              private_profile: true
+            }
+          }
+
+          put :update, params: params
+
+          expect(response).to redirect_to(admin_user_path(user))
+          expect(user.reload.private_profile).to be true
+        end
+      end
+
+      context 'when `disable_private_profiles` feature is available' do
+        before do
+          stub_licensed_features(disable_private_profiles: true)
+        end
+
+        context 'when the ability to make profiles private is disabled' do
+          before do
+            stub_application_setting(make_profile_private: false)
+          end
+
+          it_behaves_like 'admin can make a user profile private'
+        end
+
+        context 'when the ability to make profiles private is not disabled' do
+          before do
+            stub_application_setting(make_profile_private: true)
+          end
+
+          it_behaves_like 'admin can make a user profile private'
+        end
+
+        context 'when `disable_private_profiles` feature is not available' do
+          before do
+            stub_licensed_features(disable_private_profiles: false)
+          end
+
+          it_behaves_like 'admin can make a user profile private'
+        end
+      end
+    end
   end
 
   describe 'POST #reset_runner_minutes' do

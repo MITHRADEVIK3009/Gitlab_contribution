@@ -571,4 +571,50 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
       end
     end
   end
+
+  context 'setting profile to private' do
+    it_behaves_like 'PUT request permissions for admin mode' do
+      let(:path) { "/users/#{user.id}" }
+      let(:params) { { private_profile: true } }
+    end
+
+    shared_examples_for 'admin can make a user profile private' do
+      it 'update the profile to private' do
+        put api("/users/#{user.id}", admin, admin_mode: true), params: { private_profile: true }
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['private_profile']).to be true
+      end
+    end
+
+    context 'when `disable_private_profiles` feature is available' do
+      before do
+        stub_licensed_features(disable_private_profiles: true)
+      end
+
+      context 'when the ability to make their profile private is not disabled for users' do
+        before do
+          stub_application_setting(make_profile_private: true)
+        end
+
+        it_behaves_like 'admin can make a user profile private'
+      end
+
+      context 'when the ability to make their profile private is disabled for users' do
+        before do
+          stub_application_setting(make_profile_private: false)
+        end
+
+        it_behaves_like 'admin can make a user profile private'
+      end
+    end
+
+    context 'when `disable_private_profiles` feature is not available' do
+      before do
+        stub_licensed_features(disable_private_profiles: false)
+      end
+
+      it_behaves_like 'admin can make a user profile private'
+    end
+  end
 end

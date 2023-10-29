@@ -5,7 +5,6 @@ require 'spec_helper'
 RSpec.describe UsersController, feature_category: :user_management do
   # This user should have the same e-mail address associated with the GPG key prepared for tests
   let(:user) { create(:user, email: GpgHelpers::User1.emails[0]) }
-  let(:follow_service) { Users::FollowService.new(user) }
   let(:private_user) { create(:user, private_profile: true) }
   let(:public_user) { create(:user) }
 
@@ -960,7 +959,7 @@ RSpec.describe UsersController, feature_category: :user_management do
       end
 
       it 'alerts and not follow' do
-        Users::UserFollowUser::MAX_FOLLOWEE_LIMIT.times { follow_service.execute(create(:user)) }
+        Users::UserFollowUser::MAX_FOLLOWEE_LIMIT.times { Users::FollowService.new(user, create(:user)).execute }
 
         post user_follow_url(username: public_user.username)
         expect(response).to be_redirect
@@ -982,7 +981,7 @@ RSpec.describe UsersController, feature_category: :user_management do
         post user_follow_url(username: public_user.username)
         expect(response).to be_redirect
 
-        expected_message = format(_('Action not allowed.'))
+        expected_message = format(_('You have disabled following.'))
         expect(flash[:alert]).to eq(expected_message)
         expect(user).not_to be_following(public_user)
       end
@@ -994,7 +993,7 @@ RSpec.describe UsersController, feature_category: :user_management do
         post user_follow_url(username: public_user.username)
         expect(response).to be_redirect
 
-        expected_message = format(_('Action not allowed.'))
+        expected_message = format(_('The user you are trying to follow has disabled following.'))
         expect(flash[:alert]).to eq(expected_message)
         expect(user).not_to be_following(public_user)
       end

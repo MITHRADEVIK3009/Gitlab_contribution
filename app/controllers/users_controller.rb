@@ -191,13 +191,9 @@ class UsersController < ApplicationController
   end
 
   def follow
-    followee = follow_service.execute(user)
+    service_response = Users::FollowService.new(current_user, user).execute
 
-    if followee
-      flash[:alert] = followee.errors.full_messages.join(', ') if followee&.errors&.any?
-    else
-      flash[:alert] = s_('Action not allowed.')
-    end
+    flash[:alert] = service_response.message unless service_response.success?
 
     redirect_path = referer_path(request) || @user
 
@@ -301,10 +297,6 @@ class UsersController < ApplicationController
       # don't display projects marked for deletion
       not_aimed_for_deletion: true
     }
-  end
-
-  def follow_service
-    Users::FollowService.new(current_user)
   end
 end
 

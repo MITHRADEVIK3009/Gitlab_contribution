@@ -26,7 +26,7 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       user = create :user
       expect(user.followees).to be_empty
 
-      expect(described_class.new(user, user).execute.message).to eq 'You cannot follow yourself'
+      expect(described_class.new(user, user).execute.message).to eq 'You cannot follow yourself.'
 
       expect(user.followees).to be_empty
     end
@@ -54,7 +54,7 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       user.enabled_following = false
       followee = create(:user)
 
-      expect(described_class.new(user, followee).execute.message).to eq 'You have disabled following'
+      expect(described_class.new(user, followee).execute.message).to eq 'You have disabled following.'
 
       expect(user.following?(followee)).to be_falsey
     end
@@ -65,7 +65,7 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       followee.enabled_following = false
 
       expect(described_class.new(user,
-        followee).execute.message).to eq 'The user you are trying to follow has disabled following'
+        followee).execute.message).to eq 'The user you are trying to follow has disabled following.'
 
       expect(user.following?(followee)).to be_falsey
     end

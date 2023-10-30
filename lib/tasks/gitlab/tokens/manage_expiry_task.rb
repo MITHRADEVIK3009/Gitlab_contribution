@@ -60,6 +60,7 @@ module Tasks
 
         def with_most_common_pat_expiration_dates
           # rubocop:disable CodeReuse/ActiveRecord -- Rake task specifically for fixing an issue
+          # rubocop:disable Style/ExplicitBlockArgument -- This is a backport, the cop is removed 16.6 onwards
           ApplicationRecord.with_fast_read_statement_timeout(0) do # rubocop: disable Performance/ActiveRecordSubtransactionMethods -- no subtransaction here
             PersonalAccessToken
               .select(:expires_at, Arel.sql('count(*)'))
@@ -71,6 +72,7 @@ module Tasks
               yield row
             end
           end
+          # rubocop:enable Style/ExplicitBlockArgument
           # rubocop:enable CodeReuse/ActiveRecord
         end
 

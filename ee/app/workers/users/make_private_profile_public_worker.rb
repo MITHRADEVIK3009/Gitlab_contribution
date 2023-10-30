@@ -4,8 +4,6 @@ module Users
   class MakePrivateProfilePublicWorker
     include ApplicationWorker
 
-    sidekiq_options retry: 3
-
     feature_category :user_profile
 
     idempotent!

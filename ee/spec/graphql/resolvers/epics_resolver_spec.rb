@@ -176,35 +176,7 @@ RSpec.describe Resolvers::EpicsResolver, feature_category: :portfolio_management
         end
       end
 
-      context 'with subscribed' do
-        let_it_be(:subscribed_epic) { create(:epic, group: group) }
-        let_it_be(:unsubscribed_epic) { create(:epic, group: group) }
-        let_it_be(:regular_epic) { create(:epic, group: group) }
-        let_it_be(:subscription) { create(:subscription, subscribable: subscribed_epic, user: current_user, subscribed: true) }
-        let_it_be(:unsubscription) { create(:subscription, subscribable: unsubscribed_epic, user: current_user, subscribed: false) }
-
-        it 'filters to subscribed epics' do
-          expect(resolve_epics(subscribed: true)).to contain_exactly(subscribed_epic)
-        end
-
-        it 'filters to unsubscribed epics' do
-          expect(resolve_epics(subscribed: false)).to contain_exactly(unsubscribed_epic)
-        end
-
-        it 'does not filter out subscribed epics' do
-          expect(resolve_epics).to include(subscribed_epic, unsubscribed_epic, regular_epic)
-        end
-
-        context 'when filter_subscriptions feature flag disabled' do
-          before do
-            stub_feature_flags(filter_subscriptions: false)
-          end
-
-          it 'does not filter out subscribed epics' do
-            expect(resolve_epics(subscribed: false)).to include(subscribed_epic, unsubscribed_epic, regular_epic)
-          end
-        end
-      end
+      # subscribed filtering handled in request spec, ee/spec/requests/api/graphql/epics/epics_spec.rb
 
       context 'with sort' do
         let!(:epic3) { create(:epic, group: group, title: 'third', description: 'text 2', start_date: 30.days.ago, end_date: 30.days.from_now) }

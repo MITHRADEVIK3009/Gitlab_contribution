@@ -23,6 +23,12 @@ module EE
         before_action :find_or_initialize_microsoft_application, only: [:general]
         before_action :verify_namespace_plan_check_enabled, only: [:namespace_storage]
         before_action :indexing_status, only: [:advanced_search]
+        before_action :push_disable_private_profiles_feature, only: [:general]
+        before_action :push_disable_name_update_for_users, only: [:general]
+        before_action :push_disable_deleting_account_for_users, only: [:general]
+        before_action do
+          push_frontend_feature_flag(:disallow_private_profiles)
+        end
 
         after_action :sync_link_data, only: [:general], if: :instance_level_code_suggestions_enabled_submitted?
 
@@ -210,6 +216,18 @@ module EE
 
       def microsoft_group_sync_enabled?
         ::Gitlab::Auth::Saml::Config.microsoft_group_sync_enabled?
+      end
+
+      def push_disable_private_profiles_feature
+        push_licensed_feature(:disable_private_profiles) if ::Feature.enabled?(:disallow_private_profiles)
+      end
+
+      def push_disable_name_update_for_users
+        push_licensed_feature(:disable_name_update_for_users)
+      end
+
+      def push_disable_deleting_account_for_users
+        push_licensed_feature(:disable_deleting_account_for_users)
       end
     end
   end

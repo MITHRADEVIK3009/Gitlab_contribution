@@ -4899,6 +4899,9 @@ msgstr ""
 msgid "Allow users to extend their session"
 msgstr ""
 
+msgid "Allow users to make their profiles private"
+msgstr ""
+
 msgid "Allow users to register any application to use GitLab as an OAuth provider. This setting does not affect group-level OAuth applications."
 msgstr ""
 
@@ -44424,6 +44427,9 @@ msgstr ""
 msgid "Setting enforced"
 msgstr ""
 
+msgid "Setting locked"
+msgstr ""
+
 msgid "Setting saved successfully"
 msgid_plural "Settings saved successfully"
 msgstr[0] ""
@@ -47986,6 +47992,9 @@ msgstr ""
 msgid "The number of times an upload record could not find its file"
 msgstr ""
 
+msgid "The option to make profiles private has been disabled. Profiles are required to be public in this instance, and cannot be set to private by default. %{link}"
+msgstr ""
+
 msgid "The page could not be displayed because it timed out."
 msgstr ""
 
@@ -49163,6 +49172,9 @@ msgid "This setting has been configured at the instance level and cannot be over
 msgstr ""
 
 msgid "This setting is allowed for forked projects only"
+msgstr ""
+
+msgid "This setting is defined at the instance level."
 msgstr ""
 
 msgid "This subscription is for"

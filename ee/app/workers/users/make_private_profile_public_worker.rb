@@ -18,9 +18,11 @@ module Users
 
       return unless current_user.can_admin_all_resources?
 
-      User.with_private_profile.each_batch do |user|
-        params = { user: user, private_profile: false }
-        Users::UpdateService.new(current_user, params).execute
+      User.with_private_profile.each_batch do |users|
+        users.each do |user|
+          params = { user: user, private_profile: false }
+          Users::UpdateService.new(current_user, params).execute
+        end
       end
     end
   end

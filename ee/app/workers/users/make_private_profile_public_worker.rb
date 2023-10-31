@@ -14,7 +14,11 @@ module Users
 
     def perform(current_user_id)
       current_user = User.find(current_user_id)
-      User.with_private_profile.find_each do |user|
+      return unless current_user
+
+      return unless current_user.can_admin_all_resources?
+
+      User.with_private_profile.each_batch do |user|
         params = { user: user, private_profile: false }
         Users::UpdateService.new(current_user, params).execute
       end

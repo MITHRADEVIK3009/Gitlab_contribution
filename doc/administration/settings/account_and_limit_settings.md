@@ -336,6 +336,18 @@ users from deleting their own accounts:
 1. Expand **Account and limit**.
 1. Clear the **Allows users to delete their own accounts** checkbox.
 
+## Prevent users from making their profiles private **(PREMIUM SELF)**
+
+> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/135431) in GitLab 16.6.
+
+By default, users can make their profiles private. GitLab administrators can prevent users from making their profiles private:
+
+1. On the left sidebar, select **Search or go to**.
+1. Select **Admin Area**.
+1. Select **Settings > General**.
+1. Expand **Account and limit**.
+1. Clear the **Allows users to make their profiles private** checkbox.
+
 ## Troubleshooting
 
 ### 413 Request Entity Too Large

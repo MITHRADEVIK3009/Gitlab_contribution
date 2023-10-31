@@ -84,6 +84,8 @@ Making your user profile page private does not hide all your public resources fr
 the REST or GraphQL APIs. For example, the email address associated with your commit
 signature is accessible unless you [use an automatically-generated private commit email](#use-an-automatically-generated-private-commit-email).
 
+GitLab administrators can [turn off the **Allow users to make their profiles private** setting](../../administration/settings/account_and_limit_settings.md#prevent-users-from-making-their-profiles-private)
+
 ### User visibility
 
 The public page of a user, located at `/username`, is always visible whether you are signed-in or

@@ -138,15 +138,20 @@ RSpec.describe ActivityPub::Projects::ReleasesController, feature_category: :gro
 
   describe 'POST #inbox' do
     before do
-      allow(ActivityPub::Projects::ReleasesSubscriptionService).to receive(:new) { service }
+      allow(ActivityPub::Projects::ReleasesFollowService).to receive(:new) { follow_service }
+      allow(ActivityPub::Projects::ReleasesUnfollowService).to receive(:new) { unfollow_service }
     end
 
     let(:verb) { :post }
     let(:action) { :inbox }
     let(:params) { { namespace_id: project.namespace, project_id: project } }
-    let(:service) do
-      instance_double(ActivityPub::Projects::ReleasesSubscriptionService, follow: true, unfollow: true,
-        errors: ['an error'])
+
+    let(:follow_service) do
+      instance_double(ActivityPub::Projects::ReleasesFollowService, execute: true, errors: ['an error'])
+    end
+
+    let(:unfollow_service) do
+      instance_double(ActivityPub::Projects::ReleasesUnfollowService, execute: true, errors: ['an error'])
     end
 
     context 'with a follow activity' do
@@ -168,7 +173,7 @@ RSpec.describe ActivityPub::Projects::ReleasesController, feature_category: :gro
 
       context 'with successful subscription initialization' do
         it 'calls the subscription service' do
-          expect(service).to have_received :follow
+          expect(follow_service).to have_received :execute
         end
 
         it 'returns a successful response' do
@@ -181,12 +186,12 @@ RSpec.describe ActivityPub::Projects::ReleasesController, feature_category: :gro
       end
 
       context 'with unsuccessful subscription initialization' do
-        let(:service) do
-          instance_double(ActivityPub::Projects::ReleasesSubscriptionService, follow: false, errors: ['an error'])
+        let(:follow_service) do
+          instance_double(ActivityPub::Projects::ReleasesFollowService, execute: false, errors: ['an error'])
         end
 
         it 'calls the subscription service' do
-          expect(service).to have_received :follow
+          expect(follow_service).to have_received :execute
         end
 
         it 'returns a successful response' do
@@ -204,8 +209,8 @@ RSpec.describe ActivityPub::Projects::ReleasesController, feature_category: :gro
         perform_action(verb, action, params, request_body)
       end
 
-      let(:service) do
-        instance_double(ActivityPub::Projects::ReleasesSubscriptionService, unfollow: true, errors: ['an error'])
+      let(:unfollow_service) do
+        instance_double(ActivityPub::Projects::ReleasesSubscriptionService, execute: true, errors: ['an error'])
       end
 
       let(:request_body) do
@@ -227,7 +232,7 @@ RSpec.describe ActivityPub::Projects::ReleasesController, feature_category: :gro
 
       context 'with successful unfollow' do
         it 'calls the subscription service' do
-          expect(service).to have_received :unfollow
+          expect(unfollow_service).to have_received :execute
         end
 
         it 'returns a successful response' do
@@ -240,12 +245,12 @@ RSpec.describe ActivityPub::Projects::ReleasesController, feature_category: :gro
       end
 
       context 'with unsuccessful unfollow' do
-        let(:service) do
-          instance_double(ActivityPub::Projects::ReleasesSubscriptionService, unfollow: false, errors: ['an error'])
+        let(:unfollow_service) do
+          instance_double(ActivityPub::Projects::ReleasesUnfollowService, execute: false, errors: ['an error'])
         end
 
         it 'calls the subscription service' do
-          expect(service).to have_received :unfollow
+          expect(unfollow_service).to have_received :execute
         end
 
         it 'returns a successful response' do
@@ -274,8 +279,8 @@ RSpec.describe ActivityPub::Projects::ReleasesController, feature_category: :gro
       end
 
       it 'does not call the subscription service' do
-        expect(service).not_to have_received :follow
-        expect(service).not_to have_received :unfollow
+        expect(follow_service).not_to have_received :execute
+        expect(unfollow_service).not_to have_received :execute
       end
 
       it 'returns a successful response' do

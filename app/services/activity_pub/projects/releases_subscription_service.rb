@@ -11,39 +11,8 @@ module ActivityPub
         @errors = []
       end
 
-      def follow
-        unless subscriber_url
-          errors << "You need to provide an actor id for your subscriber"
-          return false
-        end
-
-        return true if previous_subscription.present?
-
-        @subscription = ReleasesSubscription.new(
-          subscriber_url: subscriber_url,
-          subscriber_inbox_url: subscriber_inbox_url,
-          payload: payload,
-          project: project
-        )
-
-        unless subscription.save
-          errors.concat(subscription.errors.full_messages)
-          return false
-        end
-
-        enqueue_subscription
-        true
-      end
-
-      def unfollow
-        unless subscriber_url
-          errors << "You need to provide an actor id for your unsubscribe activity"
-          return false
-        end
-
-        return true unless previous_subscription.present?
-
-        previous_subscription.destroy
+      def execute
+        raise "not implemented: abstract class, do not use directly."
       end
 
       private
@@ -56,18 +25,8 @@ module ActivityPub
         payload['actor']['id']
       end
 
-      def subscriber_inbox_url
-        return unless payload['actor'].is_a?(Hash)
-
-        payload['actor']['inbox']
-      end
-
       def previous_subscription
-        @previous_subscription ||= ReleasesSubscription.find_by_subscriber_url(subscriber_url)
-      end
-
-      def enqueue_subscription
-        ReleasesSubscriptionWorker.perform_async(subscription.id)
+        @previous_subscription ||= ReleasesSubscription.find_by_project_and_subscriber(project.id, subscriber_url)
       end
     end
   end

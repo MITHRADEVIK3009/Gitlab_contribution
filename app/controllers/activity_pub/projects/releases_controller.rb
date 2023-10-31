@@ -17,13 +17,8 @@ module ActivityPub
       end
 
       def inbox
-        service = ReleasesSubscriptionService.new(project, payload)
-
-        success = if follow? || unfollow?
-                    follow? ? service.follow : service.unfollow
-                  else
-                    true
-                  end
+        service = inbox_service
+        success = service ? service.execute : true
 
         response = { success: success }
         response[:errors] = service.errors unless success
@@ -66,6 +61,13 @@ module ActivityPub
         object = payload['object']
         follow = object.present? && object.is_a?(Hash) && object['type'] == 'Follow'
         undo && follow
+      end
+
+      def inbox_service
+        return ReleasesFollowService.new(project, payload) if follow?
+        return ReleasesUnfollowService.new(project, payload) if unfollow?
+
+        nil
       end
     end
   end

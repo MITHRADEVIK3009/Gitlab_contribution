@@ -88,6 +88,16 @@ module ProfilesHelper
       **user_status_properties(user)
     }
   end
+
+  # Overridden in EE::ProfilesHelper#private_profiles_disabled?
+  def private_profiles_disabled?
+    false
+  end
+
+  # Overridden in EE::ProfilesHelper#private_profiles_disabled?
+  def private_profile_lock_params
+    {}
+  end
 end
 
 ProfilesHelper.prepend_mod

@@ -1,0 +1,18 @@
+- attribute = local_assigns.fetch(:attribute, nil)
+- form = local_assigns.fetch(:form, nil)
+- setting_locked = local_assigns.fetch(:setting_locked, false)
+- label = local_assigns.fetch(:label, nil)
+- help_page = local_assigns.fetch(:help_page, nil)
+- lock_details = local_assigns.fetch(:lock_details, { title: '', content: ''})
+- icon_class_list = "gl-absolute gl-top-3 gl-right-0 gl-translate-y-n50 gl-p-1! gl-bg-transparent! gl-cursor-default!"
+
+- return unless attribute && form && label
+
+%span.position-relative.gl-pr-6.gl-display-inline-flex
+  = form.gitlab_ui_checkbox_component attribute, label, checkbox_options: { disabled: setting_locked }
+  - if setting_locked
+    = render Pajamas::ButtonComponent.new(category: 'tertiary', icon: 'lock',
+     button_options: { class: "#{icon_class_list} js-locked-settings-popover-target", data: { 'popover-data': lock_details } })
+  - else
+    - if help_page
+      = link_to sprite_icon('question-o'), help_page, class: icon_class_list

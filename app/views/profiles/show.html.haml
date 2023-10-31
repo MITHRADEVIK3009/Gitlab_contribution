@@ -155,9 +155,16 @@
         %fieldset.form-group.gl-form-group
           %legend.col-form-label
             = _('Private profile')
+          .js-locked-setting-popovers
           - private_profile_label = s_("Profiles|Don't display activity-related personal information on your profile.")
-          - private_profile_help_link = link_to sprite_icon('question-o'), help_page_path('user/profile/index.md', anchor: 'make-your-user-profile-page-private')
-          = f.gitlab_ui_checkbox_component :private_profile, '%{private_profile_label} %{private_profile_help_link}'.html_safe % { private_profile_label: private_profile_label, private_profile_help_link: private_profile_help_link.html_safe }
+          - private_profile_help_page = help_page_path('user/profile/index.md', anchor: 'make-your-user-profile-page-private')
+          = render 'shared/users/setting_label_checkbox',
+            form: f,
+            attribute: :private_profile,
+            setting_locked: private_profiles_disabled?,
+            label: private_profile_label,
+            help_page: private_profile_help_page,
+            lock_details: private_profile_lock_params
         %fieldset.form-group.gl-form-group
           %legend.col-form-label
             = s_("Profiles|Private contributions")

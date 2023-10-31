@@ -6,6 +6,8 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 
 # Editor and IDE extensions
 
+Some random content.
+
 GitLab has plugins and extensions to extend GitLab functionality to the following editors:
 
 - [Visual Studio Code](visual_studio_code/index.md)

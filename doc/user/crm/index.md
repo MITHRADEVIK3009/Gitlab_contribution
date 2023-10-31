@@ -14,6 +14,8 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 With customer relations management (CRM) you can create a record of contacts
 (individuals) and organizations (companies) and relate them to issues.
 
+And even more random content.
+
 Contacts and organizations can only be created for root groups.
 
 You can use contacts and organizations to tie work to customers for billing and reporting purposes.

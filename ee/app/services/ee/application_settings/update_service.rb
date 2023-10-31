@@ -123,11 +123,11 @@ module EE
       end
 
       def make_profiles_public?
-        return unless current_user
+        return false unless current_user
 
-        return if ::Feature.disabled?(:disallow_private_profiles)
+        return false if ::Feature.disabled?(:disallow_private_profiles)
 
-        return unless License.feature_available?(:disable_private_profiles)
+        return false unless License.feature_available?(:disable_private_profiles)
 
         !application_setting.make_profile_private
       end

@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe Gitlab::Auth::OpenidConnect::Authentication, feature_category: :user_management do
   let(:provider)           { 'openid_connect' }
   let(:login)              { generate(:username) }
+  let(:stub_login)         { generate(:useless_username) }
   let(:password)           { 'password' }
   let(:oidc_auth)          { described_class.new(provider) }
   let(:user_info)          { { user: login } }
@@ -12,7 +13,6 @@ RSpec.describe Gitlab::Auth::OpenidConnect::Authentication, feature_category: :u
   describe 'login' do
     before do
       allow(Gitlab::Auth::OAuth::Provider).to receive(:enabled?).with(provider).and_return(true)
-      allow(oidc_auth).to receive(:user_info_from_authentication).and_return(user_info)
     end
 
     it "finds the user if authentication is successful" do
@@ -26,7 +26,7 @@ RSpec.describe Gitlab::Auth::OpenidConnect::Authentication, feature_category: :u
     end
 
     it "is false if the authentication fails" do
-      allow(oidc_auth).to receive(:user_info_from_authentication).and_return(nil)
+      create(:omniauth_user, extern_uid: stub_login, username: stub_login)
 
       expect(oidc_auth.login(login, password)).to be_falsey
     end

@@ -22,11 +22,8 @@ RSpec.describe 'getting merge_requests information', feature_category: :code_rev
       create(:merge_request, :unique_branches, project: project, **common_attrs)
     end
 
-    let_it_be(:subscription) do
+    before_all do
       create(:subscription, subscribable: subscribed_merge_request, user: user, subscribed: true)
-    end
-
-    let_it_be(:unsubscription) do
       create(:subscription, subscribable: unsubscribed_merge_request, user: user, subscribed: false)
     end
 

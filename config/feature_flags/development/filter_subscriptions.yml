@@ -1,7 +1,7 @@
 ---
 name: filter_subscriptions
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/134807
-rollout_issue_url:
+rollout_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/430074
 milestone: '16.6'
 type: development
 group: group::project management

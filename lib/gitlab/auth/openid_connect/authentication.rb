@@ -20,9 +20,6 @@ module Gitlab
           gitlab_oidc_config = Gitlab::Auth::OAuth::Provider.config_for(@provider)
           raise "OmniAuth provider: OpenIDConnect is not configured." \
             unless gitlab_oidc_config && gitlab_oidc_config[:args]
-
-          OmniAuth::Strategies::OpenIDConnect::Discovery::Provider::Config.new(
-            gitlab_oidc_config[:args].symbolize_keys)
         end
 
         def user_info_from_authentication(login, password)

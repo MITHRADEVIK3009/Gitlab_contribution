@@ -258,10 +258,6 @@ module EE
         .limit(5)
     end
 
-    def repository_size_excess_projects
-      projects_for_repository_size_excess
-    end
-
     def repository_size_excess_project_count
       strong_memoize(:repository_size_excess_project_count) do
         projects_for_repository_size_excess.count

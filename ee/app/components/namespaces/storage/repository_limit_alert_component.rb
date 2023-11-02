@@ -16,11 +16,12 @@ module Namespaces
         }
 
         Kernel.format(
-          s_(
+          ns_(
+            "ProjectExceededSize|Here is the project exceeding storage:%{projects_list}",
             "ProjectExceededSize|From the %{repository_size_excess_project_count} projects exceeding the quota, " \
-            "below are the projects using the most storage:%{projects_list}"
-          ),
-          text_args
+            "below are the projects using the most storage:%{projects_list}",
+            text_args[:repository_size_excess_project_count]
+          ) % text_args
         ).html_safe
       end
 

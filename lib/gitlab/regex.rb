@@ -214,27 +214,27 @@ module Gitlab
     def markdown_code_or_html_blocks_untrusted
       @markdown_code_or_html_blocks_untrusted ||=
         "#{MARKDOWN_CODE_BLOCK_REGEX_UNTRUSTED}" \
-        "|" \
+        '|' \
         "#{MARKDOWN_HTML_BLOCK_REGEX_UNTRUSTED}"
     end
 
     def markdown_code_or_html_comments_untrusted
       @markdown_code_or_html_comments_untrusted ||=
         "#{MARKDOWN_CODE_BLOCK_REGEX_UNTRUSTED}" \
-        "|" \
+        '|' \
         "#{MARKDOWN_HTML_COMMENT_LINE_REGEX_UNTRUSTED}" \
-        "|" \
+        '|' \
         "#{MARKDOWN_HTML_COMMENT_BLOCK_REGEX_UNTRUSTED}"
     end
 
     def markdown_code_or_html_blocks_or_html_comments_untrusted
       @markdown_code_or_html_comments_untrusted ||=
         "#{MARKDOWN_CODE_BLOCK_REGEX_UNTRUSTED}" \
-        "|" \
+        '|' \
         "#{MARKDOWN_HTML_BLOCK_REGEX_UNTRUSTED}" \
-        "|" \
+        '|' \
         "#{MARKDOWN_HTML_COMMENT_LINE_REGEX_UNTRUSTED}" \
-        "|" \
+        '|' \
         "#{MARKDOWN_HTML_COMMENT_BLOCK_REGEX_UNTRUSTED}"
     end
 

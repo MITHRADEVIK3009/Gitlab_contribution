@@ -28,7 +28,7 @@ module Ci
         else
           ServiceResponse.error(
             message: _('Attempted to create the pipeline trigger token but failed'),
-            payload: { trigger: nil },
+            payload: { trigger: trigger },
             reason: :forbidden
           )
         end

@@ -5,10 +5,9 @@ module Ci
     class DestroyService
       include Gitlab::Allowable
 
-      attr_accessor :project, :current_user, :trigger
+      attr_accessor :current_user, :trigger
 
-      def initialize(project, user, trigger)
-        @project = project
+      def initialize(user:, trigger:)
         @current_user = user
         @trigger = trigger
       end
@@ -16,7 +15,8 @@ module Ci
       def execute
         unless can?(current_user, :manage_trigger, trigger)
           return ServiceResponse.error(
-            message: _('The current user is not authorized to manage the pipeline trigger token')
+            message: _('The current user is not authorized to manage the pipeline trigger token'),
+            reason: :forbidden
           )
         end
 

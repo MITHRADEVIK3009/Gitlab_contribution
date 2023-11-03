@@ -7,7 +7,7 @@ module Ci
 
       attr_accessor :project, :current_user, :description
 
-      def initialize(project, user = nil, description = "")
+      def initialize(project:, user:, description:)
         @project = project
         @current_user = user
         @description = description
@@ -28,7 +28,8 @@ module Ci
         else
           ServiceResponse.error(
             message: _('Attempted to create the pipeline trigger token but failed'),
-            payload: { trigger: nil }
+            payload: { trigger: nil },
+            reason: :forbidden
           )
         end
       end

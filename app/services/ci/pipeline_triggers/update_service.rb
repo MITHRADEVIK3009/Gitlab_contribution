@@ -5,10 +5,9 @@ module Ci
     class UpdateService
       include Gitlab::Allowable
 
-      attr_accessor :project, :current_user, :description, :trigger
+      attr_accessor :current_user, :description, :trigger
 
-      def initialize(project, user, trigger, description)
-        @project = project
+      def initialize(user:, trigger:, description:)
         @current_user = user
         @description = description
         @trigger = trigger

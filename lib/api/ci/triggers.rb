@@ -124,8 +124,10 @@ module API
 
           if response.success?
             present response.payload[:trigger], with: Entities::Trigger, current_user: current_user
+          elsif response.reason == :forbidden
+            forbidden!
           else
-            render_validation_error!(response.errors)
+            render_validation_error!(response.payload[:trigger])
           end
         end
 
@@ -144,7 +146,6 @@ module API
         end
         put ':id/triggers/:trigger_id' do
           authenticate!
-          authorize! :admin_build, user_project
 
           trigger = user_project.triggers.find(params.delete(:trigger_id))
           break not_found!('Trigger') unless trigger
@@ -157,7 +158,7 @@ module API
           if response.success?
             present response.payload[:trigger], with: Entities::Trigger, current_user: current_user
           elsif response.reason == :forbidden
-            forbidden!(response.message)
+            forbidden!
           else
             render_validation_error!(response.payload[:trigger])
           end

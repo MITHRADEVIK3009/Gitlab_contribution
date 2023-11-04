@@ -25,7 +25,8 @@ module Mutations
         def resolve(project_path:, description:)
           project = authorized_find!(project_path)
 
-          response = ::Ci::PipelineTriggers::CreateService.new(project, current_user, description).execute
+          response = ::Ci::PipelineTriggers::CreateService.new(project: project, user: current_user,
+            description: description).execute
 
           {
             pipeline_trigger: response.payload[:trigger],

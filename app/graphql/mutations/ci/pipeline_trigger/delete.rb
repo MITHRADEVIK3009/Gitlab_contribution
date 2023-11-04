@@ -8,7 +8,7 @@ module Mutations
 
         def resolve(id:)
           trigger = authorized_find!(id: id)
-          response = ::Ci::PipelineTriggers::DestroyService.new(trigger.project, current_user, trigger).execute
+          response = ::Ci::PipelineTriggers::DestroyService.new(user: current_user, trigger: trigger).execute
 
           { errors: response.errors }
         end

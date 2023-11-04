@@ -16,7 +16,13 @@ class Projects::TriggersController < Projects::ApplicationController
   end
 
   def create
-    response = ::Ci::PipelineTriggers::CreateService.new(project, current_user, trigger_params[:description]).execute
+    response = ::Ci::PipelineTriggers::CreateService.new(
+      project: project,
+      user: current_user,
+      description: trigger_params[:description]
+    ).execute
+
+    @trigger = response.payload[:trigger]
 
     if response.success?
       flash[:notice] = _('Trigger token was created successfully.')
@@ -31,7 +37,7 @@ class Projects::TriggersController < Projects::ApplicationController
   end
 
   def update
-    response = ::Ci::PipelineTriggers::UpdateService.new(project, current_user, trigger, trigger_params[:description]).execute
+    response = ::Ci::PipelineTriggers::UpdateService.new(user: current_user, trigger: trigger, description: trigger_params[:description]).execute
 
     if response.success?
       redirect_to project_settings_ci_cd_path(@project, anchor: 'js-pipeline-triggers'), notice: _('Trigger token was successfully updated.')
@@ -41,7 +47,7 @@ class Projects::TriggersController < Projects::ApplicationController
   end
 
   def destroy
-    response = ::Ci::PipelineTriggers::DestroyService.new(project, current_user, trigger).execute
+    response = ::Ci::PipelineTriggers::DestroyService.new(user: current_user, trigger: trigger).execute
 
     if response.success?
       flash[:notice] = _("Trigger token removed.")

@@ -118,9 +118,11 @@ module API
           authorize! :admin_build, user_project
 
           response =
-            ::Ci::PipelineTriggers::CreateService
-              .new(user_project, current_user, declared_params(include_missing: false)[:description])
-              .execute
+            ::Ci::PipelineTriggers::CreateService.new(
+              project: user_project,
+              user: current_user,
+              description: declared_params(include_missing: false)[:description]
+            ).execute
 
           if response.success?
             present response.payload[:trigger], with: Entities::Trigger, current_user: current_user
@@ -151,9 +153,11 @@ module API
           break not_found!('Trigger') unless trigger
 
           response =
-            ::Ci::PipelineTriggers::UpdateService
-              .new(user_project, current_user, trigger, declared_params(include_missing: false)[:description])
-              .execute
+            ::Ci::PipelineTriggers::UpdateService.new(
+              user: current_user,
+              trigger: trigger,
+              description: declared_params(include_missing: false)[:description]
+            ).execute
 
           if response.success?
             present response.payload[:trigger], with: Entities::Trigger, current_user: current_user

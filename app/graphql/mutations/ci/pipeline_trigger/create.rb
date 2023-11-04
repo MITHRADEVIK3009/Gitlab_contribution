@@ -28,9 +28,11 @@ module Mutations
           response = ::Ci::PipelineTriggers::CreateService.new(project: project, user: current_user,
             description: description).execute
 
+          trigger = response.payload[:trigger]
+
           {
-            pipeline_trigger: response.payload[:trigger],
-            errors: response.errors
+            pipeline_trigger: trigger,
+            errors: trigger.errors.full_messages
           }
         end
       end

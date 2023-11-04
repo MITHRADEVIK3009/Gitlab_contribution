@@ -14,14 +14,6 @@ module Ci
       end
 
       def execute
-        unless can?(current_user, :manage_trigger, trigger)
-          return ServiceResponse.error(
-            message: _('The current user is not authorized to manage the pipeline trigger token'),
-            payload: { trigger: trigger },
-            reason: :forbidden
-          )
-        end
-
         unless can?(current_user, :admin_trigger, trigger)
           return ServiceResponse.error(
             message: _('The current user is not authorized to update the pipeline trigger token'),

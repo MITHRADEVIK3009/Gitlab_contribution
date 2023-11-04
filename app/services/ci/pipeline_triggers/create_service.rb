@@ -14,7 +14,7 @@ module Ci
       end
 
       def execute
-        unless can?(current_user, :admin_build, project)
+        unless can?(current_user, :manage_trigger, project)
           return ServiceResponse.error(
             message: _('The current user is not authorized to create a pipeline trigger token'),
             payload: { trigger: nil }

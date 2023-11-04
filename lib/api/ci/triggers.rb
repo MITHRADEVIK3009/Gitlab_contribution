@@ -115,7 +115,6 @@ module API
         end
         post ':id/triggers' do
           authenticate!
-          authorize! :admin_build, user_project
 
           response =
             ::Ci::PipelineTriggers::CreateService.new(
@@ -182,7 +181,7 @@ module API
         end
         delete ':id/triggers/:trigger_id' do
           authenticate!
-          authorize! :admin_build, user_project
+          authorize! :manage_trigger, user_project
 
           trigger = user_project.triggers.find(params.delete(:trigger_id))
           break not_found!('Trigger') unless trigger

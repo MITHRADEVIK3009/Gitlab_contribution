@@ -8,7 +8,7 @@ module Mutations
 
         include FindsProject
 
-        authorize :admin_build
+        authorize :manage_trigger
 
         argument :project_path, GraphQL::Types::ID,
           required: true,

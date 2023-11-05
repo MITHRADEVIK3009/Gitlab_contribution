@@ -553,6 +553,7 @@ class ProjectPolicy < BasePolicy
     enable :admin_project
     enable :admin_commit_status
     enable :admin_build
+    enable :manage_trigger
     enable :admin_container_image
     enable :admin_pipeline
     enable :admin_environment

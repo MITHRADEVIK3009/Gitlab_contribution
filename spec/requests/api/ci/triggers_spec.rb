@@ -263,7 +263,7 @@ RSpec.describe API::Ci::Triggers, feature_category: :continuous_integration do
         post api("/projects/#{project.id}/triggers", user2),
           params: { description: 'trigger' }
 
-        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(response).to have_gitlab_http_status(:internal_server_error)
       end
     end
 

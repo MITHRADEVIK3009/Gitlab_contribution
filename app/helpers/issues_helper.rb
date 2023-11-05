@@ -166,7 +166,8 @@ module IssuesHelper
       jira_integration_path: help_page_url('integration/jira/issues', anchor: 'view-jira-issues'),
       rss_path: url_for(safe_params.merge(rss_url_options)),
       sign_in_path: new_user_session_path,
-      has_issue_date_filter_feature: Feature.enabled?(:issue_date_filter, namespace).to_s
+      has_issue_date_filter_feature: Feature.enabled?(:issue_date_filter, namespace).to_s,
+      has_issuable_subscribed_filter_feature: Feature.enabled?(:filter_subscriptions, namespace).to_s
     }
   end
 
@@ -222,7 +223,8 @@ module IssuesHelper
       is_public_visibility_restricted:
         Gitlab::CurrentSettings.restricted_visibility_levels&.include?(Gitlab::VisibilityLevel::PUBLIC).to_s,
       is_signed_in: current_user.present?.to_s,
-      rss_path: url_for(safe_params.merge(rss_url_options))
+      rss_path: url_for(safe_params.merge(rss_url_options)),
+      has_issuable_subscribed_filter_feature: Feature.enabled?(:filter_subscriptions).to_s
     }
   end
 

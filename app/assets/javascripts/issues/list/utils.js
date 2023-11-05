@@ -16,6 +16,7 @@ import {
   TOKEN_TYPE_TYPE,
   TOKEN_TYPE_HEALTH,
   TOKEN_TYPE_LABEL,
+  TOKEN_TYPE_SUBSCRIBED,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 import { DEFAULT_PAGE_SIZE } from '~/vue_shared/issuable/list/constants';
 import {
@@ -275,7 +276,7 @@ const formatData = (token) => {
   if (requiresUpperCaseValue(token.type, token.value.data)) {
     return token.value.data.toUpperCase();
   }
-  if (token.type === TOKEN_TYPE_CONFIDENTIAL) {
+  if (token.type === TOKEN_TYPE_CONFIDENTIAL || token.type === TOKEN_TYPE_SUBSCRIBED) {
     return token.value.data === 'yes';
   }
   return token.value.data;

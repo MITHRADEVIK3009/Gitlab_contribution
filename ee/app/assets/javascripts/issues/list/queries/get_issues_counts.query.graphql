@@ -27,6 +27,7 @@ query getIssuesCountEE(
   $createdBefore: Time
   $closedAfter: Time
   $closedBefore: Time
+  $subscribed: Boolean
 ) {
   group(fullPath: $fullPath) @skip(if: $isProject) {
     id
@@ -58,6 +59,7 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
     ) {
       count
     }
@@ -89,6 +91,7 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
     ) {
       count
     }
@@ -120,6 +123,7 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
     ) {
       count
     }
@@ -155,6 +159,7 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
     ) {
       count
     }
@@ -187,6 +192,7 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
     ) {
       count
     }
@@ -219,6 +225,7 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
     ) {
       count
     }

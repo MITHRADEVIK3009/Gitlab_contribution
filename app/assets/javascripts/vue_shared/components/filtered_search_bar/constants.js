@@ -79,6 +79,7 @@ export const TOKEN_TITLE_TYPE = __('Type');
 export const TOKEN_TITLE_SEARCH_WITHIN = __('Search Within');
 export const TOKEN_TITLE_CREATED = __('Created date');
 export const TOKEN_TITLE_CLOSED = __('Closed date');
+export const TOKEN_TITLE_SUBSCRIBED = __('Subscribed');
 
 export const TOKEN_TYPE_APPROVED_BY = 'approved-by';
 export const TOKEN_TYPE_ASSIGNEE = 'assignee';
@@ -108,3 +109,4 @@ export const TOKEN_TYPE_WEIGHT = 'weight';
 export const TOKEN_TYPE_SEARCH_WITHIN = 'in';
 export const TOKEN_TYPE_CREATED = 'created';
 export const TOKEN_TYPE_CLOSED = 'closed';
+export const TOKEN_TYPE_SUBSCRIBED = 'subscribed';

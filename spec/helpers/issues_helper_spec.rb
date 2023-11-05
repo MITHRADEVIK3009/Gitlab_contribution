@@ -314,7 +314,8 @@ RSpec.describe IssuesHelper, feature_category: :team_planning do
         initial_sort: current_user&.user_preference&.issues_sort,
         is_public_visibility_restricted: Gitlab::CurrentSettings.restricted_visibility_levels ? 'false' : '',
         is_signed_in: current_user.present?.to_s,
-        rss_path: '#'
+        rss_path: '#',
+        has_issuable_subscribed_filter_feature: Feature.enabled?(:filter_subscriptions).to_s
       }
 
       expect(helper.dashboard_issues_list_data(current_user)).to include(expected)

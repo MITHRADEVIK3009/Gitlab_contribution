@@ -18,7 +18,7 @@ module ActivityPub
       private
 
       def subscriber_url
-        return false unless payload['actor']
+        return unless payload['actor']
         return payload['actor'] if payload['actor'].is_a?(String)
         return unless payload['actor'].is_a?(Hash) && payload['actor']['id'].is_a?(String)
 

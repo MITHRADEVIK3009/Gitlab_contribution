@@ -1,6 +1,6 @@
 export const color = {
-  color: '#217645',
-  title: 'Green',
+  value: '#217645',
+  text: 'Green',
 };
 
 export const colorQueryResponse = {

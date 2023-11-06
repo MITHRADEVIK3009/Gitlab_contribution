@@ -1,12 +1,10 @@
 <script>
-import { isString } from 'lodash';
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
 import SidebarEditableItem from '~/sidebar/components/sidebar_editable_item.vue';
-import { DEFAULT_COLOR, COLOR_WIDGET_COLOR, DROPDOWN_VARIANT, ISSUABLE_COLORS } from './constants';
-import DropdownContents from './dropdown_contents.vue';
+import { DEFAULT_COLOR, COLOR_WIDGET_COLOR } from './constants';
+import ColorSelectDropdown from './color_select_dropdown.vue';
 import DropdownValue from './dropdown_value.vue';
-import { isDropdownVariantSidebar, isDropdownVariantEmbedded } from './utils';
 import epicColorQuery from './graphql/epic_color.query.graphql';
 import updateEpicColorMutation from './graphql/epic_update_color.mutation.graphql';
 
@@ -20,7 +18,7 @@ export default {
   },
   components: {
     DropdownValue,
-    DropdownContents,
+    ColorSelectDropdown,
     SidebarEditableItem,
   },
   props: {
@@ -38,11 +36,6 @@ export default {
       type: String,
       required: true,
     },
-    variant: {
-      type: String,
-      required: false,
-      default: DROPDOWN_VARIANT.Sidebar,
-    },
     dropdownButtonText: {
       type: String,
       required: false,
@@ -53,34 +46,19 @@ export default {
       required: false,
       default: s__('ColorWidget|Assign epic color'),
     },
-    defaultColor: {
-      type: Object,
-      required: false,
-      validator(value) {
-        return isString(value?.color) && isString(value?.title);
-      },
-      default() {
-        return {
-          color: '',
-          title: '',
-        };
-      },
-    },
   },
   data() {
     return {
-      issuableColor: this.defaultColor,
+      issuableColor: null,
       colorUpdateInProgress: false,
       oldIid: null,
       sidebarExpandedOnClick: false,
+      selectedColor: DEFAULT_COLOR.value,
     };
   },
   apollo: {
-    issuableColor: {
+    selectedColor: {
       query: epicColorQuery,
-      skip() {
-        return !isDropdownVariantSidebar(this.variant);
-      },
       variables() {
         return {
           iid: this.iid,
@@ -88,13 +66,7 @@ export default {
         };
       },
       update(data) {
-        const issuableColor = data.workspace?.issuable?.color;
-
-        if (issuableColor) {
-          return ISSUABLE_COLORS.find((color) => color.color === issuableColor) ?? DEFAULT_COLOR;
-        }
-
-        return DEFAULT_COLOR;
+        return data.workspace?.issuable?.color || DEFAULT_COLOR.value;
       },
       error() {
         createAlert({
@@ -106,7 +78,7 @@ export default {
   },
   computed: {
     isLoading() {
-      return this.colorUpdateInProgress || this.$apollo.queries.issuableColor.loading;
+      return this.colorUpdateInProgress || this.$apollo.queries.selectedColor.loading;
     },
   },
   watch: {
@@ -115,13 +87,8 @@ export default {
     },
   },
   methods: {
-    handleDropdownClose(color) {
-      if (this.iid !== '') {
-        this.updateSelectedColor(color);
-      } else {
-        this.$emit('updateSelectedColor', { color });
-      }
-
+    setColor(color) {
+      this.updateSelectedColor(color);
       this.collapseEditableItem();
     },
     collapseEditableItem() {
@@ -137,7 +104,7 @@ export default {
       return {
         iid: currentIid,
         groupPath: this.fullPath,
-        color: color.color,
+        color,
       };
     },
     updateSelectedColor(color) {
@@ -154,11 +121,6 @@ export default {
           if (data.updateIssuableColor?.errors?.length) {
             throw new Error();
           }
-
-          this.$emit('updateSelectedColor', {
-            id: data.updateIssuableColor?.issuable?.id,
-            color,
-          });
         })
         .catch((error) =>
           createAlert({
@@ -171,57 +133,36 @@ export default {
           this.colorUpdateInProgress = false;
         });
     },
-    isDropdownVariantSidebar,
-    isDropdownVariantEmbedded,
   },
 };
 </script>
 
 <template>
-  <div
-    class="labels-select-wrapper gl-relative"
-    :class="{
-      'is-embedded': isDropdownVariantEmbedded(variant),
-    }"
-  >
-    <template v-if="isDropdownVariantSidebar(variant)">
-      <sidebar-editable-item
-        ref="editable"
-        :title="$options.i18n.widgetTitle"
-        :loading="isLoading"
-        :can-edit="allowEdit"
-        @open="oldIid = null"
-      >
-        <template #collapsed>
-          <dropdown-value :selected-color="issuableColor">
-            <slot></slot>
-          </dropdown-value>
-        </template>
-        <template #default="{ edit }">
-          <dropdown-value :selected-color="issuableColor" class="gl-mb-2">
-            <slot></slot>
-          </dropdown-value>
-          <dropdown-contents
-            ref="dropdownContents"
-            :dropdown-button-text="dropdownButtonText"
-            :dropdown-title="dropdownTitle"
-            :selected-color="issuableColor"
-            :variant="variant"
-            :is-visible="edit"
-            @setColor="handleDropdownClose"
-            @closeDropdown="collapseEditableItem"
-          />
-        </template>
-      </sidebar-editable-item>
-    </template>
-    <dropdown-contents
-      v-else
-      ref="dropdownContents"
-      :dropdown-button-text="dropdownButtonText"
-      :dropdown-title="dropdownTitle"
-      :selected-color="issuableColor"
-      :variant="variant"
-      @setColor="handleDropdownClose"
-    />
+  <div class="labels-select-wrapper gl-relative">
+    <sidebar-editable-item
+      ref="editable"
+      :title="$options.i18n.widgetTitle"
+      :loading="isLoading"
+      :can-edit="allowEdit"
+      @open="oldIid = null"
+    >
+      <template #collapsed>
+        <dropdown-value :selected-color="selectedColor">
+          <slot></slot>
+        </dropdown-value>
+      </template>
+      <template #default="{ edit }">
+        <dropdown-value :selected-color="selectedColor" class="gl-mb-2">
+          <slot></slot>
+        </dropdown-value>
+        <color-select-dropdown
+          v-if="edit"
+          :selected-color="selectedColor"
+          :start-opened="true"
+          @closeDropdown="collapseEditableItem"
+          @updateSelectedColor="setColor"
+        />
+      </template>
+    </sidebar-editable-item>
   </div>
 </template>

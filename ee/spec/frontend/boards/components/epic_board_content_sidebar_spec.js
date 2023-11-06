@@ -21,7 +21,7 @@ import SidebarParticipantsWidget from '~/sidebar/components/participants/sidebar
 import SidebarSubscriptionsWidget from '~/sidebar/components/subscriptions/sidebar_subscriptions_widget.vue';
 import SidebarTodoWidget from '~/sidebar/components/todo_toggle/sidebar_todo_widget.vue';
 import LabelsSelectWidget from '~/sidebar/components/labels/labels_select_widget/labels_select_root.vue';
-import ColorSelectDropdown from '~/vue_shared/components/color_select_dropdown/color_select_root.vue';
+import SidebarColorSelect from '~/vue_shared/components/color_select_dropdown/sidebar_color_select.vue';
 import { mockFormattedBoardEpic, rawEpic } from '../mock_data';
 
 Vue.use(Vuex);
@@ -132,11 +132,11 @@ describe('EpicBoardContentSidebar', () => {
         epicColorHighlight: true,
       },
     });
-    expect(wrapper.findComponent(ColorSelectDropdown).exists()).toBe(true);
+    expect(wrapper.findComponent(SidebarColorSelect).exists()).toBe(true);
   });
 
   it('does not render ColorDropdownSelect when epic_color_highlight is disabled', () => {
-    expect(wrapper.findComponent(ColorSelectDropdown).exists()).toBe(false);
+    expect(wrapper.findComponent(SidebarColorSelect).exists()).toBe(false);
   });
 
   it('renders BoardSidebarTitle', () => {

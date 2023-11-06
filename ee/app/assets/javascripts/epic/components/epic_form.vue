@@ -16,7 +16,7 @@ import { visitUrl } from '~/lib/utils/url_utility';
 import { s__, __ } from '~/locale';
 import MarkdownEditor from '~/vue_shared/components/markdown/markdown_editor.vue';
 import LabelsSelectWidget from '~/sidebar/components/labels/labels_select_widget/labels_select_root.vue';
-import ColorSelectDropdown from '~/vue_shared/components/color_select_dropdown/color_select_root.vue';
+import ColorSelectDropdown from '~/vue_shared/components/color_select_dropdown/color_select_dropdown.vue';
 import { DEFAULT_COLOR } from '~/vue_shared/components/color_select_dropdown/constants';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { CLEAR_AUTOSAVE_ENTRY_EVENT } from '~/vue_shared/constants';
@@ -56,7 +56,7 @@ export default {
     return {
       title: '',
       description: '',
-      color: DEFAULT_COLOR,
+      color: DEFAULT_COLOR.value,
       confidential: false,
       labels: [],
       startDateFixed: null,
@@ -120,8 +120,8 @@ export default {
         dueDateIsFixed: Boolean(this.dueDateFixed),
       };
 
-      if (this.isEpicColorEnabled && this.color?.color !== '') {
-        input.color = this.color.color;
+      if (this.isEpicColorEnabled) {
+        input.color = this.color;
       }
 
       return this.$apollo
@@ -158,7 +158,7 @@ export default {
     handleUpdateSelectedLabels(labels) {
       this.labels = labels.map((label) => ({ ...label, id: getIdFromGraphQLId(label.id) }));
     },
-    handleUpdateSelectedColor({ color }) {
+    handleUpdateSelectedColor(color) {
       this.color = color;
     },
   },
@@ -263,18 +263,11 @@ export default {
         :label="__('Color')"
       >
         <color-select-dropdown
-          class="block colors js-colors-block"
-          :full-path="groupPath"
-          :attr-workspace-path="groupPath"
-          workspace-type="group"
-          :label-create-type="$options.WORKSPACE_GROUP"
-          :default-color="color"
-          issuable-type="epic"
-          variant="embedded"
-          @updateSelectedColor="handleUpdateSelectedColor($event)"
-        >
-          {{ __('Select a color') }}
-        </color-select-dropdown>
+          id="epic-color"
+          class="gl-display-block"
+          :selected-color="color"
+          @updateSelectedColor="handleUpdateSelectedColor"
+        />
       </gl-form-group>
 
       <div class="footer-block gl-pt-4">

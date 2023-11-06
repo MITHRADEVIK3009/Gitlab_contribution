@@ -8,7 +8,7 @@ import setWindowLocation from 'helpers/set_window_location_helper';
 import Autosave from '~/autosave';
 import { visitUrl } from '~/lib/utils/url_utility';
 import LabelsSelectWidget from '~/sidebar/components/labels/labels_select_widget/labels_select_root.vue';
-import ColorSelectDropdown from '~/vue_shared/components/color_select_dropdown/color_select_root.vue';
+import ColorSelectDropdown from '~/vue_shared/components/color_select_dropdown/color_select_dropdown.vue';
 import MarkdownEditor from '~/vue_shared/components/markdown/markdown_editor.vue';
 import { CLEAR_AUTOSAVE_ENTRY_EVENT } from '~/vue_shared/constants';
 import markdownEditorEventHub from '~/vue_shared/components/markdown/eventhub';
@@ -118,10 +118,7 @@ describe('ee/epic/components/epic_form.vue', () => {
     `(
       'requests mutation with correct data with all start and due date configurations',
       async ({ startDateFixed, dueDateFixed, startDateIsFixed, dueDateIsFixed }) => {
-        const epicColor = {
-          color: '#217645',
-          title: 'Green',
-        };
+        const epicColor = '#217645';
 
         createWrapper();
 
@@ -131,7 +128,7 @@ describe('ee/epic/components/epic_form.vue', () => {
         findLabels().vm.$emit('updateSelectedLabels', {
           labels: [{ id: 'gid://gitlab/GroupLabel/1' }],
         });
-        findColor().vm.$emit('updateSelectedColor', { color: epicColor });
+        findColor().vm.$emit('updateSelectedColor', epicColor);
 
         // Make sure the submitted values for start and due dates are date strings without timezone info.
         // (Datepicker emits a Date object but the submitted value must be a date string).
@@ -153,7 +150,7 @@ describe('ee/epic/components/epic_form.vue', () => {
               startDateIsFixed,
               dueDateFixed,
               dueDateIsFixed,
-              color: epicColor.color,
+              color: epicColor,
             },
           },
         });

@@ -2,29 +2,24 @@ import { s__ } from '~/locale';
 
 export const COLOR_WIDGET_COLOR = s__('ColorWidget|Color');
 
-export const DROPDOWN_VARIANT = {
-  Sidebar: 'sidebar',
-  Embedded: 'embedded',
-};
-
-export const DEFAULT_COLOR = { title: s__('SuggestedColors|Blue'), color: '#1068bf' };
+export const DEFAULT_COLOR = { text: s__('SuggestedColors|Blue'), value: '#1068bf' };
 
 export const ISSUABLE_COLORS = [
   DEFAULT_COLOR,
   {
-    title: s__('SuggestedColors|Green'),
-    color: '#217645',
+    text: s__('SuggestedColors|Green'),
+    value: '#217645',
   },
   {
-    title: s__('SuggestedColors|Red'),
-    color: '#c91c00',
+    text: s__('SuggestedColors|Red'),
+    value: '#c91c00',
   },
   {
-    title: s__('SuggestedColors|Orange'),
-    color: '#9e5400',
+    text: s__('SuggestedColors|Orange'),
+    value: '#9e5400',
   },
   {
-    title: s__('SuggestedColors|Purple'),
-    color: '#694cc0',
+    text: s__('SuggestedColors|Purple'),
+    value: '#694cc0',
   },
 ];

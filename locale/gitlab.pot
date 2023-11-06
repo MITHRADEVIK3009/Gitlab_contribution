@@ -43839,9 +43839,6 @@ msgstr ""
 msgid "Select a cluster management project"
 msgstr ""
 
-msgid "Select a color"
-msgstr ""
-
 msgid "Select a color from the color picker or from the presets below."
 msgstr ""
 

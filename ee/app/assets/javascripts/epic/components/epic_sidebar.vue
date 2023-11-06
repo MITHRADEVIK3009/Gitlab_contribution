@@ -16,7 +16,7 @@ import SidebarSubscriptionsWidget from '~/sidebar/components/subscriptions/sideb
 import SidebarTodoWidget from '~/sidebar/components/todo_toggle/sidebar_todo_widget.vue';
 import sidebarEventHub from '~/sidebar/event_hub';
 import LabelsSelectWidget from '~/sidebar/components/labels/labels_select_widget/labels_select_root.vue';
-import ColorSelectDropdown from '~/vue_shared/components/color_select_dropdown/color_select_root.vue';
+import SidebarColorSelect from '~/vue_shared/components/color_select_dropdown/sidebar_color_select.vue';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { parsePikadayDate } from '~/lib/utils/datetime_utility';
 
@@ -35,7 +35,7 @@ export default {
     SidebarReferenceWidget,
     SidebarTodoWidget,
     LabelsSelectWidget,
-    ColorSelectDropdown,
+    SidebarColorSelect,
   },
   mixins: [glFeatureFlagMixin()],
   inject: ['iid'],
@@ -175,7 +175,7 @@ export default {
         {{ __('None') }}
       </labels-select-widget>
 
-      <color-select-dropdown
+      <sidebar-color-select
         v-if="isEpicColorEnabled()"
         class="block colors js-colors-block"
         :allow-edit="canUpdate"
@@ -183,11 +183,10 @@ export default {
         :full-path="fullPath"
         workspace-type="group"
         issuable-type="epic"
-        variant="sidebar"
         data-testid="colors-select"
       >
         {{ __('None') }}
-      </color-select-dropdown>
+      </sidebar-color-select>
       <sidebar-confidentiality-widget
         :iid="String(iid)"
         :full-path="fullPath"

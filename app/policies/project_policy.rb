@@ -553,7 +553,6 @@ class ProjectPolicy < BasePolicy
     enable :admin_project
     enable :admin_commit_status
     enable :admin_build
-    enable :manage_trigger
     enable :admin_container_image
     enable :admin_pipeline
     enable :admin_environment
@@ -596,6 +595,8 @@ class ProjectPolicy < BasePolicy
     enable :stop_environment
     enable :read_import_error
   end
+
+  rule { can?(:admin_build) }.enable :manage_trigger
 
   rule { public_project & metrics_dashboard_allowed }.policy do
     enable :metrics_dashboard

@@ -12,6 +12,6 @@ module Ci
     rule { ~can?(:admin_build) }.prevent :admin_trigger
     rule { is_owner }.enable :admin_trigger
 
-    rule { can?(:admin_build) }.enable :manage_trigger
+    rule { ~can?(:manage_trigger) }.prevent :admin_trigger
   end
 end

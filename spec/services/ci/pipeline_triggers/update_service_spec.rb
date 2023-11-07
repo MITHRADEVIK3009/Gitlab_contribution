@@ -11,7 +11,7 @@ RSpec.describe Ci::PipelineTriggers::UpdateService, feature_category: :continuou
 
   let_it_be(:developer) { create(:user) }
 
-  subject(:service) { described_class.new(project, user, pipeline_trigger, description) }
+  subject(:service) { described_class.new(user: user, trigger: pipeline_trigger, description: description) }
 
   before_all do
     project.add_maintainer(user)
@@ -22,7 +22,7 @@ RSpec.describe Ci::PipelineTriggers::UpdateService, feature_category: :continuou
 
   describe "execute" do
     context 'when user does not have permission' do
-      subject(:service) { described_class.new(project, pipeline_trigger, developer, {}) }
+      subject(:service) { described_class.new(trigger: pipeline_trigger, user: developer, description: {}) }
 
       it 'returns ServiceResponse.error' do
         response = service.execute
@@ -30,7 +30,7 @@ RSpec.describe Ci::PipelineTriggers::UpdateService, feature_category: :continuou
         expect(response).to be_a(ServiceResponse)
         expect(response.error?).to be(true)
 
-        error_message = _('The current user is not authorized to manage the pipeline trigger token')
+        error_message = _('The current user is not authorized to update the pipeline trigger token')
         expect(response.message).to eq(error_message)
         expect(response.errors).to match_array([error_message])
       end

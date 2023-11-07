@@ -10,7 +10,7 @@ RSpec.describe Ci::PipelineTriggers::DestroyService, feature_category: :continuo
 
     let(:pipeline_trigger) { create(:ci_trigger, project: project, owner: user) }
 
-    subject(:service) { described_class.new(project, user, pipeline_trigger) }
+    subject(:service) { described_class.new(user: user, trigger: pipeline_trigger) }
 
     before_all do
       project.add_maintainer(user)
@@ -18,7 +18,7 @@ RSpec.describe Ci::PipelineTriggers::DestroyService, feature_category: :continuo
     end
 
     context 'when user does not have permission' do
-      subject(:service) { described_class.new(project, developer, pipeline_trigger) }
+      subject(:service) { described_class.new(user: developer, trigger: pipeline_trigger) }
 
       it 'returns an error' do
         response = service.execute

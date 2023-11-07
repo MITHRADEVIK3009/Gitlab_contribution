@@ -5,7 +5,7 @@ module Ci
     class CreateService
       include Gitlab::Allowable
 
-      attr_accessor :project, :current_user, :description
+      attr_reader :project, :current_user, :description
 
       def initialize(project:, user:, description:)
         @project = project

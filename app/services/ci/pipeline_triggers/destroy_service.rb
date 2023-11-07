@@ -5,7 +5,7 @@ module Ci
     class DestroyService
       include Gitlab::Allowable
 
-      attr_accessor :current_user, :trigger
+      attr_reader :project, :current_user, :description
 
       def initialize(user:, trigger:)
         @current_user = user

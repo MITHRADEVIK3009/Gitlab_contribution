@@ -3,8 +3,14 @@
 module Mutations
   module Ci
     module PipelineTrigger
-      class Update < Base
+      class Update < BaseMutation
         graphql_name 'PipelineTriggerUpdate'
+
+        authorize :admin_trigger
+
+        argument :id, ::Types::GlobalIDType[::Ci::Trigger],
+          required: true,
+          description: 'ID of the pipeline trigger token to update.'
 
         argument :description, GraphQL::Types::String,
           required: true,

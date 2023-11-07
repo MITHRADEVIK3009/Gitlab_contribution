@@ -17,7 +17,8 @@ module Ci
         unless can?(current_user, :manage_trigger, project)
           return ServiceResponse.error(
             message: _('The current user is not authorized to create a pipeline trigger token'),
-            payload: { trigger: nil }
+            payload: { trigger: nil },
+            reason: :forbidden
           )
         end
 
@@ -29,7 +30,7 @@ module Ci
           ServiceResponse.error(
             message: _('Attempted to create the pipeline trigger token but failed'),
             payload: { trigger: trigger },
-            reason: :forbidden
+            reason: :validation_error
           )
         end
       end

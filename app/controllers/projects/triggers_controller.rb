@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 class Projects::TriggersController < Projects::ApplicationController
-  before_action :authorize_admin_build!
   before_action :authorize_manage_trigger!
   before_action :authorize_admin_trigger!, only: [:edit, :update]
   before_action :trigger, only: [:edit, :update, :destroy]

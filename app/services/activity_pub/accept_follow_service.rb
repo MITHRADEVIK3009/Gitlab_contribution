@@ -2,6 +2,8 @@
 
 module ActivityPub
   class AcceptFollowService
+    include ActivityPubRequest
+
     MissingInboxURLError = Class.new(StandardError)
 
     attr_reader :subscription, :actor
@@ -15,21 +17,11 @@ module ActivityPub
       return if subscription.accepted?
       raise MissingInboxURLError unless subscription.subscriber_inbox_url.present?
 
-      upload_accept_activity
+      upload_activity(payload, subscription.subscriber_inbox_url)
       subscription.accepted!
     end
 
     private
-
-    def upload_accept_activity
-      body = Gitlab::Json::LimitedEncoder.encode(payload, limit: 1.megabyte)
-
-      begin
-        Gitlab::HTTP.post(subscription.subscriber_inbox_url, body: body, headers: headers)
-      rescue StandardError => e
-        raise ThirdPartyError, e.message
-      end
-    end
 
     def payload
       follow = subscription.payload.dup
@@ -41,14 +33,6 @@ module ActivityPub
         type: 'Accept',
         actor: actor,
         object: follow
-      }
-    end
-
-    def headers
-      {
-        'User-Agent' => "GitLab/#{Gitlab::VERSION}",
-        'Content-Type' => 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"',
-        'Accept' => 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"'
       }
     end
   end

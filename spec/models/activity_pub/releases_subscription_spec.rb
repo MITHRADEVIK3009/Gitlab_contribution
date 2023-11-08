@@ -90,4 +90,15 @@ RSpec.describe ActivityPub::ReleasesSubscription, type: :model, feature_category
       expect(result).to be(nil)
     end
   end
+
+  describe '.touch_shared_inbox' do
+    let_it_be(:subscription) { create(:activity_pub_releases_subscription, :shared_inbox, updated_at: 1.month.ago) }
+
+    it 'updates matching records' do
+      described_class.touch_shared_inbox(subscription.project_id, subscription.shared_inbox_url)
+      subscription.reload
+
+      expect(subscription.updated_at).to be_within(1.hour).of(Time.current)
+    end
+  end
 end

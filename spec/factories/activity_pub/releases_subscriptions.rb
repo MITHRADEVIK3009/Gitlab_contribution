@@ -3,7 +3,7 @@
 FactoryBot.define do
   factory :activity_pub_releases_subscription, class: 'ActivityPub::ReleasesSubscription' do
     project
-    subscriber_url { 'https://example.com/actor' }
+    subscriber_url { |i| "https://example.com/actor-#{i}" }
     status { :requested }
     payload do
       {
@@ -16,7 +16,7 @@ FactoryBot.define do
     end
 
     trait :inbox do
-      subscriber_inbox_url { 'https://example.com/actor/inbox' }
+      subscriber_inbox_url { |i| "https://example.com/actor/inbox-#{i}" }
     end
 
     trait :shared_inbox do

@@ -754,8 +754,6 @@ included_attributes:
     - :security_and_compliance_enabled
     - :allow_merge_on_skipped_pipeline
     - :squash_option
-    - :merge_commit_template_or_default
-    - :squash_commit_template_or_default
   resource_milestone_events:
     - :user_id
     - :action

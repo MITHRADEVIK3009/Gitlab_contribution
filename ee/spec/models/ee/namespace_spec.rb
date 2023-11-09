@@ -1246,10 +1246,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   describe '#top_most_excess_storage_projects' do
     let_it_be(:namespace) { create(:namespace) }
 
-    before do
-      namespace.clear_memoization(:top_most_excess_storage_projects)
-    end
-
     it 'returns the top 5 projects with excess storage' do
       create_project(repository_size: 100, lfs_objects_size: 0, repository_size_limit: nil)
       project2 = create_project(repository_size: 75, lfs_objects_size: 0, repository_size_limit: 30)

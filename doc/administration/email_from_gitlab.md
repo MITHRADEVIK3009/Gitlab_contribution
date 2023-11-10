@@ -21,7 +21,7 @@ For information about email notifications originating from GitLab, read
 ## Sending emails to users from GitLab
 
 You can send email notifications to all users, or only to users in a specific group or project.
-
+test test
 To send an email:
 
 1. On the left sidebar, select **Search or go to**.

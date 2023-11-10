@@ -134,6 +134,8 @@ module EE
         :experiment_features_enabled=,
         :code_suggestions,
         :code_suggestions=,
+        :product_analytics_enabled,
+        :product_analytics_enabled=,
         to: :namespace_settings,
         allow_nil: true
       )
@@ -250,6 +252,12 @@ module EE
 
         projects_for_repository_size_excess.pick(total_excess) || 0
       end
+    end
+
+    def top_most_excess_storage_projects
+      projects_for_repository_size_excess
+        .order_by_storage_size('desc')
+        .limit(5)
     end
 
     def repository_size_excess_project_count
@@ -546,6 +554,10 @@ module EE
       false
     end
 
+    def resource_parent
+      self
+    end
+
     private
 
     def security_orchestration_policies_for_namespaces(namespace_ids)
@@ -591,6 +603,7 @@ module EE
       return unless ::Gitlab.com?
       return if user_namespace? && owner.privatized_by_abuse_automation?
       return unless root? && (trial? || actual_plan&.paid?)
+      return if update_to_customerdot_blocked?
 
       ::Namespaces::SyncNamespaceNameWorker.perform_async(id)
     end
@@ -672,6 +685,10 @@ module EE
       minute_time_is = updated_at.strftime(time_format)
 
       minute_time_was == minute_time_is
+    end
+
+    def update_to_customerdot_blocked?
+      ::Gitlab::ApplicationRateLimiter.peek(:update_namespace_name, scope: self)
     end
   end
 end

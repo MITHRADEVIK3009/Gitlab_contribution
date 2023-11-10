@@ -103,9 +103,6 @@ member_tasks:
 members:
   index_members_on_member_namespace_id_compound:
     - index_members_on_member_namespace_id
-merge_request_assignees:
-  index_merge_request_assignees_on_merge_request_id_and_user_id:
-    - index_merge_request_assignees_on_merge_request_id
 merge_requests:
   index_merge_requests_on_author_id_and_created_at:
     - index_merge_requests_on_author_id
@@ -170,11 +167,6 @@ project_repositories:
 project_topics:
   index_project_topics_on_project_id_and_topic_id:
     - index_project_topics_on_project_id
-projects:
-  index_projects_api_path_id_desc:
-    - index_on_projects_path
-  index_projects_on_path_and_id:
-    - index_on_projects_path
 protected_environments:
   index_protected_environments_on_project_id_and_name:
     - index_protected_environments_on_project_id

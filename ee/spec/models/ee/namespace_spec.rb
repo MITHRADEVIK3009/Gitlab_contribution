@@ -500,6 +500,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     let(:owner) { create(:user) }
     let(:namespace) { create(:group) }
     let(:privatized_by_abuse_automation) { false }
+    let(:block_namespace_name_update) { false }
 
     subject(:update_namespace) { namespace.update!(attributes) }
 
@@ -507,6 +508,10 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       allow(Gitlab).to receive(:com?).and_return(true)
       allow(owner).to receive(:privatized_by_abuse_automation?)
         .and_return(privatized_by_abuse_automation)
+      allow(::Gitlab::ApplicationRateLimiter).to receive(:peek).and_call_original
+      allow(::Gitlab::ApplicationRateLimiter).to receive(:peek)
+        .with(:update_namespace_name, scope: namespace)
+        .and_return(block_namespace_name_update)
     end
 
     shared_examples 'no sync' do
@@ -621,6 +626,12 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
         context 'when the owner is not privatized by abuse automation' do
           include_examples 'sync'
+
+          context 'when the update to CustomersDot is blocked ay throttle' do
+            let(:block_namespace_name_update) { true }
+
+            include_examples 'no sync'
+          end
         end
       end
 
@@ -1240,6 +1251,25 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to eq(result) }
+    end
+  end
+
+  describe '#top_most_excess_storage_projects' do
+    let_it_be(:namespace) { create(:namespace) }
+
+    it 'returns the top 5 projects with excess storage' do
+      create_project(repository_size: 100, lfs_objects_size: 0, repository_size_limit: nil)
+      project2 = create_project(repository_size: 75, lfs_objects_size: 0, repository_size_limit: 30)
+      project3 = create_project(repository_size: 120, lfs_objects_size: 0, repository_size_limit: 60)
+      create_project(repository_size: 50, lfs_objects_size: 0, repository_size_limit: 25)
+      project5 = create_project(repository_size: 60, lfs_objects_size: 0, repository_size_limit: 30)
+      project6 = create_project(repository_size: 90, lfs_objects_size: 0, repository_size_limit: 45)
+      project7 = create_project(repository_size: 100, lfs_objects_size: 0, repository_size_limit: 50)
+
+      result = namespace.top_most_excess_storage_projects
+
+      expect(result).to eq([project3, project7, project6, project2, project5])
+      expect(result.size).to eq(5)
     end
   end
 

@@ -24,25 +24,16 @@ For information about email notifications originating from GitLab, read
 
 > Email notifications occuring at only 10 minute intervals [Introduced in GitLab 13.0](https://gitlab.com/gitlab-org/gitlab/-/issues/31509).
 
-You can send email notifications to all users in a group or individual users on GitLab. 
+You can send email notifications to all users, or only to users in a specific group or project.
 
-To send emails to all users in a group:
-
-1. On the left sidebar, select **Search or go to**.
-1. Select **Admin Area**.
-1. Select **Overview > Users**.
-1. In the upper-right corner, select **Send email to users**.
-1. In the **Body** text box, enter your text. This text box supports only plain text and is not compatible with HTML, Markdown, and other rich text formats.
-1. In the **Recipient group** text box, enter `Group: group name.`
-
-To send emails to a user:
+To send an email:
 
 1. On the left sidebar, select **Search or go to**.
 1. Select **Admin Area**.
 1. Select **Overview > Users**.
-1. In the upper-right corner, select **Send email to users**.
-1. In the **Body** text box, enter your text. This text box supports only plain text and is not compatible with HTML, Markdown, and other rich text formats.
-1. In the **Recipient group** text box, enter `User: user name.`
+1. In the upper-right corner, select **Send email to users** (**{mail}**).
+1. Complete the fields. Email notifications on GitLab support only plain text and are not compatible with HTML, Markdown, or other rich text formats.
+1. From the dropdown list **Select group or project**, select the recipient.
 
 ## Unsubscribing from emails
 

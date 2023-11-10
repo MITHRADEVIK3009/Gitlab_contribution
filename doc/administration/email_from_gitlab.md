@@ -20,8 +20,6 @@ For information about email notifications originating from GitLab, read
 
 ## Sending emails to users from GitLab
 
-> Email notifications occuring at only 10 minute intervals [Introduced in GitLab 13.0](https://gitlab.com/gitlab-org/gitlab/-/issues/31509).
-
 You can send email notifications to all users, or only to users in a specific group or project.
 
 To send an email:

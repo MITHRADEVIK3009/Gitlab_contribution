@@ -62,4 +62,5 @@ FactoryBot.define do
   factory :auditor, parent: :user, traits: [:auditor]
   factory :external_user, parent: :user, traits: [:external]
   factory :service_account, parent: :user, traits: [:service_account]
+  factory :enterprise_user, parent: :user, traits: [:enterprise_user]
 end

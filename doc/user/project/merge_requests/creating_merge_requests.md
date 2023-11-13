@@ -28,8 +28,6 @@ Merge requests follow a one-to-one branch relationship. Each target branch can h
 
 Create a merge request and a branch from an issue. When you create a merge request from an issue, the new branch and merge request are marked as related to the issue. The issue automatically closes when the merge request is complete unless automatic issue closing is off. For more information, see [Disable automatic issue closing](../issues/managing_issues.md#disable-automatic-issue-closing).
 
-To create a branch and merge request from an issue:
-
 Prerequisites:
 
 - You must have at least the Developer role for the project.

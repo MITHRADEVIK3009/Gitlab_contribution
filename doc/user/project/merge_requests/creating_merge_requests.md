@@ -39,7 +39,8 @@ To create a merge request and branch from an issue:
 1. From the **Create merge request** dropdown list, select **Create merge request and branch**. You can use the default branch name, or create a different name. 
 1. Select **Create merge request**. 
 1. Complete the fields. 
-1. Select **Create merge request*
+1. Select **Create merge request**.
+
 When you create a branch from an issue, the issue ID is automatically included in the branch name. To change the default pattern, see [Configure default pattern for branch names from issues](../issues/managing_issues.md#closing-issues-automatically).
 
 ## When you add, edit, or upload a file

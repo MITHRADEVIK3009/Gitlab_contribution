@@ -12,11 +12,7 @@ RSpec.describe 'Groups > Members > Manage members', :saas, :js, feature_category
   let_it_be(:user1) { create(:user, name: 'John Doe') }
   let_it_be(:user2) { create(:user, name: 'Mary Jane') }
   let_it_be(:user3) { create(:user, name: 'Peter Parker') }
-  let_it_be(:enterprise_user) do
-    create(:user, :two_factor).tap do |user|
-      user.user_detail.update!(enterprise_group_id: group.id)
-    end
-  end
+  let_it_be(:enterprise_user) { create(:enterprise_user, :two_factor, enterprise_group: group) }
 
   let_it_be(:ultimate_plan, reload: true) { create(:ultimate_plan) }
 

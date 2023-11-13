@@ -34,7 +34,7 @@ Prerequisites:
 
 To create a merge request and branch from an issue:
 
-1. On the left sidebar, select ***Search or go to*** and find your project.
+1. On the left sidebar, select **Search or go to** and find your project.
 1. Select **Issues** and find your issue.
 1. From the **Create merge request** dropdown list, select **Create merge request and branch**. You can use the default branch name, or create a different name. 
 1. Select **Create merge request**. 

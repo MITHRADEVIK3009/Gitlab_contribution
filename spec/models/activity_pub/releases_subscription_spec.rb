@@ -77,5 +77,17 @@ RSpec.describe ActivityPub::ReleasesSubscription, type: :model, feature_category
 
       expect(result).to be(nil)
     end
+
+    it 'returns nil if project does not match' do
+      result = described_class.find_by_project_and_subscriber(0, subscription.subscriber_url)
+
+      expect(result).to be(nil)
+    end
+
+    it 'returns nil if url does not match' do
+      result = described_class.find_by_project_and_subscriber(subscription.project_id, 'I really should not exist')
+
+      expect(result).to be(nil)
+    end
   end
 end

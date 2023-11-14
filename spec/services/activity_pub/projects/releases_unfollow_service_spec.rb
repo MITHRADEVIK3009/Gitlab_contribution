@@ -26,18 +26,12 @@ RSpec.describe ActivityPub::Projects::ReleasesUnfollowService, feature_category:
         }.with_indifferent_access
       end
 
-      let(:actor) { 'https://example.com/new-actor' }
+      let(:actor) { existing_subscription.subscriber_url }
 
       context 'when there is a subscription for this actor' do
-        before do
-          allow(ActivityPub::ReleasesSubscription).to receive(:find_by_project_and_subscriber)
-            .and_return(existing_subscription)
-          allow(existing_subscription).to receive(:destroy).and_return(true)
-        end
-
         it 'deletes the subscription' do
           service.execute
-          expect(existing_subscription).to have_received(:destroy)
+          expect(ActivityPub::ReleasesSubscription.where(id: existing_subscription.id).first).to be_nil
         end
 
         it 'returns true' do

@@ -3,7 +3,7 @@
 module ActivityPub
   module Projects
     class ReleasesSubscriptionService
-      attr_reader :project, :payload, :errors, :subscription
+      attr_reader :errors
 
       def initialize(project, payload)
         @project = project
@@ -16,6 +16,8 @@ module ActivityPub
       end
 
       private
+
+      attr_reader :project, :payload, :subscription
 
       def subscriber_url
         return unless payload['actor']

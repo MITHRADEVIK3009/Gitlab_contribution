@@ -7,78 +7,42 @@ description: "How to create merge requests in GitLab."
 
 # Creating merge requests **(FREE ALL)**
 
-GitLab provides many different ways to create a merge request.
+You can create a merge request on the GitLab UI, by email, or with Git commands.
 
-NOTE:
-GitLab enforces [branch naming rules](../repository/branches/index.md#name-your-branch)
-to prevent problems, and provides
-[branch naming patterns](../repository/branches/index.md#prefix-branch-names-with-issue-numbers)
-to streamline merge request creation.
+To create a merge request, you must follow the guide for branch names. For more information, see [Name your branch](https://docs.gitlab.com/ee/user/project/repository/branches/#name-your-branch).
 
 ## From the merge request list
 
 You can create a merge request from the list of merge requests.
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Code > Merge requests**.
-1. In the upper-right corner, select **New merge request**.
-1. Select a source and target branch and then **Compare branches and continue**.
-1. Fill out the fields and select **Create merge request**.
+1. In the upper-left corner, select **Create merge request**.
+1. Complete the fields.
+1. Select **Create merge request**.
 
-NOTE:
-Merge requests are designed around a one-to-one (1:1) branch relationship. Only one open merge request may
-be associated with a given target branch at a time.
+Merge requests follow a one-to-one branch relationship. Each target branch can have only one open merge request at a time.
 
 ## From an issue
 
-> The **Create merge request** button [changed](https://gitlab.com/gitlab-org/gitlab/-/issues/349566) to open the merge request creation form in GitLab 14.8.
+> Create merge requests redirects to the merge request creation form [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/349566) in GitLab 14.8.
 
-If your development workflow requires an issue for every merge
-request, you can create a branch directly from the issue to speed the process up.
-The new branch, and later its merge request, are marked as related to this issue.
-After merging the merge request, the issue is closed automatically, unless
-[automatic issue closing is disabled](../issues/managing_issues.md#disable-automatic-issue-closing).
-You can see a **Create merge request** dropdown list below the issue description.
+Create a merge request and a branch from an issue. When you create a merge request from an issue, the new branch and merge request are marked as related to the issue. The issue automatically closes when the merge request is complete unless automatic issue closing is off. For more information, see [Disable automatic issue closing](../issues/managing_issues.md#disable-automatic-issue-closing).
 
-NOTE:
-In GitLab 14.8 and later, selecting **Create merge request**
-[redirects to the merge request creation form](https://gitlab.com/gitlab-org/gitlab/-/issues/349566)
-instead of immediately creating the merge request.
+To create a branch and merge request from an issue:
 
-**Create merge request** doesn't display if:
+Prerequisites:
 
-- A branch with the same name already exists.
-- A merge request already exists for this branch.
-- Your project has an active fork relationship.
-- Your project is private and the issue is confidential.
+- You must have at least the Developer role for the project.
 
-To make this button appear, one possible workaround is to
-[remove your project's fork relationship](../repository/forking_workflow.md#unlink-a-fork).
-After removal, the fork relationship cannot be restored. This project can no longer
-be able to receive or send merge requests to the source project, or other forks.
+To create a merge request and branch from an issue:
 
-The dropdown list contains the options **Create merge request and branch** and **Create branch**.
-
-After selecting one of these options, a new branch or branch and merge request
-is created based on your project's [default branch](../repository/branches/default.md).
-The branch name is based on your project's [branch name template](../repository/branches/index.md),
-but this value can be changed.
-
-When you select **Create branch** in an empty
-repository project, GitLab performs these actions:
-
-- Creates a default branch.
-- Commits a blank `README.md` file to it.
-- Creates and redirects you to a new branch based on the issue title.
-- _If your project is [configured with a deployment service](../integrations/index.md) like Kubernetes,_
-  GitLab prompts you to set up [auto deploy](../../../topics/autodevops/stages.md#auto-deploy)
-  by helping you create a `.gitlab-ci.yml` file.
-
-After the branch is created, you can edit files in the repository to fix
-the issue. When a merge request is created based on the newly-created branch,
-the description field displays the [issue closing pattern](../issues/managing_issues.md#closing-issues-automatically)
-`Closes #ID`, where `ID` is the ID of the issue. This closes the issue when the
-merge request is merged.
+1. On the left sidebar, select ***Search or go to*** and find your project.
+1. Select ***Issues*** and find your issue.
+1. From the **Create merge request** dropdown list, select **Create merge request and branch**. You can use the default branch name, or create a different name. 
+1. Select **Create merge request**. 
+1. Complete the fields. 
+1. Select **Create merge request*
+When you create a branch from an issue, the issue ID is automatically included in the branch name. To change the default pattern, see [Configure default pattern for branch names from issues](../issues/managing_issues.md#closing-issues-automatically).
 
 ## When you add, edit, or upload a file
 
@@ -221,3 +185,16 @@ To have merge requests from a fork by default target your own fork
 1. In the **Target project** section, select the option you want to use for
    your default target project.
 1. Select **Save changes**.
+
+## Troubleshooting
+
+You might not find the **Create merge request** option on your issue page. 
+
+Create merge request will not display if:
+
+- A branch with the same name already exists.
+- A merge request already exists for this branch.
+- Your project has an active fork relationship.
+- Your project is private and the issue is confidential.
+
+To restore **Create merge request** on your issue page, you can remove your project's fork relationship. Aftter you remove a fork relationship, you cannot send merge requests from your project to the source project. For more information on fork relationship removal, see [Unlink a fork](https://docs.gitlab.com/ee/user/project/repository/forking_workflow.html#unlink-a-fork).

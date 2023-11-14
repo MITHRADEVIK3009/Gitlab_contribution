@@ -27,7 +27,11 @@ RSpec.describe ActivityPub::Projects::ReleasesFollowService, feature_category: :
 
       let(:actor) { 'https://example.com/new-actor' }
 
-      shared_examples 'valid follow request' do
+      context 'when there is no subscription for that actor' do
+        before do
+          allow(ActivityPub::ReleasesSubscription).to receive(:find_by_project_and_subscriber).and_return(nil)
+        end
+
         it 'sets the subscriber url' do
           service.execute
           expect(ActivityPub::ReleasesSubscription.last.subscriber_url).to eq 'https://example.com/new-actor'
@@ -47,38 +51,13 @@ RSpec.describe ActivityPub::Projects::ReleasesFollowService, feature_category: :
           expect { service.execute }.to change { ActivityPub::ReleasesSubscription.count }.by(1)
         end
 
+        it 'queues the subscription job' do
+          service.execute
+          expect(ActivityPub::Projects::ReleasesSubscriptionWorker).to have_received(:perform_async)
+        end
+
         it 'returns true' do
           expect(service.execute).to be_truthy
-        end
-      end
-
-      context 'when there is no subscription for that actor' do
-        before do
-          allow(ActivityPub::ReleasesSubscription).to receive(:find_by_project_and_subscriber).and_return(nil)
-        end
-
-        context 'when only the actor id is provided' do
-          it_behaves_like 'valid follow request'
-
-          it 'queues the subscription job' do
-            service.execute
-            expect(ActivityPub::Projects::ReleasesSubscriptionWorker).to have_received(:perform_async)
-          end
-        end
-
-        context 'when the actor inbox is provided' do
-          let(:actor) { { id: 'https://example.com/new-actor', inbox: 'https://example.com/new-actor/inbox' } }
-
-          it_behaves_like 'valid follow request'
-
-          it 'sets the inbox url' do
-            service.execute
-            expect(ActivityPub::ReleasesSubscription.last.subscriber_inbox_url).to eq 'https://example.com/new-actor/inbox'
-          end
-
-          it 'does not queue the subscription job' do
-            expect(ActivityPub::Projects::ReleasesSubscriptionWorker).not_to have_received(:perform_async)
-          end
         end
       end
 

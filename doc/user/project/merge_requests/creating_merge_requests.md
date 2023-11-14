@@ -9,7 +9,7 @@ description: "How to create merge requests in GitLab."
 
 You can create a merge request on the GitLab UI, by email, or with Git commands.
 
-To create a merge request, you must follow the branch name guide. For more information on branch name rules, see [Name your branch](../repository/branches.md#name-your-branch). 
+To create a merge request, you must follow the branch name guide. For more information on branch name rules, see [Name your branch](../repository/branches/index.md#name-your-branch). 
 
 ## From the merge request list
 
@@ -46,7 +46,7 @@ To create a merge request and branch from an issue:
 
 When you create a branch from an issue, the issue ID is automatically included in the branch name. To change the default pattern, see [Configure default pattern for branch names from issues](../issues/managing_issues.md#closing-issues-automatically).
 
-You can also begin your Git branch name with the issue number and a hyphen to link a merge request to an issue. For more information, see [Prefix branch names with issue numbers](../repository/branches.md#prefix-branch-names-with-issue-numbers).
+You can also begin your Git branch name with the issue number and a hyphen to link a merge request to an issue. For more information, see [Prefix branch names with issue numbers](../repository/branches/index.md#prefix-branch-names-with-issue-numbers).
 
 ## When you add, edit, or upload a file
 

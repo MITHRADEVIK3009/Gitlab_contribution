@@ -201,4 +201,4 @@ Create merge request will not display if:
 - Your project has an active fork relationship.
 - Your project is private and the issue is confidential.
 
-To restore **Create merge request** on your issue page, you can remove your project's fork relationship. Aftter you remove a fork relationship, you cannot send merge requests from your project to the source project. For more information on fork relationship removal, see [Unlink a fork](https://docs.gitlab.com/ee/user/project/repository/forking_workflow.html#unlink-a-fork).
+To restore **Create merge request** on your issue page, you can remove your project's fork relationship. Aftter you remove a fork relationship, you cannot send merge requests from your project to the source project. For more information, see [Unlink a fork](../repository/forking_workflow.md#unlink-a-fork).

@@ -9,7 +9,7 @@ description: "How to create merge requests in GitLab."
 
 You can create a merge request on the GitLab UI, by email, or with Git commands.
 
-To create a merge request, you must follow the guide for branch names. For more information, see [Name your branch](https://docs.gitlab.com/ee/user/project/repository/branches/#name-your-branch).
+To create a merge request, you must follow the guide for branch names. For more information, see [Name your branch](../user/project/repository/branches.md#name-your-branch)
 
 ## From the merge request list
 

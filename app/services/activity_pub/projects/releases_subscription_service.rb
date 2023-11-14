@@ -17,7 +17,7 @@ module ActivityPub
 
       private
 
-      attr_reader :project, :payload, :subscription
+      attr_reader :project, :payload
 
       def subscriber_url
         return unless payload['actor']

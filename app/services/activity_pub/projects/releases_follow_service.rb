@@ -11,7 +11,7 @@ module ActivityPub
 
         return true if previous_subscription.present?
 
-        @subscription = ReleasesSubscription.new(
+        subscription = ReleasesSubscription.new(
           subscriber_url: subscriber_url,
           subscriber_inbox_url: subscriber_inbox_url,
           payload: payload,
@@ -23,7 +23,7 @@ module ActivityPub
           return false
         end
 
-        enqueue_subscription
+        enqueue_subscription(subscription)
         true
       end
 
@@ -35,7 +35,7 @@ module ActivityPub
         payload['actor']['inbox']
       end
 
-      def enqueue_subscription
+      def enqueue_subscription(subscription)
         ReleasesSubscriptionWorker.perform_async(subscription.id)
       end
     end

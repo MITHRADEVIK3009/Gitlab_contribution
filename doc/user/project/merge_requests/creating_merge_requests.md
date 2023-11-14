@@ -16,7 +16,10 @@ To create a merge request, you must follow the branch name guide. For more infor
 You can create a merge request from the list of merge requests.
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. In the upper-left corner, select **Create merge request**.
+1. Select **Merge requests**.
+1. In the upper-left corner, select **New merge request**.
+1. Complete the fields.
+1. Select **Compare branches and continue**.
 1. Complete the fields.
 1. Select **Create merge request**.
 

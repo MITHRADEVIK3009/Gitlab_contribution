@@ -117,3 +117,7 @@ tags.temp
 
 /app/assets/builds/*
 !/app/assets/builds/.keep
+/ee/app/assets/builds/*
+!/ee/app/assets/builds/.keep
+/jh/app/assets/builds/*
+!/jh/app/assets/builds/.keep

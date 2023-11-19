@@ -48,7 +48,7 @@ gem 'gitlab-secret_detection', path: 'gems/gitlab-secret_detection', feature_cat
 # Responders respond_to and respond_with
 gem 'responders', '~> 3.0' # rubocop:todo Gemfile/MissingFeatureCategory
 
-gem 'sprockets', '~> 3.7.0' # rubocop:todo Gemfile/MissingFeatureCategory
+gem 'sprockets', '~> 4.2.0' # rubocop:todo Gemfile/MissingFeatureCategory
 gem 'sprockets-rails', '3.4.2'
 
 gem 'view_component', '~> 3.7.0' # rubocop:todo Gemfile/MissingFeatureCategory

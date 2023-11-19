@@ -13,19 +13,31 @@
 @import 'page_specific_files';
 
 // Component specific styles, will be moved to gitlab-ui
-@import 'components/**/*';
+// @import 'components/**/*';
+@import 'components/avatar';
+@import 'components/collapsible_card';
+@import 'components/content_editor';
+@import 'components/deployment_instance';
+@import 'components/detail_page';
+@import 'components/ref_selector';
+@import 'components/related_items_list';
+@import 'components/shortcuts_help';
+@import 'components/whats_new';
+@import 'components/severity/icons';
+@import 'components/upload_dropzone/upload_dropzone';
 
 // Vendors specific styles
-@import 'vendors/**/*';
+// @import 'vendors/**/*';
+@import 'vendors/atwho';
 
 // Styles for JS behaviors.
 @import 'behaviors';
 
 // EE-only stylesheets
-@import 'application_ee';
+// @import 'application_ee';
 
 // JH-only stylesheets
-@import 'application_jh';
+// @import 'application_jh';
 
 /* print styles */
 @media print {

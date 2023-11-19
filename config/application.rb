@@ -10,6 +10,7 @@ require 'action_controller/railtie'
 require 'action_view/railtie'
 require 'action_mailer/railtie'
 require 'action_cable/engine'
+require 'sprockets/railtie'
 require 'rails/test_unit/railtie'
 
 require 'gitlab/utils/all'
@@ -370,7 +371,7 @@ module Gitlab
     config.assets.precompile << "snippets.css"
     config.assets.precompile << "fonts.css"
     config.assets.precompile << "locale/**/app.js"
-    config.assets.precompile << "emoji_sprites.css"
+    config.assets.precompile << "emoji_sprites.sass.scss"
     config.assets.precompile << "errors.css"
     config.assets.precompile << "jira_connect.js"
 

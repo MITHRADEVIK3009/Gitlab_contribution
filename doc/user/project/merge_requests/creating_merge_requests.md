@@ -16,14 +16,16 @@ To create a merge request, you must follow the branch name guide. For more infor
 You can create a merge request from the list of merge requests.
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Merge requests**.
-1. In the upper-left corner, select **New merge request**.
-1. Complete the fields.
+1. On the left sidebar, select **Merge requests**.
+1. In the upper-right corner, select **New merge request**.
+1. Select the source branch that contains your changes.
+1. Select the target branch you want to merge your changes into.
 1. Select **Compare branches and continue**.
-1. Complete the fields.
+1. On the **New merge request** page, complete the fields.
 1. Select **Create merge request**.
 
-Merge requests follow a one-to-one branch relationship. Each target branch can have only one open merge request at a time.
+Merge requests follow a one-to-one branch relationship. Each target branch can have
+only one open merge request at a time.
 
 ## From an issue
 
@@ -37,12 +39,14 @@ Prerequisites:
 
 To create a merge request and branch from an issue:
 
-1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Issues** and find your issue.
-1. From the **Create merge request** dropdown list, select **Create merge request and branch**. You can use the default branch name, or create a different name. 
-1. Select **Create merge request**. 
-1. Complete the fields. 
-1. Select **Create merge request**.
+1. At the bottom of the issue description, select the **Create merge request**
+   dropdown list.
+1. In the dialog, make sure **Create merge request and branch** is selected.
+1. If you don't want to use the default branch name, enter a different **Branch name**.
+1. If you want to base your merge request on a tag, or a branch other than
+   the project's default branch, enter a **Source** branch.
+1. Select **Create merge request** to open the merge request form.
+1. Complete the fields in the **New merge request** form, then select **Create merge request**.
 
 When you create a branch from an issue, the issue ID is automatically included in the branch name. To change the default pattern, see [Configure default pattern for branch names from issues](../issues/managing_issues.md#closing-issues-automatically).
 

@@ -52,9 +52,7 @@ the description field displays the [issue closing pattern](../issues/managing_is
 `Closes #ID`, where `ID` is the ID of the issue. This closes the issue when the
 merge request is merged. 
 
-When you create a branch from an issue, the issue ID is automatically included in the branch name. To change the default pattern, see [Configure default pattern for branch names from issues](../issues/managing_issues.md#closing-issues-automatically).
-
-You can also begin your Git branch name with the issue number and a hyphen to link a merge request to an issue. For more information, see [Prefix branch names with issue numbers](../repository/branches/index.md#prefix-branch-names-with-issue-numbers).
+When you create a branch from an issue, the issue ID is automatically included in the branch name. To change the default pattern, see [Configure default pattern for branch names from issues](../issues/managing_issues.md#closing-issues-automatically). You can also begin your Git branch name with the issue number and a hyphen to link a merge request to an issue. For more information, see [Prefix branch names with issue numbers](../repository/branches/index.md#prefix-branch-names-with-issue-numbers).
 
 ## When you add, edit, or upload a file
 

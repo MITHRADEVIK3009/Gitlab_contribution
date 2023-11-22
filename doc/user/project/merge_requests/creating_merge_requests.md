@@ -31,14 +31,12 @@ only one open merge request at a time.
 
 > Create merge requests redirects to the merge request creation form [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/349566) in GitLab 14.8.
 
-Create a merge request and a branch from an issue. When you create a merge request from an issue, the new branch and merge request are marked as related to the issue. The issue automatically closes when the merge request is complete unless automatic issue closing is off. For more information, see [Disable automatic issue closing](../issues/managing_issues.md#disable-automatic-issue-closing).
-
-Prerequisites:
-
-- You must have at least the Developer role for the project.
+You can create a merge request and a branch, or only a branch, from an issue. When you create a merge request from an issue, the new branch and merge request are marked as related to the issue. The issue automatically closes when the merge request is complete unless automatic issue closing is off. For more information, see [Disable automatic issue closing](../issues/managing_issues.md#disable-automatic-issue-closing).
 
 To create a merge request and branch from an issue:
 
+1. On the left sidebar, select **Search or go to** and find your project.
+1. On the left sidebar, select **Issues** and find your issue.
 1. At the bottom of the issue description, select the **Create merge request**
    dropdown list.
 1. In the dialog, make sure **Create merge request and branch** is selected.
@@ -47,6 +45,12 @@ To create a merge request and branch from an issue:
    the project's default branch, enter a **Source** branch.
 1. Select **Create merge request** to open the merge request form.
 1. Complete the fields in the **New merge request** form, then select **Create merge request**.
+
+After the branch is created, you can edit files in the repository to fix
+the issue. When a merge request is created from the new branch,
+the description field displays the [issue closing pattern](../issues/managing_issues.md#closing-issues-automatically)
+`Closes #ID`, where `ID` is the ID of the issue. This closes the issue when the
+merge request is merged. 
 
 When you create a branch from an issue, the issue ID is automatically included in the branch name. To change the default pattern, see [Configure default pattern for branch names from issues](../issues/managing_issues.md#closing-issues-automatically).
 

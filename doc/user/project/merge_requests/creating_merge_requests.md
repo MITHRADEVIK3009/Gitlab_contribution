@@ -29,7 +29,7 @@ only one open merge request at a time.
 
 ## From an issue
 
-> Create merge requests redirects to the merge request creation form [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/349566) in GitLab 14.8.
+> [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/349566) the Create merge request button to open the merge request creation form in GitLab 14.8.
 
 You can create a merge request and a branch, or only a branch, from an issue. When you create a merge request from an issue, the new branch and merge request are marked as related to the issue. The issue automatically closes when the merge request is complete unless automatic issue closing is off. For more information, see [Disable automatic issue closing](../issues/managing_issues.md#disable-automatic-issue-closing).
 

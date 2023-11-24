@@ -100,6 +100,72 @@ RSpec.describe 'Query.runners', feature_category: :fleet_visibility do
           let(:expected_runners) { instance_runner }
 
           it_behaves_like 'a working graphql query returning expected runners'
+
+          context 'when requested managers filtered by status' do
+            before_all do
+              freeze_time
+            end
+
+            after :all do
+              unfreeze_time
+            end
+
+            let(:fields) do
+              <<~QUERY
+                nodes {
+                  managers(status: #{manager_status}) {
+                    nodes {
+                      #{all_graphql_fields_for('CiRunnerManager', max_depth: 1)}
+                    }
+                  }
+                }
+              QUERY
+            end
+
+            let_it_be(:offline_runner_manager) do
+              create(:ci_runner_machine, runner: instance_runner, contacted_at: 2.hours.ago)
+            end
+
+            let_it_be(:online_runner_manager) do
+              create(:ci_runner_machine, runner: instance_runner, contacted_at: 1.second.ago)
+            end
+
+            let_it_be(:never_contacted_runner_manager) do
+              create(:ci_runner_machine, runner: instance_runner, contacted_at: nil)
+            end
+
+            let_it_be(:stale_runner_manager) do
+              create(
+                :ci_runner_machine,
+                runner: instance_runner,
+                created_at: Ci::RunnerManager.stale_deadline - 1.second,
+                contacted_at: nil
+              )
+            end
+
+            Ci::RunnerManager::AVAILABLE_STATUSES.each do |manager_status|
+              context "for #{manager_status}" do
+                let(:manager_status) { manager_status.upcase }
+
+                it 'returns expected runner managers' do
+                  post_graphql(query, current_user: current_user)
+
+                  expected_runner_managers =
+                    if manager_status == 'never_contacted'
+                      [never_contacted_runner_manager, stale_runner_manager]
+                    else
+                      send("#{manager_status}_runner_manager")
+                    end
+
+                  expect(graphql_data_at(:runners, :nodes, :managers, :nodes)).to contain_exactly(
+                    *Array(expected_runner_managers).map do |expected_runner_manager|
+                      a_graphql_entity_for(expected_runner_manager)
+                    end
+                  )
+                end
+              end
+            end
+          end
         end
 
         context 'runner_type is PROJECT_TYPE and status is NEVER_CONTACTED' do

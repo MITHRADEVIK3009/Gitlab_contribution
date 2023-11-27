@@ -47,6 +47,7 @@ describe('Customer relations contacts root app', () => {
         groupIssuesPath: '/issues',
         canAdminCrmContact,
         textQuery,
+        groupCrmOrganizationsPath: '/orgs',
       },
       apolloProvider: fakeApollo,
     });
@@ -93,6 +94,15 @@ describe('Customer relations contacts root app', () => {
       filterSearchTokens: [],
     });
     expect(findLoadingIcon().exists()).toBe(true);
+  });
+
+  it('should render `View organizations` link', () => {
+    mountComponent();
+
+    const link = wrapper.findByTestId('organizations-link');
+
+    expect(link.exists()).toBe(true);
+    expect(link.attributes('href')).toBe('/orgs');
   });
 
   describe('new contact button', () => {

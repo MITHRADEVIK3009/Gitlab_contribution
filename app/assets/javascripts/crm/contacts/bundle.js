@@ -29,6 +29,7 @@ export default () => {
     canAdminCrmContact,
     groupId,
     textQuery,
+    groupCrmOrganizationsPath,
   } = el.dataset;
 
   const router = new VueRouter({
@@ -47,6 +48,7 @@ export default () => {
       canAdminCrmContact: parseBoolean(canAdminCrmContact),
       groupId,
       textQuery,
+      groupCrmOrganizationsPath,
     },
     render(createElement) {
       return createElement(CrmContactsRoot);

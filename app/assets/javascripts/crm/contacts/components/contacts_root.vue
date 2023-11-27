@@ -22,7 +22,13 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  inject: ['canAdminCrmContact', 'groupFullPath', 'groupIssuesPath', 'textQuery'],
+  inject: [
+    'canAdminCrmContact',
+    'groupCrmOrganizationsPath',
+    'groupFullPath',
+    'groupIssuesPath',
+    'textQuery',
+  ],
   data() {
     return {
       contacts: { list: [] },
@@ -147,6 +153,7 @@ export default {
     title: s__('Crm|Customer relations contacts'),
     newContact: s__('Crm|New contact'),
     errorMsg: __('Something went wrong. Please try again.'),
+    viewOrganizations: s__('Crm|View organizations'),
   },
   EDIT_ROUTE_NAME,
   NEW_ROUTE_NAME,
@@ -191,11 +198,16 @@ export default {
       @error-alert-dismissed="errorAlertDismissed"
     >
       <template #header-actions>
-        <router-link v-if="canAdminCrmContact" :to="{ name: $options.NEW_ROUTE_NAME }">
-          <gl-button class="gl-my-3 gl-mr-5" variant="confirm" data-testid="new-contact-button">
-            {{ $options.i18n.newContact }}
-          </gl-button>
-        </router-link>
+        <div>
+          <a data-testid="organizations-link" :href="groupCrmOrganizationsPath">{{
+            $options.i18n.viewOrganizations
+          }}</a>
+          <router-link v-if="canAdminCrmContact" :to="{ name: $options.NEW_ROUTE_NAME }">
+            <gl-button class="gl-my-3 gl-mr-5" variant="confirm" data-testid="new-contact-button">
+              {{ $options.i18n.newContact }}
+            </gl-button>
+          </router-link>
+        </div>
       </template>
 
       <template #title>

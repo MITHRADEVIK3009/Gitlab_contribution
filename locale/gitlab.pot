@@ -13039,9 +13039,6 @@ msgstr ""
 msgid "Contact support"
 msgstr ""
 
-msgid "Contacts"
-msgstr ""
-
 msgid "Container Registry"
 msgstr ""
 
@@ -14701,6 +14698,9 @@ msgstr ""
 msgid "Crm|Organization has been updated."
 msgstr ""
 
+msgid "Crm|View organizations"
+msgstr ""
+
 msgid "Cron time zone"
 msgstr ""
 
@@ -14824,13 +14824,7 @@ msgstr ""
 msgid "Custom range"
 msgstr ""
 
-msgid "Customer contacts"
-msgstr ""
-
 msgid "Customer experience improvement and third-party offers"
-msgstr ""
-
-msgid "Customer organizations"
 msgstr ""
 
 msgid "Customer relations"

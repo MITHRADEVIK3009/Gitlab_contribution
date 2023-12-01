@@ -15920,6 +15920,9 @@ msgstr ""
 msgid "Continue with:"
 msgstr ""
 
+msgid "Continue working"
+msgstr ""
+
 msgid "Continue…"
 msgstr ""
 
@@ -23583,6 +23586,12 @@ msgid "Expiration date"
 msgstr ""
 
 msgid "Expiration date (optional)"
+msgstr ""
+
+msgid "Expire session from creation date"
+msgstr ""
+
+msgid "Expire session from date of creation rather than last activity"
 msgstr ""
 
 msgid "Expired"
@@ -39551,6 +39560,12 @@ msgstr ""
 msgid "Open raw"
 msgstr ""
 
+msgid "Open session expiration banner"
+msgstr ""
+
+msgid "Open session expiration modal"
+msgstr ""
+
 msgid "Open: %{open}"
 msgstr ""
 
@@ -53277,6 +53292,21 @@ msgid "Session ID"
 msgstr ""
 
 msgid "Session duration (minutes)"
+msgstr ""
+
+msgid "SessionExpire|Your session expires in %{humanReadableTimeRemaining} because your administrator has enabled %{linkStart}expire session from creation%{linkEnd}. Please sign in again."
+msgstr ""
+
+msgid "SessionExpire|Your session expires in %{humanReadableTimeRemaining} because your administrator has enabled %{linkStart}expire session from creation%{linkEnd}. Save your work and sign in again."
+msgstr ""
+
+msgid "SessionExpire|Your session expires soon"
+msgstr ""
+
+msgid "SessionExpire|Your session has expired"
+msgstr ""
+
+msgid "SessionExpire|Your session has expired because your administrator has enabled %{linkStart}expire session from creation%{linkEnd}. Please sign in again."
 msgstr ""
 
 msgid "Session|There was a error loading the user verification challenge. Refresh to try again."

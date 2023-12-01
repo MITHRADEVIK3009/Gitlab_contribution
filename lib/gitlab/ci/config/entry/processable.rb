@@ -36,7 +36,6 @@ module Gitlab
               with_options allow_nil: true do
                 validates :extends, array_of_strings_or_string: true
                 validates :rules, nested_array_of_hashes_or_arrays: { max_level: MAX_NESTING_LEVEL }
-                validates :resource_group, type: String
               end
             end
 
@@ -72,6 +71,10 @@ module Gitlab
 
             entry :environment, Entry::Environment,
               description: 'Environment configuration for this job.',
+              inherit: false
+
+            entry :resource_group, ::Gitlab::Ci::Config::Entry::ResourceGroup,
+              description: 'Resource group configuration for this job',
               inherit: false
 
             attributes :extends, :rules, :resource_group
@@ -133,7 +136,8 @@ module Gitlab
               except: except_value,
               environment: environment_defined? ? environment_value : nil,
               environment_name: environment_defined? ? environment_value[:name] : nil,
-              resource_group: resource_group }.compact
+              resource_group: resource_group_defined? ? resource_group_value : nil,
+              resource_group_key: resource_group_defined ? resource_group_value[:key] : nil }.compact
           end
 
           def root_variables_inheritance

@@ -8,18 +8,23 @@ module Gitlab
           class ResourceGroup < Seed::Base
             include Gitlab::Utils::StrongMemoize
 
-            attr_reader :processable, :resource_group_key
+            attr_reader :processable, :resource_group_value
 
-            def initialize(processable, resource_group_key)
+            def initialize(processable, resource_group_value)
               @processable = processable
-              @resource_group_key = resource_group_key
+              @resource_group_value = resource_group_value
+              @resource_group_key = resource_group_value[:key]
             end
 
             def to_resource
-              return unless resource_group_key.present?
+              return unless resource_group_value.present?
 
               resource_group = processable.project.resource_groups
                 .safe_find_or_create_by(key: expanded_resource_group_key)
+
+              if resource_group_value.key?(:process_mode)
+                resource_group.update(process_mode: resource_group_value[:process_mode])
+              end
 
               resource_group if resource_group.persisted?
             end
@@ -28,7 +33,7 @@ module Gitlab
 
             def expanded_resource_group_key
               strong_memoize(:expanded_resource_group_key) do
-                ExpandVariables.expand(resource_group_key, -> { variables })
+                ExpandVariables.expand(@resource_group_key, -> { variables })
               end
             end
 

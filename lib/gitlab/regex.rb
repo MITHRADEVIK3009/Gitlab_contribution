@@ -74,11 +74,11 @@ module Gitlab
       "can contain only letters, digits, '-', '_', '/', '$', '{', '}', '.', and spaces, but it cannot start or end with '/'"
     end
 
-    def resource_group_name_regex
+    def resource_group_key_regex
       environment_name_regex
     end
 
-    def resource_group_name_regex_message
+    def resource_group_key_regex_message
       environment_name_regex_message
     end
 

@@ -18,10 +18,10 @@ module Gitlab
           def ensure_resource_group(processable)
             return unless processable.is_a?(::Ci::Processable)
 
-            key = processable.options.delete(:resource_group_key)
+            value = processable.options.delete(:resource_group_value)
 
             resource_group = ::Gitlab::Ci::Pipeline::Seed::Processable::ResourceGroup
-              .new(processable, key).to_resource
+              .new(processable, value).to_resource
 
             processable.resource_group = resource_group
           end

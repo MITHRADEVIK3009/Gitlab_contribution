@@ -1017,18 +1017,16 @@ RSpec.describe Gitlab::Auth::AuthFinders, feature_category: :system_access do
       include_examples 'finds user when job token allowed'
     end
 
-    context 'when route setting is basic auth' do
-      let(:route_authentication_setting) { { job_token_allowed: :basic_auth } }
+    context 'when route setting allows job_token and token is provided via basic auth' do
+      let(:route_authentication_setting) { { job_token_allowed: true } }
 
-      context 'when the token is provided via basic auth' do
-        let(:username) { ::Gitlab::Auth::CI_JOB_USER }
+      let(:username) { ::Gitlab::Auth::CI_JOB_USER }
 
-        before do
-          set_basic_auth_header(username, token)
-        end
-
-        it { is_expected.to eq(user) }
+      before do
+        set_basic_auth_header(username, token)
       end
+
+      it { is_expected.to eq(user) }
 
       include_examples 'finds user when job token allowed'
     end

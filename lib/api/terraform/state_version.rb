@@ -51,7 +51,7 @@ module API
             ]
             tags %w[terraform_state]
           end
-          route_setting :authentication, basic_auth_personal_access_token: true, job_token_allowed: :basic_auth
+          route_setting :authentication, basic_auth_personal_access_token: true, job_token_allowed: true
           get do
             find_version(params[:serial]) do |version|
               env['api.format'] = :binary # Bypass json serialization
@@ -69,7 +69,7 @@ module API
             ]
             tags %w[terraform_state]
           end
-          route_setting :authentication, basic_auth_personal_access_token: true, job_token_allowed: :basic_auth
+          route_setting :authentication, basic_auth_personal_access_token: true, job_token_allowed: true
           delete do
             authorize! :admin_terraform_state, user_project
 

@@ -144,6 +144,9 @@ class User < MainClusterwide::ApplicationRecord
   # Virtual attribute for impersonator
   attr_accessor :impersonator
 
+  # Indicate the login is being initiated with Passkeys
+  attr_accessor :sign_in_with_passkeys
+
   #
   # Relations
   #

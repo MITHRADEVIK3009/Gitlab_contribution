@@ -73,6 +73,71 @@ RSpec.describe SessionsController, feature_category: :system_access do
     it_behaves_like "switches to user preferred language", 'Sign in'
   end
 
+  describe 'new with passkeys' do
+    context 'when feature flag disabled' do
+      let(:user) { create(:user) }
+
+      render_views
+
+      before do
+        stub_feature_flags(show_account_passkeys: false)
+      end
+
+      it 'does not show Passkeys option in the sign page' do
+        get(:new)
+
+        expect(response).to render_template(:new)
+        expect(response).not_to render_template('devise/shared/_signin_with_passkeys')
+
+        expect(response.body).not_to include('or sign in with passkeys')
+        expect(response.body).to include('Sign in')
+      end
+
+      it 'return redirect to sign_in when trying to access the disabled passkeys route' do
+        get(:new_with_passkeys)
+
+        expect(response).to have_gitlab_http_status(:redirect)
+        expect(response).to redirect_to(new_user_session_path)
+      end
+
+      it 'returns 3xx after sign_in' do
+        sign_in(user)
+
+        get(:new_with_passkeys)
+
+        expect(response).to have_gitlab_http_status(:redirect)
+      end
+    end
+
+    context 'when feature flag enabled' do
+      render_views
+
+      before do
+        stub_feature_flags(show_account_passkeys: true)
+      end
+
+      it 'does show Passkeys option in the sign page' do
+        get(:new)
+
+        expect(response).to render_template(:new)
+        expect(response).to render_template('devise/shared/_signin_with_passkeys')
+
+        expect(response.body).to include('or sign in with passkeys')
+      end
+
+      it 'display sign in with passkeys page' do
+        get(:new_with_passkeys)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to render_template('devise/sessions/new_with_passkeys')
+
+        expect(response.body).to include('Sign in with passkeys')
+        expect(response.body).to include('Username')
+        expect(response.body).to include('Remember me')
+      end
+    end
+  end
+
   describe '#create' do
     it_behaves_like 'known sign in' do
       let(:user) { create(:user) }

@@ -2,11 +2,14 @@
 
 class Profiles::AccountsController < Profiles::ApplicationController
   include AuthHelper
+  include WebAuthnHelper
 
   feature_category :system_access
   urgency :low, [:show]
 
   def show
+    @registrations = webauthn_registrations if Feature.enabled?(:show_account_passkeys)
+
     push_frontend_feature_flag(:delay_delete_own_user)
     render(locals: show_view_variables)
   end

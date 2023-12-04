@@ -56,6 +56,23 @@
     - data = { initial_username: current_user.username, root_url: root_url, action_url: update_username_profile_path(format: :json) }
     #update-username{ data: data }
 
+- if Feature.enabled?(:show_account_passkeys)
+  .settings-section.js-search-settings-section
+    .settings-sticky-header
+      .settings-sticky-header-inner
+        %h4.gl-my-0
+          = s_('Passkeys')
+    %p.gl-text-secondary
+      = s_('Passkeys are a replacement for passwords that provide faster, easier, and more secure sign-ins to websites and apps across a user’s devices.')
+
+    .col-lg-8
+      - if @registrations.present?
+        = render 'profiles/accounts/passkeys', registrations: @registrations
+      - else
+        .settings-message
+          = _("You don't have any Passkeys registered yet.")
+
+
 - if prevent_delete_account?
   .settings-section.js-search-settings-section
     .settings-sticky-header

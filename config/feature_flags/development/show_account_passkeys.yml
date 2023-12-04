@@ -1,0 +1,8 @@
+---
+name: show_account_passkeys
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/135324
+rollout_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/434290
+milestone: '16.7'
+type: development
+group: group::authentication
+default_enabled: false

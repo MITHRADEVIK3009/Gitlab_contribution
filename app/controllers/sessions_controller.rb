@@ -63,6 +63,14 @@ class SessionsController < Devise::SessionsController
     super
   end
 
+  def new_with_passkeys
+    if Feature.disabled?(:show_account_passkeys)
+      return redirect_to profile_account_path if current_user.present?
+
+      redirect_to new_user_session_path
+    end
+  end
+
   def create
     super do |resource|
       # User has successfully signed in, so clear any unused reset token
@@ -206,7 +214,9 @@ class SessionsController < Devise::SessionsController
   end
 
   def user_params
-    params.require(:user).permit(:login, :password, :remember_me, :otp_attempt, :device_response)
+    permitted_list = [:login, :password, :remember_me, :otp_attempt, :device_response]
+    permitted_list << :sign_in_with_passkeys if Feature.enabled?(:show_account_passkeys)
+    params.require(:user).permit(permitted_list)
   end
 
   def find_user

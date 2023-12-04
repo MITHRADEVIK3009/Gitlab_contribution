@@ -72,6 +72,9 @@ devise_scope :user do
       redirect_path = req.session.delete(:auth_on_failure_path)
       redirect_path || Rails.application.routes.url_helpers.new_user_session_path
     }
+
+  # Passkeys sign in (still behind :show_account_passkeys feature flag)
+  get '/users/passkeys/sign_in', to: 'sessions#new_with_passkeys'
 end
 
 scope '-/users', module: :users do

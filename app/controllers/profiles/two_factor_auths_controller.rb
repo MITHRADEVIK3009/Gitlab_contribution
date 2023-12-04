@@ -10,6 +10,8 @@ class Profiles::TwoFactorAuthsController < Profiles::ApplicationController
 
   feature_category :system_access
 
+  include WebAuthnHelper
+
   def show
     setup_show_page
   end
@@ -170,16 +172,6 @@ class Profiles::TwoFactorAuthsController < Profiles::ApplicationController
     session[:challenge] = options.challenge
 
     gon.push(webauthn: { options: options, app_id: u2f_app_id })
-  end
-
-  def webauthn_registrations
-    current_user.webauthn_registrations.map do |webauthn_registration|
-      {
-        name: webauthn_registration.name,
-        created_at: webauthn_registration.created_at,
-        delete_path: profile_webauthn_registration_path(webauthn_registration)
-      }
-    end
   end
 
   def webauthn_options

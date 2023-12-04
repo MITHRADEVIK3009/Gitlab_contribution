@@ -463,6 +463,13 @@ Settings.gravatar['ssl_url']    ||= 'https://secure.gravatar.com/avatar/%{hash}?
 Settings.gravatar['host']         = Settings.host_without_www(Settings.gravatar['plain_url'])
 
 #
+# Open Policy Agent
+#
+Settings['openpolicyagent'] ||= {}
+Settings.openpolicyagent['enabled']   = false if Settings.openpolicyagent['enabled'].nil?
+Settings.openpolicyagent['url']     ||= 'http://localhost:8082/v1'
+
+#
 # Cron Jobs
 #
 Settings['cron_jobs'] ||= {}

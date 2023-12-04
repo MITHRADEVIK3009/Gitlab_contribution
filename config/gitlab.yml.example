@@ -1282,6 +1282,10 @@ production: &base
     # username_file: /home/git/gitlab/.gitlab_zoekt_username
     # password_file: /home/git/gitlab/.gitlab_zoekt_password
 
+  openpolicyagent:
+    enabled: false
+    # url: https://localhost:8082
+
   ## GitLab Elasticsearch settings
   elasticsearch:
     indexer_path: /home/git/gitlab-elasticsearch-indexer/

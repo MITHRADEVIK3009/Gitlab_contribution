@@ -81,7 +81,7 @@ RSpec.describe API::ComposerPackages, feature_category: :package_registry do
             :PUBLIC  | nil        | nil   | nil   | :success      | true # Anonymous User
             :PRIVATE | :developer | :user | true  | :success      | true
             :PRIVATE | :developer | :user | false | :unauthorized | false
-            :PRIVATE | :developer | :job  | true  | :success      | false # Anonymous User - fallback
+            :PRIVATE | :developer | :job  | true  | :success      | true # Anonymous User - fallback
             :PRIVATE | :guest     | :user | true  | :success      | false
             :PRIVATE | :guest     | :user | false | :unauthorized | false
             :PRIVATE | :guest     | :job  | true  | :success      | false # Anonymous User - fallback
@@ -128,16 +128,16 @@ RSpec.describe API::ComposerPackages, feature_category: :package_registry do
 
         context 'with token auth' do
           where(:member_role, :token_type, :valid_token, :shared_examples_name, :expected_status, :package_returned) do
-            :developer  | :user | true  | 'Composer package index'       | :success      | true
-            :developer  | :user | false | 'process Composer api request' | :unauthorized | false
-            :developer  | :job  | true  | 'process Composer api request' | :unauthorized | false
-            :guest      | :user | true  | 'Composer package index'       | :success      | false
-            :guest      | :user | false | 'process Composer api request' | :unauthorized | false
-            :guest      | :job  | true  | 'process Composer api request' | :unauthorized | false
-            nil         | :user | true  | 'Composer package index'       | :not_found    | false
-            nil         | :user | false | 'Composer package index'       | :unauthorized | false
-            nil         | :job  | true  | 'process Composer api request' | :unauthorized | false
-            nil         | nil   | nil   | 'process Composer api request' | :unauthorized | false # Anonymous User
+            :developer | :user | true  | 'Composer package index'       | :success      | true
+            :developer | :user | false | 'process Composer api request' | :unauthorized | false
+            :developer | :job  | true  | 'Composer package index'       | :success      | true
+            :guest     | :user | true  | 'Composer package index'       | :success      | false
+            :guest     | :user | false | 'process Composer api request' | :unauthorized | false
+            :guest     | :job  | true  | 'Composer package index'       | :success      | false
+            nil        | :user | true  | 'Composer package index'       | :not_found    | false
+            nil        | :user | false | 'Composer package index'       | :unauthorized | false
+            nil        | :job  | true  | 'process Composer api request' | :not_found    | false
+            nil        | nil   | nil   | 'process Composer api request' | :unauthorized | false # Anonymous User
           end
 
           with_them do

@@ -176,7 +176,7 @@ RSpec.describe 'OpenID Connect requests', feature_category: :system_access do
       end
 
       it 'includes the GitLab root URL' do
-        expect(@payload['iss']).to eq Gitlab.config.gitlab.url
+        expect(@payload['iss']).to eq File.join(Gitlab.config.gitlab.url, '')
       end
 
       it 'includes the time of the last authentication', :clean_gitlab_redis_shared_state do
@@ -281,7 +281,7 @@ RSpec.describe 'OpenID Connect requests', feature_category: :system_access do
       get '/.well-known/openid-configuration'
 
       expect(response).to have_gitlab_http_status(:ok)
-      expect(json_response['issuer']).to eq('http://localhost')
+      expect(json_response['issuer']).to eq('http://localhost/')
       expect(json_response['jwks_uri']).to eq('http://www.example.com/oauth/discovery/keys')
       expect(json_response['scopes_supported']).to match_array expected_scopes
     end
@@ -291,7 +291,7 @@ RSpec.describe 'OpenID Connect requests', feature_category: :system_access do
         get '/.well-known/openid-configuration', headers: cors_request_headers
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response['issuer']).to eq('http://localhost')
+        expect(json_response['issuer']).to eq('http://localhost/')
         expect(json_response['jwks_uri']).to eq('http://www.example.com/oauth/discovery/keys')
         expect(json_response['scopes_supported']).to match_array expected_scopes
       end

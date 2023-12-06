@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 Doorkeeper::OpenidConnect.configure do
-  issuer Gitlab.config.gitlab.url
+  # Add trailing slash to URL if needed. See https://gitlab.com/gitlab-org/gitlab/-/issues/424464
+  issuer File.join(Gitlab.config.gitlab.url, '')
 
   signing_key Rails.application.secrets.openid_connect_signing_key
 

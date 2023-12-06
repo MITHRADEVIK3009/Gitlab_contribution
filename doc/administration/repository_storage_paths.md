@@ -29,6 +29,8 @@ For more information on:
 ## Hashed storage
 
 > - **Storage name** field [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/128416) from **Gitaly storage name** and **Relative path** field [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/128416) from **Gitaly relative path** in GitLab 16.3.
+> - In GitLab 13.0, hashed storage is enabled by default and legacy storage is deprecated. With the release of GitLab 14.0, support for legacy storage, where repository paths were generated based on the user's name and project, has been completely removed. For users on GitLab 13.0 and later, it is no longer possible to switch new projects to legacy storage, and the option to choose between hashed and legacy storage in the admin area has been disabled.
+> - In GitLab 13.0 and subsequent versions, [hashed storage has become the only method for managing GitLab repositories]((https://archives.docs.gitlab.com/14.10/ee/administration/raketasks/storage.html)). This approach ensures paths to repositories and files are generated based on unique hash codes, significantly enhancing the system's security and scalability.
 
 Hashed storage stores projects on disk in a location based on a hash of the project's ID. This makes the folder
 structure immutable and eliminates the need to synchronize state from URLs to disk structure. This means that renaming a

@@ -1437,7 +1437,7 @@ Use when the troubleshooting solution fixes the issue permanently. A resolution 
 
 - The resolution for this issue is to update the `.gitlab-ci.yml` file to the `rules` syntax.
 
-See also [workaround](index.md#workaround).
+See also [workaround](#workaround).
 
 ## requirements
 
@@ -1895,7 +1895,7 @@ Use when the troubleshooting solution is a temporary fix. A workaround is usuall
 
 - The workaround is to (temporarily) pin your templates to the deprecated versions.
 
-See also [resolution](index.md#resolution).
+See also [resolution](#resolution).
 
 ## while
 

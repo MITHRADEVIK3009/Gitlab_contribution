@@ -758,8 +758,8 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
       expect(subject.by_name_and_file_name(package.name, package_file.file_name)).to eq(package)
     end
 
-    it 'will raise error if not found' do
-      expect { subject.by_name_and_file_name('foo', 'foo-5.5.5.tgz') }.to raise_error(ActiveRecord::RecordNotFound)
+    it 'returns nil' do
+      expect(subject.by_name_and_file_name('foo', 'foo-5.5.5.tgz')).to eq(nil)
     end
   end
 

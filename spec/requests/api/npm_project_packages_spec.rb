@@ -244,6 +244,39 @@ RSpec.describe API::NpmProjectPackages, feature_category: :package_registry do
         it_behaves_like 'successfully downloads the file'
       end
     end
+
+    context 'request forwarding' do
+      using RSpec::Parameterized::TableSyntax
+
+      shared_examples 'redirecting the request' do
+        it_behaves_like 'returning response status', :redirect
+      end
+
+      shared_examples 'package not found' do
+        it_behaves_like 'returning response status', :not_found
+      end
+
+      where(:forward, :package_in_project, :shared_examples_name) do
+        true  | true  | 'successfully downloads the file'
+        true  | false | 'redirecting the request'
+        false | true  | 'successfully downloads the file'
+        false | false | 'package not found'
+      end
+
+      with_them do
+        let(:package_file) do
+          next super() if package_in_project
+
+          instance_double(Packages::PackageFile, file_name: 'does-not-exist')
+        end
+
+        before do
+          project.group.package_settings.update!(npm_package_requests_forwarding: forward)
+        end
+
+        it_behaves_like params[:shared_examples_name]
+      end
+    end
   end
 
   describe 'PUT /api/v4/projects/:id/packages/npm/:package_name' do

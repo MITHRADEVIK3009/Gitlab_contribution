@@ -242,7 +242,7 @@ class Packages::Package < ApplicationRecord
   def self.by_name_and_file_name(name, file_name)
     with_name(name)
       .joins(:package_files)
-      .where(packages_package_files: { file_name: file_name }).last!
+      .where(packages_package_files: { file_name: file_name }).last
   end
 
   def self.by_file_name_and_sha256(file_name, sha256)

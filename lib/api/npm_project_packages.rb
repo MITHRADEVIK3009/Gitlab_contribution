@@ -2,6 +2,7 @@
 module API
   class NpmProjectPackages < ::API::Base
     helpers ::API::Helpers::Packages::Npm
+    helpers ::API::Helpers::Packages::DependencyProxyHelpers
 
     feature_category :package_registry
     urgency :low
@@ -40,14 +41,16 @@ module API
         package = project.packages.npm
           .by_name_and_file_name(params[:package_name], params[:file_name])
 
-        not_found!('Package') unless package
+        redirect_registry_request(forward_to_registry: package.nil?, package_type: :npm, target: project) do
+          not_found!('Package') unless package
 
-        package_file = ::Packages::PackageFileFinder
-          .new(package, params[:file_name]).execute!
+          package_file = ::Packages::PackageFileFinder
+            .new(package, params[:file_name]).execute!
 
-        track_package_event('pull_package', :npm, category: 'API::NpmPackages', project: project, namespace: project.namespace)
+          track_package_event('pull_package', :npm, category: 'API::NpmPackages', project: project, namespace: project.namespace)
 
-        present_package_file!(package_file)
+          present_package_file!(package_file)
+        end
       end
 
       desc 'Create or deprecate NPM package' do

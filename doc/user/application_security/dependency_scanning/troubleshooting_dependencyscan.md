@@ -15,7 +15,7 @@ The workaround is to use debug-level logging to collect more detailed logs and i
 Some dependency definition files are not yet supported.
 However, you can use Dependency Scanning for unsupported languages. Use a language, a pacakage manager, or a third-party tool to the convert the definition file into a supported format. For more information on supported languages, see ["Supported languages" section](#supported-languages-and-package-managers).
 
-To use Depenency scanning for unsupported languages"
+To use Depenency scanning for unsupported languages:
 
 1. Define a dedicated converter job in your `.gitlab-ci.yml` file.
    Use a suitable Docker image, script, or both to facilitate the conversion.

@@ -16,7 +16,7 @@ The workaround is to use debug-level logging to collect more detailed logs and i
 ## Working around missing support for certain languages or package managers
 
 Some dependency definition files are not yet supported.
-However, you can use Dependency Scanning for unsupported languages. Use a language, a pacakage manager, or a third-party tool to the convert the definition file into a supported format. For more information, see [Supported languages](../user/application_security/dependency_scanning/index.md#supported-languages-and-package-managers).
+However, you can use Dependency Scanning for unsupported languages. Use a language, a pacakage manager, or a third-party tool to the convert the definition file into a supported format. For more information, see [Supported languages](../user/application_security/dependency_scanning.md#supported-languages-and-package-managers).
 
 https://docs.gitlab.com/ee/user/application_security/dependency_scanning/index.html#supported-languages-and-package-managers
 

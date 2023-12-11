@@ -4,7 +4,8 @@ When working with dependency scanning, you might encounter the following issues.
 
 ## Debug-level logging
 
-WARNING: Debug logging can be a serious security risk. The output may contain the content of environment variables and other secrets available to the job. The output is uploaded to the GitLab server and is visible in job logs.
+WARNING: 
+Debug logging can be a serious security risk. The output may contain the content of environment variables and other secrets available to the job. The output is uploaded to the GitLab server and is visible in job logs.
 
 You might encounter an error related to logging levels. This issue occurs when the logging level is not configured correctly in the `.gitlab-ci.yml` file.
 
@@ -13,7 +14,7 @@ The workaround is to use debug-level logging to collect more detailed logs and i
 ## Working around missing support for certain languages or package managers
 
 Some dependency definition files are not yet supported.
-However, you can use Dependency Scanning for unsupported languages. Use a language, a pacakage manager, or a third-party tool to the convert the definition file into a supported format. For more information on supported languages, see ["Supported languages" section](#supported-languages-and-package-managers).
+However, you can use Dependency Scanning for unsupported languages. Use a language, a pacakage manager, or a third-party tool to the convert the definition file into a supported format. For more information on supported languages, see [Supported languages](../../user/application_security/dependency_scanning/index.md#supported-languages-and-package-managers).
 
 To use Depenency scanning for unsupported languages:
 

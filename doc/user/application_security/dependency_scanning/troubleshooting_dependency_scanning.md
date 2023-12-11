@@ -1,3 +1,9 @@
+---
+stage: Secure
+group: Static Analysis
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+---
+
 # Troubleshooting Dependency Scanning **(FREE ALL)**
 
 When working with dependency scanning, you might encounter the following issues.
@@ -16,7 +22,7 @@ The workaround is to use debug-level logging to collect more detailed logs and i
 ## Working around missing support for certain languages or package managers
 
 Some dependency definition files are not yet supported.
-However, you can use Dependency Scanning for unsupported languages. Use a language, a pacakage manager, or a third-party tool to the convert the definition file into a supported format. For more information, see [Supported languages](../user/application_security/dependency_scanning.md#supported-languages-and-package-managers).
+However, you can use Dependency Scanning for unsupported languages. Use a language, a pacakage manager, or a third-party tool to the convert the definition file into a supported format. For more information, see [Supported languages](../../../dependency_scanning/index.md#supported-languages-and-package-managers).
 
 https://docs.gitlab.com/ee/user/application_security/dependency_scanning/index.html#supported-languages-and-package-managers
 

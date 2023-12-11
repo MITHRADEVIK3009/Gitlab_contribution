@@ -4,9 +4,10 @@ When working with dependency scanning, you might encounter the following issues.
 
 ## Debug-level logging
 
-WARNING: 
-
+```markdown
+WARNING:
 Debug logging can be a serious security risk. The output may contain the content of environment variables and other secrets available to the job. The output is uploaded to the GitLab server and is visible in job logs.
+```
 
 You might encounter an error related to logging levels. This issue occurs when the logging level is not configured correctly in the `.gitlab-ci.yml` file.
 

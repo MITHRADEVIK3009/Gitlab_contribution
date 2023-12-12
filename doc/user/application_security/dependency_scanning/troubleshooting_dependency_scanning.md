@@ -22,9 +22,9 @@ The workaround is to use debug-level logging to collect more detailed logs and i
 ## Working around missing support for certain languages or package managers
 
 Some dependency definition files are not yet supported.
-However, you can use Dependency Scanning for unsupported languages. Use a language, a pacakage manager, or a third-party tool to the convert the definition file into a supported format. For more information, see [Supported languages](../index.md#supported-languages-and-package-managers).
+However, you can use Dependency Scanning for unsupported languages. Use a language, a package manager, or a third-party tool to the convert the definition file into a supported format. For more information, see [Supported languages](../index.md#supported-languages-and-package-managers).
 
-To use Depenency scanning for unsupported languages:
+To use Dependency scanning for unsupported languages:
 
 1. Define a dedicated converter job in your `.gitlab-ci.yml` file.
    Use a suitable Docker image, script, or both to facilitate the conversion.
@@ -120,7 +120,7 @@ The lock file is cached during the build phase and passed to the dependency scan
 scan occurs. Because the cache is downloaded before the analyzer run occurs, the existence of a lock
 file in the `CI_BUILDS_DIR` directory triggers the dependency scanning job.
 
-We recommend committing the lock files, which prevents this warning.
+To prevent this warning, lock files should be committed. 
 
 ## You no longer get the latest Docker image after setting `DS_MAJOR_VERSION` or `DS_ANALYZER_IMAGE`
 
@@ -134,7 +134,7 @@ analyzers, edit your `.gitlab-ci.yml` file and either:
   line as found in our [current Dependency Scanning template](https://gitlab.com/gitlab-org/gitlab/blob/master/lib/gitlab/ci/templates/Security/Dependency-Scanning.gitlab-ci.yml).
   The line number varies depending on which scanning job you edited.
 
-  For example, currently the `gemnasium-maven-dependency_scanning` job pulls the latest
+  For example, the `gemnasium-maven-dependency_scanning` job pulls the latest
   `gemnasium-maven` Docker image because `DS_ANALYZER_IMAGE` is set to
   `"$SECURE_ANALYZERS_PREFIX/gemnasium-maven:$DS_MAJOR_VERSION"`.
 
@@ -183,11 +183,11 @@ To avoid this error, follow [Poetry's configuration advice](https://python-poetr
 
 ## Error: Project has `<number>` unresolved dependencies
 
-The error message `Project has <number> unresolved dependencies` indicates a dependency resolution problem caused by your `gradle.build` or `gradle.build.kts` file. In the current release, `gemnasium-maven` cannot continue processing when an unresolved dependency is encountered. However, There is an [open issue](https://gitlab.com/gitlab-org/gitlab/-/issues/337083) to allow `gemnasium-maven` to recover from unresolved dependency errors and produce a dependency graph. Until this issue has been resolved, consult the [Gradle dependency resolution docs](https://docs.gradle.org/current/userguide/dependency_resolution.html) for details on how to fix your `gradle.build` file.
+The error message `Project has <number> unresolved dependencies` indicates a dependency resolution problem caused by your `gradle.build` or `gradle.build.kts` file. In the current release, `gemnasium-maven` cannot continue processing when an unresolved dependency is encountered. However, There is an [open issue](https://gitlab.com/gitlab-org/gitlab/-/issues/337083) to allow `gemnasium-maven` to recover from unresolved dependency errors and produce a dependency graph. Until this issue has been resolved, consult the [Gradle dependency resolution documentation](https://docs.gradle.org/current/userguide/dependency_resolution.html) for details on how to fix your `gradle.build` file.
 
 ## Setting build constraints when scanning Go projects
 
-Dependency scanning runs within a `linux/amd64` container. As a result, the build list generated
+Dependency scanning runs in a `linux/amd64` container. As a result, the build list generated
 for a Go project contains dependencies that are compatible with this environment. If your deployment environment is not
 `linux/amd64`, the final list of dependencies might contain additional incompatible
 modules. The dependency list might also omit modules that are only compatible with your deployment environment. To prevent

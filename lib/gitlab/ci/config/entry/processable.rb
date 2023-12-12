@@ -77,7 +77,7 @@ module Gitlab
               description: 'Resource group configuration for this job',
               inherit: false
 
-            attributes :extends, :rules, :resource_group
+            attributes :extends, :rules
           end
 
           def compose!(deps = nil)
@@ -103,7 +103,7 @@ module Gitlab
           end
 
           def validate_against_warnings
-            # If rules are valid format and workflow rules are not specified
+      p      # If rules are valid format and workflow rules are not specified
             return unless rules_value
 
             last_rule = rules_value.last
@@ -126,6 +126,7 @@ module Gitlab
           end
 
           def value
+            # raise "Resource group: #{resource_group_value}"
             { name: name,
               stage: stage_value,
               extends: extends,
@@ -137,7 +138,7 @@ module Gitlab
               environment: environment_defined? ? environment_value : nil,
               environment_name: environment_defined? ? environment_value[:name] : nil,
               resource_group: resource_group_defined? ? resource_group_value : nil,
-              resource_group_key: resource_group_defined ? resource_group_value[:key] : nil }.compact
+              resource_group_key: resource_group_defined? ? resource_group_value[:key] : nil }.compact
           end
 
           def root_variables_inheritance

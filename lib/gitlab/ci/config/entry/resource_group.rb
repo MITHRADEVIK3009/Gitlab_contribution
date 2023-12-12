@@ -8,7 +8,7 @@ module Gitlab
         # Entry that represents a resource group
         #
         class ResourceGroup < ::Gitlab::Config::Entry::Node
-          include ::Gitlab::Config::Entry::Validatable
+          include ::Gitlab::Config::Entry::Configurable
 
           ALLOWED_KEYS = %i[key process_mode].freeze
 

@@ -16,9 +16,11 @@ module Gitlab
           private
 
           def ensure_resource_group(processable)
+            # raise "Job options: #{processable.options}"
+
             return unless processable.is_a?(::Ci::Processable)
 
-            value = processable.options.delete(:resource_group_value)
+            value = processable.options.delete(:resource_group)
 
             resource_group = ::Gitlab::Ci::Pipeline::Seed::Processable::ResourceGroup
               .new(processable, value).to_resource

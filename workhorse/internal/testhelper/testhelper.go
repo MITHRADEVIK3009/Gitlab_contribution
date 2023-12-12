@@ -102,9 +102,7 @@ func BuildExecutables(t *testing.T) error {
 
 	oldPath := os.Getenv("PATH")
 	testPath := fmt.Sprintf("%s:%s", rootDir, oldPath)
-	if err := t.Setenv("PATH", testPath); err != nil {
-		return fmt.Errorf("failed to set PATH to %v", testPath)
-	}
+	t.Setenv("PATH", testPath)
 
 	return nil
 }

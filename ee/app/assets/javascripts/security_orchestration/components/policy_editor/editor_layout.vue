@@ -315,21 +315,6 @@ export default {
         </gl-button>
       </span>
       <gl-button
-        v-if="isEditing"
-        v-gl-modal="'delete-modal'"
-        class="gl-mt-5 gl-mr-3"
-        :class="{
-          'gl-md-mt-0': !shouldShowRuntimeMessage,
-          'gl-lg-mt-0': shouldShowRuntimeMessage,
-        }"
-        category="secondary"
-        variant="danger"
-        data-testid="delete-policy"
-        :loading="isRemovingPolicy"
-      >
-        {{ s__('SecurityOrchestration|Delete policy') }}
-      </gl-button>
-      <gl-button
         class="gl-mt-5"
         :class="{
           'gl-md-mt-0': !shouldShowRuntimeMessage,
@@ -352,6 +337,23 @@ export default {
         <gl-icon v-gl-tooltip="$options.i18n.POLICY_RUN_TIME_TOOLTIP" name="information-o" />
         {{ $options.i18n.POLICY_RUN_TIME_MESSAGE }}
       </span>
+
+
+      <gl-button
+        v-if="isEditing"
+        v-gl-modal="'delete-modal'"
+        class="gl-mt-5 gl-mr-3"
+        :class="{
+          'gl-md-mt-0': !shouldShowRuntimeMessage,
+          'gl-lg-mt-0': shouldShowRuntimeMessage,
+        }"
+        category="secondary"
+        variant="danger"
+        data-testid="delete-policy"
+        :loading="isRemovingPolicy"
+      >
+        {{ s__('SecurityOrchestration|Delete policy') }}
+      </gl-button>
     </div>
     <gl-modal
       modal-id="delete-modal"

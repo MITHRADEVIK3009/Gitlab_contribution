@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 module Ci
-  class BuildPrerequisiteWorker # rubocop:disable Scalability/IdempotentWorker
+  class BuildPrerequisiteWorker # rubocop:disable Scalability/IdempotentWorker -- worker has context
     include ApplicationWorker
 
-    data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency
+    data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency -- data needs to be updated actively
 
     sidekiq_options retry: 3
     include PipelineQueue

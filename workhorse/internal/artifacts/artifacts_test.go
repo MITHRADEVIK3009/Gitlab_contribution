@@ -10,7 +10,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if err := testhelper.BuildExecutables(); err != nil {
+	if err := testhelper.BuildExecutables(m); err != nil {
 		log.WithError(err).Fatal()
 	}
 

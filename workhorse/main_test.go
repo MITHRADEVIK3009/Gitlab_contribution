@@ -49,7 +49,7 @@ func TestMain(m *testing.M) {
 		log.WithError(err).Fatal("cannot find test repository. Please run 'make prepare-tests'")
 	}
 
-	if err := testhelper.BuildExecutables(); err != nil {
+	if err := testhelper.BuildExecutables(m); err != nil {
 		log.WithError(err).Fatal()
 	}
 

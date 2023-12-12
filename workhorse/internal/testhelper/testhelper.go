@@ -91,7 +91,7 @@ func TestServerWithHandlerWithGeoPolling(url *regexp.Regexp, handler http.Handle
 
 var workhorseExecutables = []string{"gitlab-workhorse", "gitlab-zip-cat", "gitlab-zip-metadata", "gitlab-resize-image"}
 
-func BuildExecutables() error {
+func BuildExecutables(t *testing.T) error {
 	rootDir := RootDir()
 
 	for _, exe := range workhorseExecutables {

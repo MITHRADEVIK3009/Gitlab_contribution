@@ -113,8 +113,8 @@ module AvatarsHelper
     when Namespaces::UserNamespace
       user_avatar_without_link(options.merge(user: resource.first_owner))
     when Group
-      icon = render Pajamas::AvatarComponent.new(resource, class: 'avatar') if resource.avatar_url
-      content_tag(:span, icon.to_s + simple_sanitize(resource.name))
+      icon = render Pajamas::AvatarComponent.new(resource, class: 'avatar-tile', size: 16) if resource.avatar_url
+      content_tag(:span, safe_join([icon, simple_sanitize(resource.name)]))
     end
   end
 

@@ -1,6 +1,6 @@
 ---
 stage: Secure
-group: Static Analysis
+group: Composition Analysis
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
@@ -17,19 +17,20 @@ Debug logging can be a serious security risk. The output may contain the content
 
 You might encounter an error related to logging levels. This issue occurs when the logging level is not configured correctly in the `.gitlab-ci.yml` file.
 
-The workaround is to use debug-level logging to collect more detailed logs and information for troubleshooting. For more information, see [debug-level logging](../index.md#debug-level-logging).
+The workaround is to use debug-level logging to collect more detailed logs and information for troubleshooting. For more information, see [debug-level logging](../../../application_security/index.md#debug-level-logging)
 
 ## Working around missing support for certain languages or package managers
 
 Some dependency definition files are not yet supported.
-However, you can use Dependency Scanning for unsupported languages. Use a language, a package manager, or a third-party tool to the convert the definition file into a supported format. For more information, see [Supported languages](../user/application_security/dependency_scanning/index.md#supported-languages-and-package-managers).
+However, you can use Dependency Scanning for unsupported languages. Use a language, a package manager, or a third-party tool to the convert the definition file into a supported format. For more information, see [Supported languages](../../../application_security/dependency_scanning/index.md#supported-languages-and-package-managers).
 
 To use Dependency scanning for unsupported languages:
 
 1. Define a dedicated converter job in your `.gitlab-ci.yml` file.
    Use a suitable Docker image, script, or both to facilitate the conversion.
 1. Let that job upload the converted, supported file as an artifact.
-1. Add [`dependencies: [<your-converter-job>]`](../../../ci/yaml/index.md#dependencies)
+1. Add [`dependencies: [<your-converter-job>]`](../../ci/yaml.md#dependencies)
+
    to your `dependency_scanning` job to make use of the converted definitions files.
 
 For example, Poetry projects that _only_ have a `pyproject.toml`
@@ -58,19 +59,19 @@ affected. Read more in
 
 ## Getting warning message `gl-dependency-scanning-report.json: no matching files`
 
-For information, see the [general Application Security troubleshooting section](../../../ci/jobs/job_artifacts_troubleshooting.md#error-message-no-files-to-upload).
+For information, see the [general Application Security troubleshooting section](../../ci/jobs/job_artifacts_troubleshooting.md#error-message-no-files-to-upload).
 
 ## Limitation when using rules:exists
 
 The [dependency scanning CI template](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Security/Dependency-Scanning.gitlab-ci.yml)
-uses the [`rules:exists`](../../../ci/yaml/index.md#rulesexists)
+uses the [`rules:exists`](../../ci/yaml/index.md#rulesexists)
 syntax. This directive is limited to 10000 checks and always returns `true` after reaching this
 number. Because of this, and depending on the number of files in your repository, a dependency
 scanning job might be triggered even if the scanner doesn't support your project.
 
 ## Error: `dependency_scanning is used for configuration only, and its script should not be executed`
 
-For information, see the [GitLab Secure troubleshooting section](../index.md#error-job-is-used-for-configuration-only-and-its-script-should-not-be-executed).
+For information, see the [GitLab Secure troubleshooting section](../../user/application_security/index.md#error-job-is-used-for-configuration-only-and-its-script-should-not-be-executed).
 
 ## Import multiple certificates for Java-based projects
 

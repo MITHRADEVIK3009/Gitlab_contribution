@@ -231,7 +231,7 @@ module Ci
            yaml_variables when environment coverage_regex
            description tag_list protected needs_attributes
            job_variables_attributes resource_group scheduling_type
-           ci_stage partition_id id_tokens].freeze
+           ci_stage partition_id id_tokens interruptible].freeze
       end
 
       def supported_keyset_orderings
@@ -729,16 +729,12 @@ module Ci
     end
 
     def artifacts_public?
-      return true if Feature.disabled?(:non_public_artifacts, project, type: :development)
-
       return true if job_artifacts_archive.nil? # To backward compatibility return true if no artifacts found
 
       job_artifacts_archive.public_access?
     end
 
     def artifact_is_public_in_config?
-      return true if Feature.disabled?(:non_public_artifacts, project, type: :development)
-
       artifacts_public = options.dig(:artifacts, :public)
 
       return true if artifacts_public.nil? # Default artifacts:public to true

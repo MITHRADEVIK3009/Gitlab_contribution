@@ -172,6 +172,11 @@ msgid_plural "%d authors"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "%d candidate"
+msgid_plural "%d candidates"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "%d changed file"
 msgid_plural "%d changed files"
 msgstr[0] ""
@@ -5746,6 +5751,9 @@ msgstr ""
 msgid "Analytics|Users"
 msgstr ""
 
+msgid "Analytics|Value Streams Dashboard"
+msgstr ""
+
 msgid "Analytics|View available dashboards"
 msgstr ""
 
@@ -5891,9 +5899,6 @@ msgid "Application"
 msgstr ""
 
 msgid "Application ID"
-msgstr ""
-
-msgid "Application analytics"
 msgstr ""
 
 msgid "Application limits saved successfully"
@@ -15475,9 +15480,6 @@ msgstr ""
 msgid "DashboardProjects|Personal"
 msgstr ""
 
-msgid "Dashboards"
-msgstr ""
-
 msgid "Dashboard|%{firstProject} and %{secondProject}"
 msgstr ""
 
@@ -25000,6 +25002,9 @@ msgstr ""
 msgid "Import|There is not a valid Git repository at this URL. If your HTTP repository is not publicly accessible, verify your credentials."
 msgstr ""
 
+msgid "Import|This project is being imported. Do not make any changes to the project until the import is complete."
+msgstr ""
+
 msgid "Import|Timeout for decompressing archived files (seconds)"
 msgstr ""
 
@@ -27912,6 +27917,12 @@ msgid "KubernetesDashboard|Pods"
 msgstr ""
 
 msgid "KubernetesDashboard|Ready"
+msgstr ""
+
+msgid "KubernetesDashboard|ReplicaSet"
+msgstr ""
+
+msgid "KubernetesDashboard|ReplicaSets"
 msgstr ""
 
 msgid "KubernetesDashboard|Running"
@@ -30910,6 +30921,9 @@ msgid_plural "MlModelRegistry|%d versions"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "MlModelRegistry|Add a model"
+msgstr ""
+
 msgid "MlModelRegistry|Artifacts"
 msgstr ""
 
@@ -30919,13 +30933,19 @@ msgstr ""
 msgid "MlModelRegistry|Candidate not linked to a CI build"
 msgstr ""
 
+msgid "MlModelRegistry|Create a model version"
+msgstr ""
+
 msgid "MlModelRegistry|Details"
 msgstr ""
 
 msgid "MlModelRegistry|Experiment"
 msgstr ""
 
-msgid "MlModelRegistry|Failed to load model versions"
+msgid "MlModelRegistry|Failed to load model candidates with error: %{message}"
+msgstr ""
+
+msgid "MlModelRegistry|Failed to load model versions with error: %{message}"
 msgstr ""
 
 msgid "MlModelRegistry|ID"
@@ -30938,6 +30958,9 @@ msgid "MlModelRegistry|Latest version"
 msgstr ""
 
 msgid "MlModelRegistry|MLflow run ID"
+msgstr ""
+
+msgid "MlModelRegistry|Manage versions of your machine learning model"
 msgstr ""
 
 msgid "MlModelRegistry|Metadata"
@@ -30961,22 +30984,28 @@ msgstr ""
 msgid "MlModelRegistry|No logged parameters"
 msgstr ""
 
-msgid "MlModelRegistry|No models registered in this project"
-msgstr ""
-
 msgid "MlModelRegistry|No registered versions"
 msgstr ""
 
 msgid "MlModelRegistry|Parameters"
 msgstr ""
 
+msgid "MlModelRegistry|Start tracking your machine learning models"
+msgstr ""
+
 msgid "MlModelRegistry|Status"
 msgstr ""
 
-msgid "MlModelRegistry|This model has no versions"
+msgid "MlModelRegistry|Store and manage your machine learning models and versions"
+msgstr ""
+
+msgid "MlModelRegistry|This model has no candidates"
 msgstr ""
 
 msgid "MlModelRegistry|Triggered by"
+msgstr ""
+
+msgid "MlModelRegistry|Use versions to track performance, parameters, and metadata"
 msgstr ""
 
 msgid "MlModelRegistry|Version candidates"
@@ -32299,6 +32328,9 @@ msgid "Not available for protected branches"
 msgstr ""
 
 msgid "Not confidential"
+msgstr ""
+
+msgid "Not eligible to rotate token with access level higher than the user"
 msgstr ""
 
 msgid "Not found"
@@ -38014,6 +38046,9 @@ msgstr ""
 msgid "ProjectSettings|Make sure this pattern does not contradict the %{link_start}Push rules &gt; Branch name%{link_end} setting."
 msgstr ""
 
+msgid "ProjectSettings|Manage machine learning models."
+msgstr ""
+
 msgid "ProjectSettings|Manage who can see the project in the public access directory."
 msgstr ""
 
@@ -38057,6 +38092,9 @@ msgid "ProjectSettings|Merging is only allowed when the source branch is up-to-d
 msgstr ""
 
 msgid "ProjectSettings|Model experiments"
+msgstr ""
+
+msgid "ProjectSettings|Model registry"
 msgstr ""
 
 msgid "ProjectSettings|Monitor"
@@ -45920,6 +45958,9 @@ msgstr ""
 msgid "Smartcard authentication failed: client certificate header is missing."
 msgstr ""
 
+msgid "Smartcard authentication failed: login process exceeded the time limit."
+msgstr ""
+
 msgid "Snippet"
 msgstr ""
 
@@ -48534,10 +48575,16 @@ msgstr ""
 msgid "The current user is not authorized to create the pipeline schedule"
 msgstr ""
 
+msgid "The current user is not authorized to create the pipeline schedule variables"
+msgstr ""
+
 msgid "The current user is not authorized to set pipeline schedule variables"
 msgstr ""
 
 msgid "The current user is not authorized to update the pipeline schedule"
+msgstr ""
+
+msgid "The current user is not authorized to update the pipeline schedule variables"
 msgstr ""
 
 msgid "The data in this pipeline is too old to be rendered as a graph. Please check the Jobs tab to access historical data."
@@ -50965,6 +51012,12 @@ msgid "Total spans"
 msgstr ""
 
 msgid "Total test time for all commits/merges"
+msgstr ""
+
+msgid "Total time spent cannot be negative."
+msgstr ""
+
+msgid "Total time spent cannot exceed a year."
 msgstr ""
 
 msgid "Total users"

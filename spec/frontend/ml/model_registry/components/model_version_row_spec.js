@@ -3,7 +3,7 @@ import { shallowMount } from '@vue/test-utils';
 import ListItem from '~/vue_shared/components/registry/list_item.vue';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import ModelVersionRow from '~/ml/model_registry/components/model_version_row.vue';
-import { graphqlModelVersions } from '../mock_data';
+import { graphqlModelVersions } from '../graphql_mock_data';
 
 let wrapper;
 const createWrapper = (modelVersion = graphqlModelVersions[0]) => {

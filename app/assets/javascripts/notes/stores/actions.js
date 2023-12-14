@@ -503,6 +503,10 @@ export const saveNote = ({ commit, dispatch }, noteData) => {
       dispatch('batchComments/clearDrafts');
     }
 
+    if (commandNames?.includes('draft')) {
+      toast(__('MISSY DRAFTING.'));
+    }
+
     /*
      The following reply means that quick actions have been successfully applied:
 

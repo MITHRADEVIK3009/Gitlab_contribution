@@ -21,7 +21,7 @@ module Gitlab
           cycle_string = e.message.split(": ")[1]
           job_cycle = cycle_string.slice(2, cycle_string.length - 4).split("\", \"")
           job_cycle.append(job_cycle[0])
-          raise ValidationError, "The pipeline has circular dependencies: #{job_cycle.join(" → ")}"
+          raise ValidationError, "The pipeline has circular dependencies: #{job_cycle.join(' → ')}"
         end
 
         def tsort_each_child(node, &block)

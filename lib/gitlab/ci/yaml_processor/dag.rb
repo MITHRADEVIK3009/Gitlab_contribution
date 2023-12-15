@@ -19,9 +19,9 @@ module Gitlab
           new(jobs).tsort
         rescue TSort::Cyclic => e
           cycle = e.message.split(": ")[1]
-          jobCycle = cycle.slice(2, cycle.length - 3).split("\", \"")
+          jobCycle = cycle.slice(2, cycle.length - 4).split("\", \"")
           jobCycle.append(jobCycle[0])
-          raise ValidationError, "The pipeline has circular dependencies: #{jobCycle.join(" -> ")}"
+          raise ValidationError, "The pipeline has circular dependencies: #{jobCycle.join(" → ")}"
         end
 
         def tsort_each_child(node, &block)

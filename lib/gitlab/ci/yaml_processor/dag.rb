@@ -18,10 +18,10 @@ module Gitlab
         def self.check_circular_dependencies!(jobs)
           new(jobs).tsort
         rescue TSort::Cyclic => e
-          cycle = e.message.split(": ")[1]
-          jobCycle = cycle.slice(2, cycle.length - 4).split("\", \"")
-          jobCycle.append(jobCycle[0])
-          raise ValidationError, "The pipeline has circular dependencies: #{jobCycle.join(" → ")}"
+          cycle_string = e.message.split(": ")[1]
+          job_cycle = cycle_string.slice(2, cycle_string.length - 4).split("\", \"")
+          job_cycle.append(job_cycle[0])
+          raise ValidationError, "The pipeline has circular dependencies: #{job_cycle.join(" → ")}"
         end
 
         def tsort_each_child(node, &block)

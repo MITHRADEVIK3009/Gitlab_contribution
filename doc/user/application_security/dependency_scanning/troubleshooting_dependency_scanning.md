@@ -8,29 +8,26 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 
 When working with dependency scanning, you might encounter the following issues.
 
-## Debug-level logging
+### Debug-level logging
 
-```markdown
-WARNING:
-Debug logging can be a serious security risk. The output may contain the content of environment variables and other secrets available to the job. The output is uploaded to the GitLab server and is visible in job logs.
-```
+Debug-level logging can help when troubleshooting. For details, see
+[debug-level logging](../index.md#debug-level-logging).
 
-You might encounter an error related to logging levels. This issue occurs when the logging level is not configured correctly in the `.gitlab-ci.yml` file.
+### Working around missing support for certain languages or package managers
 
-The workaround is to use debug-level logging to collect more detailed logs and information for troubleshooting. For more information, see [debug-level logging](../index.md#debug-level-logging)
+As noted in the ["Supported languages" section](#supported-languages-and-package-managers)
+some dependency definition files are not yet supported.
+However, Dependency Scanning can be achieved if
+the language, a package manager, or a third-party tool
+can convert the definition file
+into a supported format.
 
-## Working around missing support for certain languages or package managers
-
-Some dependency definition files are not yet supported.
-However, you can use Dependency Scanning for unsupported languages. Use a language, a package manager, or a third-party tool to the convert the definition file into a supported format. For more information, see [Supported languages](../index.md#supported-languages-and-package-managers).
-
-To use Dependency scanning for unsupported languages:
+Generally, the approach is the following:
 
 1. Define a dedicated converter job in your `.gitlab-ci.yml` file.
    Use a suitable Docker image, script, or both to facilitate the conversion.
 1. Let that job upload the converted, supported file as an artifact.
-1. Add [`dependencies: [<your-converter-job>]`](../ci/yaml.md#dependencies)
-
+1. Add [`dependencies: [<your-converter-job>]`](../../../ci/yaml/index.md#dependencies)
    to your `dependency_scanning` job to make use of the converted definitions files.
 
 For example, Poetry projects that _only_ have a `pyproject.toml`
@@ -68,6 +65,7 @@ uses the [`rules:exists`](../ci/yaml/index.md#rulesexists)
 syntax. This directive is limited to 10000 checks and always returns `true` after reaching this
 number. Because of this, and depending on the number of files in your repository, a dependency
 scanning job might be triggered even if the scanner doesn't support your project.
+
 
 ## Error: `dependency_scanning is used for configuration only, and its script should not be executed`
 
@@ -188,7 +186,7 @@ The error message `Project has <number> unresolved dependencies` indicates a dep
 
 ## Setting build constraints when scanning Go projects
 
-Dependency scanning runs in a `linux/amd64` container. As a result, the build list generated
+Dependency scanning runs within a `linux/amd64` container. As a result, the build list generated
 for a Go project contains dependencies that are compatible with this environment. If your deployment environment is not
 `linux/amd64`, the final list of dependencies might contain additional incompatible
 modules. The dependency list might also omit modules that are only compatible with your deployment environment. To prevent
@@ -209,7 +207,6 @@ You can also supply build tag constraints by using the `GOFLAGS` variable:
 ```yaml
 variables:
   GOFLAGS: "-tags=test_feature"
-```
 
 ## Dependency Scanning of Go projects returns false positives
 

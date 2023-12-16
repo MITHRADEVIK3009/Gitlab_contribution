@@ -19,7 +19,7 @@ module Gitlab
           new(jobs).tsort
         rescue TSort::Cyclic => e
           if e.message.start_with?("self-dependency")
-            raise ValidationError, "The pipeline has a self-dependency #{e.message.split(': ')[1]}"
+            raise ValidationError, "The pipeline has a self-dependency: #{e.message.split(': ')[1]}"
           end
 
           if e.message.start_with?("topological sort failed:")

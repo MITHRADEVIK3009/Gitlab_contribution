@@ -3482,7 +3482,7 @@ module Gitlab
               YAML
             end
 
-            it_behaves_like 'returns errors', 'The pipeline has circular dependencies: self-dependency: job'
+            it_behaves_like 'returns errors', 'The pipeline has circular dependencies self-dependency: job'
           end
         end
       end

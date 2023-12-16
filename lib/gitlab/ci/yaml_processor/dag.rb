@@ -18,10 +18,19 @@ module Gitlab
         def self.check_circular_dependencies!(jobs)
           new(jobs).tsort
         rescue TSort::Cyclic => e
-          cycle_string = e.message.split(": ")[1]
-          job_cycle = cycle_string.slice(2, cycle_string.length - 4).split("\", \"")
-          job_cycle.append(job_cycle[0])
-          raise ValidationError, "The pipeline has circular dependencies: #{job_cycle.join(' → ')}"
+          if e.message.start_with?("self-dependency")
+            raise ValidationError, "The pipeline has a self-dependency #{e.message.split(': ')[1]}"
+          end
+
+          if e.message.start_with?("topological sort failed:")
+            cycle_array = e.message.split(": ")[1]
+            job_cycle = cycle_array.slice(2, cycle_array.length - 4).split("\", \"")
+            job_cycle.append(job_cycle[0])
+            raise ValidationError, "The pipeline has circular dependencies: #{job_cycle.join(' → ')}"
+          end
+
+          # In the case of another Cyclic error being raised, print the message raw
+          raise ValidationError, "The pipeline is invalid: #{e.message}"
         end
 
         def tsort_each_child(node, &block)

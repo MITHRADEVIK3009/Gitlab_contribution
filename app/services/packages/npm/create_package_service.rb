@@ -21,7 +21,7 @@ module Packages
 
         return error('Could not obtain package lease. Please try again.', 400) unless package
 
-        package
+        { package: package }
       end
 
       private

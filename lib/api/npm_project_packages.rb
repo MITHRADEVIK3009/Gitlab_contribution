@@ -74,12 +74,13 @@ module API
         else
           authorize_create_package!(project)
 
-          created_package = ::Packages::Npm::CreatePackageService
+          service_response = ::Packages::Npm::CreatePackageService
             .new(project, current_user, params.merge(build: current_authenticated_job)).execute
 
-          if created_package[:status] == :error
-            render_structured_api_error!({ message: created_package[:message], error: created_package[:message] }, created_package[:http_status])
+          if service_response[:status] == :error
+            render_structured_api_error!({ message: service_response[:message], error: service_response[:message] }, service_response[:http_status])
           else
+            created_package = service_response[:package]
             enqueue_sync_metadata_cache_worker(project, created_package.name)
             track_package_event('push_package', :npm, category: 'API::NpmPackages', project: project, namespace: project.namespace)
             created_package

@@ -26,6 +26,8 @@ RSpec.describe Packages::Npm::CreatePackageService, feature_category: :package_r
     let(:lease_key) { "packages:npm:create_package_service:packages:#{project.id}_#{package_name}_#{version}" }
 
     shared_examples 'valid package' do
+      subject { super()[:package] }
+
       it 'creates a package' do
         expect { subject }
           .to change { Packages::Package.count }.by(1)

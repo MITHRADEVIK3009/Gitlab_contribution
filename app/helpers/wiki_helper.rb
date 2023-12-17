@@ -108,6 +108,46 @@ module WikiHelper
     end
   end
 
+  def wiki_404_messages(wiki)
+    case wiki.container
+    when Project
+      title = s_('Wiki404|Wiki page not found')
+      writable_body = s_("Wiki404|Make sure the address is correct and the page hasn't moved. If this page should exist, you can create this page in the wiki.")
+
+      {
+        writable: {
+          title: title,
+          body: writable_body
+        },
+        issuable: {
+          title: title,
+          body: s_('Wiki404IssueMessage|You must be a project member in order to add wiki pages. If you have suggestions for how to improve the wiki for this project, consider opening an issue in the %{issues_link}.')
+        },
+        readonly: {
+          title: title,
+          body: s_('Wiki404|You must be a project member in order to add wiki pages.')
+        }
+      }
+    when Group
+      {
+        writable: {
+          title: title,
+          body: writable_body
+        },
+        issuable: {
+          title: title,
+          body: s_('Wiki404IssueMessage|You must be a group member in order to add wiki pages. If you have suggestions for how to improve the wiki for this group, consider opening an issue in the %{issues_link}.')
+        },
+        readonly: {
+          title: title,
+          body: s_('Wiki404|You must be a group member in order to add wiki pages.')
+        }
+      }
+    else
+      raise NotImplementedError, "Unknown wiki container type #{wiki.container.class.name}"
+    end
+  end
+
   def wiki_page_tracking_context(page)
     {
       'wiki-format' => page.format,

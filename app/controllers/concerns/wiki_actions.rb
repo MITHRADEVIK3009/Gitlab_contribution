@@ -82,6 +82,7 @@ module WikiActions
   # - If `id` is a file in the wiki repository, then send the file.
   # - If we know the user wants to create a new page with the given `id`,
   #   then display a create form.
+  # - If the wiki repository exists, show the 404 page and invite the user to create the page.
   # - Otherwise show the empty wiki page and invite the user to create a page.
   #
   # rubocop:disable Gitlab/ModuleWithInstanceVariables

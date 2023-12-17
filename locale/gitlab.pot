@@ -16743,6 +16743,15 @@ msgstr ""
 msgid "DeletionSettings|Deletion protection"
 msgstr ""
 
+msgid "DeletionSettings|Maximum deletion protection duration is 90 days."
+msgstr ""
+
+msgid "DeletionSettings|Maximum deletion protection is number."
+msgstr ""
+
+msgid "DeletionSettings|Minimum deletion protection duration is 1 days."
+msgstr ""
+
 msgid "DeletionSettings|Period that deleted groups and projects will remain restorable for. Personal projects are always deleted immediately."
 msgstr ""
 
@@ -50050,9 +50059,6 @@ msgstr ""
 msgid "The maximum file size is %{size}."
 msgstr ""
 
-msgid "The maximum is 90 days."
-msgstr ""
-
 msgid "The maximum number of tags that a single worker accepts for cleanup. If the number of tags goes above this limit, the list of tags to delete is truncated to this number. To remove this limit, set it to 0."
 msgstr ""
 
@@ -50066,9 +50072,6 @@ msgid "The merge conflicts for this merge request have already been resolved. Pl
 msgstr ""
 
 msgid "The metric must be one of %{metrics}."
-msgstr ""
-
-msgid "The minimum is 1 day."
 msgstr ""
 
 msgid "The name \"%{name}\" is already taken in this directory."

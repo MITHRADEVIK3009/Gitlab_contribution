@@ -4,7 +4,7 @@
 
 - if !hide_create && can?(current_user, :create_wiki, @wiki.container)
   - create_path = wiki_page_path(@wiki, params[:id], view: 'create')
-  - create_link = link_button_to s_('Wiki404|Create this page'), create_path, title: s_('Wiki404|Create this page'), variant: :confirm
+  - create_link = link_button_to s_('Wiki404|Create this page'), create_path, title: s_('Wiki404|Create this page'), data: { testid: 'create-page-link' }, variant: :confirm
 
   = render layout: layout_path, locals: { image_path: 'illustrations/empty-state/empty-wiki-md.svg' } do
     %h4

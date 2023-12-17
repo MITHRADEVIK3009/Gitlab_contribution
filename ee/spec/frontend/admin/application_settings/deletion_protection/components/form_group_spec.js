@@ -1,17 +1,15 @@
-import { GlLink, GlButton } from '@gitlab/ui';
+import { GlLink } from '@gitlab/ui';
+import { nextTick } from 'vue';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import FormGroup from 'ee/admin/application_settings/deletion_protection/components/form_group.vue';
 import { I18N_DELETION_PROTECTION, DEL_ADJ_PERIOD_MIN_LIMIT_ERROR, DEL_ADJ_PERIOD_MAX_LIMIT_ERROR, DEL_ADJ_PERIOD_BLANK_OR_NAN_ERROR } from 'ee/admin/application_settings/deletion_protection/constants';
-import { nextTick } from 'vue';
 
 describe('Form group component', () => {
   let wrapper;
 
   const findGlLink = () => wrapper.findComponent(GlLink);
-  const findDeletionAdjournedPeriodFormGroup = () =>  wrapper.findByTestId('deletion_adjourned_period_group');
   const findDeletionAdjournedPeriodInput = () => wrapper.findByTestId('deletion_adjourned_period');
-  const findSubmitButton = () => wrapper.findComponent(GlButton);
 
   const createComponent = ({ props = {}, provide = {} } = {}) => {
     wrapper = mountExtended(FormGroup, {
@@ -72,8 +70,6 @@ describe('Form group component', () => {
     if(expectedMsg){
       expect(wrapper.findByText(errorMessage).exists()).toBe(expectedMsg)
     }
-    // console.log(wrapper.element.outerHTML);
-
   },
 );
 

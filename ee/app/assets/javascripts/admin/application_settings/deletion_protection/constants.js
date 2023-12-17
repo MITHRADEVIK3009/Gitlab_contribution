@@ -8,3 +8,9 @@ export const I18N_DELETION_PROTECTION = {
   learnMore: __('Learn more.'),
   days: __('days'),
 };
+
+export const DEL_ADJ_PERIOD_MAX_LIMIT_ERROR = s__('DeletionSettings|Maximum deletion protection duration is 90 days.');
+
+export const DEL_ADJ_PERIOD_MIN_LIMIT_ERROR = s__('DeletionSettings|Minimum deletion protection duration is 1 days.');
+
+export const DEL_ADJ_PERIOD_BLANK_OR_NAN_ERROR = s__('DeletionSettings|Maximum deletion protection is number.');

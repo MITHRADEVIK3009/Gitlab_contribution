@@ -2,7 +2,7 @@
 import { GlFormGroup, GlFormInput, GlLink } from '@gitlab/ui';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { __ } from '~/locale';
-import { I18N_DELETION_PROTECTION } from '../constants';
+import { I18N_DELETION_PROTECTION, DEL_ADJ_PERIOD_MAX_LIMIT_ERROR, DEL_ADJ_PERIOD_MIN_LIMIT_ERROR, DEL_ADJ_PERIOD_BLANK_OR_NAN_ERROR } from '../constants';
 
 export default {
   components: {
@@ -31,22 +31,24 @@ export default {
   inputId: 'application_setting_deletion_adjourned_period',
   computed: {
     state() {
-      return this.invalidFeedback === '' ? null : false;
+      return this.invalidFeedback === '';
     },
   },
   methods: {
     onInvalid(event) {
-      event.preventDefault();
+      // event.preventDefault();
 
       if (this.formData.deletionAdjournedPeriod > 90) {
-        this.invalidFeedback = __('The maximum is 90 days.');
-
+        this.invalidFeedback = DEL_ADJ_PERIOD_MAX_LIMIT_ERROR;
         return;
       }
 
       if (this.formData.deletionAdjournedPeriod < 1) {
-        this.invalidFeedback = __('The minimum is 1 day.');
+        this.invalidFeedback = DEL_ADJ_PERIOD_MIN_LIMIT_ERROR;
+        return;
       }
+
+      this.invalidFeedback = '';
     },
   },
 };
@@ -62,17 +64,20 @@ export default {
       <span>{{ $options.i18n.helpText }}</span>
       <gl-link :href="$options.helpPath" target="_blank">{{ $options.i18n.learnMore }}</gl-link>
     </template>
-    <div class="gl-display-flex gl-align-items-center">
+    <div
+    data-testid="deletion_adjourned_period_group"
+ class="gl-display-flex gl-align-items-center">
       <gl-form-input
         :id="$options.inputId"
         v-model="formData.deletionAdjournedPeriod"
         name="application_setting[deletion_adjourned_period]"
+        data-testid="deletion_adjourned_period"
         width="xs"
         type="number"
         :min="1"
         :max="90"
         :state="state"
-        @invalid="onInvalid"
+        @blur="onInvalid"
       />
       <span class="gl-ml-3">{{ $options.i18n.days }}</span>
     </div>

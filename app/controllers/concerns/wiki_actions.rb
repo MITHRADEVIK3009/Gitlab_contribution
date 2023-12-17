@@ -219,7 +219,7 @@ module WikiActions
     can?(current_user, :create_wiki, container) &&
       page.nil? &&
       # Only show the form when the user has navigated from
-      # the 'empty wiki' page
+      # the 'empty wiki' or '404' page
       params[:view] == 'create'
   end
 

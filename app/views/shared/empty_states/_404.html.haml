@@ -7,10 +7,12 @@
   - create_link = link_button_to s_('Wiki404|Create this page'), create_path, title: s_('Wiki404|Create this page'), data: { testid: 'create-page-link' }, variant: :confirm
 
   = render layout: layout_path, locals: { image_path: 'illustrations/empty-state/empty-wiki-md.svg' } do
-    %h4.text-left
+    %h4
       = messages.dig(:writable, :title)
     %p.text-left
       = messages.dig(:writable, :body)
+    %p.text-left
+      = messages.dig(:writable, :body2)
     = create_link
 
 - elsif @project && can?(current_user, :read_issue, @project)

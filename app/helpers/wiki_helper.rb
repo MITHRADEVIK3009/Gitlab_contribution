@@ -112,12 +112,14 @@ module WikiHelper
     case wiki.container
     when Project
       title = s_('Wiki404|Wiki page not found')
-      writable_body = s_("Wiki404|Make sure the address is correct and the page hasn't moved. If this page should exist, you can create this page in the wiki.")
+      writable_body = s_("Wiki404|Make sure the address is correct and the page hasn't moved.")
+      writable_body2 = s_("Wiki404|If this page should exist, you can create this page in the wiki.")
 
       {
         writable: {
           title: title,
-          body: writable_body
+          body: writable_body,
+          body2: writable_body2
         },
         issuable: {
           title: title,
@@ -132,7 +134,8 @@ module WikiHelper
       {
         writable: {
           title: title,
-          body: writable_body
+          body: writable_body,
+          body2: writable_body2
         },
         issuable: {
           title: title,

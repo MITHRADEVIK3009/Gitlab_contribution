@@ -1,8 +1,11 @@
 <script>
 import { GlFormGroup, GlFormInput, GlLink } from '@gitlab/ui';
 import { helpPagePath } from '~/helpers/help_page_helper';
-import { __ } from '~/locale';
-import { I18N_DELETION_PROTECTION, DEL_ADJ_PERIOD_MAX_LIMIT_ERROR, DEL_ADJ_PERIOD_MIN_LIMIT_ERROR, DEL_ADJ_PERIOD_BLANK_OR_NAN_ERROR } from '../constants';
+import {
+  I18N_DELETION_PROTECTION,
+  DEL_ADJ_PERIOD_MAX_LIMIT_ERROR,
+  DEL_ADJ_PERIOD_MIN_LIMIT_ERROR,
+} from '../constants';
 
 export default {
   components: {
@@ -35,9 +38,7 @@ export default {
     },
   },
   methods: {
-    onInvalid(event) {
-      // event.preventDefault();
-
+    onInvalid() {
       if (this.formData.deletionAdjournedPeriod > 90) {
         this.invalidFeedback = DEL_ADJ_PERIOD_MAX_LIMIT_ERROR;
         return;
@@ -65,8 +66,9 @@ export default {
       <gl-link :href="$options.helpPath" target="_blank">{{ $options.i18n.learnMore }}</gl-link>
     </template>
     <div
-    data-testid="deletion_adjourned_period_group"
- class="gl-display-flex gl-align-items-center">
+      data-testid="deletion_adjourned_period_group"
+      class="gl-display-flex gl-align-items-center"
+    >
       <gl-form-input
         :id="$options.inputId"
         v-model="formData.deletionAdjournedPeriod"

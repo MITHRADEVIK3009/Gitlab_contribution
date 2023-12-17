@@ -106,6 +106,8 @@ module WikiActions
       @page = build_page(title: title)
 
       render 'shared/wikis/edit'
+    elsif wiki.exists?
+      render 'shared/wikis/404'
     else
       render 'shared/wikis/empty'
     end

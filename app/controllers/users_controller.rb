@@ -195,9 +195,7 @@ class UsersController < ApplicationController
 
     flash[:alert] = service_response.message unless service_response.success?
 
-    redirect_path = referer_path(request) || @user
-
-    redirect_to redirect_path
+    redirect_to referer_path(request) || @user
   end
 
   def unfollow

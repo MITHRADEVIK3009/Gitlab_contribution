@@ -49232,6 +49232,9 @@ msgstr ""
 msgid "The user you are trying to deactivate has been active in the past %{minimum_inactive_days} days and cannot be deactivated"
 msgstr ""
 
+msgid "The user you are trying to follow has disabled following."
+msgstr ""
+
 msgid "The username for the Jenkins server."
 msgstr ""
 
@@ -56063,6 +56066,9 @@ msgstr ""
 msgid "You cannot create projects in your personal namespace. Contact your GitLab administrator."
 msgstr ""
 
+msgid "You cannot follow yourself."
+msgstr ""
+
 msgid "You cannot impersonate a blocked user"
 msgstr ""
 
@@ -56225,6 +56231,9 @@ msgid "You have been unsubscribed from this thread."
 msgstr ""
 
 msgid "You have declined the invitation to join %{title} %{name}."
+msgstr ""
+
+msgid "You have disabled following."
 msgstr ""
 
 msgid "You have imported from this project %{numberOfPreviousImports} times before. Each new import will create duplicate issues."

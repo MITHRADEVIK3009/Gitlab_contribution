@@ -10,11 +10,11 @@ module Users
     end
 
     def execute
-      return ServiceResponse.error(message: 'You cannot follow yourself.') if current_user.id == user.id
-      return ServiceResponse.error(message: 'You have disabled following.') unless current_user.enabled_following
+      return ServiceResponse.error(message: _('You cannot follow yourself.')) if current_user.id == user.id
+      return ServiceResponse.error(message: _('You have disabled following.')) unless current_user.enabled_following
 
       unless user.enabled_following
-        return ServiceResponse.error(message: 'The user you are trying to follow has disabled following.')
+        return ServiceResponse.error(message: _('The user you are trying to follow has disabled following.'))
       end
 
       begin

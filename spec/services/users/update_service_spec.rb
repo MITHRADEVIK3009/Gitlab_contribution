@@ -186,12 +186,11 @@ RSpec.describe Users::UpdateService, feature_category: :user_profile do
 
     describe 'updates the enabled_following' do
       let(:user) { create(:user) }
-      let(:follow_service) { Users::FollowService.new(user) }
 
       before do
         3.times do
-          follow_service.execute(create(:user))
-          Users::FollowService.new(create(:user)).execute(user)
+          Users::FollowService.new(user, create(:user)).execute
+          Users::FollowService.new(create(:user), user).execute
         end
         user.reload
       end

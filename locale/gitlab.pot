@@ -2735,9 +2735,6 @@ msgstr ""
 msgid "Action '%{action}' in registry %{registry_id} entry is not supported."
 msgstr ""
 
-msgid "Action not allowed."
-msgstr ""
-
 msgid "Action to take when receiving an alert. %{docsLink}"
 msgstr ""
 

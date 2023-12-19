@@ -15,6 +15,7 @@ import updateMergeRequestLockMutation from '~/sidebar/queries/update_merge_reque
 import loadAwardsHandler from '~/awards_handler';
 import { isInViewport, scrollToElement, isInMRPage } from '~/lib/utils/common_utils';
 import { mergeUrlParams } from '~/lib/utils/url_utility';
+// import { setUrlParams, mergeUrlParams } from '~/lib/utils/url_utility';
 import sidebarTimeTrackingEventHub from '~/sidebar/event_hub';
 import TaskList from '~/task_list';
 import mrWidgetEventHub from '~/vue_merge_request_widget/event_hub';
@@ -503,8 +504,38 @@ export const saveNote = ({ commit, dispatch }, noteData) => {
       dispatch('batchComments/clearDrafts');
     }
 
-    if (commandNames?.includes('draft')) {
-      toast(__('MISSY DRAFTING.'));
+    if (commandNames.includes('draft') || commandNames.includes('ready')) {
+      const isReady = commandNames.includes('ready');
+      toast(isReady ? __('Marked as ready. Merging is now allowed.') : __('Marked as draft. Can only be merged when marked as ready.'));
+
+      // const isReady = commandNames.includes('ready');
+      // const titleEl = document.querySelector(`.merge-request .detail-page-header .title`);
+
+      // if (isReady) {
+      //   toast(__("Marked as ready. Merging is now allowed.")) 
+      // } else {
+      //     toast(__("Marked as draft. Can only be merged when marked as ready."))
+      //     if (titleEl) {
+      //       titleEl.textContent = __("Draft: ") + titleEl.textContent;
+      //     }
+      // }
+
+      // const draftToggles = document.querySelectorAll('.js-draft-toggle-button');
+  
+      // if (draftToggles.length) {
+      //   draftToggles.forEach((el) => {
+      //     const draftToggle = el;
+      //     const url = setUrlParams(
+      //       { 'merge_request[wip_event]': isReady ? 'draft' : 'ready' },
+      //       draftToggle.href,
+      //     );
+    
+      //     draftToggle.setAttribute('href', url);
+      //     draftToggle.querySelector('.gl-dropdown-item-text-wrapper').textContent = isReady
+      //       ? __('Mark as draft')
+      //       : __('Mark as ready');
+      //   });
+      // }
     }
 
     /*
@@ -574,7 +605,7 @@ export const saveNote = ({ commit, dispatch }, noteData) => {
 
     return res;
   };
-
+  
   return dispatch(methodToDispatch, postData, { root: true })
     .then(processQuickActions)
     .then(processEmojiAward)

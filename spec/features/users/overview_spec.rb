@@ -3,8 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_profile do
-  let(:user) { create(:user, :no_super_sidebar) }
-  let(:follow_service) { Users::FollowService.new(user) }
+  let(:user) { create(:user) }
   let(:contributed_project) { create(:project, :public, :repository) }
 
   def push_code_contribution
@@ -172,10 +171,10 @@ RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_pr
 
     describe 'user has less then 20 followers' do
       let(:follower) { create(:user) }
-      let(:follow_service) { Users::FollowService.new(follower) }
 
       before do
-        follow_service.execute(user)
+        Users::FollowService.new(follower, user).execute
+
         visit user.username
         click_nav 'Followers'
       end
@@ -193,10 +192,7 @@ RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_pr
       let(:other_users) { create_list(:user, 21) }
 
       before do
-        other_users.each do |follower|
-          follow_service = Users::FollowService.new(follower)
-          follow_service.execute(user)
-        end
+        other_users.each { |follower| Users::FollowService.new(follower, user).execute }
 
         visit user.username
         click_nav 'Followers'
@@ -236,7 +232,7 @@ RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_pr
       let(:followee) { create(:user) }
 
       before do
-        follow_service.execute(followee)
+        Users::FollowService.new(user, followee).execute
         visit user.username
         click_nav 'Following'
       end
@@ -254,9 +250,7 @@ RSpec.describe 'Overview tab on a user profile', :js, feature_category: :user_pr
       let(:other_users) { create_list(:user, 21) }
 
       before do
-        other_users.each do |followee|
-          follow_service.execute(followee)
-        end
+        other_users.each { |followee| Users::FollowService.new(user, followee).execute }
 
         visit user.username
         click_nav 'Following'

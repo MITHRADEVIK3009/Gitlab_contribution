@@ -4135,43 +4135,40 @@ RSpec.describe User, feature_category: :user_profile do
   describe '#following?' do
     it 'check if following another user' do
       user = create :user
-      follow_service = Users::FollowService.new(user)
-      followee1 = create :user
+      followee = create :user
 
-      expect(follow_service.execute(followee1)).to be_truthy
+      expect(Users::FollowService.new(user, followee).execute).to be_truthy
 
-      expect(user.following?(followee1)).to be_truthy
+      expect(user.following?(followee)).to be_truthy
 
-      expect(user.unfollow(followee1)).to be_truthy
+      expect(user.unfollow(followee)).to be_truthy
 
-      expect(user.following?(followee1)).to be_falsey
+      expect(user.following?(followee)).to be_falsey
     end
   end
 
   describe '#followed_by?' do
     it 'check if followed by another user' do
       follower = create :user
-      follow_service = Users::FollowService.new(follower)
       followee = create :user
 
-      expect { follow_service.execute(followee) }.to change { followee.followed_by?(follower) }.from(false).to(true)
+      expect { Users::FollowService.new(follower, followee).execute }.to change { followee.followed_by?(follower) }.from(false).to(true)
     end
   end
 
   describe '#unfollow' do
     it 'unfollow another user' do
       user = create :user
-      follow_service = Users::FollowService.new(user)
       followee1 = create :user
       followee2 = create :user
 
       expect(user.followees).to be_empty
 
-      expect(follow_service.execute(followee1)).to be_truthy
-      expect(follow_service.execute(followee1)).to be_falsey
+      expect(Users::FollowService.new(user, followee1).execute.success?).to be_truthy
+      expect(Users::FollowService.new(user, followee1).execute.success?).to be_falsey
 
-      expect(follow_service.execute(followee2)).to be_truthy
-      expect(follow_service.execute(followee2)).to be_falsey
+      expect(Users::FollowService.new(user, followee2).execute.success?).to be_truthy
+      expect(Users::FollowService.new(user, followee2).execute.success?).to be_falsey
 
       expect(user.followees).to contain_exactly(followee1, followee2)
 
@@ -4188,10 +4185,9 @@ RSpec.describe User, feature_category: :user_profile do
 
     it 'unfollows when over followee limit' do
       user = create(:user)
-      follow_service = Users::FollowService.new(user)
 
       followees = create_list(:user, 4)
-      followees.each { |f| expect(follow_service.execute(f)).to be_truthy }
+      followees.each { |f| expect(Users::FollowService.new(user, f).execute).to be_truthy }
 
       stub_const('Users::UserFollowUser::MAX_FOLLOWEE_LIMIT', followees.length - 2)
 

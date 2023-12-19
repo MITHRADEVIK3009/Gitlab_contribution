@@ -139,12 +139,11 @@ RSpec.describe DashboardController, feature_category: :code_review_workflow do
         let_it_be(:followed_user) { create(:user) }
         let_it_be(:followed_user_private_project) { create(:project, :private) }
         let_it_be(:followed_user_public_project) { create(:project, :public) }
-        let(:follow_service) { ::Users::FollowService.new(user) }
 
         before do
           followed_user_private_project.add_developer(followed_user)
           followed_user_public_project.add_developer(followed_user)
-          follow_service.execute(followed_user)
+          ::Users::FollowService.new(user, followed_user).execute
           create(:event, :created, project: followed_user_private_project, target: create(:issue),
             author: followed_user)
           create(:event, :created, project: followed_user_public_project, target: create(:issue), author: followed_user)

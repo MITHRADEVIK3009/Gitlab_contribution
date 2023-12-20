@@ -59,7 +59,7 @@ module API
                ::Users::FollowService::THEY_DISABLED_FOLLOWING
             not_modified!
           else
-            render_api_error!(result.message, result.http_status)
+            render_api_error!(result.message, 400)
           end
         end
 

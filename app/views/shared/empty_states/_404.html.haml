@@ -9,9 +9,8 @@
   = render layout: layout_path, locals: { image_path: 'illustrations/empty-state/empty-wiki-md.svg' } do
     %h1.gl-font-size-h-display.gl-line-height-36.gl-mt-0.gl-mb-0.h4
       = messages.dig(:writable, :title)
-    %p.text-left
+    %p.gl-text-center
       = messages.dig(:writable, :body)
-    %p.text-left
       = messages.dig(:writable, :body2)
     = create_link
 

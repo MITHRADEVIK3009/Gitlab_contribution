@@ -7,7 +7,7 @@
   - create_link = link_button_to s_('Wiki404|Create this page'), create_path, title: s_('Wiki404|Create this page'), data: { testid: 'create-page-link' }, variant: :confirm
 
   = render layout: layout_path, locals: { image_path: 'illustrations/empty-state/empty-wiki-md.svg' } do
-    %h4
+    %h1.gl-font-size-h-display.gl-line-height-36.gl-mt-0.gl-mb-0.h4
       = messages.dig(:writable, :title)
     %p.text-left
       = messages.dig(:writable, :body)

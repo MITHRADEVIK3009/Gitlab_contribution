@@ -67,7 +67,7 @@ module Integrations
     end
 
     def avatar_url
-      ActionController::Base.helpers.image_path('diffblue.svg')
+      ActionController::Base.helpers.image_path('illustrations/third-party-logos/integrations-logos/diffblue.svg')
     end
 
     def supported_events

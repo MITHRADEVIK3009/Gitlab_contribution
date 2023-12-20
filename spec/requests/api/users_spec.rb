@@ -23,7 +23,6 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
   let(:internal_user) { create(:user, :bot) }
   let(:user_with_2fa) { create(:user, :two_factor_via_otp) }
   let(:admin_with_2fa) { create(:admin, :two_factor_via_otp) }
-  let(:follow_service) { Users::FollowService.new(user) }
 
   context 'admin notes' do
     let_it_be(:admin) { create(:admin, note: '2019-10-06 | 2FA added | user requested | www.gitlab.com') }
@@ -1034,7 +1033,7 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
 
       it 'alerts and not follow when over followee limit' do
         stub_const('Users::UserFollowUser::MAX_FOLLOWEE_LIMIT', 2)
-        Users::UserFollowUser::MAX_FOLLOWEE_LIMIT.times { follow_service.execute(create(:user)) }
+        Users::UserFollowUser::MAX_FOLLOWEE_LIMIT.times { Users::FollowService.new(user, create(:user)).execute }
 
         post api(path, user)
         expect(response).to have_gitlab_http_status(:bad_request)
@@ -1046,7 +1045,7 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
 
     context 'on a followed user' do
       before do
-        follow_service.execute(followee)
+        Users::FollowService.new(user, followee).execute
       end
 
       it 'does not change following' do
@@ -1078,7 +1077,7 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
 
     context 'on a followed user' do
       before do
-        follow_service.execute(followee)
+        Users::FollowService.new(user, followee).execute
       end
 
       it 'unfollow the user' do
@@ -1101,7 +1100,6 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
 
   describe 'GET /users/:id/followers' do
     let(:follower) { create(:user) }
-    let(:follow_service) { Users::FollowService.new(follower) }
     let(:path) { "/users/#{user.id}/followers" }
 
     context 'for an anonymous user' do
@@ -1114,7 +1112,7 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
 
     context 'user has followers' do
       it 'lists followers' do
-        follow_service.execute(user)
+        Users::FollowService.new(follower, user).execute
 
         get api(path, user)
 
@@ -1124,7 +1122,7 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
       end
 
       it 'do not lists followers if profile is private' do
-        follow_service.execute(private_user)
+        Users::FollowService.new(follower, private_user).execute
 
         get api("/users/#{private_user.id}/followers", user)
 
@@ -1158,7 +1156,7 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
 
     context 'user has followers' do
       it 'lists following user' do
-        follow_service.execute(followee)
+        Users::FollowService.new(user, followee).execute
 
         get api(path, user)
 
@@ -1168,7 +1166,7 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
       end
 
       it 'do not lists following user if profile is private' do
-        follow_service.execute(private_user)
+        Users::FollowService.new(user, private_user).execute
 
         get api("/users/#{private_user.id}/following", user)
 

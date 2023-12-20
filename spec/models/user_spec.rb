@@ -4137,7 +4137,7 @@ RSpec.describe User, feature_category: :user_profile do
       user = create :user
       followee = create :user
 
-      expect(Users::FollowService.new(user, followee).execute).to be_truthy
+      expect(Users::FollowService.new(user, followee).execute.success?).to be_truthy
 
       expect(user.following?(followee)).to be_truthy
 

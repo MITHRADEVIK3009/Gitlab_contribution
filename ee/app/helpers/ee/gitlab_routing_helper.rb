@@ -68,10 +68,6 @@ module EE
       ::Gitlab::UrlBuilder.build(vulnerability)
     end
 
-    def project_vulnerability_path(project, vulnerability, *args)
-      project_security_vulnerability_path(project, vulnerability, *args)
-    end
-
     def upgrade_plan_path(group)
       return profile_billings_path if group.blank?
 

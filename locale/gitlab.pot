@@ -55772,6 +55772,9 @@ msgstr ""
 msgid "You are already a member of this %{member_source}."
 msgstr ""
 
+msgid "You are already following this user."
+msgstr ""
+
 msgid "You are already impersonating another user"
 msgstr ""
 

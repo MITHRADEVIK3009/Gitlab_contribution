@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe DashboardEnvironmentsSerializer do
+RSpec.describe DashboardEnvironmentsSerializer, feature_category: :environment_management do
   describe '.represent' do
     it 'returns an empty array when there are no projects' do
       current_user = create(:user)
@@ -24,7 +24,7 @@ RSpec.describe DashboardEnvironmentsSerializer do
       expect(result.first.keys.sort).to eq([:avatar_url, :environments, :id, :name, :namespace, :remove_path, :web_url])
     end
 
-    it 'preloads only relevant ci_builds and does not result in N+1' do
+    it 'preloads ci_builds and does not result in N+1' do
       current_user = create(:user)
       project = create(:project, :repository)
 
@@ -33,6 +33,9 @@ RSpec.describe DashboardEnvironmentsSerializer do
       ci_build_a = create(:ci_build, user: current_user, project: project, pipeline: pipeline)
       ci_build_b = create(:ci_build, user: current_user, project: project, pipeline: pipeline)
       ci_build_c = create(:ci_build, user: current_user, project: project, pipeline: pipeline)
+
+      expect(CommitStatus).to receive(:instantiate).with(a_hash_including("id" => ci_build_a.id),
+        anything).at_least(:once).and_call_original
 
       environment_a = create(:environment, project: project, state: :available)
       environment_b = create(:environment, project: project, state: :available)

@@ -71,7 +71,7 @@ gitlab-ctl restart pgbouncer
 
 If a replica cannot start or rejoin the cluster, or when it lags behind and cannot catch up, it might be necessary to reinitialize the replica:
 
-1. [Check the replication status](../../administration/postgresql/replication_and_failover_troubleshooting.md#check-replication-status) to confirm which server
+1. [Check the replication status](../../administration/postgresql/replication_and_failover.md#check-replication-status) to confirm which server
    needs to be reinitialized. For example:
 
    ```plaintext
@@ -187,7 +187,7 @@ To fix the problem, ensure the loopback interface is included in the CIDR addres
    ```
 
 1. [Reconfigure GitLab](../restart_gitlab.md#reconfigure-a-linux-package-installation) for the changes to take effect.
-1. Check that [all the replicas are synchronized](#check-replication-status)
+1. Check that [all the replicas are synchronized](../../administration/postgresql/replication_and_failover.md#check-replication-status)
 
 ## Errors in Patroni logs: the requested start point is ahead of the Write Ahead Log (WAL) flush position
 
@@ -358,7 +358,7 @@ An example set of symptoms is as follows:
 
 **Important**: This workaround applies when the Patroni cluster is in the following state:
 
-- The [leader has been successfully upgraded to the new major version](../../administration/postgresql/replication_and_failover_troubleshooting.md#upgrading-postgresql-major-version-in-a-patroni-cluster).
+- The [leader has been successfully upgraded to the new major version](../../administration/postgresql/replication_and_failover.md#upgrading-postgresql-major-version-in-a-patroni-cluster).
 - The step to upgrade PostgreSQL on replicas is failing.
 
 This workaround completes the PostgreSQL upgrade on a Patroni replica

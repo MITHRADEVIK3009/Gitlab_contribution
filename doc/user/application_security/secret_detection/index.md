@@ -622,7 +622,7 @@ This feature is separate from Secret Detection scanning, which checks your Git r
 ### Debug-level logging
 
 Debug-level logging can help when troubleshooting. For details, see
-[debug-level logging](../index.md#debug-level-logging).
+[debug-level logging](../../application_security/troubleshooting_application_security.md#debug-level-logging).
 
 ### Warning: `gl-secret-detection-report.json: no matching files`
 

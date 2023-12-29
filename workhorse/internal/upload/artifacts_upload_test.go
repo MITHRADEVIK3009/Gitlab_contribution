@@ -36,7 +36,9 @@ const (
 )
 
 func TestMain(m *testing.M) {
-	if err := testhelper.BuildExecutables(m); err != nil {
+
+	t := new(testing.T)
+	if err := testhelper.BuildExecutables(t); err != nil {
 		log.WithError(err).Fatal()
 	}
 

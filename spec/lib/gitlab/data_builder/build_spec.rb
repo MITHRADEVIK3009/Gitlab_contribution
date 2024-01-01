@@ -30,6 +30,7 @@ RSpec.describe Gitlab::DataBuilder::Build, feature_category: :integrations do
     it { expect(data[:build_queued_duration]).to eq(ci_build.queued_duration) }
     it { expect(data[:build_allow_failure]).to eq(false) }
     it { expect(data[:build_failure_reason]).to eq(ci_build.failure_reason) }
+    it { expect(data[:build_tag_list]).to eq(ci_build.tag_list) }
     it { expect(data[:project_id]).to eq(ci_build.project.id) }
     it { expect(data[:project_name]).to eq(ci_build.project.full_name) }
     it { expect(data[:pipeline_id]).to eq(ci_build.pipeline.id) }
@@ -65,7 +66,7 @@ RSpec.describe Gitlab::DataBuilder::Build, feature_category: :integrations do
         described_class.build(b) # Don't use ci_build variable here since it has all associations loaded into memory
       end
 
-      expect(control.count).to eq(16)
+      expect(control.count).to eq(17)
     end
 
     context 'commit author_url' do

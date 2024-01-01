@@ -1438,6 +1438,10 @@ Payload example:
   "build_queued_duration": 1095.588715, // duration in seconds
   "build_allow_failure": false,
   "build_failure_reason": "script_failure",
+  "build_tag_list": [
+    "linux",
+    "docker"
+  ],
   "retries_count": 2,        // the second retry of this job
   "pipeline_id": 2366,
   "project_id": 380,

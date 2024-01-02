@@ -25,9 +25,9 @@ and ensure [everyone can contribute](https://handbook.gitlab.com/handbook/compan
 To make a contribution, follow these steps:
 
 - [Prerequisites](#prerequisites)
-- [Step 1: Configure the GitLab Development Kit](#step-1-configure-the-gitlab-development-kit)
+- [Step 1: Configure the development environment](#step-1-configure-the-development-environment)
 - [Step 2: Change the code](#step-2-change-the-code)
-- [Step 3: Push your changes to the community fork](#step-3-push-your-changes-to-the-community-fork)
+- [Step 3: Push your changes to the Community Fork](#step-3-push-your-changes-to-the-community-fork)
 - [Step 4: Create a merge request](#step-4-create-a-merge-request)
 - [Step 5: Complete the review process](#step-5-complete-the-review-process)
 
@@ -35,42 +35,25 @@ To make a contribution, follow these steps:
 
 ## Prerequisites
 
-On your local machine:
+- If you don't already have a GitLab account [create a new account](https://gitlab.com/users/sign_up). Confirm you can successfully [sign in](https://gitlab.com/users/sign_in).
+- [Request access](https://gitlab.com/groups/gitlab-community/community-members/-/group_members/request_access)
+  to the [community forks](https://gitlab.com/gitlab-community).
+  - The access request will be manually verified and should take no more than a few hours.
+    - NOTE: If you see an error, you are either: not signed in, or already have access.
+  - If you use a local development environment, you can start making changes locally before your access is granted. You will need access in order to push your changes to the Community Fork.
+
+Additionally, if you plan to use a local development environment, on your local machine:
 
 - Ensure Git is installed.
   (From the command line, type `git -v`. If you get a result, you have Git installed.)
 - Install a source code editor, or decide which tool you're going to use to edit files.
 
-On GitLab.com:
+## Step 1: Configure the Development Environment
 
-- Create an account. Ensure you can successfully sign in.
-- Click [here](https://gitlab.com/groups/gitlab-community/community-members/-/group_members/request_access)
-  to request access to the [community forks](https://gitlab.com/gitlab-community).
-  - The access request will be manually verified and should take no more than a few hours.
-  - You can get started without access, and only need it prior to pushing your changes to GitLab.com.
-  - NOTE: If you see an error, you are either: not signed in, or already have access.
-
-## Step 1: Configure the GitLab Development Kit
-
-[View an interactive demo of this step](https://gitlab.navattic.com/xtk20s8x).
-
-The GitLab Development Kit (GDK) is a local version of GitLab that's yours to play with.
-It's just like an installation of self-managed GitLab. It includes sample projects you
-can use to test functionality, and it gives you access to administrator functionality.
-You can run it on your local machine, or use GitPod to run a remote version.
-
-![GDK](img/gdk_home.png)
-
-We recommend using Gitpod for your first contribution, it will run the GDK regardless
-of your local hardware and software (e.g. operating system).
-
-If you already have a working GDK, you should
-[update it to use the community fork](#an-existing-gdk-installation).
-
-### Using Gitpod
+### Use Gitpod To Contribute Without a Local Environment Setup
 
 If you want to contribute without the overhead of setting up a local development environment,
-you can use [Gitpod](../../integration/gitpod.md).
+you can use a free [Gitpod](../../integration/gitpod.md) account.
 Gitpod runs a virtual instance of the GDK.
 
 Set aside about 15 minutes to launch the GDK in Gitpod.
@@ -89,6 +72,23 @@ Set aside about 15 minutes to launch the GDK in Gitpod.
 You can begin exploring the codebase and making your changes once your editor of choice has launched.
 
 You will need to wait a little longer for GitLab to be available to preview your changes.
+
+### GitLab Development Kit
+
+The GitLab Development Kit (GDK) is a local version of GitLab that's yours to play with.
+It's just like an installation of self-managed GitLab. It includes sample projects you
+can use to test functionality, and it gives you access to administrator functionality.
+You can run it on your local machine, or use GitPod to run a remote version.
+
+We recommend using Gitpod for your first contribution, it will run the GDK regardless
+of your local hardware and software (e.g. operating system).
+
+[View an interactive demo of this step](https://gitlab.navattic.com/xtk20s8x).
+
+![GDK](img/gdk_home.png)
+
+If you already have a working GDK,
+[update it to use the community fork](#an-existing-gdk-installation).
 
 ### A new GDK installation
 

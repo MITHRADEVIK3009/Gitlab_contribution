@@ -78,7 +78,7 @@ You will need to wait a little longer for GitLab to be available to preview your
 The GitLab Development Kit (GDK) is a local version of GitLab that's yours to play with.
 It's just like an installation of self-managed GitLab. It includes sample projects you
 can use to test functionality, and it gives you access to administrator functionality.
-You can run it on your local machine, or use GitPod to run a remote version.
+You can run it on your local machine, or use Gitpod to run a remote version.
 
 We recommend using Gitpod for your first contribution, it will run the GDK regardless
 of your local hardware and software (e.g. operating system).

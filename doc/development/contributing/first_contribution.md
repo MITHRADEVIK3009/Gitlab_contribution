@@ -40,7 +40,8 @@ To make a contribution, follow these steps:
   to the [community forks](https://gitlab.com/gitlab-community).
   - The access request will be manually verified and should take no more than a few hours.
     - NOTE: If you see an error, you are either: not signed in, or already have access.
-  - If you use a local development environment, you can start making changes locally before your access is granted. You will need access in order to push your changes to the Community Fork.
+  - If you use a local development environment, you can start making changes locally before your access is granted.
+    You will need access in order to push your changes to the Community Fork.
 
 Additionally, if you plan to use a local development environment, on your local machine:
 
@@ -59,21 +60,29 @@ Gitpod runs a virtual instance of the GDK.
 Set aside about 15 minutes to launch the GDK in Gitpod.
 
 1. Launch the GDK in [Gitpod](https://gitpod.io/#https://gitlab.com/gitlab-community/gitlab/-/tree/master/).
-1. Create an account if this is your first time using Gitpod.
-   After registering, you may need to relaunch [GitLab in Gitpod](https://gitpod.io/#https://gitlab.com/gitlab-community/gitlab/-/tree/master/).
-1. Select **Continue with GitLab**.
-1. If this is your first time using Gitpod with GitLab, select **Authorize** when prompted to
-   **Authorize Gitpod.io to use your account?**.
-1. Leave the default repository URL: `gitlab.com/gitlab-community/gitlab/-/tree/master/`.
-1. Select your preferred **Editor**.
-1. Leave the default **Class**: `Standard`.
-1. Wait for Gitpod to launch.
+1. Select **Continue with GitLab** to start a Gitpod environment for this fork.
+1. If this is your first time using Gitpod with GitLab:
+   1. Select **Authorize** when prompted to
+      **Authorize Gitpod.io to use your account?**.
+   1. On the **Welcome to Gitpod** screen, enter your name and select whether you would like
+      to **Connect with LinkedIn** or **Continue with 10 hours per month**.
+   1. Choose the `Browser` version of VS Code when prompted to **Choose an editor**.
+   1. Continue through the settings until the **New Workspace** screen.
+1. On the **New Workspace** screen, before you select **Continue**:
+   - Leave the default repository URL: `gitlab.com/gitlab-community/gitlab/-/tree/master/`.
+   - Select your preferred **Editor**.
+   - Leave the default **Class**: `Standard`.
+1. Wait a few minutes for Gitpod to launch.
 
-You can begin exploring the codebase and making your changes once your editor of choice has launched.
+You can begin exploring the codebase and making your changes once the editor you chose has launched.
 
 You will need to wait a little longer for GitLab to be available to preview your changes.
+Once it's ready, continue to [Step 2: Change the code](#step-2-change-the-code).
 
 ### GitLab Development Kit
+
+NOTE:
+Skip this step if you're using Gitpod.
 
 The GitLab Development Kit (GDK) is a local version of GitLab that's yours to play with.
 It's just like an installation of self-managed GitLab. It includes sample projects you
@@ -89,11 +98,6 @@ of your local hardware and software (e.g. operating system).
 
 If you already have a working GDK,
 [update it to use the community fork](#an-existing-gdk-installation).
-
-### A new GDK installation
-
-NOTE:
-Skip this step if you're using Gitpod.
 
 Set aside about two hours to install the GDK. If all goes smoothly, it
 should take about an hour to install.
@@ -155,7 +159,7 @@ When the installation is complete:
 1. Use the username `root` and the password `5iveL!fe`. You will be prompted
    to reset your password the first time you sign in.
 
-If you have any problems, try going to the `gitlab-development-kit/gitlab`
+If you have any problems, go to the `gitlab-development-kit/gitlab`
 directory and running these commands:
 
 ```shell

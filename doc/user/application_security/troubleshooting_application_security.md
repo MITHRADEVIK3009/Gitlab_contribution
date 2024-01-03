@@ -6,6 +6,8 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 
 # Troubleshooting application security **(ULTIMATE ALL)**
 
+When working with application security features, you might encounter the following issues.
+
 ## Logging level
 
 The verbosity of logs output by GitLab analyzers is determined by the `SECURE_LOG_LEVEL` environment
@@ -193,7 +195,7 @@ Instructions are available in the [legacy template project](https://gitlab.com/g
 In these circumstances, that the job succeeds is the default behavior. The job's status indicates
 success or failure of the analyzer itself. Analyzer results are displayed in the
 [job logs](../../ci/jobs/index.md#expand-and-collapse-job-log-sections),
-[merge request widget](../../user/application_security/index.md#merge-request-free-all), or
+[merge request widget](../application_security/index.md#merge-request-free-all), or
 [security dashboard](security_dashboard/index.md).
 
 ## Error: job `is used for configuration only, and its script should not be executed`

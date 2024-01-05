@@ -74,23 +74,44 @@ Set aside about 15 minutes to launch the GDK in Gitpod.
    - Leave the default **Class**: `Standard`.
 1. Wait a few minutes for Gitpod to launch.
 
-You can begin exploring the codebase and making your changes once the editor you chose has launched.
+   You can begin exploring the codebase and making your changes once the editor you chose has launched.
+   
+1. You will need to wait a little longer for GitLab to be available to preview your changes.
 
-You will need to wait a little longer for GitLab to be available to preview your changes.
-Once it's ready, continue to [Step 2: Change the code](#step-2-change-the-code).
+   When the GitLab GDK is ready, the Terminal panel in Gitpod will return
+   a URL local to the environment:
+
+   ```shell
+   => GitLab available at http://127.0.0.1:3000.
+   ```
+
+   Select the `http://127.0.0.1:3000` to open the GitLab development environment in a new browser tab.
+
+1. Log in as the default `root` user and follow the prompts to change the default password:
+
+   - Username: `root`
+   - Password: `5iveL!fe`
+
+1. [Enable Gitpod in your user settings](../../integration/gitpod.md#enable-gitpod-in-your-user-settings).
+   Locate the **Integrations** section of your
+   [GitLab user preferences](https://gitlab.com/-/profile/preferences) and
+   select **Enable Gitpod integration** then **Save changes**.
+
+Once the Gitpod editor is ready, continue to [Step 2: Change the code](#change-code-with-gitpod).
 
 ### GitLab Development Kit
 
 NOTE:
-Skip this step if you're using Gitpod.
+[Skip this step](#change-code-with-gitpod) if you're using Gitpod.
 
 The GitLab Development Kit (GDK) is a local version of GitLab that's yours to play with.
 It's just like an installation of self-managed GitLab. It includes sample projects you
 can use to test functionality, and it gives you access to administrator functionality.
 You can run it on your local machine, or use Gitpod to run a remote version.
 
-We recommend using Gitpod for your first contribution, it will run the GDK regardless
-of your local hardware and software (e.g. operating system).
+We recommend that you [use Gitpod](#use-gitpod-to-contribute-without-a-local-environment-setup)
+for your first contribution, it will run the GDK regardless
+of your local hardware, operating system, or software.
 
 [View an interactive demo of this step](https://gitlab.navattic.com/xtk20s8x).
 
@@ -105,13 +126,12 @@ should take about an hour to install.
 Sometimes the installation needs some tweaks to make it work, so you should
 also set aside some time for troubleshooting.
 It might seem like a lot of work, but after you have the GDK running,
-you'll be able to contribute much more often and more easily.
+you'll be able to make changes much more often and more easily.
 
 To install the GDK:
 
 1. Ensure you're on
-   [one of the supported platforms](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/#supported-platforms)
-   (macOS, Ubuntu, etc.).
+   [one of the supported platforms](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/#supported-platforms).
 1. Choose the directory where you want to install the GDK.
    In this location, a repository called `gitlab-development-kit` will be created,
    and the application will be installed.
@@ -160,7 +180,7 @@ When the installation is complete:
    to reset your password the first time you sign in.
 
 If you have any problems, go to the `gitlab-development-kit/gitlab`
-directory and running these commands:
+directory and run these commands:
 
 ```shell
 yarn install && bundle install
@@ -172,7 +192,7 @@ From the `gitlab-development-kit` folder, you can also try running `gdk doctor`.
 For more advanced troubleshooting, see
 [the troubleshooting docs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc/troubleshooting).
 
-### An existing GDK installation
+#### An existing GDK installation
 
 If you have an existing GDK installation, you should update it so it's
 using the community fork.
@@ -194,8 +214,6 @@ If you get errors, run `gdk doctor` to troubleshoot. For more advanced troublesh
 [the troubleshooting docs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc/troubleshooting).
 
 ## Step 2: Change the code
-
-[View an interactive demo of this step](https://gitlab.navattic.com/uu5a0dc5).
 
 Now for the fun part. Let's edit some code.
 

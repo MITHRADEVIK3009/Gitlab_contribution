@@ -117,7 +117,16 @@ After the Gitpod editor is ready, continue to [Step 2: Change the code](#change-
 NOTE:
 [Skip this step](#change-code-with-gitpod) if you're using Gitpod.
 
-[View an interactive demo](https://gitlab.navattic.com/ak10d67) of this step.
+The GitLab Development Kit (GDK) is a local version of GitLab that's yours to play with.
+It's just like an installation of self-managed GitLab. It includes sample projects you
+can use to test functionality, and it gives you access to administrator functionality.
+You can run it on your local machine, or use Gitpod to run a remote version.
+
+We recommend that you [use Gitpod](#use-gitpod-to-contribute-without-a-local-environment-setup)
+for your first contribution, it will run the GDK regardless
+of your local hardware, operating system, or software.
+
+[View an interactive demo of this step](https://gitlab.navattic.com/xtk20s8x).
 
 ![GDK](img/gdk_home.png)
 

@@ -24507,6 +24507,7 @@ Represents a package with pipelines in the Package Registry.
 | <a id="packagecandestroy"></a>`canDestroy` **{warning-solid}** | [`Boolean!`](#boolean) | **Deprecated** in GitLab 16.6. Superseded by `user_permissions` field. See `Types::PermissionTypes::Package` type. |
 | <a id="packagecreatedat"></a>`createdAt` | [`Time!`](#time) | Date of creation. |
 | <a id="packageid"></a>`id` | [`PackagesPackageID!`](#packagespackageid) | ID of the package. |
+| <a id="packagematchingpackageprotectionruleforcurrentuserexists"></a>`matchingPackageProtectionRuleForCurrentUserExists` | [`Boolean!`](#boolean) | Whether the user is prevented from modifying the package because of a matching package protection rule. Available only when feature flag `packages_protected_packages` is enabled. |
 | <a id="packagemetadata"></a>`metadata` | [`PackageMetadata`](#packagemetadata) | Package metadata. |
 | <a id="packagename"></a>`name` | [`String!`](#string) | Name of the package. |
 | <a id="packagepackagetype"></a>`packageType` | [`PackageTypeEnum!`](#packagetypeenum) | Package type. |
@@ -24531,6 +24532,7 @@ Represents a package in the Package Registry.
 | <a id="packagebasecandestroy"></a>`canDestroy` **{warning-solid}** | [`Boolean!`](#boolean) | **Deprecated** in GitLab 16.6. Superseded by `user_permissions` field. See `Types::PermissionTypes::Package` type. |
 | <a id="packagebasecreatedat"></a>`createdAt` | [`Time!`](#time) | Date of creation. |
 | <a id="packagebaseid"></a>`id` | [`PackagesPackageID!`](#packagespackageid) | ID of the package. |
+| <a id="packagebasematchingpackageprotectionruleforcurrentuserexists"></a>`matchingPackageProtectionRuleForCurrentUserExists` | [`Boolean!`](#boolean) | Whether the user is prevented from modifying the package because of a matching package protection rule. Available only when feature flag `packages_protected_packages` is enabled. |
 | <a id="packagebasemetadata"></a>`metadata` | [`PackageMetadata`](#packagemetadata) | Package metadata. |
 | <a id="packagebasename"></a>`name` | [`String!`](#string) | Name of the package. |
 | <a id="packagebasepackagetype"></a>`packageType` | [`PackageTypeEnum!`](#packagetypeenum) | Package type. |
@@ -24597,6 +24599,7 @@ Represents a package details in the Package Registry.
 | <a id="packagedetailstypedependencylinks"></a>`dependencyLinks` | [`PackageDependencyLinkConnection`](#packagedependencylinkconnection) | Dependency link. (see [Connections](#connections)) |
 | <a id="packagedetailstypeid"></a>`id` | [`PackagesPackageID!`](#packagespackageid) | ID of the package. |
 | <a id="packagedetailstypelastdownloadedat"></a>`lastDownloadedAt` | [`Time`](#time) | Last time that a file of this package was downloaded. |
+| <a id="packagedetailstypematchingpackageprotectionruleforcurrentuserexists"></a>`matchingPackageProtectionRuleForCurrentUserExists` | [`Boolean!`](#boolean) | Whether the user is prevented from modifying the package because of a matching package protection rule. Available only when feature flag `packages_protected_packages` is enabled. |
 | <a id="packagedetailstypemavenurl"></a>`mavenUrl` | [`String`](#string) | Url of the Maven project endpoint. |
 | <a id="packagedetailstypemetadata"></a>`metadata` | [`PackageMetadata`](#packagemetadata) | Package metadata. |
 | <a id="packagedetailstypename"></a>`name` | [`String!`](#string) | Name of the package. |

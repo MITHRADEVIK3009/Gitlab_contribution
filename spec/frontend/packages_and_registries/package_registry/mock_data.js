@@ -422,6 +422,7 @@ export const packagesListQuery = ({
         nodes: [
           {
             ...packageData(),
+            matchingPackageProtectionRuleForCurrentUserExists: false,
             ...linksData,
             project: packageProject(),
             tags: { nodes: packageTags() },
@@ -431,6 +432,7 @@ export const packagesListQuery = ({
           },
           {
             ...packageData(),
+            matchingPackageProtectionRuleForCurrentUserExists: false,
             project: packageProject(),
             tags: { nodes: [] },
             pipelines: { nodes: [] },

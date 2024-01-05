@@ -30,6 +30,7 @@ fragment PackageData on Package {
     fullPath
     webUrl
   }
+  matchingPackageProtectionRuleForCurrentUserExists
   _links {
     webPath
   }

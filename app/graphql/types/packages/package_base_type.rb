@@ -24,6 +24,11 @@ module Types
         },
         description: 'Whether the user can destroy the package.'
       field :created_at, Types::TimeType, null: false, description: 'Date of creation.'
+      field :matching_package_protection_rule_for_current_user_exists, GraphQL::Types::Boolean,
+        null: false,
+        description:
+          'Whether the user is prevented from modifying the package because of a matching package protection rule. ' \
+          'Available only when feature flag `packages_protected_packages` is enabled.'
       field :metadata, Types::Packages::MetadataType,
         null: true,
         description: 'Package metadata.'
@@ -42,6 +47,17 @@ module Types
 
       def can_destroy
         Ability.allowed?(current_user, :destroy_package, object)
+      end
+
+      def matching_package_protection_rule_for_current_user_exists
+        return false if Feature.disabled?(:packages_protected_packages, object.project)
+        # raise_resource_not_available_error!("'packages_protected_packages' feature flag is disabled")
+
+        return false if current_user.is_a? DeployToken
+
+        user_project_authorization_access_level = current_user.max_member_access_for_project(object.project_id)
+        object.project.package_protection_rules.for_push_exists?(access_level: user_project_authorization_access_level,
+          package_name: object.name, package_type: object.package_type)
       end
 
       # NOTE: This method must be kept in sync with the union

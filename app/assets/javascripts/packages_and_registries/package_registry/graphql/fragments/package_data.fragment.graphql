@@ -30,6 +30,11 @@ fragment PackageData on Package {
     fullPath
     webUrl
   }
+  matchingPackageProtectionRules {
+    nodes {
+      pushProtectedUpToAccessLevel
+    }
+  }
   _links {
     webPath
   }

@@ -24,6 +24,8 @@ module Types
         },
         description: 'Whether the user can destroy the package.'
       field :created_at, Types::TimeType, null: false, description: 'Date of creation.'
+      field :matching_package_protection_rules, Types::Packages::Protection::RuleType.connection_type, null: true,
+description: 'Package protected.'
       field :metadata, Types::Packages::MetadataType,
         null: true,
         description: 'Package metadata.'

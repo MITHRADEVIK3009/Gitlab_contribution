@@ -1,0 +1,31 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+
+RSpec.describe Projects::Packages::PackagesController, feature_category: :package_registry do
+  let_it_be(:project) { create(:project, :public) }
+
+  describe 'GET #index' do
+    subject(:get_namespace_project_packages_path) do
+      get namespace_project_packages_path(namespace_id: project.namespace, project_id: project)
+    end
+
+    it do
+      get_namespace_project_packages_path
+
+      expect(response.body).to have_pushed_frontend_feature_flags(packagesProtectedPackages: true)
+    end
+
+    context 'when feature flag "packages_protected_packages" is disabled' do
+      before do
+        stub_feature_flags(packages_protected_packages: false)
+      end
+
+      it do
+        get_namespace_project_packages_path
+
+        expect(response.body).not_to have_pushed_frontend_feature_flags(packagesProtectedPackages: true)
+      end
+    end
+  end
+end

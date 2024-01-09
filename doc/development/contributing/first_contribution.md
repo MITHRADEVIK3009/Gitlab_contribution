@@ -16,7 +16,7 @@ and related files by using the GitLab Development Kit and the GitLab community f
 You can follow this example to familiarize yourself with the process.
 
 NOTE:
-We recommend joining our [Discord server](https://discord.gg/gitlab), where GitLab team
+Consider joining the [GitLab Discord server](https://discord.gg/gitlab), where GitLab team
 members and the wider community are ready and waiting to answer your questions
 and ensure [everyone can contribute](https://handbook.gitlab.com/handbook/company/mission/).
 
@@ -35,15 +35,18 @@ To make a contribution, follow these steps:
 
 ## Prerequisites
 
-- If you don't already have a GitLab account [create a new account](https://gitlab.com/users/sign_up). Confirm you can successfully [sign in](https://gitlab.com/users/sign_in).
+- If you don't already have a GitLab account [create a new one](https://gitlab.com/users/sign_up).
+  Confirm you can successfully [sign in](https://gitlab.com/users/sign_in).
 - [Request access](https://gitlab.com/groups/gitlab-community/community-members/-/group_members/request_access)
   to the [community forks](https://gitlab.com/gitlab-community).
   - The access request will be manually verified and should take no more than a few hours.
+  While you're waiting, browse the 
+  [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176).
     - NOTE: If you see an error, you are either: not signed in, or already have access.
   - If you use a local development environment, you can start making changes locally before your access is granted.
     You will need access in order to push your changes to the Community Fork.
 
-Additionally, if you plan to use a local development environment, on your local machine:
+If you plan to use a local development environment, on your local machine:
 
 - Ensure Git is installed.
   (From the command line, type `git -v`. If you get a result, you have Git installed.)
@@ -70,7 +73,7 @@ Set aside about 15 minutes to launch the GDK in Gitpod.
    1. Continue through the settings until the **New Workspace** screen.
 1. On the **New Workspace** screen, before you select **Continue**:
    - Leave the default repository URL: `gitlab.com/gitlab-community/gitlab/-/tree/master/`.
-   - Select your preferred **Editor**.
+   - Select your preferred **Editor**. The examples in this document use Visual Studio.
    - Leave the default **Class**: `Standard`.
 1. Wait a few minutes for Gitpod to launch.
 
@@ -87,7 +90,7 @@ Set aside about 15 minutes to launch the GDK in Gitpod.
 
    Select the `http://127.0.0.1:3000` to open the GitLab development environment in a new browser tab.
 
-1. Log in as the default `root` user and follow the prompts to change the default password:
+1. After the environment loads, log in as the default `root` user and follow the prompts to change the default password:
 
    - Username: `root`
    - Password: `5iveL!fe`
@@ -227,7 +230,23 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
 1. Search the `gitlab-development-kit/gitlab` directory for the string `Customize the color`.
 
-   The results shows 1 `.haml` file, and several `.po` files.
+### Change Code with Gitpod
+
+1. Create a new branch for your changes:
+
+   Select `master` in the status bar, then in the **Select a branch or tag to checkout** box,
+   select **Create new branch** and enter a name for the new branch.
+   If your code change address an issue, [start the branch name with the issue number](../../user/project/repository/branches/index.md#prefix-branch-names-with-issue-numbers).
+
+1. Search the repository for the string `Customize the appearance of the syntax`:
+
+   - In Visual Studio Code, select the search icon <i class="fa fa-search fa-flip-horizontal" aria-hidden="true"></i> from the side toolbar.
+
+1. Select the `show.html.haml` file. This file contains the line of text we're going to change.
+
+1. Save your changes with the keyboard shortcut 
+
+### Change Code with the GDK
 
 1. Open the `app/views/profiles/preferences/show.html.haml` file. This file is where the UI text resides.
 1. Update the string from `Customize the color of GitLab.` to `Customize the color theme of the GitLab UI.`.

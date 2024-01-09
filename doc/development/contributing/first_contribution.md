@@ -99,8 +99,7 @@ Set aside about 15 minutes to launch the GDK in Gitpod.
 
    Select the `http://127.0.0.1:3000` to open the GitLab development environment in a new browser tab.
 
-1. After the environment loads, log in as the default `root` user and
-   follow the prompts to change the default password:
+1. After the environment loads, log in as the default `root` user and follow the prompts to change the default password:
 
    - Username: `root`
    - Password: `5iveL!fe`
@@ -313,6 +312,30 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 1. [Create a merge request](#step-4-create-a-merge-request).
 
 ### Change code with the GDK
+
+[View an interactive demo of this step](https://gitlab.navattic.com/uu5a0dc5).
+
+### Change Code with Gitpod
+
+1. Create a new branch for your changes:
+
+   Select `master` in the status bar, then in the **Select a branch or tag to checkout** box,
+   select **Create new branch** and enter a name for the new branch.
+   If your code change address an issue, [start the branch name with the issue number](../../user/project/repository/branches/index.md#prefix-branch-names-with-issue-numbers).
+
+1. Search the repository for the string `Customize the appearance of the syntax`:
+
+   - In Visual Studio Code, select the search icon <i class="fa fa-search fa-flip-horizontal" aria-hidden="true"></i> from the side toolbar.
+
+1. Select the `show.html.haml` file. This file contains the line of text we're going to change.
+
+1. Save your changes with the keyboard shortcut 
+
+### Change Code with the GDK
+
+[View an interactive demo of this step](https://gitlab.navattic.com/uu5a0dc5).
+
+1. Search the `gitlab-development-kit/gitlab` directory for the string `This setting allows you to customize`.
 
 1. Open the `app/views/profiles/preferences/show.html.haml` file. This file is where the UI text resides.
 1. Update the string from `Customize the color of GitLab.` to `Customize the color theme of the GitLab UI.`.

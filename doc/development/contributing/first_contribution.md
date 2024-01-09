@@ -56,7 +56,7 @@ If you plan to use a local development environment, on your local machine:
 
 ### Use Gitpod To Contribute Without a Local Environment Setup
 
-If you want to contribute without the overhead of setting up a local development environment,
+To contribute without the overhead of setting up a local development environment,
 you can use a free [Gitpod](../../integration/gitpod.md) account.
 Gitpod runs a virtual instance of the GDK.
 
@@ -73,12 +73,14 @@ Set aside about 15 minutes to launch the GDK in Gitpod.
    1. Continue through the settings until the **New Workspace** screen.
 1. On the **New Workspace** screen, before you select **Continue**:
    - Leave the default repository URL: `gitlab.com/gitlab-community/gitlab/-/tree/master/`.
-   - Select your preferred **Editor**. The examples in this document use Visual Studio.
+   - Select your preferred **Editor**.
+   The examples in this document use Visual Studio as the editor,
+   sometimes referred to as an integrated development environment (IDE).
    - Leave the default **Class**: `Standard`.
 1. Wait a few minutes for Gitpod to launch.
 
-   You can begin exploring the codebase and making your changes once the editor you chose has launched.
-   
+   You can begin exploring the codebase and making your changes after the editor you chose has launched.
+
 1. You will need to wait a little longer for GitLab to be available to preview your changes.
 
    When the GitLab GDK is ready, the Terminal panel in Gitpod will return
@@ -100,7 +102,7 @@ Set aside about 15 minutes to launch the GDK in Gitpod.
    [GitLab user preferences](https://gitlab.com/-/profile/preferences) and
    select **Enable Gitpod integration** then **Save changes**.
 
-Once the Gitpod editor is ready, continue to [Step 2: Change the code](#change-code-with-gitpod).
+After the Gitpod editor is ready, continue to [Step 2: Change the code](#change-code-with-gitpod).
 
 ### GitLab Development Kit
 
@@ -234,9 +236,10 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
 1. Create a new branch for your changes:
 
-   Select `master` in the status bar, then in the **Select a branch or tag to checkout** box,
+   Select `master` in the status bar, then from the **Select a branch or tag to checkout** box,
    select **Create new branch** and enter a name for the new branch.
-   If your code change address an issue, [start the branch name with the issue number](../../user/project/repository/branches/index.md#prefix-branch-names-with-issue-numbers).
+   The examples in this doc use a new branch called `ui-updates`. 
+   If your code change addresses an issue, [start the branch name with the issue number](../../user/project/repository/branches/index.md#prefix-branch-names-with-issue-numbers).
 
 1. Search the repository for the string `Customize the appearance of the syntax`:
 
@@ -244,7 +247,29 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
 1. Select the `show.html.haml` file. This file contains the line of text we're going to change.
 
-1. Save your changes with the keyboard shortcut 
+1. Update the string. For this example, change the word `customize`.
+
+1. Save your changes with the keyboard shortcut `Command + S` in macOS or `Ctrl + S` in other operating systems.
+
+1. Use the IDE terminal tab to commit the changes. Follow the GitLab
+   [commit message guidelines](merge_request_workflow.md#commit-messages-guidelines)
+   and write a first line under 50 characters and starts with a capital letter.
+   Do **not** end the first line with a period:
+
+   ```shell
+   git commit -am "Update UI text
+
+   Standardizing the text on this page so
+   that each area uses consistent language.
+   ```
+
+1. Push the changes to the new branch:
+
+   ```shell
+   git push origin ui-updates
+   ```
+
+1. [Create a merge request](#step-4-create-a-merge-request)
 
 ### Change Code with the GDK
 

@@ -4822,6 +4822,15 @@ msgstr ""
 msgid "Algorithm"
 msgstr ""
 
+msgid "Align column center"
+msgstr ""
+
+msgid "Align column left"
+msgstr ""
+
+msgid "Align column right"
+msgstr ""
+
 msgid "All"
 msgstr ""
 
@@ -23564,6 +23573,9 @@ msgstr ""
 msgid "GroupSettings|Be careful. Changing a group's parent can have unintended side effects. %{learn_more_link_start}Learn more.%{learn_more_link_end}"
 msgstr ""
 
+msgid "GroupSettings|Building the cache is asynchronous, happens in a background job. The cache invalidation is synchronous with strong consistency guarantees."
+msgstr ""
+
 msgid "GroupSettings|Cannot update the path because there are projects under this group that contain Docker images in their Container Registry. Please remove the images from your projects first and try again."
 msgstr ""
 
@@ -23604,6 +23616,9 @@ msgid "GroupSettings|Default to Auto DevOps pipeline for all projects within thi
 msgstr ""
 
 msgid "GroupSettings|Email notifications are disabled"
+msgstr ""
+
+msgid "GroupSettings|Enable caching of hierarchical objects (subgroups and projects) to improve the performance of group-level features within a large group."
 msgstr ""
 
 msgid "GroupSettings|Enable overview background aggregation for Value Streams Dashboard"
@@ -27379,6 +27394,9 @@ msgid "JiraRequest|The credentials for accessing Jira are not allowed to access 
 msgstr ""
 
 msgid "JiraRequest|The credentials for accessing Jira are not valid. Check your %{docs_link_start}Jira integration credentials%{docs_link_end} and try again."
+msgstr ""
+
+msgid "JiraRequest|Unable to connect to the Jira URL. Please verify your %{config_link_start}Jira integration URL%{config_link_end} and attempt the connection again."
 msgstr ""
 
 msgid "JiraService| on branch %{branch_link}"
@@ -35118,6 +35136,9 @@ msgstr ""
 msgid "Perform common operations on GitLab project"
 msgstr ""
 
+msgid "Performance"
+msgstr ""
+
 msgid "Performance optimization"
 msgstr ""
 
@@ -37014,6 +37035,9 @@ msgstr ""
 msgid "ProductAnalytics|Get started with product analytics"
 msgstr ""
 
+msgid "ProductAnalytics|Help us improve Product Analytics Dashboards by sharing your experience."
+msgstr ""
+
 msgid "ProductAnalytics|How many sessions a user has"
 msgstr ""
 
@@ -37120,6 +37144,9 @@ msgid "ProductAnalytics|Something went wrong while loading product analytics usa
 msgstr ""
 
 msgid "ProductAnalytics|Store, query, and visualize quantitative data to get insights into user value."
+msgstr ""
+
+msgid "ProductAnalytics|Tell us what you think!"
 msgstr ""
 
 msgid "ProductAnalytics|The connection string for your Snowplow configurator instance."
@@ -37242,7 +37269,7 @@ msgstr ""
 msgid "Profile failed to delete"
 msgstr ""
 
-msgid "Profile image guideline"
+msgid "Profile image guidelines"
 msgstr ""
 
 msgid "Profile page:"
@@ -49813,6 +49840,9 @@ msgid "These examples show common methods of triggering a pipeline with a pipeli
 msgstr ""
 
 msgid "These existing issues have a similar title. It might be better to comment there instead of creating another similar issue."
+msgstr ""
+
+msgid "These guidelines for public avatars are displayed on the user settings page."
 msgstr ""
 
 msgid "These runners are shared across projects in this group."

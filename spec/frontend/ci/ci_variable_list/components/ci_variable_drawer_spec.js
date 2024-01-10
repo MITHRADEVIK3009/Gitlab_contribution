@@ -113,6 +113,10 @@ describe('CI Variable Drawer', () => {
         helpPagePath('ci/variables/index', { anchor: 'define-a-cicd-variable-in-the-ui' }),
       );
     });
+
+    it('value field is resizable', () => {
+      expect(findValueField().props('noResize')).toBe(false);
+    });
   });
 
   describe('validations', () => {
@@ -513,7 +517,7 @@ describe('CI Variable Drawer', () => {
 
       it('title and confirm button renders the correct text', () => {
         expect(findTitle().text()).toBe('Edit variable');
-        expect(findConfirmBtn().text()).toBe('Edit variable');
+        expect(findConfirmBtn().text()).toBe('Save changes');
       });
 
       it('dispatches the edit-variable event', async () => {

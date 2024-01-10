@@ -25,7 +25,7 @@ module Gitlab
           if e.message.start_with?("topological sort failed:")
             job_cycle = Gitlab::Json.parse(e.message.split(": ")[1])
             job_cycle.append(job_cycle[0])
-            raise ValidationError, "The pipeline has circular dependencies: #{job_cycle.join(' → ')}"
+            raise ValidationError, "The pipeline has circular dependencies: #{job_cycle.join(' -> ')}"
           end
 
           # In the case of another Cyclic error being raised, print the message raw

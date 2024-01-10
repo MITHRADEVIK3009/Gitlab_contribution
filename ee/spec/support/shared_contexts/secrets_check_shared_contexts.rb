@@ -81,6 +81,14 @@ RSpec.shared_context 'secrets check context' do
 
   before do
     allow(::Gitlab::SecretDetectionLogger).to receive(:build).and_return(secret_detection_logger)
+
+    # This fixes a regression when testing locally because scanning in subprocess using the
+    # parallel gem calls `Kernel.at_exit` hook in gitaly_setup.rb when a subprocess is killed
+    # which in turns kills gitaly/praefect processes midway through the test suite, resulting in
+    # connection refused errors because the processes are no longer around.
+    #
+    # Instead, we set `RUN_IN_SUBPROCESS` to false so that we don't scan in sub-processes at all in tests.
+    stub_const('Gitlab::SecretDetection::Scan::RUN_IN_SUBPROCESS', false)
   end
 
   before_all do
@@ -125,6 +133,19 @@ RSpec.shared_context 'secret detection error and log messages context' do
   let(:secrets_not_found) { 'Secret detection scan completed with no findings.' }
   let(:found_secrets) { 'Secret detection scan completed with one or more findings.' }
   let(:found_secrets_post_message) { "\n\nPlease remove the identified secrets in your commits and try again." }
+  let(:found_secrets_docs_link) do
+    message = "\nFor help with this, please refer to our documentation: %{path}"
+
+    format(
+      message,
+      {
+        path: Rails.application.routes.url_helpers.help_page_url(
+          Gitlab::Checks::SecretsCheck::DOCUMENTATION_PATH
+        )
+      }
+    )
+  end
+
   let(:found_secrets_with_errors) do
     'Secret detection scan completed with one or more findings but some errors occured during the scan.'
   end

@@ -1934,6 +1934,12 @@ msgstr ""
 msgid "AIAgents|Create agent"
 msgstr ""
 
+msgid "AIAgents|New AI Agent"
+msgstr ""
+
+msgid "AIAgents|New agent"
+msgstr ""
+
 msgid "AIPoweredSM|AI-powered features"
 msgstr ""
 
@@ -4336,13 +4342,13 @@ msgstr ""
 msgid "Admin|CI/CD"
 msgstr ""
 
-msgid "Admin|Code Suggestions"
-msgstr ""
-
 msgid "Admin|Credentials"
 msgstr ""
 
 msgid "Admin|Deploy Keys"
+msgstr ""
+
+msgid "Admin|Duo Pro"
 msgstr ""
 
 msgid "Admin|Geo"
@@ -8351,12 +8357,6 @@ msgstr[1] ""
 msgid "Boards|An error occurred while creating the %{issuableType}. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while creating the epic. Please try again."
-msgstr ""
-
-msgid "Boards|An error occurred while creating the issue. Please try again."
-msgstr ""
-
 msgid "Boards|An error occurred while creating the list. Please try again."
 msgstr ""
 
@@ -8375,9 +8375,6 @@ msgstr ""
 msgid "Boards|An error occurred while fetching boards. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while fetching child groups. Please try again."
-msgstr ""
-
 msgid "Boards|An error occurred while fetching epics. Please try again."
 msgstr ""
 
@@ -8387,16 +8384,10 @@ msgstr ""
 msgid "Boards|An error occurred while fetching groups. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while fetching issues. Please reload the page."
-msgstr ""
-
 msgid "Boards|An error occurred while fetching issues. Please try again."
 msgstr ""
 
 msgid "Boards|An error occurred while fetching iterations. Please try again."
-msgstr ""
-
-msgid "Boards|An error occurred while fetching labels. Please reload the page."
 msgstr ""
 
 msgid "Boards|An error occurred while fetching labels. Please try again."
@@ -8411,19 +8402,7 @@ msgstr ""
 msgid "Boards|An error occurred while fetching recent boards. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while fetching the board epics. Please reload the page."
-msgstr ""
-
-msgid "Boards|An error occurred while fetching the board issues. Please reload the page."
-msgstr ""
-
 msgid "Boards|An error occurred while fetching the board lists. Please reload the page."
-msgstr ""
-
-msgid "Boards|An error occurred while fetching the board swimlanes. Please reload the page."
-msgstr ""
-
-msgid "Boards|An error occurred while fetching the board. Please reload the page."
 msgstr ""
 
 msgid "Boards|An error occurred while fetching unassigned issues. Please try again."
@@ -8432,13 +8411,7 @@ msgstr ""
 msgid "Boards|An error occurred while fetching users. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while generating lists. Please reload the page."
-msgstr ""
-
 msgid "Boards|An error occurred while moving the %{issuableType}. Please try again."
-msgstr ""
-
-msgid "Boards|An error occurred while moving the epic. Please try again."
 msgstr ""
 
 msgid "Boards|An error occurred while moving the issue. Please try again."
@@ -8447,13 +8420,7 @@ msgstr ""
 msgid "Boards|An error occurred while moving the list. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while removing the list. Please try again."
-msgstr ""
-
 msgid "Boards|An error occurred while selecting the card. Please try again."
-msgstr ""
-
-msgid "Boards|An error occurred while updating the board list. Please try again."
 msgstr ""
 
 msgid "Boards|An error occurred while updating the list. Please try again."
@@ -12104,7 +12071,7 @@ msgstr ""
 msgid "CodeSuggestions|%{link_start}What are code suggestions?%{link_end}"
 msgstr ""
 
-msgid "CodeSuggestions|A user can be assigned a Code Suggestion seat only once each billable month."
+msgid "CodeSuggestions|A user can be assigned a Duo Pro seat only once each billable month."
 msgstr ""
 
 msgid "CodeSuggestions|Code Suggestions"
@@ -12113,34 +12080,28 @@ msgstr ""
 msgid "CodeSuggestions|Code Suggestions add-on"
 msgstr ""
 
-msgid "CodeSuggestions|Code Suggestions seats used"
+msgid "CodeSuggestions|Duo Pro"
 msgstr ""
 
-msgid "CodeSuggestions|Enable Code Suggestions"
+msgid "CodeSuggestions|Duo Pro add-on"
 msgstr ""
 
-msgid "CodeSuggestions|Enhance your coding experience with intelligent recommendations. %{linkStart}Code Suggestions%{linkEnd} uses generative AI to suggest code while you're developing."
+msgid "CodeSuggestions|Duo Pro seats used"
 msgstr ""
 
-msgid "CodeSuggestions|Get code suggestions as you write code in your IDE. %{link_start}Learn more%{link_end}."
+msgid "CodeSuggestions|Enhance your coding experience with intelligent recommendations. %{linkStart}Duo Pro%{linkEnd} offers features that use generative AI to suggest code."
 msgstr ""
 
-msgid "CodeSuggestions|Introducing the Code Suggestions add-on"
+msgid "CodeSuggestions|Introducing Duo Pro"
 msgstr ""
 
-msgid "CodeSuggestions|Introducing the Code&nbsp;Suggestions add&#8209;on"
-msgstr ""
-
-msgid "CodeSuggestions|Manage seat assignments for Code Suggestions across your instance."
+msgid "CodeSuggestions|Manage seat assignments for Duo Pro across your instance."
 msgstr ""
 
 msgid "CodeSuggestions|Projects in this group can use Code Suggestions"
 msgstr ""
 
 msgid "CodeSuggestions|Subject to the %{terms_link_start}Testing Terms of Use%{link_end}. Code Suggestions uses third-party AI services."
-msgstr ""
-
-msgid "CodeSuggestions|Subject to the %{terms_link_start}Testing Terms of Use%{link_end}. Code Suggestions uses third-party AI services.%{br}To start receiving Code Suggestions after enabling this feature, you must install and configure a %{ide_extension_link_start}supported IDE editor extension%{link_end}."
 msgstr ""
 
 msgid "CodeownersValidation|An error occurred while loading the validation errors. Please try again later."
@@ -20502,6 +20463,9 @@ msgstr ""
 msgid "Failed to create a to-do item for the design."
 msgstr ""
 
+msgid "Failed to create branch target"
+msgstr ""
+
 msgid "Failed to create framework"
 msgstr ""
 
@@ -20515,9 +20479,6 @@ msgid "Failed to create repository"
 msgstr ""
 
 msgid "Failed to create resources"
-msgstr ""
-
-msgid "Failed to create target branch rule"
 msgstr ""
 
 msgid "Failed to create wiki"
@@ -20565,9 +20526,6 @@ msgstr ""
 msgid "Failed to load Roadmap"
 msgstr ""
 
-msgid "Failed to load assignees."
-msgstr ""
-
 msgid "Failed to load assignees. Please try again."
 msgstr ""
 
@@ -20595,16 +20553,7 @@ msgstr ""
 msgid "Failed to load groups."
 msgstr ""
 
-msgid "Failed to load iteration cadences."
-msgstr ""
-
-msgid "Failed to load iterations."
-msgstr ""
-
 msgid "Failed to load labels. Please try again."
-msgstr ""
-
-msgid "Failed to load milestones."
 msgstr ""
 
 msgid "Failed to load milestones. Please try again."
@@ -23591,6 +23540,9 @@ msgstr ""
 msgid "GroupSettings|After the instance reaches the user cap, any user who is added or requests access must be approved by an administrator. Leave empty for an unlimited user cap. If you change the user cap to unlimited, you must re-enable %{project_sharing_docs_link_start}project sharing%{link_end} and %{group_sharing_docs_link_start}group sharing%{link_end}. Increasing the user cap does not automatically approve pending users."
 msgstr ""
 
+msgid "GroupSettings|An experiment is a feature that is in the process of being developed. It is not production-ready. We encourage users to try experimental features and provide feedback. %{link_start}Learn more%{link_end}."
+msgstr ""
+
 msgid "GroupSettings|Analytics"
 msgstr ""
 
@@ -24054,6 +24006,9 @@ msgid "Groups|This will create a project %{path} and add a README.md."
 msgstr ""
 
 msgid "Groups|You're creating a new top-level group"
+msgstr ""
+
+msgid "Groups|Your group name must not contain a period if you intend to use SCIM integration, as it can lead to errors."
 msgstr ""
 
 msgid "Guest"
@@ -26974,6 +26929,9 @@ msgid "It seems like the Dependency Scanning job ran successfully, but no depend
 msgstr ""
 
 msgid "It seems that there is currently no available data for code coverage"
+msgstr ""
+
+msgid "It seems your question relates to GitLab documentation. Unfortunately, this feature is not yet available in this GitLab instance. Your feedback is welcome."
 msgstr ""
 
 msgid "It's you"
@@ -38894,6 +38852,11 @@ msgstr ""
 msgid "Projects with write access"
 msgstr ""
 
+msgid "ProjectsNew|%d group or namespace found"
+msgid_plural "ProjectsNew|%d groups or namespaces found"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "ProjectsNew|Allows you to immediately clone this project’s repository. Skip this if you plan to push up an existing repository."
 msgstr ""
 
@@ -45742,6 +45705,9 @@ msgid "Settings|Security Policy Scopes"
 msgstr ""
 
 msgid "Settings|Unable to load the merge request options settings. Try reloading the page."
+msgstr ""
+
+msgid "Settings|What is experiment?"
 msgstr ""
 
 msgid "Severity"
@@ -52595,9 +52561,6 @@ msgstr ""
 msgid "UsageQuota|Buy storage"
 msgstr ""
 
-msgid "UsageQuota|Code Suggestions"
-msgstr ""
-
 msgid "UsageQuota|Code packages and container images."
 msgstr ""
 
@@ -52617,6 +52580,9 @@ msgid "UsageQuota|Container Registry"
 msgstr ""
 
 msgid "UsageQuota|Dependency proxy"
+msgstr ""
+
+msgid "UsageQuota|Duo Pro"
 msgstr ""
 
 msgid "UsageQuota|Filter charts by year"
@@ -56463,7 +56429,7 @@ msgstr ""
 msgid "You have insufficient permissions to create a Todo for this alert"
 msgstr ""
 
-msgid "You have insufficient permissions to create a target branch rule"
+msgid "You have insufficient permissions to create a branch target"
 msgstr ""
 
 msgid "You have insufficient permissions to create an HTTP integration for this project"

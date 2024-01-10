@@ -11,8 +11,8 @@ import { ROUTES } from 'ee/remote_development/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import userWorkspacesListQuery from 'ee/remote_development/graphql/queries/user_workspaces_list.query.graphql';
 import {
-  USER_WORKSPACES_PROJECT_NAMES_QUERY_RESULT,
-  USER_WORKSPACES_QUERY_EMPTY_RESULT,
+  WORKSPACES_PROJECT_NAMES_QUERY_RESULT,
+  USER_WORKSPACES_LIST_QUERY_EMPTY_RESULT,
 } from '../mock_data';
 
 Vue.use(VueRouter);
@@ -25,6 +25,7 @@ describe('remote_development/router/index.js', () => {
   let wrapper;
 
   beforeEach(() => {
+    // noinspection JSCheckFunctionSignatures - TODO: Address in https://gitlab.com/gitlab-org/gitlab/-/issues/437600
     router = createRouter(ROUTES.index);
   });
 
@@ -35,13 +36,17 @@ describe('remote_development/router/index.js', () => {
   const mountApp = async (route = ROUTES.index) => {
     await router.push(route);
 
+    // noinspection JSCheckFunctionSignatures - TODO: Address in https://gitlab.com/gitlab-org/gitlab/-/issues/437600
     wrapper = mountExtended(App, {
       router,
       apolloProvider: createMockApollo([
-        [userWorkspacesListQuery, jest.fn().mockResolvedValue(USER_WORKSPACES_QUERY_EMPTY_RESULT)],
+        [
+          userWorkspacesListQuery,
+          jest.fn().mockResolvedValue(USER_WORKSPACES_LIST_QUERY_EMPTY_RESULT),
+        ],
         [
           userWorkspacesProjectsNamesQuery,
-          jest.fn().mockResolvedValueOnce(USER_WORKSPACES_PROJECT_NAMES_QUERY_RESULT),
+          jest.fn().mockResolvedValueOnce(WORKSPACES_PROJECT_NAMES_QUERY_RESULT),
         ],
       ]),
       provide: {

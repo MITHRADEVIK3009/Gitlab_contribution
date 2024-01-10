@@ -1,38 +1,27 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlAlert, GlButton, GlLink, GlSkeletonLoader } from '@gitlab/ui';
+import { GlButton } from '@gitlab/ui';
 import { logError } from '~/lib/logger';
-import { s__, __ } from '~/locale';
-import { helpPagePath } from '~/helpers/help_page_helper';
-import { WORKSPACES_LIST_PAGE_SIZE, ROUTES, WORKSPACES_LIST_POLL_INTERVAL } from '../constants';
+import { s__ } from '~/locale';
+import {
+  WORKSPACES_LIST_PAGE_SIZE,
+  ROUTES,
+  WORKSPACES_LIST_POLL_INTERVAL,
+  I18N_LOADING_WORKSPACES_FAILED,
+} from '../constants';
 import userWorkspacesListQuery from '../graphql/queries/user_workspaces_list.query.graphql';
-import userWorkspacesProjectsNamesQuery from '../graphql/queries/user_workspaces_projects_names.query.graphql';
-import WorkspaceEmptyState from '../components/list/empty_state.vue';
-import WorkspacesTable from '../components/list/workspaces_table.vue';
-import WorkspacesListPagination from '../components/list/workspaces_list_pagination.vue';
-import { populateWorkspacesWithProjectNames } from '../services/utils';
+import WorkspacesList from '../components/common/workspaces_list.vue';
+import { fetchProjectNames, populateWorkspacesWithProjectNames } from '../services/utils';
 
 export const i18n = {
-  updateWorkspaceFailedMessage: s__('Workspaces|Failed to update workspace'),
-  learnMoreHelpLink: __('Learn more'),
-  heading: s__('Workspaces|Workspaces'),
   newWorkspaceButton: s__('Workspaces|New workspace'),
-  loadingWorkspacesFailed: s__(
-    'Workspaces|Unable to load current Workspaces. Please try again or contact an administrator.',
-  ),
+  loadingWorkspacesFailed: I18N_LOADING_WORKSPACES_FAILED,
 };
-
-const workspacesHelpPath = helpPagePath('user/workspace/index.md');
 
 export default {
   components: {
-    GlAlert,
     GlButton,
-    GlLink,
-    GlSkeletonLoader,
-    WorkspaceEmptyState,
-    WorkspacesListPagination,
-    WorkspacesTable,
+    WorkspacesList,
   },
   apollo: {
     workspaces: {
@@ -55,7 +44,7 @@ export default {
           return;
         }
         const workspaces = data.currentUser.workspaces.nodes;
-        const result = await this.fetchProjectNames(workspaces);
+        const result = await fetchProjectNames(this.$apollo, workspaces);
 
         if (result.error) {
           this.error = i18n.loadingWorkspacesFailed;
@@ -95,26 +84,8 @@ export default {
     },
   },
   methods: {
-    clearError() {
-      this.error = '';
-    },
-    async fetchProjectNames(workspaces) {
-      const projectIds = workspaces.map(({ projectId }) => projectId);
-
-      try {
-        const {
-          data: { projects },
-        } = await this.$apollo.query({
-          query: userWorkspacesProjectsNamesQuery,
-          variables: { ids: projectIds },
-        });
-
-        return {
-          projects: projects.nodes,
-        };
-      } catch (error) {
-        return { error };
-      }
+    onError(error) {
+      this.error = error;
     },
     onUpdateFailed({ error }) {
       this.error = error;
@@ -125,48 +96,21 @@ export default {
   },
   i18n,
   ROUTES,
-  workspacesHelpPath,
 };
 </script>
 <template>
-  <div>
-    <gl-alert v-if="error" variant="danger" @dismiss="clearError">
-      {{ error }}
-    </gl-alert>
-    <div class="gl-display-flex gl-align-items-center gl-justify-content-space-between">
-      <div class="gl-display-flex gl-align-items-center">
-        <h2>{{ $options.i18n.heading }}</h2>
-      </div>
-      <div
-        class="gl-display-flex gl-align-items-center gl-flex-direction-column gl-md-flex-direction-row"
-      >
-        <gl-link
-          class="gl-mr-5 workspace-preview-link gl-sm-display-none"
-          :href="$options.workspacesHelpPath"
-          >{{ $options.i18n.learnMoreHelpLink }}</gl-link
-        >
-        <gl-button
-          variant="confirm"
-          :to="$options.ROUTES.new"
-          data-testid="list-new-workspace-button"
-          >{{ $options.i18n.newWorkspaceButton }}</gl-button
-        >
-      </div>
-    </div>
-    <workspace-empty-state v-if="isEmpty" />
-    <template v-else>
-      <div v-if="isLoading" class="gl-p-5 gl-display-flex gl-justify-content-left">
-        <gl-skeleton-loader :lines="4" :equal-width-lines="true" :width="600" />
-      </div>
-      <div v-else>
-        <workspaces-table
-          :workspaces="workspaces"
-          data-testid="workspace-list-item"
-          @updateFailed="onUpdateFailed"
-          @updateSucceed="clearError"
-        />
-        <workspaces-list-pagination :page-info="pageInfo" @input="onPaginationInput" />
-      </div>
+  <workspaces-list
+    :workspaces="workspaces"
+    :error="error"
+    :page-info="pageInfo"
+    :is-loading="isLoading"
+    @error="onError"
+    @page="onPaginationInput"
+  >
+    <template #header>
+      <gl-button variant="confirm" :to="$options.ROUTES.new" data-testid="list-new-workspace-button"
+        >{{ $options.i18n.newWorkspaceButton }}
+      </gl-button>
     </template>
-  </div>
+  </workspaces-list>
 </template>

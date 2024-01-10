@@ -5,7 +5,7 @@ import { GlAlert, GlButton, GlLink, GlSkeletonLoader } from '@gitlab/ui';
 import { logError } from '~/lib/logger';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import WorkspaceList from 'ee/remote_development/pages/list.vue';
+import List from 'ee/remote_development/pages/list.vue';
 import WorkspaceEmptyState from 'ee/remote_development/components/list/empty_state.vue';
 import WorkspacesTable from 'ee/remote_development/components/list/workspaces_table.vue';
 import WorkspacesListPagination from 'ee/remote_development/components/list/workspaces_list_pagination.vue';
@@ -15,8 +15,8 @@ import { ROUTES } from 'ee/remote_development/constants';
 import { populateWorkspacesWithProjectNames } from 'ee/remote_development/services/utils';
 import {
   USER_WORKSPACES_LIST_QUERY_RESULT,
-  USER_WORKSPACES_QUERY_EMPTY_RESULT,
-  USER_WORKSPACES_PROJECT_NAMES_QUERY_RESULT,
+  USER_WORKSPACES_LIST_QUERY_EMPTY_RESULT,
+  WORKSPACES_PROJECT_NAMES_QUERY_RESULT,
 } from '../mock_data';
 
 jest.mock('~/lib/logger');
@@ -37,7 +37,7 @@ describe('remote_development/pages/list.vue', () => {
       .mockResolvedValueOnce(USER_WORKSPACES_LIST_QUERY_RESULT);
     userWorkspacesProjectNamesQueryHandler = jest
       .fn()
-      .mockResolvedValueOnce(USER_WORKSPACES_PROJECT_NAMES_QUERY_RESULT);
+      .mockResolvedValueOnce(WORKSPACES_PROJECT_NAMES_QUERY_RESULT);
 
     mockApollo = createMockApollo([
       [userWorkspacesListQuery, userWorkspacesListQueryHandler],
@@ -45,7 +45,8 @@ describe('remote_development/pages/list.vue', () => {
     ]);
   };
   const createWrapper = () => {
-    wrapper = mount(WorkspaceList, {
+    // noinspection JSCheckFunctionSignatures - TODO: Address in https://gitlab.com/gitlab-org/gitlab/-/issues/437600
+    wrapper = mount(List, {
       apolloProvider: mockApollo,
       provide: {
         emptyStateSvgPath: SVG_PATH,
@@ -65,7 +66,7 @@ describe('remote_development/pages/list.vue', () => {
   describe('when no workspaces are available', () => {
     beforeEach(async () => {
       userWorkspacesListQueryHandler.mockReset();
-      userWorkspacesListQueryHandler.mockResolvedValueOnce(USER_WORKSPACES_QUERY_EMPTY_RESULT);
+      userWorkspacesListQueryHandler.mockResolvedValueOnce(USER_WORKSPACES_LIST_QUERY_EMPTY_RESULT);
 
       createWrapper();
       await waitForPromises();
@@ -107,7 +108,7 @@ describe('remote_development/pages/list.vue', () => {
       expect(findTable(wrapper).props('workspaces')).toEqual(
         populateWorkspacesWithProjectNames(
           USER_WORKSPACES_LIST_QUERY_RESULT.data.currentUser.workspaces.nodes,
-          USER_WORKSPACES_PROJECT_NAMES_QUERY_RESULT.data.projects.nodes,
+          WORKSPACES_PROJECT_NAMES_QUERY_RESULT.data.projects.nodes,
         ),
       );
     });
@@ -196,7 +197,7 @@ describe('remote_development/pages/list.vue', () => {
 
     it('shows alert', () => {
       expect(findAlert().text()).toBe(
-        'Unable to load current Workspaces. Please try again or contact an administrator.',
+        'Unable to load current workspaces. Please try again or contact an administrator.',
       );
     });
 

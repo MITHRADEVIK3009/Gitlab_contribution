@@ -837,8 +837,6 @@ Rails/SaveBang:
   Include:
     - 'spec/**/*.rb'
     - 'ee/spec/**/*.rb'
-    - 'qa/spec/**/*.rb'
-    - 'qa/qa/specs/**/*.rb'
   Exclude:
   - spec/models/wiki_page/**/*
   - spec/models/wiki_page_spec.rb
@@ -994,7 +992,7 @@ Gemspec/AvoidExecutingGit:
 
 Lint/BinaryOperatorWithIdenticalOperands:
   Exclude:
-    - '{,ee/,qa/}spec/**/*_{spec,shared_examples,shared_context}.rb'
+    - '{,ee/,qa/,jh/}spec/**/*_{spec,shared_examples,shared_context}.rb'
 
 Cop/SidekiqRedisCall:
   Enabled: true

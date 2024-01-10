@@ -2652,6 +2652,18 @@
     - <<: *if-merge-request
       changes: ["Gemfile.lock"]
 
+.reports:rules:x-ray:
+  rules:
+    - <<: *if-default-branch-refs
+      changes: *dependency-patterns
+    - <<: *if-merge-request
+      changes: *dependency-patterns
+      when: never
+    - <<: *if-merge-request
+      changes: [".gitlab/ci/reports.gitlab-ci.yml"]
+      when: manual
+    - when: never
+
 ################
 # Review rules #
 ################
@@ -3013,3 +3025,17 @@
       when: manual
     - <<: *if-merge-request-labels-run-all-rspec
       when: manual
+
+###############################
+# Observability Backend rules #
+###############################
+.observability-backend:rules:
+  rules:
+    - <<: *if-merge-request
+      changes: *code-patterns
+      when: manual
+      allow_failure: true
+    - <<: *if-merge-request
+      changes: *ci-patterns
+      when: manual
+      allow_failure: true

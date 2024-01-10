@@ -574,7 +574,7 @@ Enabling limits on your environment should be done with caution and only
 in select circumstances, such as to protect against unexpected traffic.
 When reached, limits _do_ result in disconnects that negatively impact users.
 For consistent and stable performance, you should first explore other options such as
-adjusting node specifications, and [reviewing large repositories](../../user/project/repository/managing_large_repositories.md) or workloads.
+adjusting node specifications, and [reviewing large repositories](../../user/project/repository/monorepos/index.md) or workloads.
 
 When enabling cgroups for memory, you should ensure that no swap is configured on the Gitaly nodes as
 processes may switch to using that instead of being terminated. This situation could lead to notably compromised
@@ -1019,9 +1019,9 @@ meaning that unique requests do not get written into the cache.
 If you:
 
 - Increase this number, your cache hit rate goes down and the
-cache uses less disk space.
+  cache uses less disk space.
 - Decrease this number, your cache hit
-rate goes up and the cache uses more disk space.
+  rate goes up and the cache uses more disk space.
 
 You should set `min_occurrences` to `1`. On GitLab.com,
 going from 0 to 1 saved us 50% cache disk space while barely affecting

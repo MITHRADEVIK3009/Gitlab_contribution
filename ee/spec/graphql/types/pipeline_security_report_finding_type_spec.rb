@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe GitlabSchema.types['PipelineSecurityReportFinding'], feature_category: :vulnerability_management do
   include GraphqlHelpers
 
-  let_it_be(:project) { create(:project) }
+  let_it_be(:project) { create(:project, id: 12346) }
   let_it_be(:user) { create(:user) }
   let_it_be(:pipeline) { create(:ci_pipeline, :with_sast_report, project: project) }
 
@@ -172,8 +172,7 @@ RSpec.describe GitlabSchema.types['PipelineSecurityReportFinding'], feature_cate
         # Warm up table schema and other data (e.g. SAML providers, license)
         GitlabSchema.execute(sast_query, context: { current_user: user })
 
-        control_count =
-          ActiveRecord::QueryRecorder.new { run_with_clean_state(sast_query, context: { current_user: user }) }.count
+        control = ActiveRecord::QueryRecorder.new { run_with_clean_state(sast_query, context: { current_user: user }) }
 
         vulnerabilities = get_findings_from_response(subject).pluck('vulnerability').compact
         issues = get_issues_from_vulnerabilities(vulnerabilities)
@@ -189,7 +188,7 @@ RSpec.describe GitlabSchema.types['PipelineSecurityReportFinding'], feature_cate
         )
 
         expect { run_with_clean_state(sast_query, context: { current_user: user }) }
-          .not_to exceed_query_limit(control_count)
+          .not_to exceed_query_limit(control)
 
         response = GitlabSchema.execute(sast_query, context: { current_user: user })
         vulnerabilities = get_findings_from_response(response).pluck('vulnerability').compact
@@ -257,8 +256,7 @@ RSpec.describe GitlabSchema.types['PipelineSecurityReportFinding'], feature_cate
         # Warm up table schema and other data (e.g. SAML providers, license)
         GitlabSchema.execute(sast_query, context: { current_user: user })
 
-        control_count =
-          ActiveRecord::QueryRecorder.new { run_with_clean_state(sast_query, context: { current_user: user }) }.count
+        control = ActiveRecord::QueryRecorder.new { run_with_clean_state(sast_query, context: { current_user: user }) }
 
         findings = get_findings_from_response(subject)
         issues = get_issues_from_findings(findings)
@@ -273,7 +271,7 @@ RSpec.describe GitlabSchema.types['PipelineSecurityReportFinding'], feature_cate
         )
 
         expect { run_with_clean_state(sast_query, context: { current_user: user }) }
-          .not_to exceed_query_limit(control_count)
+          .not_to exceed_query_limit(control)
 
         response = GitlabSchema.execute(sast_query, context: { current_user: user })
         findings = get_findings_from_response(response)
@@ -398,7 +396,7 @@ RSpec.describe GitlabSchema.types['PipelineSecurityReportFinding'], feature_cate
 
   describe 'remediations' do
     let(:response) { GitlabSchema.execute(dep_scan_query, context: { current_user: user }) }
-    let(:remediation_finding) { dep_scan_findings.first }
+    let(:remediation_finding) { dep_scan_findings.second }
     let(:expected_remediations) { remediation_finding.remediations.map { |r| r.slice('summary', 'diff') } }
     let(:response_remediations) { response_remediation_finding['remediations'] }
     let(:response_remediation_finding) do

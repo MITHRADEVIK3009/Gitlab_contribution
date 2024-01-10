@@ -172,11 +172,6 @@ msgid_plural "%d authors"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "%d candidate"
-msgid_plural "%d candidates"
-msgstr[0] ""
-msgstr[1] ""
-
 msgid "%d changed file"
 msgid_plural "%d changed files"
 msgstr[0] ""
@@ -199,11 +194,6 @@ msgstr[1] ""
 
 msgid "%d comment"
 msgid_plural "%d comments"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "%d comment on this commit"
-msgid_plural "%d comments on this commit"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1275,6 +1265,12 @@ msgstr ""
 msgid "%{time} UTC"
 msgstr ""
 
+msgid "%{title} username."
+msgstr ""
+
+msgid "%{title} webhook (for example, `%{example}`)."
+msgstr ""
+
 msgid "%{totalCpu} (%{freeSpacePercentage}%{percentSymbol} free)"
 msgstr ""
 
@@ -1342,6 +1338,9 @@ msgid "%{user} created an issue: %{issue_link}"
 msgstr ""
 
 msgid "%{user} user’s menu"
+msgstr ""
+
+msgid "%{value} is a reserved name"
 msgstr ""
 
 msgid "%{value} is not included in the list"
@@ -1905,9 +1904,6 @@ msgstr ""
 msgid "A ready-to-go template for use with iOS Swift apps"
 msgstr ""
 
-msgid "A rebase is already in progress."
-msgstr ""
-
 msgid "A release with a date in the future is labeled as an %{linkStart}Upcoming Release%{linkEnd}."
 msgstr ""
 
@@ -1930,6 +1926,12 @@ msgid "AI actions"
 msgstr ""
 
 msgid "AI-generated summary"
+msgstr ""
+
+msgid "AIAgents|AI Agents"
+msgstr ""
+
+msgid "AIAgents|Create agent"
 msgstr ""
 
 msgid "AIPoweredSM|AI-powered features"
@@ -2109,6 +2111,9 @@ msgid "API Fuzzing"
 msgstr ""
 
 msgid "API Help"
+msgstr ""
+
+msgid "API authentication token from Campfire. To get the token, sign in to Campfire and select **My info**."
 msgstr ""
 
 msgid "API key"
@@ -4299,6 +4304,9 @@ msgid "AdminUsers|docs"
 msgstr ""
 
 msgid "AdminUsers|user cap"
+msgstr ""
+
+msgid "Administrator users are required to enable Two-Factor Authentication for their account."
 msgstr ""
 
 msgid "Administrators"
@@ -9556,16 +9564,16 @@ msgstr ""
 msgid "Campfire token"
 msgstr ""
 
+msgid "CampfireService|%{code_open}.campfirenow.com%{code_close} subdomain."
+msgstr ""
+
 msgid "CampfireService|API authentication token from Campfire."
 msgstr ""
 
-msgid "CampfireService|From the end of the room URL."
+msgid "CampfireService|ID portion of the Campfire room URL."
 msgstr ""
 
 msgid "CampfireService|Send notifications about push events to Campfire chat rooms. %{docs_link}"
-msgstr ""
-
-msgid "CampfireService|The %{code_open}.campfirenow.com%{code_close} subdomain."
 msgstr ""
 
 msgid "Can be manually deployed to"
@@ -10448,6 +10456,9 @@ msgstr ""
 msgid "CiCatalogComponent|This tab displays auto-collected information about the components in the repository, but no information was found."
 msgstr ""
 
+msgid "CiCatalog|All"
+msgstr ""
+
 msgid "CiCatalog|Back to the CI/CD Catalog"
 msgstr ""
 
@@ -10505,9 +10516,6 @@ msgstr ""
 msgid "CiCatalog|Remove project from the CI/CD Catalog?"
 msgstr ""
 
-msgid "CiCatalog|Repositories of pipeline components available in this namespace."
-msgstr ""
-
 msgid "CiCatalog|Search must be at least 3 characters"
 msgstr ""
 
@@ -10529,6 +10537,9 @@ msgstr ""
 msgid "CiCatalog|There was an error fetching CI/CD Catalog resources."
 msgstr ""
 
+msgid "CiCatalog|There was an error fetching the CI/CD Catalog resource count."
+msgstr ""
+
 msgid "CiCatalog|This project is no longer a CI/CD Catalog resource."
 msgstr ""
 
@@ -10545,6 +10556,9 @@ msgid "CiCatalog|Unreleased"
 msgstr ""
 
 msgid "CiCatalog|We want to help you create and manage pipeline component repositories, while also making it easier to reuse pipeline configurations. Let us know how we're doing!"
+msgstr ""
+
+msgid "CiCatalog|Your resources"
 msgstr ""
 
 msgid "CiCdAnalytics|Date range: %{range}"
@@ -12000,9 +12014,6 @@ msgstr ""
 msgid "Code Review Analytics displays a table of open merge requests considered to be in code review. There are currently no merge requests in review for this project and/or filters."
 msgstr ""
 
-msgid "Code Suggestions"
-msgstr ""
-
 msgid "Code Suggestions add-on status"
 msgstr ""
 
@@ -12060,16 +12071,16 @@ msgstr ""
 msgid "CodeSuggestionsGAAlert| (Code Suggestions transitions to a paid feature on %{date}.)"
 msgstr ""
 
+msgid "CodeSuggestionsGAAlert|Code Suggestions is now part of Duo Pro. Free access is ending soon."
+msgstr ""
+
 msgid "CodeSuggestionsGAAlert|Contact Sales"
 msgstr ""
 
-msgid "CodeSuggestionsGAAlert|Continue accelerating your development with Code Suggestions. Starting February 15, 2024, a paid subscription will be required for access. Upgrade now to lock in the introductory price of $9 per user."
+msgid "CodeSuggestionsGAAlert|Continue accelerating your development with GitLab Duo Pro. Starting %{ga_date}, Code Suggestions will be part of Duo Pro, and a paid subscription will be required for access. Upgrade before %{promo_price_end_date} to lock in the introductory price of $9 per user. After this date, the price increases to $19 per user."
 msgstr ""
 
 msgid "CodeSuggestionsGAAlert|Dismiss Code Suggestions banner"
-msgstr ""
-
-msgid "CodeSuggestionsGAAlert|GitLab Duo Code Suggestions free access is ending soon"
 msgstr ""
 
 msgid "CodeSuggestionsGAAlert|Learn more"
@@ -12118,6 +12129,9 @@ msgid "CodeSuggestions|Introducing the Code Suggestions add-on"
 msgstr ""
 
 msgid "CodeSuggestions|Introducing the Code&nbsp;Suggestions add&#8209;on"
+msgstr ""
+
+msgid "CodeSuggestions|Manage seat assignments for Code Suggestions across your instance."
 msgstr ""
 
 msgid "CodeSuggestions|Projects in this group can use Code Suggestions"
@@ -13476,6 +13490,9 @@ msgid "ContainerRegistry|Image repository with no name located at the project UR
 msgstr ""
 
 msgid "ContainerRegistry|Image tags"
+msgstr ""
+
+msgid "ContainerRegistry|Includes both tagged and untagged images"
 msgstr ""
 
 msgid "ContainerRegistry|Invalid tag: missing manifest digest"
@@ -16253,6 +16270,9 @@ msgstr ""
 msgid "Default branch and protected branches"
 msgstr ""
 
+msgid "Default channel to use if no other channel is configured."
+msgstr ""
+
 msgid "Default description template for issues"
 msgstr ""
 
@@ -16693,6 +16713,9 @@ msgid "Dependencies|This group exceeds the maximum number of sub-groups of 600. 
 msgstr ""
 
 msgid "Dependencies|Toggle vulnerability list"
+msgstr ""
+
+msgid "Dependencies|Unknown path"
 msgstr ""
 
 msgid "Dependencies|Unsupported file(s) detected"
@@ -17708,6 +17731,51 @@ msgid "Diff limits"
 msgstr ""
 
 msgid "Diff notes"
+msgstr ""
+
+msgid "DiffblueCover|Access token"
+msgstr ""
+
+msgid "DiffblueCover|Access token name used by Diffblue Cover in pipelines"
+msgstr ""
+
+msgid "DiffblueCover|Access token secret used by Diffblue Cover in pipelines"
+msgstr ""
+
+msgid "DiffblueCover|Automatically write comprehensive, human-like Java unit tests."
+msgstr ""
+
+msgid "DiffblueCover|Diffblue Cover is a reinforcement learning AI platform that automatically writes comprehensive, human-like Java unit tests. Integrate the power of Diffblue Cover into your CI/CD workflow for fully autonomous operation."
+msgstr ""
+
+msgid "DiffblueCover|Diffblue Cover license key"
+msgstr ""
+
+msgid "DiffblueCover|Enter your Diffblue Cover license key or visit %{diffblue_link} to obtain a free trial license."
+msgstr ""
+
+msgid "DiffblueCover|Integration details"
+msgstr ""
+
+msgid "DiffblueCover|Leave blank to use your current license key."
+msgstr ""
+
+msgid "DiffblueCover|Leave blank to use your current secret value."
+msgstr ""
+
+msgid "DiffblueCover|License key"
+msgstr ""
+
+msgid "DiffblueCover|My token name"
+msgstr ""
+
+msgid "DiffblueCover|Name"
+msgstr ""
+
+msgid "DiffblueCover|Secret"
+msgstr ""
+
+msgid "DiffblueCover|Try Diffblue Cover"
 msgstr ""
 
 msgid "Difference between start date and now"
@@ -18831,6 +18899,9 @@ msgid "Ends on"
 msgstr ""
 
 msgid "Ends: %{endsAt}"
+msgstr ""
+
+msgid "Enforce Two-Factor authentication for administrator users"
 msgstr ""
 
 msgid "Enforce two-factor authentication"
@@ -20341,6 +20412,9 @@ msgid "ExternalWikiService|External wiki URL"
 msgstr ""
 
 msgid "ExternalWikiService|Link to an external wiki from the sidebar."
+msgstr ""
+
+msgid "ExternalWikiService|URL of the external wiki."
 msgstr ""
 
 msgid "ExternalWikiService|https://example.com/xxx/wiki/..."
@@ -22926,6 +23000,9 @@ msgstr ""
 msgid "Go to your snippets"
 msgstr ""
 
+msgid "Google Artifact Registry"
+msgstr ""
+
 msgid "Google Cloud"
 msgstr ""
 
@@ -24487,6 +24564,9 @@ msgstr ""
 msgid "ID"
 msgstr ""
 
+msgid "ID portion of the Campfire room URL."
+msgstr ""
+
 msgid "ID:"
 msgstr ""
 
@@ -24612,6 +24692,9 @@ msgstr ""
 msgid "IdentityVerification|Didn't receive a code? %{codeLinkStart}Send a new code%{codeLinkEnd} or %{phoneLinkStart}enter a new phone number%{phoneLinkEnd}"
 msgstr ""
 
+msgid "IdentityVerification|Didn't receive a code? Send a new code in %{timer} or %{phoneLinkStart}enter a new phone number%{phoneLinkEnd}"
+msgstr ""
+
 msgid "IdentityVerification|Email update is only offered once."
 msgstr ""
 
@@ -24679,6 +24762,9 @@ msgid "IdentityVerification|Send a new code"
 msgstr ""
 
 msgid "IdentityVerification|Send code"
+msgstr ""
+
+msgid "IdentityVerification|Send code in %{timer}"
 msgstr ""
 
 msgid "IdentityVerification|Something went wrong. Please try again."
@@ -28132,6 +28218,12 @@ msgstr ""
 msgid "KubernetesDashboard|Running"
 msgstr ""
 
+msgid "KubernetesDashboard|Service"
+msgstr ""
+
+msgid "KubernetesDashboard|Services"
+msgstr ""
+
 msgid "KubernetesDashboard|StatefulSet"
 msgstr ""
 
@@ -28246,6 +28338,12 @@ msgid "Labels can be applied to issues and merge requests. Star a label to make 
 msgstr ""
 
 msgid "Labels can be applied to issues, merge requests, and epics. Group labels are available for any project within the group."
+msgstr ""
+
+msgid "Labels to be notified for. Valid options are `match_any` and `match_all`. The default value is `match_any`."
+msgstr ""
+
+msgid "Labels to send notifications for. Leave blank to receive notifications for all events."
 msgstr ""
 
 msgid "Labels with no issues in this iteration:"
@@ -31149,6 +31247,12 @@ msgstr ""
 msgid "MlModelRegistry|Candidate not linked to a CI build"
 msgstr ""
 
+msgid "MlModelRegistry|Copied MLflow tracking URL to clipboard"
+msgstr ""
+
+msgid "MlModelRegistry|Copy MLflow tracking URL"
+msgstr ""
+
 msgid "MlModelRegistry|Create a model version"
 msgstr ""
 
@@ -32269,9 +32373,6 @@ msgid "No data"
 msgstr ""
 
 msgid "No data available"
-msgstr ""
-
-msgid "No deployments detected. Use environments to control your software's continuous deployment. %{linkStart}Learn more about deployment jobs.%{linkEnd}"
 msgstr ""
 
 msgid "No deployments found"
@@ -34037,6 +34138,9 @@ msgstr ""
 msgid "Organization|Organization avatar"
 msgstr ""
 
+msgid "Organization|Organization description (optional)"
+msgstr ""
+
 msgid "Organization|Organization name"
 msgstr ""
 
@@ -34603,6 +34707,12 @@ msgid_plural "PackageRegistry|Package has %{updatesCount} archived updates"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "PackageRegistry|Package name pattern"
+msgstr ""
+
+msgid "PackageRegistry|Package type"
+msgstr ""
+
 msgid "PackageRegistry|Package updated by commit %{link} on branch %{branch}, built by pipeline %{pipeline}, and published to the registry %{datetime}"
 msgstr ""
 
@@ -34627,6 +34737,9 @@ msgstr ""
 msgid "PackageRegistry|Project-level"
 msgstr ""
 
+msgid "PackageRegistry|Protected packages"
+msgstr ""
+
 msgid "PackageRegistry|Publish packages if their name or version matches this regex."
 msgstr ""
 
@@ -34643,6 +34756,9 @@ msgid "PackageRegistry|Published to %{projectName}, %{date}"
 msgstr ""
 
 msgid "PackageRegistry|Published to the %{project} Package Registry %{datetime}"
+msgstr ""
+
+msgid "PackageRegistry|Push protected up to access level"
 msgstr ""
 
 msgid "PackageRegistry|PyPI"
@@ -34748,6 +34864,9 @@ msgid "PackageRegistry|Unable to fetch package version information."
 msgstr ""
 
 msgid "PackageRegistry|Unable to load package"
+msgstr ""
+
+msgid "PackageRegistry|When a package is protected then only certain user roles are able to update and delete the protected package. This helps to avoid tampering with the package."
 msgstr ""
 
 msgid "PackageRegistry|When a package with same name and version is uploaded to the registry, more assets are added to the package. To save storage space, keep only the most recent assets."
@@ -35605,10 +35724,28 @@ msgstr ""
 msgid "PipelineStatusTooltip|Pipeline: %{ciStatus}"
 msgstr ""
 
+msgid "PipelineSubscriptions|Add new"
+msgstr ""
+
 msgid "PipelineSubscriptions|An error occurred while fetching downstream pipeline subscriptions."
 msgstr ""
 
 msgid "PipelineSubscriptions|An error occurred while fetching upstream pipeline subscriptions."
+msgstr ""
+
+msgid "PipelineSubscriptions|Delete subscription"
+msgstr ""
+
+msgid "PipelineSubscriptions|No project subscribes to the pipelines in this project."
+msgstr ""
+
+msgid "PipelineSubscriptions|Subscribed to this project"
+msgstr ""
+
+msgid "PipelineSubscriptions|Subscriptions"
+msgstr ""
+
+msgid "PipelineSubscriptions|This project is not subscribed to any project pipelines."
 msgstr ""
 
 msgid "PipelineWizardDefaultCommitMessage|Add %{filename}"
@@ -35687,9 +35824,6 @@ msgid "Pipelines|By revoking a trigger you will break any processes making use o
 msgstr ""
 
 msgid "Pipelines|CI lint"
-msgstr ""
-
-msgid "Pipelines|CI/CD Catalog"
 msgstr ""
 
 msgid "Pipelines|Child pipeline (%{linkStart}parent%{linkEnd})"
@@ -40274,6 +40408,9 @@ msgstr ""
 msgid "Remote object has no absolute path."
 msgstr ""
 
+msgid "RemoteDevelopment|Workspaces"
+msgstr ""
+
 msgid "Remove"
 msgstr ""
 
@@ -41082,6 +41219,9 @@ msgid "Requests per period"
 msgstr ""
 
 msgid "Require additional authentication for administrative tasks."
+msgstr ""
+
+msgid "Require administrators to enable 2FA"
 msgstr ""
 
 msgid "Require expiration date"
@@ -50183,12 +50323,6 @@ msgstr ""
 msgid "This means you can not push code until you create an empty repository or import existing one."
 msgstr ""
 
-msgid "This merge request branch is protected from force push."
-msgstr ""
-
-msgid "This merge request cannot be rebased while there are conflicts."
-msgstr ""
-
 msgid "This merge request does not have accessibility reports"
 msgstr ""
 
@@ -54013,6 +54147,9 @@ msgstr ""
 msgid "VulnerabilityExport|Detected At"
 msgstr ""
 
+msgid "VulnerabilityExport|Dismissal Reason"
+msgstr ""
+
 msgid "VulnerabilityExport|Full Path"
 msgstr ""
 
@@ -55743,7 +55880,7 @@ msgstr ""
 msgid "Workspaces|To create a workspace, add a devfile to this project. A devfile is a configuration file for your workspace."
 msgstr ""
 
-msgid "Workspaces|Unable to load current Workspaces. Please try again or contact an administrator."
+msgid "Workspaces|Unable to load current workspaces. Please try again or contact an administrator."
 msgstr ""
 
 msgid "Workspaces|Unknown state"
@@ -56201,10 +56338,10 @@ msgstr ""
 msgid "You do not belong to any projects yet."
 msgstr ""
 
-msgid "You do not have access to AI features."
+msgid "You do not have access to any projects for creating incidents."
 msgstr ""
 
-msgid "You do not have access to any projects for creating incidents."
+msgid "You do not have access to chat feature."
 msgstr ""
 
 msgid "You do not have any subscriptions yet"
@@ -57041,6 +57178,9 @@ msgid "[Redacted]"
 msgstr ""
 
 msgid "[Supports GitLab-flavored markdown, including quick actions]"
+msgstr ""
+
+msgid "`.campfirenow.com` subdomain when you're signed in."
 msgstr ""
 
 msgid "`end_time` should not exceed one month after `start_time`"

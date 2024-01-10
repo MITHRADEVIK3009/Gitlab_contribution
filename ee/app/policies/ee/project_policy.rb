@@ -199,6 +199,11 @@ module EE
         @subject.feature_available?(:cycle_analytics_for_projects)
       end
 
+      with_scope :subject
+      condition(:agent_registry_enabled) do
+        ::Feature.enabled?(:agent_registry, @subject)
+      end
+
       condition(:user_banned_from_namespace) do
         next unless @user.is_a?(User)
         next if @user.can_admin_all_resources?
@@ -249,6 +254,15 @@ module EE
           user: @user,
           resource: @subject,
           ability: :admin_merge_request
+        ).has_ability?
+      end
+
+      desc "Custom role on project that enables admin terraform state"
+      condition(:role_enables_admin_terraform_state) do
+        ::Auth::MemberRoleAbilityLoader.new(
+          user: @user,
+          resource: @subject,
+          ability: :admin_terraform_state
         ).has_ability?
       end
 
@@ -337,6 +351,24 @@ module EE
 
       condition(:ci_cancellation_no_one, scope: :subject) do
         project.ci_cancellation_restriction.no_one_allowed?
+      end
+
+      condition(:chat_allowed_for_parent_group, scope: :subject) do
+        next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+
+        ::Gitlab::Llm::StageCheck.available?(@subject.parent, :chat)
+      end
+
+      condition(:chat_available_for_user, scope: :global) do
+        Ability.allowed?(@user, :access_duo_chat)
+      end
+
+      condition(:membership_for_chat, scope: :global) do
+        unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+          next Ability.allowed?(@user, :read_project, @subject)
+        end
+
+        team_member?
       end
 
       rule { visual_review_bot }.policy do
@@ -764,6 +796,11 @@ module EE
         enable :download_code # required to negate https://gitlab.com/gitlab-org/gitlab/-/blob/3061d30d9b3d6d4c4dd5abe68bc1e4a8a93c7966/app/policies/project_policy.rb#L603-607
       end
 
+      rule { custom_roles_allowed & role_enables_admin_terraform_state }.policy do
+        enable :read_terraform_state
+        enable :admin_terraform_state
+      end
+
       rule { custom_roles_allowed & role_enables_admin_vulnerability }.policy do
         enable :admin_vulnerability
       end
@@ -839,6 +876,16 @@ module EE
       end
 
       rule { guest | admin }.enable :read_limit_alert
+
+      rule { agent_registry_enabled }.policy do
+        enable :read_ai_agents
+      end
+
+      rule { can?(:reporter_access) & agent_registry_enabled }.policy do
+        enable :write_ai_agents
+      end
+
+      rule { membership_for_chat & chat_allowed_for_parent_group & chat_available_for_user }.enable :access_duo_chat
     end
 
     override :lookup_access_level!
@@ -865,11 +912,6 @@ module EE
       return false if ::Gitlab::CurrentSettings.personal_access_tokens_disabled?
 
       super
-    end
-
-    override :namespace_catalog_available?
-    def namespace_catalog_available?
-      project.licensed_feature_available?(:ci_namespace_catalog)
     end
   end
 end

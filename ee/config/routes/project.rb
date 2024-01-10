@@ -15,6 +15,8 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
       # Begin of the /-/ scope.
       # Use this scope for all new project routes.
       scope '-' do
+        draw :google_cloud_platform
+
         namespace :requirements_management do
           resources :requirements, only: [:index] do
             collection do
@@ -26,12 +28,6 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
         namespace :quality do
           resources :test_cases, only: [:index, :new, :show]
-        end
-
-        namespace :ci do
-          namespace :catalog do
-            resources :resources, only: [:index, :show], constraints: { id: /\d+/ }
-          end
         end
 
         resources :autocomplete_sources, only: [] do
@@ -156,6 +152,10 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         resources :tracing, only: [:index, :show], controller: :tracing
 
         resources :metrics, only: [:index, :show], constraints: { id: %r{[^/]+}, type: /\w+/ }, controller: :metrics
+
+        namespace :ml do
+          resources :agents, only: [:index], controller: 'agents', param: :agent_id
+        end
       end
       # End of the /-/ scope.
 

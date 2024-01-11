@@ -6,8 +6,7 @@ module Gitlab
       module Chain
         module Helpers
           def error(message, config_error: false, drop_reason: nil)
-            # sanitized_message = ActionController::Base.helpers.sanitize(message, tags: [])
-            sanitized_message = message
+            sanitized_message = ActionController::Base.helpers.sanitize(message, tags: [])
 
             if config_error
               drop_reason = :config_error

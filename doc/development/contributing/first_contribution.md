@@ -138,13 +138,15 @@ To install the GDK:
 1. Ensure you're on
    [one of the supported platforms](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/#supported-platforms).
 1. Choose the directory where you want to install the GDK.
-   In this location, a repository called `gitlab-development-kit` will be created,
-   and the application will be installed.
+   The installation script will install the application to a new subdirectory called `gitlab-development-kit`.
+
+   Keep the directory name short. Some users encounter issues with long directory names.
+
 1. From the command line, go to that directory.
-   In this example, we will use the `development` directory.
+   In this example, create and change to the `dev` directory:
 
    ```shell
-   cd development
+   mkdir dev && cd "$_"
    ```
 
 1. Run the one-line installation command:
@@ -154,19 +156,28 @@ To install the GDK:
    ```
 
 1. For the message `Where would you like to install the GDK? [./gitlab-development-kit]`,
-   press Enter to accept the default location.
+   press <kbd>Enter</kbd> to accept the default location.
 
-1. For the message `Which GitLab repo URL would you like to clone?`, enter the GitLab community fork:
+1. For the message `Which GitLab repo URL would you like to clone?`, enter the GitLab community fork URL:
 
    ```shell
    https://gitlab.com/gitlab-community/gitlab.git
    ```
 
-While the installation is running, copy any messages that are displayed.
-If you have any problems with the installation, you can use this output as
-part of troubleshooting.
+1. For the message `GitLab would like to collect basic error and usage data`,
+   choose your option based on the prompt.
 
-When the installation is complete:
+   While the installation is running, copy any messages that are displayed.
+   If you have any problems with the installation, you can use this output as
+   part of troubleshooting.
+
+1. After the installation is complete,
+   copy the `source` command from the message corresponding to your shell
+   from the message `INFO: To make sure GDK commands are available in this shell`:
+
+   ```shell
+   source ~/.asdf/asdf.sh
+   ```
 
 1. Go to the directory where the GDK was installed:
 
@@ -174,28 +185,47 @@ When the installation is complete:
    cd gitlab-development-kit
    ```
 
+1. Run `gdk truncate-legacy-tables` to ensure that the data in the main and CI databases are truncated,
+   then `gdk doctor` to confirm the GDK installation:
+
+   ```shell
+   gdk truncate-legacy-tables && gdk doctor
+   ```
+
+   Consult the [Troubleshooting GDK documentation](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/troubleshooting/index.md)
+   if GDK doctor returns errors. If GDK doctor returns `Your GDK is healthy`, proceed to the next step.
+
 1. Start the GDK:
 
    ```shell
    gdk start
    ```
 
-1. Connect to the GDK by using the URL provided. It should be something like <http://127.0.0.1:3000>.
-1. Use the username `root` and the password `5iveL!fe`. You will be prompted
+1. Wait for `=> GitLab available at http://127.0.0.1:3000`,
+   and connect to the GDK by using the URL provided.
+
+1. Sign in with the username `root` and the password `5iveL!fe`. You will be prompted
    to reset your password the first time you sign in.
 
-If you have any problems, go to the `gitlab-development-kit/gitlab`
-directory and run these commands:
+1. Continue to [Step 2: Change the code](#change-code-with-gitpod).
+
+<details>
+<summary>Troubleshoot GDK</summary>
+
+If you encounter issues, go to the `gitlab-development-kit/gitlab`
+directory and run `gdk doctor`.
+
+If `gdk doctor` returns Node or Ruby-related errors, run:
 
 ```shell
 yarn install && bundle install
 bundle exec rails db:migrate RAILS_ENV=development
 ```
 
-From the `gitlab-development-kit` folder, you can also try running `gdk doctor`.
-
 For more advanced troubleshooting, see
 [the troubleshooting docs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc/troubleshooting).
+
+</details>
 
 #### An existing GDK installation
 
@@ -253,7 +283,7 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
 1. Use the IDE terminal tab to commit the changes. Follow the GitLab
    [commit message guidelines](merge_request_workflow.md#commit-messages-guidelines)
-   and write a first line under 50 characters and starts with a capital letter.
+   and write a first line with under 50 characters and that starts with a capital letter.
    Do **not** end the first line with a period:
 
    ```shell

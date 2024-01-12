@@ -40,7 +40,7 @@ To make a contribution, follow these steps:
 - [Request access](https://gitlab.com/groups/gitlab-community/community-members/-/group_members/request_access)
   to the [community forks](https://gitlab.com/gitlab-community).
   - The access request will be manually verified and should take no more than a few hours.
-  While you're waiting, browse the 
+  While you're waiting, browse the
   [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176).
     - NOTE: If you see an error, you are either: not signed in, or already have access.
   - If you use a local development environment, you can start making changes locally before your access is granted.
@@ -54,11 +54,20 @@ If you plan to use a local development environment, on your local machine:
 
 ## Step 1: Configure the Development Environment
 
-### Use Gitpod To Contribute Without a Local Environment Setup
+If you want to contribute to the GitLab codebase and want a development environment in which to test
+your changes, you can use:
 
-To contribute without the overhead of setting up a local development environment,
-you can use a free [Gitpod](../../integration/gitpod.md) account.
-Gitpod runs a virtual instance of the GDK.
+- [The GitLab Development Kit (GDK)](https://gitlab.com/gitlab-org/gitlab-development-kit):
+  A local version of GitLab that's yours to play with.
+  - It's just like an installation of self-managed GitLab. It includes sample projects you
+    can use to test functionality, and it gives you access to administrator functionality.
+- [Gitpod](../../integration/gitpod.md): Create a free account to run a virtual instance of the GDK.
+  - Runs the GDK regardless of your local hardware, operating system, or software.
+
+To contribute code without the overhead of setting up a local development environment,
+you should use Gitpod.
+
+### Use Gitpod To Contribute Without a Local Environment Setup
 
 Set aside about 15 minutes to launch the GDK in Gitpod.
 
@@ -92,7 +101,8 @@ Set aside about 15 minutes to launch the GDK in Gitpod.
 
    Select the `http://127.0.0.1:3000` to open the GitLab development environment in a new browser tab.
 
-1. After the environment loads, log in as the default `root` user and follow the prompts to change the default password:
+1. After the environment loads, log in as the default `root` user and
+   follow the prompts to change the default password:
 
    - Username: `root`
    - Password: `5iveL!fe`
@@ -108,15 +118,6 @@ After the Gitpod editor is ready, continue to [Step 2: Change the code](#change-
 
 NOTE:
 [Skip this step](#change-code-with-gitpod) if you're using Gitpod.
-
-The GitLab Development Kit (GDK) is a local version of GitLab that's yours to play with.
-It's just like an installation of self-managed GitLab. It includes sample projects you
-can use to test functionality, and it gives you access to administrator functionality.
-You can run it on your local machine, or use Gitpod to run a remote version.
-
-We recommend that you [use Gitpod](#use-gitpod-to-contribute-without-a-local-environment-setup)
-for your first contribution, it will run the GDK regardless
-of your local hardware, operating system, or software.
 
 [View an interactive demo of this step](https://gitlab.navattic.com/xtk20s8x).
 
@@ -138,7 +139,7 @@ To install the GDK:
 1. Ensure you're on
    [one of the supported platforms](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/#supported-platforms).
 1. Choose the directory where you want to install the GDK.
-   The installation script will install the application to a new subdirectory called `gitlab-development-kit`.
+   The installation script installs the application to a new subdirectory called `gitlab-development-kit`.
 
    Keep the directory name short. Some users encounter issues with long directory names.
 
@@ -201,16 +202,15 @@ To install the GDK:
    gdk start
    ```
 
-1. Wait for `=> GitLab available at http://127.0.0.1:3000`,
-   and connect to the GDK by using the URL provided.
+1. Wait for `GitLab available at http://127.0.0.1:3000`,
+   and connect to the GDK using the URL provided.
 
 1. Sign in with the username `root` and the password `5iveL!fe`. You will be prompted
    to reset your password the first time you sign in.
 
 1. Continue to [Step 2: Change the code](#change-code-with-gitpod).
 
-<details>
-<summary>Troubleshoot GDK</summary>
+<details><summary>Troubleshoot GDK</summary>
 
 If you encounter issues, go to the `gitlab-development-kit/gitlab`
 directory and run `gdk doctor`.
@@ -268,7 +268,7 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
    Select `master` in the status bar, then from the **Select a branch or tag to checkout** box,
    select **Create new branch** and enter a name for the new branch.
-   The examples in this doc use a new branch called `ui-updates`. 
+   The examples in this doc use a new branch called `ui-updates`.
    If your code change addresses an issue, [start the branch name with the issue number](../../user/project/repository/branches/index.md#prefix-branch-names-with-issue-numbers).
 
 1. Search the repository for the string `Customize the appearance of the syntax`:
@@ -290,7 +290,7 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
    git commit -am "Update UI text
 
    Standardizing the text on this page so
-   that each area uses consistent language.
+   that each area uses consistent language."
    ```
 
 1. Push the changes to the new branch:
@@ -430,9 +430,9 @@ in getting your changes put into the main GitLab repository.
 
 ## Step 4: Create a merge request
 
-[View an interactive demo of this step](https://gitlab.navattic.com/tu5n0haw).
-
 Now you're ready to push changes from the community fork to the main GitLab repository!
+
+[View an interactive demo of this step](https://gitlab.navattic.com/tu5n0haw).
 
 1. Go to [the community fork on GitLab.com](https://gitlab.com/gitlab-community/gitlab).
    You should see a message like this one:

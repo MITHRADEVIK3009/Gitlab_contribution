@@ -9,8 +9,12 @@ module Integrations
       description: -> { s_('DiffblueCover|Diffblue Cover license key.') },
       non_empty_password_title: -> { s_('DiffblueCover|License key') },
       non_empty_password_help: -> {
-        s_(
-          'DiffblueCover|Leave blank to use your current license key.'
+        format(
+          s_(
+            'DiffblueCover|Leave blank to use your current license key. ' \
+            'New licenses can be obtained from %{diffblue_link_buy}.'
+          ),
+          diffblue_link_buy: diffblue_link_buy
         )
       },
       exposes_secrets: true,
@@ -20,8 +24,8 @@ module Integrations
       help: -> {
         format(
           s_(
-            'DiffblueCover|Enter your Diffblue Cover license key or ' \
-            'go to %{diffblue_link} to obtain a free trial license.'
+            'DiffblueCover|Enter your Diffblue Cover license key. If you need ' \
+            'a license, obtain a %{diffblue_link}.'
           ),
           diffblue_link: diffblue_link
         )
@@ -91,9 +95,15 @@ module Integrations
           type: SECTION_TYPE_CONFIGURATION,
           title: s_('DiffblueCover|Access token'),
           description:
-            'You must have a GitLab access token for Diffblue Cover to access your project. ' \
-            'Use a GitLab access token with at least the Developer role and ' \
-            'the <code>api</code> and <code>write_repository</code> permissions.'
+            s_(
+              'You must have a GitLab access token for Diffblue Cover to access your project. ' \
+              'Use a GitLab access token with at least the Developer role and ' \
+              'the <code>api</code> and <code>write_repository</code> permissions. ' \
+              'Configuration details can be found in the ' \
+              '<a href=https://docs.diffblue.com/features/cover-pipeline/cover-pipeline-for' \
+              '-gitlab/configuration#integration-config>Cover Pipeline Configuration</a> ' \
+              'docs topic.'
+            )
         }
       ]
     end
@@ -116,8 +126,17 @@ module Integrations
 
     def self.diffblue_link
       ActionController::Base.helpers.link_to(
-        s_('DiffblueCover|Try Diffblue Cover'),
+        s_('DiffblueCover|Diffblue Cover Trial here'),
         'https://www.diffblue.com/try-cover/gitlab/',
+        target: '_blank',
+        rel: 'noopener noreferrer'
+      )
+    end
+
+    def self.diffblue_link_buy
+      ActionController::Base.helpers.link_to(
+        s_('DiffblueCover|Diffblue Cover Plans'),
+        'https://www.diffblue.com/pricing/?utm_source=product&utm_medium=link&utm_campaign=gitlab-license-link',
         target: '_blank',
         rel: 'noopener noreferrer'
       )

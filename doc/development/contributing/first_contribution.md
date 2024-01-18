@@ -24,7 +24,7 @@ and ensure [everyone can contribute](https://handbook.gitlab.com/handbook/compan
 
 To make a contribution, follow these steps:
 
-- [Prerequisites](#prerequisites)
+- [Before you begin](#before-you-begin)
 - [Step 1: Configure the development environment](#step-1-configure-the-development-environment)
 - [Step 2: Change the code](#step-2-change-the-code)
 - [Step 3: Push your changes to the Community Fork](#step-3-push-your-changes-to-the-community-fork)

@@ -4,7 +4,7 @@ group: unassigned
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
 ---
 
-# Tutorial: Make a GitLab contribution
+# Tutorial: Make a GitLab Contribution
 
 Anyone can contribute to the development of GitLab.
 
@@ -12,7 +12,7 @@ Maybe you want to add functionality that you feel is missing.
 Or maybe you noticed some UI text that you want to improve.
 
 This tutorial will walk you through the process of updating UI text
-and related files by using the GitLab Development Kit and the GitLab community fork.
+and related files by using the Gitpod or the GitLab Development Kit on the GitLab community fork.
 You can follow this example to familiarize yourself with the process.
 
 NOTE:
@@ -31,9 +31,7 @@ To make a contribution, follow these steps:
 - [Step 4: Create a merge request](#step-4-create-a-merge-request)
 - [Step 5: Complete the review process](#step-5-complete-the-review-process)
 
-[View an interactive demo](https://gitlab.navattic.com/ak10d67) of the contribution process.
-
-## Prerequisites
+## Before you begin
 
 - If you don't already have a GitLab account [create a new one](https://gitlab.com/users/sign_up).
   Confirm you can successfully [sign in](https://gitlab.com/users/sign_in).
@@ -67,7 +65,7 @@ your changes, you can use:
 To contribute code without the overhead of setting up a local development environment,
 you should use Gitpod.
 
-### Use Gitpod To Contribute Without a Local Environment Setup
+### Use Gitpod to Contribute Without a Local Environment Setup
 
 Set aside about 15 minutes to launch the GDK in Gitpod.
 
@@ -119,12 +117,12 @@ After the Gitpod editor is ready, continue to [Step 2: Change the code](#change-
 NOTE:
 [Skip this step](#change-code-with-gitpod) if you're using Gitpod.
 
-[View an interactive demo of this step](https://gitlab.navattic.com/xtk20s8x).
+[View an interactive demo](https://gitlab.navattic.com/ak10d67) of this step.
 
 ![GDK](img/gdk_home.png)
 
 If you already have a working GDK,
-[update it to use the community fork](#an-existing-gdk-installation).
+[update it to use the community fork](#update-an-existing-gdk-installation).
 
 Set aside about two hours to install the GDK. If all goes smoothly, it
 should take about an hour to install.
@@ -172,6 +170,10 @@ To install the GDK:
    If you have any problems with the installation, you can use this output as
    part of troubleshooting.
 
+   Visit the
+   [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176)
+   for troubleshooting assistance.
+
 1. After the installation is complete,
    copy the `source` command from the message corresponding to your shell
    from the message `INFO: To make sure GDK commands are available in this shell`:
@@ -210,7 +212,7 @@ To install the GDK:
 
 1. Continue to [Step 2: Change the code](#change-code-with-gitpod).
 
-<details><summary>Troubleshoot GDK</summary>
+#### Troubleshoot GDK
 
 If you encounter issues, go to the `gitlab-development-kit/gitlab`
 directory and run `gdk doctor`.
@@ -223,11 +225,10 @@ bundle exec rails db:migrate RAILS_ENV=development
 ```
 
 For more advanced troubleshooting, see
-[the troubleshooting docs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc/troubleshooting).
+[the troubleshooting docs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc/troubleshooting)
+and the [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176).
 
-</details>
-
-#### An existing GDK installation
+#### Update an Existing GDK Installation
 
 If you have an existing GDK installation, you should update it so it's
 using the community fork.
@@ -248,7 +249,7 @@ To confirm it was successful:
 If you get errors, run `gdk doctor` to troubleshoot. For more advanced troubleshooting, see
 [the troubleshooting docs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc/troubleshooting).
 
-## Step 2: Change the code
+## Step 2: Change the Code
 
 Now for the fun part. Let's edit some code.
 
@@ -279,7 +280,8 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
 1. Update the string. For this example, change the word `customize`.
 
-1. Save your changes with the keyboard shortcut `Command + S` in macOS or `Ctrl + S` in other operating systems.
+1. Save your changes with the keyboard shortcut
+   <kbd>Command</kbd> + <kbd>S</kbd> in macOS or <kbd>CTRL</kbd> + <kbd>S</kbd> in other operating systems.
 
 1. Use the IDE terminal tab to commit the changes. Follow the GitLab
    [commit message guidelines](merge_request_workflow.md#commit-messages-guidelines)
@@ -299,7 +301,7 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
    git push origin ui-updates
    ```
 
-1. [Create a merge request](#step-4-create-a-merge-request)
+1. [Create a merge request](#step-4-create-a-merge-request).
 
 ### Change Code with the GDK
 
@@ -321,7 +323,7 @@ You can check that you were successful:
 
   ![UI text](img/ui_color_theme_after.png)
 
-### Update the translation files
+### Update the Translation Files
 
 English UI strings are localized into many languages.
 These strings are saved in a `.pot` file, which must be regenerated
@@ -348,7 +350,7 @@ you should have both files listed:
 
 For more information about localization, see [internationalization](../i18n/externalization.md).
 
-### Update the documentation
+### Update the Documentation
 
 Documentation for GitLab is published on <https://docs.gitlab.com>.
 When you add or update a feature, you must update the docs as well.
@@ -382,7 +384,7 @@ Now when you run `git status`, you should have something like:
 To view these changes in action, you can
 [check out a merge request where these changes have already been made](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/116472).
 
-## Step 3: Push your changes to the community fork
+## Step 3: Push Your Changes to the Community Fork
 
 [View an interactive demo of this step](https://gitlab.navattic.com/rhdu0iro).
 
@@ -428,7 +430,7 @@ in getting your changes put into the main GitLab repository.
    git push --set-upstream origin ui-updates
    ```
 
-## Step 4: Create a merge request
+## Step 4: Create a Merge Request
 
 Now you're ready to push changes from the community fork to the main GitLab repository!
 
@@ -471,7 +473,7 @@ Now, any time you want to make a contribution to GitLab, you can just
 go to the `gitlab-development-kit` folder and run `gdk update`. Then make
 your changes in the `gitlab` directory and push them to the fork.
 
-## Step 5: Complete the review process
+## Step 5: Complete the Review Process
 
 After you create a merge request, GitLab automatically triggers a [CI/CD pipeline](../../ci/pipelines/index.md)
 that runs tests, linting, security scans, and more.
@@ -481,7 +483,7 @@ Your pipeline must be successful for your merge request to be merged.
 - To check the status of your pipeline, at the top of your merge request, select **Pipelines**.
 - If you need help understanding or fixing the pipeline, in a comment, use the `@gitlab-bot help` command.
 
-### Getting a review
+### Getting a Review
 
 GitLab will triage your merge request automatically.
 However, you can type `@gitlab-bot ready` in a comment to alert reviewers that your MR is ready.

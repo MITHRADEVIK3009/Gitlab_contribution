@@ -17885,7 +17885,7 @@ msgstr ""
 msgid "DiffblueCover|Integration details"
 msgstr ""
 
-msgid "DiffblueCover|Leave blank to use your current license key."
+msgid "DiffblueCover|Leave blank to use your current license key. New licenses can be obtained from %{diffblue_link_buy}"
 msgstr ""
 
 msgid "DiffblueCover|Leave blank to use your current secret value."

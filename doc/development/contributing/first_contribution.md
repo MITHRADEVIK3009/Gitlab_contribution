@@ -4,7 +4,7 @@ group: unassigned
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
 ---
 
-# Tutorial: Make a GitLab Contribution
+# Tutorial: Make a GitLab contribution
 
 Anyone can contribute to the development of GitLab.
 

@@ -40,9 +40,9 @@ To make a contribution, follow these steps:
   - The access request will be manually verified and should take no more than a few hours.
   While you're waiting, browse the
   [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176).
-    - NOTE: If you see an error, you are either: not signed in, or already have access.
+    - If you see an error, you are either not signed in or already have access.
   - If you use a local development environment, you can start making changes locally before your access is granted.
-    You will need access in order to push your changes to the Community Fork.
+    You must have access to push your changes to the Community Fork.
 
 If you plan to use a local development environment, on your local machine:
 
@@ -60,7 +60,7 @@ your changes, you can use:
   - It's just like an installation of self-managed GitLab. It includes sample projects you
     can use to test functionality, and it gives you access to administrator functionality.
 - [Gitpod](../../integration/gitpod.md): Create a free account to run a virtual instance of the GDK.
-  - Runs the GDK regardless of your local hardware, operating system, or software.
+  - It runs the GDK regardless of your local hardware, operating system, or software.
 
 To contribute code without the overhead of setting up a local development environment,
 you should use Gitpod.
@@ -69,7 +69,7 @@ you should use Gitpod.
 
 Set aside about 15 minutes to launch the GDK in Gitpod.
 
-1. Launch the GDK in [Gitpod](https://gitpod.io/#https://gitlab.com/gitlab-community/gitlab/-/tree/master/).
+1. [Launch the GDK in Gitpod](https://gitpod.io/#https://gitlab.com/gitlab-community/gitlab/-/tree/master/).
 1. Select **Continue with GitLab** to start a Gitpod environment for this fork.
 1. If this is your first time using Gitpod with GitLab:
    1. Select **Authorize** when prompted to
@@ -196,7 +196,7 @@ To install the GDK:
    ```
 
    Consult the [Troubleshooting GDK documentation](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/troubleshooting/index.md)
-   if GDK doctor returns errors. If GDK doctor returns `Your GDK is healthy`, proceed to the next step.
+   if `gdk doctor` returns errors. If `gdk doctor` returns `Your GDK is healthy`, proceed to the next step.
 
 1. Start the GDK:
 
@@ -278,7 +278,7 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
 1. Select the `show.html.haml` file. This file contains the line of text we're going to change.
 
-1. Update the string. For this example, change the word `customize`.
+1. Update the string. For this example, change the word `Customize`.
 
 1. Save your changes with the keyboard shortcut
    <kbd>Command</kbd> + <kbd>S</kbd> in macOS or <kbd>CTRL</kbd> + <kbd>S</kbd> in other operating systems.

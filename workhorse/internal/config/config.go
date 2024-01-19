@@ -156,8 +156,28 @@ var DefaultImageResizerConfig = ImageResizerConfig{
 	MaxFilesize:    250 * 1000, // 250kB,
 }
 
+func NewDefaultConfig() *Config {
+	return &Config{
+		ImageResizerConfig: DefaultImageResizerConfig,
+	}
+}
+
+func LoadConfigFromFile(file *string) (*Config, error) {
+	tomlData := ""
+
+	if *file != "" {
+		buf, err := os.ReadFile(*file)
+		if err != nil {
+			return nil, fmt.Errorf("file: %v", err)
+		}
+		tomlData = string(buf)
+	}
+
+	return LoadConfig(tomlData)
+}
+
 func LoadConfig(data string) (*Config, error) {
-	cfg := &Config{ImageResizerConfig: DefaultImageResizerConfig}
+	cfg := NewDefaultConfig()
 
 	if _, err := toml.Decode(data, cfg); err != nil {
 		return nil, err

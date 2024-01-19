@@ -10747,6 +10747,9 @@ msgstr ""
 msgid "CiVariables|State"
 msgstr ""
 
+msgid "CiVariables|The description of the variable's value or usage."
+msgstr ""
+
 msgid "CiVariables|The value must have at least %{charsAmount} characters."
 msgstr ""
 
@@ -12011,9 +12014,6 @@ msgstr ""
 msgid "Code Review Analytics displays a table of open merge requests considered to be in code review. There are currently no merge requests in review for this project and/or filters."
 msgstr ""
 
-msgid "Code Suggestions add-on status"
-msgstr ""
-
 msgid "Code block"
 msgstr ""
 
@@ -12104,10 +12104,10 @@ msgstr ""
 msgid "CodeSuggestions|A user can be assigned a Duo Pro seat only once each billable month."
 msgstr ""
 
-msgid "CodeSuggestions|Code Suggestions"
+msgid "CodeSuggestions|Boost productivity by using %{linkStart}Code Suggestions%{linkEnd} to write and understand code. Code Suggestions is part of the GitLab Duo Pro add-on, available to Premium and Ultimate users now."
 msgstr ""
 
-msgid "CodeSuggestions|Code Suggestions add-on"
+msgid "CodeSuggestions|Code Suggestions"
 msgstr ""
 
 msgid "CodeSuggestions|Duo Pro"
@@ -12123,6 +12123,9 @@ msgid "CodeSuggestions|Enhance your coding experience with intelligent recommend
 msgstr ""
 
 msgid "CodeSuggestions|Introducing Duo Pro"
+msgstr ""
+
+msgid "CodeSuggestions|Introducing the GitLab Duo Pro add-on"
 msgstr ""
 
 msgid "CodeSuggestions|Manage seat assignments for Duo Pro across your instance."
@@ -15183,6 +15186,9 @@ msgstr ""
 msgid "CycleAnalyticsEvent|Issue first added to a board"
 msgstr ""
 
+msgid "CycleAnalyticsEvent|Issue first added to iteration"
+msgstr ""
+
 msgid "CycleAnalyticsEvent|Issue first assigned"
 msgstr ""
 
@@ -15595,6 +15601,9 @@ msgid "DORA4Metrics|The forecast might be inaccurate. To improve it, select a wi
 msgstr ""
 
 msgid "DORA4Metrics|This is a lower-bound approximation. Your group has too many issues and MRs to calculate in real time."
+msgstr ""
+
+msgid "DORA4Metrics|This visualization is not supported for project namespaces."
 msgstr ""
 
 msgid "DORA4Metrics|Time to Restore Service"
@@ -18292,6 +18301,9 @@ msgstr ""
 msgid "Due to inactivity, this project is scheduled to be deleted on %{deletion_date}. %{link_start}Why is this scheduled?%{link_end}"
 msgstr ""
 
+msgid "Duo Pro add-on status"
+msgstr ""
+
 msgid "Duplicate page: A page with that title already exists"
 msgstr ""
 
@@ -18359,6 +18371,9 @@ msgid "Edit %{name}"
 msgstr ""
 
 msgid "Edit %{profileType} profile"
+msgstr ""
+
+msgid "Edit %{ruleName}"
 msgstr ""
 
 msgid "Edit Comment"
@@ -30707,6 +30722,9 @@ msgstr ""
 msgid "Merged this merge request."
 msgstr ""
 
+msgid "Merged-By"
+msgstr ""
+
 msgid "Merged: %{merged}"
 msgstr ""
 
@@ -33411,6 +33429,12 @@ msgstr ""
 msgid "ObservabilityMetrics|Failed to load metrics."
 msgstr ""
 
+msgid "ObservabilityMetrics|Filter dimensions..."
+msgstr ""
+
+msgid "ObservabilityMetrics|Last ingested"
+msgstr ""
+
 msgid "ObservabilityMetrics|Metric Details"
 msgstr ""
 
@@ -33432,6 +33456,12 @@ msgstr ""
 msgid "ObservabilityMetrics|Value"
 msgstr ""
 
+msgid "ObservabilityMetrics|is like"
+msgstr ""
+
+msgid "ObservabilityMetrics|is not like"
+msgstr ""
+
 msgid "Observability|Enable"
 msgstr ""
 
@@ -33442,6 +33472,36 @@ msgid "Observability|Error: Failed to load page. Try reloading the page."
 msgstr ""
 
 msgid "Observability|Get started with GitLab Observability"
+msgstr ""
+
+msgid "Observability|Last 1 hour"
+msgstr ""
+
+msgid "Observability|Last 12 hours"
+msgstr ""
+
+msgid "Observability|Last 14 days"
+msgstr ""
+
+msgid "Observability|Last 15 minutes"
+msgstr ""
+
+msgid "Observability|Last 24 hours"
+msgstr ""
+
+msgid "Observability|Last 30 days"
+msgstr ""
+
+msgid "Observability|Last 30 minutes"
+msgstr ""
+
+msgid "Observability|Last 4 hours"
+msgstr ""
+
+msgid "Observability|Last 5 minutes"
+msgstr ""
+
+msgid "Observability|Last 7 days"
 msgstr ""
 
 msgid "Observability|Monitor your applications with GitLab Observability."
@@ -40566,6 +40626,9 @@ msgstr ""
 msgid "Remove %{displayReference}"
 msgstr ""
 
+msgid "Remove %{ruleName}"
+msgstr ""
+
 msgid "Remove Zoom meeting"
 msgstr ""
 
@@ -43015,6 +43078,9 @@ msgid "ScanExecutionPolicy|Select site profile"
 msgstr ""
 
 msgid "ScanExecutionPolicy|Select timezone"
+msgstr ""
+
+msgid "ScanExecutionPolicy|The file at that project, ref, and path doesn't exist"
 msgstr ""
 
 msgid "ScanExecutionPolicy|The file path can't be empty"
@@ -51072,10 +51138,10 @@ msgstr ""
 msgid "Time|s"
 msgstr ""
 
-msgid "Tip: Hover over a job to see the jobs it depends on to run."
+msgid "Tip: Add a %{linkStart}CODEOWNERS%{linkEnd} to automatically add approvers based on file paths and file types."
 msgstr ""
 
-msgid "Tip: add a %{linkStart}CODEOWNERS%{linkEnd} to automatically add approvers based on file paths and file types."
+msgid "Tip: Hover over a job to see the jobs it depends on to run."
 msgstr ""
 
 msgid "Title"
@@ -51704,36 +51770,6 @@ msgid "Tracing|Failed to load traces."
 msgstr ""
 
 msgid "Tracing|Filter traces"
-msgstr ""
-
-msgid "Tracing|Last 1 hour"
-msgstr ""
-
-msgid "Tracing|Last 12 hours"
-msgstr ""
-
-msgid "Tracing|Last 14 days"
-msgstr ""
-
-msgid "Tracing|Last 15 minutes"
-msgstr ""
-
-msgid "Tracing|Last 24 hours"
-msgstr ""
-
-msgid "Tracing|Last 30 days"
-msgstr ""
-
-msgid "Tracing|Last 30 minutes"
-msgstr ""
-
-msgid "Tracing|Last 4 hours"
-msgstr ""
-
-msgid "Tracing|Last 5 minutes"
-msgstr ""
-
-msgid "Tracing|Last 7 days"
 msgstr ""
 
 msgid "Tracing|Metadata"
@@ -53247,9 +53283,6 @@ msgid "User cap"
 msgstr ""
 
 msgid "User cap cannot be enabled. The group or one of its subgroups or projects is shared externally."
-msgstr ""
-
-msgid "User caps is enabled for this group, visit the %{pending_members_link_start}pending members%{pending_members_link_end} page to manage them."
 msgstr ""
 
 msgid "User created at"

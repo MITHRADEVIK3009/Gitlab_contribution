@@ -244,7 +244,7 @@ export default {
           <gl-icon
             v-else-if="isInPinnedSection"
             name="grip"
-            class="gl-m-auto gl-text-gray-400 js-draggable-icon gl-cursor-grab show-on-focus-or-hover--target"
+            class="gl-m-auto gl-text-gray-400 js-draggable-icon gl-cursor-grab show-on-focus-or-hover--target super-sidebar-mix-blend-mode"
           />
           <gl-avatar
             v-else-if="hasAvatar"
@@ -263,7 +263,10 @@ export default {
         </div>
       </div>
       <slot name="actions"></slot>
-      <span v-if="hasEndSpace" class="gl-text-right gl-relative gl-min-w-6">
+      <span
+        v-if="hasEndSpace"
+        class="gl-display-flex gl-align-items-start gl-justify-content-end gl-min-w-6"
+      >
         <gl-badge
           v-if="hasPill"
           size="sm"

@@ -4,7 +4,9 @@ import EMPTY_CHART_SVG from '@gitlab/svgs/dist/illustrations/chart-empty-state.s
 import { s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { visitUrl, isSafeURL } from '~/lib/utils/url_utility';
+import { ingestedAtTimeAgo } from '../utils';
 import MetricsChart from './metrics_chart.vue';
+import FilteredSearch from './filter_bar/metrics_filtered_search.vue';
 
 export default {
   i18n: {
@@ -12,12 +14,14 @@ export default {
       'ObservabilityMetrics|Error: Failed to load metrics details. Try reloading the page.',
     ),
     metricType: s__('ObservabilityMetrics|Type'),
+    lastIngested: s__('ObservabilityMetrics|Last ingested'),
     noData: s__('ObservabilityMetrics|No data found for the selected metric.'),
   },
   components: {
     GlLoadingIcon,
     MetricsChart,
     GlEmptyState,
+    FilteredSearch,
   },
   props: {
     observabilityClient: {
@@ -41,6 +45,7 @@ export default {
   data() {
     return {
       metricData: [],
+      dimensions: [],
       loading: false,
     };
   },
@@ -50,6 +55,8 @@ export default {
         title: this.metricId,
         type: this.metricType,
         description: this.metricData[0]?.description,
+        // TODO get last_ingested from searchmetadata API https://gitlab.com/gitlab-org/opstrace/opstrace/-/issues/2488
+        lastIngested: ingestedAtTimeAgo(1705247947518101200),
       };
     },
   },
@@ -58,7 +65,7 @@ export default {
   },
   methods: {
     async validateAndFetch() {
-      if (!this.metricId) {
+      if (!this.metricId || !this.metricType) {
         createAlert({
           message: this.$options.i18n.error,
         });
@@ -87,6 +94,8 @@ export default {
           this.metricId,
           this.metricType,
         );
+        // TODO fetch dimensions from API https://gitlab.com/gitlab-org/opstrace/opstrace/-/issues/2488
+        this.dimensions = ['dimension_one', 'dimension_two'];
       } catch (e) {
         createAlert({
           message: this.$options.i18n.error,
@@ -114,14 +123,21 @@ export default {
       <p class="gl-my-0" data-testid="metric-type">
         <strong>{{ $options.i18n.metricType }}:&nbsp;</strong>{{ header.type }}
       </p>
+      <p class="gl-my-0" data-testid="metric-last-ingested">
+        <strong>{{ $options.i18n.lastIngested }}:&nbsp;</strong>{{ header.lastIngested }}
+      </p>
       <p class="gl-my-0" data-testid="metric-description">{{ header.description }}</p>
     </div>
 
     <div class="gl-my-6">
+      <filtered-search v-if="dimensions.length > 0" :dimensions="dimensions" />
       <metrics-chart v-if="metricData.length > 0" :metric-data="metricData" />
       <gl-empty-state v-else :svg-path="$options.EMPTY_CHART_SVG">
         <template #title>
-          <p class="gl-font-lg">{{ $options.i18n.noData }}</p>
+          <p class="gl-font-lg gl-my-0">{{ $options.i18n.noData }}</p>
+          <p class="gl-font-md gl-my-0">
+            <strong>{{ $options.i18n.lastIngested }}:&nbsp;</strong>{{ header.lastIngested }}
+          </p>
         </template>
       </gl-empty-state>
     </div>

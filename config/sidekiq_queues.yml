@@ -457,6 +457,8 @@
   - 1
 - - merge_requests_create_approval_note
   - 1
+- - merge_requests_create_approvals_reset_note
+  - 1
 - - merge_requests_delete_source_branch
   - 1
 - - merge_requests_execute_approval_hooks
@@ -652,6 +654,8 @@
 - - search_elastic_default_branch_changed
   - 1
 - - search_elastic_group_association_deletion
+  - 1
+- - search_elastic_trigger_indexing
   - 1
 - - search_namespace_index_integrity
   - 1

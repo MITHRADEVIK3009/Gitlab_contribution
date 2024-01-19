@@ -249,7 +249,7 @@ To confirm it was successful:
 If you get errors, run `gdk doctor` to troubleshoot. For more advanced troubleshooting, see
 [the troubleshooting docs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc/troubleshooting).
 
-## Step 2: Change the Code
+## Step 2: Change the code
 
 Now for the fun part. Let's edit some code.
 
@@ -303,7 +303,7 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
 1. [Create a merge request](#step-4-create-a-merge-request).
 
-### Change Code with the GDK
+### Change code with the GDK
 
 [View an interactive demo of this step](https://gitlab.navattic.com/uu5a0dc5).
 
@@ -327,7 +327,7 @@ You can check that you were successful:
 
   ![UI text](img/ui_color_theme_after.png)
 
-### Update the Translation Files
+### Update the translation files
 
 English UI strings are localized into many languages.
 These strings are saved in a `.pot` file, which must be regenerated
@@ -354,7 +354,7 @@ you should have both files listed:
 
 For more information about localization, see [internationalization](../i18n/externalization.md).
 
-### Update the Documentation
+### Update the documentation
 
 Documentation for GitLab is published on <https://docs.gitlab.com>.
 When you add or update a feature, you must update the docs as well.
@@ -388,7 +388,7 @@ Now when you run `git status`, you should have something like:
 To view these changes in action, you can
 [check out a merge request where these changes have already been made](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/116472).
 
-## Step 3: Push Your Changes to the Community Fork
+## Step 3: Push your changes to the community fork
 
 [View an interactive demo of this step](https://gitlab.navattic.com/rhdu0iro).
 
@@ -434,7 +434,7 @@ in getting your changes put into the main GitLab repository.
    git push --set-upstream origin ui-updates
    ```
 
-## Step 4: Create a Merge Request
+## Step 4: Create a merge request
 
 Now you're ready to push changes from the community fork to the main GitLab repository!
 
@@ -477,7 +477,7 @@ Now, any time you want to make a contribution to GitLab, you can just
 go to the `gitlab-development-kit` folder and run `gdk update`. Then make
 your changes in the `gitlab` directory and push them to the fork.
 
-## Step 5: Complete the Review Process
+## Step 5: Complete the review process
 
 After you create a merge request, GitLab automatically triggers a [CI/CD pipeline](../../ci/pipelines/index.md)
 that runs tests, linting, security scans, and more.
@@ -487,7 +487,7 @@ Your pipeline must be successful for your merge request to be merged.
 - To check the status of your pipeline, at the top of your merge request, select **Pipelines**.
 - If you need help understanding or fixing the pipeline, in a comment, use the `@gitlab-bot help` command.
 
-### Getting a Review
+### Getting a review
 
 GitLab will triage your merge request automatically.
 However, you can type `@gitlab-bot ready` in a comment to alert reviewers that your MR is ready.

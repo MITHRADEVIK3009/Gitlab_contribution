@@ -3466,7 +3466,7 @@ module Gitlab
             YAML
           end
 
-          it_behaves_like 'returns errors', 'The pipeline has circular dependencies: job_a -> job_c -> job_b -> job_a'
+          it_behaves_like 'returns errors', 'The pipeline has circular dependencies: job_a → job_c → job_b → job_a'
 
           context 'when a job has a self-dependency' do
             let(:config) do

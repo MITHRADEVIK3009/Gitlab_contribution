@@ -248,20 +248,20 @@ export default {
       'isBatchLoadingError',
       'flatBlobsList',
       'diffFiles',
-      "diffFilesInNarrativesOrder"
+      'diffFilesInNarrativesOrder',
     ]),
     ...mapGetters(['isNotesFetched', 'getNoteableData']),
     ...mapGetters('findingsDrawer', ['activeDrawer']),
     diffs() {
-      return this.diffFilesInNarrativesOrder
+      return this.diffFilesInNarrativesOrder;
 
-      if (!this.viewDiffsFileByFile) {
-        return this.diffFiles;
-      }
+      // if (!this.viewDiffsFileByFile) {
+      //   return this.diffFiles;
+      // }
 
-      return this.diffFiles.filter((file, i) => {
-        return file.file_hash === this.currentDiffFileId || (i === 0 && !this.currentDiffFileId);
-      });
+      // return this.diffFiles.filter((file, i) => {
+      //   return file.file_hash === this.currentDiffFileId || (i === 0 && !this.currentDiffFileId);
+      // });
     },
     canCurrentUserFork() {
       return this.currentUser.can_fork === true && this.currentUser.can_create_merge_request;
@@ -444,7 +444,7 @@ export default {
       'setFileByFile',
       'disableVirtualScroller',
       'fetchPinnedFile',
-      "narrativesReverse",
+      'narrativesReverse',
     ]),
     ...mapActions('findingsDrawer', ['setDrawer']),
     closeDrawer() {
@@ -701,11 +701,9 @@ export default {
       window.location.reload();
     },
 
-
-
     reverseNarrative() {
       this.narrativesReverse();
-    }
+    },
   },
   howToMergeDocsPath: helpPagePath('user/project/merge_requests/reviews/index.md', {
     anchor: 'checkout-merge-requests-locally-through-the-head-ref',
@@ -754,7 +752,7 @@ export default {
             <div v-if="pinnedFileStatus === 'loading'" class="loading">
               <gl-loading-icon size="lg" />
             </div>
-            <button @click="reverseNarrative">Smart sort 🚀</button>
+            <button @click="reverseNarrative">{{ __('Smart sort 🚀') }}</button>
             <dynamic-scroller
               v-if="isVirtualScrollingEnabled"
               :items="diffs"

@@ -14,10 +14,7 @@ export default () => ({
   commit: null,
   startVersion: null, // Null unless a target diff is selected for comparison that is not the "base" diff
   diffFiles: [],
-  narrativesOrder: [
-    "96277178-c937-4aed-8954-ebe865865598",
-    "b0244fb1-ccc3-478d-b98a-3136f30a2f5c"
-  ],
+  narrativesOrder: ['96277178-c937-4aed-8954-ebe865865598', 'b0244fb1-ccc3-478d-b98a-3136f30a2f5c'],
   coverageFiles: {},
   coverageLoaded: false,
   mergeRequestDiffs: [],

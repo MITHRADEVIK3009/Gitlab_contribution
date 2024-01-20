@@ -212,14 +212,14 @@ export const diffFiles = (state, getters) => {
   return state.diffFiles;
 };
 
-export const diffFilesInNarrativesOrder = (state, getters) => {
+export const diffFilesInNarrativesOrder = (state) => {
   const idToIndex = new Map();
   state.narrativesOrder.forEach((fileId, index) => {
-    idToIndex.set(fileId, index)
+    idToIndex.set(fileId, index);
   });
 
-  return state.diffFiles.sort((a, b) => idToIndex.get(a.id) - idToIndex.get(b.id))
-}
+  return state.diffFiles.sort((a, b) => idToIndex.get(a.id) - idToIndex.get(b.id));
+};
 
 export const pinnedFile = (state) => {
   if (!state.pinnedFileHash) return null;

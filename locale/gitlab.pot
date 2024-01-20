@@ -46651,6 +46651,9 @@ msgstr ""
 msgid "Slice multiplier"
 msgstr ""
 
+msgid "Smart sort 🚀"
+msgstr ""
+
 msgid "Smartcard"
 msgstr ""
 

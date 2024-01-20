@@ -419,4 +419,9 @@ export default {
   [types.SET_PINNED_FILE_HASH](state, fileHash) {
     state.pinnedFileHash = fileHash;
   },
+
+
+  [types.REVERSE_NARRATIVE](state) {
+    state.narrativesOrder = state.diffFiles.map(file => file.id).sort(() => Math.random() - 0.5)
+  }
 };

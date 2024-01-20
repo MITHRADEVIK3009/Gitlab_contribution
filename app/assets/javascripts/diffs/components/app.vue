@@ -248,10 +248,13 @@ export default {
       'isBatchLoadingError',
       'flatBlobsList',
       'diffFiles',
+      "diffFilesInNarrativesOrder"
     ]),
     ...mapGetters(['isNotesFetched', 'getNoteableData']),
     ...mapGetters('findingsDrawer', ['activeDrawer']),
     diffs() {
+      return this.diffFilesInNarrativesOrder
+
       if (!this.viewDiffsFileByFile) {
         return this.diffFiles;
       }
@@ -441,6 +444,7 @@ export default {
       'setFileByFile',
       'disableVirtualScroller',
       'fetchPinnedFile',
+      "narrativesReverse",
     ]),
     ...mapActions('findingsDrawer', ['setDrawer']),
     closeDrawer() {
@@ -696,6 +700,12 @@ export default {
     reloadPage() {
       window.location.reload();
     },
+
+
+
+    reverseNarrative() {
+      this.narrativesReverse();
+    }
   },
   howToMergeDocsPath: helpPagePath('user/project/merge_requests/reviews/index.md', {
     anchor: 'checkout-merge-requests-locally-through-the-head-ref',
@@ -744,6 +754,7 @@ export default {
             <div v-if="pinnedFileStatus === 'loading'" class="loading">
               <gl-loading-icon size="lg" />
             </div>
+            <button @click="reverseNarrative">Smart sort 🚀</button>
             <dynamic-scroller
               v-if="isVirtualScrollingEnabled"
               :items="diffs"

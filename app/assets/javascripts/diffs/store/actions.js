@@ -1116,3 +1116,9 @@ export const unpinFile = ({ getters, commit }) => {
   newUrl.hash = '';
   window.history.replaceState(null, undefined, newUrl);
 };
+
+
+
+
+export const narrativesReverse = ({ commit }) =>
+  commit(types.REVERSE_NARRATIVE);

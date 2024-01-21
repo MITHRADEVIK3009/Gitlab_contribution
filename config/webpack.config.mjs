@@ -17,7 +17,7 @@ const TARGETS = resolveCompilationTargets()
 // TODO: partial imports might not be working
 // TODO: validate node_modules `@` imports are working
 export default [
-  // javascriptWebpackConfig,
+  javascriptWebpackConfig,
   // Compile CSS
   // TODO: conditionally add if `USE_NEW_CSS_PIPELINE` is set
   {

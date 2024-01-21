@@ -15,7 +15,7 @@ const baseConfig = {
 // run webpack in compile-once mode and watch for changes
 if (STATIC_MODE) {
   nodemon({
-    exec: `rm -rf public/assets/webpack ; yarn run webpack && exec ruby -run -e httpd public/ -p ${DEV_SERVER_PORT}`,
+    exec: `rm -rf app/assets/builds public/assets/webpack; yarn run webpack && exec ruby -run -e httpd public/ -p ${DEV_SERVER_PORT}`,
     watch: [
       'config/webpack.config.js',
       'config/webpack.config.mjs',

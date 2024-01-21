@@ -28,7 +28,7 @@ const SCSS_PARTIAL_GLOB = '**/_*.scss';
  * It ensures that the `ee/` and `jh/` directories take precedence, so that the
  * correct file is loaded.
  */
-function resolveLoadPaths() {
+export function resolveLoadPaths() {
   const loadPaths = {
     base: [BASE_PATH],
     vendor: [
@@ -97,7 +97,7 @@ function findSourceFiles(globPath, options = {}) {
  * but theoretically they could be completely separate files.
  *
  */
-function resolveCompilationTargets() {
+export function resolveCompilationTargets() {
   const inputGlobs = [
     [
       'app/assets/stylesheets/*.scss',
@@ -218,4 +218,10 @@ async function compileAllStyles() {
   }
 }
 
-await compileAllStyles();
+// I'm cheating
+if (import.meta.url.startsWith('file:')) {
+  const modulePath = fileURLToPath(import.meta.url);
+  if (process.argv[1] === modulePath) {
+    await compileAllStyles();
+  }
+}

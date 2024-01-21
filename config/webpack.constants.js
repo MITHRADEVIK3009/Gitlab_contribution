@@ -18,9 +18,12 @@ const GITLAB_WEB_IDE_PUBLIC_PATH = path.join(WEBPACK_PUBLIC_PATH, GITLAB_WEB_IDE
 const IS_EE = require('./helpers/is_ee_env');
 const IS_JH = require('./helpers/is_jh_env');
 
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
 module.exports = {
   IS_EE,
   IS_JH,
+  IS_PRODUCTION,
   ROOT_PATH,
   WEBPACK_OUTPUT_PATH,
   WEBPACK_PUBLIC_PATH,

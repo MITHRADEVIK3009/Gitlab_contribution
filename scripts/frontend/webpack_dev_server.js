@@ -20,11 +20,13 @@ if (STATIC_MODE) {
       'config/webpack.config.js',
       'config/webpack.config.mjs',
       'app/assets/javascripts',
+      'app/assets/stylesheets',
       'ee/app/assets/javascripts',
+      'ee/app/assets/stylesheets',
       // ensure we refresh when running yarn install
       'node_modules/.yarn-integrity',
     ],
-    ext: 'js,json,vue',
+    ext: 'js,json,vue,scss',
     ...baseConfig,
   });
 }

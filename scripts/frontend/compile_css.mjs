@@ -123,6 +123,7 @@ export function resolveCompilationTargets() {
       'app/assets/stylesheets/highlight/{diff_custom_colors_addition.scss,diff_custom_colors_deletion.scss}',
     ],
     // TODO: find out why this is explicitly compiled
+    // TODO: figure out why webpack compiles to empty
     ['app/assets/stylesheets/themes/_dark.scss', { ignore: [] }],
   ];
 

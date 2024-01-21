@@ -3,7 +3,7 @@ const path = require('path');
 const crypto = require('./patched_crypto');
 
 const CACHE_PATHS = [
-  './config/webpack.config.js',
+  './config/webpack.config.mjs',
   './config/webpack.vendor.config.js',
   './package.json',
   './yarn.lock',

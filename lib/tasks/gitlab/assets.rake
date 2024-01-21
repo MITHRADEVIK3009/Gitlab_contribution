@@ -14,7 +14,7 @@ module Tasks
         package.json
         yarn.lock
         babel.config.js
-        config/webpack.config.js
+        config/webpack.config.mjs
         .nvmrc
       ].freeze
       # Ruby gems might emit assets which have an impact on compilation

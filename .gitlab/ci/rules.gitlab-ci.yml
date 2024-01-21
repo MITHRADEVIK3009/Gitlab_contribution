@@ -272,14 +272,14 @@
 
 .frontend-dependency-patterns: &frontend-dependency-patterns
   - "{package.json,yarn.lock}"
-  - "config/webpack.config.js"
+  - "config/webpack.config{.mjs,.js}"
   - "config/helpers/*.js"
 
 .frontend-build-patterns: &frontend-build-patterns
   - "{package.json,yarn.lock}"
   - ".browserslistrc"
   - "babel.config.js"
-  - "config/webpack.config.js"
+  - "config/webpack.config{.mjs,.js}"
   - "config/**/*.js"
   - "{,ee/,jh/}app/assets/**/*"
   - "vendor/assets/**/*"
@@ -290,7 +290,7 @@
   - "{Gemfile,Gemfile.lock}"
   - ".browserslistrc"
   - "babel.config.js"
-  - "config/webpack.config.js"
+  - "config/webpack.config{.mjs,.js}"
   - "*.js"
   - "config/**/*.js"
   - "locale/**/gitlab.po"

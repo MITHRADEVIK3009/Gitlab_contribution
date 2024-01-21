@@ -18,6 +18,7 @@ if (STATIC_MODE) {
     exec: `rm -rf public/assets/webpack ; yarn run webpack && exec ruby -run -e httpd public/ -p ${DEV_SERVER_PORT}`,
     watch: [
       'config/webpack.config.js',
+      'config/webpack.config.mjs',
       'app/assets/javascripts',
       'ee/app/assets/javascripts',
       // ensure we refresh when running yarn install
@@ -32,6 +33,7 @@ if (STATIC_MODE) {
 else {
   const watch = [
     'config/webpack.config.js',
+    'config/webpack.config.mjs',
     // ensure we refresh when running yarn install
     'node_modules/.yarn-integrity',
   ];
@@ -41,7 +43,7 @@ else {
     watch.push('config/webpack.vendor.config.js', 'package.json', 'yarn.lock');
   }
   nodemon({
-    exec: 'webpack-dev-server --config config/webpack.config.js',
+    exec: 'webpack-dev-server --config config/webpack.config.mjs',
     watch,
     ...baseConfig,
   });

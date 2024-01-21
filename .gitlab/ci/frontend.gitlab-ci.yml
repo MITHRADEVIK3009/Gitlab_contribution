@@ -386,7 +386,7 @@ webpack-dev-server:
   script:
     - yarn_install_script
     - run_timed_command "retry yarn webpack-vendor"
-    - run_timed_command "node --expose-gc node_modules/.bin/webpack-dev-server --config config/webpack.config.js"
+    - run_timed_command "node --expose-gc node_modules/.bin/webpack-dev-server --config config/webpack.config.mjs"
   artifacts:
     name: webpack-dev-server
     expire_in: 31d

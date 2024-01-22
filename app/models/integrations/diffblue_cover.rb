@@ -95,13 +95,22 @@ module Integrations
           type: SECTION_TYPE_CONFIGURATION,
           title: s_('DiffblueCover|Access token'),
           description:
+            format(
+              s_(
+                'You must have a GitLab access token for Diffblue Cover to access your project. ' \
+                'Use a GitLab access token with at least the Developer role and the <code>api' \
+                '</code> and <code>write_repository</code> permissions. Configuration details ' \
+                'can be found in the %{diffblue_link_config}.'
+              ).html_safe,
+              diffbllue_link_config: diffblue_config_link
+            )
             s_(
               'You must have a GitLab access token for Diffblue Cover to access your project. ' \
               'Use a GitLab access token with at least the Developer role and ' \
-              'the <code>api</code> and <code>write_repository</code> permissions. ' \
+              'the &lt;code&gt;api&lt;/code&gt; and &lt;code&gt;write_repository&lt;/code&gt; permissions. ' \
               'Configuration details can be found in the ' \
-              '<a href=https://docs.diffblue.com/features/cover-pipeline/cover-pipeline-for' \
-              '-gitlab/configuration#integration-config>Diffblue documentation</a>. '
+              '&lt;a href=https://docs.diffblue.com/features/cover-pipeline/cover-pipeline-for' \
+              '-gitlab/configuration#integration-config&gt;Diffblue documentation&lt;/a&gt;.'
             )
         }
       ]
@@ -136,6 +145,15 @@ module Integrations
       ActionController::Base.helpers.link_to(
         s_('DiffblueCover|Diffblue'),
         'https://www.diffblue.com/pricing/?utm_source=product&utm_medium=link&utm_campaign=gitlab-license-link',
+        target: '_blank',
+        rel: 'noopener noreferrer'
+      )
+    end
+
+    def self.diffblue_link_config
+      ActionController::Base.helpers.link_to(
+        s_('DiffblueCover|Diffblue documentation'),
+        '=https://docs.diffblue.com/features/cover-pipeline/cover-pipeline-for-gitlab/configuration#integration-config',
         target: '_blank',
         rel: 'noopener noreferrer'
       )

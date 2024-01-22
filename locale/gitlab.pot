@@ -17882,7 +17882,7 @@ msgstr ""
 msgid "DiffblueCover|Diffblue Cover license key."
 msgstr ""
 
-msgid "DiffblueCover|Enter your Diffblue Cover license key or go to %{diffblue_link} to obtain a free trial license."
+msgid "DiffblueCover|Enter your Diffblue Cover license key or go to %{diffblue_link_try} to obtain a free trial license."
 msgstr ""
 
 msgid "DiffblueCover|Integration details"
@@ -57186,7 +57186,7 @@ msgstr ""
 msgid "You must confirm your email within %{cut_off_days} days of signing up. If you do not confirm your email in this timeframe, your account will be deleted and you will need to sign up for GitLab again."
 msgstr ""
 
-msgid "You must have a GitLab access token for Diffblue Cover to access your project. Use a GitLab access token with at least the Developer role and the <code>api</code> and <code>write_repository</code> permissions. Configuration details can be found in the <a href=https://docs.diffblue.com/features/cover-pipeline/cover-pipeline-for-gitlab/configuration#integration-config>Diffblue documentation</a>. "
+msgid "You must have a GitLab access token for Diffblue Cover to access your project. Use a GitLab access token with at least the Developer role and the &lt;code&gt;api&lt;/code&gt; and &lt;code&gt;write_repository&lt;/code&gt; permissions. Configuration details can be found in the &lt;a href=https://docs.diffblue.com/features/cover-pipeline/cover-pipeline-for-gitlab/configuration#integration-config&gt;Diffblue documentation&lt;/a&gt;."
 msgstr ""
 
 msgid "You must have developer or higher permissions in the associated project to view job logs when debug trace is enabled. To disable debug trace, set the 'CI_DEBUG_TRACE' and 'CI_DEBUG_SERVICES' variables to 'false' in your pipeline configuration or CI/CD settings. If you must view this job log, a project maintainer or owner must add you to the project with developer permissions or higher."

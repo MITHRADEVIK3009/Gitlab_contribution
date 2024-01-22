@@ -68,7 +68,11 @@ RSpec.describe Integrations::DiffblueCover, feature_category: :integrations do
     end
   end
 
-  describe '#diffblue_link' do
-    it { expect(described_class.diffblue_link).to include("https://www.diffblue.com/try-cover/gitlab/") }
+  describe '#diffblue_link_try' do
+    it { expect(described_class.diffblue_link_try).to include("https://www.diffblue.com/try-cover/gitlab/") }
+  end
+
+  describe '#diffblue_link_buy' do
+    it { expect(described_class.diffblue_link_buy).to include("https://www.diffblue.com/pricing") }
   end
 end

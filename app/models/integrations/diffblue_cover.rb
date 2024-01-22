@@ -25,9 +25,9 @@ module Integrations
         format(
           s_(
             'DiffblueCover|Enter your Diffblue Cover license key or ' \
-            'go to %{diffblue_link} to obtain a free trial license.'
+            'go to %{diffblue_link_try} to obtain a free trial license.'
           ),
-          diffblue_link: diffblue_link
+          diffblue_link_try: diffblue_link_try
         )
       }
 
@@ -123,7 +123,7 @@ module Integrations
       false
     end
 
-    def self.diffblue_link
+    def self.diffblue_link_try
       ActionController::Base.helpers.link_to(
         s_('DiffblueCover|Try Diffblue Cover'),
         'https://www.diffblue.com/try-cover/gitlab/',

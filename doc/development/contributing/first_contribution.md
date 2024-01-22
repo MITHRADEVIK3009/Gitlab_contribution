@@ -25,11 +25,11 @@ and ensure [everyone can contribute](https://handbook.gitlab.com/handbook/compan
 To make a contribution, follow these steps:
 
 - [Before you begin](#before-you-begin)
-- [Step 1: Configure the development environment](#step-1-configure-the-development-environment)
-- [Step 2: Change the code](#step-2-change-the-code)
-- [Step 3: Push your changes to the Community Fork](#step-3-push-your-changes-to-the-community-fork)
-- [Step 4: Create a merge request](#step-4-create-a-merge-request)
-- [Step 5: Complete the review process](#step-5-complete-the-review-process)
+- [Step 1: Configure the development environment](#configure-the-development-environment)
+- [Step 2: Change the code](#change-the-code)
+- [Step 3: Push your changes to the community fork](#push-your-changes-to-the-community-fork)
+- [Step 4: Create a merge request](#create-a-merge-request)
+- [Step 5: Complete the review process](#complete-the-review-process)
 
 ## Before you begin
 
@@ -42,7 +42,7 @@ To make a contribution, follow these steps:
   [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176).
     - If you see an error, you are either not signed in or already have access.
   - If you use a local development environment, you can start making changes locally before your access is granted.
-    You must have access to push your changes to the Community Fork.
+    You must have access to push your changes to the community fork.
 
 If you plan to use a local development environment, on your local machine:
 
@@ -50,7 +50,7 @@ If you plan to use a local development environment, on your local machine:
   (From the command line, type `git -v`. If you get a result, you have Git installed.)
 - Install a source code editor, or decide which tool you're going to use to edit files.
 
-## Step 1: Configure the development environment
+## Configure the development environment
 
 If you want to contribute to the GitLab codebase and want a development environment in which to test
 your changes, you can use:
@@ -249,7 +249,7 @@ To confirm it was successful:
 If you get errors, run `gdk doctor` to troubleshoot. For more advanced troubleshooting, see
 [the troubleshooting docs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc/troubleshooting).
 
-## Step 2: Change the code
+## Change the code
 
 Now for the fun part. Let's edit some code.
 
@@ -301,7 +301,7 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
    git push origin ui-updates
    ```
 
-1. [Create a merge request](#step-4-create-a-merge-request).
+1. [Create a merge request](#create-a-merge-request).
 
 ### Change code with the GDK
 
@@ -388,7 +388,7 @@ Now when you run `git status`, you should have something like:
 To view these changes in action, you can
 [check out a merge request where these changes have already been made](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/116472).
 
-## Step 3: Push your changes to the community fork
+## Push your changes to the community fork
 
 [View an interactive demo of this step](https://gitlab.navattic.com/rhdu0iro).
 
@@ -434,7 +434,7 @@ in getting your changes put into the main GitLab repository.
    git push --set-upstream origin ui-updates
    ```
 
-## Step 4: Create a merge request
+## Create a merge request
 
 Now you're ready to push changes from the community fork to the main GitLab repository!
 
@@ -477,7 +477,7 @@ Now, any time you want to make a contribution to GitLab, you can just
 go to the `gitlab-development-kit` folder and run `gdk update`. Then make
 your changes in the `gitlab` directory and push them to the fork.
 
-## Step 5: Complete the review process
+## Complete the review process
 
 After you create a merge request, GitLab automatically triggers a [CI/CD pipeline](../../ci/pipelines/index.md)
 that runs tests, linting, security scans, and more.

@@ -38,11 +38,11 @@ To make a contribution, follow these steps:
 - [Request access](https://gitlab.com/groups/gitlab-community/community-members/-/group_members/request_access)
   to the [community forks](https://gitlab.com/gitlab-community).
   - The access request will be manually verified and should take no more than a few hours.
-  While you're waiting, browse the
-  [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176).
     - If you see an error, you are either not signed in or already have access.
   - If you use a local development environment, you can start making changes locally before your access is granted.
-    You must have access to push your changes to the community fork.
+    You must have access to the community fork to push your changes to it.
+  - While you're waiting, browse the
+    [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176).
 
 If you plan to use a local development environment, on your local machine:
 
@@ -110,16 +110,12 @@ Set aside about 15 minutes to launch the GDK in Gitpod.
    [GitLab user preferences](https://gitlab.com/-/profile/preferences) and
    select **Enable Gitpod integration** then **Save changes**.
 
-After the Gitpod editor is ready, continue to [Step 2: Change the code](#change-code-with-gitpod).
+After the Gitpod editor is ready, continue to [Change the code with Gitpod](#change-code-with-gitpod).
 
 ### GitLab Development Kit
 
 NOTE:
 [Skip this step](#change-code-with-gitpod) if you're using Gitpod.
-
-[View an interactive demo](https://gitlab.navattic.com/ak10d67) of this step.
-
-![GDK](img/gdk_home.png)
 
 If you already have a working GDK,
 [update it to use the community fork](#update-an-existing-gdk-installation).
@@ -131,6 +127,10 @@ Sometimes the installation needs some tweaks to make it work, so you should
 also set aside some time for troubleshooting.
 It might seem like a lot of work, but after you have the GDK running,
 you'll be able to make changes much more often and more easily.
+
+[View an interactive demo](https://gitlab.navattic.com/ak10d67) of this step.
+
+![GDK](img/gdk_home.png)
 
 To install the GDK:
 
@@ -210,7 +210,10 @@ To install the GDK:
 1. Sign in with the username `root` and the password `5iveL!fe`. You will be prompted
    to reset your password the first time you sign in.
 
-1. Continue to [Step 2: Change the code](#change-code-with-gitpod).
+   Now, any time you want to make a contribution to GitLab, you can
+   go to the `gitlab-development-kit` folder and run `gdk update`.
+
+1. Continue to [Change the code with the GDK](#change-code-with-the-gdk).
 
 #### Troubleshoot GDK
 
@@ -257,11 +260,9 @@ In this example, I found some UI text I'd like to change.
 In the upper-right corner in GitLab, I selected my avatar and then **Preferences**.
 I want to change this text:
 
-![UI text](img/ui_color_theme_before.png)
+![UI text - Color Theme](img/ui_color_theme_before.png)
 
-Let's clarify `Customize the color of GitLab.` by changing the phrase to `Customize the color theme of the GitLab UI.`.
-
-1. Search the `gitlab-development-kit/gitlab` directory for the string `Customize the color`.
+Let's clarify `Customize the color of GitLab` by changing the phrase to `Customize the color theme of the GitLab UI`.
 
 ### Change code with Gitpod
 
@@ -269,19 +270,21 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
    Select `master` in the status bar, then from the **Select a branch or tag to checkout** box,
    select **Create new branch** and enter a name for the new branch.
+
    The examples in this doc use a new branch called `ui-updates`.
+
    If your code change addresses an issue, [start the branch name with the issue number](../../user/project/repository/branches/index.md#prefix-branch-names-with-issue-numbers).
 
-1. Search the repository for the string `Customize the appearance of the syntax`:
+1. Search the repository for the string `Customize the color of GitLab`:
 
    - In Visual Studio Code, select the search icon <i class="fa fa-search fa-flip-horizontal" aria-hidden="true"></i> from the side toolbar.
 
-1. Select the `show.html.haml` file. This file contains the line of text we're going to change.
+1. Select the `app/views/profiles/preferences/show.html.haml` file. 
+   This file is where the UI text resides.
 
-1. Update the string. For this example, change the word `Customize`.
+1. Update the string to `Customize the color theme of the GitLab UI`.
 
-1. Save your changes with the keyboard shortcut
-   <kbd>Command</kbd> + <kbd>S</kbd> in macOS or <kbd>CTRL</kbd> + <kbd>S</kbd> in other operating systems.
+1. Save your changes.
 
 1. Use the IDE terminal tab to commit the changes. Follow the GitLab
    [commit message guidelines](merge_request_workflow.md#commit-messages-guidelines)
@@ -305,24 +308,30 @@ Let's clarify `Customize the color of GitLab.` by changing the phrase to `Custom
 
 ### Change code with the GDK
 
+Use your local GDK and IDE to make changes to the code.
+
 [View an interactive demo of this step](https://gitlab.navattic.com/uu5a0dc5).
 
-1. Search the `gitlab-development-kit/gitlab` directory for the string `This setting allows you to customize`.
+1. Search the `gitlab-development-kit/gitlab` directory for the string `Customize the color of GitLab`.
 
-1. Open the `app/views/profiles/preferences/show.html.haml` file. This file is where the UI text resides.
-1. Update the string from `Customize the color of GitLab.` to `Customize the color theme of the GitLab UI.`.
+   The results show one `.haml` file and several `.po` files.
+
+1. Open the `app/views/profiles/preferences/show.html.haml` file.
+   This file is where the UI text resides.
+1. Update the string from `Customize the color of GitLab` to 
+   `Customize the color theme of the GitLab UI`.
 1. Save the file.
 
 You can check that you were successful:
 
-- In the `gitlab-development-kit/gitlab` directory, type `git status`
+1. In the `gitlab-development-kit/gitlab` directory, type `git status`
   to show the file you modified:
 
   ```shell
           modified:   app/views/profiles/preferences/show.html.haml
   ```
 
-- Refresh the web browser where you're viewing the GDK.
+1. Refresh the web browser where you're viewing the GDK.
   The changes should be displayed. Take a screenshot.
 
   ![UI text](img/ui_color_theme_after.png)
@@ -390,15 +399,15 @@ To view these changes in action, you can
 
 ## Push your changes to the community fork
 
-[View an interactive demo of this step](https://gitlab.navattic.com/rhdu0iro).
+Now you're going to push your changes to the community fork.
+This is the next step in getting your changes put into the main GitLab repository.
 
-Now you're going to push your changes to the community fork. This is the next step
-in getting your changes put into the main GitLab repository.
+[View an interactive demo of this step](https://gitlab.navattic.com/rhdu0iro).
 
 1. Ensure you are in the `gitlab-development-kit/gitlab` directory.
 1. Create a branch. You don't want to work in the `master` branch.
    Instead, you want to create a branch for your work. In this example,
-   we're going to call the branch `ui-updates`.
+   call the branch `ui-updates`.
 
    ```shell
    git checkout -b ui-updates
@@ -472,10 +481,6 @@ Now you're ready to push changes from the community fork to the main GitLab repo
    ![GitLab bot ready comment](img/bot_ready_v16_6.png)
 
 Someone from GitLab will look at your request and let you know what the next steps are.
-
-Now, any time you want to make a contribution to GitLab, you can just
-go to the `gitlab-development-kit` folder and run `gdk update`. Then make
-your changes in the `gitlab` directory and push them to the fork.
 
 ## Complete the review process
 

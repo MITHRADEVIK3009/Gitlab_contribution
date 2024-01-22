@@ -42,7 +42,7 @@ module SidebarsHelper
     super_sidebar_logged_in_context(user, group: group, project: project, panel: panel, panel_type: panel_type)
   end
 
-  def super_sidebar_logged_out_context(panel:, panel_type:) # rubocop:disable Metrics/AbcSize
+  def super_sidebar_shared_context(panel:, panel_type:) # rubocop:disable Metrics/AbcSize
     {
       is_logged_in: false,
       context_switcher_links: context_switcher_links,
@@ -61,8 +61,14 @@ module SidebarsHelper
     }
   end
 
+  def super_sidebar_logged_out_context(panel:, panel_type:) # rubocop:disable Metrics/AbcSize
+    super_sidebar_shared_context(panel: panel, panel_type: panel_type).merge({
+      pinned_items: super_sidebar_default_pins(panel_type)
+    })
+  end
+
   def super_sidebar_logged_in_context(user, group:, project:, panel:, panel_type:) # rubocop:disable Metrics/AbcSize
-    super_sidebar_logged_out_context(panel: panel, panel_type: panel_type).merge({
+    super_sidebar_shared_context(panel: panel, panel_type: panel_type).merge({
       is_logged_in: true,
       is_admin: user.can_admin_all_resources?,
       name: user.name,

@@ -106,6 +106,9 @@ export default {
     hasStaticItems() {
       return this.staticItems.length > 0;
     },
+    showPinnedSection() {
+      return this.supportsPins || this.pinnedItems.length;
+    },
   },
   mounted() {
     this.decideFlyoutState();
@@ -180,9 +183,10 @@ export default {
       <nav-item v-for="item in staticItems" :key="item.id" :item="item" is-static />
     </ul>
     <pinned-section
-      v-if="supportsPins"
+      v-if="showPinnedSection"
       :items="pinnedItems"
       :has-flyout="showFlyoutMenus"
+      :is-logged-in="isLoggedIn"
       @pin-remove="destroyPin"
       @pin-reorder="movePin"
     />

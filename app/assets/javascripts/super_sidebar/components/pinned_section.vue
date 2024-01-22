@@ -35,6 +35,11 @@ export default {
       required: false,
       default: false,
     },
+    isLoggedIn: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
   },
   data() {
     return {
@@ -43,6 +48,9 @@ export default {
     };
   },
   computed: {
+    draggable() {
+      return this.isLoggedIn && this.items.length > 0;
+    },
     isActive() {
       return this.items.some((item) => item.is_active);
     },
@@ -100,7 +108,7 @@ export default {
     @pin-remove="onPinRemove"
   >
     <draggable
-      v-if="items.length > 0"
+      v-if="draggable"
       v-model="draggableItems"
       class="gl-p-0 gl-m-0 gl-list-style-none"
       data-testid="pinned-nav-items"
@@ -116,6 +124,7 @@ export default {
         @pin-remove="onPinRemove(item.id, item.title)"
       />
     </draggable>
+    <nav-item v-for="item of draggableItems" v-else-if="!isLoggedIn" :key="item.id" :item="item" />
     <li
       v-else
       class="gl-text-secondary gl-font-sm gl-py-3 super-sidebar-mix-blend-mode"

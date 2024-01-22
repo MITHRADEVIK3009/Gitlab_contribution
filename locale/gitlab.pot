@@ -17873,6 +17873,9 @@ msgstr ""
 msgid "DiffblueCover|Automatically write comprehensive, human-like Java unit tests."
 msgstr ""
 
+msgid "DiffblueCover|Diffblue"
+msgstr ""
+
 msgid "DiffblueCover|Diffblue Cover is a generative AI platform that automatically writes comprehensive, human-like Java unit tests. Integrate Diffblue Cover into your CI/CD workflow for fully autonomous operation."
 msgstr ""
 
@@ -17885,7 +17888,7 @@ msgstr ""
 msgid "DiffblueCover|Integration details"
 msgstr ""
 
-msgid "DiffblueCover|Leave blank to use your current license key. New licenses can be obtained from %{diffblue_link_buy}"
+msgid "DiffblueCover|Leave blank to use your current license key. New licenses can be obtained from %{diffblue_link_buy}."
 msgstr ""
 
 msgid "DiffblueCover|Leave blank to use your current secret value."
@@ -57181,6 +57184,9 @@ msgid "You must be logged in to search across all of GitLab"
 msgstr ""
 
 msgid "You must confirm your email within %{cut_off_days} days of signing up. If you do not confirm your email in this timeframe, your account will be deleted and you will need to sign up for GitLab again."
+msgstr ""
+
+msgid "You must have a GitLab access token for Diffblue Cover to access your project. Use a GitLab access token with at least the Developer role and the <code>api</code> and <code>write_repository</code> permissions. Configuration details can be found in the <a href=https://docs.diffblue.com/features/cover-pipeline/cover-pipeline-for-gitlab/configuration#integration-config>Diffblue documentation</a>. "
 msgstr ""
 
 msgid "You must have developer or higher permissions in the associated project to view job logs when debug trace is enabled. To disable debug trace, set the 'CI_DEBUG_TRACE' and 'CI_DEBUG_SERVICES' variables to 'false' in your pipeline configuration or CI/CD settings. If you must view this job log, a project maintainer or owner must add you to the project with developer permissions or higher."

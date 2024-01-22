@@ -37,11 +37,11 @@ To make a contribution, follow these steps:
   Confirm you can successfully [sign in](https://gitlab.com/users/sign_in).
 - [Request access](https://gitlab.com/groups/gitlab-community/community-members/-/group_members/request_access)
   to the [community forks](https://gitlab.com/gitlab-community).
+  - If you see an error, you are either not signed in or already have access.
   - The access request will be manually verified and should take no more than a few hours.
-    - If you see an error, you are either not signed in or already have access.
-  - If you use a local development environment, you can start making changes locally before your access is granted.
+- If you use a local development environment, you can start making changes locally before your access is granted.
     You must have access to the community fork to push your changes to it.
-  - While you're waiting, browse the
+- While you're waiting, browse the
     [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176).
 
 If you plan to use a local development environment, on your local machine:
@@ -399,7 +399,7 @@ To view these changes in action, you can
 
 ## Push your changes to the community fork
 
-Now you're going to push your changes to the community fork.
+Now, push your changes to the community fork.
 This is the next step in getting your changes put into the main GitLab repository.
 
 [View an interactive demo of this step](https://gitlab.navattic.com/rhdu0iro).
@@ -407,7 +407,7 @@ This is the next step in getting your changes put into the main GitLab repositor
 1. Ensure you are in the `gitlab-development-kit/gitlab` directory.
 1. Create a branch. You don't want to work in the `master` branch.
    Instead, you want to create a branch for your work. In this example,
-   call the branch `ui-updates`.
+   call the branch `ui-updates`:
 
    ```shell
    git checkout -b ui-updates
@@ -422,7 +422,7 @@ This is the next step in getting your changes put into the main GitLab repositor
 1. Provide a commit message. GitLab has somewhat strict
    [commit message guidelines](merge_request_workflow.md#commit-messages-guidelines).
    To be safe, a general rule is to use three to five words, start with a capital letter,
-   and do **not** end with a period.
+   and do **not** end with a period:
 
    ```shell
    git commit -m "Updating UI text
@@ -437,7 +437,7 @@ This is the next step in getting your changes put into the main GitLab repositor
    use `Changelog: added`. For details, see [changelog entries](../changelog.md).
 
 1. Push the changes to the community fork. At the same time, set the fork as your upstream,
-   so that it will be in sync for any future contributions.
+   so that it will be in sync for any future contributions:
 
    ```shell
    git push --set-upstream origin ui-updates

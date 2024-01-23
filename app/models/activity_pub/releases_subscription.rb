@@ -25,7 +25,7 @@ module ActivityPub
 
     class << self
       def find_by_project_and_subscriber(project_id, subscriber_url)
-        find_by('project_id = ? AND LOWER(subscriber_url) = ?', project_id, subscriber_url.downcase)
+        find_by('project_id = :project_id AND LOWER(subscriber_url) = :subscriber_url', project_id: project_id, subscriber_url: subscriber_url.downcase)
       end
 
       def touch_shared_inbox(project_id, shared_inbox_url)

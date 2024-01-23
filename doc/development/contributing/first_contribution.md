@@ -463,8 +463,9 @@ Now you're ready to push changes from the community fork to the main GitLab repo
    ![New merge request](img/new_merge_request.png)
 
 1. Fill out the information and then select **Save changes**.
-   Don't worry if your merge request is not complete. If you don't want anyone
-   from GitLab to review it, you can select the **Mark as draft** checkbox.
+   Don't worry if your merge request is not complete.
+   
+   If you're not ready for anyone from GitLab to review it yet, select the **Mark as draft** checkbox.
    If you're not happy with the merge request after you create it, you can
    close it, no harm done.
 

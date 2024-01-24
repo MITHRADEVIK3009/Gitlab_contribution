@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class WebHookService
+  include Gitlab::Utils::StrongMemoize
+
   class InternalErrorResponse
     ERROR_MESSAGE = 'internal error'
 
@@ -87,15 +89,18 @@ class WebHookService
     )
 
     ServiceResponse.success(message: response.body, payload: { http_status: response.code })
-  rescue *Gitlab::HTTP::HTTP_ERRORS,
+  rescue *Gitlab::HTTP::HTTP_ERRORS, Liquid::SyntaxError, JSON::ParserError,
          Gitlab::Json::LimitedEncoder::LimitExceeded, URI::InvalidURIError => e
     execution_duration = ::Gitlab::Metrics::System.monotonic_time - start_time
     error_message = e.to_s
 
+    request_data = [Liquid::SyntaxError, JSON::ParserError].include?(e.class) ? {} : request_payload
+
     log_execution(
       response: InternalErrorResponse.new,
       execution_duration: execution_duration,
-      error_message: error_message
+      error_message: error_message,
+      request_data: request_data
     )
 
     Gitlab::AppLogger.error("WebHook Error after #{execution_duration.to_i.seconds}s => #{e}")
@@ -129,7 +134,7 @@ class WebHookService
 
   def make_request(url, basic_auth = false)
     Gitlab::HTTP.post(url,
-      body: Gitlab::Json::LimitedEncoder.encode(data, limit: REQUEST_BODY_SIZE_LIMIT),
+      body: Gitlab::Json::LimitedEncoder.encode(request_payload, limit: REQUEST_BODY_SIZE_LIMIT),
       headers: build_headers,
       verify: hook.enable_ssl_verification,
       basic_auth: basic_auth,
@@ -145,7 +150,7 @@ class WebHookService
     make_request(post_url, basic_auth)
   end
 
-  def log_execution(response:, execution_duration:, error_message: nil)
+  def log_execution(response:, execution_duration:, error_message: nil, request_data: request_payload)
     category = response_category(response)
     log_data = {
       trigger: hook_name,
@@ -153,7 +158,7 @@ class WebHookService
       interpolated_url: hook.interpolated_url,
       execution_duration: execution_duration,
       request_headers: build_headers,
-      request_data: data,
+      request_data: request_data,
       response_headers: safe_response_headers(response),
       response_body: safe_response_body(response),
       response_status: response.code,
@@ -267,4 +272,15 @@ class WebHookService
   def enforce_utf8(str)
     Gitlab::EncodingHelper.encode_utf8(str)
   end
+
+  def request_payload
+    return data unless Feature.enabled?(:custom_webhook_payload, hook.parent, type: :beta)
+    return data unless hook.custom_payload_template.present?
+
+    rendered_template = Liquid::Template.parse(hook.custom_payload_template).render!(
+      { 'event' => data.deep_stringify_keys }
+    )
+    Gitlab::Json.parse(rendered_template)
+  end
+  strong_memoize_attr :request_payload
 end

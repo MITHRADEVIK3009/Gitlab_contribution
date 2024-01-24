@@ -2035,3 +2035,27 @@ Payload example:
   }
 }
 ```
+
+## Custom Payload Template
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142738) in GitLab 16.9 [with a flag](../../../administration/feature_flags.md) named `custom_webhook_payload`. Disabled by default.
+
+FLAG:
+On self-managed GitLab, by default this feature is not available. To make it available, an administrator can
+[enable the feature flag](../../../administration/feature_flags.md) named `custom_webhook_payload`.
+On GitLab.com, this feature is not available.
+
+You can set a custom payload template in the webhook configuration. The request body is rendered from the template
+with the data for the current event. The data available to the template can be seen by the payload examples on this page.
+
+The template uses [liquid markup](https://shopify.github.io/liquid/basics/introduction/). It must render to valid JSON.
+
+Example:
+
+Custom Payload Template: `{"event": "{{event.object_kind}}"}`
+
+Request Payload:
+
+```json
+{"event": "push"}
+```

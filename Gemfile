@@ -307,6 +307,9 @@ gem 'ruby-fogbugz', '~> 0.3.0', feature_category: :importers
 # Kubernetes integration
 gem 'kubeclient', '~> 4.11.0' # rubocop:todo Gemfile/MissingFeatureCategory
 
+# Custom webhook payload template rendering
+gem "liquid", "~> 5.4", feature_category: :integrations
+
 # AI
 gem 'ruby-openai', '~> 3.7' # rubocop:todo Gemfile/MissingFeatureCategory
 gem 'circuitbox', '2.0.0' # rubocop:todo Gemfile/MissingFeatureCategory
@@ -654,5 +657,3 @@ gem 'net-http', '= 0.1.1' # rubocop:todo Gemfile/MissingFeatureCategory
 gem 'duo_api', '~> 1.3' # rubocop:todo Gemfile/MissingFeatureCategory
 
 gem 'gitlab-sdk', '~> 0.3.0', feature_category: :application_instrumentation
-
-gem "liquid", "~> 5.4"

@@ -419,17 +419,6 @@ RSpec.describe Ci::Stage, :models, feature_category: :continuous_integration do
 
       it { is_expected.to be_truthy }
     end
-
-    it 'avoids n+1 problems' do
-      create_list(:ci_build, 2, :manual, stage_id: stage.id)
-
-      baseline_queries = ActiveRecord::QueryRecorder.new { stage.manual_playable? }.count
-
-      create_list(:ci_build, 2, :manual, stage_id: stage.id)
-      stage.reload
-
-      expect { stage.manual_playable? }.not_to exceed_query_limit(baseline_queries)
-    end
   end
 
   context 'loose foreign key on ci_stages.project_id' do

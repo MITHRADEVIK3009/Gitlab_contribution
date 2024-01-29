@@ -34,9 +34,6 @@ RSpec.describe DashboardEnvironmentsSerializer, feature_category: :environment_m
       ci_build_b = create(:ci_build, user: current_user, project: project, pipeline: pipeline)
       ci_build_c = create(:ci_build, user: current_user, project: project, pipeline: pipeline)
 
-      expect(CommitStatus).to receive(:instantiate).with(a_hash_including("id" => ci_build_a.id),
-        anything).at_least(:once).and_call_original
-
       environment_a = create(:environment, project: project, state: :available)
       environment_b = create(:environment, project: project, state: :available)
 
@@ -45,6 +42,11 @@ RSpec.describe DashboardEnvironmentsSerializer, feature_category: :environment_m
       create(:deployment, :success, project: project, environment: environment_a, deployable: ci_build_a)
       create(:deployment, :success, project: project, environment: environment_a, deployable: ci_build_b)
       create(:deployment, :success, project: project, environment: environment_b, deployable: ci_build_c)
+
+      expect(CommitStatus).to receive(:instantiate)
+        .with(a_hash_including("id" => ci_build_a.id), anything)
+        .at_least(:once)
+        .and_call_original
 
       expect(CommitStatus).to receive(:instantiate)
         .with(a_hash_including("id" => ci_build_b.id), anything)

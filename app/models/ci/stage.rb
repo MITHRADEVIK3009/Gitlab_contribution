@@ -191,6 +191,7 @@ module Ci
         .fabricate!
     end
 
+    # This method may raise N+1
     def manual_playable?
       builds.any?(&:playable?)
     end

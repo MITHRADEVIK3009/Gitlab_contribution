@@ -233,20 +233,25 @@ RSpec.describe PipelineSerializer, feature_category: :continuous_integration do
         end
       end
 
-      context 'with non-playable builds' do # TODO: add bridges
+      context 'with non-playable builds' do
         let!(:pipeline) { create(:ci_pipeline, project: project) }
 
         before do
           create(:ci_build, :skipped, pipeline: pipeline)
           create(:ci_build, :skipped, pipeline: pipeline)
+          create(:ci_bridge, :skipped, pipeline: pipeline)
+          create(:ci_bridge, :skipped, pipeline: pipeline)
         end
 
         it "avoids N+1 database queries", :use_sql_query_cache do
-          control = ActiveRecord::QueryRecorder.new(skip_cached: false) { subject }
+          described_class.new(current_user: user, project: project).represent(Ci::Pipeline.all) # warm cache
+
+          control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new(current_user: user, project: project).represent(Ci::Pipeline.all) }
 
           create_list(:ci_build, 5, :skipped, pipeline: pipeline)
-          # expect { subject }.to issue_same_number_of_queries_as(control)
-          expect { subject }.not_to exceed_query_limit(control)
+          create_list(:ci_bridge, 5, :skipped, pipeline: pipeline)
+
+          expect { described_class.new(current_user: user, project: project).represent(Ci::Pipeline.all) }.to issue_same_number_of_queries_as(control)
         end
       end
 

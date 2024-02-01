@@ -78,6 +78,7 @@ describe('DependencyProxyApp', () => {
   const findFormGroup = () => wrapper.findComponent(GlFormGroup);
   const findFormInputGroup = () => wrapper.findComponent(GlFormInputGroup);
   const findProxyCountText = () => wrapper.findByTestId('proxy-count');
+  const findManifestSortSearch = () => wrapper.findByTestId('manifest-search-sort');
   const findManifestList = () => wrapper.findComponent(ManifestsList);
   const findLoader = () => wrapper.findComponent(GlSkeletonLoader);
   const findClearCacheDropdownList = () => wrapper.findComponent(GlDisclosureDropdown);
@@ -181,6 +182,56 @@ describe('DependencyProxyApp', () => {
             expect(tooltip.value).toBe(DependencyProxyApp.i18n.settingsText);
           });
         });
+        describe('manifest search/sort', () => {
+          beforeEach(() => {
+            resolver = jest.fn().mockResolvedValue(
+              proxyDetailsQuery({
+                extend: { dependencyProxyManifests: { nodes: [], pageInfo: pagination() } },
+              }),
+            );
+            createComponent();
+
+            return waitForPromises();
+          });
+
+          it('binds sort to current sort queryVariable', async () => {
+            wrapper.vm.sort = 'VERSION_DESC';
+            await waitForPromises();
+
+            expect(findManifestSortSearch().props().sort).toEqual('VERSION_DESC');
+          });
+
+          it('binds file-name to current fileName queryVariable', async () => {
+            wrapper.vm.fileName = 'myFileName';
+            await waitForPromises();
+
+            expect(findManifestSortSearch().props().fileName).toEqual('myFileName');
+          });
+
+          it('fetches data when sort emits', async () => {
+            findManifestSortSearch().vm.$emit('sort', 'VERSION_ASC');
+            await waitForPromises();
+
+            expect(resolver).toHaveBeenCalledWith({
+              first: GRAPHQL_PAGE_SIZE,
+              fullPath: provideDefaults.groupPath,
+              sort: 'VERSION_ASC',
+              fileName: '',
+            });
+          });
+
+          it('fetches data when search emits', async () => {
+            findManifestSortSearch().vm.$emit('search', 'filename');
+            await waitForPromises();
+
+            expect(resolver).toHaveBeenCalledWith({
+              first: GRAPHQL_PAGE_SIZE,
+              fullPath: provideDefaults.groupPath,
+              sort: 'CREATED_DESC',
+              fileName: 'filename',
+            });
+          });
+        });
 
         describe('manifest lists', () => {
           describe('when there are no manifests', () => {
@@ -233,6 +284,8 @@ describe('DependencyProxyApp', () => {
                   first: null,
                   fullPath: provideDefaults.groupPath,
                   last: GRAPHQL_PAGE_SIZE,
+                  sort: 'CREATED_DESC',
+                  fileName: '',
                 });
                 expect(window.location.search).toBe(`?before=${pagination().startCursor}`);
               });
@@ -261,6 +314,8 @@ describe('DependencyProxyApp', () => {
                   after: pagination().endCursor,
                   first: GRAPHQL_PAGE_SIZE,
                   fullPath: provideDefaults.groupPath,
+                  sort: 'CREATED_DESC',
+                  fileName: '',
                 });
                 expect(window.location.search).toBe(`?after=${pagination().endCursor}`);
               });

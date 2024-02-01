@@ -17,6 +17,8 @@ import Api from '~/api';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import TitleArea from '~/vue_shared/components/registry/title_area.vue';
 import ManifestsList from '~/packages_and_registries/dependency_proxy/components/manifests_list.vue';
+import ManifestSearchSort from '~/packages_and_registries/dependency_proxy/components/manifest_search.vue';
+import { DEPENDENCY_PROXY_DOCS_PATH } from '~/packages_and_registries/settings/group/constants';
 import { GRAPHQL_PAGE_SIZE } from '~/packages_and_registries/dependency_proxy/constants';
 import { getPageParams } from '~/packages_and_registries/dependency_proxy/utils';
 import { extractPageInfo } from '~/packages_and_registries/shared/utils';
@@ -37,6 +39,7 @@ export default {
     ClipboardButton,
     TitleArea,
     ManifestsList,
+    ManifestSearchSort,
   },
   directives: {
     GlModalDirective,
@@ -69,6 +72,8 @@ export default {
       group: {},
       showDeleteCacheAlert: false,
       deleteCacheAlertMessage: '',
+      sort: 'CREATED_DESC',
+      fileName: '',
     };
   },
   apollo: {
@@ -81,7 +86,13 @@ export default {
   },
   computed: {
     queryVariables() {
-      return { fullPath: this.groupPath, first: GRAPHQL_PAGE_SIZE, ...this.pageParams };
+      return {
+        fullPath: this.groupPath,
+        first: GRAPHQL_PAGE_SIZE,
+        sort: this.sort,
+        fileName: this.fileName,
+        ...this.pageParams
+      };
     },
     pageInfo() {
       return this.group.dependencyProxyManifests?.pageInfo;
@@ -132,7 +143,26 @@ export default {
       this.$router.push({ query: { after: this.pageInfo?.endCursor } });
     },
     fetchPreviousPage() {
-      this.$router.push({ query: { before: this.pageInfo?.startCursor } });
+      // this.$router.push({ query: { before: this.pageInfo?.startCursor } });
+      this.fetchMore({
+        first: null,
+        last: GRAPHQL_PAGE_SIZE,
+        before: this.pageInfo?.startCursor,
+      });
+    },
+    sortManifests(sort) {
+      this.sort = sort;
+    },
+    searchManifestsByName(fileName) {
+      this.fileName = fileName;
+    },
+    fetchMore(variables) {
+      this.$apollo.queries.group.fetchMore({
+        variables: { ...this.queryVariables, ...variables },
+        updateQuery(_, { fetchMoreResult }) {
+          return fetchMoreResult;
+        },
+      });
     },
     async submit() {
       try {
@@ -214,7 +244,13 @@ export default {
       </template>
     </gl-form-group>
     <gl-skeleton-loader v-else-if="$apollo.queries.group.loading" />
-
+    <manifest-search-sort
+      data-testid="manifest-search-sort"
+      :sort="sort"
+      :file-name="fileName"
+      @sort="sortManifests($event)"
+      @search="searchManifestsByName($event)"
+    />
     <manifests-list
       :dependency-proxy-image-prefix="dependencyProxyImagePrefix"
       :loading="$apollo.queries.group.loading"

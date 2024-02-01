@@ -2049,7 +2049,8 @@ You can set a custom payload template in the webhook configuration. The request 
 with the data for the current event. The template uses [liquid markup](https://shopify.github.io/liquid/basics/introduction/)
 and must render as valid JSON.
 
-For example:
+You can use any field from the payload of any event, such as `{{event.build_name}}` for a job event and `{{event.deployable_url}}`
+for a deployment event. For example:
 
 - Custom payload template:
 

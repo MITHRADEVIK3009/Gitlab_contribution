@@ -35,6 +35,8 @@ class WebHookService
   RESPONSE_HEADERS_COUNT_LIMIT = 50
   RESPONSE_HEADERS_SIZE_LIMIT = 1.kilobytes
 
+  EXCEPTIONS_WITHOUT_REQUEST_BODY = [Liquid::SyntaxError, Liquid::MemoryError, JSON::ParserError].freeze
+
   attr_accessor :hook, :data, :hook_name, :request_options
   attr_reader :uniqueness_token
 
@@ -89,12 +91,12 @@ class WebHookService
     )
 
     ServiceResponse.success(message: response.body, payload: { http_status: response.code })
-  rescue *Gitlab::HTTP::HTTP_ERRORS, Liquid::SyntaxError, JSON::ParserError,
+  rescue *Gitlab::HTTP::HTTP_ERRORS, Liquid::SyntaxError, Liquid::MemoryError, JSON::ParserError,
          Gitlab::Json::LimitedEncoder::LimitExceeded, URI::InvalidURIError => e
     execution_duration = ::Gitlab::Metrics::System.monotonic_time - start_time
     error_message = e.to_s
 
-    request_data = [Liquid::SyntaxError, JSON::ParserError].include?(e.class) ? {} : request_payload
+    request_data = EXCEPTIONS_WITHOUT_REQUEST_BODY.include?(e.class) ? {} : request_payload
 
     log_execution(
       response: InternalErrorResponse.new,
@@ -277,10 +279,24 @@ class WebHookService
     return data unless Feature.enabled?(:custom_webhook_payload, hook.parent, type: :beta)
     return data unless hook.custom_payload_template.present?
 
-    rendered_template = Liquid::Template.parse(hook.custom_payload_template).render!(
+    template = Liquid::Template.parse(hook.custom_payload_template)
+    template.resource_limits.render_score_limit = 500
+    template.resource_limits.assign_score_limit = 500
+    rendered_template = template.render!(
       { 'event' => data.deep_stringify_keys }
     )
+    Gitlab::AppLogger.info(
+      message: "Rendered custom webhook payload template",
+      hook_id: hook.id,
+      render_score: template.resource_limits.render_score,
+      assign_score: template.resource_limits.assign_score
+    )
     Gitlab::Json.parse(rendered_template)
+  rescue Liquid::MemoryError => e
+    raise Liquid::MemoryError,
+      "Error while rendering custom payload template: #{e.message.delete_prefix('Liquid error: ')}"
+  rescue JSON::ParserError => e
+    raise JSON::ParserError, "Error while parsing rendered custom payload template: #{e.message}"
   end
   strong_memoize_attr :request_payload
 end

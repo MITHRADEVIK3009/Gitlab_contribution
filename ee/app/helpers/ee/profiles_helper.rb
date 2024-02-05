@@ -24,5 +24,17 @@ module EE
     def prevent_delete_account?
       License.feature_available?(:disable_deleting_account_for_users) && !::Gitlab::CurrentSettings.allow_account_deletion?
     end
+
+    override :private_profiles_disabled?
+    def private_profiles_disabled?
+      License.feature_available?(:disable_private_profiles) && ::Feature.enabled?(:disallow_private_profiles) && !::Gitlab::CurrentSettings.make_profile_private?
+    end
+
+    override :private_profile_lock_params
+    def private_profile_lock_params
+      return super unless private_profiles_disabled?
+
+      { title: _('Setting locked'), content: _('This setting is defined at the instance level.') }
+    end
   end
 end

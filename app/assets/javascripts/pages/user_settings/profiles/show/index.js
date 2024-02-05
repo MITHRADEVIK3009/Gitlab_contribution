@@ -7,10 +7,12 @@ import initSearchSettings from '~/search_settings';
 import LengthValidator from '~/validators/length_validator';
 import initPasswordPrompt from '~/profile/password_prompt';
 import { initTimezoneDropdown } from './init_timezone_dropdown';
+import { initLockedSettingPopovers } from '~/popovers/locked_setting';
 
 initSetStatusForm();
 // It will do nothing for now when the feature flag is turned off
 initProfileEdit();
+initLockedSettingPopovers();
 
 new Profile(); // eslint-disable-line no-new
 new LengthValidator(); // eslint-disable-line no-new

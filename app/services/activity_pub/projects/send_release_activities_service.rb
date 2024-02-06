@@ -24,7 +24,7 @@ module ActivityPub
           notify_shared_inboxes(shared_inboxes)
           return
         end
-          
+
         individual_inboxes = subscriptions.without_shared_inbox.with_limit(MAX_REQUEST_PER_RUN)
 
         if individual_inboxes.empty?

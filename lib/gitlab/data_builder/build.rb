@@ -34,7 +34,6 @@ module Gitlab
           build_queued_duration: build.queued_duration,
           build_allow_failure: build.allow_failure,
           build_failure_reason: build.failure_reason,
-          build_tag_list: build.tag_list,
           pipeline_id: commit.id,
           runner: build_runner(build.runner),
 
@@ -74,6 +73,7 @@ module Gitlab
           environment: build_environment(build)
         }
 
+        attrs[:build_tag_list] = build.tag_list if Feature.enabled?(:job_webhook_job_tags, project)
         attrs[:source_pipeline] = source_pipeline_attrs(commit.source_pipeline) if commit.source_pipeline.present?
         attrs
       end

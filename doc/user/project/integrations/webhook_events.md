@@ -1416,6 +1416,11 @@ The `commit.id` in the payload is the ID of the pipeline, not the ID of the comm
 In [GitLab 15.1](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/89546)
 and later, job events triggered by blocked users are not processed.
 
+In [GitLab 16.9](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/140760)
+and later, job events include associated [job tags](https://docs.gitlab.com/ee/ci/yaml/#tags)
+as `build_tag_list` [with a flag](../../../administration/feature_flags.md) named `job_webhooks_job_tags`.
+Disabled by default.
+
 Request header:
 
 ```plaintext

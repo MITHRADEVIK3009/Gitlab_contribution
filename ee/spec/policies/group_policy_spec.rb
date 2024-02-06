@@ -6,6 +6,10 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   include AdminModeHelper
   include LoginHelpers
 
+  def stub_group_saml_config(enabled)
+    allow(::Gitlab::Auth::GroupSaml::Config).to receive_messages(enabled?: enabled)
+  end
+
   include_context 'GroupPolicy context'
   # Can't move to GroupPolicy context because auditor trait is not present
   # outside of EE context and foss-impact will fail on this
@@ -536,10 +540,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe 'per group SAML' do
-    def stub_group_saml_config(enabled)
-      allow(::Gitlab::Auth::GroupSaml::Config).to receive_messages(enabled?: enabled)
-    end
-
     context 'when group_saml is unavailable' do
       let(:current_user) { owner }
 
@@ -1111,14 +1111,29 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   context 'when memberships locked to SAML' do
+    let(:saml_with_group_sync) do
+      {
+        name: 'saml',
+        groups_attribute: 'groups',
+        external_groups: [],
+        args: {}
+      }
+    end
+
+    before do
+      stub_application_setting(lock_memberships_to_saml: true)
+      stub_licensed_features(saml_group_sync: true)
+    end
+
     context 'when group is a root group' do
       before do
-        stub_application_setting(lock_memberships_to_saml: true)
+        stub_omniauth_config(providers: [saml_with_group_sync])
+        allow(Devise).to receive(:omniauth_providers).and_return([:saml])
       end
 
       context 'when SAML group link sync is enabled' do
         before do
-          allow(group).to receive(:saml_group_links_enabled?).and_return(true)
+          create(:saml_group_link, group: group)
         end
 
         context 'admin' do
@@ -1148,7 +1163,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       context 'when no SAML sync is enabled' do
         before do
-          allow(group).to receive(:saml_group_links_enabled?).and_return(false)
+          allow(group).to receive(:saml_group_links_exists?).and_return(false)
         end
 
         context 'admin' do
@@ -1170,14 +1185,16 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:group) { create(:group, :private, parent: parent_group) }
 
       before do
+        stub_omniauth_config(providers: [saml_with_group_sync])
+        allow(Devise).to receive(:omniauth_providers).and_return([:saml])
+
         group.add_owner(owner)
         parent_group.add_owner(owner)
-        stub_application_setting(lock_memberships_to_saml: true)
       end
 
       context 'when SAML group link sync is enabled' do
         before do
-          allow(group.root_ancestor).to receive(:saml_group_links_enabled?).and_return(true)
+          create(:saml_group_link, group: parent_group)
         end
 
         context 'admin' do
@@ -1218,7 +1235,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       context 'when no SAML group link sync is enabled' do
         before do
-          allow(group).to receive(:saml_group_links_enabled?).and_return(false)
+          allow(group).to receive(:saml_group_links_exists?).and_return(false)
         end
 
         context 'admin' do
@@ -1237,6 +1254,62 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           let(:current_user) { maintainer }
 
           it { is_expected.to be_disallowed(:admin_group_member) }
+        end
+      end
+    end
+
+    context 'when group is synced via GroupSaml', :saas do
+      before do
+        stub_licensed_features(group_saml: true, saml_group_sync: true)
+        stub_group_saml_config(true)
+        create(:saml_provider, group: group.root_ancestor, enabled: true)
+      end
+
+      context 'when SAML group link is configured' do
+        before do
+          create(:saml_group_link, group: group)
+        end
+
+        context 'admin' do
+          let(:current_user) { admin }
+
+          context 'when admin mode is enabled', :enable_admin_mode do
+            it { is_expected.to be_allowed(:admin_group_member) }
+          end
+
+          context 'when admin mode is disabled' do
+            it { is_expected.not_to be_allowed(:admin_group_member) }
+          end
+        end
+
+        context 'owner' do
+          let(:current_user) { owner }
+
+          it { is_expected.not_to be_allowed(:admin_group_member) }
+        end
+
+        context 'maintainer' do
+          let(:current_user) { maintainer }
+
+          it { is_expected.not_to be_allowed(:admin_group_member) }
+        end
+      end
+
+      context 'when SAML group link is not configured' do
+        before do
+          allow(group).to receive(:saml_group_links_exists?).and_return(false)
+        end
+
+        context 'admin' do
+          let(:current_user) { admin }
+
+          it { is_expected.not_to be_allowed(:admin_group_member) }
+        end
+
+        context 'owner' do
+          let(:current_user) { owner }
+
+          it { is_expected.to be_allowed(:admin_group_member) }
         end
       end
     end
@@ -1339,6 +1412,14 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.not_to be_allowed(:admin_group_member) }
         it { is_expected.not_to be_allowed(:override_group_member) }
         it { is_expected.not_to be_allowed(:update_group_member) }
+
+        context 'and service_accounts feature is enabled' do
+          before do
+            stub_licensed_features(service_accounts: true)
+          end
+
+          it { is_expected.to be_allowed(:admin_service_account_member) }
+        end
       end
     end
   end
@@ -2832,6 +2913,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:current_user) { owner }
 
       it { is_expected.to be_disallowed(:admin_service_accounts) }
+      it { is_expected.to be_disallowed(:admin_service_account_member) }
     end
 
     context 'when feature is enabled' do
@@ -2843,12 +2925,14 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         let(:current_user) { maintainer }
 
         it { is_expected.to be_disallowed(:admin_service_accounts) }
+        it { is_expected.to be_disallowed(:admin_service_account_member) }
       end
 
       context 'when the user is an owner' do
         let(:current_user) { owner }
 
         it { is_expected.to be_allowed(:admin_service_accounts) }
+        it { is_expected.to be_allowed(:admin_service_account_member) }
       end
 
       context 'when the user is an instance admin' do
@@ -2856,10 +2940,92 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
         context 'when admin mode is enabled', :enable_admin_mode do
           it { is_expected.to be_allowed(:admin_service_accounts) }
+          it { is_expected.to be_allowed(:admin_service_account_member) }
         end
 
         context 'when admin mode is not enabled' do
           it { is_expected.to be_disallowed(:admin_service_accounts) }
+          it { is_expected.to be_disallowed(:admin_service_account_member) }
+        end
+      end
+    end
+  end
+
+  describe 'access_duo_chat' do
+    let_it_be(:current_user) { create(:user) }
+
+    subject { described_class.new(current_user, group) }
+
+    context 'when on SaaS instance', :saas do
+      let_it_be_with_reload(:group) { create(:group_with_plan, plan: :ultimate_plan) }
+
+      context 'when container is a group with AI enabled' do
+        include_context 'with ai features enabled for group'
+
+        context 'when user is a member of the group' do
+          before do
+            group.add_guest(current_user)
+          end
+
+          it { is_expected.to be_allowed(:access_duo_chat) }
+
+          context 'when the group does not have an Ultimate SaaS license' do
+            let_it_be(:group) { create(:group) }
+
+            it { is_expected.to be_disallowed(:access_duo_chat) }
+          end
+        end
+
+        context 'when the user has AI enabled via another group' do
+          it 'is disallowed' do
+            allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
+
+            is_expected.to be_disallowed(:access_duo_chat)
+          end
+        end
+      end
+
+      context 'when group has not AI enabled' do
+        context 'when user has AI enabled' do
+          before do
+            allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
+          end
+
+          context 'when container is a group' do
+            include_context 'with experiment features disabled for group'
+
+            it 'returns false' do
+              allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
+
+              is_expected.to be_disallowed(:access_duo_chat)
+            end
+          end
+        end
+      end
+    end
+
+    context 'for self-managed' do
+      using RSpec::Parameterized::TableSyntax
+
+      let_it_be_with_reload(:group) { create(:group) }
+      let(:policy) { :access_duo_chat }
+
+      context 'when not on .org or .com' do
+        where(:licensed, :instance_level_ai_beta_features_enabled, :cs_matcher) do
+          true  | false | be_disallowed(policy)
+          true  | true  | be_allowed(policy)
+          false | false | be_disallowed(policy)
+          false | true  | be_disallowed(policy)
+        end
+
+        with_them do
+          before do
+            allow(::Gitlab).to receive(:org_or_com?).and_return(false)
+            stub_ee_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+            stub_licensed_features(ai_chat: licensed)
+          end
+
+          it { is_expected.to cs_matcher }
         end
       end
     end
@@ -2978,6 +3144,44 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:allowed_abilities) { [:admin_group_member] }
 
       it_behaves_like 'custom roles abilities'
+
+      context 'admin_service_account_member' do
+        let_it_be(:guest) { create(:user) }
+        let_it_be(:group) { create(:group) }
+
+        let_it_be(:group_member_guest) do
+          create(
+            :group_member,
+            user: guest,
+            source: group,
+            access_level: Gitlab::Access::GUEST
+          )
+        end
+
+        let(:role) do
+          create(
+            :member_role,
+            :guest,
+            namespace: group,
+            admin_group_member: true
+          )
+        end
+
+        before do
+          role.members << group_member_guest
+          stub_licensed_features(custom_roles: true)
+        end
+
+        it { is_expected.to be_disallowed(:admin_service_account_member) }
+
+        context 'when service accounts feature enabled' do
+          before do
+            stub_licensed_features(custom_roles: true, service_accounts: true)
+          end
+
+          it { is_expected.to be_allowed(:admin_service_account_member) }
+        end
+      end
     end
 
     context 'for a member role with manage_group_access_tokens true' do

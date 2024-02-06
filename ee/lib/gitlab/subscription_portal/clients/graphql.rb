@@ -269,8 +269,11 @@ module Gitlab
               }
             GQL
 
-            owners_data = group.owners.map do |owner|
-              { id: owner.id, email: owner.notification_email_for(group), fullName: owner.name }
+            owners_data = []
+            group.all_owner_members.non_invite.preload_users.each_batch do |members_relation|
+              members_relation.map(&:user).each do |owner|
+                owners_data << { id: owner.id, email: owner.notification_email_for(group), fullName: owner.name }
+              end
             end
 
             response = execute_graphql_query(
@@ -310,12 +313,18 @@ module Gitlab
             error(CONNECTIVITY_ERROR)
           end
 
-          def get_service_token(license_key)
+          def get_cloud_connector_access_data(license_key)
             query = <<~GQL
-            query ServiceToken($licenseKey: String!) {
-              serviceToken(licenseKey: $licenseKey) {
-                token
-                expiresAt
+            query cloudConnectorAccess($licenseKey: String!) {
+              cloudConnectorAccess(licenseKey: $licenseKey) {
+                serviceToken {
+                  token
+                  expiresAt
+                }
+                availableServices {
+                  name
+                  serviceStartTime
+                }
               }
             }
             GQL
@@ -331,12 +340,14 @@ module Gitlab
             )[:data]
 
             if response['errors'].blank?
-              token = response.dig('data', 'serviceToken', 'token')
-              expires_at = response.dig('data', 'serviceToken', 'expiresAt')
+              token = response.dig('data', 'cloudConnectorAccess', 'serviceToken', 'token')
+              expires_at = response.dig('data', 'cloudConnectorAccess', 'serviceToken', 'expiresAt')
+              available_services = response.dig('data', 'cloudConnectorAccess', 'availableServices')
               {
                 success: true,
                 token: token,
-                expires_at: expires_at
+                expires_at: expires_at,
+                available_services: available_services
               }
             else
               track_error(query, response)

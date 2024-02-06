@@ -163,8 +163,16 @@ module EE
       issuables_service(noteable, noteable.project, user).change_progress_note
     end
 
+    def change_color_note(noteable, user)
+      issuables_service(noteable, noteable.project, user).change_color_note
+    end
+
     def change_checkin_reminder_note(noteable, user)
       issuables_service(noteable, noteable.project, user).change_checkin_reminder_note
+    end
+
+    def approvals_reset(noteable, user, cause, approvers)
+      merge_requests_service(noteable, noteable.project, user).approvals_reset(cause, approvers)
     end
 
     private

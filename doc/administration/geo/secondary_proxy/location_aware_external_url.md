@@ -4,7 +4,11 @@ group: Geo
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Location-aware public URL **(PREMIUM SELF)**
+# Location-aware public URL
+
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** Self-managed
 
 With [Geo proxying for secondary sites](index.md), you can provide GitLab users
 with a single URL that automatically uses the Geo site closest to them.
@@ -47,8 +51,8 @@ In a Route53 Hosted Zone, traffic policies can be used to set up a variety of
 routing configurations. To create a traffic policy:
 
 1. Go to the
-[Route53 dashboard](https://console.aws.amazon.com/route53/home) and select
-**Traffic policies**.
+   [Route53 dashboard](https://console.aws.amazon.com/route53/home) and select
+   **Traffic policies**.
 
 1. Select **Create traffic policy**.
 1. Fill in the **Policy Name** field with `Single Git Host` and select **Next**.

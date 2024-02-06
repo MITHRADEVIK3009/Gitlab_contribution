@@ -3,6 +3,7 @@
 class ElasticNamespaceIndexerWorker # rubocop:disable Scalability/IdempotentWorker
   include ApplicationWorker
   prepend Elastic::IndexingControl
+  prepend ::Geo::SkipSecondary
 
   data_consistency :always
 
@@ -13,7 +14,6 @@ class ElasticNamespaceIndexerWorker # rubocop:disable Scalability/IdempotentWork
 
   def perform(namespace_id, operation)
     return true unless Gitlab::CurrentSettings.elasticsearch_indexing?
-    return true unless Gitlab::CurrentSettings.elasticsearch_limit_indexing?
 
     namespace = Namespace.find(namespace_id)
 

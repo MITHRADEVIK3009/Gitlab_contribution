@@ -1,9 +1,9 @@
 <script>
 import { GlTable, GlBadge, GlPagination } from '@gitlab/ui';
+import { __ } from '~/locale';
 import {
   WORKLOAD_STATUS_BADGE_VARIANTS,
   PAGE_SIZE,
-  TABLE_HEADING_CLASSES,
   DEFAULT_WORKLOAD_TABLE_FIELDS,
 } from '../constants';
 
@@ -23,6 +23,16 @@ export default {
       default: () => DEFAULT_WORKLOAD_TABLE_FIELDS,
       required: false,
     },
+    pageSize: {
+      type: Number,
+      default: PAGE_SIZE,
+      required: false,
+    },
+    rowClickable: {
+      type: Boolean,
+      default: true,
+      required: false,
+    },
   },
   data() {
     return {
@@ -34,35 +44,47 @@ export default {
       return this.fields.map((field) => {
         return {
           ...field,
-          thClass: TABLE_HEADING_CLASSES,
           sortable: true,
         };
       });
     },
+    tableRowClass() {
+      return this.rowClickable ? 'gl-hover-cursor-pointer' : '';
+    },
   },
   methods: {
     selectItem(item) {
-      this.$emit('select-item', item);
+      const selectedItem = item[0];
+
+      if (selectedItem) {
+        this.$emit('select-item', selectedItem);
+      }
     },
   },
-  PAGE_SIZE,
+  i18n: {
+    emptyText: __('No results found'),
+  },
   WORKLOAD_STATUS_BADGE_VARIANTS,
-  TABLE_CELL_CLASSES: 'gl-p-2',
 };
 </script>
 
 <template>
-  <div class="gl-mt-8">
+  <div>
     <gl-table
       :items="items"
       :fields="tableFields"
-      :per-page="$options.PAGE_SIZE"
+      :per-page="pageSize"
       :current-page="currentPage"
-      tbody-tr-class="gl-hover-cursor-pointer"
+      :empty-text="$options.i18n.emptyText"
+      :tbody-tr-class="tableRowClass"
+      :hover="rowClickable"
+      :selectable="rowClickable"
+      :no-select-on-click="!rowClickable"
+      select-mode="single"
+      selected-variant="primary"
+      show-empty
       stacked="md"
-      bordered
-      hover
-      @row-clicked="selectItem"
+      @row-selected="selectItem"
     >
       <template #cell(status)="{ item: { status } }">
         <gl-badge
@@ -76,7 +98,7 @@ export default {
 
     <gl-pagination
       v-model="currentPage"
-      :per-page="$options.PAGE_SIZE"
+      :per-page="pageSize"
       :total-items="items.length"
       align="center"
       class="gl-mt-6"

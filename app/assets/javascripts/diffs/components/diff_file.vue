@@ -1,5 +1,5 @@
 <script>
-import { GlButton, GlLoadingIcon, GlSprintf, GlAlert } from '@gitlab/ui';
+import { GlButton, GlLoadingIcon, GlSprintf, GlAlert, GlLink } from '@gitlab/ui';
 import { escape } from 'lodash';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapGetters, mapState } from 'vuex';
@@ -8,6 +8,7 @@ import { IdState } from 'vendor/vue-virtual-scroller';
 import DiffContent from 'jh_else_ce/diffs/components/diff_content.vue';
 import { createAlert } from '~/alert';
 import { hasDiff } from '~/helpers/diffs_helper';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import { diffViewerErrors } from '~/ide/constants';
 import { scrollToElement, isElementStuck } from '~/lib/utils/common_utils';
 import { sprintf } from '~/locale';
@@ -17,6 +18,7 @@ import DiffFileDrafts from '~/batch_comments/components/diff_file_drafts.vue';
 import NoteForm from '~/notes/components/note_form.vue';
 import diffLineNoteFormMixin from '~/notes/mixins/diff_line_note_form';
 
+import { fileContentsId } from '~/diffs/components/diff_row_utils';
 import {
   DIFF_FILE_AUTOMATIC_COLLAPSE,
   DIFF_FILE_MANUAL_COLLAPSE,
@@ -39,6 +41,7 @@ export default {
     GlLoadingIcon,
     GlSprintf,
     GlAlert,
+    GlLink,
     DiffFileDrafts,
     NoteForm,
     DiffDiscussions,
@@ -89,6 +92,16 @@ export default {
       required: false,
       default: true,
     },
+    codequalityData: {
+      type: Object,
+      required: false,
+      default: null,
+    },
+    sastData: {
+      type: Object,
+      required: false,
+      default: null,
+    },
   },
   idState() {
     return {
@@ -103,14 +116,12 @@ export default {
     genericError: SOMETHING_WENT_WRONG,
   },
   computed: {
-    ...mapState('diffs', [
-      'currentDiffFileId',
-      'codequalityDiff',
-      'conflictResolutionPath',
-      'canMerge',
-    ]),
+    ...mapState('diffs', ['currentDiffFileId', 'conflictResolutionPath', 'canMerge']),
     ...mapGetters(['isNotesFetched', 'getNoteableData', 'noteableType']),
-    ...mapGetters('diffs', ['getDiffFileDiscussions', 'isVirtualScrollingEnabled']),
+    ...mapGetters('diffs', ['getDiffFileDiscussions', 'isVirtualScrollingEnabled', 'pinnedFile']),
+    isPinnedFile() {
+      return this.file === this.pinnedFile;
+    },
     viewBlobHref() {
       return escape(this.file.view_path);
     },
@@ -206,6 +217,9 @@ export default {
     diffFileHash() {
       return this.file.file_hash;
     },
+    fileId() {
+      return fileContentsId(this.file);
+    },
   },
   watch: {
     'file.id': {
@@ -293,7 +307,7 @@ export default {
     },
     handleToggle({ viaUserInteraction = false } = {}) {
       const collapsingNow = !this.isCollapsed;
-      const contentElement = this.$el.querySelector(`#diff-content-${this.file.file_hash}`);
+      const contentElement = this.$el.querySelector(`#${fileContentsId(this.file)}`);
 
       this.setFileCollapsedByUser({
         filePath: this.file.file_path,
@@ -376,6 +390,9 @@ export default {
   },
   CONFLICT_TEXT,
   FILE_DIFF_POSITION_TYPE,
+  generatedDiffFileDocsPath: helpPagePath('user/project/merge_requests/changes.html', {
+    anchor: 'collapse-generated-files',
+  }),
 };
 </script>
 
@@ -386,6 +403,7 @@ export default {
       'comments-disabled': Boolean(file.brokenSymlink),
       'has-body': showBody,
       'is-virtual-scrolling': isVirtualScrollingEnabled,
+      'pinned-file': isPinnedFile,
     }"
     :data-path="file.new_path"
     class="diff-file file-holder gl-border-none gl-mb-0! gl-pb-5"
@@ -400,6 +418,7 @@ export default {
       :add-merge-request-buttons="true"
       :view-diffs-file-by-file="viewDiffsFileByFile"
       :show-local-file-reviews="showLocalFileReviews"
+      :pinned="isPinnedFile"
       class="js-file-title file-title gl-border-1 gl-border-solid gl-border-gray-100"
       :class="hasBodyClasses.header"
       @toggleFile="handleToggle({ viaUserInteraction: true })"
@@ -428,7 +447,7 @@ export default {
     </div>
     <template v-else>
       <div
-        :id="`diff-content-${file.file_hash}`"
+        :id="fileId"
         :class="hasBodyClasses.contentByHash"
         class="diff-content"
         data-testid="content-area"
@@ -535,7 +554,16 @@ export default {
             class="collapsed-file-warning gl-p-7 gl-bg-orange-50 gl-text-center gl-rounded-bottom-left-base gl-rounded-bottom-right-base"
           >
             <p class="gl-mb-5">
-              {{ expandableWarning }}
+              <gl-sprintf :message="expandableWarning">
+                <template #tag="{ content }">
+                  <code>{{ content }}</code>
+                </template>
+                <template #link="{ content }">
+                  <gl-link :href="$options.generatedDiffFileDocsPath" target="_blank">{{
+                    content
+                  }}</gl-link>
+                </template>
+              </gl-sprintf>
             </p>
             <gl-button data-testid="expand-button" @click.prevent="handleToggle">
               {{ $options.i18n.expand }}
@@ -544,6 +572,8 @@ export default {
           <diff-content
             v-if="showContent"
             :class="hasBodyClasses.content"
+            :codequality-data="codequalityData"
+            :sast-data="sastData"
             :diff-file="file"
             :help-page-path="helpPagePath"
             @load-file="requestDiff"

@@ -6,8 +6,8 @@ module Gitlab
       class Client
         include ::Gitlab::Llm::Concerns::ExponentialBackoff
         include ::Gitlab::Llm::Concerns::EventTracking
-        include ::API::Helpers::GlobalIds
         include ::Gitlab::Utils::StrongMemoize
+        include ::API::Helpers::CloudConnector
 
         DEFAULT_PROVIDER = 'anthropic'
         DEFAULT_MODEL = 'claude-2.0'
@@ -64,7 +64,7 @@ module Gitlab
           timeout = options.delete(:timeout) || DEFAULT_TIMEOUT
 
           response = Gitlab::HTTP.post(
-            URI.join(Gitlab::AiGateway.url, '/v1/chat/agent'),
+            "#{Gitlab::AiGateway.url}/v1/chat/agent",
             headers: request_headers,
             body: request_body(prompt: prompt, options: options).to_json,
             timeout: timeout,
@@ -84,35 +84,17 @@ module Gitlab
         end
 
         def request_headers
-          instance_id, user_id = global_instance_and_user_id_for(user)
           {
-            'X-Gitlab-Instance-Id' => instance_id,
-            'X-Gitlab-Global-User-Id' => user_id,
             'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
-            'X-Gitlab-Realm' => gitlab_realm,
             'X-Gitlab-Authentication-Type' => 'oidc',
             'Authorization' => "Bearer #{access_token}",
             'Content-Type' => 'application/json',
             'X-Request-ID' => Labkit::Correlation::CorrelationId.current_or_new_id
-          }
-        end
-
-        def gitlab_realm
-          return Gitlab::Ai::AccessToken::GITLAB_REALM_SAAS if Gitlab.org_or_com? # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- To align with ee/lib/api/code_suggestions.rb.
-
-          Gitlab::Ai::AccessToken::GITLAB_REALM_SELF_MANAGED
+          }.merge(cloud_connector_headers(user))
         end
 
         def access_token
-          if Gitlab.org_or_com? # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- To align with ee/lib/api/code_suggestions.rb.
-            Gitlab::Ai::AccessToken.new(
-              user,
-              scopes: [:duo_chat],
-              gitlab_realm: gitlab_realm
-            ).encoded
-          else
-            ::Ai::ServiceAccessToken.active.last&.token
-          end
+          ::CloudConnector::AccessService.new.access_token([:duo_chat], gitlab_realm)
         end
         strong_memoize_attr :access_token
 
@@ -127,7 +109,7 @@ module Gitlab
               payload: {
                 content: prompt,
                 provider: DEFAULT_PROVIDER,
-                model: options.fetch(:model, DEFAULT_MODEL)
+                model: options.fetch(:model, model)
               }.merge(payload_params(options))
             }],
             stream: options.fetch(:stream, false)
@@ -147,6 +129,14 @@ module Gitlab
           # instead we estimate the number of tokens based on typical token size -
           # one token is roughly 4 chars.
           content.to_s.size / 4
+        end
+
+        def model
+          if Feature.enabled?(:ai_claude_2_1, user)
+            'claude-2.1'
+          else
+            DEFAULT_MODEL
+          end
         end
       end
     end

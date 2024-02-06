@@ -87,6 +87,7 @@ RSpec.describe Resolvers::Ci::RunnersResolver, feature_category: :fleet_visibili
             search: 'abc',
             sort: :contacted_asc,
             creator_id: 'gid://gitlab/User/1',
+            creator_username: 'root',
             version_prefix: '15.'
           }
         end
@@ -98,10 +99,11 @@ RSpec.describe Resolvers::Ci::RunnersResolver, feature_category: :fleet_visibili
             upgrade_status: 'recommended',
             type_type: :instance_type,
             tag_name: ['active_runner'],
-            preload: false,
+            preload: {},
             search: 'abc',
             sort: 'contacted_asc',
             creator_id: '1',
+            creator_username: 'root',
             version_prefix: '15.'
           }
         end
@@ -125,7 +127,7 @@ RSpec.describe Resolvers::Ci::RunnersResolver, feature_category: :fleet_visibili
         let(:expected_params) do
           {
             active: false,
-            preload: false
+            preload: {}
           }
         end
 
@@ -145,7 +147,7 @@ RSpec.describe Resolvers::Ci::RunnersResolver, feature_category: :fleet_visibili
         let(:expected_params) do
           {
             active: false,
-            preload: false
+            preload: {}
           }
         end
 
@@ -163,7 +165,7 @@ RSpec.describe Resolvers::Ci::RunnersResolver, feature_category: :fleet_visibili
         end
 
         let(:expected_params) do
-          { preload: false }
+          { preload: {} }
         end
 
         it 'calls RunnersFinder with expected arguments' do
@@ -181,7 +183,7 @@ RSpec.describe Resolvers::Ci::RunnersResolver, feature_category: :fleet_visibili
 
         let(:expected_params) do
           {
-            preload: false,
+            preload: {},
             version_prefix: 'a.b'
           }
         end

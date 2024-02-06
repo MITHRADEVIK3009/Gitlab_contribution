@@ -3,7 +3,7 @@ import Vue from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import { GlAreaChart } from '@gitlab/ui/dist/charts';
-import { GlIcon } from '@gitlab/ui';
+import { GlIcon, GlAlert } from '@gitlab/ui';
 import DurationOverviewChart from 'ee/analytics/cycle_analytics/components/duration_overview_chart.vue';
 import NoDataAvailableState from 'ee/analytics/cycle_analytics/components/no_data_available_state.vue';
 import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
@@ -51,6 +51,7 @@ describe('DurationOverviewChart', () => {
   const findChartDescription = () => wrapper.findComponent(GlIcon);
   const findDurationOverviewChart = () => wrapper.findComponent(GlAreaChart);
   const findLoader = () => wrapper.findComponent(ChartSkeletonLoader);
+  const findAlert = () => wrapper.findComponent(GlAlert);
   const findNoDataAvailableState = (_wrapper) => _wrapper.findComponent(NoDataAvailableState);
 
   const emitChartCreated = () =>
@@ -122,16 +123,38 @@ describe('DurationOverviewChart', () => {
   });
 
   describe('with no chart data', () => {
-    beforeEach(() => {
-      createComponent({
-        initialGetters: {
-          durationOverviewChartPlottableData: () => [],
-        },
+    describe('if there is error', () => {
+      const errorMessage = 'Error message!';
+
+      beforeEach(() => {
+        createComponent({
+          initialGetters: {
+            durationOverviewChartPlottableData: () => [],
+          },
+          initialState: {
+            errorMessage,
+          },
+        });
+      });
+
+      it('renders the alert with the error message', () => {
+        expect(findAlert().exists()).toBe(true);
+        expect(findAlert().text()).toBe(errorMessage);
       });
     });
 
-    it('renders the no data available message', () => {
-      expect(findNoDataAvailableState(wrapper).exists()).toBe(true);
+    describe('if there is no error', () => {
+      beforeEach(() => {
+        createComponent({
+          initialGetters: {
+            durationOverviewChartPlottableData: () => [],
+          },
+        });
+      });
+
+      it('renders the no data available message', () => {
+        expect(findNoDataAvailableState(wrapper).exists()).toBe(true);
+      });
     });
   });
 

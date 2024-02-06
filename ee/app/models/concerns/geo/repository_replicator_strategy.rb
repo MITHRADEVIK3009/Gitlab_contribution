@@ -97,10 +97,13 @@ module Geo
 
     # Called by Gitlab::Geo::Replicator#geo_handle_after_update
     def before_verifiable_update
-      return false unless ::Gitlab::Geo.primary?
-      return false unless self.class.verification_enabled?
+      return unless ::Gitlab::Geo.primary?
+      return unless self.class.verification_enabled?
 
-      model_record.verification_state_object.update!(verification_checksum: nil)
+      # Just let verification backfill pick it up.
+      #
+      # See issue: https://gitlab.com/gitlab-org/gitlab/-/issues/427493
+      model_record.verification_pending!
     end
 
     # Called by Geo::FrameworkHousekeepingService#execute

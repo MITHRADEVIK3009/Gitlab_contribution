@@ -187,13 +187,13 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
         let(:params) { { project_id: [project.id, project2.id] } }
 
         it 'avoids N+1 queries' do
-          control_count = ActiveRecord::QueryRecorder.new do
+          control = ActiveRecord::QueryRecorder.new do
             resolve(described_class, obj: vulnerable, args: { project_id: [project2.id] }, ctx: { current_user: current_user })
-          end.count
+          end
 
           expect do
             subject
-          end.not_to exceed_query_limit(control_count)
+          end.not_to exceed_query_limit(control)
         end
       end
     end
@@ -297,6 +297,27 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
         it 'only returns vulnerabilities that does not have remediations' do
           is_expected.to contain_exactly(low_vulnerability, critical_vulnerability, high_vulnerability)
         end
+      end
+    end
+
+    context 'when owasp_top_10 is given' do
+      let(:params) { { owasp_top_ten: ['A1:2017-Injection', 'A1:2021-Broken Access Control'] } }
+
+      let_it_be(:vuln_read_with_owasp_top_10_first) do
+        create(:vulnerability_read, :with_owasp_top_10,
+          owasp_top_10: 'A1:2017-Injection', severity: :high, project: project)
+      end
+
+      let_it_be(:vuln_read_with_owasp_top_10_second) do
+        create(:vulnerability_read, :with_owasp_top_10,
+          owasp_top_10: 'A1:2021-Broken Access Control', severity: :low, project: project)
+      end
+
+      let_it_be(:vuln_read) { create(:vulnerability_read, severity: :medium) }
+
+      it 'only returns vulnerabilities with owasp_top_10' do
+        is_expected.to contain_exactly(vuln_read_with_owasp_top_10_first.vulnerability,
+          vuln_read_with_owasp_top_10_second.vulnerability)
       end
     end
   end

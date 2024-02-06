@@ -1,0 +1,5 @@
+mutation createMemberRole($input: MemberRoleCreateInput!) {
+  memberRoleCreate(input: $input) {
+    errors
+  }
+}

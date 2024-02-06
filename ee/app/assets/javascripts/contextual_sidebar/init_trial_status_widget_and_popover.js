@@ -15,6 +15,7 @@ export const initTrialStatusWidget = () => {
     percentageComplete,
     planName,
     plansHref,
+    trialDiscoverPagePath,
   } = el.dataset;
 
   return new Vue({
@@ -27,6 +28,7 @@ export const initTrialStatusWidget = () => {
       percentageComplete: Number(percentageComplete),
       planName,
       plansHref,
+      trialDiscoverPagePath,
     },
     render: (createElement) => createElement(TrialStatusWidget),
   });
@@ -51,8 +53,7 @@ export const initTrialStatusPopover = () => {
     companyName,
     glmContent,
     createHandRaiseLeadPath,
-    trackAction,
-    trackLabel,
+    trialDiscoverPagePath,
   } = el.dataset;
 
   return new Vue({
@@ -65,8 +66,7 @@ export const initTrialStatusPopover = () => {
       targetId,
       createHandRaiseLeadPath,
       trialEndDate: new Date(trialEndDate),
-      trackAction,
-      trackLabel,
+      trialDiscoverPagePath,
       user: {
         namespaceId,
         userName,

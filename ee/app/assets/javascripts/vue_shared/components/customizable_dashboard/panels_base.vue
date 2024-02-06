@@ -12,14 +12,9 @@ import {
 import uniqueId from 'lodash/uniqueId';
 import isString from 'lodash/isString';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import {
-  VISUALIZATION_USAGE_OVERVIEW,
-  VISUALIZATION_USAGE_TITLE,
-} from 'ee/analytics/dashboards/constants';
 import dataSources from 'ee/analytics/analytics_dashboards/data_sources';
 import { isEmptyPanelData } from 'ee/vue_shared/components/customizable_dashboard/utils';
 import TooltipOnTruncate from '~/vue_shared/components/tooltip_on_truncate/tooltip_on_truncate.vue';
-import { convertToSnakeCase } from '~/lib/utils/text_utility';
 import { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
 import { __, s__, sprintf } from '~/locale';
 import { PANEL_POPOVER_DELAY, PANEL_TROUBLESHOOTING_URL } from './constants';
@@ -48,6 +43,10 @@ export default {
       import('ee/analytics/analytics_dashboards/components/visualizations/dora_chart.vue'),
     UsageOverview: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/usage_overview.vue'),
+    DoraPerformersScore: () =>
+      import(
+        'ee/analytics/analytics_dashboards/components/visualizations/dora_performers_score.vue'
+      ),
   },
   inject: [
     'namespaceId',
@@ -85,13 +84,15 @@ export default {
   },
   data() {
     const validationErrors = this.visualization?.errors;
+    const hasValidationErrors = Boolean(validationErrors);
 
     return {
       errors: validationErrors || [],
-      hasValidationErrors: Boolean(validationErrors),
-      canRetryError: false,
+      hasValidationErrors,
+      canRetryError: !hasValidationErrors,
       data: null,
       loading: false,
+      panelTitleTooltip: '',
       popoverId: uniqueId('panel-error-popover-'),
       dropdownItems: [
         {
@@ -141,9 +142,7 @@ export default {
       };
     },
     panelTitle() {
-      return convertToSnakeCase(this.visualization.type) === VISUALIZATION_USAGE_OVERVIEW
-        ? sprintf(VISUALIZATION_USAGE_TITLE, { namespaceName: this.rootNamespace.name })
-        : this.title;
+      return sprintf(this.title, { namespaceName: this.rootNamespaceName });
     },
   },
   watch: {
@@ -179,21 +178,27 @@ export default {
           filters,
         });
       } catch (error) {
-        this.handleFetchError(error);
+        this.handleError({
+          error,
+
+          // bad or malformed CubeJS query, retry won't fix
+          canRetry: !this.isCubeJsBadRequest(error),
+        });
       } finally {
         this.loading = false;
       }
     },
-    handleFetchError(error) {
-      const isCubeJsBadRequest = this.isCubeJsBadRequest(error);
-      this.canRetryError = !isCubeJsBadRequest; // bad or malformed CubeJS query, retry won't fix
+    handleError({ error, canRetry = true }) {
+      if (!canRetry) this.canRetryError = false;
 
       this.errors = [error];
-
       Sentry.captureException(error);
     },
     isCubeJsBadRequest(error) {
       return Boolean(error.status === HTTP_STATUS_BAD_REQUEST && error.response?.message);
+    },
+    handleShowTooltip(tooltipText) {
+      this.panelTitleTooltip = tooltipText;
     },
   },
   PANEL_POPOVER_DELAY,
@@ -204,13 +209,16 @@ export default {
 <template>
   <div
     :id="popoverId"
-    class="grid-stack-item-content gl-border gl-rounded-small gl-p-4 gl-bg-white gl-overflow-visible! gl-shadow-sm"
+    class="grid-stack-item-content gl-border gl-rounded-base gl-p-4 gl-bg-white gl-overflow-visible!"
     :class="{
       'gl-border-t-2 gl-border-t-solid gl-border-t-red-500': showErrorState,
     }"
   >
     <div class="gl-h-full gl-display-flex gl-flex-direction-column">
-      <div class="gl-display-flex gl-align-items-flex-start gl-justify-content-space-between">
+      <div
+        class="gl-display-flex gl-align-items-flex-start gl-justify-content-space-between"
+        data-testid="panel-title"
+      >
         <tooltip-on-truncate
           v-if="title"
           :title="title"
@@ -220,7 +228,18 @@ export default {
         >
           <gl-icon v-if="showErrorState" name="warning" class="gl-text-red-500 gl-mr-1" />
           <strong class="gl-text-gray-700">{{ panelTitle }}</strong>
+          <template v-if="panelTitleTooltip">
+            <gl-icon
+              ref="titleTooltip"
+              data-testid="panel-title-tooltip-icon"
+              name="information-o"
+            />
+            <gl-popover data-testid="panel-title-popover" :target="() => $refs.titleTooltip.$el">
+              {{ panelTitleTooltip }}
+            </gl-popover>
+          </template>
         </tooltip-on-truncate>
+
         <gl-disclosure-dropdown
           v-if="editing"
           :items="dropdownItems"
@@ -260,6 +279,8 @@ export default {
           class="gl-overflow-hidden"
           :data="data"
           :options="visualization.options"
+          @error="handleError"
+          @showTooltip="handleShowTooltip"
         />
       </div>
 

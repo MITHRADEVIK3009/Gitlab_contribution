@@ -27,7 +27,7 @@ import {
   DEFAULT_PROJECT_SCAN_EXECUTION_POLICY,
   DEFAULT_GROUP_SCAN_EXECUTION_POLICY,
   fromYaml,
-  toYaml,
+  policyToYaml,
 } from './lib';
 import {
   DEFAULT_SCANNER,
@@ -77,6 +77,7 @@ export default {
     'namespacePath',
     'namespaceType',
     'scanPolicyDocumentationPath',
+    'customCiToggleEnabled',
   ],
   props: {
     assignedPolicyProject: {
@@ -98,7 +99,7 @@ export default {
     let yamlEditorValue;
 
     if (this.existingPolicy) {
-      yamlEditorValue = toYaml(this.existingPolicy);
+      yamlEditorValue = policyToYaml(this.existingPolicy);
     } else {
       const hasPolicyScope =
         this.glFeatures.securityPoliciesPolicyScope && this.namespaceType === NAMESPACE_TYPES.GROUP;
@@ -129,11 +130,14 @@ export default {
     originalName() {
       return this.existingPolicy?.name;
     },
+    showActionSection() {
+      return this.glFeatures.compliancePipelineInPolicies && this.customCiToggleEnabled;
+    },
   },
   methods: {
     addAction(action) {
       const payload =
-        this.glFeatures.compliancePipelineInPolicies && action === EXECUTE_YAML_ACTION
+        this.showActionSection && action === EXECUTE_YAML_ACTION
           ? { scanner: CUSTOM_ACTION_KEY }
           : { scanner: DEFAULT_SCANNER };
 
@@ -229,7 +233,7 @@ export default {
       this.policy = policy;
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = toYaml(policy);
+      this.yamlEditorValue = policyToYaml(policy);
     },
   },
 };
@@ -264,7 +268,8 @@ export default {
 
         <rule-section
           v-for="(rule, index) in policy.rules"
-          :key="index"
+          :key="rule.id"
+          :data-testid="`rule-${index}`"
           class="gl-mb-4"
           :init-rule="rule"
           :rule-index="index"
@@ -290,10 +295,11 @@ export default {
           <div class="gl-bg-gray-10 gl-rounded-base gl-p-6"></div>
         </template>
 
-        <template v-if="glFeatures.compliancePipelineInPolicies">
+        <template v-if="showActionSection">
           <action-section
             v-for="(action, index) in policy.actions"
-            :key="index"
+            :key="action.id"
+            :data-testid="`action-${index}`"
             :action-index="index"
             :init-action="action"
             @changed="updateActionOrRule($options.ACTION, index, $event)"
@@ -313,7 +319,8 @@ export default {
         <template v-else>
           <scan-action
             v-for="(action, index) in policy.actions"
-            :key="index"
+            :key="action.id"
+            :data-testid="`action-${index}`"
             class="gl-mb-4"
             :init-action="action"
             :action-index="index"

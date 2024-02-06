@@ -12,14 +12,24 @@ module EE
     end
 
     def arkose_labs_data
-      {
+      data = {
         api_key: Arkose::Settings.arkose_public_api_key,
         domain: Arkose::Settings.arkose_labs_domain
       }
+
+      if ::Feature.enabled?(:arkose_labs_signup_data_exchange)
+        data[:data_exchange_payload] = arkose_labs_data_exchange_payload
+      end
+
+      data.compact
     end
 
-    override :oauth_tracking_label
-    def oauth_tracking_label
+    override :registration_tracking_label
+    def registration_tracking_label(trial: false)
+      return ::Onboarding::Status::TRACKING_LABEL[:trial] if trial
+
+      return ::Onboarding::Status::TRACKING_LABEL[:invite] if params[:invite_email].present?
+
       ::Onboarding::Status::TRACKING_LABEL[:free]
     end
 
@@ -48,6 +58,18 @@ module EE
 
     def registration_objective_options
       localized_jobs_to_be_done_choices.dup
+    end
+
+    def arkose_labs_data_exchange_payload
+      use_case = Arkose::DataExchangePayload::USE_CASE_SIGN_UP
+      show_challenge =
+        PhoneVerification::Users::RateLimitService.daily_transaction_hard_limit_exceeded?
+
+      Arkose::DataExchangePayload.new(
+        request,
+        use_case: use_case,
+        require_challenge: show_challenge
+      ).build
     end
   end
 end

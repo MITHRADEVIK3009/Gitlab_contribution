@@ -215,13 +215,6 @@ class MergeRequest < ApplicationRecord
     state :locked, value: MergeRequest.available_states[:locked]
   end
 
-  # Alias to state machine .with_state_id method
-  # This needs to be defined after the state machine block to avoid errors
-  class << self
-    alias_method :with_state, :with_state_id
-    alias_method :with_states, :with_state_ids
-  end
-
   state_machine :merge_status, initial: :unchecked do
     event :mark_as_preparing do
       transition unchecked: :preparing
@@ -319,7 +312,7 @@ class MergeRequest < ApplicationRecord
     from_fork.where('source_project_id = ? OR target_project_id = ?', project.id, project.id)
   end
   scope :merged, -> { with_state(:merged) }
-  scope :open_and_closed, -> { with_states(:opened, :closed) }
+  scope :open_and_closed, -> { with_state(:opened, :closed) }
   scope :drafts, -> { where(draft: true) }
   scope :from_source_branches, ->(branches) { where(source_branch: branches) }
   scope :by_sorted_source_branches, ->(branches) do
@@ -1159,6 +1152,10 @@ class MergeRequest < ApplicationRecord
     end
   end
 
+  def previous_diff
+    merge_request_diffs.order(id: :desc).offset(1).take
+  end
+
   def version_params_for(diff_refs)
     if diff = merge_request_diff_for(diff_refs)
       { diff_id: diff.id }
@@ -1712,8 +1709,6 @@ class MergeRequest < ApplicationRecord
     actual_head_pipeline&.complete_and_has_reports?(Ci::JobArtifact.of_report_type(:test))
   end
 
-  # rubocop: disable Metrics/AbcSize
-  # Delete a rubocop annotation once FF truncate_ci_merge_request_description is cleaned up
   def predefined_variables
     Gitlab::Ci::Variables::Collection.new.tap do |variables|
       variables.append(key: 'CI_MERGE_REQUEST_ID', value: id.to_s)
@@ -1726,14 +1721,9 @@ class MergeRequest < ApplicationRecord
       variables.append(key: 'CI_MERGE_REQUEST_TARGET_BRANCH_PROTECTED', value: ProtectedBranch.protected?(target_project, target_branch).to_s)
       variables.append(key: 'CI_MERGE_REQUEST_TITLE', value: title)
 
-      if ::Feature.enabled?(:truncate_ci_merge_request_description)
-        mr_description, mr_description_truncated = truncate_mr_description
-        variables.append(key: 'CI_MERGE_REQUEST_DESCRIPTION', value: mr_description)
-        variables.append(key: 'CI_MERGE_REQUEST_DESCRIPTION_IS_TRUNCATED', value: mr_description_truncated)
-      else
-        variables.append(key: 'CI_MERGE_REQUEST_DESCRIPTION', value: description)
-      end
-
+      mr_description, mr_description_truncated = truncate_mr_description
+      variables.append(key: 'CI_MERGE_REQUEST_DESCRIPTION', value: mr_description)
+      variables.append(key: 'CI_MERGE_REQUEST_DESCRIPTION_IS_TRUNCATED', value: mr_description_truncated)
       variables.append(key: 'CI_MERGE_REQUEST_ASSIGNEES', value: assignee_username_list) if assignees.present?
       variables.append(key: 'CI_MERGE_REQUEST_MILESTONE', value: milestone.title) if milestone
       variables.append(key: 'CI_MERGE_REQUEST_LABELS', value: label_names.join(',')) if labels.present?
@@ -1741,8 +1731,6 @@ class MergeRequest < ApplicationRecord
       variables.concat(source_project_variables)
     end
   end
-  # rubocop: enable Metrics/AbcSize
-  # Delete a rubocop annotation once FF truncate_ci_merge_request_description is cleaned up
 
   def compare_test_reports
     unless has_test_reports?
@@ -1910,6 +1898,10 @@ class MergeRequest < ApplicationRecord
     @merge_commit ||= project.commit(merge_commit_sha) if merge_commit_sha
   end
 
+  def squash_commit
+    @squash_commit ||= project.commit(squash_commit_sha) if squash_commit_sha
+  end
+
   def short_merge_commit_sha
     Commit.truncate_sha(merge_commit_sha) if merge_commit_sha
   end
@@ -1927,9 +1919,32 @@ class MergeRequest < ApplicationRecord
     end
   end
 
+  # Exists only for merged merge requests
+  def commit_to_revert
+    return unless merged?
+
+    # By default, it's equal to a merge commit
+    return merge_commit if merge_commit
+
+    # But in case of fast-forward merge merge commits are not created
+    # To solve that we can use `squash_commit` if the merge request was squashed
+    return squash_commit if squash_commit
+
+    # Edge case: one commit in the merge request without merge or squash commit
+    return project.commit(diff_head_sha) if commits_count == 1
+
+    nil
+  end
+
+  def commit_to_cherry_pick
+    commit_to_revert
+  end
+
   def can_be_reverted?(current_user)
-    return false unless merge_commit
     return false unless merged_at
+
+    commit = commit_to_revert
+    return false unless commit
 
     # It is not guaranteed that Note#created_at will be strictly later than
     # MergeRequestMetric#merged_at. Nanoseconds on MySQL may break this
@@ -1939,7 +1954,7 @@ class MergeRequest < ApplicationRecord
 
     notes_association = notes_with_associations.where('created_at >= ?', cutoff)
 
-    !merge_commit.has_been_reverted?(current_user, notes_association)
+    !commit.has_been_reverted?(current_user, notes_association)
   end
 
   def merged_at
@@ -1954,7 +1969,7 @@ class MergeRequest < ApplicationRecord
   end
 
   def can_be_cherry_picked?
-    merge_commit.present?
+    commit_to_cherry_pick.present?
   end
 
   def has_complete_diff_refs?
@@ -2198,7 +2213,7 @@ class MergeRequest < ApplicationRecord
   attr_accessor :skip_fetch_ref
 
   def merge_base_pipelines
-    return ::Ci::Pipeline.none unless actual_head_pipeline
+    return ::Ci::Pipeline.none unless actual_head_pipeline&.target_sha
 
     target_branch_pipelines_for(sha: actual_head_pipeline.target_sha)
   end

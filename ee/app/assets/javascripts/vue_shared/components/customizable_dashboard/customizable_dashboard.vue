@@ -1,6 +1,7 @@
 <script>
 import { GridStack } from 'gridstack';
 import { GlButton, GlFormInput, GlFormGroup, GlLink, GlIcon, GlSprintf } from '@gitlab/ui';
+import { breakpoints } from '@gitlab/ui/dist/utils';
 import { isEqual } from 'lodash';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert } from '~/alert';
@@ -273,6 +274,7 @@ export default {
           handle: GRIDSTACK_CSS_HANDLE,
           cellHeight: GRIDSTACK_CELL_HEIGHT,
           minRow: GRIDSTACK_MIN_ROW,
+          columnOpts: { breakpoints: [{ w: breakpoints.md, c: 1 }] },
           alwaysShowResizeHandle: true,
           animate: false,
         });
@@ -432,6 +434,9 @@ export default {
     closeVisualizationDrawer() {
       this.visualizationDrawerOpen = false;
     },
+    panelTestId({ visualization: { slug = '' } }) {
+      return `panel-${slug.replaceAll('_', '-')}`;
+    },
   },
   HISTORY_REPLACE_UPDATE_METHOD,
   FORM_GROUP_CLASS: 'gl-w-full gl-sm-w-30p gl-min-w-20 gl-m-0',
@@ -524,8 +529,8 @@ export default {
         >{{ s__('Analytics|Edit') }}</gl-button
       >
     </section>
-    <div class="grid-stack-container gl-mx-n5">
-      <div class="grid-stack-container gl-display-flex">
+    <div class="gl-mx-n3">
+      <div class="gl-display-flex">
         <div class="gl-display-flex gl-flex-direction-column gl-flex-grow-1">
           <section
             v-if="showFilters"
@@ -553,7 +558,7 @@ export default {
           />
           <button
             v-if="showEditControls"
-            class="card upload-dropzone-card upload-dropzone-border gl-display-flex gl-align-items-center gl-px-5 gl-py-3 gl-my-3 gl-mx-4"
+            class="card upload-dropzone-card upload-dropzone-border gl-display-flex gl-align-items-center gl-px-5 gl-py-3 gl-m-3"
             data-testid="add-visualization-button"
             @click="toggleVisualizationDrawer"
           >
@@ -590,6 +595,7 @@ export default {
                 :query-overrides="panel.queryOverrides || undefined"
                 :filters="filters"
                 :editing="editing"
+                :data-testid="panelTestId(panel)"
                 @delete="deletePanel(panel)"
               />
             </div>

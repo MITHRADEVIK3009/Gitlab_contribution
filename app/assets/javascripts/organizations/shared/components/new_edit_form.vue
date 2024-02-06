@@ -1,15 +1,20 @@
 <script>
 import { GlForm, GlFormFields, GlButton } from '@gitlab/ui';
 import { formValidators } from '@gitlab/ui/dist/utils';
-import { s__, __ } from '~/locale';
+import { n__, s__, __ } from '~/locale';
 import { slugify } from '~/lib/utils/text_utility';
 import AvatarUploadDropzone from '~/vue_shared/components/upload_dropzone/avatar_upload_dropzone.vue';
+import MarkdownField from '~/vue_shared/components/markdown/field.vue';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import {
   FORM_FIELD_NAME,
   FORM_FIELD_ID,
   FORM_FIELD_PATH,
+  FORM_FIELD_DESCRIPTION,
   FORM_FIELD_AVATAR,
+  MAX_DESCRIPTION_COUNT,
   FORM_FIELD_PATH_VALIDATORS,
+  FORM_FIELD_DESCRIPTION_VALIDATORS,
 } from '../constants';
 import OrganizationUrlField from './organization_url_field.vue';
 
@@ -21,12 +26,29 @@ export default {
     GlButton,
     OrganizationUrlField,
     AvatarUploadDropzone,
+    MarkdownField,
   },
   i18n: {
     cancel: __('Cancel'),
+    charactersRemaining: (char) => n__('%d character remaining', '%d characters remaining', char),
+    charactersOverLimit: (char) => n__('%d character over limit', '%d characters over limit', char),
   },
-  formId: 'new-organization-form',
-  inject: ['organizationsPath'],
+  formId: 'organization-form',
+  markdownDocsPath: helpPagePath('user/organization/index', {
+    anchor: 'organization-description-supported-markdown',
+  }),
+  restrictedToolBarItems: [
+    'code',
+    'quote',
+    'bullet-list',
+    'numbered-list',
+    'task-list',
+    'collapsible-section',
+    'table',
+    'attach-file',
+    'full-screen',
+  ],
+  inject: ['organizationsPath', 'previewMarkdownPath'],
   props: {
     loading: {
       type: Boolean,
@@ -39,6 +61,7 @@ export default {
         return {
           [FORM_FIELD_NAME]: '',
           [FORM_FIELD_PATH]: '',
+          [FORM_FIELD_DESCRIPTION]: '',
           [FORM_FIELD_AVATAR]: null,
         };
       },
@@ -47,7 +70,7 @@ export default {
       type: Array,
       required: false,
       default() {
-        return [FORM_FIELD_NAME, FORM_FIELD_PATH, FORM_FIELD_AVATAR];
+        return [FORM_FIELD_NAME, FORM_FIELD_PATH, FORM_FIELD_DESCRIPTION, FORM_FIELD_AVATAR];
       },
     },
     submitButtonText: {
@@ -74,24 +97,24 @@ export default {
           label: s__('Organization|Organization name'),
           validators: [formValidators.required(s__('Organization|Organization name is required.'))],
           groupAttrs: {
-            class: this.fieldsToRender.includes(FORM_FIELD_ID)
-              ? 'gl-flex-grow-1 gl-md-form-input-lg'
-              : 'gl-flex-grow-1',
+            class: 'gl-w-full',
             description: s__(
               'Organization|Must start with a letter, digit, emoji, or underscore. Can also contain periods, dashes, spaces, and parentheses.',
             ),
           },
           inputAttrs: {
-            class: !this.fieldsToRender.includes(FORM_FIELD_ID) ? 'gl-md-form-input-lg' : null,
+            class: 'gl-md-form-input-lg',
             placeholder: s__('Organization|My organization'),
+            'data-testid': 'organization-name',
           },
         },
         [FORM_FIELD_ID]: {
           label: s__('Organization|Organization ID'),
           groupAttrs: {
-            class: 'gl-md-form-input-lg gl-flex-grow-1',
+            class: 'gl-w-full',
           },
           inputAttrs: {
+            class: 'gl-md-form-input-lg',
             disabled: true,
           },
         },
@@ -100,6 +123,13 @@ export default {
           validators: FORM_FIELD_PATH_VALIDATORS,
           groupAttrs: {
             class: 'gl-w-full',
+          },
+        },
+        [FORM_FIELD_DESCRIPTION]: {
+          label: s__('Organization|Organization description (optional)'),
+          validators: FORM_FIELD_DESCRIPTION_VALIDATORS,
+          groupAttrs: {
+            class: 'gl-w-full common-note-form',
           },
         },
         [FORM_FIELD_AVATAR]: {
@@ -122,6 +152,22 @@ export default {
         };
       }, {});
     },
+    textareaCharacterCounter() {
+      const remainingCharacters =
+        MAX_DESCRIPTION_COUNT - this.formValues[FORM_FIELD_DESCRIPTION].length;
+
+      if (remainingCharacters >= 0) {
+        return {
+          class: 'gl-text-gray-500',
+          text: this.$options.i18n.charactersRemaining(remainingCharacters),
+        };
+      }
+
+      return {
+        class: 'gl-text-red-500',
+        text: this.$options.i18n.charactersOverLimit(Math.abs(remainingCharacters)),
+      };
+    },
   },
   watch: {
     'formValues.name': function watchName(value) {
@@ -137,6 +183,7 @@ export default {
       formFieldsInputEvent(event);
       this.hasPathBeenManuallySet = true;
     },
+    helpPagePath,
   },
 };
 </script>
@@ -159,6 +206,33 @@ export default {
           @blur="blur"
         />
       </template>
+      <template #input(description)="{ id, value, input, blur }">
+        <div class="gl-md-form-input-xl">
+          <markdown-field
+            class="organization-description gl-mb-2"
+            :can-attach-file="false"
+            :markdown-preview-path="previewMarkdownPath"
+            :markdown-docs-path="$options.markdownDocsPath"
+            :textarea-value="value"
+            :restricted-tool-bar-items="$options.restrictedToolBarItems"
+          >
+            <template #textarea>
+              <textarea
+                :id="id"
+                :value="value"
+                class="note-textarea js-gfm-input markdown-area"
+                @input="input($event.target.value)"
+                @blur="blur"
+              ></textarea>
+            </template>
+          </markdown-field>
+          <span
+            data-testid="description-character-counter"
+            :class="textareaCharacterCounter.class"
+            >{{ textareaCharacterCounter.text }}</span
+          >
+        </div>
+      </template>
       <template #input(avatar)="{ input, value }">
         <avatar-upload-dropzone
           :value="value"
@@ -169,9 +243,14 @@ export default {
       </template>
     </gl-form-fields>
     <div class="gl-display-flex gl-gap-3">
-      <gl-button type="submit" variant="confirm" class="js-no-auto-disable" :loading="loading">{{
-        submitButtonText
-      }}</gl-button>
+      <gl-button
+        type="submit"
+        variant="confirm"
+        class="js-no-auto-disable"
+        :loading="loading"
+        data-testid="submit-button"
+        >{{ submitButtonText }}</gl-button
+      >
       <gl-button v-if="showCancelButton" :href="organizationsPath">{{
         $options.i18n.cancel
       }}</gl-button>

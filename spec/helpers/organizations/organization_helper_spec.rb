@@ -3,7 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe Organizations::OrganizationHelper, feature_category: :cell do
-  let_it_be(:organization) { build_stubbed(:organization) }
+  let_it_be(:organization_detail) { build_stubbed(:organization_detail, description_html: '<em>description</em>') }
+  let_it_be(:organization) { organization_detail.organization }
+  let_it_be(:organization_gid) { 'gid://gitlab/Organizations::Organization/1' }
   let_it_be(:new_group_path) { '/groups/new' }
   let_it_be(:new_project_path) { '/projects/new' }
   let_it_be(:organizations_empty_state_svg_path) { 'illustrations/empty-state/empty-organizations-md.svg' }
@@ -11,8 +13,11 @@ RSpec.describe Organizations::OrganizationHelper, feature_category: :cell do
   let_it_be(:root_url) { 'http://127.0.0.1:3000/' }
   let_it_be(:groups_empty_state_svg_path) { 'illustrations/empty-state/empty-groups-md.svg' }
   let_it_be(:projects_empty_state_svg_path) { 'illustrations/empty-state/empty-projects-md.svg' }
+  let_it_be(:preview_markdown_organizations_path) { '/-/organizations/preview_markdown' }
+  let_it_be(:groups_and_projects_organization_path) { '/-/organizations/default/groups_and_projects' }
 
   before do
+    allow(organization).to receive(:to_global_id).and_return(organization_gid)
     allow(helper).to receive(:new_group_path).and_return(new_group_path)
     allow(helper).to receive(:new_project_path).and_return(new_project_path)
     allow(helper).to receive(:image_path).with(organizations_empty_state_svg_path)
@@ -21,13 +26,46 @@ RSpec.describe Organizations::OrganizationHelper, feature_category: :cell do
     allow(helper).to receive(:root_url).and_return(root_url)
     allow(helper).to receive(:image_path).with(groups_empty_state_svg_path).and_return(groups_empty_state_svg_path)
     allow(helper).to receive(:image_path).with(projects_empty_state_svg_path).and_return(projects_empty_state_svg_path)
+    allow(helper).to receive(:preview_markdown_organizations_path).and_return(preview_markdown_organizations_path)
+  end
+
+  describe '#organization_layout_nav' do
+    context 'when current controller is not organizations' do
+      it 'returns organization' do
+        allow(helper).to receive(:current_controller?).with('organizations').and_return(false)
+
+        expect(helper.organization_layout_nav).to eq('organization')
+      end
+    end
+
+    context 'when current controller is organizations' do
+      before do
+        allow(helper).to receive(:current_controller?).with('organizations').and_return(true)
+      end
+
+      context 'when current action is index or new' do
+        it 'returns your_work' do
+          allow(helper).to receive(:current_action?).with(:index, :new).and_return(true)
+
+          expect(helper.organization_layout_nav).to eq('your_work')
+        end
+      end
+
+      context 'when current action is not index or new' do
+        it 'returns organization' do
+          allow(helper).to receive(:current_action?).with(:index, :new).and_return(false)
+
+          expect(helper.organization_layout_nav).to eq('organization')
+        end
+      end
+    end
   end
 
   describe '#organization_show_app_data' do
     before do
       allow(helper).to receive(:groups_and_projects_organization_path)
         .with(organization)
-        .and_return('/-/organizations/default/groups_and_projects')
+        .and_return(groups_and_projects_organization_path)
     end
 
     it 'returns expected json' do
@@ -38,12 +76,14 @@ RSpec.describe Organizations::OrganizationHelper, feature_category: :cell do
         )
       ).to eq(
         {
+          'organization_gid' => organization_gid,
           'organization' => {
             'id' => organization.id,
             'name' => organization.name,
+            'description_html' => organization.description_html,
             'avatar_url' => 'avatar.jpg'
           },
-          'groups_and_projects_organization_path' => '/-/organizations/default/groups_and_projects',
+          'groups_and_projects_organization_path' => groups_and_projects_organization_path,
           'new_group_path' => new_group_path,
           'new_project_path' => new_project_path,
           'groups_empty_state_svg_path' => groups_empty_state_svg_path,
@@ -62,10 +102,11 @@ RSpec.describe Organizations::OrganizationHelper, feature_category: :cell do
     it 'returns expected json' do
       expect(
         Gitlab::Json.parse(
-          helper.organization_groups_and_projects_app_data
+          helper.organization_groups_and_projects_app_data(organization)
         )
       ).to eq(
         {
+          'organization_gid' => organization_gid,
           'new_group_path' => new_group_path,
           'new_project_path' => new_project_path,
           'groups_empty_state_svg_path' => groups_empty_state_svg_path,
@@ -91,7 +132,8 @@ RSpec.describe Organizations::OrganizationHelper, feature_category: :cell do
       expect(Gitlab::Json.parse(helper.organization_new_app_data)).to eq(
         {
           'organizations_path' => organizations_path,
-          'root_url' => root_url
+          'root_url' => root_url,
+          'preview_markdown_path' => preview_markdown_organizations_path
         }
       )
     end
@@ -119,10 +161,12 @@ RSpec.describe Organizations::OrganizationHelper, feature_category: :cell do
             'id' => organization.id,
             'name' => organization.name,
             'path' => organization.path,
+            'description' => organization.description,
             'avatar' => 'avatar.jpg'
           },
           'organizations_path' => organizations_path,
-          'root_url' => root_url
+          'root_url' => root_url,
+          'preview_markdown_path' => preview_markdown_organizations_path
         }
       )
     end
@@ -132,10 +176,36 @@ RSpec.describe Organizations::OrganizationHelper, feature_category: :cell do
     it 'returns expected json' do
       expect(Gitlab::Json.parse(helper.organization_user_app_data(organization))).to eq(
         {
-          'organization_gid' => organization.to_global_id.to_s,
+          'organization_gid' => organization_gid,
           'paths' => {
             'admin_user' => admin_user_path(:id)
           }
+        }
+      )
+    end
+  end
+
+  describe '#organization_groups_new_app_data' do
+    before do
+      allow(helper).to receive(:groups_and_projects_organization_path)
+        .with(organization, { display: 'groups' })
+        .and_return(groups_and_projects_organization_path)
+      allow(helper).to receive(:restricted_visibility_levels).and_return([])
+    end
+
+    it 'returns expected json' do
+      expect(Gitlab::Json.parse(helper.organization_groups_new_app_data(organization))).to eq(
+        {
+          'organization_id' => organization.id,
+          'base_path' => root_url,
+          'groups_organization_path' => groups_and_projects_organization_path,
+          'mattermost_enabled' => false,
+          'available_visibility_levels' => [
+            Gitlab::VisibilityLevel::PRIVATE,
+            Gitlab::VisibilityLevel::INTERNAL,
+            Gitlab::VisibilityLevel::PUBLIC
+          ],
+          'restricted_visibility_levels' => []
         }
       )
     end

@@ -4,7 +4,11 @@ group: Source Code
 info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
 ---
 
-# Changelogs **(FREE ALL)**
+# Changelogs
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
 
 Changelogs are generated based on commit titles and Git trailers. To be included
 in a changelog, a commit must contain a specific Git trailer. Changelogs are generated
@@ -15,7 +19,7 @@ commit author. Changelog formats [can be customized](#customize-the-changelog-ou
 Each section in the default changelog has a title containing the version
 number and release date, like this:
 
-````markdown
+```markdown
 ## 1.0.0 (2021-01-05)
 
 ### Features (4 changes)
@@ -24,7 +28,7 @@ number and release date, like this:
 - [Feature 2](gitlab-org/gitlab@456abc) ([merge request](gitlab-org/gitlab!456))
 - [Feature 3](gitlab-org/gitlab@234abc) by @steve
 - [Feature 4](gitlab-org/gitlab@456)
-````
+```
 
 The date format for sections can be customized, but the rest of the title cannot.
 When adding new sections, GitLab parses these titles to determine where to place
@@ -67,7 +71,7 @@ in the API documentation.
 
 ### From the GitLab CLI
 
-> [Introduced](https://gitlab.com/gitlab-org/cli/-/merge_requests/1222) in `glab` version 1.30.0.
+> - [Introduced](https://gitlab.com/gitlab-org/cli/-/merge_requests/1222) in `glab` version 1.30.0.
 
 Prerequisites:
 
@@ -121,11 +125,11 @@ these variables:
   `### Features`, `### Bug fixes`, and `### Performance improvements`:
 
   ```yaml
-   ---
-   categories:
-     feature: Features
-     bug: Bug fixes
-     performance: Performance improvements
+  ---
+  categories:
+    feature: Features
+    bug: Bug fixes
+    performance: Performance improvements
   ```
 
 ### Custom templates
@@ -279,7 +283,7 @@ corresponding merge request, no merge request is displayed.
 
 ### Customize the tag format when extracting versions
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/56889) in GitLab 13.11.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/56889) in GitLab 13.11.
 
 GitLab uses a regular expression (using the
 [re2](https://github.com/google/re2/) engine and syntax) to extract a semantic
@@ -327,7 +331,7 @@ an error is produced when generating a changelog.
 
 ## Reverted commit handling
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/55537) in GitLab 13.10.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/55537) in GitLab 13.10.
 
 To be treated as a revert commit, the commit message must contain the string
 `This reverts commit <SHA>`, where `SHA` is the SHA of the commit to be reverted.

@@ -32,7 +32,6 @@ module QA
         view 'app/views/devise/shared/_tabs_ldap.html.haml' do
           element 'ldap-tab'
           element 'standard-tab'
-          element 'register-tab'
         end
 
         view 'app/views/devise/shared/_tab_single.html.haml' do
@@ -44,7 +43,6 @@ module QA
           element 'github-login-button'
           element 'oidc-login-button'
           element 'gitlab-oauth-login-button'
-          element 'facebook-login-button'
         end
 
         view 'app/views/layouts/devise.html.haml' do
@@ -184,11 +182,6 @@ module QA
           click_element 'github-login-button'
         end
 
-        def sign_in_with_facebook
-          set_initial_password_if_present
-          click_element 'facebook-login-button'
-        end
-
         def sign_in_with_saml
           set_initial_password_if_present
           click_element 'saml-login-button'
@@ -211,8 +204,7 @@ module QA
 
         def redirect_to_login_page(address)
           Menu.perform(&:sign_out_if_signed_in)
-          desired_host = URI(Runtime::Scenario.send("#{address}_address")).host
-          Runtime::Browser.visit(address, Page::Main::Login) if desired_host != current_host
+          Runtime::Browser.visit(address, Page::Main::Login)
         end
 
         private

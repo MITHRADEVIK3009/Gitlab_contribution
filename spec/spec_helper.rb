@@ -203,6 +203,8 @@ RSpec.configure do |config|
   config.include PendingDirectUploadHelpers, :direct_uploads
   config.include LabelsHelper, type: :feature
   config.include UnlockPipelinesHelpers, :unlock_pipelines
+  config.include UserWithNamespaceShim
+  config.include OrphanFinalArtifactsCleanupHelpers, :orphan_final_artifacts_cleanup
 
   config.include_context 'when rendered has no HTML escapes', type: :view
 
@@ -219,6 +221,17 @@ RSpec.configure do |config|
     # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/73360
     config.prepend_before(:each, type: :controller) do |example|
       example.metadata[:retry] = 1
+    end
+
+    # Gradually stop using rspec-retry
+    # See https://gitlab.com/gitlab-org/gitlab/-/issues/438388
+    %i[
+      lib migrations models requests services sidekiq sidekiq_cluster
+      spam support_specs tasks tooling uploaders validators views workers
+    ].each do |type|
+      config.prepend_before(:each, type: type) do |example|
+        example.metadata[:retry] = 1
+      end
     end
 
     config.exceptions_to_hard_fail = [DeprecationToolkitEnv::DeprecationBehaviors::SelectiveRaise::RaiseDisallowedDeprecation]
@@ -321,8 +334,8 @@ RSpec.configure do |config|
       # Postgres is the primary data source, and ClickHouse only when enabled in certain cases.
       stub_feature_flags(clickhouse_data_collection: false)
 
-      # This is going to be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/431041
-      stub_feature_flags(vite: false)
+      # This is going to be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/432866
+      stub_feature_flags(redis_hll_property_name_tracking: false)
     else
       unstub_all_feature_flags
     end
@@ -423,7 +436,6 @@ RSpec.configure do |config|
 
   config.after do
     Fog.unmock! if Fog.mock?
-    Gitlab::CurrentSettings.clear_in_memory_application_settings!
     Gitlab::ApplicationSettingFetcher.clear_in_memory_application_settings!
 
     # Reset all feature flag stubs to default for testing

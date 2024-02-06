@@ -1122,6 +1122,50 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
     end
 
+    describe '.excluding_restricted_visibility_levels_for_user' do
+      let_it_be(:admin_user) { create(:admin) }
+
+      context 'when restricted_visibility_level is not configured' do
+        context 'when user is an admin', :enable_admin_mode do
+          it 'returns all groups' do
+            expect(described_class.excluding_restricted_visibility_levels_for_user(admin_user)).to eq(
+              [private_group, internal_group, group]
+            )
+          end
+        end
+
+        context 'when user is not an admin' do
+          it 'returns all groups' do
+            expect(described_class.excluding_restricted_visibility_levels_for_user(user1)).to eq(
+              [private_group, internal_group, group]
+            )
+          end
+        end
+      end
+
+      context 'when restricted_visibility_level is set to private' do
+        before do
+          stub_application_setting(restricted_visibility_levels: [Gitlab::VisibilityLevel::PRIVATE])
+        end
+
+        context 'and user is an admin', :enable_admin_mode do
+          it 'returns all groups' do
+            expect(described_class.excluding_restricted_visibility_levels_for_user(admin_user)).to eq(
+              [private_group, internal_group, group]
+            )
+          end
+        end
+
+        context 'and user is not an admin' do
+          it 'excludes private groups' do
+            expect(described_class.excluding_restricted_visibility_levels_for_user(user1)).to eq(
+              [internal_group, group]
+            )
+          end
+        end
+      end
+    end
+
     describe '.project_creation_allowed' do
       let_it_be(:group_1) { create(:group, project_creation_level: Gitlab::Access::NO_ONE_PROJECT_ACCESS) }
       let_it_be(:group_2) { create(:group, project_creation_level: Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS) }
@@ -1129,7 +1173,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       let_it_be(:group_4) { create(:group, project_creation_level: nil) }
 
       it 'only includes groups where project creation is allowed' do
-        result = described_class.project_creation_allowed
+        expect(described_class).to receive(:excluding_restricted_visibility_levels_for_user).and_call_original
+
+        result = described_class.project_creation_allowed(user1)
 
         expect(result).to include(group_2, group_3, group_4)
         expect(result).not_to include(group_1)
@@ -1141,7 +1187,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         end
 
         it 'only includes groups where project creation is allowed' do
-          result = described_class.project_creation_allowed
+          expect(described_class).to receive(:excluding_restricted_visibility_levels_for_user).and_call_original
+
+          result = described_class.project_creation_allowed(user1)
 
           expect(result).to include(group_2, group_3)
 
@@ -1241,7 +1289,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '#users' do
-    it { expect(group.users).to eq(group.owners) }
+    let(:group_users) { group.users.allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/436662") }
+    let(:group_owners) { group.owners.allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/436662") }
+
+    it { expect(group_users).to eq(group_owners) }
   end
 
   describe '#human_name' do
@@ -1425,6 +1476,13 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       expect(group.member_owners_excluding_project_bots).to contain_exactly(member_owner)
     end
 
+    it 'preloads user and source' do
+      owner = group.member_owners_excluding_project_bots.first
+
+      expect(owner.association(:user).loaded?).to be_truthy
+      expect(owner.association(:source).loaded?).to be_truthy
+    end
+
     context 'there is also a project_bot owner' do
       before do
         group.add_member(create(:user, :project_bot), GroupMember::OWNER)
@@ -1599,7 +1657,30 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it 'returns the owners of a Group' do
       members = setup_group_members(group)
 
-      expect(group.owners).to eq([members[:owner]])
+      expect(
+        group.owners.allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/436662")
+      ).to eq([members[:owner]])
+    end
+  end
+
+  describe '#owned_by?' do
+    let!(:invited_group_member) { create(:group_member, :owner, :invited, group: group) }
+
+    before do
+      @members = setup_group_members(group)
+    end
+
+    it 'returns true for owner' do
+      expect(group.owned_by?(@members[:owner])).to eq(true)
+    end
+
+    it 'returns false for developer' do
+      expect(group.owned_by?(@members[:developer])).to eq(false)
+    end
+
+    it 'returns false when nil is passed' do
+      expect(invited_group_member.user).to eq(nil)
+      expect(group.owned_by?(invited_group_member.user)).to eq(false)
     end
   end
 
@@ -1647,6 +1728,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     let_it_be(:subgroup) { create(:group, parent: group) }
     let_it_be(:user) { create(:user) }
     let_it_be(:user2) { create(:user) }
+    let_it_be(:invited_group_member) { create(:group_member, :owner, :invited, group: group) }
 
     subject { group.has_user?(user) }
 
@@ -1678,6 +1760,13 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
       it 'returns false' do
         expect(subject).to be_falsey
+      end
+    end
+
+    context 'when the user is an invited member' do
+      it 'returns false when nil is passed' do
+        expect(invited_group_member.user).to eq(nil)
+        expect(group.has_user?(invited_group_member.user)).to be_falsey
       end
     end
   end
@@ -2482,9 +2571,15 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     subject(:highest_group_member) { nested_group_2.highest_group_member(user) }
 
     context 'when the user is not a member of any group in the hierarchy' do
-      it 'returns nil' do
-        expect(highest_group_member).to be_nil
+      it { is_expected.to be_nil }
+    end
+
+    context 'when access request to group is pending' do
+      before do
+        create(:group_member, requested_at: Time.current.utc, source: nested_group, user: user)
       end
+
+      it { is_expected.to be_nil }
     end
 
     context 'when the user is only a member of one group in the hierarchy' do
@@ -2511,7 +2606,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '#bots' do
-    subject { group.bots }
+    subject { group.bots.allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/436662") }
 
     let_it_be(:group) { create(:group) }
     let_it_be(:project_bot) { create(:user, :project_bot) }

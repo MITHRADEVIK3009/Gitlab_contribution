@@ -8,6 +8,8 @@ module Security
           include Gitlab::Utils::StrongMemoize
 
           def execute
+            return if redetected_vulnerability_ids.blank?
+
             mark_as_resolved
 
             finding_maps
@@ -15,37 +17,55 @@ module Security
 
           private
 
-          # rubocop:disable CodeReuse/ActiveRecord
           def mark_as_resolved
             ApplicationRecord.transaction do
-              create_state_transitions(resolved_vulnerabilities_ids)
+              create_state_transitions
+              update_vulnerability_records
+            end
 
-              ::Vulnerability
-                .resolved
-                .where(id: resolved_vulnerabilities_ids)
-                .update_all(state: :detected)
+            set_transitioned_to_detected
+          end
+
+          def redetected_vulnerability_ids
+            strong_memoize(:redetected_vulnerability_ids) do
+              ::Vulnerability.resolved.id_in(vulnerability_ids).pluck_primary_key # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- `finding_maps` collection can have max 100 objects
             end
           end
 
-          def resolved_vulnerabilities_ids
-            strong_memoize(:resolved_vulnerabilities_ids) do
-              ::Vulnerability.resolved.select(:id).where(id: finding_maps.map(&:vulnerability_id))
-            end
-          end
-          # rubocop:enable CodeReuse/ActiveRecord
-
-          def create_state_transitions(vulnerability_ids)
-            vulnerability_ids.each do |vulnerability_id|
-              create_state_transition_for(vulnerability_id)
-            end
+          def update_vulnerability_records
+            ::Vulnerability.resolved
+                           .id_in(redetected_vulnerability_ids)
+                           .update_all(state: :detected)
           end
 
-          def create_state_transition_for(vulnerability_id)
-            ::Vulnerabilities::StateTransition.create!(
-              vulnerability: vulnerability_id,
-              from_state: :resolved,
-              to_state: :detected
-            )
+          def create_state_transitions
+            ::Vulnerabilities::StateTransition.bulk_insert!(state_transitions)
+          end
+
+          def state_transitions
+            current_time = Time.now.utc
+
+            redetected_vulnerability_ids.map do |vulnerability_id|
+              ::Vulnerabilities::StateTransition.new(
+                vulnerability_id: vulnerability_id,
+                from_state: :resolved,
+                to_state: :detected,
+                created_at: current_time,
+                updated_at: current_time
+              )
+            end
+          end
+
+          def set_transitioned_to_detected
+            updated_finding_maps.each { |finding_map| finding_map.transitioned_to_detected = true }
+          end
+
+          def updated_finding_maps
+            finding_maps.select { |finding_map| redetected_vulnerability_ids.include?(finding_map.vulnerability_id) }
+          end
+
+          def vulnerability_ids
+            finding_maps.map(&:vulnerability_id)
           end
         end
       end

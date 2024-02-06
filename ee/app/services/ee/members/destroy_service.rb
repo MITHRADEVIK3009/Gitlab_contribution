@@ -34,6 +34,7 @@ module EE
       def log_audit_event(member:, author:, action:)
         audit_context = {
           name: 'member_destroyed',
+          author: author,
           scope: member.source,
           target: member.user || ::Gitlab::Audit::NullTarget.new,
           target_details: member.user ? member.user.name : 'Deleted User',
@@ -43,21 +44,17 @@ module EE
           }
         }
 
+        if author.nil?
+          audit_context[:author] = ::Gitlab::Audit::UnauthenticatedAuthor.new(name: '(System)')
+          audit_context[:additional_details][:system_event] = true
+        end
+
         case action
         when :destroy
-          audit_context.update(
-            author: author,
-            message: 'Membership destroyed'
-          )
+          audit_context[:message] = 'Membership destroyed'
         when :expired
-          audit_context.update(
-            author: ::Gitlab::Audit::UnauthenticatedAuthor.new(name: '(System)'),
-            message: "Membership expired on #{member.expires_at}"
-          )
-          audit_context[:additional_details].update(
-            system_event: true,
-            reason: "access expired on #{member.expires_at}"
-          )
+          audit_context[:message] = "Membership expired on #{member.expires_at}"
+          audit_context[:additional_details][:reason] = "access expired on #{member.expires_at}"
         end
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
@@ -118,10 +115,19 @@ module EE
         ::User.clear_group_with_ai_available_cache(member.user.id)
       end
 
+      override :destroy_group_member_permission
+      def destroy_group_member_permission(member)
+        if member.user&.service_account?
+          :admin_service_account_member
+        else
+          super(member)
+        end
+      end
+
       def enqueue_cleanup_add_on_seat_assignments(member)
         namespace = member.source.root_ancestor
 
-        return unless gitlab_saas? && code_suggestions_available?(namespace)
+        return unless gitlab_com_subscription? && code_suggestions_available?(namespace)
 
         member.run_after_commit_or_now do
           GitlabSubscriptions::AddOnPurchases::CleanupUserAddOnAssignmentWorker.perform_async(

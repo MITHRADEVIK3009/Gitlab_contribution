@@ -515,48 +515,6 @@ RSpec.shared_examples 'a verifiable replicator' do
     end
   end
 
-  describe '#after_verifiable_update' do
-    using RSpec::Parameterized::TableSyntax
-
-    where(:verification_enabled, :immutable, :checksum, :checksummable, :expect_verify_async) do
-      true  | true  | nil      | true  | true
-      true  | true  | nil      | false | false
-      true  | true  | 'abc123' | true  | false
-      true  | true  | 'abc123' | false | false
-      true  | false | nil      | true  | true
-      true  | false | nil      | false | false
-      true  | false | 'abc123' | true  | true
-      true  | false | 'abc123' | false | false
-      false | true  | nil      | true  | false
-      false | true  | nil      | false | false
-      false | true  | 'abc123' | true  | false
-      false | true  | 'abc123' | false | false
-      false | false | nil      | true  | false
-      false | false | nil      | false | false
-      false | false | 'abc123' | true  | false
-      false | false | 'abc123' | false | false
-    end
-
-    with_them do
-      before do
-        allow(described_class).to receive(:verification_enabled?).and_return(verification_enabled)
-        allow(replicator).to receive(:immutable?).and_return(immutable)
-        allow(replicator).to receive(:primary_checksum).and_return(checksum)
-        allow(replicator).to receive(:checksummable?).and_return(checksummable)
-      end
-
-      it 'calls verify_async only if needed' do
-        if expect_verify_async
-          expect(replicator).to receive(:verify_async)
-        else
-          expect(replicator).not_to receive(:verify_async)
-        end
-
-        replicator.after_verifiable_update
-      end
-    end
-  end
-
   describe '#verify_async' do
     before do
       model_record.save!
@@ -739,84 +697,74 @@ RSpec.shared_examples 'a verifiable replicator' do
   describe '#ok_to_skip_download?' do
     subject(:ok_to_skip_download?) { replicator.ok_to_skip_download? }
 
-    context 'when geo_skip_download_if_exists is enabled' do
-      context 'when the registry is brand new' do
-        context 'when the model is immutable' do
+    context 'when the registry is brand new' do
+      context 'when the model is immutable' do
+        before do
+          skip 'this context does not apply to mutable models' unless replicator.immutable?
+        end
+
+        context 'when the resource already exists on this site' do
           before do
-            skip 'this context does not apply to mutable models' unless replicator.immutable?
+            allow(replicator).to receive(:resource_exists?).and_return(true)
           end
 
-          context 'when the resource already exists on this site' do
+          context 'when verification is enabled for this model' do
             before do
-              allow(replicator).to receive(:resource_exists?).and_return(true)
-            end
-
-            context 'when verification is enabled for this model' do
-              before do
-                unless replicator.class.verification_enabled?
-                  skip 'this context does not apply to models that are not verified'
-                end
-              end
-
-              context 'when the resource is in verifiables' do
-                before do
-                  allow(model_record).to receive(:in_verifiables?).and_return(true)
-                end
-
-                it { is_expected.to be_truthy }
-              end
-
-              context 'when the resource is not in verifiables' do
-                before do
-                  allow(model_record).to receive(:in_verifiables?).and_return(false)
-                end
-
-                it { is_expected.to be_falsey }
+              unless replicator.class.verification_enabled?
+                skip 'this context does not apply to models that are not verified'
               end
             end
 
-            context 'when verification is disabled for this model' do
+            context 'when the resource is in verifiables' do
               before do
-                skip 'this context does not apply to models that are verified' if replicator.class.verification_enabled?
+                allow(model_record).to receive(:in_verifiables?).and_return(true)
+              end
+
+              it { is_expected.to be_truthy }
+            end
+
+            context 'when the resource is not in verifiables' do
+              before do
+                allow(model_record).to receive(:in_verifiables?).and_return(false)
               end
 
               it { is_expected.to be_falsey }
             end
           end
 
-          context 'when the resource does not exist on this site' do
+          context 'when verification is disabled for this model' do
             before do
-              allow(replicator).to receive(:resource_exists?).and_return(false)
+              skip 'this context does not apply to models that are verified' if replicator.class.verification_enabled?
             end
 
             it { is_expected.to be_falsey }
           end
         end
 
-        context 'when the model is mutable' do
+        context 'when the resource does not exist on this site' do
           before do
-            skip 'this context does not apply to immutable models' if replicator.immutable?
+            allow(replicator).to receive(:resource_exists?).and_return(false)
           end
 
           it { is_expected.to be_falsey }
         end
       end
 
-      context 'when the registry is not brand new (sync or verification has been attempted before)' do
+      context 'when the model is mutable' do
         before do
-          model_record.save!
-          replicator.registry.start
-          replicator.registry.synced!
-          replicator.registry.pending!
+          skip 'this context does not apply to immutable models' if replicator.immutable?
         end
 
         it { is_expected.to be_falsey }
       end
     end
 
-    context 'when geo_skip_download_if_exists is disabled' do
+    context 'when the registry is not brand new (sync or verification has been attempted before)' do
       before do
-        stub_feature_flags(geo_skip_download_if_exists: false)
+        model_record.save!
+        replicator.registry.start
+        replicator.registry.synced!
+        replicator.registry.pending!
       end
 
       it { is_expected.to be_falsey }
@@ -825,14 +773,7 @@ RSpec.shared_examples 'a verifiable replicator' do
 
   describe 'integration tests' do
     before do
-      if defined?(handle_model_record_before_verification_integration_examples)
-        # This method can be redefined when including
-        # these examples, to add additional steps required
-        # before running integration tests for a replicator
-        handle_model_record_before_verification_integration_examples
-      else
-        model_record.save!
-      end
+      model_record.save!
     end
 
     context 'on a primary' do

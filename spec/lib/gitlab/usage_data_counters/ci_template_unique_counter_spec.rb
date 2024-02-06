@@ -27,7 +27,7 @@ RSpec.describe Gitlab::UsageDataCounters::CiTemplateUniqueCounter, feature_categ
         expect(Gitlab::UsageDataCounters::HLLRedisCounter)
           .to receive(:track_event).with(template_name, values: project.id).once
         expect(Gitlab::UsageDataCounters::HLLRedisCounter)
-          .to receive(:track_event).with('ci_template_included', values: project.id).once
+          .to receive(:track_event).with('ci_template_included', values: project.id, property_name: :project).once
 
         subject
       end
@@ -44,18 +44,6 @@ RSpec.describe Gitlab::UsageDataCounters::CiTemplateUniqueCounter, feature_categ
       (described_class.ci_templates - ['Verify/Browser-Performance.latest.gitlab-ci.yml', 'Verify/Browser-Performance.gitlab-ci.yml']).each do |template|
         context "for #{template}" do
           let(:template_path) { template }
-
-          include_examples 'tracks template'
-        end
-      end
-    end
-
-    context 'with implicit includes', :snowplow do
-      let(:config_source) { :auto_devops_source }
-
-      described_class.all_included_templates('Auto-DevOps.gitlab-ci.yml').each do |template_name|
-        context "for #{template_name}" do
-          let(:template_path) { Gitlab::Template::GitlabCiYmlTemplate.find(template_name.delete_suffix('.gitlab-ci.yml')).full_name }
 
           include_examples 'tracks template'
         end

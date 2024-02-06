@@ -195,6 +195,7 @@ export const workItemQueryResponse = {
                 title: '123',
                 state: 'OPEN',
                 webUrl: '/gitlab-org/gitlab-test/-/work_items/4',
+                reference: 'test-project-path#4',
                 workItemType: {
                   id: '1',
                   name: 'Task',
@@ -274,6 +275,7 @@ export const updateWorkItemMutationResponse = {
                   title: '123',
                   state: 'OPEN',
                   webUrl: '/gitlab-org/gitlab-test/-/work_items/4',
+                  reference: 'test-project-path#4',
                   workItemType: {
                     id: '1',
                     name: 'Task',
@@ -386,6 +388,7 @@ export const convertWorkItemMutationResponse = {
                   title: '123',
                   state: 'OPEN',
                   webUrl: '/gitlab-org/gitlab-test/-/work_items/4',
+                  reference: 'test-project-path#4',
                   workItemType: {
                     id: '1',
                     name: 'Task',
@@ -511,6 +514,7 @@ export const mockBlockingLinkedItem = {
             iconName: 'issue-type-task',
             __typename: 'WorkItemType',
           },
+          reference: 'test-project-path#1',
           title: 'Task 1201',
           state: 'OPEN',
           createdAt: '2023-03-28T10:50:16Z',
@@ -544,6 +548,7 @@ export const mockLinkedItems = {
             iconName: 'issue-type-task',
             __typename: 'WorkItemType',
           },
+          reference: 'test-project-path#83',
           title: 'Task 1201',
           state: 'OPEN',
           createdAt: '2023-03-28T10:50:16Z',
@@ -567,6 +572,7 @@ export const mockLinkedItems = {
             iconName: 'issue-type-objective',
             __typename: 'WorkItemType',
           },
+          reference: 'test-project-path#55',
           title: 'Multilevel Objective 1',
           state: 'OPEN',
           createdAt: '2023-03-28T10:50:16Z',
@@ -590,6 +596,7 @@ export const mockLinkedItems = {
             iconName: 'issue-type-objective',
             __typename: 'WorkItemType',
           },
+          reference: 'test-project-path#56',
           title: 'Multilevel Objective 2',
           state: 'OPEN',
           createdAt: '2023-03-28T10:50:16Z',
@@ -621,12 +628,14 @@ export const workItemResponseFactory = ({
   assigneesWidgetPresent = true,
   datesWidgetPresent = true,
   weightWidgetPresent = true,
+  participantsWidgetPresent = true,
   progressWidgetPresent = true,
   milestoneWidgetPresent = true,
   iterationWidgetPresent = true,
   healthStatusWidgetPresent = true,
   notesWidgetPresent = true,
   confidential = false,
+  discussionLocked = false,
   canInviteMembers = false,
   labelsWidgetPresent = true,
   linkedItemsWidgetPresent = true,
@@ -736,6 +745,31 @@ export const workItemResponseFactory = ({
                 title: 'Iteration default title',
                 startDate: '2022-09-22',
                 dueDate: '2022-09-30',
+                webUrl: 'http://127.0.0.1:3000/groups/flightjs/-/iterations/23205',
+                updatedAt: '2022-09-30',
+                iterationCadence: {
+                  id: 'gid://gitlab/Iterations::Cadence/5852',
+                  title: 'A dolores assumenda harum non facilis similique delectus quod.',
+                  __typename: 'IterationCadence',
+                },
+              },
+            }
+          : { type: 'MOCK TYPE' },
+        participantsWidgetPresent
+          ? {
+              __typename: 'WorkItemWidgetParticipants',
+              type: 'PARTICIPANTS',
+              participants: {
+                nodes: [
+                  {
+                    __typename: 'UserCore',
+                    id: 'gid://gitlab/User/5',
+                    avatarUrl: '/avatar2',
+                    name: 'rookie',
+                    username: 'rookie',
+                    webUrl: 'rookie',
+                  },
+                ],
               },
             }
           : { type: 'MOCK TYPE' },
@@ -765,6 +799,7 @@ export const workItemResponseFactory = ({
           ? {
               __typename: 'WorkItemWidgetNotes',
               type: 'NOTES',
+              discussionLocked,
               discussions: {
                 pageInfo: {
                   hasNextPage: true,
@@ -793,6 +828,7 @@ export const workItemResponseFactory = ({
                 title: '123',
                 state: 'OPEN',
                 webUrl: '/gitlab-org/gitlab-test/-/work_items/5',
+                reference: 'test-project-path#5',
                 workItemType: {
                   id: '1',
                   name: 'Task',
@@ -813,6 +849,7 @@ export const workItemResponseFactory = ({
           ? {
               __typename: 'WorkItemWidgetNotes',
               type: 'NOTES',
+              discussionLocked,
             }
           : { type: 'MOCK TYPE' },
         notificationsWidgetPresent
@@ -1113,6 +1150,7 @@ export const workItemHierarchyNoUpdatePermissionResponse = {
         name: 'Project name',
       },
       confidential: false,
+      reference: 'test-project-path#1',
       widgets: [
         {
           type: 'HIERARCHY',
@@ -1154,25 +1192,6 @@ export const workItemHierarchyNoUpdatePermissionResponse = {
   },
 };
 
-export const workItemTask = {
-  id: 'gid://gitlab/WorkItem/4',
-  iid: '4',
-  workItemType: {
-    id: 'gid://gitlab/WorkItems::Type/5',
-    name: 'Task',
-    iconName: 'issue-type-task',
-    __typename: 'WorkItemType',
-  },
-  title: 'bar',
-  state: 'OPEN',
-  confidential: false,
-  createdAt: '2022-08-03T12:41:54Z',
-  closedAt: null,
-  webUrl: '/gitlab-org/gitlab-test/-/work_items/4',
-  widgets: [],
-  __typename: 'WorkItem',
-};
-
 export const confidentialWorkItemTask = {
   id: 'gid://gitlab/WorkItem/2',
   iid: '2',
@@ -1185,6 +1204,7 @@ export const confidentialWorkItemTask = {
   title: 'xyz',
   state: 'OPEN',
   confidential: true,
+  reference: 'test-project-path#2',
   createdAt: '2022-08-03T12:41:54Z',
   closedAt: null,
   webUrl: '/gitlab-org/gitlab-test/-/work_items/2',
@@ -1204,10 +1224,58 @@ export const closedWorkItemTask = {
   title: 'abc',
   state: 'CLOSED',
   confidential: false,
+  reference: 'test-project-path#3',
   createdAt: '2022-08-03T12:41:54Z',
   closedAt: '2022-08-12T13:07:52Z',
   webUrl: '/gitlab-org/gitlab-test/-/work_items/3',
   widgets: [],
+  __typename: 'WorkItem',
+};
+
+export const workItemObjectiveMetadataWidgets = {
+  ASSIGNEES: {
+    type: 'ASSIGNEES',
+    __typename: 'WorkItemWidgetAssignees',
+    canInviteMembers: true,
+    allowsMultipleAssignees: true,
+    assignees: {
+      __typename: 'UserCoreConnection',
+      nodes: mockAssignees,
+    },
+  },
+  LABELS: {
+    type: 'LABELS',
+    __typename: 'WorkItemWidgetLabels',
+    allowsScopedLabels: true,
+    labels: {
+      __typename: 'LabelConnection',
+      nodes: mockLabels,
+    },
+  },
+  MILESTONE: {
+    type: 'MILESTONE',
+    __typename: 'WorkItemWidgetMilestone',
+    milestone: mockMilestone,
+  },
+};
+
+export const workItemTask = {
+  id: 'gid://gitlab/WorkItem/4',
+  iid: '4',
+  workItemType: {
+    id: 'gid://gitlab/WorkItems::Type/5',
+    name: 'Task',
+    iconName: 'issue-type-task',
+    __typename: 'WorkItemType',
+  },
+  title: 'bar',
+  state: 'OPEN',
+  confidential: false,
+  reference: 'test-project-path#4',
+  createdAt: '2022-08-03T12:41:54Z',
+  closedAt: null,
+  webUrl: '/gitlab-org/gitlab-test/-/work_items/4',
+  widgets: [workItemObjectiveMetadataWidgets.ASSIGNEES],
   __typename: 'WorkItem',
 };
 
@@ -1227,6 +1295,7 @@ export const childrenWorkItems = [
     title: 'foobar',
     state: 'OPEN',
     confidential: false,
+    reference: 'test-project-path#1',
     createdAt: '2022-08-03T12:41:54Z',
     closedAt: null,
     webUrl: '/gitlab-org/gitlab-test/-/work_items/5',
@@ -1301,44 +1370,6 @@ export const workItemHierarchyResponse = {
   },
 };
 
-export const workItemObjectiveMetadataWidgets = {
-  ASSIGNEES: {
-    type: 'ASSIGNEES',
-    __typename: 'WorkItemWidgetAssignees',
-    canInviteMembers: true,
-    allowsMultipleAssignees: true,
-    assignees: {
-      __typename: 'UserCoreConnection',
-      nodes: mockAssignees,
-    },
-  },
-  HEALTH_STATUS: {
-    type: 'HEALTH_STATUS',
-    __typename: 'WorkItemWidgetHealthStatus',
-    healthStatus: 'onTrack',
-  },
-  LABELS: {
-    type: 'LABELS',
-    __typename: 'WorkItemWidgetLabels',
-    allowsScopedLabels: true,
-    labels: {
-      __typename: 'LabelConnection',
-      nodes: mockLabels,
-    },
-  },
-  MILESTONE: {
-    type: 'MILESTONE',
-    __typename: 'WorkItemWidgetMilestone',
-    milestone: mockMilestone,
-  },
-  PROGRESS: {
-    type: 'PROGRESS',
-    __typename: 'WorkItemWidgetProgress',
-    progress: 10,
-    updatedAt: new Date(),
-  },
-};
-
 export const workItemObjectiveWithChild = {
   id: 'gid://gitlab/WorkItem/12',
   iid: '12',
@@ -1371,6 +1402,7 @@ export const workItemObjectiveWithChild = {
   description: 'Objective description',
   state: 'OPEN',
   confidential: false,
+  reference: 'test-project-path#12',
   createdAt: '2022-08-03T12:41:54Z',
   updatedAt: null,
   closedAt: null,
@@ -1384,8 +1416,6 @@ export const workItemObjectiveWithChild = {
       },
       __typename: 'WorkItemWidgetHierarchy',
     },
-    workItemObjectiveMetadataWidgets.PROGRESS,
-    workItemObjectiveMetadataWidgets.HEALTH_STATUS,
     workItemObjectiveMetadataWidgets.MILESTONE,
     workItemObjectiveMetadataWidgets.ASSIGNEES,
     workItemObjectiveMetadataWidgets.LABELS,
@@ -1438,6 +1468,7 @@ export const workItemHierarchyTreeResponse = {
         __typename: 'WorkItemPermissions',
       },
       confidential: false,
+      reference: 'test-project-path#2',
       namespace: {
         __typename: 'Project',
         id: '1',
@@ -1467,6 +1498,7 @@ export const workItemHierarchyTreeResponse = {
                 title: 'Objective 2',
                 state: 'OPEN',
                 confidential: false,
+                reference: 'test-project-path#13',
                 createdAt: '2022-08-03T12:41:54Z',
                 closedAt: null,
                 webUrl: '/gitlab-org/gitlab-test/-/work_items/13',

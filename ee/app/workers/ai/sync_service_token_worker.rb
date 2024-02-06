@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# !!! WARNING !!!
+# We keep it for compatibility during 16.9. Planned for removal in future releases.
+# Starting 16.10, apply all changes to Cloud::SyncServiceTokenWorker instead.
+# Refer to https://gitlab.com/groups/gitlab-org/-/epics/12544.
 module Ai
   class SyncServiceTokenWorker
     include ApplicationWorker
@@ -19,7 +23,7 @@ module Ai
     def perform
       return unless ::Feature.enabled?(:use_sync_service_token_worker)
 
-      result = ::Ai::SyncServiceAccessTokenService.new.execute
+      result = ::CloudConnector::SyncCloudConnectorAccessService.new.execute
 
       log_extra_metadata_on_done(:error_message, result[:message]) unless result.success?
     end

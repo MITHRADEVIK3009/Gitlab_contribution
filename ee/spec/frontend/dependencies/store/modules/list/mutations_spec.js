@@ -148,4 +148,34 @@ describe('Dependencies mutations', () => {
       expect(sortState.sortOrder).toBe(SORT_ASCENDING);
     });
   });
+
+  describe(types.TOGGLE_VULNERABILITY_ITEM_LOADING, () => {
+    const item = { occurrenceId: 1 };
+
+    it('toggles the selected item', () => {
+      mutations[types.TOGGLE_VULNERABILITY_ITEM_LOADING](state, item);
+
+      expect(state.vulnerabilityItemsLoading).toEqual([item]);
+
+      mutations[types.TOGGLE_VULNERABILITY_ITEM_LOADING](state, item);
+
+      expect(state.vulnerabilityItemsLoading).toEqual([]);
+    });
+  });
+
+  describe(types.SET_VULNERABILITIES, () => {
+    const payload = [{ occurrence_id: 1 }];
+
+    it('sets the vulnerability data', () => {
+      mutations[types.SET_VULNERABILITIES](state, payload);
+
+      expect(state.vulnerabilityInfo).toStrictEqual({ 1: payload });
+    });
+
+    it('does not set vulnerability data if empty', () => {
+      mutations[types.SET_VULNERABILITIES](state, []);
+
+      expect(state.vulnerabilityInfo).toEqual({});
+    });
+  });
 });

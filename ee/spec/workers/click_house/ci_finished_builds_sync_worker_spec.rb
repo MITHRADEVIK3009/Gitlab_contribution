@@ -40,12 +40,12 @@ RSpec.describe ClickHouse::CiFinishedBuildsSyncWorker, :click_house, :freeze_tim
 
     context 'when an error is reported from service' do
       before do
-        allow(ClickHouse::Client).to receive(:database_configured?).and_return(false)
+        allow(Gitlab::ClickHouse).to receive(:configured?).and_return(false)
       end
 
       it 'skips execution' do
         expect(worker).to receive(:log_extra_metadata_on_done)
-          .with(:result, { message: 'ClickHouse database is not configured', reason: :db_not_configured })
+          .with(:result, { message: 'Disabled: ClickHouse database is not configured.', reason: :db_not_configured })
 
         perform
       end
@@ -99,6 +99,6 @@ RSpec.describe ClickHouse::CiFinishedBuildsSyncWorker, :click_house, :freeze_tim
   end
 
   def ci_finished_builds_row_count
-    ClickHouse::Client.select('SELECT COUNT(*) AS count FROM ci_finished_builds', :main).first['count']
+    ClickHouse::Client.select('SELECT COUNT(*) AS count FROM ci_finished_builds FINAL', :main).first['count']
   end
 end

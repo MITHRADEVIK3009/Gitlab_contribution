@@ -4,9 +4,9 @@ require 'spec_helper'
 
 RSpec.describe 'Project', feature_category: :groups_and_projects do
   describe 'Custom instance-level projects templates' do
-    let(:user) { create(:user) }
-    let(:group) { create(:group) }
-    let!(:projects) { create_list(:project, 3, :public, :metrics_dashboard_enabled, namespace: group) }
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { create(:group) }
+    let_it_be(:projects) { create_list(:project, 3, :public, :metrics_dashboard_enabled, namespace: group) }
 
     before do
       stub_ee_application_setting(custom_project_templates_group_id: group.id)
@@ -39,7 +39,14 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
         end
       end
 
-      it 'allows creation from custom project template', :js do
+      it 'renders a Preview link for instance templates', :js do
+        click_link 'Create from template'
+        click_link 'Instance'
+
+        expect(page).to have_link('Preview', href: "/#{projects.first.full_path}")
+      end
+
+      it 'allows creation from custom project template', :js, :sidekiq_inline do
         new_path = 'example-custom-project-template'
         new_name = 'Example Custom Project Template'
 
@@ -50,10 +57,7 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
           # Have to reset it to '' so it overwrites rather than appends
           fill_in('project_path', with: '')
           fill_in('project_path', with: new_path)
-
-          Sidekiq::Testing.inline! do
-            click_button 'Create project'
-          end
+          click_button 'Create project'
         end
 
         expect(page).to have_content new_name
@@ -62,7 +66,7 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
         expect(Project.last.path).to eq new_path
       end
 
-      it 'allows creation from custom project template using only the name', :js do
+      it 'allows creation from custom project template using only the name', :js, :sidekiq_inline do
         new_path = 'example-custom-project-template'
         new_name = 'Example Custom Project Template'
 
@@ -70,10 +74,7 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
 
         page.within '.project-fields-form' do
           fill_in('project_name', with: new_name)
-
-          Sidekiq::Testing.inline! do
-            click_button 'Create project'
-          end
+          click_button 'Create project'
         end
 
         expect(page).to have_content new_name
@@ -82,7 +83,7 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
         expect(Project.last.path).to eq new_path
       end
 
-      it 'allows creation from custom project template using only the path', :js do
+      it 'allows creation from custom project template using only the path', :js, :sidekiq_inline do
         new_path = 'example-custom-project-template'
         new_name = 'Example Custom Project Template'
 
@@ -90,10 +91,7 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
 
         page.within '.project-fields-form' do
           fill_in('project_path', with: new_path)
-
-          Sidekiq::Testing.inline! do
-            click_button 'Create project'
-          end
+          click_button 'Create project'
         end
 
         expect(page).to have_content new_name

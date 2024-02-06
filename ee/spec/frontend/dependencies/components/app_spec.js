@@ -30,6 +30,7 @@ describe('DependenciesApp component', () => {
     documentationPath: TEST_HOST,
     supportDocumentationPath: `${TEST_HOST}/dependency_scanning#supported-languages`,
     namespaceType: 'project',
+    vulnerabilitiesEndpoint: `/vulnerabilities`,
   };
 
   const factory = ({ provide } = {}) => {
@@ -173,9 +174,9 @@ describe('DependenciesApp component', () => {
         factory({ provide: { namespaceType: 'group' } });
       });
 
-      it('dispatches setSortField with packager', () => {
+      it('dispatches setSortField with severity', () => {
         expect(store.dispatch.mock.calls).toEqual(
-          expect.arrayContaining([['setSortField', 'packager']]),
+          expect.arrayContaining([['setSortField', 'severity']]),
         );
       });
     });

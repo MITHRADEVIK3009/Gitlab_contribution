@@ -4,11 +4,10 @@ import VueApollo from 'vue-apollo';
 import { fullEpicBoardId } from 'ee_component/boards/boards_util';
 
 import BoardApp from '~/boards/components/board_app.vue';
-import store from '~/boards/stores';
 
 import '~/boards/filters/due_date_filters';
 import {
-  NavigationType,
+  navigationType,
   isLoggedIn,
   parseBoolean,
   convertObjectPropsToCamelCase,
@@ -38,7 +37,6 @@ function mountBoardApp(el) {
   new Vue({
     el,
     name: 'BoardRoot',
-    store,
     apolloProvider,
     provide: {
       initialBoardId: fullEpicBoardId(boardId),
@@ -98,7 +96,7 @@ export default () => {
   // check for browser back and trigger a hard reload to circumvent browser caching.
   window.addEventListener('pageshow', (event) => {
     const isNavTypeBackForward =
-      window.performance && window.performance.navigation.type === NavigationType.TYPE_BACK_FORWARD;
+      window.performance && window.performance.navigation.type === navigationType.TYPE_BACK_FORWARD;
 
     if (event.persisted || isNavTypeBackForward) {
       window.location.reload();

@@ -5,6 +5,7 @@ import PaginatedDependenciesTable from 'ee/dependencies/components/paginated_dep
 import createStore from 'ee/dependencies/store';
 import { DEPENDENCY_LIST_TYPES } from 'ee/dependencies/store/constants';
 import TablePagination from '~/vue_shared/components/pagination/table_pagination.vue';
+import { TEST_HOST } from 'helpers/test_constants';
 import mockDependenciesResponse from '../store/modules/list/data/mock_dependencies.json';
 
 describe('PaginatedDependenciesTable component', () => {
@@ -18,6 +19,7 @@ describe('PaginatedDependenciesTable component', () => {
     wrapper = shallowMount(PaginatedDependenciesTable, {
       store,
       propsData: { ...props },
+      provide: { vulnerabilitiesEndpoint: TEST_HOST },
     });
   };
 
@@ -46,6 +48,8 @@ describe('PaginatedDependenciesTable component', () => {
     expectComponentWithProps(DependenciesTable, {
       dependencies: mockDependenciesResponse.dependencies,
       isLoading: store.state[namespace].isLoading,
+      vulnerabilityItemsLoading: store.state[namespace].vulnerabilityItemsLoading,
+      vulnerabilityInfo: store.state[namespace].vulnerabilityInfo,
     });
   });
 
@@ -61,6 +65,17 @@ describe('PaginatedDependenciesTable component', () => {
     wrapper.vm.fetchPage(page);
     expect(store.dispatch).toHaveBeenCalledTimes(1);
     expect(store.dispatch).toHaveBeenCalledWith(`${namespace}/fetchDependencies`, { page });
+  });
+
+  it('dispatches fetch vulnerabilities', async () => {
+    const item = {};
+    const table = wrapper.findComponent(DependenciesTable);
+    await table.vm.$emit('row-click', item);
+
+    expect(store.dispatch).toHaveBeenCalledWith(`${namespace}/fetchVulnerabilities`, {
+      item,
+      vulnerabilitiesEndpoint: TEST_HOST,
+    });
   });
 
   describe('when the list is loading', () => {

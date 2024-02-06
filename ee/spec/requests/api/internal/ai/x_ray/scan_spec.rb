@@ -70,16 +70,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
         end
       end
 
-      context 'when use_cloud_connector_lb is disabled' do
-        let(:endpoint) { 'https://codesuggestions.gitlab.com/v1/x-ray/libraries' }
-
-        before do
-          stub_feature_flags(use_cloud_connector_lb: false)
-        end
-
-        include_examples 'sends request to the XRay libraries'
-      end
-
       include_examples 'sends request to the XRay libraries'
     end
 
@@ -138,9 +128,9 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
             end
 
             it 'checks ServiceAccessToken', :aggregate_failures do
-              token_double = instance_double(::Ai::ServiceAccessToken)
+              token_double = instance_double(::CloudConnector::ServiceAccessToken)
               expect(token_double).to receive(:token).and_return(ai_gateway_token)
-              expect(::Ai::ServiceAccessToken).to receive_message_chain(:active, :last)
+              expect(::CloudConnector::ServiceAccessToken).to receive_message_chain(:active, :last)
                                                     .and_return(token_double)
 
               post_api
@@ -159,8 +149,8 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
 
               before do
                 allow(Gitlab::CurrentSettings).to receive(:uuid).and_return(instance_uuid)
-                token_double = instance_double(::Ai::ServiceAccessToken, token: ai_gateway_token)
-                allow(::Ai::ServiceAccessToken).to receive_message_chain(:active, :last)
+                token_double = instance_double(::CloudConnector::ServiceAccessToken, token: ai_gateway_token)
+                allow(::CloudConnector::ServiceAccessToken).to receive_message_chain(:active, :last)
                                                      .and_return(token_double)
               end
 
@@ -178,8 +168,8 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
                   relative_url_root: "http://#{hostname}"
                 })
 
-                token_double = instance_double(::Ai::ServiceAccessToken, token: ai_gateway_token)
-                allow(::Ai::ServiceAccessToken).to receive_message_chain(:active, :last)
+                token_double = instance_double(::CloudConnector::ServiceAccessToken, token: ai_gateway_token)
+                allow(::CloudConnector::ServiceAccessToken).to receive_message_chain(:active, :last)
                                                      .and_return(token_double)
               end
 
@@ -217,7 +207,7 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
       context 'with code suggestions enabled on namespace level' do
         before do
           namespace.namespace_settings.update!(code_suggestions: true)
-          allow_next_instance_of(Gitlab::Ai::AccessToken) do |instance|
+          allow_next_instance_of(Gitlab::CloudConnector::SelfIssuedToken) do |instance|
             allow(instance).to receive(:encoded).and_return(ai_gateway_token)
           end
         end

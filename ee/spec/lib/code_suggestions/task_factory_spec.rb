@@ -23,7 +23,7 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
     subject(:get_task) { described_class.new(current_user, params: params).task }
 
     shared_examples 'correct task initializer' do
-      it 'creates task with model family param' do
+      it 'creates task with correct params' do
         expect(expected_class).to receive(:new).with(**expected_params)
 
         get_task
@@ -41,10 +41,10 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
 
     context 'when code completion' do
       let(:expected_class) { ::CodeSuggestions::Tasks::CodeCompletion }
-      let(:expected_family) { described_class::VERTEX_AI }
+      let(:expected_project) { nil }
       let(:expected_params) do
         {
-          params: params.merge(code_completion_model_family: expected_family),
+          params: params,
           unsafe_passthrough_params: {}
         }
       end
@@ -55,23 +55,20 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
         end
       end
 
-      it_behaves_like 'correct task initializer' do
-        let(:expected_family) { described_class::VERTEX_AI }
-      end
+      it_behaves_like 'correct task initializer'
     end
 
     context 'when code generation' do
       let(:expected_class) { ::CodeSuggestions::Tasks::CodeGeneration }
-      let(:expected_family) { described_class::VERTEX_AI }
       let(:expected_project) { nil }
       let(:expected_params) do
         {
           params: params.merge(
-            code_generation_model_family: expected_family,
             instruction: 'instruction',
             prefix: 'trimmed prefix',
             project: expected_project,
-            model_name: described_class::ANTHROPIC_MODEL
+            model_name: described_class::ANTHROPIC_MODEL,
+            current_user: current_user
           ),
           unsafe_passthrough_params: {}
         }
@@ -85,9 +82,7 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
         end
       end
 
-      it_behaves_like 'correct task initializer' do
-        let(:expected_family) { described_class::ANTHROPIC }
-      end
+      it_behaves_like 'correct task initializer'
 
       context 'with project' do
         let_it_be(:expected_project) { create(:project) }
@@ -116,10 +111,6 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
                                           current_user: current_user,
                                           params: { full_paths: [expected_project.full_path] }
                                         )
-        end
-
-        it_behaves_like 'correct task initializer' do
-          let(:expected_family) { described_class::ANTHROPIC }
         end
       end
     end

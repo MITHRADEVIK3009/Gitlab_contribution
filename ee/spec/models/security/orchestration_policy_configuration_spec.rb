@@ -34,6 +34,33 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
   end
 
+  shared_examples 'does not deletes merge request approval rules of merged MR' do
+    context 'with approval rules for merged MRs' do
+      let(:merge_request_to_be_merged) do
+        create(:merge_request,
+          target_project: project,
+          source_project: project,
+          source_branch: 'feature-1')
+      end
+
+      let!(:approval_merge_rule_merged_mr) do
+        create(:report_approver_rule,
+          :scan_finding,
+          merge_request: merge_request_to_be_merged,
+          security_orchestration_policy_configuration_id: security_orchestration_policy_configuration_id)
+      end
+
+      before do
+        merge_request_to_be_merged.mark_as_merged!
+      end
+
+      it 'does not deletes merge request approval rules of merged MRs' do
+        subject
+        expect(ApprovalMergeRequestRule.find(approval_merge_rule_merged_mr.id)).to be_present
+      end
+    end
+  end
+
   describe 'associations' do
     it { is_expected.to belong_to(:project).inverse_of(:security_orchestration_policy_configuration) }
     it { is_expected.to belong_to(:namespace).inverse_of(:security_orchestration_policy_configuration) }
@@ -199,7 +226,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
   end
 
   describe '#policy_by_type' do
-    subject { security_orchestration_policy_configuration.policy_by_type(:scan_execution_policy) }
+    subject(:policies) { security_orchestration_policy_configuration.policy_by_type(type) }
 
     before do
       allow(security_policy_management_project).to receive(:repository).and_return(repository)
@@ -207,18 +234,62 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
 
     context 'when policy is present' do
-      let(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [build(:scan_execution_policy, name: 'Run DAST in every pipeline' )]) }
+      let(:policy_yaml) do
+        build(:orchestration_policy_yaml,
+          scan_execution_policy: [build(:scan_execution_policy, name: 'Run DAST in every pipeline')],
+          scan_result_policy: [build(:scan_result_policy, name: 'Require approvals for scan result policy')],
+          approval_policy: [build(:approval_policy, name: 'Require approvals for approval policy')]
+        )
+      end
 
-      it 'retrieves policy by type' do
-        expect(subject.first[:name]).to eq('Run DAST in every pipeline')
+      context 'when type is a string' do
+        let(:type) { :scan_execution_policy }
+
+        it 'retrieves policy by type' do
+          expect(policies.first[:name]).to eq('Run DAST in every pipeline')
+        end
+      end
+
+      context 'when type is an array' do
+        let(:type) { %i[scan_result_policy approval_policy] }
+
+        it 'retrieves all applicable policies by type' do
+          expect(policies.size).to eq(2)
+          expect(policies.pluck(:name))
+            .to contain_exactly 'Require approvals for scan result policy', 'Require approvals for approval policy'
+        end
+      end
+    end
+
+    context 'when type does not match any existing policy' do
+      let(:type) { :scan_result_policy }
+      let(:policy_yaml) do
+        build(:orchestration_policy_yaml,
+          scan_execution_policy: [build(:scan_execution_policy, name: 'Run DAST in every pipeline')])
+      end
+
+      it 'returns an empty array' do
+        expect(policies).to eq([])
       end
     end
 
     context 'when policy is nil' do
       let(:policy_yaml) { nil }
 
-      it 'returns an empty array' do
-        expect(subject).to eq([])
+      context 'when type is a string' do
+        let(:type) { :scan_execution_policy }
+
+        it 'returns an empty array' do
+          expect(policies).to eq([])
+        end
+      end
+
+      context 'when type is an array' do
+        let(:type) { %i[scan_result_policy approval_policy] }
+
+        it 'returns an empty array' do
+          expect(policies).to eq([])
+        end
       end
     end
   end
@@ -434,7 +505,8 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
       specify do
         expect(errors).to contain_exactly("root is missing required keys: scan_execution_policy",
-          "root is missing required keys: scan_result_policy")
+          "root is missing required keys: scan_result_policy",
+          "root is missing required keys: approval_policy")
       end
     end
 
@@ -711,7 +783,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       it_behaves_like "policy_scope"
     end
 
-    describe "scan result policies" do
+    shared_examples_for "approval policy validations" do |type|
       let(:scan_execution_policy) { nil }
       let(:scan_result_policy) { build(:scan_result_policy, rules: rules, actions: actions, policy_scope: policy_scope) }
       let(:rules) { [rule].compact }
@@ -727,7 +799,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             end
 
             specify do
-              expect(errors).to include("property '/scan_result_policy/0' is missing required keys: #{key}")
+              expect(errors).to include("property '/#{type}/0' is missing required keys: #{key}")
             end
           end
         end
@@ -740,7 +812,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
             specify do
               expect(errors).to contain_exactly(
-                "property '/scan_result_policy/0/rules/0' is missing required keys: #{key}")
+                "property '/#{type}/0/rules/0' is missing required keys: #{key}")
             end
           end
         end
@@ -752,7 +824,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             end
 
             specify do
-              expect(errors).to contain_exactly("property '/scan_result_policy/0/name' is invalid: error_type=minLength")
+              expect(errors).to contain_exactly("property '/#{type}/0/name' is invalid: error_type=minLength")
             end
           end
 
@@ -762,7 +834,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             end
 
             specify do
-              expect(errors).to contain_exactly("property '/scan_result_policy/0/name' is invalid: error_type=maxLength")
+              expect(errors).to contain_exactly("property '/#{type}/0/name' is invalid: error_type=maxLength")
             end
           end
         end
@@ -775,7 +847,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
             specify do
               expect(errors.count).to be(1)
-              expect(errors.first).to match("property '/scan_result_policy/0/rules/0/type' is not one of")
+              expect(errors.first).to match("property '/#{type}/0/rules/0/type' is not one of")
             end
           end
         end
@@ -801,7 +873,8 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
                 remove_approvals_with_new_commit: true,
                 require_password_to_approve: false,
                 block_branch_modification: true,
-                prevent_pushing_and_force_pushing: true
+                prevent_pushing_and_force_pushing: true,
+                block_group_branch_modification: true
               }
             end
 
@@ -813,6 +886,24 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
             specify do
               expect(errors).to be_empty
+            end
+          end
+
+          describe "block_group_branch_modification" do
+            context "in object form" do
+              let(:approval_settings) { { enabled: true } }
+
+              specify do
+                expect(errors).to be_empty
+              end
+
+              context "with exceptions" do
+                let(:approval_settings) { { enabled: true, exceptions: %w[foobar] } }
+
+                specify do
+                  expect(errors).to be_empty
+                end
+              end
             end
           end
         end
@@ -831,7 +922,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
             specify do
               expect(errors).to include(
-                "property '/scan_result_policy/0/actions/0/approvals_required' is invalid: error_type=maximum")
+                "property '/#{type}/0/actions/0/approvals_required' is invalid: error_type=maximum")
             end
           end
 
@@ -855,7 +946,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
               specify do
                 expect(errors).to contain_exactly(
-                  "property '/scan_result_policy/0/actions/0/user_approvers' is invalid: error_type=minItems")
+                  "property '/#{type}/0/actions/0/user_approvers' is invalid: error_type=minItems")
               end
             end
           end
@@ -874,7 +965,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
               specify do
                 expect(errors).to contain_exactly(
-                  "property '/scan_result_policy/0/actions/0/user_approvers_ids' is invalid: error_type=minItems")
+                  "property '/#{type}/0/actions/0/user_approvers_ids' is invalid: error_type=minItems")
               end
             end
           end
@@ -893,7 +984,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
               specify do
                 expect(errors).to contain_exactly(
-                  "property '/scan_result_policy/0/actions/0/group_approvers' is invalid: error_type=minItems")
+                  "property '/#{type}/0/actions/0/group_approvers' is invalid: error_type=minItems")
               end
             end
           end
@@ -912,7 +1003,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
               specify do
                 expect(errors).to contain_exactly(
-                  "property '/scan_result_policy/0/actions/0/group_approvers_ids' is invalid: error_type=minItems")
+                  "property '/#{type}/0/actions/0/group_approvers_ids' is invalid: error_type=minItems")
               end
             end
           end
@@ -931,7 +1022,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
               specify do
                 expect(errors.count).to be(1)
-                expect(errors.first).to match("property '/scan_result_policy/0/actions/0/role_approvers/0' is not one of")
+                expect(errors.first).to match("property '/#{type}/0/actions/0/role_approvers/0' is not one of")
               end
             end
           end
@@ -946,8 +1037,8 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           end
 
           specify do
-            expect(errors).to contain_exactly("property '/scan_result_policy/0' is missing required keys: actions",
-              "property '/scan_result_policy/0' is missing required keys: approval_settings")
+            expect(errors).to contain_exactly("property '/#{type}/0' is missing required keys: actions",
+              "property '/#{type}/0' is missing required keys: approval_settings")
           end
         end
 
@@ -1008,7 +1099,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             end
 
             specify do
-              expect(errors).to contain_exactly("property '/scan_result_policy/0/rules/0' is invalid: error_type=oneOf")
+              expect(errors).to contain_exactly("property '/#{type}/0/rules/0' is invalid: error_type=oneOf")
             end
           end
         end
@@ -1027,7 +1118,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             end
 
             specify do
-              expect(errors).to contain_exactly("property '/scan_result_policy/0/rules/0' is invalid: error_type=oneOf")
+              expect(errors).to contain_exactly("property '/#{type}/0/rules/0' is invalid: error_type=oneOf")
             end
           end
         end
@@ -1040,8 +1131,8 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
           specify do
             expect(errors).to contain_exactly(
-              "property '/scan_result_policy/0/rules/0' is missing required keys: branch_type",
-              "property '/scan_result_policy/0/rules/0' is missing required keys: branches")
+              "property '/#{type}/0/rules/0' is missing required keys: branch_type",
+              "property '/#{type}/0/rules/0' is missing required keys: branches")
           end
         end
       end
@@ -1071,7 +1162,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
           specify do
             expect(errors).to contain_exactly(
-              "property '/scan_result_policy/0/rules/0/scanners/0' is invalid: error_type=minLength")
+              "property '/#{type}/0/rules/0/scanners/0' is invalid: error_type=minLength")
           end
         end
 
@@ -1082,7 +1173,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
           specify do
             expect(errors.count).to be(1)
-            expect(errors.first).to match("property '/scan_result_policy/0/rules/0/severity_levels/0' is not one of")
+            expect(errors.first).to match("property '/#{type}/0/rules/0/severity_levels/0' is not one of")
           end
         end
 
@@ -1094,7 +1185,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           specify do
             expect(errors.count).to be(1)
             expect(errors.first).to match(
-              "property '/scan_result_policy/0/rules/0/vulnerability_states/0' is not one of")
+              "property '/#{type}/0/rules/0/vulnerability_states/0' is not one of")
           end
         end
 
@@ -1122,7 +1213,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
               specify do
                 expect(errors.count).to eq(1)
                 expect(errors.first).to(
-                  match "property '/scan_result_policy/0/rules/0/vulnerability_age' is missing required keys: #{key}"
+                  match "property '/#{type}/0/rules/0/vulnerability_age' is missing required keys: #{key}"
                 )
               end
             end
@@ -1134,7 +1225,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             specify do
               expect(errors.count).to eq(1)
               expect(errors.first).to(
-                match "property '/scan_result_policy/0/rules/0/vulnerability_age/additional' is invalid"
+                match "property '/#{type}/0/rules/0/vulnerability_age/additional' is invalid"
               )
             end
           end
@@ -1146,7 +1237,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           {
             type: "license_finding",
             branches: %w[master],
-            match_on_inclusion: true,
+            match_on_inclusion_license: true,
             license_types: %w[BSD MIT],
             license_states: %w[newly_detected detected]
           }
@@ -1154,8 +1245,59 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
         specify { expect(errors).to be_empty }
 
-        it_behaves_like "scan result policy", %i[match_on_inclusion license_types license_states]
         it_behaves_like 'rule has branches or branch_type'
+
+        shared_examples 'missing required_property on one_of' do |missing_property, alternative_property|
+          before do
+            rule.delete(missing_property)
+          end
+
+          specify do
+            expect(errors).to include(
+              "property '/#{type}/0/rules/0' is missing required keys: #{alternative_property}, #{missing_property}",
+              "property '/#{type}/0/rules/0' is missing required keys: #{missing_property}"
+            )
+          end
+        end
+
+        context "without match_on_inclusion or match_on_inclusion_license" do
+          before do
+            rule.delete(:match_on_inclusion_license)
+          end
+
+          specify do
+            expect(errors).to include(
+              "property '/#{type}/0/rules/0' is missing required keys: match_on_inclusion",
+              "property '/#{type}/0/rules/0' is missing required keys: match_on_inclusion_license"
+            )
+          end
+        end
+
+        context "with match_on_inclusion_license" do
+          it_behaves_like 'missing required_property on one_of', :license_types, :match_on_inclusion
+          it_behaves_like 'missing required_property on one_of', :license_states, :match_on_inclusion
+        end
+
+        context "with match_on_inclusion" do
+          before do
+            rule[:match_on_inclusion] = true
+          end
+
+          context "with match_on_inclusion_license" do
+            specify do
+              expect(errors).to include("property '/#{type}/0/rules/0' is invalid: error_type=oneOf")
+            end
+          end
+
+          context "without match_on_inclusion_license" do
+            before do
+              rule.delete(:match_on_inclusion_license)
+            end
+
+            it_behaves_like 'missing required_property on one_of', :license_types, :match_on_inclusion_license
+            it_behaves_like 'missing required_property on one_of', :license_states, :match_on_inclusion_license
+          end
+        end
 
         describe "license_types" do
           before do
@@ -1164,7 +1306,39 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
           specify do
             expect(errors).to contain_exactly(
-              "property '/scan_result_policy/0/rules/0/license_types/0' is invalid: error_type=minLength")
+              "property '/#{type}/0/rules/0/license_types/0' is invalid: error_type=minLength")
+          end
+
+          context "when too long" do
+            before do
+              rule[:license_types] = ["a" * 256]
+            end
+
+            specify do
+              expect(errors).to contain_exactly("property '/#{type}/0/rules/0/license_types/0' is invalid: error_type=maxLength")
+            end
+          end
+
+          context "with repeated licenses" do
+            before do
+              rule[:license_types] = ["a"] * 2
+            end
+
+            specify do
+              expect(errors).to contain_exactly("property '/#{type}/0/rules/0/license_types' is invalid: error_type=uniqueItems")
+            end
+          end
+
+          context "with too many licenses" do
+            before do
+              licenses = []
+              1001.times { |i| licenses << "License #{i}" }
+              rule[:license_types] = licenses
+            end
+
+            specify do
+              expect(errors).to contain_exactly("property '/#{type}/0/rules/0/license_types' is invalid: error_type=maxItems")
+            end
           end
         end
 
@@ -1176,7 +1350,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
             specify do
               expect(errors).to contain_exactly(
-                "property '/scan_result_policy/0/rules/0/license_states' is invalid: error_type=minItems")
+                "property '/#{type}/0/rules/0/license_states' is invalid: error_type=minItems")
             end
           end
 
@@ -1188,7 +1362,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             specify do
               expect(errors.count).to be(1)
               expect(errors.first).to match(
-                "property '/scan_result_policy/0/rules/0/license_states/0' is not one of")
+                "property '/#{type}/0/rules/0/license_states/0' is not one of")
             end
           end
         end
@@ -1215,8 +1389,22 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
           specify do
             expect(errors).to contain_exactly(
-              "property '/scan_result_policy/0/rules/0/commits' is not one of: [\"any\", \"unsigned\"]")
+              "property '/#{type}/0/rules/0/commits' is not one of: [\"any\", \"unsigned\"]")
           end
+        end
+      end
+    end
+
+    describe "scan result policies" do
+      it_behaves_like 'approval policy validations', 'scan_result_policy'
+    end
+
+    describe "approval policies" do
+      it_behaves_like 'approval policy validations', 'approval_policy' do
+        let(:policy_yaml) do
+          {
+            approval_policy: [scan_result_policy].compact
+          }
         end
       end
     end
@@ -1436,6 +1624,35 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
   end
 
+  describe '#applicable_scan_result_policies_for_project' do
+    let_it_be(:namespace_settings) do
+      create(:namespace_settings, toggle_security_policies_policy_scope: true)
+    end
+
+    let_it_be(:group) { create(:group, namespace_settings: namespace_settings) }
+    let_it_be(:project) { create(:project, :repository, group: group) }
+    let(:policy_yaml) do
+      build(:orchestration_policy_yaml, scan_result_policy: [
+        build(:scan_result_policy, name: 'Active policy'),
+        build(:scan_result_policy, name: 'Disabled policy', enabled: false),
+        build(:scan_result_policy, name: 'Not applicable policy', policy_scope: {
+          projects: {
+            excluding: [{ id: project.id }]
+          }
+        })
+      ])
+    end
+
+    subject(:applicable_policies) do
+      security_orchestration_policy_configuration.applicable_scan_result_policies_for_project(project)
+    end
+
+    it 'returns only active applicable policies' do
+      expect(applicable_policies).to be_one
+      expect(applicable_policies.first[:name]).to eq('Active policy')
+    end
+  end
+
   describe '#scan_result_policies' do
     let(:policy_yaml) { fixture_file('security_orchestration.yml', dir: 'ee') }
 
@@ -1547,6 +1764,8 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       it 'deletes merge request approval rules' do
         expect { delete_scan_finding_rules }.to change(ApprovalMergeRequestRule, :count).from(1).to(0)
       end
+
+      it_behaves_like 'does not deletes merge request approval rules of merged MR'
     end
 
     context 'when associated to a project' do
@@ -1611,6 +1830,8 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       it 'does not delete unrelated merge request approval rules' do
         expect { delete_scan_finding_rules_for_project }.to change(ApprovalMergeRequestRule, :count).from(2).to(1)
       end
+
+      it_behaves_like 'does not deletes merge request approval rules of merged MR'
     end
   end
 

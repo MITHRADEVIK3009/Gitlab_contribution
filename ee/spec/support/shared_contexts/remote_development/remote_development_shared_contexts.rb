@@ -274,8 +274,6 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # rubocop:enable Metrics/ParameterLists
   # rubocop:enable Metrics/CyclomaticComplexity
   # rubocop:enable Metrics/PerceivedComplexity
-
-  # noinspection RubyParameterNamingConvention - See https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/code-inspection/why-are-there-noinspection-comments/
   def create_workspace_rails_info(
     name:,
     namespace:,
@@ -591,21 +589,38 @@ RSpec.shared_context 'with remote development shared fixtures' do
             containers: [
               {
                 args: [
-                  "/projects/.gl-editor/start_server.sh"
+                  <<~"SH".chomp
+                    sshd_path=$(which sshd)
+                    if [ -x "$sshd_path" ]; then
+                      echo "Starting sshd on port ${GL_SSH_PORT}"
+                      $sshd_path -D -p $GL_SSH_PORT &
+                    else
+                      echo "'sshd' not found in path. Not starting SSH server."
+                    fi
+                    ${GL_TOOLS_DIR}/init_tools.sh
+                  SH
                 ],
                 command: %w[/bin/sh -c],
                 env: [
                   {
-                    name: "EDITOR_VOLUME_DIR",
-                    value: "/projects/.gl-editor"
+                    name: "GL_TOOLS_DIR",
+                    value: "/projects/.gl-tools"
                   },
                   {
-                    name: "EDITOR_PORT",
+                    name: "GL_EDITOR_LOG_LEVEL",
+                    value: "info"
+                  },
+                  {
+                    name: "GL_EDITOR_PORT",
                     value: "60001"
                   },
                   {
-                    name: "SSH_PORT",
+                    name: "GL_SSH_PORT",
                     value: "60022"
+                  },
+                  {
+                    name: "GL_EDITOR_ENABLE_MARKETPLACE",
+                    value: "true"
                   },
                   {
                     name: "PROJECTS_ROOT",
@@ -631,6 +646,49 @@ RSpec.shared_context 'with remote development shared fixtures' do
                     protocol: "TCP"
                   }
                 ],
+                resources: default_resources_per_workspace_container,
+                volumeMounts: [
+                  {
+                    mountPath: "/projects",
+                    name: "gl-workspace-data"
+                  },
+                  {
+                    name: "gl-workspace-variables",
+                    mountPath: variables_file_mount_path.to_s
+                  }
+                ],
+                securityContext: {
+                  allowPrivilegeEscalation: false,
+                  privileged: false,
+                  runAsNonRoot: true,
+                  runAsUser: 5001
+                },
+                envFrom: [
+                  {
+                    secretRef: {
+                      name: "#{workspace_name}-env-var"
+                    }
+                  }
+                ]
+              },
+              {
+                env: [
+                  {
+                    name: "MYSQL_ROOT_PASSWORD",
+                    value: "my-secret-pw"
+                  },
+                  {
+                    name: "PROJECTS_ROOT",
+                    value: "/projects"
+                  },
+                  {
+                    name: "PROJECT_SOURCE",
+                    value: "/projects"
+                  }
+                ],
+                image: "mysql",
+                imagePullPolicy: "Always",
+                name: "database-container",
                 resources: default_resources_per_workspace_container,
                 volumeMounts: [
                   {
@@ -718,16 +776,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
               {
                 env: [
                   {
-                    name: "EDITOR_VOLUME_DIR",
-                    value: "/projects/.gl-editor"
-                  },
-                  {
-                    name: "EDITOR_PORT",
-                    value: "60001"
-                  },
-                  {
-                    name: "SSH_PORT",
-                    value: "60022"
+                    name: "GL_TOOLS_DIR",
+                    value: "/projects/.gl-tools"
                   },
                   {
                     name: "PROJECTS_ROOT",
@@ -738,9 +788,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
                     value: "/projects"
                   }
                 ],
-                image: "registry.gitlab.com/gitlab-org/gitlab-web-ide-vscode-fork/web-ide-injector:4",
+                image: "registry.gitlab.com/gitlab-org/gitlab-web-ide-vscode-fork/web-ide-injector:7",
                 imagePullPolicy: "Always",
-                name: "gl-editor-injector-gl-editor-injector-command-2",
+                name: "gl-tools-injector-gl-tools-injector-command-2",
                 resources: {
                   limits: {
                     cpu: "500m",
@@ -1064,12 +1114,10 @@ RSpec.shared_context 'with remote development shared fixtures' do
     end
   end
 
-  # noinspection RubyInstanceMethodNamingConvention - See https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/code-inspection/why-are-there-noinspection-comments/
   def get_workspace_host_template_annotation(workspace_name, dns_zone)
     "{{.port}}-#{workspace_name}.#{dns_zone}"
   end
 
-  # noinspection RubyInstanceMethodNamingConvention - See https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/code-inspection/why-are-there-noinspection-comments/
   def get_workspace_host_template_env_var(workspace_name, dns_zone)
     "${PORT}-#{workspace_name}.#{dns_zone}"
   end

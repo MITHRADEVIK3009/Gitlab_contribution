@@ -106,7 +106,7 @@ module EE
 
     def permanent_delete_message(project)
       message = _('This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} and everything this project contains. %{strongOpen}There is no going back.%{strongClose}')
-      html_escape(message) % remove_message_data(project)
+      ERB::Util.html_escape(message) % remove_message_data(project)
     end
 
     def marked_for_removal_message(project)
@@ -118,7 +118,7 @@ module EE
                   _("This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} on %{date} and everything this project contains. %{strongOpen}There is no going back.%{strongClose}")
                 end
 
-      html_escape(message) % remove_message_data(project).merge(date: date)
+      ERB::Util.html_escape(message) % remove_message_data(project).merge(date: date)
     end
 
     def permanent_deletion_date(date)
@@ -176,7 +176,7 @@ module EE
 
     def group_project_templates_count(group_id)
       if ::Feature.enabled?(:project_templates_without_min_access, current_user)
-        projects_not_aimed_for_deletions_for(group_id).count do |project|
+        preloaded_projects(group_id).count do |project|
           can?(current_user, :download_code, project)
         end
       else
@@ -186,7 +186,7 @@ module EE
 
     def group_project_templates(group)
       if ::Feature.enabled?(:project_templates_without_min_access, current_user)
-        projects_not_aimed_for_deletions_for(group.id).select do |project|
+        preloaded_projects(group.id).select do |project|
           can?(current_user, :download_code, project)
         end
       else
@@ -376,6 +376,14 @@ module EE
         .in_namespace(allowed_subgroups(group_id))
         .not_aimed_for_deletion
         .non_archived
+    end
+
+    def preloaded_projects(group_id)
+      projects = projects_not_aimed_for_deletions_for(group_id)
+
+      ::Preloaders::ProjectPolicyPreloader.new(projects, current_user).execute
+
+      projects
     end
   end
 end

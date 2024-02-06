@@ -172,13 +172,13 @@ msgid_plural "%d authors"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "%d candidate"
-msgid_plural "%d candidates"
+msgid "%d changed file"
+msgid_plural "%d changed files"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "%d changed file"
-msgid_plural "%d changed files"
+msgid "%d character over limit"
+msgid_plural "%d characters over limit"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -199,11 +199,6 @@ msgstr[1] ""
 
 msgid "%d comment"
 msgid_plural "%d comments"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "%d comment on this commit"
-msgid_plural "%d comments on this commit"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -686,6 +681,9 @@ msgid_plural "%{count} projects"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "%{count} related %{pluralized_subject}: %{links}"
+msgstr ""
+
 msgid "%{count} selected"
 msgstr ""
 
@@ -768,9 +766,6 @@ msgid "%{group_name} group members"
 msgstr ""
 
 msgid "%{group_name} is approaching the limit of available seats"
-msgstr ""
-
-msgid "%{group_name} uses group managed accounts. You need to create a new GitLab account which will be managed by %{group_name}."
 msgstr ""
 
 msgid "%{group_name}&%{epic_iid} &middot; created %{epic_created} by %{author}"
@@ -1275,6 +1270,12 @@ msgstr ""
 msgid "%{time} UTC"
 msgstr ""
 
+msgid "%{title} username."
+msgstr ""
+
+msgid "%{title} webhook (for example, `%{example}`)."
+msgstr ""
+
 msgid "%{totalCpu} (%{freeSpacePercentage}%{percentSymbol} free)"
 msgstr ""
 
@@ -1317,9 +1318,6 @@ msgstr ""
 msgid "%{user_name} (%{user_username}) was removed from the following escalation policies in %{project}:"
 msgstr ""
 
-msgid "%{user_name} profile page"
-msgstr ""
-
 msgid "%{username} has asked for a GitLab account on your instance %{host}:"
 msgstr ""
 
@@ -1342,6 +1340,9 @@ msgid "%{user} created an issue: %{issue_link}"
 msgstr ""
 
 msgid "%{user} user’s menu"
+msgstr ""
+
+msgid "%{value} is a reserved name"
 msgstr ""
 
 msgid "%{value} is not included in the list"
@@ -1585,11 +1586,6 @@ msgstr ""
 
 msgid "0 B"
 msgstr ""
-
-msgid "1 Code Quality finding"
-msgid_plural "%d Code Quality findings"
-msgstr[0] ""
-msgstr[1] ""
 
 msgid "1 Day"
 msgid_plural "%d Days"
@@ -1905,9 +1901,6 @@ msgstr ""
 msgid "A ready-to-go template for use with iOS Swift apps"
 msgstr ""
 
-msgid "A rebase is already in progress."
-msgstr ""
-
 msgid "A release with a date in the future is labeled as an %{linkStart}Upcoming Release%{linkEnd}."
 msgstr ""
 
@@ -1930,6 +1923,27 @@ msgid "AI actions"
 msgstr ""
 
 msgid "AI-generated summary"
+msgstr ""
+
+msgid "AIAgents|AI Agents"
+msgstr ""
+
+msgid "AIAgents|Agent name"
+msgstr ""
+
+msgid "AIAgents|An error has occurred when saving the agent."
+msgstr ""
+
+msgid "AIAgents|Create agent"
+msgstr ""
+
+msgid "AIAgents|New AI Agent"
+msgstr ""
+
+msgid "AIAgents|New agent"
+msgstr ""
+
+msgid "AIAgent|AI Agent: %{agentId}"
 msgstr ""
 
 msgid "AIPoweredSM|AI-powered features"
@@ -2109,6 +2123,9 @@ msgid "API Fuzzing"
 msgstr ""
 
 msgid "API Help"
+msgstr ""
+
+msgid "API authentication token from Campfire. To get the token, sign in to Campfire and select **My info**."
 msgstr ""
 
 msgid "API key"
@@ -2901,6 +2918,9 @@ msgid "Add an existing issue"
 msgstr ""
 
 msgid "Add an impersonation token"
+msgstr ""
+
+msgid "Add another branch"
 msgstr ""
 
 msgid "Add another link"
@@ -4301,6 +4321,9 @@ msgstr ""
 msgid "AdminUsers|user cap"
 msgstr ""
 
+msgid "Administrator users are required to enable Two-Factor Authentication for their account."
+msgstr ""
+
 msgid "Administrators"
 msgstr ""
 
@@ -4328,13 +4351,13 @@ msgstr ""
 msgid "Admin|CI/CD"
 msgstr ""
 
-msgid "Admin|Code Suggestions"
-msgstr ""
-
 msgid "Admin|Credentials"
 msgstr ""
 
 msgid "Admin|Deploy Keys"
+msgstr ""
+
+msgid "Admin|Duo Pro"
 msgstr ""
 
 msgid "Admin|Geo"
@@ -4458,6 +4481,24 @@ msgid "After you enable the integration, the following protected variables are c
 msgstr ""
 
 msgid "After you've reviewed these contribution guidelines, you'll be all set to"
+msgstr ""
+
+msgid "AiAgents|AI Agents"
+msgstr ""
+
+msgid "AiAgents|AI agent"
+msgstr ""
+
+msgid "AiAgents|Agent Name"
+msgstr ""
+
+msgid "AiAgents|Create and manage your AI Agents"
+msgstr ""
+
+msgid "AiAgents|Create your own AI Agents"
+msgstr ""
+
+msgid "AiAgents|Get started"
 msgstr ""
 
 msgid "Akismet"
@@ -4808,6 +4849,15 @@ msgstr ""
 msgid "Algorithm"
 msgstr ""
 
+msgid "Align column center"
+msgstr ""
+
+msgid "Align column left"
+msgstr ""
+
+msgid "Align column right"
+msgstr ""
+
 msgid "All"
 msgstr ""
 
@@ -5013,9 +5063,6 @@ msgid "Alt text"
 msgstr ""
 
 msgid "Alternate support URL for Help page and Help dropdown."
-msgstr ""
-
-msgid "Alternatively, you can convert your account to a managed account by the %{group_name} group."
 msgstr ""
 
 msgid "Amazon EKS"
@@ -5470,9 +5517,6 @@ msgstr ""
 msgid "An unexpected error occurred while communicating with the Web Terminal."
 msgstr ""
 
-msgid "An unexpected error occurred while loading the code quality diff."
-msgstr ""
-
 msgid "An unexpected error occurred while starting the Web Terminal."
 msgstr ""
 
@@ -5495,6 +5539,9 @@ msgid "Analytics dashboards"
 msgstr ""
 
 msgid "Analytics settings"
+msgstr ""
+
+msgid "Analytics| Last updated: %{recordedAt}"
 msgstr ""
 
 msgid "Analytics|A dashboard with that name already exists."
@@ -5542,9 +5589,6 @@ msgstr ""
 msgid "Analytics|Browser Family"
 msgstr ""
 
-msgid "Analytics|By GitLab"
-msgstr ""
-
 msgid "Analytics|Cancel"
 msgstr ""
 
@@ -5566,7 +5610,13 @@ msgstr ""
 msgid "Analytics|Continue editing"
 msgstr ""
 
+msgid "Analytics|Count of page views grouped weekly"
+msgstr ""
+
 msgid "Analytics|Create dashboard %{dashboardSlug}"
+msgstr ""
+
+msgid "Analytics|Create with GitLab Duo"
 msgstr ""
 
 msgid "Analytics|Create your dashboard"
@@ -5575,10 +5625,16 @@ msgstr ""
 msgid "Analytics|Create your visualization"
 msgstr ""
 
+msgid "Analytics|Created by GitLab"
+msgstr ""
+
 msgid "Analytics|Custom dashboards"
 msgstr ""
 
 msgid "Analytics|Custom events"
+msgstr ""
+
+msgid "Analytics|DORA performers score for %{namespaceName} group"
 msgstr ""
 
 msgid "Analytics|Dashboard description"
@@ -5645,6 +5701,9 @@ msgid "Analytics|Exclude anonymous users"
 msgstr ""
 
 msgid "Analytics|Failed to fetch data"
+msgstr ""
+
+msgid "Analytics|Generate visualization"
 msgstr ""
 
 msgid "Analytics|Host"
@@ -5734,6 +5793,9 @@ msgstr ""
 msgid "Analytics|Start by choosing a metric"
 msgstr ""
 
+msgid "Analytics|Statistics on top-level namespace usage. Usage data is a cumulative count, and updated monthly."
+msgstr ""
+
 msgid "Analytics|Tables"
 msgstr ""
 
@@ -5750,9 +5812,6 @@ msgid "Analytics|Updating dashboard %{dashboardSlug}"
 msgstr ""
 
 msgid "Analytics|Updating visualization %{visualizationName}"
-msgstr ""
-
-msgid "Analytics|Usage overview for %{namespaceName} group"
 msgstr ""
 
 msgid "Analytics|Use the visualization designer to create custom visualizations. After you save a visualization, you can add it to a dashboard."
@@ -6163,6 +6222,11 @@ msgstr ""
 msgid "Approval rejected."
 msgstr ""
 
+msgid "Approval required"
+msgid_plural "Approvals required"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Approval rules"
 msgstr ""
 
@@ -6240,9 +6304,6 @@ msgstr ""
 msgid "ApprovalRule|More than"
 msgstr ""
 
-msgid "ApprovalRule|Name"
-msgstr ""
-
 msgid "ApprovalRule|Need triage"
 msgstr ""
 
@@ -6259,6 +6320,9 @@ msgid "ApprovalRule|Reduce your time to merge."
 msgstr ""
 
 msgid "ApprovalRule|Resolved"
+msgstr ""
+
+msgid "ApprovalRule|Rule"
 msgstr ""
 
 msgid "ApprovalRule|Rule name"
@@ -6890,6 +6954,12 @@ msgid "Attaching the file failed."
 msgstr ""
 
 msgid "Attempted sign in to %{host} using an incorrect verification code"
+msgstr ""
+
+msgid "Attempted to destroy the pipeline trigger token but failed"
+msgstr ""
+
+msgid "Attempted to update the pipeline trigger token but failed"
 msgstr ""
 
 msgid "Audit Events"
@@ -7707,6 +7777,12 @@ msgstr ""
 msgid "BetaBadge|What's Beta?"
 msgstr ""
 
+msgid "BeyondIdentityService|API Token. User must have access to `git-commit-signing` endpoint."
+msgstr ""
+
+msgid "BeyondIdentity|Verify that GPG keys are authorized by Beyond Identity Authenticator."
+msgstr ""
+
 msgid "Bi-weekly code coverage"
 msgstr ""
 
@@ -7899,6 +7975,9 @@ msgstr ""
 msgid "BillingPlans|Spans the DevOps lifecycle"
 msgstr ""
 
+msgid "BillingPlans|Start a free Duo Pro trial"
+msgstr ""
+
 msgid "BillingPlans|Start a free Ultimate trial"
 msgstr ""
 
@@ -8058,13 +8137,13 @@ msgstr ""
 msgid "Billing|An error occurred while loading billable members list."
 msgstr ""
 
-msgid "Billing|An error occurred while loading details for the Code Suggestions add-on. If the problem persists, please %{supportLinkStart}contact support%{supportLinkEnd}."
+msgid "Billing|An error occurred while loading details for the Duo Pro add-on. If the problem persists, please %{supportLinkStart}contact support%{supportLinkEnd}."
 msgstr ""
 
 msgid "Billing|An error occurred while loading pending members list"
 msgstr ""
 
-msgid "Billing|An error occurred while loading users of the Code Suggestions add-on. If the problem persists, please %{supportLinkStart}contact support%{supportLinkEnd}."
+msgid "Billing|An error occurred while loading users of the Duo Pro add-on. If the problem persists, please %{supportLinkStart}contact support%{supportLinkEnd}."
 msgstr ""
 
 msgid "Billing|An error occurred while removing a billable member."
@@ -8082,10 +8161,10 @@ msgstr ""
 msgid "Billing|Enter at least three characters to search."
 msgstr ""
 
-msgid "Billing|Error assigning Code Suggestions add-on"
+msgid "Billing|Error assigning Duo Pro add-on"
 msgstr ""
 
-msgid "Billing|Error un-assigning Code Suggestions add-on"
+msgid "Billing|Error un-assigning Duo Pro add-on"
 msgstr ""
 
 msgid "Billing|Explore paid plans"
@@ -8150,7 +8229,7 @@ msgstr ""
 msgid "Billing|You can upgrade to a paid tier to get access to more features."
 msgstr ""
 
-msgid "Billing|You have assigned all available Code Suggestions add-on seats. Please %{salesLinkStart}contact sales%{salesLinkEnd} if you would like to purchase more seats."
+msgid "Billing|You have assigned all available Duo Pro add-on seats. Please %{salesLinkStart}contact sales%{salesLinkEnd} if you would like to purchase more seats."
 msgstr ""
 
 msgid "Billing|Your group recently changed to use the Free plan. %{over_limit_message} You can free up space for new members by removing those who no longer need access or toggling them to over-limit. To get an unlimited number of members, you can %{link_start}upgrade%{link_end} to a paid tier."
@@ -8343,12 +8422,6 @@ msgstr[1] ""
 msgid "Boards|An error occurred while creating the %{issuableType}. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while creating the epic. Please try again."
-msgstr ""
-
-msgid "Boards|An error occurred while creating the issue. Please try again."
-msgstr ""
-
 msgid "Boards|An error occurred while creating the list. Please try again."
 msgstr ""
 
@@ -8367,9 +8440,6 @@ msgstr ""
 msgid "Boards|An error occurred while fetching boards. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while fetching child groups. Please try again."
-msgstr ""
-
 msgid "Boards|An error occurred while fetching epics. Please try again."
 msgstr ""
 
@@ -8379,16 +8449,10 @@ msgstr ""
 msgid "Boards|An error occurred while fetching groups. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while fetching issues. Please reload the page."
-msgstr ""
-
 msgid "Boards|An error occurred while fetching issues. Please try again."
 msgstr ""
 
 msgid "Boards|An error occurred while fetching iterations. Please try again."
-msgstr ""
-
-msgid "Boards|An error occurred while fetching labels. Please reload the page."
 msgstr ""
 
 msgid "Boards|An error occurred while fetching labels. Please try again."
@@ -8403,19 +8467,7 @@ msgstr ""
 msgid "Boards|An error occurred while fetching recent boards. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while fetching the board epics. Please reload the page."
-msgstr ""
-
-msgid "Boards|An error occurred while fetching the board issues. Please reload the page."
-msgstr ""
-
 msgid "Boards|An error occurred while fetching the board lists. Please reload the page."
-msgstr ""
-
-msgid "Boards|An error occurred while fetching the board swimlanes. Please reload the page."
-msgstr ""
-
-msgid "Boards|An error occurred while fetching the board. Please reload the page."
 msgstr ""
 
 msgid "Boards|An error occurred while fetching unassigned issues. Please try again."
@@ -8424,13 +8476,7 @@ msgstr ""
 msgid "Boards|An error occurred while fetching users. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while generating lists. Please reload the page."
-msgstr ""
-
 msgid "Boards|An error occurred while moving the %{issuableType}. Please try again."
-msgstr ""
-
-msgid "Boards|An error occurred while moving the epic. Please try again."
 msgstr ""
 
 msgid "Boards|An error occurred while moving the issue. Please try again."
@@ -8439,13 +8485,7 @@ msgstr ""
 msgid "Boards|An error occurred while moving the list. Please try again."
 msgstr ""
 
-msgid "Boards|An error occurred while removing the list. Please try again."
-msgstr ""
-
 msgid "Boards|An error occurred while selecting the card. Please try again."
-msgstr ""
-
-msgid "Boards|An error occurred while updating the board list. Please try again."
 msgstr ""
 
 msgid "Boards|An error occurred while updating the list. Please try again."
@@ -8455,6 +8495,9 @@ msgid "Boards|Blocked by %{blockedByCount} %{issuableType}"
 msgid_plural "Boards|Blocked by %{blockedByCount} %{issuableType}s"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Boards|Card options"
+msgstr ""
 
 msgid "Boards|Collapse"
 msgstr ""
@@ -8475,9 +8518,6 @@ msgid "Boards|Expand"
 msgstr ""
 
 msgid "Boards|Failed to fetch blocking %{issuableType}s"
-msgstr ""
-
-msgid "Boards|Move card"
 msgstr ""
 
 msgid "Boards|Move to end of list"
@@ -8663,13 +8703,25 @@ msgstr ""
 msgid "BranchRules|Branch name or pattern"
 msgstr ""
 
+msgid "BranchRules|Branch rule created."
+msgstr ""
+
 msgid "BranchRules|Branch rules details"
+msgstr ""
+
+msgid "BranchRules|Cancel"
 msgstr ""
 
 msgid "BranchRules|Check for a status response in merge requests. Failures do not block merges. %{linkStart}Learn more.%{linkEnd}"
 msgstr ""
 
+msgid "BranchRules|Create branch rule"
+msgstr ""
+
 msgid "BranchRules|Create protected branch"
+msgstr ""
+
+msgid "BranchRules|Create wildcard"
 msgstr ""
 
 msgid "BranchRules|Create wildcard: %{searchTerm}"
@@ -8729,6 +8781,12 @@ msgstr ""
 msgid "BranchRules|Roles"
 msgstr ""
 
+msgid "BranchRules|Select Branch or create wildcard"
+msgstr ""
+
+msgid "BranchRules|Something went wrong while creating branch rule."
+msgstr ""
+
 msgid "BranchRules|Status checks"
 msgstr ""
 
@@ -8745,6 +8803,9 @@ msgid "BranchRules|Users"
 msgstr ""
 
 msgid "BranchRules|View details"
+msgstr ""
+
+msgid "BranchRules|Wildcards such as *-stable or production/* are supported"
 msgstr ""
 
 msgid "BranchRules|default"
@@ -9062,12 +9123,6 @@ msgstr ""
 msgid "Browse templates"
 msgstr ""
 
-msgid "Bugs created per month by Priority"
-msgstr ""
-
-msgid "Bugs created per month by Severity"
-msgstr ""
-
 msgid "Build cannot be erased"
 msgstr ""
 
@@ -9099,6 +9154,9 @@ msgid "BulkImport|%{feature} (require v%{version})"
 msgstr ""
 
 msgid "BulkImport|Be aware of %{linkStart}visibility rules%{linkEnd} when importing groups."
+msgstr ""
+
+msgid "BulkImport|Because of settings on the source GitLab instance or group, you can't import projects with this group. To permit importing projects with this group, reconfigure the source GitLab instance or group. %{linkStart}Learn more.%{linkEnd}"
 msgstr ""
 
 msgid "BulkImport|Check that the source instance base URL and the personal access token meet the necessary requirements."
@@ -9197,10 +9255,16 @@ msgstr ""
 msgid "BulkImport|Path of the new group."
 msgstr ""
 
+msgid "BulkImport|Please select a parent group."
+msgstr ""
+
 msgid "BulkImport|Project import history"
 msgstr ""
 
 msgid "BulkImport|Re-import creates a new group. It does not sync with the existing group."
+msgstr ""
+
+msgid "BulkImport|Select parent group"
 msgstr ""
 
 msgid "BulkImport|Showing %{start}-%{end} of %{total}"
@@ -9210,6 +9274,9 @@ msgid "BulkImport|Showing %{start}-%{end} of %{total} that you own from %{link}"
 msgstr ""
 
 msgid "BulkImport|Showing %{start}-%{end} of %{total} that you own matching filter \"%{filter}\" from %{link}"
+msgstr ""
+
+msgid "BulkImport|Some groups will be imported without projects."
 msgstr ""
 
 msgid "BulkImport|Source"
@@ -9279,9 +9346,6 @@ msgid "Buy Storage"
 msgstr ""
 
 msgid "Buy more Pipeline minutes"
-msgstr ""
-
-msgid "By %{user_name}"
 msgstr ""
 
 msgid "By default, all projects and groups use the global notifications setting."
@@ -9535,16 +9599,16 @@ msgstr ""
 msgid "Campfire token"
 msgstr ""
 
+msgid "CampfireService|%{code_open}.campfirenow.com%{code_close} subdomain."
+msgstr ""
+
 msgid "CampfireService|API authentication token from Campfire."
 msgstr ""
 
-msgid "CampfireService|From the end of the room URL."
+msgid "CampfireService|ID portion of the Campfire room URL."
 msgstr ""
 
 msgid "CampfireService|Send notifications about push events to Campfire chat rooms. %{docs_link}"
-msgstr ""
-
-msgid "CampfireService|The %{code_open}.campfirenow.com%{code_close} subdomain."
 msgstr ""
 
 msgid "Can be manually deployed to"
@@ -10187,6 +10251,9 @@ msgstr ""
 msgid "Checkout|Edit"
 msgstr ""
 
+msgid "Checkout|Edit in Customers Portal"
+msgstr ""
+
 msgid "Checkout|Exp %{expirationMonth}/%{expirationYear}"
 msgstr ""
 
@@ -10427,6 +10494,9 @@ msgstr ""
 msgid "CiCatalogComponent|This tab displays auto-collected information about the components in the repository, but no information was found."
 msgstr ""
 
+msgid "CiCatalog|All"
+msgstr ""
+
 msgid "CiCatalog|Back to the CI/CD Catalog"
 msgstr ""
 
@@ -10440,6 +10510,9 @@ msgid "CiCatalog|Component ID not found, or you do not have permission to access
 msgstr ""
 
 msgid "CiCatalog|Components"
+msgstr ""
+
+msgid "CiCatalog|Components:"
 msgstr ""
 
 msgid "CiCatalog|Create a pipeline component repository and make reusing pipeline configurations faster and easier."
@@ -10469,9 +10542,6 @@ msgstr ""
 msgid "CiCatalog|No result found"
 msgstr ""
 
-msgid "CiCatalog|Page %{currentPage} of %{totalPage}"
-msgstr ""
-
 msgid "CiCatalog|Readme"
 msgstr ""
 
@@ -10484,13 +10554,13 @@ msgstr ""
 msgid "CiCatalog|Remove project from the CI/CD Catalog?"
 msgstr ""
 
-msgid "CiCatalog|Repositories of pipeline components available in this namespace."
-msgstr ""
-
 msgid "CiCatalog|Search must be at least 3 characters"
 msgstr ""
 
 msgid "CiCatalog|Set project as a CI/CD Catalog resource. %{linkStart}What is the CI/CD Catalog?%{linkEnd}"
+msgstr ""
+
+msgid "CiCatalog|The CI/CD components in this project can be published in the CI/CD Catalog by creating a release. We recommend using the %{linkStart}release%{linkEnd} keyword in a CI/CD job to release new component versions for the Catalog."
 msgstr ""
 
 msgid "CiCatalog|The project and any released versions will be removed from the CI/CD Catalog. If you re-enable this toggle, the project's existing releases are not re-added to the catalog. You must %{linkStart}create a new release%{linkEnd}."
@@ -10503,6 +10573,9 @@ msgid "CiCatalog|There was a problem fetching the CI/CD Catalog setting."
 msgstr ""
 
 msgid "CiCatalog|There was an error fetching CI/CD Catalog resources."
+msgstr ""
+
+msgid "CiCatalog|There was an error fetching the CI/CD Catalog resource count."
 msgstr ""
 
 msgid "CiCatalog|This project is no longer a CI/CD Catalog resource."
@@ -10521,6 +10594,9 @@ msgid "CiCatalog|Unreleased"
 msgstr ""
 
 msgid "CiCatalog|We want to help you create and manage pipeline component repositories, while also making it easier to reuse pipeline configurations. Let us know how we're doing!"
+msgstr ""
+
+msgid "CiCatalog|Your groups"
 msgstr ""
 
 msgid "CiCdAnalytics|Date range: %{range}"
@@ -10710,6 +10786,9 @@ msgid "CiVariables|Specify variable values to be used in this run. The variables
 msgstr ""
 
 msgid "CiVariables|State"
+msgstr ""
+
+msgid "CiVariables|The description of the variable's value or usage."
 msgstr ""
 
 msgid "CiVariables|The value must have at least %{charsAmount} characters."
@@ -11976,16 +12055,13 @@ msgstr ""
 msgid "Code Review Analytics displays a table of open merge requests considered to be in code review. There are currently no merge requests in review for this project and/or filters."
 msgstr ""
 
-msgid "Code Suggestions"
-msgstr ""
-
-msgid "Code Suggestions add-on status"
-msgstr ""
-
 msgid "Code block"
 msgstr ""
 
 msgid "Code coverage statistics for %{ref} %{start_date} - %{end_date}"
+msgstr ""
+
+msgid "Code indexing concurrency"
 msgstr ""
 
 msgid "Code owner approval is required"
@@ -12036,6 +12112,18 @@ msgstr ""
 msgid "CodeSuggestionsGAAlert| (Code Suggestions transitions to a paid feature on %{date}.)"
 msgstr ""
 
+msgid "CodeSuggestionsGAAlert|Code Suggestions is now part of Duo Pro. Free access is ending soon."
+msgstr ""
+
+msgid "CodeSuggestionsGAAlert|Contact Sales"
+msgstr ""
+
+msgid "CodeSuggestionsGAAlert|Continue accelerating your development with GitLab Duo Pro. Starting %{ga_date}, Code Suggestions will be part of Duo Pro, and a paid subscription will be required for access. Upgrade before %{promo_price_end_date} to lock in the introductory price of $9 per user. After this date, the price increases to $19 per user."
+msgstr ""
+
+msgid "CodeSuggestionsGAAlert|Dismiss Code Suggestions banner"
+msgstr ""
+
 msgid "CodeSuggestionsGAAlert|Learn more"
 msgstr ""
 
@@ -12057,40 +12145,43 @@ msgstr ""
 msgid "CodeSuggestions|%{link_start}What are code suggestions?%{link_end}"
 msgstr ""
 
-msgid "CodeSuggestions|A user can be assigned a Code Suggestion seat only once each billable month."
+msgid "CodeSuggestions|A user can be assigned a Duo Pro seat only once each billable month."
+msgstr ""
+
+msgid "CodeSuggestions|Boost productivity by using %{linkStart}Code Suggestions%{linkEnd} to write and understand code. Starting in February 2024, Code Suggestions will be part of %{duoLinkStart}GitLab Duo Pro%{duoLinkEnd}, available to Premium and Ultimate users for purchase now."
 msgstr ""
 
 msgid "CodeSuggestions|Code Suggestions"
 msgstr ""
 
-msgid "CodeSuggestions|Code Suggestions add-on"
+msgid "CodeSuggestions|Duo Pro"
 msgstr ""
 
-msgid "CodeSuggestions|Code Suggestions seats used"
+msgid "CodeSuggestions|Duo Pro add-on"
 msgstr ""
 
-msgid "CodeSuggestions|Enable Code Suggestions"
+msgid "CodeSuggestions|Duo Pro add-on status"
 msgstr ""
 
-msgid "CodeSuggestions|Enhance your coding experience with intelligent recommendations. %{linkStart}Code Suggestions%{linkEnd} uses generative AI to suggest code while you're developing."
+msgid "CodeSuggestions|Duo Pro seats used"
 msgstr ""
 
-msgid "CodeSuggestions|Get code suggestions as you write code in your IDE. %{link_start}Learn more%{link_end}."
+msgid "CodeSuggestions|Enhance your coding experience with intelligent recommendations. %{linkStart}Duo Pro%{linkEnd} offers features that use generative AI to suggest code."
 msgstr ""
 
-msgid "CodeSuggestions|Introducing the Code Suggestions add-on"
+msgid "CodeSuggestions|Introducing Duo Pro"
 msgstr ""
 
-msgid "CodeSuggestions|Introducing the Code&nbsp;Suggestions add&#8209;on"
+msgid "CodeSuggestions|Introducing the GitLab Duo Pro add-on"
+msgstr ""
+
+msgid "CodeSuggestions|Manage seat assignments for Duo Pro across your instance."
 msgstr ""
 
 msgid "CodeSuggestions|Projects in this group can use Code Suggestions"
 msgstr ""
 
 msgid "CodeSuggestions|Subject to the %{terms_link_start}Testing Terms of Use%{link_end}. Code Suggestions uses third-party AI services."
-msgstr ""
-
-msgid "CodeSuggestions|Subject to the %{terms_link_start}Testing Terms of Use%{link_end}. Code Suggestions uses third-party AI services.%{br}To start receiving Code Suggestions after enabling this feature, you must install and configure a %{ide_extension_link_start}supported IDE editor extension%{link_end}."
 msgstr ""
 
 msgid "CodeownersValidation|An error occurred while loading the validation errors. Please try again later."
@@ -12266,6 +12357,12 @@ msgstr ""
 msgid "Comment"
 msgstr ""
 
+msgid "Comment & close %{workItemType}"
+msgstr ""
+
+msgid "Comment & reopen %{workItemType}"
+msgstr ""
+
 msgid "Comment '%{label}' position"
 msgstr ""
 
@@ -12315,6 +12412,12 @@ msgid "Commenting on this line is not supported"
 msgstr ""
 
 msgid "Comments"
+msgstr ""
+
+msgid "Comments (from bots)"
+msgstr ""
+
+msgid "Comments (from users)"
 msgstr ""
 
 msgid "Commit"
@@ -13442,6 +13545,9 @@ msgstr ""
 msgid "ContainerRegistry|Image tags"
 msgstr ""
 
+msgid "ContainerRegistry|Includes both tagged and untagged images"
+msgstr ""
+
 msgid "ContainerRegistry|Invalid tag: missing manifest digest"
 msgstr ""
 
@@ -13993,6 +14099,9 @@ msgstr ""
 msgid "Converts work item to %{type}. Widgets not supported in new type are removed."
 msgstr ""
 
+msgid "Cookie Preferences"
+msgstr ""
+
 msgid "Cookie domain"
 msgstr ""
 
@@ -14221,6 +14330,24 @@ msgstr ""
 msgid "Could not apply %{name} command. %{message}."
 msgstr ""
 
+msgid "Could not apply iteration command. Failed to find the referenced iteration cadence."
+msgstr ""
+
+msgid "Could not apply iteration command. Failed to find the referenced iteration."
+msgstr ""
+
+msgid "Could not apply iteration command. Missing option --current or --next."
+msgstr ""
+
+msgid "Could not apply iteration command. No current iteration found for the cadence."
+msgstr ""
+
+msgid "Could not apply iteration command. No upcoming iteration found for the cadence."
+msgstr ""
+
+msgid "Could not apply iteration command. There are multiple cadences but no cadence is specified."
+msgstr ""
+
 msgid "Could not authorize chat nickname. Try again!"
 msgstr ""
 
@@ -14312,6 +14439,9 @@ msgid "Could not upload your designs as one or more files uploaded are not suppo
 msgstr ""
 
 msgid "Couldn't assign policy to project or group"
+msgstr ""
+
+msgid "Couldn't fetch the pinned file."
 msgstr ""
 
 msgid "Couldn't find event type filters where audit event type(s): %{missing_filters}"
@@ -14413,7 +14543,7 @@ msgstr ""
 msgid "Create an incident. Incidents are created for each alert triggered."
 msgstr ""
 
-msgid "Create and provide your GitHub %{link_start}Personal Access Token%{link_end}. You will need to select the %{code_open}repo%{code_close} scope, so we can display a list of your public and private repositories which are available to import."
+msgid "Create and enforce custom CI jobs and scripts using this new policy action. %{link_start}Learn more%{link_end}."
 msgstr ""
 
 msgid "Create branch"
@@ -14524,9 +14654,6 @@ msgstr ""
 msgid "Create or import your first project"
 msgstr ""
 
-msgid "Create pipeline trigger token"
-msgstr ""
-
 msgid "Create project"
 msgstr ""
 
@@ -14573,6 +14700,9 @@ msgid "CreateGitTag|Add a message to the tag. Leaving this blank creates a light
 msgstr ""
 
 msgid "CreateGitTag|Set tag message"
+msgstr ""
+
+msgid "CreateGroup|You can't create a group in a different organization than the parent group."
 msgstr ""
 
 msgid "CreateGroup|You don't have permission to create a group in the provided organization."
@@ -14896,6 +15026,9 @@ msgstr ""
 msgid "Crm|Contact has been updated."
 msgstr ""
 
+msgid "Crm|Contacts"
+msgstr ""
+
 msgid "Crm|Customer relations contacts"
 msgstr ""
 
@@ -14933,6 +15066,9 @@ msgid "Crm|Organization has been added."
 msgstr ""
 
 msgid "Crm|Organization has been updated."
+msgstr ""
+
+msgid "Crm|Organizations"
 msgstr ""
 
 msgid "Cron time zone"
@@ -15064,13 +15200,7 @@ msgstr ""
 msgid "Custom range"
 msgstr ""
 
-msgid "Customer contacts"
-msgstr ""
-
 msgid "Customer experience improvement and third-party offers"
-msgstr ""
-
-msgid "Customer organizations"
 msgstr ""
 
 msgid "Customer relations"
@@ -15125,6 +15255,9 @@ msgid "CycleAnalyticsEvent|Issue created"
 msgstr ""
 
 msgid "CycleAnalyticsEvent|Issue first added to a board"
+msgstr ""
+
+msgid "CycleAnalyticsEvent|Issue first added to iteration"
 msgstr ""
 
 msgid "CycleAnalyticsEvent|Issue first assigned"
@@ -15344,10 +15477,16 @@ msgstr ""
 msgid "DORA4Metrics|Change failure rate (percentage)"
 msgstr ""
 
+msgid "DORA4Metrics|Contributor count"
+msgstr ""
+
 msgid "DORA4Metrics|Critical Vulnerabilities over time"
 msgstr ""
 
 msgid "DORA4Metrics|Cycle time"
+msgstr ""
+
+msgid "DORA4Metrics|DORA performers score"
 msgstr ""
 
 msgid "DORA4Metrics|Date"
@@ -15374,7 +15513,10 @@ msgstr ""
 msgid "DORA4Metrics|Failed to generate forecast. Try again later. If the problem persists, consider %{linkStart}creating an issue%{linkEnd}."
 msgstr ""
 
-msgid "DORA4Metrics|Failed to load DORA performance scores for Namespace: %{fullPath}"
+msgid "DORA4Metrics|Failed to load DORA performance scores for Group: %{fullPath}"
+msgstr ""
+
+msgid "DORA4Metrics|Failed to load Group: %{fullPath}"
 msgstr ""
 
 msgid "DORA4Metrics|Failed to load YAML config from Project: %{fullPath}"
@@ -15475,7 +15617,7 @@ msgstr ""
 msgid "DORA4Metrics|Month to date"
 msgstr ""
 
-msgid "DORA4Metrics|No data available for Namespace: %{fullPath}"
+msgid "DORA4Metrics|No data available for Group: %{fullPath}"
 msgstr ""
 
 msgid "DORA4Metrics|No incidents during this period"
@@ -15574,10 +15716,7 @@ msgstr ""
 msgid "DORA4Metrics|Took more than 7 days to restore service when a service incident or a defect that impacts users occurs."
 msgstr ""
 
-msgid "DORA4Metrics|Total projects (%{count}) with DORA performers score for %{groupName} group"
-msgstr ""
-
-msgid "DORA4Metrics|Total projects with DORA performers score"
+msgid "DORA4Metrics|Total projects (%{count}) with DORA metrics"
 msgstr ""
 
 msgid "DORA4Metrics|Value Streams Dashboard"
@@ -16142,6 +16281,9 @@ msgstr ""
 msgid "DateRange|%{start_date}–%{end_date}"
 msgstr ""
 
+msgid "Dates"
+msgstr ""
+
 msgid "Day of month"
 msgstr ""
 
@@ -16215,6 +16357,9 @@ msgid "Default branch"
 msgstr ""
 
 msgid "Default branch and protected branches"
+msgstr ""
+
+msgid "Default channel to use if no other channel is configured."
 msgstr ""
 
 msgid "Default description template for issues"
@@ -16608,6 +16753,9 @@ msgstr ""
 msgid "Dependencies|Export as JSON"
 msgstr ""
 
+msgid "Dependencies|Filtering unavailable"
+msgstr ""
+
 msgid "Dependencies|Job failed to generate the dependency list"
 msgstr ""
 
@@ -16632,6 +16780,9 @@ msgstr ""
 msgid "Dependencies|Projects"
 msgstr ""
 
+msgid "Dependencies|Search or filter dependencies..."
+msgstr ""
+
 msgid "Dependencies|Software Bill of Materials (SBOM) based on the %{linkStart}latest successful%{linkEnd} scan"
 msgstr ""
 
@@ -16650,13 +16801,22 @@ msgstr ""
 msgid "Dependencies|There was a problem fetching the licenses for this group."
 msgstr ""
 
+msgid "Dependencies|There was a problem fetching vulnerabilities."
+msgstr ""
+
 msgid "Dependencies|There was an error fetching the projects for this group. Please try again later."
+msgstr ""
+
+msgid "Dependencies|This group exceeds the maximum number of 600 sub-groups. We cannot accurately filter or search the dependency list above this maximum. To view or filter a subset of this information, go to a subgroup's dependency list."
 msgstr ""
 
 msgid "Dependencies|This group exceeds the maximum number of sub-groups of 600. We cannot accurately display a project list at this time. Please access a sub-group dependency list to view this information or see the %{linkStart}dependency list help %{linkEnd} page to learn more."
 msgstr ""
 
 msgid "Dependencies|Toggle vulnerability list"
+msgstr ""
+
+msgid "Dependencies|Unknown path"
 msgstr ""
 
 msgid "Dependencies|Unsupported file(s) detected"
@@ -17031,6 +17191,9 @@ msgstr ""
 msgid "Deployment"
 msgstr ""
 
+msgid "Deployment #%{iid}"
+msgstr ""
+
 msgid "Deployment Frequency"
 msgstr ""
 
@@ -17171,10 +17334,16 @@ msgstr ""
 msgid "Deployment|Created"
 msgstr ""
 
+msgid "Deployment|Deployment #%{iid}"
+msgstr ""
+
 msgid "Deployment|Deployment ID"
 msgstr ""
 
 msgid "Deployment|Failed"
+msgstr ""
+
+msgid "Deployment|Finished %{timeago} by %{username}"
 msgstr ""
 
 msgid "Deployment|Flux sync failed"
@@ -17207,10 +17376,16 @@ msgstr ""
 msgid "Deployment|Skipped"
 msgstr ""
 
+msgid "Deployment|Started %{timeago} by %{username}"
+msgstr ""
+
 msgid "Deployment|Success"
 msgstr ""
 
 msgid "Deployment|Sync status is unknown. %{linkStart}How do I configure Flux for my deployment?%{linkEnd}"
+msgstr ""
+
+msgid "Deployment|There was an issue fetching the deployment, please try again later."
 msgstr ""
 
 msgid "Deployment|Triggerer"
@@ -17674,6 +17849,51 @@ msgstr ""
 msgid "Diff notes"
 msgstr ""
 
+msgid "DiffblueCover|Access token"
+msgstr ""
+
+msgid "DiffblueCover|Access token name used by Diffblue Cover in pipelines."
+msgstr ""
+
+msgid "DiffblueCover|Access token secret used by Diffblue Cover in pipelines."
+msgstr ""
+
+msgid "DiffblueCover|Automatically write comprehensive, human-like Java unit tests."
+msgstr ""
+
+msgid "DiffblueCover|Diffblue Cover is a generative AI platform that automatically writes comprehensive, human-like Java unit tests. Integrate Diffblue Cover into your CI/CD workflow for fully autonomous operation."
+msgstr ""
+
+msgid "DiffblueCover|Diffblue Cover license key."
+msgstr ""
+
+msgid "DiffblueCover|Enter your Diffblue Cover license key or go to %{diffblue_link} to obtain a free trial license."
+msgstr ""
+
+msgid "DiffblueCover|Integration details"
+msgstr ""
+
+msgid "DiffblueCover|Leave blank to use your current license key."
+msgstr ""
+
+msgid "DiffblueCover|Leave blank to use your current secret value."
+msgstr ""
+
+msgid "DiffblueCover|License key"
+msgstr ""
+
+msgid "DiffblueCover|My token name"
+msgstr ""
+
+msgid "DiffblueCover|Name"
+msgstr ""
+
+msgid "DiffblueCover|Secret"
+msgstr ""
+
+msgid "DiffblueCover|Try Diffblue Cover"
+msgstr ""
+
 msgid "Difference between start date and now"
 msgstr ""
 
@@ -17901,6 +18121,9 @@ msgid "Display as:"
 msgstr ""
 
 msgid "Display blame info"
+msgstr ""
+
+msgid "Display by"
 msgstr ""
 
 msgid "Display milestones"
@@ -18173,6 +18396,33 @@ msgstr ""
 msgid "Due to inactivity, this project is scheduled to be deleted on %{deletion_date}. %{link_start}Why is this scheduled?%{link_end}"
 msgstr ""
 
+msgid "DuoProTrial|Accelerate coding"
+msgstr ""
+
+msgid "DuoProTrial|Activate my trial"
+msgstr ""
+
+msgid "DuoProTrial|Apply your Duo Pro trial to a new or existing group"
+msgstr ""
+
+msgid "DuoProTrial|Billions of lines of code at your fingertips"
+msgstr ""
+
+msgid "DuoProTrial|Create a group to start your Duo Pro trial"
+msgstr ""
+
+msgid "DuoProTrial|Keep your Source Code protected"
+msgstr ""
+
+msgid "DuoProTrial|Start your free Duo Pro trial"
+msgstr ""
+
+msgid "DuoProTrial|Support in your language of choice"
+msgstr ""
+
+msgid "DuoProTrial|We just need some additional information to activate your trial."
+msgstr ""
+
 msgid "Duplicate page: A page with that title already exists"
 msgstr ""
 
@@ -18240,6 +18490,9 @@ msgid "Edit %{name}"
 msgstr ""
 
 msgid "Edit %{profileType} profile"
+msgstr ""
+
+msgid "Edit %{ruleName}"
 msgstr ""
 
 msgid "Edit Comment"
@@ -18339,6 +18592,12 @@ msgid "Edit inline"
 msgstr ""
 
 msgid "Edit link"
+msgstr ""
+
+msgid "Edit merge request"
+msgstr ""
+
+msgid "Edit page"
 msgstr ""
 
 msgid "Edit project: %{project_name}"
@@ -18797,6 +19056,9 @@ msgstr ""
 msgid "Ends: %{endsAt}"
 msgstr ""
 
+msgid "Enforce Two-Factor authentication for administrator users"
+msgstr ""
+
 msgid "Enforce two-factor authentication"
 msgstr ""
 
@@ -19205,16 +19467,7 @@ msgstr ""
 msgid "Environment|Cluster agent not found."
 msgstr ""
 
-msgid "Environment|CronJobs"
-msgstr ""
-
-msgid "Environment|DaemonSets"
-msgstr ""
-
 msgid "Environment|Deployment tier"
-msgstr ""
-
-msgid "Environment|Deployments"
 msgstr ""
 
 msgid "Environment|Environment status"
@@ -19227,9 +19480,6 @@ msgid "Environment|Forbidden to access the cluster agent from this environment."
 msgstr ""
 
 msgid "Environment|Healthy"
-msgstr ""
-
-msgid "Environment|Jobs"
 msgstr ""
 
 msgid "Environment|Kubernetes overview"
@@ -19247,19 +19497,10 @@ msgstr ""
 msgid "Environment|Reconciling"
 msgstr ""
 
-msgid "Environment|ReplicaSets"
-msgstr ""
-
 msgid "Environment|Services"
 msgstr ""
 
 msgid "Environment|Stalled"
-msgstr ""
-
-msgid "Environment|StatefulSets"
-msgstr ""
-
-msgid "Environment|Summary"
 msgstr ""
 
 msgid "Environment|Sync status"
@@ -19302,6 +19543,9 @@ msgid "Epic details"
 msgstr ""
 
 msgid "Epic events"
+msgstr ""
+
+msgid "Epic issue not found for given params"
 msgstr ""
 
 msgid "Epic not found for given params"
@@ -19449,6 +19693,9 @@ msgid "Error fetching payload data."
 msgstr ""
 
 msgid "Error fetching the dependency list. Please check your network connection and try again."
+msgstr ""
+
+msgid "Error fetching the dependency list: %{errorDetails}"
 msgstr ""
 
 msgid "Error loading branch data. Please try again."
@@ -19790,6 +20037,9 @@ msgstr ""
 msgid "EscalationStatus|Triggered"
 msgstr ""
 
+msgid "Escape"
+msgstr ""
+
 msgid "Estimate"
 msgstr ""
 
@@ -20043,9 +20293,6 @@ msgstr ""
 msgid "Existing projects will be able to use cleanup policies. Avoid enabling this if an external Container Registry is being used, as there is a performance risk if many images exist on one project."
 msgstr ""
 
-msgid "Existing sign in methods may be removed"
-msgstr ""
-
 msgid "Expand"
 msgstr ""
 
@@ -20080,6 +20327,9 @@ msgid "Expand merge details"
 msgstr ""
 
 msgid "Expand milestones"
+msgstr ""
+
+msgid "Expand project information"
 msgstr ""
 
 msgid "Expand settings section"
@@ -20307,6 +20557,9 @@ msgstr ""
 msgid "ExternalWikiService|Link to an external wiki from the sidebar."
 msgstr ""
 
+msgid "ExternalWikiService|URL of the external wiki."
+msgstr ""
+
 msgid "ExternalWikiService|https://example.com/xxx/wiki/..."
 msgstr ""
 
@@ -20392,6 +20645,9 @@ msgstr ""
 msgid "Failed to create a to-do item for the design."
 msgstr ""
 
+msgid "Failed to create branch target"
+msgstr ""
+
 msgid "Failed to create framework"
 msgstr ""
 
@@ -20405,9 +20661,6 @@ msgid "Failed to create repository"
 msgstr ""
 
 msgid "Failed to create resources"
-msgstr ""
-
-msgid "Failed to create target branch rule"
 msgstr ""
 
 msgid "Failed to create wiki"
@@ -20455,9 +20708,6 @@ msgstr ""
 msgid "Failed to load Roadmap"
 msgstr ""
 
-msgid "Failed to load assignees."
-msgstr ""
-
 msgid "Failed to load assignees. Please try again."
 msgstr ""
 
@@ -20485,16 +20735,7 @@ msgstr ""
 msgid "Failed to load groups."
 msgstr ""
 
-msgid "Failed to load iteration cadences."
-msgstr ""
-
-msgid "Failed to load iterations."
-msgstr ""
-
 msgid "Failed to load labels. Please try again."
-msgstr ""
-
-msgid "Failed to load milestones."
 msgstr ""
 
 msgid "Failed to load milestones. Please try again."
@@ -20952,9 +21193,6 @@ msgstr ""
 msgid "Filter activity"
 msgstr ""
 
-msgid "Filter by"
-msgstr ""
-
 msgid "Filter by %{page_context_word} that are currently open."
 msgstr ""
 
@@ -21055,9 +21293,6 @@ msgid "Finish editing this message first!"
 msgstr ""
 
 msgid "Finish review"
-msgstr ""
-
-msgid "Finish setting up your dedicated account for %{group_name}."
 msgstr ""
 
 msgid "Finished"
@@ -21449,9 +21684,6 @@ msgstr ""
 msgid "Full log"
 msgstr ""
 
-msgid "Full name"
-msgstr ""
-
 msgid "GCP region configured"
 msgstr ""
 
@@ -21503,7 +21735,7 @@ msgstr ""
 msgid "Generate site and private keys at"
 msgstr ""
 
-msgid "Generated files are collapsed by default. This behavior can be overriden via .gitattributes file if required."
+msgid "Generated files are collapsed by default. To change this behavior, edit the %{tagStart}.gitattributes%{tagEnd} file. %{linkStart}Learn more.%{linkEnd}"
 msgstr ""
 
 msgid "Generated with JSON data"
@@ -22131,6 +22363,12 @@ msgstr ""
 msgid "GitAbuse|You cannot specify more than %{maxAllowedUsers} excluded users."
 msgstr ""
 
+msgid "GitGuardian|Personal access token to authenticate calls to the GitGuardian API."
+msgstr ""
+
+msgid "GitGuardian|Scan pushed document contents for policy breaks."
+msgstr ""
+
 msgid "GitHub API rate limit exceeded. Try again after %{reset_time}"
 msgstr ""
 
@@ -22416,6 +22654,15 @@ msgstr ""
 msgid "Gitea import"
 msgstr ""
 
+msgid "GithubImporter|%{code_start}repo%{code_end}: Used to display a list of your public and private repositories that are available to connect to."
+msgstr ""
+
+msgid "GithubImporter|%{code_start}repo%{code_end}: Used to display a list of your public and private repositories that are available to import from."
+msgstr ""
+
+msgid "GithubImporter|%{code_start}repo.org%{code_end} (optional): Used to import collaborators from GitHub repositories."
+msgstr ""
+
 msgid "GithubImporter|%{noteable_type} comment %{note_id}"
 msgstr ""
 
@@ -22437,7 +22684,7 @@ msgstr ""
 msgid "GithubImporter|Issue %{issue_iid} attachment"
 msgstr ""
 
-msgid "GithubImporter|Issue links"
+msgid "GithubImporter|Issue attachments"
 msgstr ""
 
 msgid "GithubImporter|Merge request %{merge_request_iid} attachment"
@@ -22446,7 +22693,7 @@ msgstr ""
 msgid "GithubImporter|Note attachment"
 msgstr ""
 
-msgid "GithubImporter|Note links"
+msgid "GithubImporter|Note attachments"
 msgstr ""
 
 msgid "GithubImporter|PR attachments"
@@ -22485,10 +22732,19 @@ msgstr ""
 msgid "GithubImporter|Release %{tag} attachment"
 msgstr ""
 
-msgid "GithubImporter|Release links"
+msgid "GithubImporter|Release attachments"
 msgstr ""
 
 msgid "GithubImporter|Your import of GitHub gists into GitLab snippets is complete."
+msgstr ""
+
+msgid "GithubImport|Create and provide your GitHub %{link_start}personal access token%{link_end}. You must select the following scopes:"
+msgstr ""
+
+msgid "GithubImport|To connect to GitHub repositories, you must first authorize GitLab to access your GitHub repositories."
+msgstr ""
+
+msgid "GithubImport|To import GitHub repositories, you must first authorize GitLab to access your GitHub repositories."
 msgstr ""
 
 msgid "GithubIntegration|Create a %{token_link_start}personal access token%{token_link_end} with %{status_html} access granted and paste it here."
@@ -22800,9 +23056,6 @@ msgstr ""
 msgid "Go to next page"
 msgstr ""
 
-msgid "Go to next unresolved thread"
-msgstr ""
-
 msgid "Go to page %{page}"
 msgstr ""
 
@@ -22812,13 +23065,13 @@ msgstr ""
 msgid "Go to parent directory"
 msgstr ""
 
+msgid "Go to permalink"
+msgstr ""
+
 msgid "Go to pipelines"
 msgstr ""
 
 msgid "Go to previous page"
-msgstr ""
-
-msgid "Go to previous unresolved thread"
 msgstr ""
 
 msgid "Go to project"
@@ -22890,6 +23143,9 @@ msgstr ""
 msgid "Go to your snippets"
 msgstr ""
 
+msgid "Google Artifact Registry"
+msgstr ""
+
 msgid "Google Cloud"
 msgstr ""
 
@@ -22903,6 +23159,83 @@ msgid "Google Cloud authorizations required"
 msgstr ""
 
 msgid "Google Play service account key."
+msgstr ""
+
+msgid "GoogleArtifactRegistry|%d more tag"
+msgid_plural "GoogleArtifactRegistry|%d more tags"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "GoogleArtifactRegistry|An error occurred while fetching the artifacts."
+msgstr ""
+
+msgid "GoogleArtifactRegistry|Configure in settings"
+msgstr ""
+
+msgid "GoogleArtifactRegistry|Copy image name"
+msgstr ""
+
+msgid "GoogleArtifactRegistry|Created"
+msgstr ""
+
+msgid "GoogleArtifactRegistry|Name"
+msgstr ""
+
+msgid "GoogleArtifactRegistry|Open in Google Cloud"
+msgstr ""
+
+msgid "GoogleArtifactRegistry|Project ID"
+msgstr ""
+
+msgid "GoogleArtifactRegistry|Repository name"
+msgstr ""
+
+msgid "GoogleArtifactRegistry|Tags"
+msgstr ""
+
+msgid "GoogleArtifactRegistry|Updated"
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Connect Google Cloud Artifact Registry to GitLab."
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Google Cloud Artifact Registry"
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Google Cloud project ID"
+msgstr ""
+
+msgid "GoogleCloudPlatformService|ID of the Google Cloud project."
+msgstr ""
+
+msgid "GoogleCloudPlatformService|ID of the Workload Identity Pool provider."
+msgstr ""
+
+msgid "GoogleCloudPlatformService|ID of the Workload Identity Pool."
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Location of Artifact Registry repository"
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Location of Artifact Registry repository."
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Project number of the Workload Identity Pool."
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Repository of Artifact Registry"
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Repository of Artifact Registry."
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Workload Identity Pool ID"
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Workload Identity Pool project number"
+msgstr ""
+
+msgid "GoogleCloudPlatformService|Workload Identity Pool provider ID"
 msgstr ""
 
 msgid "GoogleCloud|Cancel"
@@ -23110,6 +23443,12 @@ msgid "Group info:"
 msgstr ""
 
 msgid "Group information"
+msgstr ""
+
+msgid "Group inheritance"
+msgstr ""
+
+msgid "Group invite"
 msgstr ""
 
 msgid "Group jobs by"
@@ -23322,9 +23661,6 @@ msgstr ""
 msgid "GroupSAML|Enforce SSO-only authentication for web activity for this group"
 msgstr ""
 
-msgid "GroupSAML|Enforce users to have dedicated group-managed accounts for this group"
-msgstr ""
-
 msgid "GroupSAML|Generate a SCIM token"
 msgstr ""
 
@@ -23359,9 +23695,6 @@ msgid "GroupSAML|New SAML group link saved."
 msgstr ""
 
 msgid "GroupSAML|No active SAML group links"
-msgstr ""
-
-msgid "GroupSAML|Prohibit outer forks for this group"
 msgstr ""
 
 msgid "GroupSAML|Reset SCIM token"
@@ -23406,7 +23739,7 @@ msgstr ""
 msgid "GroupSAML|Some branches are inaccessible because your SAML session has expired. To access the branches, select the group’s path to reauthenticate."
 msgstr ""
 
-msgid "GroupSAML|Some to-do items may be hidden because your SAML session has expired. Select the group’s path to reauthenticate and view the hidden to-do items."
+msgid "GroupSAML|Some items may be hidden because your SAML session has expired. Select the group’s path to reauthenticate and view any hidden items."
 msgstr ""
 
 msgid "GroupSAML|The SCIM token is now hidden. To see the value of the token again, you need to %{linkStart}reset it%{linkEnd}."
@@ -23418,19 +23751,10 @@ msgstr ""
 msgid "GroupSAML|This will be set as the access level of users added to the group."
 msgstr ""
 
-msgid "GroupSAML|To be able to enable group-managed accounts, you first need to enable enforced SSO."
-msgstr ""
-
-msgid "GroupSAML|To be able to prohibit outer forks, you first need to enforce dedicate group managed accounts."
-msgstr ""
-
 msgid "GroupSAML|Use SAML group links to manage group membership using SAML."
 msgstr ""
 
 msgid "GroupSAML|Valid SAML Response"
-msgstr ""
-
-msgid "GroupSAML|With prohibit outer forks flag enabled group members will be able to fork project only inside your group."
 msgstr ""
 
 msgid "GroupSAML|as %{access_level}"
@@ -23475,6 +23799,9 @@ msgstr ""
 msgid "GroupSettings|After the instance reaches the user cap, any user who is added or requests access must be approved by an administrator. Leave empty for an unlimited user cap. If you change the user cap to unlimited, you must re-enable %{project_sharing_docs_link_start}project sharing%{link_end} and %{group_sharing_docs_link_start}group sharing%{link_end}. Increasing the user cap does not automatically approve pending users."
 msgstr ""
 
+msgid "GroupSettings|An experiment is a feature that is in the process of being developed. It is not production-ready. We encourage users to try experimental features and provide feedback. %{link_start}Learn more%{link_end}."
+msgstr ""
+
 msgid "GroupSettings|Analytics"
 msgstr ""
 
@@ -23494,6 +23821,9 @@ msgid "GroupSettings|Badges"
 msgstr ""
 
 msgid "GroupSettings|Be careful. Changing a group's parent can have unintended side effects. %{learn_more_link_start}Learn more.%{learn_more_link_end}"
+msgstr ""
+
+msgid "GroupSettings|Building the cache is asynchronous, happens in a background job. The cache invalidation is synchronous with strong consistency guarantees."
 msgstr ""
 
 msgid "GroupSettings|Cannot update the path because there are projects under this group that contain Docker images in their Container Registry. Please remove the images from your projects first and try again."
@@ -23536,6 +23866,9 @@ msgid "GroupSettings|Default to Auto DevOps pipeline for all projects within thi
 msgstr ""
 
 msgid "GroupSettings|Email notifications are disabled"
+msgstr ""
+
+msgid "GroupSettings|Enable caching of hierarchical objects (subgroups and projects) to improve the performance of group-level features within a large group."
 msgstr ""
 
 msgid "GroupSettings|Enable overview background aggregation for Value Streams Dashboard"
@@ -23601,10 +23934,7 @@ msgstr ""
 msgid "GroupSettings|Reporting"
 msgstr ""
 
-msgid "GroupSettings|Security policy Pipeline Execution Action Experiment"
-msgstr ""
-
-msgid "GroupSettings|Security policy scope Experiment"
+msgid "GroupSettings|Security policy management"
 msgstr ""
 
 msgid "GroupSettings|Select a subgroup to use as a source of custom templates for new projects in this group. %{link_start}Learn more%{link_end}."
@@ -23649,9 +23979,6 @@ msgstr ""
 msgid "GroupSettings|These features are being developed and might be unstable."
 msgstr ""
 
-msgid "GroupSettings|This feature is being developed and might be unstable."
-msgstr ""
-
 msgid "GroupSettings|This setting is applied on %{ancestor_group} and has been overridden on this subgroup."
 msgstr ""
 
@@ -23680,6 +24007,9 @@ msgid "GroupSettings|What is Analytics Dashboards?"
 msgstr ""
 
 msgid "GroupSettings|What is Insights?"
+msgstr ""
+
+msgid "GroupSettings|When you enable any of these features, you accept the %{link_start}GitLab Testing Agreement%{link_end}."
 msgstr ""
 
 msgid "GroupSettings|You must have the Owner role in the target group"
@@ -23742,7 +24072,7 @@ msgstr ""
 msgid "GroupsEmptyState|No subgroups or projects."
 msgstr ""
 
-msgid "GroupsEmptyState|Projects are where you can store your code, access issues, wiki, and other features of Gitlab."
+msgid "GroupsEmptyState|Projects are where you can store your code, access issues, wiki, and other features of GitLab."
 msgstr ""
 
 msgid "GroupsEmptyState|You do not have necessary permissions to create a subgroup or project in this group. Please contact an owner of this group to create a new subgroup or project."
@@ -23940,6 +24270,9 @@ msgstr ""
 msgid "Groups|You're creating a new top-level group"
 msgstr ""
 
+msgid "Groups|Your group name must not contain a period if you intend to use SCIM integration, as it can lead to errors."
+msgstr ""
+
 msgid "Guest"
 msgstr ""
 
@@ -23992,6 +24325,15 @@ msgid "HarborIntegration|Password for your Harbor username."
 msgstr ""
 
 msgid "HarborIntegration|The name of the project in Harbor."
+msgstr ""
+
+msgid "HarborIntegration|The name of the project in the Harbor instance. For example, `testproject`."
+msgstr ""
+
+msgid "HarborIntegration|The password of the user."
+msgstr ""
+
+msgid "HarborIntegration|The username created in the Harbor interface."
 msgstr ""
 
 msgid "HarborIntegration|Use Harbor as this project's container registry."
@@ -24214,7 +24556,7 @@ msgstr ""
 msgid "Hide details"
 msgstr ""
 
-msgid "Hide file browser (or press F)"
+msgid "Hide file browser"
 msgstr ""
 
 msgid "Hide file contents"
@@ -24394,6 +24736,9 @@ msgstr ""
 msgid "How is progress calculated?"
 msgstr ""
 
+msgid "How many code indexing jobs are allowed to run concurrently. A higher value improves repository indexing performance by increasing Sidekiq and Elasticsearch load. Setting it to 0 allows an unlimited number of indexing jobs."
+msgstr ""
+
 msgid "How many seconds an IP counts toward the IP address limit."
 msgstr ""
 
@@ -24401,9 +24746,6 @@ msgid "How the job limiter handles jobs exceeding the thresholds specified below
 msgstr ""
 
 msgid "How to track time"
-msgstr ""
-
-msgid "I accept the %{terms_link}"
 msgstr ""
 
 msgid "I am sorry, I am unable to find what you are looking for."
@@ -24437,6 +24779,9 @@ msgid "I'm sorry, I was not able to find any documentation to answer your questi
 msgstr ""
 
 msgid "ID"
+msgstr ""
+
+msgid "ID portion of the Campfire room URL."
 msgstr ""
 
 msgid "ID:"
@@ -24564,6 +24909,9 @@ msgstr ""
 msgid "IdentityVerification|Didn't receive a code? %{codeLinkStart}Send a new code%{codeLinkEnd} or %{phoneLinkStart}enter a new phone number%{phoneLinkEnd}"
 msgstr ""
 
+msgid "IdentityVerification|Didn't receive a code? Send a new code in %{timer} or %{phoneLinkStart}enter a new phone number%{phoneLinkEnd}"
+msgstr ""
+
 msgid "IdentityVerification|Email update is only offered once."
 msgstr ""
 
@@ -24631,6 +24979,9 @@ msgid "IdentityVerification|Send a new code"
 msgstr ""
 
 msgid "IdentityVerification|Send code"
+msgstr ""
+
+msgid "IdentityVerification|Send code in %{timer}"
 msgstr ""
 
 msgid "IdentityVerification|Something went wrong. Please try again."
@@ -25629,9 +25980,6 @@ msgstr ""
 msgid "Infrastructure"
 msgstr ""
 
-msgid "Infrastructure Registry"
-msgstr ""
-
 msgid "Infrastructure as Code (IaC) Scanning"
 msgstr ""
 
@@ -25660,6 +26008,9 @@ msgid "InfrastructureRegistry|Terraform modules are the main way to package and 
 msgstr ""
 
 msgid "InfrastructureRegistry|To authorize access to the Terraform registry:"
+msgstr ""
+
+msgid "InfrastructureRegistry|You have no Terraform modules in your group"
 msgstr ""
 
 msgid "InfrastructureRegistry|You have no Terraform modules in your project"
@@ -25785,6 +26136,9 @@ msgstr ""
 msgid "Insufficient permissions for dast_configuration keyword"
 msgstr ""
 
+msgid "Insufficient permissions to update relation"
+msgstr ""
+
 msgid "Integration"
 msgstr ""
 
@@ -25860,6 +26214,9 @@ msgstr ""
 msgid "Integrations|All projects inheriting these settings will also be reset."
 msgstr ""
 
+msgid "Integrations|An application called %{integration_name} is requesting access to your GitLab account."
+msgstr ""
+
 msgid "Integrations|An application called %{integration_name} is requesting access to your GitLab account. This application was created by GitLab Inc."
 msgstr ""
 
@@ -25870,6 +26227,9 @@ msgid "Integrations|An event will be triggered when one of the following items h
 msgstr ""
 
 msgid "Integrations|Authorize %{integration_name} (%{user}) to use your account?"
+msgstr ""
+
+msgid "Integrations|Base slash commands"
 msgstr ""
 
 msgid "Integrations|Branches for which notifications are to be sent"
@@ -25944,6 +26304,9 @@ msgstr ""
 msgid "Integrations|GitLab for Slack app must be reinstalled to enable notifications"
 msgstr ""
 
+msgid "Integrations|Go back to your workspace"
+msgstr ""
+
 msgid "Integrations|Group-level integration management"
 msgstr ""
 
@@ -26014,6 +26377,12 @@ msgid "Integrations|Send notifications about project events to a Unify Circuit c
 msgstr ""
 
 msgid "Integrations|Standard"
+msgstr ""
+
+msgid "Integrations|The slash command request is invalid."
+msgstr ""
+
+msgid "Integrations|The slash command verification request has expired. Please run the command again."
 msgstr ""
 
 msgid "Integrations|There are no projects using custom settings"
@@ -26561,6 +26930,9 @@ msgstr ""
 msgid "Issue cannot be found."
 msgstr ""
 
+msgid "Issue count"
+msgstr ""
+
 msgid "Issue created from vulnerability %{vulnerability_link}"
 msgstr ""
 
@@ -26840,6 +27212,9 @@ msgid "It seems like the Dependency Scanning job ran successfully, but no depend
 msgstr ""
 
 msgid "It seems that there is currently no available data for code coverage"
+msgstr ""
+
+msgid "It seems your question relates to GitLab documentation. Unfortunately, this feature is not yet available in this GitLab instance. Your feedback is welcome."
 msgstr ""
 
 msgid "It's you"
@@ -27287,6 +27662,9 @@ msgid "JiraRequest|The credentials for accessing Jira are not allowed to access 
 msgstr ""
 
 msgid "JiraRequest|The credentials for accessing Jira are not valid. Check your %{docs_link_start}Jira integration credentials%{docs_link_end} and try again."
+msgstr ""
+
+msgid "JiraRequest|Unable to connect to the Jira URL. Please verify your %{config_link_start}Jira integration URL%{config_link_end} and attempt the connection again."
 msgstr ""
 
 msgid "JiraService| on branch %{branch_link}"
@@ -28084,6 +28462,12 @@ msgstr ""
 msgid "KubernetesDashboard|Running"
 msgstr ""
 
+msgid "KubernetesDashboard|Service"
+msgstr ""
+
+msgid "KubernetesDashboard|Services"
+msgstr ""
+
 msgid "KubernetesDashboard|StatefulSet"
 msgstr ""
 
@@ -28198,6 +28582,12 @@ msgid "Labels can be applied to issues and merge requests. Star a label to make 
 msgstr ""
 
 msgid "Labels can be applied to issues, merge requests, and epics. Group labels are available for any project within the group."
+msgstr ""
+
+msgid "Labels to be notified for. Valid options are `match_any` and `match_all`. The default value is `match_any`."
+msgstr ""
+
+msgid "Labels to send notifications for. Leave blank to receive notifications for all events."
 msgstr ""
 
 msgid "Labels with no issues in this iteration:"
@@ -28549,9 +28939,6 @@ msgstr ""
 msgid "LearnGitLab|Start a free trial of GitLab Ultimate"
 msgstr ""
 
-msgid "LearnGitLab|Start with the WebIDE"
-msgstr ""
-
 msgid "LearnGitLab|Submit a merge request (MR)"
 msgstr ""
 
@@ -28561,7 +28948,7 @@ msgstr ""
 msgid "LearnGitLab|Try all GitLab features for 30 days, no credit card required."
 msgstr ""
 
-msgid "LearnGitLab|Use the built-in editor to create or upload files."
+msgid "LearnGitLab|Use the built-in editor, WebIDE, or upload code using your preferred method."
 msgstr ""
 
 msgid "LearnGitLab|Use your new GitLab workflow to deploy your application, monitor its health, and keep it secure:"
@@ -28844,6 +29231,9 @@ msgid "Limit the number of issues and epics per minute a user can create through
 msgstr ""
 
 msgid "Limit the number of pipeline creation requests per minute. This limit includes pipelines created through the UI, the API, and by background processing."
+msgstr ""
+
+msgid "Limit the number of project or group members a user can delete per minute through API requests."
 msgstr ""
 
 msgid "Limit the size of Sidekiq jobs stored in Redis."
@@ -29715,6 +30105,9 @@ msgstr ""
 msgid "Maximum requests per minute"
 msgstr ""
 
+msgid "Maximum requests per minute per group / project"
+msgstr ""
+
 msgid "Maximum running slices"
 msgstr ""
 
@@ -29817,13 +30210,10 @@ msgstr ""
 msgid "MemberRole|Create new role"
 msgstr ""
 
-msgid "MemberRole|Custom permissions:"
+msgid "MemberRole|Custom role"
 msgstr ""
 
 msgid "MemberRole|Custom roles"
-msgstr ""
-
-msgid "MemberRole|Custom roles based on %{accessLevel}"
 msgstr ""
 
 msgid "MemberRole|Delete role"
@@ -29838,10 +30228,16 @@ msgstr ""
 msgid "MemberRole|Failed to create role."
 msgstr ""
 
-msgid "MemberRole|Failed to delete the role."
+msgid "MemberRole|Failed to create role: %{error}"
 msgstr ""
 
-msgid "MemberRole|Failed to fetch roles."
+msgid "MemberRole|Failed to delete role."
+msgstr ""
+
+msgid "MemberRole|Failed to delete role. %{message}"
+msgstr ""
+
+msgid "MemberRole|Failed to fetch roles: %{message}"
 msgstr ""
 
 msgid "MemberRole|ID"
@@ -29850,16 +30246,19 @@ msgstr ""
 msgid "MemberRole|Incident manager"
 msgstr ""
 
-msgid "MemberRole|Make sure the group is in the Ultimate tier."
+msgid "MemberRole|Manage roles"
 msgstr ""
 
 msgid "MemberRole|Name"
 msgstr ""
 
-msgid "MemberRole|No custom roles for this group"
+msgid "MemberRole|No custom roles found"
 msgstr ""
 
 msgid "MemberRole|Permissions"
+msgstr ""
+
+msgid "MemberRole|Role is assigned to one or more group members. Remove role from all group members, then delete role."
 msgstr ""
 
 msgid "MemberRole|Role name"
@@ -29880,19 +30279,13 @@ msgstr ""
 msgid "MemberRole|To add a new role select 'Add new role'."
 msgstr ""
 
-msgid "MemberRole|To add a new role select a group and then 'Add new role'."
-msgstr ""
-
 msgid "MemberRole|To delete the custom role make sure no group member has this custom role"
 msgstr ""
 
 msgid "MemberRole|can't be changed"
 msgstr ""
 
-msgid "MemberRole|cannot be changed because it is already assigned to a user. Please create a new Member Role instead"
-msgstr ""
-
-msgid "MemberRole|cannot be deleted because it is already assigned to a user. Please disassociate the member role from all users before deletion."
+msgid "MemberRole|cannot be changed. Please create a new Member Role instead."
 msgstr ""
 
 msgid "MemberRole|maximum number of Member Roles are already in use by the group hierarchy. Please delete an existing Member Role."
@@ -29902,6 +30295,9 @@ msgid "MemberRole|must be top-level namespace"
 msgstr ""
 
 msgid "Members"
+msgstr ""
+
+msgid "Members API rate limit"
 msgstr ""
 
 msgid "Members can be added by project %{i_open}Maintainers%{i_close} or %{i_open}Owners%{i_close}"
@@ -30058,7 +30454,7 @@ msgstr ""
 msgid "Members|Remove group"
 msgstr ""
 
-msgid "Members|Revert to LDAP group sync settings"
+msgid "Members|Revert to LDAP synced settings"
 msgstr ""
 
 msgid "Members|Reverted to LDAP group sync settings."
@@ -30198,10 +30594,10 @@ msgstr ""
 msgid "Merge request dependencies"
 msgstr ""
 
-msgid "Merge request events"
+msgid "Merge request dependencies have been merged."
 msgstr ""
 
-msgid "Merge request is blocked by another merge request."
+msgid "Merge request events"
 msgstr ""
 
 msgid "Merge request must be open."
@@ -30517,6 +30913,9 @@ msgid "Merged by"
 msgstr ""
 
 msgid "Merged this merge request."
+msgstr ""
+
+msgid "Merged-By"
 msgstr ""
 
 msgid "Merged: %{merged}"
@@ -31076,6 +31475,9 @@ msgstr ""
 msgid "MlExperimentTracking|No name"
 msgstr ""
 
+msgid "MlExperimentTracking|Version"
+msgstr ""
+
 msgid "MlModelRegistry|%d model"
 msgid_plural "MlModelRegistry|%d models"
 msgstr[0] ""
@@ -31089,6 +31491,9 @@ msgstr[1] ""
 msgid "MlModelRegistry|Add a model"
 msgstr ""
 
+msgid "MlModelRegistry|An error has occurred when saving the model."
+msgstr ""
+
 msgid "MlModelRegistry|Artifacts"
 msgstr ""
 
@@ -31098,7 +31503,19 @@ msgstr ""
 msgid "MlModelRegistry|Candidate not linked to a CI build"
 msgstr ""
 
+msgid "MlModelRegistry|Copied MLflow tracking URL to clipboard"
+msgstr ""
+
+msgid "MlModelRegistry|Copy MLflow tracking URL"
+msgstr ""
+
 msgid "MlModelRegistry|Create a model version"
+msgstr ""
+
+msgid "MlModelRegistry|Create model"
+msgstr ""
+
+msgid "MlModelRegistry|Creating models is also possible through the MLflow client. %{linkStart}Follow the documentation to learn more.%{linkEnd}"
 msgstr ""
 
 msgid "MlModelRegistry|Details"
@@ -31111,6 +31528,9 @@ msgid "MlModelRegistry|Failed to load model candidates with error: %{message}"
 msgstr ""
 
 msgid "MlModelRegistry|Failed to load model versions with error: %{message}"
+msgstr ""
+
+msgid "MlModelRegistry|Failed to load model with error: %{message}"
 msgstr ""
 
 msgid "MlModelRegistry|ID"
@@ -31135,6 +31555,9 @@ msgid "MlModelRegistry|Model performance"
 msgstr ""
 
 msgid "MlModelRegistry|Model registry"
+msgstr ""
+
+msgid "MlModelRegistry|New model"
 msgstr ""
 
 msgid "MlModelRegistry|No description provided"
@@ -31179,10 +31602,13 @@ msgstr ""
 msgid "MlModelRegistry|Versions"
 msgstr ""
 
-msgid "MlModelRegistry|· No other versions"
+msgid "MlModelRegistry|· %d version"
 msgid_plural "MlModelRegistry|· %d versions"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Mock an external CI integration."
+msgstr ""
 
 msgid "Modal updated"
 msgstr ""
@@ -31200,6 +31626,9 @@ msgid "Model registry"
 msgstr ""
 
 msgid "ModelRegistry|Model registry"
+msgstr ""
+
+msgid "ModelRegistry|New model"
 msgstr ""
 
 msgid "Modified"
@@ -31410,9 +31839,6 @@ msgid "Name can contain only lowercase or uppercase letters, digits, emoji, spac
 msgstr ""
 
 msgid "Name can't be blank"
-msgstr ""
-
-msgid "Name has already been taken"
 msgstr ""
 
 msgid "Name is already taken."
@@ -32094,7 +32520,7 @@ msgstr ""
 msgid "Next scan"
 msgstr ""
 
-msgid "Next unresolved discussion"
+msgid "Next unresolved thread"
 msgstr ""
 
 msgid "Next update"
@@ -32208,13 +32634,13 @@ msgstr ""
 msgid "No data available"
 msgstr ""
 
-msgid "No deployments detected. Use environments to control your software's continuous deployment. %{linkStart}Learn more about deployment jobs.%{linkEnd}"
-msgstr ""
-
 msgid "No deployments found"
 msgstr ""
 
 msgid "No email participants were added. Either none were provided, or they already exist."
+msgstr ""
+
+msgid "No email participants were removed. Either none were provided, or they don't exist."
 msgstr ""
 
 msgid "No endpoint provided"
@@ -32531,13 +32957,7 @@ msgstr ""
 msgid "Note parameters are invalid: %{errors}"
 msgstr ""
 
-msgid "Note: As an administrator you may like to configure %{github_integration_link}, which will allow login via GitHub and allow connecting repositories without generating a Personal Access Token."
-msgstr ""
-
 msgid "Note: As an administrator you may like to configure %{github_integration_link}, which will allow login via GitHub and allow importing repositories without generating a Personal Access Token."
-msgstr ""
-
-msgid "Note: Consider asking your GitLab administrator to configure %{github_integration_link}, which will allow login via GitHub and allow connecting repositories without generating a Personal Access Token."
 msgstr ""
 
 msgid "Note: Consider asking your GitLab administrator to configure %{github_integration_link}, which will allow login via GitHub and allow importing repositories without generating a Personal Access Token."
@@ -33181,7 +33601,55 @@ msgstr ""
 msgid "OKRs|An update is due on: %{update_due_date}"
 msgstr ""
 
+msgid "OWASP Top 10 2017"
+msgstr ""
+
+msgid "OWASP Top 10 2021"
+msgstr ""
+
 msgid "Object does not exist on the server or you don't have permissions to access it"
+msgstr ""
+
+msgid "ObservabilityLogs|Check again"
+msgstr ""
+
+msgid "ObservabilityLogs|Date"
+msgstr ""
+
+msgid "ObservabilityLogs|Debug"
+msgstr ""
+
+msgid "ObservabilityLogs|Error"
+msgstr ""
+
+msgid "ObservabilityLogs|Failed to load logs."
+msgstr ""
+
+msgid "ObservabilityLogs|Fatal"
+msgstr ""
+
+msgid "ObservabilityLogs|Info"
+msgstr ""
+
+msgid "ObservabilityLogs|Level"
+msgstr ""
+
+msgid "ObservabilityLogs|Logs"
+msgstr ""
+
+msgid "ObservabilityLogs|Message"
+msgstr ""
+
+msgid "ObservabilityLogs|No logs to display."
+msgstr ""
+
+msgid "ObservabilityLogs|Service"
+msgstr ""
+
+msgid "ObservabilityLogs|Trace"
+msgstr ""
+
+msgid "ObservabilityLogs|Warning"
 msgstr ""
 
 msgid "ObservabilityMetrics|Date"
@@ -33194,6 +33662,12 @@ msgid "ObservabilityMetrics|Error: Failed to load metrics details. Try reloading
 msgstr ""
 
 msgid "ObservabilityMetrics|Failed to load metrics."
+msgstr ""
+
+msgid "ObservabilityMetrics|Filter attributes..."
+msgstr ""
+
+msgid "ObservabilityMetrics|Last ingested"
 msgstr ""
 
 msgid "ObservabilityMetrics|Metric Details"
@@ -33217,6 +33691,15 @@ msgstr ""
 msgid "ObservabilityMetrics|Value"
 msgstr ""
 
+msgid "ObservabilityMetrics|is like"
+msgstr ""
+
+msgid "ObservabilityMetrics|is not like"
+msgstr ""
+
+msgid "ObservabilityMetrics|multiple"
+msgstr ""
+
 msgid "Observability|Enable"
 msgstr ""
 
@@ -33227,6 +33710,36 @@ msgid "Observability|Error: Failed to load page. Try reloading the page."
 msgstr ""
 
 msgid "Observability|Get started with GitLab Observability"
+msgstr ""
+
+msgid "Observability|Last 1 hour"
+msgstr ""
+
+msgid "Observability|Last 12 hours"
+msgstr ""
+
+msgid "Observability|Last 14 days"
+msgstr ""
+
+msgid "Observability|Last 15 minutes"
+msgstr ""
+
+msgid "Observability|Last 24 hours"
+msgstr ""
+
+msgid "Observability|Last 30 days"
+msgstr ""
+
+msgid "Observability|Last 30 minutes"
+msgstr ""
+
+msgid "Observability|Last 4 hours"
+msgstr ""
+
+msgid "Observability|Last 5 minutes"
+msgstr ""
+
+msgid "Observability|Last 7 days"
 msgstr ""
 
 msgid "Observability|Monitor your applications with GitLab Observability."
@@ -33642,6 +34155,12 @@ msgstr ""
 msgid "OnDemandScans|at"
 msgstr ""
 
+msgid "Onboarding|If you can't find your organization, request an invite from your company's GitLab administrator."
+msgstr ""
+
+msgid "Onboarding|Looking for your team?"
+msgstr ""
+
 msgid "Once imported, repositories can be mirrored over SSH. Read more %{link_start}here%{link_end}."
 msgstr ""
 
@@ -33704,9 +34223,6 @@ msgstr ""
 msgid "Only SSH"
 msgstr ""
 
-msgid "Only SSH Certificates"
-msgstr ""
-
 msgid "Only accessible by %{membersPageLinkStart}project members%{membersPageLinkEnd}. Membership must be explicitly granted to each user."
 msgstr ""
 
@@ -33732,9 +34248,6 @@ msgid "Only one source is required but both were provided"
 msgstr ""
 
 msgid "Only policy:"
-msgstr ""
-
-msgid "Only proceed if you trust %{idp_url} to control your GitLab account sign in."
 msgstr ""
 
 msgid "Only project members can comment."
@@ -33926,6 +34439,9 @@ msgstr ""
 msgid "Organization|Create organization"
 msgstr ""
 
+msgid "Organization|Current organization"
+msgstr ""
+
 msgid "Organization|Frequently visited groups"
 msgstr ""
 
@@ -33950,6 +34466,9 @@ msgstr ""
 msgid "Organization|New organization"
 msgstr ""
 
+msgid "Organization|No organizations available to switch to."
+msgstr ""
+
 msgid "Organization|Org ID"
 msgstr ""
 
@@ -33969,6 +34488,12 @@ msgid "Organization|Organization URL successfully changed."
 msgstr ""
 
 msgid "Organization|Organization avatar"
+msgstr ""
+
+msgid "Organization|Organization description (optional)"
+msgstr ""
+
+msgid "Organization|Organization description is too long (maximum is 1024 characters)."
 msgstr ""
 
 msgid "Organization|Organization name"
@@ -34008,6 +34533,9 @@ msgid "Organization|Search or filter list"
 msgstr ""
 
 msgid "Organization|Select an organization"
+msgstr ""
+
+msgid "Organization|Switch organizations"
 msgstr ""
 
 msgid "Organization|Unable to fetch organizations. Reload the page to try again."
@@ -34113,6 +34641,66 @@ msgid "Overview"
 msgstr ""
 
 msgid "Overwrite diverged branches"
+msgstr ""
+
+msgid "Owasp|A10:2017 Insufficient Logging & Monitoring"
+msgstr ""
+
+msgid "Owasp|A10:2021 Server-Side Request Forgery"
+msgstr ""
+
+msgid "Owasp|A1:2017 Injection"
+msgstr ""
+
+msgid "Owasp|A1:2021 Broken Access Control"
+msgstr ""
+
+msgid "Owasp|A2:2017 Broken Authentication"
+msgstr ""
+
+msgid "Owasp|A2:2021 Cryptographic Failures"
+msgstr ""
+
+msgid "Owasp|A3:2017 Sensitive Data Exposure"
+msgstr ""
+
+msgid "Owasp|A3:2021 Injection"
+msgstr ""
+
+msgid "Owasp|A4:2017 XML External Entities (XXE)"
+msgstr ""
+
+msgid "Owasp|A4:2021 Insecure Design"
+msgstr ""
+
+msgid "Owasp|A5:2017 Broken Access Control"
+msgstr ""
+
+msgid "Owasp|A5:2021 Security Misconfiguration"
+msgstr ""
+
+msgid "Owasp|A6:2017 Security Misconfiguration"
+msgstr ""
+
+msgid "Owasp|A6:2021 Vulnerable and Outdated Components"
+msgstr ""
+
+msgid "Owasp|A7:2017 Cross-Site Scripting (XSS)"
+msgstr ""
+
+msgid "Owasp|A7:2021 Identification and Authentication Failures"
+msgstr ""
+
+msgid "Owasp|A8:2017 Insecure Deserialization"
+msgstr ""
+
+msgid "Owasp|A8:2021 Software and Data Integrity Failures"
+msgstr ""
+
+msgid "Owasp|A9:2017 Using Components with Known Vulnerabilities"
+msgstr ""
+
+msgid "Owasp|A9:2021 Security Logging and Monitoring Failures"
 msgstr ""
 
 msgid "Owned by %{image_tag}"
@@ -34229,6 +34817,9 @@ msgstr ""
 msgid "Package type must be RubyGems"
 msgstr ""
 
+msgid "Package type must be Terraform Module"
+msgstr ""
+
 msgid "PackageRegistry|%{name} version %{version} was first created %{datetime}"
 msgstr ""
 
@@ -34245,6 +34836,9 @@ msgid "PackageRegistry|Add NuGet Source"
 msgstr ""
 
 msgid "PackageRegistry|Add composer registry"
+msgstr ""
+
+msgid "PackageRegistry|Add package protection rule"
 msgstr ""
 
 msgid "PackageRegistry|Additional metadata"
@@ -34502,6 +35096,9 @@ msgstr ""
 msgid "PackageRegistry|Maven XML"
 msgstr ""
 
+msgid "PackageRegistry|Npm"
+msgstr ""
+
 msgid "PackageRegistry|NuGet"
 msgstr ""
 
@@ -34537,6 +35134,12 @@ msgid_plural "PackageRegistry|Package has %{updatesCount} archived updates"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "PackageRegistry|Package name pattern"
+msgstr ""
+
+msgid "PackageRegistry|Package type"
+msgstr ""
+
 msgid "PackageRegistry|Package updated by commit %{link} on branch %{branch}, built by pipeline %{pipeline}, and published to the registry %{datetime}"
 msgstr ""
 
@@ -34561,6 +35164,9 @@ msgstr ""
 msgid "PackageRegistry|Project-level"
 msgstr ""
 
+msgid "PackageRegistry|Protected packages"
+msgstr ""
+
 msgid "PackageRegistry|Publish packages if their name or version matches this regex."
 msgstr ""
 
@@ -34579,6 +35185,9 @@ msgstr ""
 msgid "PackageRegistry|Published to the %{project} Package Registry %{datetime}"
 msgstr ""
 
+msgid "PackageRegistry|Push protected up to access level"
+msgstr ""
+
 msgid "PackageRegistry|PyPI"
 msgstr ""
 
@@ -34595,6 +35204,9 @@ msgid "PackageRegistry|Required Python: %{pythonVersion}"
 msgstr ""
 
 msgid "PackageRegistry|RubyGems"
+msgstr ""
+
+msgid "PackageRegistry|Rule saved."
 msgstr ""
 
 msgid "PackageRegistry|Show Composer commands"
@@ -34639,6 +35251,9 @@ msgstr ""
 msgid "PackageRegistry|Something went wrong while fetching the package metadata."
 msgstr ""
 
+msgid "PackageRegistry|Something went wrong while saving the package protection rule."
+msgstr ""
+
 msgid "PackageRegistry|Sorry, your filter produced no results"
 msgstr ""
 
@@ -34649,6 +35264,9 @@ msgid "PackageRegistry|Summary: %{summary}"
 msgstr ""
 
 msgid "PackageRegistry|Target SHA: %{sha}"
+msgstr ""
+
+msgid "PackageRegistry|Terraform module"
 msgstr ""
 
 msgid "PackageRegistry|There are no other versions of this package."
@@ -34682,6 +35300,9 @@ msgid "PackageRegistry|Unable to fetch package version information."
 msgstr ""
 
 msgid "PackageRegistry|Unable to load package"
+msgstr ""
+
+msgid "PackageRegistry|When a package is protected then only certain user roles are able to update and delete the protected package. This helps to avoid tampering with the package."
 msgstr ""
 
 msgid "PackageRegistry|When a package with same name and version is uploaded to the registry, more assets are added to the package. To save storage space, keep only the most recent assets."
@@ -34973,6 +35594,9 @@ msgid "Perform code reviews and enhance collaboration with merge requests."
 msgstr ""
 
 msgid "Perform common operations on GitLab project"
+msgstr ""
+
+msgid "Performance"
 msgstr ""
 
 msgid "Performance optimization"
@@ -35539,10 +36163,55 @@ msgstr ""
 msgid "PipelineStatusTooltip|Pipeline: %{ciStatus}"
 msgstr ""
 
+msgid "PipelineSubscriptions|Add new"
+msgstr ""
+
+msgid "PipelineSubscriptions|Add new pipeline subscription"
+msgstr ""
+
+msgid "PipelineSubscriptions|An error occurred while adding a new pipeline subscription."
+msgstr ""
+
+msgid "PipelineSubscriptions|An error occurred while deleting this pipeline subscription."
+msgstr ""
+
 msgid "PipelineSubscriptions|An error occurred while fetching downstream pipeline subscriptions."
 msgstr ""
 
 msgid "PipelineSubscriptions|An error occurred while fetching upstream pipeline subscriptions."
+msgstr ""
+
+msgid "PipelineSubscriptions|Delete subscription"
+msgstr ""
+
+msgid "PipelineSubscriptions|No project subscribes to the pipelines in this project."
+msgstr ""
+
+msgid "PipelineSubscriptions|Subscribed to this project"
+msgstr ""
+
+msgid "PipelineSubscriptions|Subscription for this project will be removed. Do you want to continue?"
+msgstr ""
+
+msgid "PipelineSubscriptions|Subscription successfully added."
+msgstr ""
+
+msgid "PipelineSubscriptions|Subscription successfully deleted."
+msgstr ""
+
+msgid "PipelineSubscriptions|Subscriptions"
+msgstr ""
+
+msgid "PipelineSubscriptions|This project is not subscribed to any project pipelines."
+msgstr ""
+
+msgid "PipelineTriggerTokens|Create pipeline trigger token"
+msgstr ""
+
+msgid "PipelineTriggerTokens|How can I keep my tokens secure?"
+msgstr ""
+
+msgid "PipelineTriggerTokens|It is a security risk to save tokens in plain text in your project, or store them in a way that malicious users could access them. A leaked trigger token could be used to force an unscheduled deployment, attempt to access CI/CD variables, or other malicious uses. %{keep_tokens_secure_link}"
 msgstr ""
 
 msgid "PipelineWizardDefaultCommitMessage|Add %{filename}"
@@ -35621,9 +36290,6 @@ msgid "Pipelines|By revoking a trigger you will break any processes making use o
 msgstr ""
 
 msgid "Pipelines|CI lint"
-msgstr ""
-
-msgid "Pipelines|CI/CD Catalog"
 msgstr ""
 
 msgid "Pipelines|Child pipeline (%{linkStart}parent%{linkEnd})"
@@ -36028,7 +36694,7 @@ msgstr ""
 msgid "Pipeline|This pipeline ran on the contents of the merge request's source branch, not the target branch."
 msgstr ""
 
-msgid "Pipeline|To run a merge request pipeline, the jobs in the CI/CD configuration file %{linkStart}must be configured%{linkEnd} to run in merge request pipelines."
+msgid "Pipeline|To run a merge request pipeline, the jobs in the CI/CD configuration file %{ciDocsLinkStart}must be configured%{ciDocsLinkEnd} to run in merge request pipelines and you must have %{permissionDocsLinkStart}sufficient permissions%{permissionDocsLinkEnd} in the source project."
 msgstr ""
 
 msgid "Pipeline|To see the remaining jobs, go to the %{boldStart}Jobs%{boldEnd} tab."
@@ -36155,6 +36821,9 @@ msgid "Please complete the incident creation form."
 msgstr ""
 
 msgid "Please complete your profile with email address"
+msgstr ""
+
+msgid "Please confirm the request by accessing %{url} through a web browser."
 msgstr ""
 
 msgid "Please confirm your email address"
@@ -36670,10 +37339,7 @@ msgstr ""
 msgid "Previous file in diff"
 msgstr ""
 
-msgid "Previous unresolved discussion"
-msgstr ""
-
-msgid "Primary Action"
+msgid "Previous unresolved thread"
 msgstr ""
 
 msgid "Primary navigation sidebar"
@@ -36856,6 +37522,9 @@ msgstr ""
 msgid "ProductAnalytics|Get started with product analytics"
 msgstr ""
 
+msgid "ProductAnalytics|Help us improve Product Analytics Dashboards by sharing your experience."
+msgstr ""
+
 msgid "ProductAnalytics|How many sessions a user has"
 msgstr ""
 
@@ -36962,6 +37631,9 @@ msgid "ProductAnalytics|Something went wrong while loading product analytics usa
 msgstr ""
 
 msgid "ProductAnalytics|Store, query, and visualize quantitative data to get insights into user value."
+msgstr ""
+
+msgid "ProductAnalytics|Tell us what you think!"
 msgstr ""
 
 msgid "ProductAnalytics|The connection string for your Snowplow configurator instance."
@@ -37084,7 +37756,7 @@ msgstr ""
 msgid "Profile failed to delete"
 msgstr ""
 
-msgid "Profile image guideline"
+msgid "Profile image guidelines"
 msgstr ""
 
 msgid "Profile page:"
@@ -37225,7 +37897,7 @@ msgstr ""
 msgid "Profiles|Do not show on profile"
 msgstr ""
 
-msgid "Profiles|Don't display activity-related personal information on your profile."
+msgid "Profiles|Don't display activity-related personal information on your profile. %{private_profile_help_link_start}Learn more%{private_profile_help_link_end}."
 msgstr ""
 
 msgid "Profiles|Edit Profile"
@@ -37321,6 +37993,9 @@ msgstr ""
 msgid "Profiles|Manage two-factor authentication"
 msgstr ""
 
+msgid "Profiles|No \"&lt;\" or \"&gt;\" characters, please."
+msgstr ""
+
 msgid "Profiles|No file chosen."
 msgstr ""
 
@@ -37402,7 +38077,7 @@ msgstr ""
 msgid "Profiles|This email will be displayed on your public profile."
 msgstr ""
 
-msgid "Profiles|This email will be used for web based operations, such as edits and merges. %{commit_email_link_start}Learn more.%{commit_email_link_end}"
+msgid "Profiles|This email will be used for web based operations, such as edits and merges. %{commit_email_link_start}Learn more%{commit_email_link_end}."
 msgstr ""
 
 msgid "Profiles|This emoji and message will appear on your profile and throughout the interface."
@@ -37480,7 +38155,7 @@ msgstr ""
 msgid "Profiles|You must transfer ownership or delete these groups before you can delete your account."
 msgstr ""
 
-msgid "Profiles|Your Discord user ID. %{external_accounts_link_start}Learn more.%{external_accounts_link_end}"
+msgid "Profiles|Your Discord user ID. %{external_accounts_link_start}Learn more%{external_accounts_link_end}."
 msgstr ""
 
 msgid "Profiles|Your LinkedIn profile name from linkedin.com/in/profilename"
@@ -37589,6 +38264,9 @@ msgid "Project access token creation is disabled in this group."
 msgstr ""
 
 msgid "Project already deleted"
+msgstr ""
+
+msgid "Project already forked"
 msgstr ""
 
 msgid "Project and wiki repositories"
@@ -37717,9 +38395,6 @@ msgstr ""
 msgid "ProjectActivityRSS|Subscribe"
 msgstr ""
 
-msgid "ProjectCreationLevel|Allowed to create projects"
-msgstr ""
-
 msgid "ProjectCreationLevel|Default project creation protection"
 msgstr ""
 
@@ -37734,11 +38409,6 @@ msgstr ""
 
 msgid "ProjectCreationLevel|Roles allowed to create projects"
 msgstr ""
-
-msgid "ProjectExceededSize|Here is the project exceeding the storage quota:%{projects_list}"
-msgid_plural "ProjectExceededSize|From the %{repository_size_excess_project_count} projects exceeding the quota, below are the projects using the most storage:%{projects_list}"
-msgstr[0] ""
-msgstr[1] ""
 
 msgid "ProjectFileTree|Name"
 msgstr ""
@@ -37764,7 +38434,7 @@ msgstr ""
 msgid "ProjectOverview|Star"
 msgstr ""
 
-msgid "ProjectOverview|Starrer"
+msgid "ProjectOverview|Star toggle failed. Try again later."
 msgstr ""
 
 msgid "ProjectOverview|Starrers"
@@ -37905,6 +38575,9 @@ msgstr ""
 msgid "ProjectService|Enter new API key"
 msgstr ""
 
+msgid "ProjectService|Enter new API token"
+msgstr ""
+
 msgid "ProjectService|Enter new password"
 msgstr ""
 
@@ -37923,6 +38596,9 @@ msgstr ""
 msgid "ProjectService|Leave blank to use your current API key."
 msgstr ""
 
+msgid "ProjectService|Leave blank to use your current API token."
+msgstr ""
+
 msgid "ProjectService|Leave blank to use your current password"
 msgstr ""
 
@@ -37932,7 +38608,7 @@ msgstr ""
 msgid "ProjectService|Leave blank to use your current token."
 msgstr ""
 
-msgid "ProjectService|Mock service URL"
+msgid "ProjectService|Mock CI URL"
 msgstr ""
 
 msgid "ProjectService|Must have permission to trigger a manual build in TeamCity."
@@ -38094,7 +38770,7 @@ msgstr ""
 msgid "ProjectSettings|Configure your infrastructure."
 msgstr ""
 
-msgid "ProjectSettings|Connect your instance"
+msgid "ProjectSettings|Configure your instance"
 msgstr ""
 
 msgid "ProjectSettings|Contact an admin to change this setting."
@@ -38295,7 +38971,7 @@ msgstr ""
 msgid "ProjectSettings|Only signed commits can be pushed to this repository."
 msgstr ""
 
-msgid "ProjectSettings|Override instance analytics configuration for this project"
+msgid "ProjectSettings|Override the instance analytics configuration for this project."
 msgstr ""
 
 msgid "ProjectSettings|Package registry"
@@ -38694,6 +39370,11 @@ msgstr ""
 msgid "Projects with write access"
 msgstr ""
 
+msgid "ProjectsNew|%d group or namespace found"
+msgid_plural "ProjectsNew|%d groups or namespaces found"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "ProjectsNew|Allows you to immediately clone this project’s repository. Skip this if you plan to push up an existing repository."
 msgstr ""
 
@@ -38797,9 +39478,6 @@ msgid "ProjectsNew|Use SHA-256 as the repository hashing algorithm"
 msgstr ""
 
 msgid "ProjectsNew|Visibility Level"
-msgstr ""
-
-msgid "ProjectsNew|Want to organize several dependent projects under the same namespace? %{link_start}Create a group.%{link_end}"
 msgstr ""
 
 msgid "ProjectsNew|You can always change your URL later"
@@ -39102,6 +39780,9 @@ msgstr ""
 msgid "Promotions|You can restrict access to protected branches by choosing a role (Maintainers, Developers) as well as certain users."
 msgstr ""
 
+msgid "Prompt"
+msgstr ""
+
 msgid "Prompt users to upload SSH keys"
 msgstr ""
 
@@ -39334,6 +40015,12 @@ msgstr ""
 msgid "ProtectedEnvironments|Edit"
 msgstr ""
 
+msgid "ProtectedEnvironments|Enable group inheritance"
+msgstr ""
+
+msgid "ProtectedEnvironments|Group inheritance"
+msgstr ""
+
 msgid "ProtectedEnvironments|Number of approvals must be between 1 and 5"
 msgstr ""
 
@@ -39527,6 +40214,9 @@ msgid "Public projects are an easy way to allow everyone to have read-only acces
 msgstr ""
 
 msgid "Public projects compute cost factor"
+msgstr ""
+
+msgid "Publish the CI/CD components in this project to the CI/CD Catalog"
 msgstr ""
 
 msgid "Publish to status page"
@@ -40205,10 +40895,25 @@ msgstr ""
 msgid "Remote object has no absolute path."
 msgstr ""
 
+msgid "RemoteDevelopment|Workspaces"
+msgstr ""
+
+msgid "RemoteDevelopment|You cannot create a workspace because there are already \"%{count}\" existing workspaces for the given agent with a total quota of \"%{quota}\" workspaces"
+msgstr ""
+
+msgid "RemoteDevelopment|You cannot create a workspace because you already have \"%{count}\" existing workspaces for the given agent with a per user quota of \"%{quota}\" workspaces"
+msgstr ""
+
 msgid "Remove"
 msgstr ""
 
 msgid "Remove %{displayReference}"
+msgstr ""
+
+msgid "Remove %{parent_ref} as this work item's parent."
+msgstr ""
+
+msgid "Remove %{ruleName}"
 msgstr ""
 
 msgid "Remove Zoom meeting"
@@ -40263,6 +40968,9 @@ msgid "Remove description history"
 msgstr ""
 
 msgid "Remove due date"
+msgstr ""
+
+msgid "Remove email participant(s)"
 msgstr ""
 
 msgid "Remove epic reference"
@@ -40370,6 +41078,9 @@ msgstr ""
 msgid "Remove weight"
 msgstr ""
 
+msgid "Remove work item parent"
+msgstr ""
+
 msgid "Removed"
 msgstr ""
 
@@ -40446,6 +41157,9 @@ msgid "Removes all labels."
 msgstr ""
 
 msgid "Removes an issue from an epic."
+msgstr ""
+
+msgid "Removes email participant(s)."
 msgstr ""
 
 msgid "Removes link with %{issue_ref}."
@@ -41009,6 +41723,9 @@ msgstr ""
 msgid "Require additional authentication for administrative tasks."
 msgstr ""
 
+msgid "Require administrators to enable 2FA"
+msgstr ""
+
 msgid "Require expiration date"
 msgstr ""
 
@@ -41064,13 +41781,13 @@ msgid_plural "Requires %{count} approvals from %{names}."
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Requires a verified GitLab email address."
-msgstr ""
-
 msgid "Requires you to deploy or set up cloud-hosted Sentry."
 msgstr ""
 
-msgid "Requires your primary GitLab email address."
+msgid "Requires your primary GitLab email address. If you want to confirm a secondary email address, go to %{emails_link_start}Emails%{emails_link_end}"
+msgstr ""
+
+msgid "Requires your primary or verified secondary GitLab email address."
 msgstr ""
 
 msgid "Resend"
@@ -41164,9 +41881,6 @@ msgid "Response"
 msgstr ""
 
 msgid "Response didn't include `service_desk_address`"
-msgstr ""
-
-msgid "Response generated by AI"
 msgstr ""
 
 msgid "Response initiated"
@@ -41373,6 +42087,9 @@ msgid "Root cause analysis is a feature that analyzes your logs to determine why
 msgstr ""
 
 msgid "Ruby"
+msgstr ""
+
+msgid "Rule"
 msgstr ""
 
 msgid "Rule name is already taken."
@@ -41602,6 +42319,9 @@ msgstr ""
 msgid "Runners|Clear selection"
 msgstr ""
 
+msgid "Runners|Cloud"
+msgstr ""
+
 msgid "Runners|Command to register runner"
 msgstr ""
 
@@ -41609,6 +42329,9 @@ msgid "Runners|Configuration"
 msgstr ""
 
 msgid "Runners|Containers"
+msgstr ""
+
+msgid "Runners|Continue to runner details"
 msgstr ""
 
 msgid "Runners|Copy and paste the following command into your command line to register the runner."
@@ -41739,6 +42462,15 @@ msgstr ""
 msgid "Runners|Go to runners page"
 msgstr ""
 
+msgid "Runners|Google Cloud connection"
+msgstr ""
+
+msgid "Runners|Google Cloud project ID"
+msgstr ""
+
+msgid "Runners|Google Cloud workload identity federation must be set up for secure access without accounts or keys."
+msgstr ""
+
 msgid "Runners|Group"
 msgstr ""
 
@@ -41749,6 +42481,9 @@ msgid "Runners|How do runners pick up jobs?"
 msgstr ""
 
 msgid "Runners|IP Address"
+msgstr ""
+
+msgid "Runners|Identity provider audience"
 msgstr ""
 
 msgid "Runners|Idle"
@@ -41915,6 +42650,12 @@ msgid "Runners|Platform"
 msgstr ""
 
 msgid "Runners|Project"
+msgstr ""
+
+msgid "Runners|Project for runner"
+msgstr ""
+
+msgid "Runners|Project for the new runner."
 msgstr ""
 
 msgid "Runners|Project runners"
@@ -42106,6 +42847,15 @@ msgstr ""
 msgid "Runners|Separate multiple tags with a comma. For example, %{example}."
 msgstr ""
 
+msgid "Runners|Set up google cloud project"
+msgstr ""
+
+msgid "Runners|Set up workload identity federation"
+msgstr ""
+
+msgid "Runners|Set up your Google Cloud project to use the runner. To improve security, use a dedicated Google Cloud project for CI/CD, separate from resources and identity management projects."
+msgstr ""
+
 msgid "Runners|Shared runners are disabled in the group settings."
 msgstr ""
 
@@ -42172,6 +42922,9 @@ msgstr ""
 msgid "Runners|The %{boldStart}runner authentication token%{boldEnd} is no longer visible, it is stored in the %{codeStart}config.toml%{codeEnd} if you have registered the runner."
 msgstr ""
 
+msgid "Runners|The full resource name of the workload identity provider in Google Cloud."
+msgstr ""
+
 msgid "Runners|The project, group or instance where the runner was registered. Instance runners are always owned by Administrator."
 msgstr ""
 
@@ -42193,6 +42946,9 @@ msgid "Runners|There are no runners running jobs right now. Active runners will 
 msgstr ""
 
 msgid "Runners|These runners are assigned to this project."
+msgstr ""
+
+msgid "Runners|These workload identity federation settings are also used by the Google Artifact Registry integration."
 msgstr ""
 
 msgid "Runners|This group currently has 1 stale runner."
@@ -42308,10 +43064,16 @@ msgstr ""
 msgid "Runners|Wait time to pick a job"
 msgstr ""
 
+msgid "Runners|Where’s my identity provider audience?"
+msgstr ""
+
 msgid "Runners|Windows 2019 Shell with manual scaling and optional scheduling. %{percentage} spot."
 msgstr ""
 
 msgid "Runners|Windows 2019 Shell with manual scaling and optional scheduling. Non-spot."
+msgstr ""
+
+msgid "Runners|Workload identity federation"
 msgstr ""
 
 msgid "Runners|Yes, disable shared runners"
@@ -42375,9 +43137,6 @@ msgid "SAML"
 msgstr ""
 
 msgid "SAML SSO"
-msgstr ""
-
-msgid "SAML SSO for %{group_name}"
 msgstr ""
 
 msgid "SAML discovery tokens"
@@ -42657,6 +43416,9 @@ msgid "ScanExecutionPolicy|Select site profile"
 msgstr ""
 
 msgid "ScanExecutionPolicy|Select timezone"
+msgstr ""
+
+msgid "ScanExecutionPolicy|The file at that project, ref, and path doesn't exist"
 msgstr ""
 
 msgid "ScanExecutionPolicy|The file path can't be empty"
@@ -43061,9 +43823,6 @@ msgstr ""
 msgid "Search or filter commits"
 msgstr ""
 
-msgid "Search or filter dependencies..."
-msgstr ""
-
 msgid "Search or filter results…"
 msgstr ""
 
@@ -43317,6 +44076,9 @@ msgstr ""
 msgid "Security Finding not found"
 msgstr ""
 
+msgid "Security Policy project already exists, but is not linked."
+msgstr ""
+
 msgid "Security Policy project already exists."
 msgstr ""
 
@@ -43560,6 +44322,15 @@ msgstr ""
 msgid "SecurityOrchestration|Add new approver"
 msgstr ""
 
+msgid "SecurityOrchestration|Add project full path after @ to following branches: %{branches}"
+msgstr ""
+
+msgid "SecurityOrchestration|Add protected branches"
+msgstr ""
+
+msgid "SecurityOrchestration|Add regular branches"
+msgstr ""
+
 msgid "SecurityOrchestration|Add rule"
 msgstr ""
 
@@ -43623,6 +44394,9 @@ msgstr ""
 msgid "SecurityOrchestration|Choose approver type"
 msgstr ""
 
+msgid "SecurityOrchestration|Choose exception branches"
+msgstr ""
+
 msgid "SecurityOrchestration|Choose specific role"
 msgstr ""
 
@@ -43668,6 +44442,9 @@ msgstr ""
 msgid "SecurityOrchestration|Don't show the alert anymore"
 msgstr ""
 
+msgid "SecurityOrchestration|Edit merge request approval policy"
+msgstr ""
+
 msgid "SecurityOrchestration|Edit policy"
 msgstr ""
 
@@ -43677,19 +44454,19 @@ msgstr ""
 msgid "SecurityOrchestration|Edit scan execution policy"
 msgstr ""
 
-msgid "SecurityOrchestration|Edit scan result policy"
-msgstr ""
-
 msgid "SecurityOrchestration|Empty policy name"
 msgstr ""
 
 msgid "SecurityOrchestration|Enabled"
 msgstr ""
 
-msgid "SecurityOrchestration|Enforce security for this project. %{linkStart}More information.%{linkEnd}"
+msgid "SecurityOrchestration|Enforce %{linkStart}security policies%{linkEnd} for this project."
 msgstr ""
 
 msgid "SecurityOrchestration|Every time a pipeline runs for %{branches}%{branchExceptionsString}"
+msgstr ""
+
+msgid "SecurityOrchestration|Exception branches"
 msgstr ""
 
 msgid "SecurityOrchestration|Exceptions"
@@ -43705,6 +44482,9 @@ msgid "SecurityOrchestration|Failed to load group projects"
 msgstr ""
 
 msgid "SecurityOrchestration|Failed to load images."
+msgstr ""
+
+msgid "SecurityOrchestration|Fill in branch name with project name in the format of %{boldStart}branch-name@project-path,%{boldEnd} separate with `,`"
 msgstr ""
 
 msgid "SecurityOrchestration|Following projects:"
@@ -43728,7 +44508,7 @@ msgstr ""
 msgid "SecurityOrchestration|Hide extra projects"
 msgstr ""
 
-msgid "SecurityOrchestration|If any scanner finds a newly detected critical vulnerability in an open merge request targeting the master branch, then require two approvals from any member of App security."
+msgid "SecurityOrchestration|If any scanner finds a newly detected critical vulnerability in an open merge request targeting the main branch, then require two approvals from any two members of the application security team are required."
 msgstr ""
 
 msgid "SecurityOrchestration|Individual users"
@@ -43764,16 +44544,28 @@ msgstr ""
 msgid "SecurityOrchestration|Logic error"
 msgstr ""
 
+msgid "SecurityOrchestration|Merge request approval"
+msgstr ""
+
+msgid "SecurityOrchestration|Merge request approval policies can only be created by project owners."
+msgstr ""
+
+msgid "SecurityOrchestration|Merge request approval policy"
+msgstr ""
+
+msgid "SecurityOrchestration|New merge request approval policy"
+msgstr ""
+
 msgid "SecurityOrchestration|New policy"
 msgstr ""
 
 msgid "SecurityOrchestration|New scan execution policy"
 msgstr ""
 
-msgid "SecurityOrchestration|New scan result policy"
+msgid "SecurityOrchestration|No actions defined - policy will not run."
 msgstr ""
 
-msgid "SecurityOrchestration|No actions defined - policy will not run."
+msgid "SecurityOrchestration|No branches yet"
 msgstr ""
 
 msgid "SecurityOrchestration|No compliance frameworks"
@@ -43818,6 +44610,9 @@ msgid "SecurityOrchestration|Override the following project settings:"
 msgstr ""
 
 msgid "SecurityOrchestration|Overwrite the current CI/CD code with the new file's content?"
+msgstr ""
+
+msgid "SecurityOrchestration|Please remove duplicated values"
 msgstr ""
 
 msgid "SecurityOrchestration|Policies"
@@ -43880,12 +44675,6 @@ msgstr ""
 msgid "SecurityOrchestration|Save changes"
 msgstr ""
 
-msgid "SecurityOrchestration|Scan Execution"
-msgstr ""
-
-msgid "SecurityOrchestration|Scan Result"
-msgstr ""
-
 msgid "SecurityOrchestration|Scan execution"
 msgstr ""
 
@@ -43893,15 +44682,6 @@ msgid "SecurityOrchestration|Scan execution policies can only be created by proj
 msgstr ""
 
 msgid "SecurityOrchestration|Scan execution policy"
-msgstr ""
-
-msgid "SecurityOrchestration|Scan result"
-msgstr ""
-
-msgid "SecurityOrchestration|Scan result policies can only be created by project owners."
-msgstr ""
-
-msgid "SecurityOrchestration|Scan result policy"
 msgstr ""
 
 msgid "SecurityOrchestration|Scan will automatically choose a runner to run on because there are no tags exist on runners. You can %{linkStart}create a new tag in settings%{linkEnd}."
@@ -43953,6 +44733,9 @@ msgid "SecurityOrchestration|Severity is %{severity}."
 msgstr ""
 
 msgid "SecurityOrchestration|Show all included projects"
+msgstr ""
+
+msgid "SecurityOrchestration|Show more projects"
 msgstr ""
 
 msgid "SecurityOrchestration|Something went wrong, unable to fetch policies"
@@ -44036,10 +44819,10 @@ msgstr ""
 msgid "SecurityOrchestration|Update scan policies"
 msgstr ""
 
-msgid "SecurityOrchestration|Use a scan execution policy to create rules which enforce security scans for particular branches at a certain time. Supported types are SAST, SAST IaC, DAST, Secret detection, Container scanning, and Dependency scanning."
+msgid "SecurityOrchestration|Use a merge request approval policy to create rules that check for security vulnerabilities and license compliance before merging a merge request."
 msgstr ""
 
-msgid "SecurityOrchestration|Use a scan result policy to create rules that check for security vulnerabilities and license compliance before merging a merge request."
+msgid "SecurityOrchestration|Use a scan execution policy to create rules which enforce security scans for particular branches at a certain time. Supported types are SAST, SAST IaC, DAST, Secret detection, Container scanning, and Dependency scanning."
 msgstr ""
 
 msgid "SecurityOrchestration|View policy project"
@@ -44480,7 +45263,7 @@ msgstr ""
 msgid "SecurityReports|Report has expired"
 msgstr ""
 
-msgid "SecurityReports|Results show vulnerabilities introduced by the merge request, in addition to existing vulnerabilities from the latest successful pipeline in your project's default branch."
+msgid "SecurityReports|Results show vulnerability findings from the latest successful %{helpPageLinkStart}pipeline%{helpPageLinkEnd}."
 msgstr ""
 
 msgid "SecurityReports|Scan details"
@@ -44573,6 +45356,9 @@ msgid "SecurityReports|There was an error dismissing the vulnerability."
 msgstr ""
 
 msgid "SecurityReports|There was an error fetching the finding. Please try again."
+msgstr ""
+
+msgid "SecurityReports|There was an error fetching the finding. The security report for this pipeline may have expired. To generate a new security report, go the %{boldStart}Pipelines%{boldEnd} tab and run a pipeline."
 msgstr ""
 
 msgid "SecurityReports|There was an error reverting the dismissal."
@@ -45511,19 +46297,19 @@ msgstr ""
 msgid "Settings saved successfully."
 msgstr ""
 
-msgid "Settings|Enable this feature allows you to add customized CI YAML file to run as part of the policies action. This features is your acceptance of the %{link_start}GitLab Testing Agreement%{link_end}."
+msgid "Settings|Granularly scope each policy you create to projects containing a compliance framework label, or a list of projects. %{link_start}Learn more%{link_end}."
 msgstr ""
 
-msgid "Settings|Enabling this feature allows you to scope scan result policies and scan execution policies, which determines which projects specifically will be enforced by a given policy. This features is your acceptance of the %{link_start}GitLab Testing Agreement%{link_end}."
+msgid "Settings|Security policy pipeline execution action"
 msgstr ""
 
-msgid "Settings|Run customized CI YAML file as security policy actions"
-msgstr ""
-
-msgid "Settings|Security Policy Scopes"
+msgid "Settings|Security policy scope"
 msgstr ""
 
 msgid "Settings|Unable to load the merge request options settings. Try reloading the page."
+msgstr ""
+
+msgid "Settings|What is experiment?"
 msgstr ""
 
 msgid "Severity"
@@ -45652,7 +46438,7 @@ msgstr ""
 msgid "Show details"
 msgstr ""
 
-msgid "Show file browser (or press F)"
+msgid "Show file browser"
 msgstr ""
 
 msgid "Show file contents"
@@ -45858,16 +46644,10 @@ msgstr ""
 msgid "Sign out"
 msgstr ""
 
-msgid "Sign out & Register"
-msgstr ""
-
 msgid "Sign up"
 msgstr ""
 
 msgid "Sign up for your free trial with:"
-msgstr ""
-
-msgid "Sign up was successful! Please confirm your email to sign in."
 msgstr ""
 
 msgid "Sign-in and Help page"
@@ -46728,9 +47508,6 @@ msgstr ""
 msgid "Source branch will not be deleted."
 msgstr ""
 
-msgid "Source branch: %{source_branch_open}%{source_branch}%{source_branch_close}"
-msgstr ""
-
 msgid "Source code (%{fileExtension})"
 msgstr ""
 
@@ -46899,12 +47676,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "Star labels to start sorting by priority."
-msgstr ""
-
-msgid "Star toggle failed. Try again later."
-msgstr ""
-
-msgid "StarProject|Star"
 msgstr ""
 
 msgid "Starred Projects"
@@ -47243,9 +48014,6 @@ msgstr ""
 msgid "SubgroupCreationLevel|Roles allowed to create subgroups"
 msgstr ""
 
-msgid "SubgroupCreationlevel|Allowed to create subgroups"
-msgstr ""
-
 msgid "SubgroupCreationlevel|Maintainers"
 msgstr ""
 
@@ -47480,6 +48248,9 @@ msgstr ""
 msgid "Subscriptions|End date:"
 msgstr ""
 
+msgid "Subscriptions|I accept the %{privacyLinkStart}Privacy Statement%{privacyLinkEnd} and %{termsLinkStart}Terms of Service%{termsLinkEnd}."
+msgstr ""
+
 msgid "Subscriptions|Last sync"
 msgstr ""
 
@@ -47565,9 +48336,6 @@ msgid "Successfully updated the environment."
 msgstr ""
 
 msgid "Suggest code changes which can be immediately applied in one click. Try it out!"
-msgstr ""
-
-msgid "Suggest test cases"
 msgstr ""
 
 msgid "Suggested change"
@@ -48011,9 +48779,6 @@ msgid "System started"
 msgstr ""
 
 msgid "TXT"
-msgstr ""
-
-msgid "Table of Contents"
 msgstr ""
 
 msgid "Table of contents"
@@ -48506,9 +49271,6 @@ msgid_plural "Test coverage: %d hits"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Test generated by AI"
-msgstr ""
-
 msgid "Test settings"
 msgstr ""
 
@@ -48709,6 +49471,9 @@ msgstr ""
 msgid "The Issue Tracker is the place to add things that need to be improved or solved in a project. You can register or sign in to create issues for this project."
 msgstr ""
 
+msgid "The Mattermost token."
+msgstr ""
+
 msgid "The Slack notifications integration is deprecated and will be removed in a future release. To continue to receive notifications from Slack, use the GitLab for Slack app instead. %{learn_more_link_start}Learn more%{link_end}."
 msgstr ""
 
@@ -48734,6 +49499,9 @@ msgid "The associated issue #%{issueId} has been closed as the error is now reso
 msgstr ""
 
 msgid "The authentication token."
+msgstr ""
+
+msgid "The base URL to the Harbor instance linked to the GitLab project. For example, `https://demo.goharbor.io`."
 msgstr ""
 
 msgid "The branch for this project has no active pipeline configuration."
@@ -48790,10 +49558,16 @@ msgstr ""
 msgid "The current user is not authorized to access the job log."
 msgstr ""
 
+msgid "The current user is not authorized to create a pipeline trigger token"
+msgstr ""
+
 msgid "The current user is not authorized to create the pipeline schedule"
 msgstr ""
 
 msgid "The current user is not authorized to create the pipeline schedule variables"
+msgstr ""
+
+msgid "The current user is not authorized to manage the pipeline trigger token"
 msgstr ""
 
 msgid "The current user is not authorized to set pipeline schedule variables"
@@ -48803,6 +49577,9 @@ msgid "The current user is not authorized to update the pipeline schedule"
 msgstr ""
 
 msgid "The current user is not authorized to update the pipeline schedule variables"
+msgstr ""
+
+msgid "The current user is not authorized to update the pipeline trigger token"
 msgstr ""
 
 msgid "The data in this pipeline is too old to be rendered as a graph. Please check the Jobs tab to access historical data."
@@ -49625,6 +50402,9 @@ msgstr ""
 msgid "These existing issues have a similar title. It might be better to comment there instead of creating another similar issue."
 msgstr ""
 
+msgid "These guidelines for public avatars are displayed on the user settings page."
+msgstr ""
+
 msgid "These runners are shared across projects in this group."
 msgstr ""
 
@@ -49638,9 +50418,6 @@ msgid "Things to be aware of before transferring:"
 msgstr ""
 
 msgid "Third Party Advisory Link"
-msgstr ""
-
-msgid "This %{issuableDisplayName} is locked. Only project members can comment."
 msgstr ""
 
 msgid "This %{issuableType} is confidential and should only be visible to team members with at least Reporter access."
@@ -49725,9 +50502,6 @@ msgid "This attachment has been truncated to avoid exceeding the maximum allowed
 msgstr ""
 
 msgid "This block is self-referential"
-msgstr ""
-
-msgid "This board's scope is reduced"
 msgstr ""
 
 msgid "This branch has diverged from upstream."
@@ -50097,12 +50871,6 @@ msgid "This may expose confidential information as the selected fork is in anoth
 msgstr ""
 
 msgid "This means you can not push code until you create an empty repository or import existing one."
-msgstr ""
-
-msgid "This merge request branch is protected from force push."
-msgstr ""
-
-msgid "This merge request cannot be rebased while there are conflicts."
 msgstr ""
 
 msgid "This merge request does not have accessibility reports"
@@ -50711,10 +51479,10 @@ msgstr ""
 msgid "Time|s"
 msgstr ""
 
-msgid "Tip: Hover over a job to see the jobs it depends on to run."
+msgid "Tip: Add a %{linkStart}CODEOWNERS%{linkEnd} to automatically add approvers based on file paths and file types."
 msgstr ""
 
-msgid "Tip: add a %{linkStart}CODEOWNERS%{linkEnd} to automatically add approvers based on file paths and file types."
+msgid "Tip: Hover over a job to see the jobs it depends on to run."
 msgstr ""
 
 msgid "Title"
@@ -50765,15 +51533,6 @@ msgstr ""
 msgid "To approve this merge request, please enter your password. This project requires all approvals to be authenticated."
 msgstr ""
 
-msgid "To connect GitHub repositories, you can use a %{personal_access_token_link}. When you create your Personal Access Token, you will need to select the %{code_open}repo%{code_close} scope, so we can display a list of your public and private repositories which are available to connect."
-msgstr ""
-
-msgid "To connect GitHub repositories, you first need to authorize GitLab to access the list of your GitHub repositories."
-msgstr ""
-
-msgid "To connect GitHub repositories, you first need to authorize GitLab to access the list of your GitHub repositories:"
-msgstr ""
-
 msgid "To connect an SVN repository, check out %{svn_link}."
 msgstr ""
 
@@ -50799,6 +51558,9 @@ msgid "To ensure %{project_name} is unscheduled for deletion, check that activit
 msgstr ""
 
 msgid "To ensure no loss of access to personal content, only use this account for matters related to %{group_name}."
+msgstr ""
+
+msgid "To ensure the highest security standards, we verify the source of all slash commands."
 msgstr ""
 
 msgid "To find the state of this project's repository at the time of any of these versions, check out %{link_start}the tags%{link_end}"
@@ -51231,9 +51993,6 @@ msgstr ""
 msgid "Total"
 msgstr ""
 
-msgid "Total Score"
-msgstr ""
-
 msgid "Total cores (CPUs)"
 msgstr ""
 
@@ -51279,17 +52038,34 @@ msgstr ""
 msgid "Tracing"
 msgstr ""
 
-msgid "Tracing|%{count} match"
-msgid_plural "Tracing|%{count} matches"
+msgid "Tracing|%d error"
+msgid_plural "Tracing|%d errors"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Tracing|%{count} span"
-msgid_plural "Tracing|%{count} spans"
+msgid "Tracing|%d match"
+msgid_plural "Tracing|%d matches"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Tracing|%{ms} ms"
+msgid "Tracing|%d span"
+msgid_plural "Tracing|%d spans"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Tracing|%{h}h"
+msgstr ""
+
+msgid "Tracing|%{ms}ms"
+msgstr ""
+
+msgid "Tracing|%{m}m"
+msgstr ""
+
+msgid "Tracing|%{s}s"
+msgstr ""
+
+msgid "Tracing|0ms"
 msgstr ""
 
 msgid "Tracing|Attribute"
@@ -51307,6 +52083,12 @@ msgstr ""
 msgid "Tracing|Duration (ms)"
 msgstr ""
 
+msgid "Tracing|Error"
+msgstr ""
+
+msgid "Tracing|Error rate (%%)"
+msgstr ""
+
 msgid "Tracing|Error: Failed to load trace details. Try reloading the page."
 msgstr ""
 
@@ -51322,43 +52104,19 @@ msgstr ""
 msgid "Tracing|Filter traces"
 msgstr ""
 
-msgid "Tracing|Last 1 hour"
-msgstr ""
-
-msgid "Tracing|Last 12 hours"
-msgstr ""
-
-msgid "Tracing|Last 14 days"
-msgstr ""
-
-msgid "Tracing|Last 15 minutes"
-msgstr ""
-
-msgid "Tracing|Last 24 hours"
-msgstr ""
-
-msgid "Tracing|Last 30 days"
-msgstr ""
-
-msgid "Tracing|Last 30 minutes"
-msgstr ""
-
-msgid "Tracing|Last 4 hours"
-msgstr ""
-
-msgid "Tracing|Last 5 minutes"
-msgstr ""
-
-msgid "Tracing|Last 7 days"
-msgstr ""
-
 msgid "Tracing|Metadata"
+msgstr ""
+
+msgid "Tracing|Ok"
 msgstr ""
 
 msgid "Tracing|Operation"
 msgstr ""
 
 msgid "Tracing|Refresh the page, or edit your search filter and try again"
+msgstr ""
+
+msgid "Tracing|Request rate (req/s)"
 msgstr ""
 
 msgid "Tracing|Resource attributes"
@@ -51368,6 +52126,9 @@ msgid "Tracing|Select a service to load suggestions"
 msgstr ""
 
 msgid "Tracing|Service"
+msgstr ""
+
+msgid "Tracing|Status"
 msgstr ""
 
 msgid "Tracing|Time range"
@@ -51422,9 +52183,6 @@ msgid "Transfer"
 msgstr ""
 
 msgid "Transfer group to another parent group."
-msgstr ""
-
-msgid "Transfer ownership"
 msgstr ""
 
 msgid "Transfer project"
@@ -51493,6 +52251,15 @@ msgstr ""
 msgid "Trending"
 msgstr ""
 
+msgid "TrialDiscoverPage|Access advanced features, build more efficiently, strengthen security and compliance."
+msgstr ""
+
+msgid "TrialDiscoverPage|Discover"
+msgstr ""
+
+msgid "TrialDiscoverPage|Discover Premium & Ultimate"
+msgstr ""
+
 msgid "TrialRegistration|Start GitLab Ultimate free trial"
 msgstr ""
 
@@ -51515,6 +52282,9 @@ msgid "Trials|Day %{daysUsed}/%{duration}"
 msgstr ""
 
 msgid "Trials|Don't lose out on additional GitLab features"
+msgstr ""
+
+msgid "Trials|Learn about features"
 msgstr ""
 
 msgid "Trials|Looking to do more with GitLab?"
@@ -51582,16 +52352,16 @@ msgstr ""
 msgid "Trigger repository check"
 msgstr ""
 
+msgid "Trigger token was created successfully."
+msgstr ""
+
+msgid "Trigger token was successfully updated."
+msgstr ""
+
 msgid "Trigger token:"
 msgstr ""
 
 msgid "Trigger variables"
-msgstr ""
-
-msgid "Trigger was created successfully."
-msgstr ""
-
-msgid "Trigger was successfully updated."
 msgstr ""
 
 msgid "Triggerer"
@@ -51744,6 +52514,9 @@ msgstr ""
 msgid "URL of the Grafana instance to link to from the Metrics Dashboard menu item."
 msgstr ""
 
+msgid "URL of the Mock CI integration."
+msgstr ""
+
 msgid "URL of the Squash TM webhook."
 msgstr ""
 
@@ -51823,9 +52596,6 @@ msgid "Unable to fully load the default commit message. You can still apply this
 msgstr ""
 
 msgid "Unable to generate new instance ID"
-msgstr ""
-
-msgid "Unable to generate tests for specified file."
 msgstr ""
 
 msgid "Unable to load commits. Try again later."
@@ -52065,6 +52835,9 @@ msgstr ""
 msgid "Unlocks the discussion."
 msgstr ""
 
+msgid "Unpin the file"
+msgstr ""
+
 msgid "Unreachable"
 msgstr ""
 
@@ -52096,9 +52869,6 @@ msgid "Unselect all"
 msgstr ""
 
 msgid "Unselected"
-msgstr ""
-
-msgid "Unstar"
 msgstr ""
 
 msgid "Unstarted"
@@ -52317,6 +53087,9 @@ msgstr ""
 msgid "Uploading: %{progress}"
 msgstr ""
 
+msgid "Upon successful validation, you're granted access to slash commands."
+msgstr ""
+
 msgid "Upstream"
 msgstr ""
 
@@ -52377,9 +53150,6 @@ msgstr ""
 msgid "UsageQuota|Buy storage"
 msgstr ""
 
-msgid "UsageQuota|Code Suggestions"
-msgstr ""
-
 msgid "UsageQuota|Code packages and container images."
 msgstr ""
 
@@ -52399,6 +53169,9 @@ msgid "UsageQuota|Container Registry"
 msgstr ""
 
 msgid "UsageQuota|Dependency proxy"
+msgstr ""
+
+msgid "UsageQuota|Duo Pro"
 msgstr ""
 
 msgid "UsageQuota|Filter charts by year"
@@ -53475,6 +54248,9 @@ msgstr ""
 msgid "ValueStreamAnalytics|Number of issues closed by month."
 msgstr ""
 
+msgid "ValueStreamAnalytics|Number of monthly unique users with contributions in the group."
+msgstr ""
+
 msgid "ValueStreamAnalytics|Number of new issues created."
 msgstr ""
 
@@ -53583,6 +54359,9 @@ msgstr ""
 msgid "Verify code"
 msgstr ""
 
+msgid "Verify that GPG keys are authorized by Beyond Identity Authenticator. %{docs_link}"
+msgstr ""
+
 msgid "Version"
 msgstr ""
 
@@ -53596,6 +54375,9 @@ msgid "Version %{versionNumber} (latest)"
 msgstr ""
 
 msgid "VersionCheck|%{details}"
+msgstr ""
+
+msgid "VersionCheck|Additionally, there is an available stable patch for your current GitLab minor version: %{latestStableVersionOfMinor}"
 msgstr ""
 
 msgid "VersionCheck|Important notice - Critical security release"
@@ -53779,6 +54561,9 @@ msgstr ""
 msgid "View the latest successful deployment to this environment"
 msgstr ""
 
+msgid "View the publishing guide"
+msgstr ""
+
 msgid "View trigger token usage examples"
 msgstr ""
 
@@ -53924,6 +54709,9 @@ msgid "VulnerabilityExport|Details"
 msgstr ""
 
 msgid "VulnerabilityExport|Detected At"
+msgstr ""
+
+msgid "VulnerabilityExport|Dismissal Reason"
 msgstr ""
 
 msgid "VulnerabilityExport|Full Path"
@@ -54286,6 +55074,9 @@ msgstr ""
 msgid "Vulnerability|Scanner:"
 msgstr ""
 
+msgid "Vulnerability|Search or filter vulnerabilities..."
+msgstr ""
+
 msgid "Vulnerability|Security Audit"
 msgstr ""
 
@@ -54643,6 +55434,9 @@ msgstr ""
 msgid "Webhooks|Deployment events"
 msgstr ""
 
+msgid "Webhooks|Description (optional)"
+msgstr ""
+
 msgid "Webhooks|Do not show sensitive data such as tokens in the UI."
 msgstr ""
 
@@ -54680,6 +55474,9 @@ msgid "Webhooks|Merge request events"
 msgstr ""
 
 msgid "Webhooks|Must match part of URL"
+msgstr ""
+
+msgid "Webhooks|Name (optional)"
 msgstr ""
 
 msgid "Webhooks|Pipeline events"
@@ -55087,10 +55884,10 @@ msgstr ""
 msgid "WikiPage|Write your content or drag files here…"
 msgstr ""
 
-msgid "Wiki|Create New Page"
+msgid "Wiki|Edit Page"
 msgstr ""
 
-msgid "Wiki|Edit Page"
+msgid "Wiki|New Page"
 msgstr ""
 
 msgid "Wiki|New page"
@@ -55147,6 +55944,9 @@ msgstr ""
 msgid "Work in progress limit"
 msgstr ""
 
+msgid "Work item parent removed successfully"
+msgstr ""
+
 msgid "Work item parent set successfully"
 msgstr ""
 
@@ -55157,6 +55957,9 @@ msgid "WorkItem|%{count} more assignees"
 msgstr ""
 
 msgid "WorkItem|%{invalidWorkItemsList} cannot be added: Cannot assign a non-confidential %{childWorkItemType} to a confidential parent %{parentWorkItemType}. Make the selected %{childWorkItemType} confidential and try again."
+msgstr ""
+
+msgid "WorkItem|%{usersLength} assignees"
 msgstr ""
 
 msgid "WorkItem|%{workItemType} deleted"
@@ -55275,6 +56078,9 @@ msgstr ""
 msgid "WorkItem|Discard changes"
 msgstr ""
 
+msgid "WorkItem|Due"
+msgstr ""
+
 msgid "WorkItem|Due date"
 msgstr ""
 
@@ -55327,6 +56133,9 @@ msgid "WorkItem|New %{workItemType}"
 msgstr ""
 
 msgid "WorkItem|New task"
+msgstr ""
+
+msgid "WorkItem|No assignees"
 msgstr ""
 
 msgid "WorkItem|No child items are currently assigned. Use child items to break down this issue into smaller parts."
@@ -55477,6 +56286,9 @@ msgid "WorkItem|Something went wrong while updating the %{workItemType}. Please 
 msgstr ""
 
 msgid "WorkItem|Something went wrong while updating the work item. Please try again."
+msgstr ""
+
+msgid "WorkItem|Start"
 msgstr ""
 
 msgid "WorkItem|Start date"
@@ -55656,7 +56468,7 @@ msgstr ""
 msgid "Workspaces|To create a workspace, add a devfile to this project. A devfile is a configuration file for your workspace."
 msgstr ""
 
-msgid "Workspaces|Unable to load current Workspaces. Please try again or contact an administrator."
+msgid "Workspaces|Unable to load current workspaces. Please try again or contact an administrator."
 msgstr ""
 
 msgid "Workspaces|Unknown state"
@@ -55764,9 +56576,6 @@ msgid "You are about to delete this project containing:"
 msgstr ""
 
 msgid "You are about to incur additional charges"
-msgstr ""
-
-msgid "You are about to transfer the control of your account to %{group_name} group. This action is NOT reversible, you won't be able to access any of your groups and projects outside of %{group_name} once this transfer is complete."
 msgstr ""
 
 msgid "You are already a member of this %{member_source}."
@@ -56102,9 +56911,6 @@ msgstr ""
 msgid "You can’t edit files directly in this project. Fork this project and submit a merge request with your changes."
 msgstr ""
 
-msgid "You could not create a new trigger."
-msgstr ""
-
 msgid "You currently have no custom domains."
 msgstr ""
 
@@ -56114,10 +56920,10 @@ msgstr ""
 msgid "You do not belong to any projects yet."
 msgstr ""
 
-msgid "You do not have access to AI features."
+msgid "You do not have access to any projects for creating incidents."
 msgstr ""
 
-msgid "You do not have access to any projects for creating incidents."
+msgid "You do not have access to chat feature."
 msgstr ""
 
 msgid "You do not have any subscriptions yet"
@@ -56168,10 +56974,10 @@ msgstr ""
 msgid "You don't have any recent searches"
 msgstr ""
 
-msgid "You don't have permission to add email participants."
+msgid "You don't have permission to approve this deployment. Contact the project or group owner for help."
 msgstr ""
 
-msgid "You don't have permission to approve this deployment. Contact the project or group owner for help."
+msgid "You don't have permission to manage email participants."
 msgstr ""
 
 msgid "You don't have permission to view this epic"
@@ -56239,7 +57045,7 @@ msgstr ""
 msgid "You have insufficient permissions to create a Todo for this alert"
 msgstr ""
 
-msgid "You have insufficient permissions to create a target branch rule"
+msgid "You have insufficient permissions to create a branch target"
 msgstr ""
 
 msgid "You have insufficient permissions to create an HTTP integration for this project"
@@ -56398,9 +57204,6 @@ msgstr ""
 msgid "You tried to fork %{link_to_the_project} but it failed for the following reason:"
 msgstr ""
 
-msgid "You will be removed from existing projects/groups"
-msgstr ""
-
 msgid "You will be the author of all events in the activity feed that are the result of an update, like new branches being created or new commits being pushed to existing branches."
 msgstr ""
 
@@ -56432,9 +57235,6 @@ msgid "You will receive notifications only for comments in which you were @menti
 msgstr ""
 
 msgid "You'll be charged for %{true_up_start}users over license%{true_up_end} on a quarterly or annual basis, depending on the terms of your agreement."
-msgstr ""
-
-msgid "You'll be signed out from your current account automatically."
 msgstr ""
 
 msgid "You'll need to use different branch names to get a valid comparison."
@@ -56513,6 +57313,9 @@ msgid "You've successfully purchased the %{plan} plan subscription for 1 user an
 msgid_plural "You've successfully purchased the %{plan} plan subscription for %{quantity} users and you'll receive a receipt by email. Your purchase may take a minute to sync, refresh the page if your subscription details haven't displayed yet."
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "You've successfully verified! You now have access to slash commands. Thanks for helping ensure security!"
+msgstr ""
 
 msgid "YouTube"
 msgstr ""
@@ -56956,6 +57759,9 @@ msgstr ""
 msgid "[Supports GitLab-flavored markdown, including quick actions]"
 msgstr ""
 
+msgid "`.campfirenow.com` subdomain when you're signed in."
+msgstr ""
+
 msgid "`end_time` should not exceed one month after `start_time`"
 msgstr ""
 
@@ -57256,19 +58062,10 @@ msgstr ""
 msgid "ciReport|%{danger_start}%{degradedNum} degraded%{danger_end}, %{same_start}%{sameNum} same%{same_end}, and %{success_start}%{improvedNum} improved%{success_end}"
 msgstr ""
 
-msgid "ciReport|%{degradedNum} degraded"
-msgstr ""
-
-msgid "ciReport|%{improvedNum} improved"
-msgstr ""
-
 msgid "ciReport|%{prefix} %{strong_start}%{score}%{strong_end} %{delta} %{deltaPercent} in %{path}"
 msgstr ""
 
 msgid "ciReport|%{remainingPackagesCount} more"
-msgstr ""
-
-msgid "ciReport|%{sameNum} same"
 msgstr ""
 
 msgid "ciReport|%{scanner} detected %{atleastStart}at least%{atleastEnd} %{number} new potential %{vulnStr}"
@@ -57313,16 +58110,10 @@ msgstr ""
 msgid "ciReport|Browser performance test metrics results are being parsed"
 msgstr ""
 
-msgid "ciReport|Browser performance test metrics: "
-msgstr ""
-
 msgid "ciReport|Browser performance test metrics: %{strong_start}%{changesFound}%{strong_end} change"
 msgid_plural "ciReport|Browser performance test metrics: %{strong_start}%{changesFound}%{strong_end} changes"
 msgstr[0] ""
 msgstr[1] ""
-
-msgid "ciReport|Browser performance test metrics: No changes"
-msgstr ""
 
 msgid "ciReport|Checks"
 msgstr ""
@@ -57440,12 +58231,6 @@ msgstr[1] ""
 msgid "ciReport|Load performance test metrics results are being parsed"
 msgstr ""
 
-msgid "ciReport|Load performance test metrics: "
-msgstr ""
-
-msgid "ciReport|Load performance test metrics: No changes"
-msgstr ""
-
 msgid "ciReport|Loading %{reportName} report"
 msgstr ""
 
@@ -57543,6 +58328,9 @@ msgid "ciReport|Used by %{packagesString}"
 msgid_plural "ciReport|Used by %{packagesString}, and %{lastPackage}"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "ciReport|View all pipeline findings"
+msgstr ""
 
 msgid "ciReport|View full report"
 msgstr ""
@@ -57791,6 +58579,9 @@ msgstr ""
 msgid "for Workspace must have an associated RemoteDevelopmentAgentConfig"
 msgstr ""
 
+msgid "for Workspace must match the dns_zone of the associated RemoteDevelopmentAgentConfig"
+msgstr ""
+
 msgid "for this project"
 msgstr ""
 
@@ -57936,9 +58727,6 @@ msgid "is an invalid IP address range"
 msgstr ""
 
 msgid "is blocked by"
-msgstr ""
-
-msgid "is currently immutable, and cannot be updated. Create a new agent instead."
 msgstr ""
 
 msgid "is forbidden by a top-level group"
@@ -58124,6 +58912,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "mergedCommitsAdded| (commits were squashed)"
+msgstr ""
+
+msgid "metadata is too large (maximum is %{max_size} characters)"
 msgstr ""
 
 msgid "milestone"
@@ -58807,6 +59598,9 @@ msgstr ""
 msgid "projects"
 msgstr ""
 
+msgid "protected"
+msgstr ""
+
 msgid "random"
 msgstr ""
 
@@ -58847,6 +59641,9 @@ msgid "remove start date"
 msgstr ""
 
 msgid "remove weight"
+msgstr ""
+
+msgid "removed %{emails}"
 msgstr ""
 
 msgid "removed a %{link_type} link"
@@ -58942,6 +59739,9 @@ msgid "severity|Unknown"
 msgstr ""
 
 msgid "should be a valid NPM package name with optional wildcard characters."
+msgstr ""
+
+msgid "should be a valid container repository path with optional wildcard characters."
 msgstr ""
 
 msgid "should be an array of %{object_name} objects"

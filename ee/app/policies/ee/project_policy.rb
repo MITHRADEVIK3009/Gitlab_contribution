@@ -32,6 +32,17 @@ module EE
       condition(:is_development) { Rails.env.development? }
 
       with_scope :global
+      condition(:ai_available) do
+        ::Feature.enabled?(:ai_global_switch, type: :ops)
+      end
+
+      with_scope :subject
+      condition(:generate_cube_query_enabled) do
+        ::Feature.enabled?(:generate_cube_query, @subject) &&
+          @subject.licensed_feature_available?(:ai_generate_cube_query)
+      end
+
+      with_scope :global
       condition(:locked_approvers_rules) do
         !@user.can_admin_all_resources? &&
           License.feature_available?(:admin_merge_request_approvers_rules) &&
@@ -110,8 +121,7 @@ module EE
 
       with_scope :subject
       condition(:on_demand_scans_enabled) do
-        @subject.feature_available?(:security_on_demand_scans) &&
-          !::Gitlab::FIPS.enabled?
+        @subject.on_demand_dast_available?
       end
 
       with_scope :subject
@@ -199,6 +209,11 @@ module EE
         @subject.feature_available?(:cycle_analytics_for_projects)
       end
 
+      with_scope :subject
+      condition(:agent_registry_enabled) do
+        ::Feature.enabled?(:agent_registry, @subject) && @subject.licensed_feature_available?(:ai_agents)
+      end
+
       condition(:user_banned_from_namespace) do
         next unless @user.is_a?(User)
         next if @user.can_admin_all_resources?
@@ -252,6 +267,15 @@ module EE
         ).has_ability?
       end
 
+      desc "Custom role on project that enables admin terraform state"
+      condition(:role_enables_admin_terraform_state) do
+        ::Auth::MemberRoleAbilityLoader.new(
+          user: @user,
+          resource: @subject,
+          ability: :admin_terraform_state
+        ).has_ability?
+      end
+
       desc "Custom role on project that enables admin vulnerability"
       condition(:role_enables_admin_vulnerability) do
         ::Auth::MemberRoleAbilityLoader.new(
@@ -271,7 +295,7 @@ module EE
       end
 
       condition(:developer_access_to_admin_vulnerability) do
-        ::Feature.disabled?(:disable_developer_access_to_admin_vulnerability, subject&.group) &&
+        ::Feature.disabled?(:disable_developer_access_to_admin_vulnerability, subject&.root_namespace) &&
           can?(:developer_access)
       end
 
@@ -324,6 +348,11 @@ module EE
           @subject.licensed_feature_available?(:metrics_observability)
       end
 
+      condition(:observability_logs_enabled) do
+        ::Feature.enabled?(:observability_logs, @subject.root_namespace, type: :wip) &&
+          @subject.licensed_feature_available?(:logs_observability)
+      end
+
       # We are overriding the already defined condition in CE version
       # to allow Guest users with member roles to access the merge requests.
       condition(:merge_requests_disabled) do
@@ -337,6 +366,24 @@ module EE
 
       condition(:ci_cancellation_no_one, scope: :subject) do
         project.ci_cancellation_restriction.no_one_allowed?
+      end
+
+      condition(:chat_allowed_for_parent_group, scope: :subject) do
+        next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+
+        ::Gitlab::Llm::StageCheck.available?(@subject.parent, :chat)
+      end
+
+      condition(:chat_available_for_user, scope: :global) do
+        Ability.allowed?(@user, :access_duo_chat)
+      end
+
+      condition(:membership_for_chat, scope: :global) do
+        unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+          next Ability.allowed?(@user, :read_project, @subject)
+        end
+
+        team_member?
       end
 
       rule { visual_review_bot }.policy do
@@ -634,10 +681,6 @@ module EE
         ::Feature.enabled?(:dependency_scanning_on_advisory_ingestion)
       end
 
-      condition(:manage_project_access_tokens_custom_roles_enabled) do
-        ::Feature.enabled?(:manage_project_access_tokens, @subject.root_ancestor)
-      end
-
       desc "Custom role on project that enables manage project access tokens"
       condition(:role_enables_manage_project_access_tokens) do
         ::Auth::MemberRoleAbilityLoader.new(
@@ -764,6 +807,11 @@ module EE
         enable :download_code # required to negate https://gitlab.com/gitlab-org/gitlab/-/blob/3061d30d9b3d6d4c4dd5abe68bc1e4a8a93c7966/app/policies/project_policy.rb#L603-607
       end
 
+      rule { custom_roles_allowed & role_enables_admin_terraform_state }.policy do
+        enable :read_terraform_state
+        enable :admin_terraform_state
+      end
+
       rule { custom_roles_allowed & role_enables_admin_vulnerability }.policy do
         enable :admin_vulnerability
       end
@@ -783,7 +831,7 @@ module EE
         enable :create_resource_access_tokens
       end
 
-      rule { role_enables_manage_project_access_tokens & resource_access_token_feature_available & resource_access_token_creation_allowed & manage_project_access_tokens_custom_roles_enabled }.policy do
+      rule { role_enables_manage_project_access_tokens & resource_access_token_feature_available & resource_access_token_creation_allowed }.policy do
         enable :read_resource_access_tokens
         enable :create_resource_access_tokens
         enable :destroy_resource_access_tokens
@@ -828,6 +876,10 @@ module EE
         enable :read_observability_metrics
       end
 
+      rule { can?(:reporter_access) & observability_logs_enabled }.policy do
+        enable :read_observability_logs
+      end
+
       rule { ci_cancellation_maintainers_only & ~can?(:maintainer_access) }.policy do
         prevent :cancel_pipeline
         prevent :cancel_build
@@ -839,6 +891,18 @@ module EE
       end
 
       rule { guest | admin }.enable :read_limit_alert
+
+      rule { ai_available & generate_cube_query_enabled }.enable :generate_cube_query
+
+      rule { agent_registry_enabled }.policy do
+        enable :read_ai_agents
+      end
+
+      rule { can?(:reporter_access) & agent_registry_enabled }.policy do
+        enable :write_ai_agents
+      end
+
+      rule { membership_for_chat & chat_allowed_for_parent_group & chat_available_for_user }.enable :access_duo_chat
     end
 
     override :lookup_access_level!
@@ -865,11 +929,6 @@ module EE
       return false if ::Gitlab::CurrentSettings.personal_access_tokens_disabled?
 
       super
-    end
-
-    override :namespace_catalog_available?
-    def namespace_catalog_available?
-      project.licensed_feature_available?(:ci_namespace_catalog)
     end
   end
 end

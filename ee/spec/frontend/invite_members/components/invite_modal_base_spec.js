@@ -7,6 +7,7 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import ContentTransition from '~/vue_shared/components/content_transition.vue';
 import CEInviteModalBase from '~/invite_members/components/invite_modal_base.vue';
 import EEInviteModalBase from 'ee/invite_members/components/invite_modal_base.vue';
+import ManageRolesDropdownFooter from 'ee/members/components/action_dropdowns/manage_roles_dropdown_footer.vue';
 import {
   OVERAGE_MODAL_TITLE,
   OVERAGE_MODAL_CONTINUE_BUTTON,
@@ -15,11 +16,15 @@ import {
 import { propsData as propsDataCE } from 'jest/invite_members/mock_data/modal_base';
 import getReconciliationStatus from 'ee/invite_members/graphql/queries/subscription_eligible.customer.query.graphql';
 import getBillableUserCountChanges from 'ee/invite_members/graphql/queries/billable_users_count.query.graphql';
+import getInstanceMemberRoles from 'ee/roles_and_permissions/graphql/instance_member_roles.query.graphql';
 import getGroupMemberRoles from 'ee/invite_members/graphql/queries/group_member_roles.query.graphql';
 import getProjectMemberRoles from 'ee/invite_members/graphql/queries/project_member_roles.query.graphql';
 import { createMockClient } from 'helpers/mock_apollo_helper';
-import { convertToGraphQLId } from '~/graphql_shared/utils';
-import { TYPENAME_GROUP, TYPENAME_MEMBER_ROLE } from '~/graphql_shared/constants';
+import {
+  mockGroupMemberRoles,
+  mockProjectMemberRoles,
+  mockInstanceMemberRoles,
+} from '../mock_data';
 
 Vue.use(VueApollo);
 
@@ -48,55 +53,22 @@ describe('EEInviteModalBase', () => {
     },
   });
 
-  const groupMemberRolesResponse = jest.fn().mockResolvedValue({
-    data: {
-      namespace: {
-        id: convertToGraphQLId(TYPENAME_GROUP, 3),
-        memberRoles: {
-          nodes: [
-            {
-              baseAccessLevel: {
-                integerValue: 10,
-              },
-              name: 'My role 1',
-              id: convertToGraphQLId(TYPENAME_MEMBER_ROLE, 100),
-            },
-            {
-              baseAccessLevel: {
-                integerValue: 20,
-              },
-              name: 'My role 2',
-              id: convertToGraphQLId(TYPENAME_MEMBER_ROLE, 101),
-            },
-          ],
-          __typename: 'MemberRoleConnection',
-        },
-      },
-    },
-  });
-
-  const projectMemberRolesResponse = jest.fn().mockResolvedValue({
-    data: {
-      namespace: {
-        id: convertToGraphQLId('Project', 12),
-        memberRoles: {
-          nodes: [],
-          __typename: 'MemberRoleConnection',
-        },
-      },
-    },
-  });
+  const groupMemberRolesResponse = jest.fn().mockResolvedValue(mockGroupMemberRoles);
+  const projectMemberRolesResponse = jest.fn().mockResolvedValue(mockProjectMemberRoles);
+  const instanceMemberRolesResponse = jest.fn().mockResolvedValue(mockInstanceMemberRoles);
 
   const createComponent = ({
     props = {},
     glFeatures = {},
     queryHandler = defaultResolverMock,
+    showModal = true,
   } = {}) => {
     const mockCustomersDotClient = createMockClient([[getReconciliationStatus, queryHandler]]);
     const mockGitlabClient = createMockClient([
       [getBillableUserCountChanges, defaultBillableMock],
       [getGroupMemberRoles, groupMemberRolesResponse],
       [getProjectMemberRoles, projectMemberRolesResponse],
+      [getInstanceMemberRoles, instanceMemberRolesResponse],
     ]);
     mockApollo = new VueApollo({
       defaultClient: mockCustomersDotClient,
@@ -129,6 +101,10 @@ describe('EEInviteModalBase', () => {
         foo: (...args) => listenerSpy('foo', ...args),
       },
     });
+
+    if (showModal) {
+      wrapper.findComponent(CEInviteModalBase).vm.$emit('shown');
+    }
   };
 
   beforeEach(() => {
@@ -150,8 +126,25 @@ describe('EEInviteModalBase', () => {
   const clickBackButton = emitClickFromModal(findCancelButton);
 
   describe('fetching custom roles', () => {
+    it('fetches roles only after the modal is shown', async () => {
+      createComponent({ showModal: false });
+      await nextTick();
+
+      expect(groupMemberRolesResponse).not.toHaveBeenCalled();
+      expect(instanceMemberRolesResponse).not.toHaveBeenCalled();
+
+      findCEBase().vm.$emit('shown');
+      await nextTick();
+
+      expect(groupMemberRolesResponse).toHaveBeenCalledTimes(1);
+      expect(instanceMemberRolesResponse).toHaveBeenCalledTimes(1);
+    });
+
     it('sets the `isLoadingRoles` while fetching', async () => {
       createComponent();
+      // Need to wait one tick for the query to start loading, because it's controlled by skip().
+      await nextTick();
+
       expect(findCEBase().props('isLoadingRoles')).toBe(true);
 
       await waitForPromises();
@@ -164,7 +157,20 @@ describe('EEInviteModalBase', () => {
         createComponent({ props: { isProject: true } });
         await waitForPromises();
 
-        expect(findCEBase().props('accessLevels').customRoles).toEqual([]);
+        expect(findCEBase().props('accessLevels').customRoles).toMatchObject([
+          {
+            baseAccessLevel: 10,
+            memberRoleId: 103,
+            name: 'My role project 1',
+            description: 'My role project 1 description',
+          },
+          {
+            baseAccessLevel: 10,
+            memberRoleId: 104,
+            name: 'My role instance 1',
+            description: 'My role instance 1 description',
+          },
+        ]);
       });
     });
 
@@ -174,8 +180,24 @@ describe('EEInviteModalBase', () => {
         await waitForPromises();
 
         expect(findCEBase().props('accessLevels').customRoles).toMatchObject([
-          { baseAccessLevel: 10, memberRoleId: 100, name: 'My role 1' },
-          { baseAccessLevel: 20, memberRoleId: 101, name: 'My role 2' },
+          {
+            baseAccessLevel: 10,
+            memberRoleId: 100,
+            name: 'My role group 1',
+            description: 'My role group 1 description',
+          },
+          {
+            baseAccessLevel: 20,
+            memberRoleId: 101,
+            name: 'My role group 2',
+            description: 'My role group 2 description',
+          },
+          {
+            baseAccessLevel: 10,
+            memberRoleId: 104,
+            name: 'My role instance 1',
+            description: 'My role instance 1 description',
+          },
         ]);
       });
     });
@@ -187,6 +209,7 @@ describe('EEInviteModalBase', () => {
 
         expect(groupMemberRolesResponse).toHaveBeenCalledTimes(0);
         expect(projectMemberRolesResponse).toHaveBeenCalledTimes(0);
+        expect(instanceMemberRolesResponse).toHaveBeenCalledTimes(0);
       });
     });
   });
@@ -428,5 +451,11 @@ describe('EEInviteModalBase', () => {
       expect(findModal().props('title')).toBe(propsDataCE.modalTitle);
       expect(findCEBase().props('invalidFeedbackMessage')).toBe('invalid message');
     });
+  });
+
+  it('renders the ManageRolesDropdownFooter component', () => {
+    createComponent();
+
+    expect(wrapper.findComponent(ManageRolesDropdownFooter).exists()).toBe(true);
   });
 });

@@ -4,12 +4,12 @@ import { thWidthPercent } from '~/lib/utils/table_utility';
 
 export const ADD_ON_CODE_SUGGESTIONS = 'CODE_SUGGESTIONS';
 export const codeSuggestionsLearnMoreLink = `${PROMO_URL}/solutions/code-suggestions/`;
-export const salesLink = `${PROMO_URL}/sales/`;
+export const salesLink = `${PROMO_URL}/solutions/code-suggestions/sales/`;
 
 export const addOnEligibleUserListTableFields = {
   codeSuggestionsAddon: {
     key: 'codeSuggestionsAddon',
-    label: s__('CodeSuggestions|Code Suggestions add-on'),
+    label: s__('CodeSuggestions|Duo Pro add-on'),
     thClass: thWidthPercent(25),
     tdClass: 'gl-vertical-align-middle!',
   },
@@ -50,3 +50,22 @@ export const addOnEligibleUserListTableFields = {
     tdClass: 'gl-vertical-align-middle! gl-pl-2!',
   },
 };
+
+export const SORT_OPTIONS = [
+  {
+    id: 10,
+    title: __('Last activity'),
+    sortDirection: {
+      descending: 'LAST_ACTIVITY_ON_DESC',
+      ascending: 'LAST_ACTIVITY_ON_ASC',
+    },
+  },
+  {
+    id: 20,
+    title: __('Name'),
+    sortDirection: {
+      descending: 'NAME_DESC',
+      ascending: 'NAME_ASC',
+    },
+  },
+];

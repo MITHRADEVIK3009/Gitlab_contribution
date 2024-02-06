@@ -83,6 +83,11 @@ module EE
         end
       end
 
+      override :job_jwt_variables
+      def job_jwt_variables
+        super.concat(identity_provider_variables)
+      end
+
       def cost_factor_enabled?
         runner&.cost_factor_enabled?(project)
       end
@@ -189,7 +194,7 @@ module EE
       end
 
       def secrets_provider?
-        hashicorp_vault_provider? || azure_key_vault_provider?
+        hashicorp_vault_provider? || azure_key_vault_provider? || gcp_secret_manager_provider?
       end
 
       def variable_value(key, default = nil)
@@ -276,13 +281,9 @@ module EE
       end
 
       def track_ci_secrets_management_usage
-        return unless ::Feature.enabled?(:usage_data_i_ci_secrets_management_vault_build_created)
-
         return unless ci_secrets_management_available? && secrets?
 
         ::Gitlab::UsageDataCounters::HLLRedisCounter.track_event('i_ci_secrets_management_vault_build_created', values: user_id)
-
-        return unless ::Feature.enabled?(:usage_data_i_ci_secrets_management_vault_build_created)
 
         ::Gitlab::Tracking.event(
           self.class.to_s,
@@ -298,6 +299,12 @@ module EE
         )
       end
 
+      def gcp_secret_manager_provider?
+        variable_value('GCP_PROJECT_NUMBER').present? &&
+          variable_value('GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID').present? &&
+          variable_value('GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID').present?
+      end
+
       def azure_key_vault_provider?
         variable_value('AZURE_KEY_VAULT_SERVER_URL').present? &&
           variable_value('AZURE_CLIENT_ID').present? &&
@@ -306,6 +313,17 @@ module EE
 
       def hashicorp_vault_provider?
         variable_value('VAULT_SERVER_URL').present?
+      end
+
+      def identity_provider_variables
+        return [] if options[:identity_provider].blank?
+
+        case options[:identity_provider]
+        when 'google_cloud'
+          ::Gitlab::Ci::GoogleCloud::GenerateBuildEnvironmentVariablesService.new(self).execute
+        else
+          raise ArgumentError, "Unknown identity_provider value: #{options[:identity_provider]}"
+        end
       end
     end
   end

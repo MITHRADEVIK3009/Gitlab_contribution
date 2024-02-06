@@ -6,9 +6,13 @@ import waitForPromises from 'helpers/wait_for_promises';
 import { createAlert } from '~/alert';
 import { visitUrl, isSafeURL } from '~/lib/utils/url_utility';
 import MetricsChart from 'ee/metrics/details/metrics_chart.vue';
+import FilteredSearch from 'ee/metrics/details/filter_bar/metrics_filtered_search.vue';
+import { ingestedAtTimeAgo } from 'ee/metrics/utils';
+import { prepareTokens } from '~/vue_shared/components/filtered_search_bar/filtered_search_utils';
 
 jest.mock('~/alert');
 jest.mock('~/lib/utils/url_utility');
+jest.mock('ee/metrics/utils');
 
 describe('MetricsDetails', () => {
   let wrapper;
@@ -25,19 +29,21 @@ describe('MetricsDetails', () => {
   const findHeaderTitle = () => findHeader().find(`[data-testid="metric-title"]`);
   const findHeaderType = () => findHeader().find(`[data-testid="metric-type"]`);
   const findHeaderDescription = () => findHeader().find(`[data-testid="metric-description"]`);
+  const findHeaderLastIngested = () => findHeader().find(`[data-testid="metric-last-ingested"]`);
 
   const findChart = () => findMetricDetails().findComponent(MetricsChart);
   const findEmptyState = () => findMetricDetails().findComponent(GlEmptyState);
 
-  const props = {
+  const defaultProps = {
     metricId: METRIC_ID,
     metricType: METRIC_TYPE,
     metricsIndexUrl: METRICS_INDEX_URL,
   };
 
-  const mountComponent = async () => {
+  const mountComponent = async (props = {}) => {
     wrapper = shallowMountExtended(MetricsDetails, {
       propsData: {
+        ...defaultProps,
         ...props,
         observabilityClient: observabilityClientMock,
       },
@@ -47,6 +53,8 @@ describe('MetricsDetails', () => {
 
   beforeEach(() => {
     isSafeURL.mockReturnValue(true);
+
+    ingestedAtTimeAgo.mockReturnValue('3 days ago');
 
     observabilityClientMock = createMockClient();
   });
@@ -63,7 +71,6 @@ describe('MetricsDetails', () => {
     const mockMetricData = [
       {
         name: 'container_cpu_usage_seconds_total',
-        description: 'System disk operations',
         type: 'Gauge',
         unit: 'gb',
         attributes: {
@@ -79,17 +86,152 @@ describe('MetricsDetails', () => {
         ],
       },
     ];
+
+    const mockSearchMetadata = {
+      name: 'cpu_seconds_total',
+      type: 'sum',
+      description: 'System disk operations',
+      last_ingested_at: 1705374438711900000,
+      attribute_keys: ['host.name', 'host.dc', 'host.type'],
+      supported_aggregations: ['1m', '1h'],
+      supported_functions: ['min', 'max', 'avg', 'sum', 'count'],
+      default_group_by_attributes: ['host.name'],
+      default_group_by_function: ['avg'],
+    };
+
     beforeEach(async () => {
-      observabilityClientMock.isObservabilityEnabled.mockResolvedValueOnce(true);
-      observabilityClientMock.fetchMetric.mockResolvedValueOnce(mockMetricData);
+      observabilityClientMock.isObservabilityEnabled.mockResolvedValue(true);
+      observabilityClientMock.fetchMetric.mockResolvedValue(mockMetricData);
+      observabilityClientMock.fetchMetricSearchMetadata.mockResolvedValue(mockSearchMetadata);
+
       await mountComponent();
     });
 
-    it('fetches details and renders the metrics details', () => {
+    it('fetches data', () => {
       expect(observabilityClientMock.isObservabilityEnabled).toHaveBeenCalled();
-      expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(METRIC_ID, METRIC_TYPE);
+      expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(
+        METRIC_ID,
+        METRIC_TYPE,
+        expect.any(Object),
+      );
+      expect(observabilityClientMock.fetchMetricSearchMetadata).toHaveBeenCalledWith(
+        METRIC_ID,
+        METRIC_TYPE,
+      );
+    });
+
+    it('renders the metrics details', () => {
+      expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(
+        METRIC_ID,
+        METRIC_TYPE,
+        expect.any(Object),
+      );
       expect(findLoadingIcon().exists()).toBe(false);
       expect(findMetricDetails().exists()).toBe(true);
+    });
+
+    describe('filtered search', () => {
+      const findFilteredSearch = () => findMetricDetails().findComponent(FilteredSearch);
+      it('renders the FilteredSearch component', () => {
+        const filteredSearch = findFilteredSearch();
+        expect(filteredSearch.exists()).toBe(true);
+        expect(filteredSearch.props('searchMetadata')).toBe(mockSearchMetadata);
+      });
+
+      it('does not render the filtered search component if fetching metadata fails', async () => {
+        observabilityClientMock.fetchMetricSearchMetadata.mockRejectedValueOnce('error');
+        await mountComponent();
+        expect(findFilteredSearch().exists()).toBe(false);
+      });
+
+      it('sets the default date range', () => {
+        expect(findFilteredSearch().props('dateRangeFilter')).toEqual({
+          endDate: new Date('2020-07-06T00:00:00.000Z'),
+          startDarte: new Date('2020-07-05T23:00:00.000Z'),
+          value: '1h',
+        });
+      });
+
+      it('fetches metrics with filters', () => {
+        expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(METRIC_ID, METRIC_TYPE, {
+          filters: {
+            attributes: [],
+            dateRange: {
+              endDate: new Date('2020-07-06T00:00:00.000Z'),
+              startDarte: new Date('2020-07-05T23:00:00.000Z'),
+              value: '1h',
+            },
+          },
+        });
+      });
+
+      describe('on search submit', () => {
+        const setFilters = async (attributes, dateRange, groupBy) => {
+          findFilteredSearch().vm.$emit('filter', {
+            attributes: prepareTokens(attributes),
+            dateRange,
+            groupBy,
+          });
+          await waitForPromises();
+        };
+
+        beforeEach(async () => {
+          await setFilters(
+            {
+              'key.one': [{ operator: '=', value: '12h' }],
+            },
+            {
+              endDate: new Date('2020-07-06T00:00:00.000Z'),
+              startDarte: new Date('2020-07-05T23:00:00.000Z'),
+              value: '30d',
+            },
+            {
+              func: 'avg',
+              attributes: ['attr_1', 'attr_2'],
+            },
+          );
+        });
+
+        it('fetches traces with updated filters', () => {
+          expect(observabilityClientMock.fetchMetric).toHaveBeenLastCalledWith(
+            METRIC_ID,
+            METRIC_TYPE,
+            {
+              filters: {
+                attributes: {
+                  'key.one': [{ operator: '=', value: '12h' }],
+                },
+                dateRange: {
+                  endDate: new Date('2020-07-06T00:00:00.000Z'),
+                  startDarte: new Date('2020-07-05T23:00:00.000Z'),
+                  value: '30d',
+                },
+                groupBy: {
+                  func: 'avg',
+                  attributes: ['attr_1', 'attr_2'],
+                },
+              },
+            },
+          );
+        });
+
+        it('updates FilteredSearch props', () => {
+          expect(findFilteredSearch().props('dateRangeFilter')).toEqual({
+            endDate: new Date('2020-07-06T00:00:00.000Z'),
+            startDarte: new Date('2020-07-05T23:00:00.000Z'),
+            value: '30d',
+          });
+          expect(findFilteredSearch().props('attributeFilters')).toEqual(
+            prepareTokens({
+              'key.one': [{ operator: '=', value: '12h' }],
+            }),
+          );
+          expect(findFilteredSearch().props('groupByFilter')).toEqual({
+            func: 'avg',
+            attributes: ['attr_1', 'attr_2'],
+          });
+        });
+      });
     });
 
     it('renders the details chart', () => {
@@ -103,33 +245,44 @@ describe('MetricsDetails', () => {
       expect(findHeaderTitle().text()).toBe(METRIC_ID);
       expect(findHeaderType().text()).toBe(`Type:\u00a0${METRIC_TYPE}`);
       expect(findHeaderDescription().text()).toBe('System disk operations');
+      expect(findHeaderLastIngested().text()).toBe('Last ingested:\u00a03 days ago');
+      expect(ingestedAtTimeAgo).toHaveBeenCalledWith(mockSearchMetadata.last_ingested_at);
     });
 
     describe('with no data', () => {
       beforeEach(async () => {
-        observabilityClientMock.fetchMetric.mockResolvedValueOnce([]);
+        observabilityClientMock.fetchMetric.mockResolvedValue([]);
 
         await mountComponent();
       });
-      it('only renders the title and type headers', () => {
+
+      it('renders the header', () => {
         expect(findHeaderTitle().text()).toBe(METRIC_ID);
         expect(findHeaderType().text()).toBe(`Type:\u00a0${METRIC_TYPE}`);
-        expect(findHeaderDescription().text()).toBe('');
+        expect(findHeaderLastIngested().text()).toBe('Last ingested:\u00a03 days ago');
+        expect(findHeaderDescription().text()).toBe('System disk operations');
       });
       it('renders the empty state', () => {
         expect(findEmptyState().exists()).toBe(true);
+        expect(findEmptyState().text()).toContain('Last ingested:\u00a03 days ago');
       });
     });
   });
 
   describe('when observability is not enabled', () => {
     beforeEach(async () => {
-      observabilityClientMock.isObservabilityEnabled.mockResolvedValueOnce(false);
+      observabilityClientMock.isObservabilityEnabled.mockResolvedValue(false);
       await mountComponent();
     });
 
     it('redirects to metricsIndexUrl', () => {
-      expect(visitUrl).toHaveBeenCalledWith(props.metricsIndexUrl);
+      expect(visitUrl).toHaveBeenCalledWith(defaultProps.metricsIndexUrl);
+    });
+
+    it('does not fetch data', () => {
+      expect(observabilityClientMock.isObservabilityEnabled).toHaveBeenCalled();
+      expect(observabilityClientMock.fetchMetric).not.toHaveBeenCalled();
+      expect(observabilityClientMock.fetchMetricSearchMetadata).not.toHaveBeenCalled();
     });
   });
 
@@ -142,6 +295,7 @@ describe('MetricsDetails', () => {
 
     describe.each([
       ['isObservabilityEnabled', () => observabilityClientMock.isObservabilityEnabled],
+      ['fetchMetricSearchMetadata', () => observabilityClientMock.fetchMetricSearchMetadata],
       ['fetchMetric', () => observabilityClientMock.fetchMetric],
     ])('when %s fails', (_, mockFn) => {
       beforeEach(async () => {
@@ -160,6 +314,22 @@ describe('MetricsDetails', () => {
         expect(findLoadingIcon().exists()).toBe(false);
         expect(findHeader().exists()).toBe(true);
         expect(findChart().exists()).toBe(false);
+      });
+    });
+
+    it('renders an alert if metricId is missing', async () => {
+      await mountComponent({ metricId: undefined });
+
+      expect(createAlert).toHaveBeenCalledWith({
+        message: 'Error: Failed to load metrics details. Try reloading the page.',
+      });
+    });
+
+    it('renders an alert if metricType is missing', async () => {
+      await mountComponent({ metricType: undefined });
+
+      expect(createAlert).toHaveBeenCalledWith({
+        message: 'Error: Failed to load metrics details. Try reloading the page.',
       });
     });
   });

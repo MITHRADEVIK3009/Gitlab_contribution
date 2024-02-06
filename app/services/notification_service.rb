@@ -446,14 +446,18 @@ class NotificationService
     return unless note.project.service_desk_enabled?
 
     issue = note.noteable
-    recipients = issue.email_participants_emails
+    recipients = issue.issue_email_participants
 
     return unless recipients.any?
 
-    support_bot = Users::Internal.support_bot
-    recipients.delete(issue.external_author) if note.author == support_bot
+    # Only populated if note is from external participant
+    note_external_author = note.note_metadata&.email_participant&.downcase
 
     recipients.each do |recipient|
+      # Don't send Service Desk notification if the recipient is the author of the note.
+      # We store emails as-is but compare downcased versions.
+      next if recipient.email.downcase == note_external_author
+
       mailer.service_desk_new_note_email(issue.id, note.id, recipient).deliver_later
       Gitlab::Metrics::BackgroundTransaction.current&.add_event(:service_desk_new_note_email)
     end
@@ -526,10 +530,23 @@ class NotificationService
     mailer.member_invited_email(member.real_source_type, member.id, token).deliver_later
   end
 
-  def accept_project_invite(project_member)
-    return true unless project_member.notifiable?(:subscription)
+  def new_member(member)
+    notifiable_options = case member.source
+                         when Group
+                           {}
+                         when Project
+                           { skip_read_ability: true }
+                         end
 
-    mailer.member_invite_accepted_email(project_member.real_source_type, project_member.id).deliver_later
+    return true unless member.notifiable?(:mention, notifiable_options)
+
+    mailer.member_access_granted_email(member.real_source_type, member.id).deliver_later
+  end
+
+  def accept_invite(member)
+    return true if member.source.is_a?(Project) && !member.notifiable?(:subscription)
+
+    mailer.member_invite_accepted_email(member.real_source_type, member.id).deliver_later
   end
 
   def updated_member_access_level(member)
@@ -545,12 +562,6 @@ class NotificationService
     mailer.member_expiration_date_updated_email(member.real_source_type, member.id).deliver_later
   end
 
-  def new_project_member(project_member)
-    return true unless project_member.notifiable?(:mention, skip_read_ability: true)
-
-    mailer.member_access_granted_email(project_member.real_source_type, project_member.id).deliver_later
-  end
-
   def member_about_to_expire(member)
     return true unless member.notifiable?(:mention)
 
@@ -559,16 +570,6 @@ class NotificationService
 
   def invite_member_reminder(group_member, token, reminder_index)
     mailer.member_invited_reminder_email(group_member.real_source_type, group_member.id, token, reminder_index).deliver_later
-  end
-
-  def accept_group_invite(group_member)
-    mailer.member_invite_accepted_email(group_member.real_source_type, group_member.id).deliver_later
-  end
-
-  def new_group_member(group_member)
-    return true unless group_member.notifiable?(:mention)
-
-    mailer.member_access_granted_email(group_member.real_source_type, group_member.id).deliver_later
   end
 
   def project_was_moved(project, old_path_with_namespace)

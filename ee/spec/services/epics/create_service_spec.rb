@@ -6,11 +6,41 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
   let_it_be(:ancestor_group) { create(:group, :internal) }
   let_it_be(:group) { create(:group, :internal, parent: ancestor_group) }
   let_it_be(:user) { create(:user) }
-  let_it_be(:parent_epic) { create(:epic, group: group) }
+  let_it_be(:other_user) { create(:user) }
+  let_it_be(:author) { create(:user) }
+  let_it_be(:label1) { create(:group_label, group: group, title: 'priority::1', color: '#FF0000') }
+  let_it_be(:label2) { create(:group_label, group: group, title: 'priority::4', color: '#CC1111') }
+  let_it_be(:synced_parent_work_item) { create(:work_item, :epic, namespace: group) }
+  let_it_be(:parent_epic) { create(:epic, group: group, issue_id: synced_parent_work_item.id) }
+  let(:base_attrs) do
+    %i[title description confidential updated_by_id last_edited_by_id last_edited_at closed_by_id closed_at]
+  end
 
-  let(:params) { { title: 'new epic', description: 'epic description', parent_id: parent_epic.id, confidential: true } }
+  let(:params) do
+    {
+      title: 'new epic',
+      description: 'epic description',
+      parent_id: parent_epic.id,
+      confidential: true,
+      add_label_ids: [label1.id],
+      label_ids: [label2.id],
+      remove_label_ids: [label1.id],
+      author: author,
+      updated_by_id: user.id,
+      last_edited_by_id: other_user.id,
+      last_edited_at: '2024-01-10T01:00:00Z',
+      closed_by_id: other_user.id,
+      closed_at: '2024-01-11T01:00:00Z',
+      state_id: 2
+    }
+  end
 
   subject { described_class.new(group: group, current_user: user, params: params).execute }
+
+  before do
+    group.add_reporter(user)
+    stub_licensed_features(epics: true, subepics: true)
+  end
 
   it_behaves_like 'rate limited service' do
     let(:key) { :issues_create }
@@ -21,11 +51,6 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
   end
 
   describe '#execute' do
-    before do
-      group.add_reporter(user)
-      stub_licensed_features(epics: true, subepics: true)
-    end
-
     it 'creates one epic correctly' do
       allow(NewEpicWorker).to receive(:perform_async)
 
@@ -33,12 +58,67 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
 
       epic = Epic.last
       expect(epic).to be_persisted
-      expect(epic.title).to eq('new epic')
-      expect(epic.description).to eq('epic description')
+      expect(epic.attributes.with_indifferent_access.values_at(*base_attrs)).to eq(params.values_at(*base_attrs))
+      expect(epic.state_id).to eq(Epic.available_states['closed'])
+      expect(epic.author).to eq(author)
       expect(epic.parent).to eq(parent_epic)
+      expect(epic.labels).to contain_exactly(label2)
       expect(epic.relative_position).not_to be_nil
       expect(epic.confidential).to be_truthy
       expect(NewEpicWorker).to have_received(:perform_async).with(epic.id, user.id)
+    end
+
+    context 'when syncing work item' do
+      subject do
+        described_class.new(group: group, current_user: user, params: params.merge(external_key: "test-external-key"))
+          .execute
+      end
+
+      it 'creates an epic work item' do
+        expect { subject }.to change { Epic.count }.by(1).and(change { WorkItem.count }.by(1))
+      end
+
+      it_behaves_like 'syncs all data from an epic to a work item' do
+        let(:epic) { Epic.last }
+      end
+
+      context 'when work item creation fails' do
+        it 'does not create epic' do
+          error_msg = 'error 1, error 2'
+          allow_next_instance_of(Epics::CreateService) do |instance|
+            allow(instance).to receive(:create_work_item_for).and_return(
+              instance_double(
+                ServiceResponse,
+                success?: false,
+                payload: { errors: instance_double(ActiveModel::Errors, full_messages: error_msg.split(", ")) })
+            )
+          end
+
+          expect(Gitlab::AppLogger).to receive(:error)
+                                   .with("Unable create synced work item: #{error_msg}. Group ID: #{group.id}")
+          expect { subject }.to raise_error(StandardError, error_msg).and not_change { Epic.count }
+        end
+      end
+
+      context 'when epic creation fails' do
+        it 'does not create work item' do
+          allow_next_instance_of(Epic) do |instance|
+            allow(instance).to receive(:save).and_return(false)
+          end
+
+          expect { subject }.to not_change { Epic.count }.and(not_change { WorkItem.count })
+        end
+      end
+
+      context 'when epic_creation_with_synced_work_item feature flag is disabled' do
+        before do
+          stub_feature_flags(epic_creation_with_synced_work_item: false)
+        end
+
+        it 'does not create epic work item' do
+          expect { subject }.to change { Epic.count }.by(1).and(not_change { WorkItem.count })
+        end
+      end
     end
 
     context 'handling parent change' do

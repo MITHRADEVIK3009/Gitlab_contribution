@@ -14,53 +14,6 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
   let(:project_2) { create(:project, :public, :repository, :wiki_repo) }
   let(:limit_project_ids) { [project_1.id] }
 
-  shared_context 'with elastic code examples' do
-    let(:code_examples) do
-      {
-        'perlMethodCall' => '$my_perl_object->perlMethodCall',
-        '"absolute_with_specials.txt"' => '/a/longer/file-path/absolute_with_specials.txt',
-        '"components-within-slashes"' => '/file-path/components-within-slashes/',
-        'bar\(x\)' => 'Foo.bar(x)',
-        'someSingleColonMethodCall' => 'LanguageWithSingleColon:someSingleColonMethodCall',
-        'javaLangStaticMethodCall' => 'MyJavaClass::javaLangStaticMethodCall',
-        'IllegalStateException' => 'java.lang.IllegalStateException',
-        'tokenAfterParentheses' => 'ParenthesesBetweenTokens)tokenAfterParentheses',
-        'ruby_call_method_123' => 'RubyClassInvoking.ruby_call_method_123(with_arg)',
-        'ruby_method_call' => 'RubyClassInvoking.ruby_method_call(with_arg)',
-        '#ambitious-planning' => 'We [plan ambitiously](#ambitious-planning).',
-        'ambitious-planning' => 'We [plan ambitiously](#ambitious-planning).',
-        'tokenAfterCommaWithNoSpace' => 'WouldHappenInManyLanguages,tokenAfterCommaWithNoSpace',
-        'missing_token_around_equals' => 'a.b.c=missing_token_around_equals',
-        'and;colons:too$' => 'and;colons:too$',
-        '"differeñt-lønguage.txt"' => 'another/file-path/differeñt-lønguage.txt',
-        '"relative-with-specials.txt"' => 'another/file-path/relative-with-specials.txt',
-        'ruby_method_123' => 'def self.ruby_method_123(ruby_another_method_arg)',
-        'ruby_method_name' => 'def self.ruby_method_name(ruby_method_arg)',
-        '"dots.also.need.testing"' => 'dots.also.need.testing',
-        '.testing' => 'dots.also.need.testing',
-        'dots' => 'dots.also.need.testing',
-        'also.need' => 'dots.also.need.testing',
-        'need' => 'dots.also.need.testing',
-        'tests-image' => 'extends: .gitlab-tests-image',
-        'gitlab-tests' => 'extends: .gitlab-tests-image',
-        'gitlab-tests-image' => 'extends: .gitlab-tests-image',
-        'foo/bar' => 'https://s3.amazonaws.com/foo/bar/baz.png',
-        'https://test.or.dev.com/repository' => 'https://test.or.dev.com/repository/maven-all',
-        'test.or.dev.com/repository/maven-all' => 'https://test.or.dev.com/repository/maven-all',
-        'repository/maven-all' => 'https://test.or.dev.com/repository/maven-all',
-        'https://test.or.dev.com/repository/maven-all' => 'https://test.or.dev.com/repository/maven-all',
-        'bar-baz-conventions' => 'id("foo.bar-baz-conventions")',
-        'baz-conventions' => 'id("foo.bar-baz-conventions")',
-        'baz' => 'id("foo.bar-baz-conventions")',
-        'bikes-3.4' => 'include "bikes-3.4"',
-        'sql_log_bin' => 'q = "SET @@session.sql_log_bin=0;"',
-        'sql_log_bin=0' => 'q = "SET @@session.sql_log_bin=0;"',
-        'v3/delData' => 'uri: "v3/delData"',
-        '"us-east-2"' => 'us-east-2'
-      }
-    end
-  end
-
   describe '#highlight_map' do
     using RSpec::Parameterized::TableSyntax
 
@@ -411,17 +364,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
       expect(results.issues_count).to eq 0
     end
 
-    it 'handles plural words through algorithmic stemming', :aggregate_failures do
-      issue1 = create(:issue, project: project_1, title: 'remove :title attribute from submit buttons to prevent un-styled tooltips')
-      issue2 = create(:issue, project: project_1, title: 'smarter submit behavior for buttons groups')
-
-      ensure_elasticsearch_index!
-
-      results = described_class.new(user, 'button', limit_project_ids)
-
-      expect(results.objects('issues')).to contain_exactly(issue1, issue2)
-      expect(results.issues_count).to eq 2
-    end
+    it_behaves_like 'can search by title for miscellaneous cases', 'issues'
 
     it 'executes count only queries' do
       results = described_class.new(user, query, limit_project_ids)
@@ -531,6 +474,26 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
       expect(notes).to include @note_2
       expect(notes).not_to include @note_3
       expect(results.notes_count).to eq 2
+    end
+
+    context 'when comment has some code snippet' do
+      before do
+        code_examples.values.uniq.each do |note|
+          sha = Digest::SHA256.hexdigest(note)
+          create(:note_on_issue, noteable: issue, project: project_1, commit_id: sha, note: note)
+        end
+        ensure_elasticsearch_index!
+      end
+
+      include_context 'with code examples' do
+        it 'finds all examples' do
+          code_examples.each do |query, description|
+            sha = Digest::SHA256.hexdigest(description)
+            notes = described_class.new(user, query, limit_project_ids).objects('notes')
+            expect(notes.map(&:commit_id)).to include(sha)
+          end
+        end
+      end
     end
 
     it 'returns empty list when notes are not found' do
@@ -811,6 +774,30 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
 
       expect(merge_requests).to contain_exactly(@merge_request_1, @merge_request_2)
       expect(results.merge_requests_count).to eq 2
+    end
+
+    it_behaves_like 'can search by title for miscellaneous cases', 'merge_requests'
+
+    context 'when description has code snippets' do
+      include_context 'with code examples' do
+        before do
+          code_examples.values.uniq.each.with_index do |code, idx|
+            sha = Digest::SHA256.hexdigest(code)
+            create :merge_request, target_branch: "feature#{idx}", source_project: project_1, target_project: project_1,
+              title: sha, description: code
+          end
+
+          ensure_elasticsearch_index!
+        end
+
+        it 'finds all examples' do
+          code_examples.each do |query, description|
+            sha = Digest::SHA256.hexdigest(description)
+            merge_requests = described_class.new(user, query, limit_project_ids).objects('merge_requests')
+            expect(merge_requests.map(&:title)).to include(sha)
+          end
+        end
+      end
     end
 
     it 'returns empty list when merge requests are not found' do
@@ -1096,7 +1083,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
         ensure_elasticsearch_index!
       end
 
-      include_context 'with elastic code examples' do
+      include_context 'with code examples' do
         it 'finds all examples' do
           code_examples.each do |search_term, file_content|
             file_name = Digest::SHA256.hexdigest(file_content)
@@ -1308,7 +1295,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
           )
         end
 
-        include_context 'with elastic code examples' do
+        include_context 'with code examples' do
           before do
             examples.values.uniq.each do |description|
               sha = Digest::SHA256.hexdigest(description)

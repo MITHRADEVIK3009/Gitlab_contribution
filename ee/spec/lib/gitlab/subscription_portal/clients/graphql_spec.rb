@@ -6,6 +6,31 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
   let(:client) { Gitlab::SubscriptionPortal::Client }
   let(:graphql_url) { ::Gitlab::Routing.url_helpers.subscription_portal_graphql_url }
 
+  shared_examples 'connectivity problems calling the endpoint' do
+    let_it_be(:connectivity_error) { "HTTP status code: 403" }
+
+    let_it_be(:connectivity_error_response) do
+      {
+        success: false,
+        data: {
+          errors: connectivity_error
+        }
+      }.with_indifferent_access
+    end
+
+    it 'returns a failure response and logs the error when failed to call endpoint' do
+      expect(Gitlab::ErrorTracking).to receive(:track_and_raise_for_dev_exception).with(
+        a_kind_of(Gitlab::SubscriptionPortal::Client::ResponseError),
+        query: params[:query],
+        response: connectivity_error_response[:data]
+      )
+
+      expect(client).to receive(:http_post).with('graphql', headers, params).and_return(connectivity_error_response)
+
+      expect(subject).to eq(success: false, errors: connectivity_error)
+    end
+  end
+
   describe '#activate' do
     let(:license_key) { 'license_key' }
 
@@ -386,7 +411,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
 
     context 'when the request is successful' do
       it 'returns the data' do
-        response = { data: { 'data' => { 'plans' => [{ 'id' => 1 }, { 'id' => 3 }] } } }
+        response = { success: true, data: { 'data' => { 'plans' => [{ 'id' => 1 }, { 'id' => 3 }] } } }
 
         expect(client).to receive(:http_post).with('graphql', headers, params).and_return(response)
 
@@ -397,6 +422,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
     context 'when the request is unsuccessful' do
       it 'returns a failure response and logs the error' do
         response = {
+          success: true,
           data: {
             "data" => { "plans" => nil },
             "errors" => [
@@ -427,6 +453,8 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
         expect(subject).to eq(success: false, errors: [error])
       end
     end
+
+    include_examples 'connectivity problems calling the endpoint'
   end
 
   describe '#filter_purchase_eligible_namespaces' do
@@ -507,6 +535,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
     context 'when the response is successful' do
       it 'returns the namespace data', :aggregate_failures do
         response = {
+          success: true,
           data: {
             'data' => {
               'namespaceEligibility' => [
@@ -525,6 +554,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
     context 'when the response is unsuccessful' do
       it 'returns the error message', :aggregate_failures do
         response = {
+          success: true,
           data: {
             "data" => {
               "namespaceEligibility" => nil
@@ -555,6 +585,8 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
         expect(subject).to eq(success: false, errors: [error])
       end
     end
+
+    include_examples 'connectivity problems calling the endpoint'
   end
 
   describe '#update_namespace_name' do
@@ -834,7 +866,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
     end
   end
 
-  describe '#get_service_token' do
+  describe '#get_cloud_connector_access_data' do
     let_it_be(:license_key) { build(:gitlab_license, :cloud).export }
     let_it_be(:token) { 'stored-token' }
     let_it_be(:expires_at) { Date.current.iso8601 }
@@ -850,26 +882,39 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
       {
         variables: { licenseKey: license_key },
         query: <<~GQL
-          query ServiceToken($licenseKey: String!) {
-            serviceToken(licenseKey: $licenseKey) {
-              token
-              expiresAt
+            query cloudConnectorAccess($licenseKey: String!) {
+              cloudConnectorAccess(licenseKey: $licenseKey) {
+                serviceToken {
+                  token
+                  expiresAt
+                }
+                availableServices {
+                  name
+                  serviceStartTime
+                }
+              }
             }
-          }
         GQL
       }
     end
 
-    subject { client.get_service_token(license_key) }
+    subject { client.get_cloud_connector_access_data(license_key) }
 
     context 'when the request is successful' do
       it 'returns the data' do
         response = {
+          success: true,
           data: {
             'data' => {
-              'serviceToken' => {
-                'token' => token,
-                'expiresAt' => expires_at
+              'cloudConnectorAccess' => {
+                'serviceToken' => {
+                  'token' => token,
+                  'expiresAt' => expires_at
+                },
+                'availableServices' => [
+                  { "name" => "code_suggestions", "serviceStartTime" => "2024-02-15T00:00:00Z" },
+                  { "name" => "duo_chat", "serviceStartTime" => nil }
+                ]
               }
             }
           }
@@ -877,13 +922,17 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
 
         expect(client).to receive(:http_post).with('graphql', headers, params).and_return(response)
 
-        expect(subject).to eq(success: true, token: token, expires_at: expires_at)
+        expect(subject).to eq(success: true, token: token, expires_at: expires_at, available_services: [
+          { "name" => "code_suggestions", "serviceStartTime" => "2024-02-15T00:00:00Z" },
+          { "name" => "duo_chat", "serviceStartTime" => nil }
+        ])
       end
     end
 
-    context 'when the request is unsuccessful' do
+    context 'when the response contains an error' do
       it 'returns a failure response and logs the error' do
         response = {
+          success: true,
           data: {
             "data" => { "serviceToken" => nil },
             "errors" => [
@@ -912,5 +961,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
         expect(subject).to eq(success: false, errors: [error])
       end
     end
+
+    include_examples 'connectivity problems calling the endpoint'
   end
 end

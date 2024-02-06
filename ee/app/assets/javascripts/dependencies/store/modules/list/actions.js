@@ -5,15 +5,17 @@ import {
   normalizeHeaders,
   parseIntPagination,
 } from '~/lib/utils/common_utils';
-import { __ } from '~/locale';
+import { __, sprintf } from '~/locale';
 import pollUntilComplete from '~/lib/utils/poll_until_complete';
 import download from '~/lib/utils/downloader';
 import { HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
 import {
   DEPENDENCIES_FILENAME,
   FETCH_ERROR_MESSAGE,
+  FETCH_ERROR_MESSAGE_WITH_DETAILS,
   FETCH_EXPORT_ERROR_MESSAGE,
   LICENSES_FETCH_ERROR_MESSAGE,
+  VULNERABILITIES_FETCH_ERROR_MESSAGE,
 } from './constants';
 import * as types from './mutation_types';
 import { isValidResponse } from './utils';
@@ -77,9 +79,14 @@ export const fetchDependencies = ({ state, dispatch }, params) => {
     })
     .catch((error) => {
       dispatch('receiveDependenciesError', error);
-      createAlert({
-        message: FETCH_ERROR_MESSAGE,
-      });
+
+      const errorDetails = error?.response?.data?.message;
+
+      const message = errorDetails
+        ? sprintf(FETCH_ERROR_MESSAGE_WITH_DETAILS, { errorDetails })
+        : FETCH_ERROR_MESSAGE;
+
+      createAlert({ message });
     });
 };
 
@@ -146,7 +153,9 @@ export const setSearchFilterParameters = ({ state, commit }, searchFilters = [])
   searchFilters.forEach((searchFilter) => {
     let filterData = searchFilter.value.data;
 
-    if (!filterData?.length) {
+    // If a user types to filter available options the filter data will be a string and we just ignore it
+    // as filters can only be applied via selecting an option from the dropdown
+    if (!Array.isArray(filterData) || !filterData.length) {
       return;
     }
 
@@ -164,8 +173,9 @@ export const setSearchFilterParameters = ({ state, commit }, searchFilters = [])
   commit(types.SET_SEARCH_FILTER_PARAMETERS, searchFilterParameters);
 };
 
-export const fetchLicenses = async ({ commit }, licensesEndpoint) => {
-  if (!licensesEndpoint) {
+export const fetchLicenses = async ({ commit, state }, licensesEndpoint) => {
+  // if there are already licenses there is no need to re-fetch, as they are a static list
+  if (state.licenses.length || !licensesEndpoint) {
     return;
   }
 
@@ -176,11 +186,13 @@ export const fetchLicenses = async ({ commit }, licensesEndpoint) => {
       data: { licenses },
     } = await axios.get(licensesEndpoint);
 
-    const camelCasedLicenses = licenses.map((license) =>
-      convertObjectPropsToCamelCase(license, { deep: true }),
+    const camelCasedLicensesWithId = licenses.map((license, index) =>
+      // we currently don't get the id from the API, so we need to add it manually
+      // this will be removed once https://gitlab.com/gitlab-org/gitlab/-/issues/439886 has been implemented
+      convertObjectPropsToCamelCase({ ...license, id: index }, { deep: true }),
     );
 
-    commit(types.SET_LICENSES, camelCasedLicenses);
+    commit(types.SET_LICENSES, camelCasedLicensesWithId);
   } catch (e) {
     createAlert({
       message: LICENSES_FETCH_ERROR_MESSAGE,
@@ -188,4 +200,30 @@ export const fetchLicenses = async ({ commit }, licensesEndpoint) => {
   } finally {
     commit(types.SET_FETCHING_LICENSES_IN_PROGRESS, false);
   }
+};
+
+export const fetchVulnerabilities = ({ commit }, { item, vulnerabilitiesEndpoint }) => {
+  if (!vulnerabilitiesEndpoint) {
+    return;
+  }
+
+  commit(types.TOGGLE_VULNERABILITY_ITEM_LOADING, item);
+
+  axios
+    .get(vulnerabilitiesEndpoint, {
+      params: {
+        id: item.occurrenceId,
+      },
+    })
+    .then(({ data }) => {
+      commit(types.SET_VULNERABILITIES, data);
+    })
+    .catch(() => {
+      createAlert({
+        message: VULNERABILITIES_FETCH_ERROR_MESSAGE,
+      });
+    })
+    .finally(() => {
+      commit(types.TOGGLE_VULNERABILITY_ITEM_LOADING, item);
+    });
 };

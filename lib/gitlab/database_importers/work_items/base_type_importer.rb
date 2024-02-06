@@ -22,7 +22,11 @@ module Gitlab
           notifications: 'Notifications',
           current_user_todos: 'Current user todos',
           award_emoji: 'Award emoji',
-          linked_items: 'Linked items'
+          linked_items: 'Linked items',
+          color: 'Color',
+          rolledup_dates: 'Rolledup dates',
+          participants: 'Participants',
+          time_tracking: 'Time tracking'
         }.freeze
 
         WIDGETS_FOR_TYPE = {
@@ -40,7 +44,9 @@ module Gitlab
             :notifications,
             :current_user_todos,
             :award_emoji,
-            :linked_items
+            :linked_items,
+            :participants,
+            :time_tracking
           ],
           incident: [
             :assignees,
@@ -50,7 +56,9 @@ module Gitlab
             :notifications,
             :current_user_todos,
             :award_emoji,
-            :linked_items
+            :linked_items,
+            :participants,
+            :time_tracking
           ],
           test_case: [
             :description,
@@ -58,7 +66,9 @@ module Gitlab
             :notifications,
             :current_user_todos,
             :award_emoji,
-            :linked_items
+            :linked_items,
+            :participants,
+            :time_tracking
           ],
           requirement: [
             :description,
@@ -69,7 +79,9 @@ module Gitlab
             :notifications,
             :current_user_todos,
             :award_emoji,
-            :linked_items
+            :linked_items,
+            :participants,
+            :time_tracking
           ],
           task: [
             :assignees,
@@ -84,7 +96,9 @@ module Gitlab
             :notifications,
             :current_user_todos,
             :award_emoji,
-            :linked_items
+            :linked_items,
+            :participants,
+            :time_tracking
           ],
           objective: [
             :assignees,
@@ -98,7 +112,8 @@ module Gitlab
             :notifications,
             :current_user_todos,
             :award_emoji,
-            :linked_items
+            :linked_items,
+            :participants
           ],
           key_result: [
             :assignees,
@@ -112,7 +127,8 @@ module Gitlab
             :notifications,
             :current_user_todos,
             :award_emoji,
-            :linked_items
+            :linked_items,
+            :participants
           ],
           epic: [
             :assignees,
@@ -126,7 +142,11 @@ module Gitlab
             :notifications,
             :current_user_todos,
             :award_emoji,
-            :linked_items
+            :linked_items,
+            :color,
+            :rolledup_dates,
+            :participants,
+            :time_tracking
           ],
           ticket: [
             :assignees,
@@ -142,7 +162,9 @@ module Gitlab
             :notifications,
             :current_user_todos,
             :award_emoji,
-            :linked_items
+            :linked_items,
+            :participants,
+            :time_tracking
           ]
         }.freeze
 

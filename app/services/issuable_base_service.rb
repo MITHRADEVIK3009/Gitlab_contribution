@@ -79,9 +79,7 @@ class IssuableBaseService < ::BaseContainerService
     # confidential attribute is a special type of metadata and needs to be allowed to be set
     # by non-members on issues in public projects so that security issues can be reported as confidential.
     params.delete(:confidential) unless can?(current_user, :set_confidentiality, issuable)
-    params.delete(:add_contacts) unless can?(current_user, :set_issue_crm_contacts, issuable)
-    params.delete(:remove_contacts) unless can?(current_user, :set_issue_crm_contacts, issuable)
-
+    filter_contact_params(issuable)
     filter_assignees(issuable)
     filter_labels
     filter_severity(issuable)
@@ -229,6 +227,7 @@ class IssuableBaseService < ::BaseContainerService
   def create(issuable, skip_system_notes: false)
     initialize_callbacks!(issuable)
 
+    prepare_create_params(issuable)
     handle_quick_actions(issuable)
     filter_params(issuable)
 
@@ -291,6 +290,10 @@ class IssuableBaseService < ::BaseContainerService
     # To be overridden by subclasses
   end
 
+  def prepare_create_params(issuable)
+    # To be overridden by subclasses
+  end
+
   def after_update(issuable, old_associations)
     handle_description_updated(issuable)
     handle_label_changes(issuable, old_associations[:labels])
@@ -321,9 +324,7 @@ class IssuableBaseService < ::BaseContainerService
     if issuable.changed? || params.present? || widget_params.present? || @callbacks.present?
       issuable.assign_attributes(allowed_update_params(params))
 
-      if issuable.description_changed?
-        issuable.assign_attributes(last_edited_at: Time.current, last_edited_by: current_user)
-      end
+      assign_last_edited(issuable)
 
       before_update(issuable)
 
@@ -510,6 +511,12 @@ class IssuableBaseService < ::BaseContainerService
     end
   end
 
+  def assign_last_edited(issuable)
+    return unless issuable.description_changed?
+
+    issuable.assign_attributes(last_edited_at: Time.current, last_edited_by: current_user)
+  end
+
   # Arrays of ids are used, but we should really use sets of ids, so
   # let's have an helper to properly check if some ids are changing
   def ids_changing?(old_array, new_array)
@@ -642,6 +649,13 @@ class IssuableBaseService < ::BaseContainerService
 
   def filter_widget_params
     params.delete(:widget_params)
+  end
+
+  def filter_contact_params(issuable)
+    return if params.slice(:add_contacts, :remove_contacts).empty?
+    return if can?(current_user, :set_issue_crm_contacts, issuable)
+
+    params.extract!(:add_contacts, :remove_contacts)
   end
 end
 

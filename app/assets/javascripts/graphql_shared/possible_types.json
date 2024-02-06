@@ -89,6 +89,7 @@
     "MergeRequest"
   ],
   "OrchestrationPolicy": [
+    "ApprovalPolicy",
     "ScanExecutionPolicy",
     "ScanResultPolicy"
   ],
@@ -187,6 +188,7 @@
   "WorkItemWidget": [
     "WorkItemWidgetAssignees",
     "WorkItemWidgetAwardEmoji",
+    "WorkItemWidgetColor",
     "WorkItemWidgetCurrentUserTodos",
     "WorkItemWidgetDescription",
     "WorkItemWidgetHealthStatus",
@@ -197,11 +199,14 @@
     "WorkItemWidgetMilestone",
     "WorkItemWidgetNotes",
     "WorkItemWidgetNotifications",
+    "WorkItemWidgetParticipants",
     "WorkItemWidgetProgress",
     "WorkItemWidgetRequirementLegacy",
+    "WorkItemWidgetRolledupDates",
     "WorkItemWidgetStartAndDueDate",
     "WorkItemWidgetStatus",
     "WorkItemWidgetTestReports",
+    "WorkItemWidgetTimeTracking",
     "WorkItemWidgetWeight"
   ],
   "WorkItemWidgetDefinition": [

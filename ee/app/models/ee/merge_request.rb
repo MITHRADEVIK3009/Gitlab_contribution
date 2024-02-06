@@ -13,12 +13,8 @@ module EE
       ::Ci::CompareMetricsReportsService => ->(_project) { true },
       ::Ci::CompareCodequalityReportsService => ->(_project) { true },
       ::Ci::CompareSecurityReportsService => ->(_project) { true },
-      ::Ci::CompareLicenseScanningReportsCollapsedService => ->(project) do
-        ::Feature.enabled?(:scan_result_policy_license_scanning_merge_base_pipeline, project)
-      end,
-      ::Ci::CompareLicenseScanningReportsService => ->(project) do
-        ::Feature.enabled?(:scan_result_policy_license_scanning_merge_base_pipeline, project)
-      end
+      ::Ci::CompareLicenseScanningReportsCollapsedService => ->(_project) { true },
+      ::Ci::CompareLicenseScanningReportsService => ->(_project) { true }
     }.freeze
 
     MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON = 10
@@ -36,6 +32,11 @@ module EE
       has_many :approver_groups, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent
       has_many :status_check_responses, class_name: 'MergeRequests::StatusCheckResponse', inverse_of: :merge_request
       has_many :approval_rules, class_name: 'ApprovalMergeRequestRule', inverse_of: :merge_request do
+        def applicable_post_merge
+          # We will show nil (old rules) and rules that were true
+          where(applicable_post_merge: [true, nil])
+        end
+
         def applicable_to_branch(branch)
           ActiveRecord::Associations::Preloader.new(
             records: self,
@@ -112,8 +113,6 @@ module EE
       end
 
       def create_pending_status_check_responses
-        return unless ::Feature.enabled?(:pending_status_check_responses)
-
         ::ComplianceManagement::PendingStatusCheckWorker.perform_async(id, project.id, diff_head_sha)
       end
 
@@ -447,6 +446,10 @@ module EE
       find_merge_base_pipeline_with_sbom_report || find_base_pipeline_with_sbom_report
     end
 
+    def latest_scan_finding_comparison_pipeline
+      find_common_ancestor_pipeline_with_security_reports
+    end
+
     override :can_suggest_reviewers?
     def can_suggest_reviewers?
       open? && modified_paths.any?
@@ -501,7 +504,7 @@ module EE
     def comparison_base_pipeline(service_class)
       return super unless security_comparision?(service_class)
 
-      find_merge_base_pipeline_with_security_reports || find_base_pipeline_with_security_reports
+      find_common_ancestor_pipeline_with_security_reports
     end
 
     def blocking_merge_requests_feature_available?
@@ -522,6 +525,10 @@ module EE
 
     def security_comparision?(service_class)
       service_class == ::Ci::CompareSecurityReportsService
+    end
+
+    def find_common_ancestor_pipeline_with_security_reports
+      find_merge_base_pipeline_with_security_reports || find_base_pipeline_with_security_reports
     end
 
     def find_merge_base_pipeline_with_security_reports

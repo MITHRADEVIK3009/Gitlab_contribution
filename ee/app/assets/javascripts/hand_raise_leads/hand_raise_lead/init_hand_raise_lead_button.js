@@ -12,6 +12,7 @@ export const initHandRaiseLeadButton = (el) => {
     companyName,
     glmContent,
     productInteraction,
+    trackCategory,
     trackAction,
     trackLabel,
     trackProperty,
@@ -20,6 +21,7 @@ export const initHandRaiseLeadButton = (el) => {
     buttonAttributes,
     buttonText,
     createHandRaiseLeadPath,
+    dismissFeatureId,
   } = el.dataset;
 
   return new Vue({
@@ -27,6 +29,7 @@ export const initHandRaiseLeadButton = (el) => {
     apolloProvider,
     provide: {
       createHandRaiseLeadPath,
+      dismissFeatureId,
       buttonAttributes: buttonAttributes && JSON.parse(buttonAttributes),
       buttonText: buttonText || PQL_BUTTON_TEXT,
       user: {
@@ -39,6 +42,7 @@ export const initHandRaiseLeadButton = (el) => {
         productInteraction,
       },
       ctaTracking: {
+        category: trackCategory,
         action: trackAction,
         label: trackLabel,
         property: trackProperty,

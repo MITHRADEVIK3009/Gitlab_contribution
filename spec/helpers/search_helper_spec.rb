@@ -656,12 +656,12 @@ RSpec.describe SearchHelper, feature_category: :global_search do
       @project = create(:project)
 
       description = FFaker::Lorem.characters(210)
-      control_count = ActiveRecord::QueryRecorder.new(skip_cached: false) { search_md_sanitize(description) }.count
+      control = ActiveRecord::QueryRecorder.new(skip_cached: false) { search_md_sanitize(description) }
 
       issues = create_list(:issue, 4, project: @project)
 
       description_with_issues = description + ' ' + issues.map { |issue| "##{issue.iid}" }.join(' ')
-      expect { search_md_sanitize(description_with_issues) }.not_to exceed_all_query_limit(control_count)
+      expect { search_md_sanitize(description_with_issues) }.not_to exceed_all_query_limit(control)
     end
   end
 
@@ -1108,10 +1108,10 @@ RSpec.describe SearchHelper, feature_category: :global_search do
 
     context 'data' do
       where(:scope, :label, :data, :search, :active_scope) do
-        "projects"       | "Projects"                | { qa_selector: 'projects_tab' } | nil                  | "projects"
-        "snippet_titles" | "Snippets"                | nil                             | { snippets: "test" } | "code"
-        "projects"       | "Projects"                | { qa_selector: 'projects_tab' } | nil                  | "issue"
-        "snippet_titles" | "Snippets"                | nil                             | { snippets: "test" } | "snippet_titles"
+        "projects"       | "Projects"                | { testid: 'projects-tab' } | nil                  | "projects"
+        "snippet_titles" | "Snippets"                | nil                        | { snippets: "test" } | "code"
+        "projects"       | "Projects"                | { testid: 'projects-tab' } | nil                  | "issue"
+        "snippet_titles" | "Snippets"                | nil                        | { snippets: "test" } | "snippet_titles"
       end
 
       with_them do

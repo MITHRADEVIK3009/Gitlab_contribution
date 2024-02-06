@@ -1,4 +1,4 @@
-export const mockSecurityScanResultManifest = `type: scan_result_policy
+export const mockSecurityApprovalManifest = `type: approval_policy
 name: ''
 description: ''
 enabled: true
@@ -12,9 +12,11 @@ rules:
 actions:
   - type: require_approval
     approvals_required: 1
+approval_settings:
+  prevent_pushing_and_force_pushing: true
 `;
 
-export const mockLicenseScanResultManifest = `type: scan_result_policy
+export const mockLicenseApprovalManifest = `type: approval_policy
 name: ''
 description: ''
 enabled: true
@@ -27,9 +29,11 @@ rules:
 actions:
   - type: require_approval
     approvals_required: 1
+approval_settings:
+  prevent_pushing_and_force_pushing: true
 `;
 
-export const mockAnyMergeRequestScanResultManifest = `type: scan_result_policy
+export const mockAnyMergeRequestApprovalManifest = `type: approval_policy
 name: ''
 description: ''
 enabled: true
@@ -41,8 +45,33 @@ actions:
   - type: require_approval
     approvals_required: 1
 approval_settings:
+  prevent_pushing_and_force_pushing: true
   prevent_approval_by_author: true
   prevent_approval_by_commit_author: true
   remove_approvals_with_new_commit: true
   require_password_to_approve: false
+`;
+
+export const mockPipelineScanExecutionManifest = `type: scan_execution_policy
+name: ''
+description: ''
+enabled: true
+rules:
+  - type: pipeline
+    branches:
+      - '*'
+actions:
+  - scan: secret_detection
+`;
+
+export const mockScheduleScanExecutionManifest = `type: scan_execution_policy
+name: ''
+description: ''
+enabled: true
+rules:
+  - type: schedule
+    branches: []
+    cadence: 0 0 * * *
+actions:
+  - scan: secret_detection
 `;

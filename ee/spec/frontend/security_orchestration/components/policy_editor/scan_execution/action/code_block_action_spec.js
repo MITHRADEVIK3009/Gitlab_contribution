@@ -1,7 +1,11 @@
 import { GlSprintf } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import waitForPromises from 'helpers/wait_for_promises';
-import { toYaml } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib';
+import Api from 'ee/api';
+import {
+  buildCustomCodeAction,
+  toYaml,
+} from 'ee/security_orchestration/components/policy_editor/scan_execution/lib';
 import CodeBlockSourceSelector from 'ee/security_orchestration/components/policy_editor/scan_execution/action/code_block_source_selector.vue';
 import CodeBlockAction from 'ee/security_orchestration/components/policy_editor/scan_execution/action/code_block_action.vue';
 import CodeBlockFilePath from 'ee/security_orchestration/components/policy_editor/scan_execution/action/code_block_file_path.vue';
@@ -10,20 +14,27 @@ import PolicyPopover from 'ee/security_orchestration/components/policy_popover.v
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import YamlEditor from 'ee/security_orchestration/components/yaml_editor.vue';
 import {
-  CUSTOM_ACTION_KEY,
   INSERTED_CODE_BLOCK,
   LINKED_EXISTING_FILE,
 } from 'ee/security_orchestration/components/policy_editor/scan_execution/constants';
 
+const actionId = 'action_0';
+jest.mock('lodash/uniqueId', () => jest.fn().mockReturnValue(actionId));
+
+jest.mock('ee/api');
+
 describe('CodeBlockAction', () => {
   let wrapper;
+
+  const project = {
+    id: 'gid://gitlab/Project/29',
+    fullPath: 'project-path',
+  };
 
   const createComponent = ({ propsData = {}, provide = {} } = {}) => {
     wrapper = shallowMount(CodeBlockAction, {
       propsData: {
-        initAction: {
-          scan: 'custom',
-        },
+        initAction: buildCustomCodeAction(),
         ...propsData,
       },
       provide: {
@@ -53,6 +64,47 @@ describe('CodeBlockAction', () => {
       expect(findCodeBlockSourceSelector().props('selectedType')).toBe(INSERTED_CODE_BLOCK);
       expect(findCodeBlockImport().props('hasExistingCode')).toBe(false);
     });
+
+    it('should change code source type', async () => {
+      createComponent();
+
+      await waitForPromises();
+
+      expect(findCodeBlockSourceSelector().props('selectedType')).toBe(INSERTED_CODE_BLOCK);
+
+      await findCodeBlockSourceSelector().vm.$emit('select', LINKED_EXISTING_FILE);
+
+      expect(findCodeBlockSourceSelector().exists()).toBe(false);
+      expect(findCodeBlockFilePath().props('selectedType')).toBe(LINKED_EXISTING_FILE);
+
+      expect(wrapper.emitted('changed')).toEqual([
+        [
+          {
+            scan: 'custom',
+            id: 'action_0',
+          },
+        ],
+      ]);
+
+      await findCodeBlockFilePath().vm.$emit('select-type', INSERTED_CODE_BLOCK);
+      expect(findCodeBlockSourceSelector().props('selectedType')).toBe(INSERTED_CODE_BLOCK);
+      expect(findCodeBlockFilePath().exists()).toBe(false);
+
+      expect(wrapper.emitted('changed')).toEqual([
+        [
+          {
+            scan: 'custom',
+            id: 'action_0',
+          },
+        ],
+        [
+          {
+            scan: 'custom',
+            id: 'action_0',
+          },
+        ],
+      ]);
+    });
   });
 
   describe('code block', () => {
@@ -63,9 +115,8 @@ describe('CodeBlockAction', () => {
       await waitForPromises();
       await findYamlEditor().vm.$emit('input', fileContents);
       expect(findCodeBlockImport().props('hasExistingCode')).toBe(true);
-
       expect(wrapper.emitted('changed')).toEqual([
-        [{ ci_configuration: toYaml(fileContents), scan: 'custom' }],
+        [{ ...buildCustomCodeAction(), ci_configuration: fileContents }],
       ]);
     });
 
@@ -76,7 +127,7 @@ describe('CodeBlockAction', () => {
       expect(findYamlEditor().props('value')).toBe(fileContents);
       expect(findCodeBlockImport().props('hasExistingCode')).toBe(true);
       expect(wrapper.emitted('changed')).toEqual([
-        [{ ci_configuration: toYaml(fileContents), scan: 'custom' }],
+        [{ ...buildCustomCodeAction(), ci_configuration: fileContents }],
       ]);
     });
 
@@ -129,8 +180,13 @@ describe('CodeBlockAction', () => {
       findCodeBlockFilePath().vm.$emit('update-file-path', 'file/path');
 
       expect(wrapper.emitted('changed')).toEqual([
-        [{ scan: CUSTOM_ACTION_KEY }],
-        [{ scan: 'custom', ci_configuration_path: { file: 'file/path' } }],
+        [buildCustomCodeAction()],
+        [
+          {
+            ...buildCustomCodeAction(),
+            ci_configuration: toYaml({ include: { file: 'file/path' } }),
+          },
+        ],
       ]);
     });
 
@@ -139,8 +195,8 @@ describe('CodeBlockAction', () => {
       await findCodeBlockFilePath().vm.$emit('select-type', INSERTED_CODE_BLOCK);
 
       expect(wrapper.emitted('changed')).toEqual([
-        [{ scan: CUSTOM_ACTION_KEY }],
-        [{ scan: CUSTOM_ACTION_KEY }],
+        [buildCustomCodeAction()],
+        [buildCustomCodeAction()],
       ]);
     });
   });
@@ -150,9 +206,11 @@ describe('CodeBlockAction', () => {
       createComponent({
         propsData: {
           initAction: {
-            ci_configuration_path: {
-              file: 'file',
-            },
+            ci_configuration: toYaml({
+              include: {
+                file: 'file',
+              },
+            }),
           },
         },
       });
@@ -165,9 +223,11 @@ describe('CodeBlockAction', () => {
       createComponent({
         propsData: {
           initAction: {
-            ci_configuration_path: {
-              project: 'file',
-            },
+            ci_configuration: toYaml({
+              include: {
+                project: 'file',
+              },
+            }),
           },
         },
       });
@@ -180,16 +240,18 @@ describe('CodeBlockAction', () => {
       createComponent({
         propsData: {
           initAction: {
-            ci_configuration_path: {
-              id: 'id',
-            },
+            ci_configuration: toYaml({
+              include: {
+                id: 1,
+              },
+            }),
           },
         },
       });
 
       expect(findCodeBlockFilePath().props('selectedType')).toBe(LINKED_EXISTING_FILE);
       expect(findCodeBlockFilePath().props('selectedProject')).toEqual({
-        id: 'gid://gitlab/Project/id',
+        id: 'gid://gitlab/Project/1',
       });
     });
 
@@ -197,9 +259,11 @@ describe('CodeBlockAction', () => {
       createComponent({
         propsData: {
           initAction: {
-            ci_configuration_path: {
-              ref: 'ref',
-            },
+            ci_configuration: toYaml({
+              include: {
+                ref: 'ref',
+              },
+            }),
           },
         },
       });
@@ -221,7 +285,7 @@ describe('CodeBlockAction', () => {
       findCodeBlockFilePath().vm.$emit('select-ref', 'ref');
 
       expect(wrapper.emitted('changed')[1]).toEqual([
-        { ci_configuration_path: { ref: 'ref' }, scan: 'custom' },
+        { ...buildCustomCodeAction(), ci_configuration: toYaml({ include: { ref: 'ref' } }) },
       ]);
     });
 
@@ -230,7 +294,7 @@ describe('CodeBlockAction', () => {
 
       await findCodeBlockFilePath().vm.$emit('select-type', INSERTED_CODE_BLOCK);
 
-      expect(wrapper.emitted('changed')[1]).toEqual([{ scan: 'custom' }]);
+      expect(wrapper.emitted('changed')[1]).toEqual([buildCustomCodeAction()]);
       expect(findCodeBlockSourceSelector().props('selectedType')).toBe(INSERTED_CODE_BLOCK);
     });
 
@@ -240,22 +304,22 @@ describe('CodeBlockAction', () => {
       findCodeBlockFilePath().vm.$emit('update-file-path', 'file-path');
 
       expect(wrapper.emitted('changed')[1]).toEqual([
-        { ci_configuration_path: { file: 'file-path' }, scan: 'custom' },
+        {
+          ...buildCustomCodeAction(),
+          ci_configuration: toYaml({ include: { file: 'file-path' } }),
+        },
       ]);
     });
 
     it('updates project', async () => {
-      const project = {
-        id: 'gid://gitlab/Project/29',
-        fullPath: 'project-path',
-      };
-
       await findCodeBlockSourceSelector().vm.$emit('select', LINKED_EXISTING_FILE);
-
       await findCodeBlockFilePath().vm.$emit('select-project', project);
 
       expect(wrapper.emitted('changed')[1]).toEqual([
-        { ci_configuration_path: { id: 29, project: project.fullPath }, scan: 'custom' },
+        {
+          ...buildCustomCodeAction(),
+          ci_configuration: toYaml({ include: { project: project.fullPath, id: 29 } }),
+        },
       ]);
     });
 
@@ -265,8 +329,180 @@ describe('CodeBlockAction', () => {
       await findCodeBlockFilePath().vm.$emit('select-project', undefined);
 
       expect(wrapper.emitted('changed')[1]).toEqual([
-        { ci_configuration_path: {}, scan: 'custom' },
+        { ...buildCustomCodeAction(), ci_configuration: toYaml({ include: {} }) },
       ]);
+    });
+
+    describe('file validation', () => {
+      beforeEach(() => {
+        jest.spyOn(Api, 'getFile').mockResolvedValue();
+      });
+
+      afterEach(() => {
+        jest.clearAllMocks();
+      });
+
+      describe('no validation', () => {
+        it('does not validate on new linked file section', async () => {
+          createComponent();
+          await findCodeBlockSourceSelector().vm.$emit('select', LINKED_EXISTING_FILE);
+          expect(Api.getFile).not.toHaveBeenCalled();
+        });
+
+        it('does not validate when ref is not selected', async () => {
+          createComponent({
+            propsData: {
+              initAction: {
+                ci_configuration: toYaml({
+                  include: {
+                    id: 1,
+                  },
+                }),
+              },
+            },
+          });
+          await waitForPromises();
+          expect(Api.getFile).not.toHaveBeenCalled();
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(true);
+        });
+      });
+
+      describe('existing selection', () => {
+        it('succeeds validation', async () => {
+          createComponent({
+            propsData: {
+              initAction: {
+                ci_configuration: toYaml({
+                  include: {
+                    id: 1,
+                    ref: 'main',
+                  },
+                }),
+              },
+            },
+          });
+          await waitForPromises();
+          expect(Api.getFile).toHaveBeenCalledTimes(1);
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(true);
+        });
+
+        it('fails validation', async () => {
+          jest.spyOn(Api, 'getFile').mockRejectedValue();
+          createComponent({
+            propsData: {
+              initAction: {
+                ci_configuration: toYaml({
+                  include: {
+                    id: 1,
+                    ref: 'not-main',
+                  },
+                }),
+              },
+            },
+          });
+          await waitForPromises();
+          expect(Api.getFile).toHaveBeenCalledTimes(1);
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(false);
+        });
+      });
+
+      describe('successful validation', () => {
+        beforeEach(() => {
+          createComponent({
+            propsData: {
+              initAction: {
+                ci_configuration: toYaml({
+                  include: {
+                    id: 1,
+                    ref: 'main',
+                  },
+                }),
+              },
+            },
+          });
+        });
+
+        it('verifies on file path change', async () => {
+          await wrapper.setProps({
+            initAction: {
+              ci_configuration: toYaml({ include: { ref: 'main', file: 'new-path' } }),
+            },
+          });
+          await waitForPromises();
+          expect(Api.getFile).toHaveBeenCalledTimes(2);
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(true);
+        });
+
+        it('verifies on project change', async () => {
+          await findCodeBlockFilePath().vm.$emit('select-project', project);
+          await waitForPromises();
+          expect(Api.getFile).toHaveBeenCalledTimes(2);
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(true);
+        });
+
+        it('verifies on ref change', async () => {
+          await wrapper.setProps({
+            initAction: { ci_configuration: toYaml({ include: { ref: 'new-ref' } }) },
+          });
+          await waitForPromises();
+          expect(Api.getFile).toHaveBeenCalledTimes(2);
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(true);
+        });
+      });
+
+      describe('failed validation', () => {
+        it('fails when a file does not exists on a ref', async () => {
+          jest.spyOn(Api, 'getFile').mockRejectedValue();
+          createComponent({
+            propsData: {
+              initAction: {
+                ci_configuration: toYaml({
+                  include: {
+                    id: 1,
+                    ref: 'not-main',
+                  },
+                }),
+              },
+            },
+          });
+          await wrapper.setProps({
+            initAction: { ci_configuration: toYaml({ include: { ref: 'new-ref' } }) },
+          });
+          await waitForPromises();
+          expect(Api.getFile).toHaveBeenCalledTimes(2);
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(false);
+        });
+
+        it('fails validation when a project is not selected', async () => {
+          createComponent();
+          await findCodeBlockSourceSelector().vm.$emit('select', LINKED_EXISTING_FILE);
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(false);
+        });
+      });
+
+      describe('resetting validation', () => {
+        it('resets validation on change', async () => {
+          jest.spyOn(Api, 'getFile').mockRejectedValue();
+          createComponent({
+            propsData: {
+              initAction: {
+                ci_configuration: toYaml({
+                  include: {
+                    id: 1,
+                    ref: 'main',
+                  },
+                }),
+              },
+            },
+          });
+          await waitForPromises();
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(false);
+          await wrapper.setProps({
+            initAction: { ci_configuration_path: { ref: 'new-ref', file: 'new-path' } },
+          });
+          expect(findCodeBlockFilePath().props('doesFileExist')).toBe(true);
+        });
+      });
     });
   });
 });

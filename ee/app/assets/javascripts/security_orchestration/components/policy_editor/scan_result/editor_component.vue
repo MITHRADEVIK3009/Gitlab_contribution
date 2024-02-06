@@ -29,14 +29,13 @@ import RuleSection from './rule/rule_section.vue';
 import {
   ANY_MERGE_REQUEST,
   BLOCK_BRANCH_MODIFICATION,
-  PREVENT_PUSHING_AND_FORCE_PUSHING,
   buildSettingsList,
   createPolicyObject,
   DEFAULT_PROJECT_SCAN_RESULT_POLICY,
   DEFAULT_GROUP_SCAN_RESULT_POLICY,
   getInvalidBranches,
   fromYaml,
-  toYaml,
+  policyToYaml,
   approversOutOfSync,
   emptyBuildRule,
   invalidScanners,
@@ -47,6 +46,7 @@ import {
   invalidVulnerabilityAttributes,
   humanizeInvalidBranchesError,
   invalidBranchType,
+  buildApprovalAction,
 } from './lib';
 
 export default {
@@ -61,7 +61,7 @@ export default {
     createMergeRequest: __('Configure with a merge request'),
     notOwnerButtonText: __('Learn more'),
     notOwnerDescription: s__(
-      'SecurityOrchestration|Scan result policies can only be created by project owners.',
+      'SecurityOrchestration|Merge request approval policies can only be created by project owners.',
     ),
     settingsTitle: s__('ScanResultPolicy|Override project approval settings'),
     yamlPreview: s__('SecurityOrchestration|.yaml preview'),
@@ -120,22 +120,14 @@ export default {
 
     const defaultPolicyObject = fromYaml({ manifest });
 
-    if (
-      this.glFeatures.scanResultPoliciesBlockUnprotectingBranches ||
-      this.glFeatures.scanResultPoliciesBlockForcePush
-    ) {
-      defaultPolicyObject.approval_settings = {};
-
-      if (this.glFeatures.scanResultPoliciesBlockUnprotectingBranches) {
-        defaultPolicyObject.approval_settings[BLOCK_BRANCH_MODIFICATION] = true;
-      }
-
-      if (this.glFeatures.scanResultPoliciesBlockForcePush) {
-        defaultPolicyObject.approval_settings[PREVENT_PUSHING_AND_FORCE_PUSHING] = true;
-      }
+    if (this.glFeatures.scanResultPoliciesBlockUnprotectingBranches) {
+      defaultPolicyObject.approval_settings = {
+        [BLOCK_BRANCH_MODIFICATION]: true,
+        ...defaultPolicyObject.approval_settings,
+      };
     }
 
-    const yamlEditorValue = toYaml(this.existingPolicy || defaultPolicyObject);
+    const yamlEditorValue = policyToYaml(this.existingPolicy || defaultPolicyObject);
 
     const { policy, hasParsingError } = createPolicyObject(yamlEditorValue);
 
@@ -206,13 +198,6 @@ export default {
     rulesHaveBranches() {
       return this.policy.rules.some(this.ruleHasBranchesProperty);
     },
-    shouldShowSettings() {
-      return (
-        this.glFeatures.scanResultPoliciesBlockUnprotectingBranches ||
-        this.glFeatures.scanResultAnyMergeRequest ||
-        this.glFeatures.scanResultPoliciesBlockForcePush
-      );
-    },
     settingAlert() {
       if (this.hasEmptySettings) {
         return {
@@ -242,7 +227,7 @@ export default {
       return BRANCHES_KEY in rule;
     },
     addAction() {
-      this.$set(this.policy, 'actions', [{ type: 'require_approval', approvals_required: 1 }]);
+      this.$set(this.policy, 'actions', [buildApprovalAction()]);
       this.updateYamlEditorValue(this.policy);
     },
     removeAction() {
@@ -269,19 +254,13 @@ export default {
       this.policy.rules.push(emptyBuildRule());
       this.updateYamlEditorValue(this.policy);
     },
-    removeRule(ruleIndex) {
-      this.policy.rules.splice(ruleIndex, 1);
+    removeRule(index) {
+      this.policy.rules.splice(index, 1);
       this.updateYamlEditorValue(this.policy);
     },
     updateRule(ruleIndex, rule) {
       this.policy.rules.splice(ruleIndex, 1, rule);
-      if (
-        this.glFeatures.scanResultPoliciesBlockUnprotectingBranches ||
-        this.glFeatures.scanResultAnyMergeRequest ||
-        this.glFeatures.scanResultPoliciesBlockForcePush
-      ) {
-        this.updateSettings(this.settings);
-      }
+      this.updateSettings(this.settings);
       this.updateYamlEditorValue(this.policy);
     },
     handleError(error) {
@@ -363,7 +342,7 @@ export default {
       this.policy = policy;
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = toYaml(policy);
+      this.yamlEditorValue = policyToYaml(policy);
     },
     async changeEditorMode(mode) {
       this.mode = mode;
@@ -434,7 +413,8 @@ export default {
 
         <rule-section
           v-for="(rule, index) in policy.rules"
-          :key="index"
+          :key="rule.id"
+          :data-testid="`rule-${index}`"
           class="gl-mb-4"
           :init-rule="rule"
           @changed="updateRule(index, $event)"
@@ -464,7 +444,8 @@ export default {
         <div v-if="Boolean(policy.actions)">
           <action-section
             v-for="(action, index) in policy.actions"
-            :key="index"
+            :key="action.id"
+            :data-testid="`action-${index}`"
             class="gl-mb-4"
             :init-action="action"
             :errors="errors.action"
@@ -484,7 +465,7 @@ export default {
       </dim-disable-container>
     </template>
     <template #settings>
-      <dim-disable-container v-if="shouldShowSettings" :disabled="hasParsingError">
+      <dim-disable-container :disabled="hasParsingError">
         <template #title>
           <h4>{{ $options.i18n.settingsTitle }}</h4>
         </template>

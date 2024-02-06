@@ -1,12 +1,4 @@
-import mockGetNamespaceStorageGraphQLResponse from 'test_fixtures/graphql/usage_quotas/storage/namespace_storage.query.graphql.json';
-import mockGetProjectListStorageGraphQLResponse from 'test_fixtures/graphql/usage_quotas/storage/project_list_storage.query.graphql.json';
 import { storageTypeHelpPaths } from '~/usage_quotas/storage/constants';
-
-export { mockGetNamespaceStorageGraphQLResponse };
-export { mockGetProjectListStorageGraphQLResponse };
-
-export const { namespace } = mockGetNamespaceStorageGraphQLResponse.data;
-export const projectList = mockGetProjectListStorageGraphQLResponse.data.namespace.projects.nodes;
 
 export const defaultNamespaceProvideValues = {
   namespaceId: '0',
@@ -23,11 +15,6 @@ export const defaultNamespaceProvideValues = {
   isUsingProjectEnforcementWithLimits: false,
   isUsingProjectEnforcementWithNoLimits: false,
   isUsingNamespaceEnforcement: true,
+  customSortKey: null,
   helpLinks: storageTypeHelpPaths,
-};
-
-export const statisticsCardDefaultProps = {
-  purchasedStorage: 0,
-  usedStorage: namespace.rootStorageStatistics.storageSize,
-  loading: false,
 };

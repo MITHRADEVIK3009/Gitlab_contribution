@@ -1,23 +1,45 @@
 # frozen_string_literal: true
 
-RSpec.shared_examples 'work items title' do
-  let(:title_selector) { '[data-testid="work-item-title"]' }
-
+RSpec.shared_context 'with work_items_mvc_2' do |flag|
   before do
-    stub_feature_flags(work_items_mvc_2: false)
+    stub_feature_flags(work_items_mvc_2: flag)
 
     page.refresh
     wait_for_all_requests
   end
+end
 
-  it 'successfully shows and changes the title of the work item' do
-    expect(work_item.reload.title).to eq work_item.title
+RSpec.shared_examples 'work items title' do
+  let(:title_selector) { '[data-testid="work-item-title"]' }
+  let(:title_with_edit_selector) { '[data-testid="work-item-title-with-edit"]' }
 
-    find(title_selector).set("Work item title")
-    find(title_selector).native.send_keys(:return)
-    wait_for_requests
+  context 'when the work_items_mvc_2 FF is disabled' do
+    include_context 'with work_items_mvc_2', false
 
-    expect(work_item.reload.title).to eq 'Work item title'
+    it 'successfully shows and changes the title of the work item' do
+      expect(work_item.reload.title).to eq work_item.title
+
+      find(title_selector).set("Work item title")
+      find(title_selector).native.send_keys(:return)
+      wait_for_requests
+
+      expect(work_item.reload.title).to eq 'Work item title'
+    end
+  end
+
+  context 'when the work_items_mvc_2 FF is enabled' do
+    include_context 'with work_items_mvc_2', true
+
+    it 'successfully shows and changes the title of the work item' do
+      expect(work_item.reload.title).to eq work_item.title
+
+      click_button 'Edit', match: :first
+      find(title_with_edit_selector).set("Work item title")
+      send_keys([:command, :enter])
+      wait_for_requests
+
+      expect(work_item.reload.title).to eq 'Work item title'
+    end
   end
 end
 
@@ -145,69 +167,125 @@ RSpec.shared_examples 'work items comments' do |type|
 end
 
 RSpec.shared_examples 'work items assignees' do
-  it 'successfully assigns the current user by searching',
-    quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/413074' do
-    # The button is only when the mouse is over the input
-    find('[data-testid="work-item-assignees-input"]').fill_in(with: user.username)
-    wait_for_requests
-    # submit and simulate blur to save
-    send_keys(:enter)
-    find("body").click
-    wait_for_requests
+  context 'when the work_items_mvc_2 FF is disabled' do
+    include_context 'with work_items_mvc_2', false
 
-    expect(work_item.reload.assignees).to include(user)
-  end
+    it 'successfully assigns the current user by searching',
+      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/413074' do
+      # The button is only when the mouse is over the input
+      find('[data-testid="work-item-assignees-input"]').fill_in(with: user.username)
+      wait_for_requests
+      # submit and simulate blur to save
+      send_keys(:enter)
+      find("body").click
+      wait_for_requests
 
-  it 'successfully assigns the current user by clicking `Assign myself` button' do
-    find('[data-testid="work-item-assignees-input"]').hover
-    click_button _('Assign yourself')
-
-    expect(work_item.reload.assignees).to include(user)
-  end
-
-  it 'successfully removes all users on clear all button click' do
-    find('[data-testid="work-item-assignees-input"]').hover
-    click_button _('Assign yourself')
-
-    expect(work_item.reload.assignees).to include(user)
-
-    find('[data-testid="work-item-assignees-input"]').click
-    click_button 'Clear all'
-    find("body").click
-    wait_for_requests
-
-    expect(work_item.reload.assignees).not_to include(user)
-  end
-
-  it 'successfully removes user on clicking badge cross button' do
-    find('[data-testid="work-item-assignees-input"]').hover
-    click_button _('Assign yourself')
-
-    expect(work_item.reload.assignees).to include(user)
-
-    within('[data-testid="work-item-assignees-input"]') do
-      click_button 'Close'
+      expect(work_item.reload.assignees).to include(user)
     end
-    find("body").click
-    wait_for_requests
 
-    expect(work_item.reload.assignees).not_to include(user)
-  end
+    it 'successfully assigns the current user by clicking `Assign myself` button' do
+      find('[data-testid="work-item-assignees-input"]').hover
+      click_button _('Assign yourself')
 
-  it 'updates the assignee in real-time' do
-    Capybara::Session.new(:other_session)
+      expect(work_item.reload.assignees).to include(user)
+    end
 
-    using_session :other_session do
-      visit work_items_path
+    it 'successfully removes all users on clear all button click' do
+      find('[data-testid="work-item-assignees-input"]').hover
+      click_button _('Assign yourself')
+
+      expect(work_item.reload.assignees).to include(user)
+
+      find('[data-testid="work-item-assignees-input"]').click
+      click_button 'Clear all'
+      find("body").click
+      wait_for_requests
+
       expect(work_item.reload.assignees).not_to include(user)
     end
 
-    find('[data-testid="work-item-assignees-input"]').hover
-    click_button _('Assign yourself')
+    it 'successfully removes user on clicking badge cross button' do
+      find('[data-testid="work-item-assignees-input"]').hover
+      click_button _('Assign yourself')
 
-    expect(work_item.reload.assignees).to include(user)
-    using_session :other_session do
       expect(work_item.reload.assignees).to include(user)
+
+      within('[data-testid="work-item-assignees-input"]') do
+        click_button 'Close'
+      end
+      find("body").click
+      wait_for_requests
+
+      expect(work_item.reload.assignees).not_to include(user)
+    end
+
+    it 'updates the assignee in real-time' do
+      Capybara::Session.new(:other_session)
+
+      using_session :other_session do
+        visit work_items_path
+        expect(work_item.reload.assignees).not_to include(user)
+      end
+
+      find('[data-testid="work-item-assignees-input"]').hover
+      click_button _('Assign yourself')
+
+      expect(work_item.reload.assignees).to include(user)
+      using_session :other_session do
+        expect(work_item.reload.assignees).to include(user)
+      end
+    end
+  end
+
+  context 'when the work_items_mvc_2 FF is enabled' do
+    let(:work_item_assignees_selector) { '[data-testid="work-item-assignees-with-edit"]' }
+
+    include_context 'with work_items_mvc_2', true
+
+    it 'successfully assigns the current user by searching',
+      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/413074' do
+      # The button is only when the mouse is over the input
+      find_and_click_edit(work_item_assignees_selector)
+
+      select_listbox_item(user.username)
+
+      find("body").click
+      wait_for_all_requests
+
+      expect(work_item.assignees).to include(user)
+    end
+
+    it 'successfully removes all users on clear all button click' do
+      find_and_click_edit(work_item_assignees_selector)
+
+      select_listbox_item(user.username)
+
+      find("body").click
+      wait_for_requests
+
+      find_and_click_edit(work_item_assignees_selector)
+
+      find_and_click_clear(work_item_assignees_selector)
+      wait_for_all_requests
+
+      expect(work_item.assignees).not_to include(user)
+    end
+
+    it 'updates the assignee in real-time' do
+      Capybara::Session.new(:other_session)
+
+      using_session :other_session do
+        visit work_items_path
+        expect(work_item.reload.assignees).not_to include(user)
+      end
+
+      click_button 'assign yourself'
+      wait_for_all_requests
+
+      expect(work_item.reload.assignees).to include(user)
+      using_session :other_session do
+        expect(work_item.reload.assignees).to include(user)
+      end
     end
   end
 end
@@ -310,15 +388,10 @@ RSpec.shared_examples 'work items description' do
     [true, false].each do |work_items_mvc_2_flag| # rubocop:disable RSpec/UselessDynamicDefinition -- check it for both off and on
       let(:edit_button) { work_items_mvc_2_flag ? 'Edit' : 'Edit description' }
 
-      before do
-        stub_feature_flags(work_items_mvc_2: work_items_mvc_2_flag)
-
-        page.refresh
-        wait_for_all_requests
-      end
+      include_context 'with work_items_mvc_2', work_items_mvc_2_flag
 
       it 'shows GFM autocomplete', :aggregate_failures do
-        click_button edit_button
+        click_button edit_button, match: :first
         fill_in _('Description'), with: "@#{user.username}"
 
         page.within('.atwho-container') do
@@ -327,7 +400,7 @@ RSpec.shared_examples 'work items description' do
       end
 
       it 'autocompletes available quick actions', :aggregate_failures do
-        click_button edit_button
+        click_button edit_button, match: :first
         fill_in _('Description'), with: '/'
 
         page.within('#at-view-commands') do
@@ -348,7 +421,7 @@ RSpec.shared_examples 'work items description' do
         end
 
         it 'shows conflict message when description changes', :aggregate_failures do
-          click_button edit_button
+          click_button edit_button, match: :first
 
           ::WorkItems::UpdateService.new(
             container: work_item.project,
@@ -374,31 +447,97 @@ end
 RSpec.shared_examples 'work items invite members' do
   include Features::InviteMembersModalHelpers
 
-  it 'successfully assigns the current user by searching' do
-    # The button is only when the mouse is over the input
-    find('[data-testid="work-item-assignees-input"]').fill_in(with: 'Invite members')
-    wait_for_requests
+  context 'when the work_items_mvc_2 FF is disabled' do
+    include_context 'with work_items_mvc_2', false
 
-    click_button('Invite members')
+    it 'successfully assigns the current user by searching' do
+      # The button is only when the mouse is over the input
+      find('[data-testid="work-item-assignees-input"]').fill_in(with: 'Invite members')
+      wait_for_requests
 
-    page.within invite_modal_selector do
-      expect(page).to have_text("You're inviting members to the #{work_item.project.name} project")
+      click_button('Invite members')
+
+      page.within invite_modal_selector do
+        expect(page).to have_text("You're inviting members to the #{work_item.project.name} project")
+      end
+    end
+  end
+
+  context 'when the work_items_mvc_2 FF is enabled' do
+    let(:work_item_assignees_selector) { '[data-testid="work-item-assignees-with-edit"]' }
+
+    include_context 'with work_items_mvc_2', true
+
+    it 'successfully assigns the current user by searching' do
+      # The button is only when the mouse is over the input
+      find_and_click_edit(work_item_assignees_selector)
+      wait_for_requests
+
+      click_link('Invite members')
+
+      page.within invite_modal_selector do
+        expect(page).to have_text("You're inviting members to the #{work_item.project.name} project")
+      end
     end
   end
 end
 
 RSpec.shared_examples 'work items milestone' do
-  it 'searches and sets or removes milestone for the work item' do
-    click_button s_('WorkItem|Add to milestone')
-    send_keys "\"#{milestone.title}\""
-    select_listbox_item(milestone.title, exact_text: true)
+  context 'on work_items_mvc_2 FF off' do
+    include_context 'with work_items_mvc_2', false
 
-    expect(page).to have_button(milestone.title)
+    it 'searches and sets or removes milestone for the work item' do
+      click_button s_('WorkItem|Add to milestone')
+      send_keys "\"#{milestone.title}\""
+      select_listbox_item(milestone.title, exact_text: true)
 
-    click_button milestone.title
-    select_listbox_item(s_('WorkItem|No milestone'), exact_text: true)
+      expect(page).to have_button(milestone.title)
 
-    expect(page).to have_button(s_('WorkItem|Add to milestone'))
+      click_button milestone.title
+      select_listbox_item(s_('WorkItem|No milestone'), exact_text: true)
+
+      expect(page).to have_button(s_('WorkItem|Add to milestone'))
+    end
+  end
+
+  context 'on work_items_mvc_2 FF on' do
+    let(:work_item_milestone_selector) { '[data-testid="work-item-milestone-with-edit"]' }
+
+    include_context 'with work_items_mvc_2', true
+
+    it 'passes axe automated accessibility testing in closed state' do
+      expect(page).to be_axe_clean.within(work_item_milestone_selector)
+    end
+
+    context 'when edit is clicked' do
+      it 'selects and updates the right milestone', :aggregate_failures do
+        find_and_click_edit(work_item_milestone_selector)
+
+        select_listbox_item(milestones[10].title)
+
+        wait_for_requests
+        within(work_item_milestone_selector) do
+          expect(page).to have_text(milestones[10].title)
+        end
+
+        find_and_click_edit(work_item_milestone_selector)
+
+        find_and_click_clear(work_item_milestone_selector)
+
+        expect(find(work_item_milestone_selector)).to have_content('None')
+      end
+
+      it 'searches and sets or removes milestone for the work item' do
+        find_and_click_edit(work_item_milestone_selector)
+        within(work_item_milestone_selector) do
+          send_keys "\"#{milestones[11].title}\""
+          wait_for_requests
+
+          select_listbox_item(milestones[11].title)
+          expect(page).to have_text(milestones[11].title)
+        end
+      end
+    end
   end
 end
 
@@ -540,5 +679,103 @@ RSpec.shared_examples 'work items parent' do |type|
     wait_for_requests
 
     expect(find_by_testid('work-item-parent-none')).to have_text('None')
+  end
+end
+
+def find_and_click_edit(selector)
+  within(selector) do
+    click_button 'Edit'
+  end
+end
+
+def find_and_click_clear(selector)
+  within(selector) do
+    click_button 'Clear'
+  end
+end
+
+RSpec.shared_examples 'work items iteration' do
+  let(:work_item_iteration_selector) { '[data-testid="work-item-iteration-with-edit"]' }
+  let_it_be(:iteration_cadence) { create(:iterations_cadence, group: group, active: true) }
+  let_it_be(:iteration) do
+    create(
+      :iteration,
+      iterations_cadence: iteration_cadence,
+      group: group,
+      start_date: 1.day.from_now,
+      due_date: 2.days.from_now
+    )
+  end
+
+  let_it_be(:iteration2) do
+    create(
+      :iteration,
+      iterations_cadence: iteration_cadence,
+      group: group,
+      start_date: 2.days.ago,
+      due_date: 1.day.ago,
+      state: 'closed',
+      skip_future_date_validation: true
+    )
+  end
+
+  include_context 'with work_items_mvc_2', true
+
+  context 'for accessibility' do
+    it 'has the work item iteration with edit' do
+      expect(page).to have_selector(work_item_iteration_selector)
+    end
+
+    it 'passes axe automated accessibility testing in closed state' do
+      expect(page).to be_axe_clean.within(work_item_iteration_selector)
+    end
+
+    # TODO, add test for automated accessibility after it is fixed in GlCollapsibleListBox
+    # Invalid ARIA attribute value: aria-owns="listbox-##" when searchable
+    # it 'passes axe automated accessibility testing in open state' do
+    #   within(work_item_iteration) do
+    #     click_button _('Edit')
+    #     wait_for_requests
+
+    #     expect(page).to be_axe_clean.within(work_item_iteration)
+    #   end
+    # end
+  end
+
+  context 'when edit is clicked' do
+    it 'selects and updates the right iteration', :aggregate_failures do
+      find_and_click_edit(work_item_iteration_selector)
+
+      within(work_item_iteration_selector) do
+        expect(page).to have_text(iteration_cadence.title)
+        expect(page).to have_text(iteration.period)
+      end
+
+      select_listbox_item(iteration.period)
+
+      wait_for_requests
+
+      within(work_item_iteration_selector) do
+        expect(page).to have_text(iteration_cadence.title)
+        expect(page).to have_text(iteration.period)
+      end
+
+      find_and_click_edit(work_item_iteration_selector)
+
+      find_and_click_clear(work_item_iteration_selector)
+
+      expect(find(work_item_iteration_selector)).to have_content('None')
+    end
+
+    it 'searches and sets or removes iteration for the work item' do
+      find_and_click_edit(work_item_iteration_selector)
+      within(work_item_iteration_selector) do
+        send_keys(iteration.title)
+        wait_for_requests
+
+        select_listbox_item(iteration.period)
+        expect(page).to have_text(iteration.period)
+      end
+    end
   end
 end

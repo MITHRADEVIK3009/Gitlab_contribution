@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Preloaders::UserMemberRolesInProjectsPreloader, feature_category: :system_access do
+RSpec.describe Preloaders::UserMemberRolesInProjectsPreloader, feature_category: :permissions do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :private, :in_group) }
   let_it_be(:project_member) { create(:project_member, :guest, user: user, source: project) }
@@ -11,22 +11,24 @@ RSpec.describe Preloaders::UserMemberRolesInProjectsPreloader, feature_category:
 
   subject(:result) { described_class.new(projects: project_list, user: user).execute }
 
-  def ability_requirement(ability)
+  def ability_requirements(ability)
     ability_definition = MemberRole.all_customizable_permissions[ability]
-    ability_definition[:requirement]&.to_sym
+    ability_definition[:requirements]&.map(&:to_sym) || []
   end
 
   def create_member_role(ability, member)
     create(:member_role, :guest, namespace: project.group).tap do |record|
       record[ability] = true
-      record[ability_requirement(ability)] = true if ability_requirement(ability)
+      ability_requirements(ability).each do |requirement|
+        record[requirement] = true
+      end
       record.save!
       record.members << member
     end
   end
 
   shared_examples 'custom roles' do |ability|
-    let(:expected_abilities) { [ability, ability_requirement(ability)].compact }
+    let(:expected_abilities) { [ability, *ability_requirements(ability)].compact }
 
     context 'when custom_roles license is not enabled on project root ancestor' do
       it 'returns project id with nil ability value' do
@@ -129,9 +131,22 @@ RSpec.describe Preloaders::UserMemberRolesInProjectsPreloader, feature_category:
         end
       end
     end
+
+    it 'avoids N+1 queries' do
+      projects = [project]
+      described_class.new(projects: projects, user: user).execute
+
+      control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+        described_class.new(projects: projects, user: user).execute
+      end
+
+      projects = [project, create(:project, :private, :in_group)]
+
+      expect { described_class.new(projects: projects, user: user).execute }.to issue_same_number_of_queries_as(control)
+    end
   end
 
-  it_behaves_like 'custom roles', :read_code
-  it_behaves_like 'custom roles', :read_vulnerability
-  it_behaves_like 'custom roles', :admin_vulnerability
+  MemberRole.all_customizable_project_permissions.each do |ability|
+    it_behaves_like 'custom roles', ability
+  end
 end

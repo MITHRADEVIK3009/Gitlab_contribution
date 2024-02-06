@@ -112,7 +112,7 @@ features is limited by our linters, so, use regular Markdown and follow the rule
 linked style guide. You can't use Kramdown-specific markup (for example, `{:.class}`).
 
 For a complete Kramdown reference, see the
-[GitLab Markdown Guide](https://about.gitlab.com/handbook/markdown-guide/).
+[GitLab Markdown Guide](https://handbook.gitlab.com/handbook/markdown-guide/).
 
 The Markdown format is [tested](../testing.md) by using markdownlint and Vale.
 
@@ -243,7 +243,7 @@ by default.
 Capitalize names of:
 
 - GitLab [product tiers](https://about.gitlab.com/pricing/). For example,
-  GitLab Free and GitLab Ultimate. (Tested in [`BadgeCapitalization.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab/BadgeCapitalization.yml).)
+  GitLab Free and GitLab Ultimate.
 - Third-party organizations, software, and products. For example, Prometheus,
   Kubernetes, Git, and The Linux Foundation.
 - Methods or methodologies. For example, Continuous Integration,
@@ -351,10 +351,10 @@ For numbers in text, spell out zero through nine and use numbers for 10 and grea
 - [Write in Markdown](#markdown).
 - Insert an empty line for new paragraphs.
 - Insert an empty line between different markups (for example, after every
-  paragraph, header, list, and so on). Example:
+  paragraph, heading, list, and so on). Example:
 
   ```markdown
-  ## Header
+  ## Heading
 
   Paragraph.
 
@@ -399,7 +399,7 @@ Follow these guidelines for punctuation.
 
 <!-- vale gitlab.Repetition = NO -->
 
-- End full sentences with a period.
+- End full sentences with a period, including full sentences in tables.
 - Use serial (Oxford) commas before the final **and** or **or** in a list of three or more items. (Tested in [`OxfordComma.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab/OxfordComma.yml).)
 
 <!-- vale gitlab.Repetition = YES -->
@@ -692,9 +692,9 @@ Markdown tables naturally fall out of alignment over time, but still render corr
 on `docs.gitlab.com`. The technical writing team can realign cells the next time
 the page is refactored.
 
-### Table headings
+### Table headers
 
-Use sentence case for table headings. For example, `Keyword value` or `Project name`.
+Use sentence case for table headers. For example, `Keyword value` or `Project name`.
 
 ### Feature tables
 
@@ -735,6 +735,10 @@ For example:
 ```
 
 For the footnotes below the table, use the HTML tags `<small>`, `<ol>` and `<li>`.
+
+NOTE:
+To format text in footnotes (for example, to use emphasis or links), you must use HTML rather than Markdown.
+
 For example:
 
 ```html
@@ -814,10 +818,6 @@ Each topic title has an anchor link. For example, a topic with the title
 
 The first topic title on a page (the `h1`) has an anchor link,
 but do not use it. Link to the page instead.
-
-If a topic title has a [product tier badge](#product-tier-badges),
-do not include it in the anchor link. For example, for the topic
-`## This is an example **(FREE ALL)**`, use the anchor `#this-is-an-example`.
 
 With Kramdown, you can add a custom ID to an HTML element, but these IDs
 don't work in `/help`, so you should not use them.
@@ -1140,7 +1140,7 @@ When you take screenshots:
   Reduce the size of your browser window as much as possible to keep elements close
   together and reduce empty space. Try to keep the screenshot dimensions as small as possible.
 - **Review how the image renders on the page.** Preview the image locally or use the
-review app in the merge request. Make sure the image isn't blurry or overwhelming.
+  review app in the merge request. Make sure the image isn't blurry or overwhelming.
 - **Be consistent.** Coordinate screenshots with the other screenshots already on
   a documentation page for a consistent reading experience. Ensure your navigation theme
   is **Indigo** and the syntax highlighting theme is **Light**. These are the default preferences.
@@ -1304,7 +1304,7 @@ the Markdown rendering engine used for GitLab documentation.
 
 ## GitLab SVG icons
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab-docs/-/issues/384) in GitLab 12.7.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab-docs/-/issues/384) in GitLab 12.7.
 
 You can use icons from the [GitLab SVG library](https://gitlab-org.gitlab.io/gitlab-svgs/)
 directly in the documentation. For example, `**{tanuki}**` renders as: **{tanuki}**.
@@ -1362,7 +1362,7 @@ You can link any up-to-date video that's useful to the GitLab user.
 
 ### Embed videos
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab-docs/-/merge_requests/472) in GitLab 12.1.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab-docs/-/merge_requests/472) in GitLab 12.1.
 
 The [GitLab documentation site](https://docs.gitlab.com) supports embedded
 videos.
@@ -1409,15 +1409,25 @@ This is how it renders on the GitLab documentation site:
   <iframe src="https://www.youtube-nocookie.com/embed/MqL6BMOySIQ" frameborder="0" allowfullscreen> </iframe>
 </figure>
 
-> Notes:
->
-> - The `figure` tag is required for semantic SEO and the `video-container`
-class is necessary to make sure the video is responsive and displays on
-different mobile devices.
-> - The `<div class="video-fallback">` is a fallback necessary for
-`/help`, because the GitLab Markdown processor doesn't support iframes. It's
-hidden on the documentation site, but is displayed by `/help`.
-> - The `www.youtube-nocookie.com` domain enables the [Privacy Enhanced Mode](https://support.google.com/youtube/answer/171780?hl=en#zippy=%2Cturn-on-privacy-enhanced-mode) of the YouTube embedded player. This mode allows users with restricted cookie preferences to view embedded videos.
+With this formatting:
+
+- The `figure` tag is required for semantic SEO and the `video-container`
+  class is necessary to make sure the video is responsive and displays on
+  different mobile devices.
+- The `<div class="video-fallback">` is a fallback necessary for
+  `/help`, because the GitLab Markdown processor doesn't support iframes. It's
+  hidden on the documentation site, but is displayed by `/help`.
+- The `www.youtube-nocookie.com` domain enables the [Privacy Enhanced Mode](https://support.google.com/youtube/answer/171780?hl=en#zippy=%2Cturn-on-privacy-enhanced-mode)
+  of the YouTube embedded player. This mode allows users with restricted cookie preferences to view embedded videos.
+
+## Link to click-through demos
+
+Linking to click-through demos should follow similar guidelines to [videos](#videos).
+
+```markdown
+For a click-through demo, see [Demo Title](link-to-demo).
+<!-- Demo published on YYYY-MM-DD -->
+```
 
 ## Alert boxes
 
@@ -1430,6 +1440,7 @@ Alert boxes are generated when one of these words is followed by a line break:
 - `WARNING:`
 - `INFO:` (Marketing only)
 - `DISCLAIMER:`
+- `DETAILS:`
 
 For example:
 
@@ -1438,7 +1449,7 @@ NOTE:
 This is something to note.
 ```
 
-To display an alert box for multiple paragraphs, lists, or headers, use
+To display an alert box for multiple paragraphs, lists, or headings, use
 [blockquotes](#blockquotes) instead.
 
 Alert boxes render only on the GitLab documentation site (<https://docs.gitlab.com>).
@@ -1537,6 +1548,10 @@ you don't need to supply your username and password each time.
 
 Use to describe future functionality only.
 For more information, see [Legal disclaimer for future features](../versions.md#legal-disclaimer-for-future-features).
+
+### Details
+
+`DETAILS:` alert boxes are used for [tier badges](#product-tier-badges).
 
 ## Blockquotes
 
@@ -1638,68 +1653,29 @@ When names change, it is more complicated to search or grep text that has line b
 
 ### Product tier badges
 
-Tier badges provide information about a feature and are displayed next to the topic title.
+Tier badges provide information about a feature and are displayed under the topic title.
 
-You should assign a tier badge:
+#### When to add tier badges
 
-- To all H1 topic titles, except the pages under `doc/development/*`.
-- To topic titles that don't apply to the same tier as the H1.
+Assign tier badges under:
+
+- Most H1 topic titles, except the pages under `doc/development/*` and `doc/solutions/*`.
+- Topic titles that don't apply to the same tier as the H1.
 
 The H1 tier badge should be the badge that applies to the lowest tier for the features on the page.
 
-#### Available product tier badges
+#### When not to add tier badges
 
-Tier badges should include two components, in this order: a subscription tier and an offering.
-These components are surrounded by bold and parentheses, for example `**(ULTIMATE SAAS)**`.
+Do not assign tier badges:
 
-Subscription tiers:
+- When a feature does not have one obvious subscription tier or offering.
+  For example, if a feature applies to one tier for SaaS and a different tier for self-managed.
 
-- `FREE` - Applies to all tiers.
-- `PREMIUM` - Applies to Premium and Ultimate tiers.
-- `ULTIMATE` - Applies to Ultimate tier only.
+In this case, do any or all of the following:
 
-Offerings:
-
-- `SELF`
-- `SAAS`
-- `ALL` - Applies to both self-managed and SaaS.
-
-You can also add a third component for the feature's status:
-
-- `EXPERIMENT`
-- `BETA`
-
-For example, `**(FREE ALL EXPERIMENT)**`.
-
-A tier or status can stand alone. An offering should always have a tier.
-
-#### Add a tier badge
-
-To add a tier badge to a topic title, add the two relevant components
-after the title text. You should include the subscription tier first, and then the offering.
-For example:
-
-```markdown
-# Topic title **(FREE ALL)**
-```
-
-Optionally, you can add the feature status as the last part of the badge:
-
-```markdown
-# Topic title **(FREE ALL EXPERIMENT)**
-```
-
-Or add the status by itself:
-
-```markdown
-# Topic title **(EXPERIMENT)**
-```
-
-##### Inline tier badges
-
-Do not add tier badges inline with other text, except for [API attributes](../restful_api_styleguide.md).
-The single source of truth for a feature should be the topic where the
-functionality is described.
+- Use a `NOTE` in an alert box to describe the tiers.
+- Add tier badges under other topic titles where this information makes more sense.
+- Do not add tier badges under the H1.
 
 ##### Pages that don't need a tier badge
 
@@ -1710,10 +1686,72 @@ Some pages won't have a tier badge, because no obvious tier badge applies. For e
 - Pages in the `/development` folder. These pages are automatically assigned a `Contribute` badge.
 - Pages in the `/solutions` folder. These pages are automatically assigned a `Solutions` badge.
 
+#### Available product tier badges
+
+Tier badges are how we refer to the information that's displayed under a topic title.
+
+Tier badges include the tier, offering, status, and history.
+
+The Markdown for tier badges should look like the following:
+
+```markdown
+# Topic title
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
+**Status:** Experiment
+
+> - [Introduced](<link-to-issue>) in GitLab 16.3.
+> - Updated in GitLab 16.4.
+```
+
+For offering, use any combination of these words, in this order, separated by commas:
+
+- SaaS
+- Self-managed (lowercase when not the first item)
+
+For example:
+
+- SaaS
+- SaaS, self-managed
+- Self-managed
+
+NOTE:
+SaaS will be changing to GitLab.com and we will be adding GitLab Dedicated. We will update this page when the change occurs.
+
+For tier, choose one:
+
+- Free, Premium, Ultimate
+- Premium, Ultimate
+- Ultimate
+
+For status, choose one:
+
+- Beta
+- Experiment
+
+Generally available features should not have a status.
+
+##### Inline tier badges
+
+Do not add tier badges inline with other text.
+The single source of truth for a feature should be the topic where the
+functionality is described.
+
+If you need to mention a tier inline, write it in plain text. For example,
+for an API topic:
+
+```markdown
+IDs of the users to assign the issue to. Ultimate only.
+```
+
+For more examples, see the [REST API style guide](../restful_api_styleguide.md).
+
 ##### Administrator documentation tier badges
 
-Topics that are only for instance administrators should be badged `<TIER> SELF`. Instance
-administrator documentation often includes sections that mention:
+Topics that are only for instance administrators should have the `Self-managed` tier.
+Instance administrator documentation often includes sections that mention:
 
 - Changing the `gitlab.rb` or `gitlab.yml` files.
 - Accessing the rails console or running Rake tasks.
@@ -1971,7 +2009,11 @@ For an example, see [GitLab 16 changes](../../../update/versions/gitlab_16_chang
 Use the following template to add information to the page.
 
 ```markdown
-# GitLab X changes **(FREE SELF)**
+# GitLab X changes
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
 
 This page contains upgrade information for minor and patch versions of GitLab X. Review these instructions for:
 
@@ -1995,7 +2037,11 @@ For more information about upgrading GitLab Helm Chart, see [the release notes f
 - Information specific to self-compiled installations.
 - ...
 
-### Geo installations **(PREMIUM SELF)**
+### Geo installations
+
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** Self-managed
 
  - Information specific to Geo.
  - ...

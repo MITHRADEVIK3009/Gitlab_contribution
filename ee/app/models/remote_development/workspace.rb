@@ -1,23 +1,25 @@
 # frozen_string_literal: true
 
 module RemoteDevelopment
-  # noinspection RailsParamDefResolve, RubyResolve - likely due to https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31540
-  # noinspection RubyConstantNamingConvention,RubyInstanceMethodNamingConvention - See https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/code-inspection/why-are-there-noinspection-comments/
   class Workspace < ApplicationRecord
+    include IgnorableColumns
     include Sortable
+    # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
     include RemoteDevelopment::Workspaces::States
+    include ::Gitlab::Utils::StrongMemoize
 
     MAX_HOURS_BEFORE_TERMINATION_LIMIT = 120
+
+    ignore_column :url_domain, remove_with: '16.9', remove_after: '2019-01-19'
 
     belongs_to :user, inverse_of: :workspaces
     belongs_to :project, inverse_of: :workspaces
     belongs_to :agent, class_name: 'Clusters::Agent', foreign_key: 'cluster_agent_id', inverse_of: :workspaces
     belongs_to :personal_access_token, inverse_of: :workspace
 
+    # noinspection RailsParamDefResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
     has_one :remote_development_agent_config, through: :agent, source: :remote_development_agent_config
     has_many :workspace_variables, class_name: 'RemoteDevelopment::WorkspaceVariable', inverse_of: :workspace
-
-    delegate :dns_zone, to: :remote_development_agent_config, prefix: false, allow_nil: false
 
     validates :user, presence: true
     validates :agent, presence: true
@@ -26,7 +28,9 @@ module RemoteDevelopment
 
     # Ensure that the associated agent has an existing RemoteDevelopmentAgentConfig before we allow it
     # to be used to create a new workspace
-    validate :validate_agent_config_presence
+    validate :validate_agent_config_present_and_enabled, on: :create
+
+    validate :validate_dns_zone_matches_remote_development_agent_config_dns_zone
 
     # See https://gitlab.com/gitlab-org/remote-development/gitlab-remote-development-docs/blob/main/doc/architecture.md?plain=0#workspace-states
     # for state validation rules
@@ -36,9 +40,9 @@ module RemoteDevelopment
     validates :max_hours_before_termination, numericality: { less_than_or_equal_to: MAX_HOURS_BEFORE_TERMINATION_LIMIT }
 
     validate :enforce_permanent_termination
+    validate :enforce_quotas, on: :create
 
     scope :with_desired_state_updated_more_recently_than_last_response_to_agent, -> do
-      # noinspection SqlResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       where('desired_state_updated_at >= responded_to_agent_at').or(where(responded_to_agent_at: nil))
     end
 
@@ -47,13 +51,18 @@ module RemoteDevelopment
     scope :by_project_ids, ->(ids) { where(project_id: ids) }
     scope :by_agent_ids, ->(ids) { where(cluster_agent_id: ids) }
     scope :by_actual_states, ->(actual_states) { where(actual_state: actual_states) }
-    scope :without_terminated, -> do
+    scope :desired_state_not_terminated, -> do
       where.not(
-        desired_state: RemoteDevelopment::Workspaces::States::TERMINATED,
+        desired_state: RemoteDevelopment::Workspaces::States::TERMINATED
+      )
+    end
+    scope :actual_state_not_terminated, -> do
+      where.not(
         actual_state: RemoteDevelopment::Workspaces::States::TERMINATED
       )
     end
 
+    # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-32287
     before_save :touch_desired_state_updated_at, if: ->(workspace) do
       workspace.new_record? || workspace.desired_state_changed?
     end
@@ -64,13 +73,50 @@ module RemoteDevelopment
       desired_state_updated_at >= responded_to_agent_at
     end
 
-    def terminated?
-      actual_state == TERMINATED
+    def workspaces_count_for_current_user_and_agent
+      Workspace
+        .desired_state_not_terminated
+        .by_user_ids(user_id)
+        .by_agent_ids(cluster_agent_id)
+        .count
+    end
+    strong_memoize_attr :workspaces_count_for_current_user_and_agent
+
+    def workspaces_count_for_current_agent
+      Workspace
+        .desired_state_not_terminated
+        .by_agent_ids(cluster_agent_id)
+        .count
+    end
+    strong_memoize_attr :workspaces_count_for_current_agent
+
+    def exceeds_workspaces_per_user_quota?
+      return unless remote_development_agent_config
+
+      quota = remote_development_agent_config.workspaces_per_user_quota
+      return true if quota == 0
+      return false if quota == -1
+
+      workspaces_count_for_current_user_and_agent >= quota
+    end
+
+    def exceeds_workspaces_quota?
+      return unless remote_development_agent_config
+
+      quota = remote_development_agent_config.workspaces_quota
+      return true if quota == 0
+      return false if quota == -1
+
+      workspaces_count_for_current_agent >= quota
+    end
+
+    def url
+      URI::HTTPS.build(host: "#{url_prefix}.#{dns_zone}", query: url_query_string).to_s
     end
 
     private
 
-    def validate_agent_config_presence
+    def validate_agent_config_present_and_enabled
       unless agent&.remote_development_agent_config
         errors.add(:agent, _('for Workspace must have an associated RemoteDevelopmentAgentConfig'))
         return false
@@ -82,13 +128,44 @@ module RemoteDevelopment
       false
     end
 
+    def validate_dns_zone_matches_remote_development_agent_config_dns_zone
+      return if desired_state == TERMINATED
+
+      unless agent&.remote_development_agent_config&.dns_zone == dns_zone
+        errors.add(
+          :dns_zone,
+          _('for Workspace must match the dns_zone of the associated RemoteDevelopmentAgentConfig'))
+        return false
+      end
+
+      true
+    end
+
     def enforce_permanent_termination
       return unless persisted? && desired_state_changed? && desired_state_was == Workspaces::States::TERMINATED
 
       errors.add(:desired_state, "is 'Terminated', and cannot be updated. Create a new workspace instead.")
     end
 
+    # rubocop:disable Layout/LineLength  -- Long messages for UI
+    def enforce_quotas
+      agent_config = remote_development_agent_config
+      if exceeds_workspaces_per_user_quota?
+        errors.add :base,
+          format(s_('RemoteDevelopment|You cannot create a workspace because you already have "%{count}" existing workspaces for the given agent with a per user quota of "%{quota}" workspaces'),
+            count: workspaces_count_for_current_user_and_agent,
+            quota: agent_config.workspaces_per_user_quota)
+      elsif exceeds_workspaces_quota?
+        errors.add :base,
+          format(s_('RemoteDevelopment|You cannot create a workspace because there are already "%{count}" existing workspaces for the given agent with a total quota of "%{quota}" workspaces'),
+            count: workspaces_count_for_current_agent,
+            quota: agent_config.workspaces_quota)
+      end
+    end
+    # rubocop:enable Layout/LineLength  -- Long messages for UI
+
     def touch_desired_state_updated_at
+      # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       self.desired_state_updated_at = Time.current.utc
     end
   end

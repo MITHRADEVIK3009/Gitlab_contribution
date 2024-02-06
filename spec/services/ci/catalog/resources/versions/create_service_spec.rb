@@ -75,29 +75,37 @@ RSpec.describe Ci::Catalog::Resources::Versions::CreateService, feature_category
       end
 
       context 'when the ci_catalog_create_metadata feature flag is enabled' do
-        context 'when there are more than 10 components' do
+        context 'when there are at max 30 components' do
           let(:files) do
-            {
-              'templates/secret11.yml' => '',
-              'templates/secret10.yml' => '',
-              'templates/secret8.yml' => '',
-              'templates/secret7.yml' => '',
-              'templates/secret6.yml' => '',
-              'templates/secret5.yml' => '',
-              'templates/secret4.yml' => '',
-              'templates/secret3.yml' => '',
-              'templates/secret2.yml' => '',
-              'templates/secret1.yml' => '',
-              'templates/secret0.yml' => '',
-              'README.md' => 'Read me'
-            }
+            num_components = 30
+            components = (0...num_components).map { |i| "templates/secret#{i}.yml" }
+            components << 'README.md'
+
+            components.index_with { |_file| '' }
           end
 
-          it 'does not create components' do
+          it 'creates the components' do
+            response = described_class.new(release).execute
+
+            expect(response).to be_success
+            expect(project.ci_components.count).to eq(30)
+          end
+        end
+
+        context 'when there are more than 30 components' do
+          let(:files) do
+            num_components = 31
+            components = (0..num_components).map { |i| "templates/secret#{i}.yml" }
+            components << 'README.md'
+
+            components.index_with { |_file| '' }
+          end
+
+          it 'raises an error' do
             response = described_class.new(release).execute
 
             expect(response).to be_error
-            expect(response.message).to include('Release cannot contain more than 10 components')
+            expect(response.message).to include('Release cannot contain more than 30 components')
             expect(project.ci_components.count).to eq(0)
           end
         end
@@ -115,6 +123,7 @@ RSpec.describe Ci::Catalog::Resources::Versions::CreateService, feature_category
           expect(response).to be_success
 
           version = Ci::Catalog::Resources::Version.last
+          base_path = "#{Settings.gitlab.host}/#{project.full_path}"
 
           expect(project.ci_components.count).to eq(4)
           expect(project.ci_components.first.name).to eq('blank-yaml')
@@ -122,25 +131,25 @@ RSpec.describe Ci::Catalog::Resources::Versions::CreateService, feature_category
           expect(project.ci_components.first.inputs).to eq({})
           expect(project.ci_components.first.catalog_resource).to eq(version.catalog_resource)
           expect(project.ci_components.first.version).to eq(version)
-          expect(project.ci_components.first.path).to eq('templates/blank-yaml.yml')
+          expect(project.ci_components.first.path).to eq("#{base_path}/blank-yaml@#{version.name}")
           expect(project.ci_components.second.name).to eq('dast')
           expect(project.ci_components.second.project).to eq(version.project)
           expect(project.ci_components.second.inputs).to eq({})
           expect(project.ci_components.second.catalog_resource).to eq(version.catalog_resource)
           expect(project.ci_components.second.version).to eq(version)
-          expect(project.ci_components.second.path).to eq('templates/dast/template.yml')
+          expect(project.ci_components.second.path).to eq("#{base_path}/dast@#{version.name}")
           expect(project.ci_components.third.name).to eq('secret-detection')
           expect(project.ci_components.third.project).to eq(version.project)
           expect(project.ci_components.third.inputs).to eq({ "website" => nil })
           expect(project.ci_components.third.catalog_resource).to eq(version.catalog_resource)
           expect(project.ci_components.third.version).to eq(version)
-          expect(project.ci_components.third.path).to eq('templates/secret-detection.yml')
+          expect(project.ci_components.third.path).to eq("#{base_path}/secret-detection@#{version.name}")
           expect(project.ci_components.fourth.name).to eq('template')
           expect(project.ci_components.fourth.project).to eq(version.project)
           expect(project.ci_components.fourth.inputs).to eq({ "environment" => nil })
           expect(project.ci_components.fourth.catalog_resource).to eq(version.catalog_resource)
           expect(project.ci_components.fourth.version).to eq(version)
-          expect(project.ci_components.fourth.path).to eq('templates/template.yml')
+          expect(project.ci_components.fourth.path).to eq("#{base_path}/template@#{version.name}")
         end
       end
     end

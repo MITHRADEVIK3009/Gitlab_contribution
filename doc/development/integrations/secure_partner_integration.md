@@ -20,7 +20,7 @@ integration as well as linking to more detailed resources for how to do so.
 ## Integration Tiers
 
 The security offerings in GitLab are designed for GitLab Ultimate users, and the
-[DevSecOps](https://about.gitlab.com/handbook/use-cases/#4-devsecops-shift-left-security)
+[DevSecOps](https://handbook.gitlab.com/handbook/use-cases/#3-continuous-software-security-assurancehandbookmarketingbrand-and-product-marketingproduct-and-solution-marketingusecase-gtmdevsecops)
 use case. All the features are in those tiers. This includes the APIs and standard reporting
 framework needed to provide a consistent experience for users to easily bring their preferred
 security tools into GitLab. We ask that our integration partners focus their work on those license
@@ -87,8 +87,8 @@ and complete an integration with the Secure stage.
    - Read about [job artifacts](../../ci/jobs/job_artifacts.md).
    - Your report artifact must be in one of our currently supported formats.
      For more information, see the [documentation on reports](secure.md#report).
-     - Documentation for [SAST reports](../../user/application_security/sast/index.md#reports-json-format).
-     - Documentation for [Dependency Scanning reports](../../user/application_security/dependency_scanning/index.md#reports-json-format).
+     - Documentation for [SAST output](../../user/application_security/sast/index.md#output).
+     - Documentation for [Dependency Scanning reports](../../user/application_security/dependency_scanning/index.md#output).
      - Documentation for [Container Scanning reports](../../user/application_security/container_scanning/index.md#reports-json-format).
      - See this [example secure job definition that also defines the artifact created](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Jobs/Container-Scanning.gitlab-ci.yml).
      - If you need a new kind of scan or report, [create an issue](https://gitlab.com/gitlab-org/gitlab/-/issues/new#)

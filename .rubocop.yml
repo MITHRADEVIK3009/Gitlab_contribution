@@ -27,8 +27,8 @@ inherit_mode:
     - AllowedPatterns
 
 AllCops:
-  # Target the current Ruby version. For example, "3.0" or "3.1".
-  TargetRubyVersion: <%= RUBY_VERSION[/^\d+\.\d+/, 0] %>
+  # The oldest supported Ruby version.
+  TargetRubyVersion: 3.0
   TargetRailsVersion: 7.0
   Exclude:
     - 'gems/**/*'
@@ -374,6 +374,9 @@ Rails/HasManyOrHasOneDependent:
 # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/94019#note_1139714728
 Rails/CreateTableWithTimestamps:
   Enabled: false
+
+Rails/AvoidTimeComparison:
+  Enabled: true
 
 # GitLab ###################################################################
 
@@ -837,8 +840,6 @@ Rails/SaveBang:
   Include:
     - 'spec/**/*.rb'
     - 'ee/spec/**/*.rb'
-    - 'qa/spec/**/*.rb'
-    - 'qa/qa/specs/**/*.rb'
   Exclude:
   - spec/models/wiki_page/**/*
   - spec/models/wiki_page_spec.rb
@@ -881,6 +882,12 @@ Migration/SchemaAdditionMethodsNoPost:
   Include:
     - db/post_migrate/*.rb
   EnforcedSince: 20221024034228
+
+Migration/AsyncPostMigrateOnly:
+  Enabled: true
+  Include:
+    - db/**/*.rb
+  EnforcedSince: 20240115115029
 
 Gitlab/RailsLogger:
   Exclude:
@@ -994,7 +1001,7 @@ Gemspec/AvoidExecutingGit:
 
 Lint/BinaryOperatorWithIdenticalOperands:
   Exclude:
-    - '{,ee/,qa/}spec/**/*_{spec,shared_examples,shared_context}.rb'
+    - '{,ee/,qa/,jh/}spec/**/*_{spec,shared_examples,shared_context}.rb'
 
 Cop/SidekiqRedisCall:
   Enabled: true
@@ -1035,7 +1042,7 @@ Cop/FeatureFlagUsage:
 
 Style/ArgumentsForwarding:
   Enabled: true
-  AllowOnlyRestArgument: false
+  UseAnonymousForwarding: false # Turn this on only after Ruby 3.2+ is required
 
 Search/NamespacedClass:
   Enabled: true
@@ -1118,3 +1125,18 @@ Style/SymbolProc:
 # See https://gitlab.com/gitlab-org/gitlab/-/issues/435940#note_1703307479
 Style/HashSyntax:
   EnforcedShorthandSyntax: never
+
+Gitlab/LicenseAvailableUsage:
+  Enabled: true
+  Include:
+    - 'app/models/application_setting.rb'
+    - 'ee/app/models/ee/application_setting.rb'
+    - 'lib/gitlab/current_settings.rb'
+
+Gitlab/TokenWithoutPrefix:
+  Enabled: true
+  Include:
+    - 'app/**/*'
+    - 'lib/**/*'
+    - 'ee/app/**/*'
+    - 'ee/lib/**/*'

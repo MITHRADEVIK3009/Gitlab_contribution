@@ -150,9 +150,9 @@ class BulkImports::Entity < ApplicationRecord
     File.join(base_resource_path, 'export_relations')
   end
 
-  def export_relations_url_path(batched: false)
-    if batched && bulk_import.supports_batched_export?
-      Gitlab::Utils.add_url_parameters(export_relations_url_path_base, batched: batched)
+  def export_relations_url_path
+    if bulk_import.supports_batched_export?
+      Gitlab::Utils.add_url_parameters(export_relations_url_path_base, batched: true)
     else
       export_relations_url_path_base
     end
@@ -205,6 +205,16 @@ class BulkImports::Entity < ApplicationRecord
 
   def source_version
     @source_version ||= bulk_import.source_version_info
+  end
+
+  def checksums
+    trackers.each_with_object({}) do |tracker, checksums|
+      next unless tracker.file_extraction_pipeline?
+      next if tracker.skipped?
+      next if tracker.checksums_empty?
+
+      checksums.merge!(tracker.checksums)
+    end
   end
 
   private

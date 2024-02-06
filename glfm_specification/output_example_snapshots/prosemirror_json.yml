@@ -2947,7 +2947,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -3011,7 +3012,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -3229,7 +3231,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -3349,7 +3352,10 @@
             "type": "text",
             "marks": [
               {
-                "type": "strike"
+                "type": "strike",
+                "attrs": {
+                  "htmlTag": null
+                }
               }
             ],
             "text": "\n*foo*\n"
@@ -3372,7 +3378,10 @@
                 "type": "italic"
               },
               {
-                "type": "strike"
+                "type": "strike",
+                "attrs": {
+                  "htmlTag": null
+                }
               }
             ],
             "text": "foo"
@@ -3395,7 +3404,10 @@
                 "type": "italic"
               },
               {
-                "type": "strike"
+                "type": "strike",
+                "attrs": {
+                  "htmlTag": null
+                }
               }
             ],
             "text": "foo"
@@ -3881,7 +3893,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5244,7 +5257,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5263,7 +5277,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5287,7 +5302,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5306,7 +5322,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5344,7 +5361,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5363,7 +5381,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5387,7 +5406,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5406,7 +5426,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5444,7 +5465,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5468,7 +5490,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5505,7 +5528,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5556,7 +5580,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5575,7 +5600,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5599,7 +5625,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5618,7 +5645,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5673,7 +5701,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5692,7 +5721,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5716,7 +5746,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5735,7 +5766,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5759,7 +5791,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5778,7 +5811,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5834,7 +5868,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5853,7 +5888,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5877,7 +5913,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5896,7 +5933,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5914,7 +5952,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5933,7 +5972,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5971,7 +6011,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -5990,7 +6031,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -14809,7 +14851,10 @@
             "type": "text",
             "marks": [
               {
-                "type": "strike"
+                "type": "strike",
+                "attrs": {
+                  "htmlTag": null
+                }
               }
             ],
             "text": "Hi"
@@ -20562,7 +20607,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": false
+              "checked": false,
+              "inapplicable": false
             },
             "content": [
               {
@@ -20596,7 +20642,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": true
+              "checked": true,
+              "inapplicable": false
             },
             "content": [
               {
@@ -21270,7 +21317,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": true
+              "checked": true,
+              "inapplicable": false
             },
             "content": [
               {
@@ -21292,7 +21340,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": true
+              "checked": true,
+              "inapplicable": false
             },
             "content": [
               {
@@ -21314,7 +21363,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": true
+              "checked": true,
+              "inapplicable": false
             },
             "content": [
               {
@@ -22265,7 +22315,10 @@
                     "type": "text",
                     "marks": [
                       {
-                        "type": "strike"
+                        "type": "strike",
+                        "attrs": {
+                          "htmlTag": null
+                        }
                       }
                     ],
                     "text": "great"
@@ -23006,7 +23059,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": true
+              "checked": true,
+              "inapplicable": false
             },
             "content": [
               {
@@ -23023,7 +23077,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": true
+              "checked": true,
+              "inapplicable": false
             },
             "content": [
               {
@@ -23040,7 +23095,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": false
+              "checked": false,
+              "inapplicable": false
             },
             "content": [
               {
@@ -23084,7 +23140,10 @@
             "type": "text",
             "marks": [
               {
-                "type": "strike"
+                "type": "strike",
+                "attrs": {
+                  "htmlTag": null
+                }
               }
             ],
             "text": "del"
@@ -23111,7 +23170,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23130,7 +23190,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23154,7 +23215,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23178,7 +23240,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23211,7 +23274,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23221,7 +23285,10 @@
                         "type": "text",
                         "marks": [
                           {
-                            "type": "strike"
+                            "type": "strike",
+                            "attrs": {
+                              "htmlTag": null
+                            }
                           }
                         ],
                         "text": "strike"
@@ -23235,7 +23302,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23724,7 +23792,10 @@
                 }
               },
               {
-                "type": "strike"
+                "type": "strike",
+                "attrs": {
+                  "htmlTag": null
+                }
               }
             ],
             "text": "www.google.com"
@@ -23748,7 +23819,10 @@
                 }
               },
               {
-                "type": "strike"
+                "type": "strike",
+                "attrs": {
+                  "htmlTag": null
+                }
               }
             ],
             "text": "http://google.com"
@@ -23775,7 +23849,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23794,7 +23869,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23818,7 +23894,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23865,7 +23942,8 @@
                 "attrs": {
                   "colspan": 1,
                   "rowspan": 1,
-                  "colwidth": null
+                  "colwidth": null,
+                  "align": "left"
                 },
                 "content": [
                   {
@@ -23913,7 +23991,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": false
+              "checked": false,
+              "inapplicable": false
             },
             "content": [
               {
@@ -23930,7 +24009,8 @@
           {
             "type": "taskItem",
             "attrs": {
-              "checked": true
+              "checked": true,
+              "inapplicable": false
             },
             "content": [
               {

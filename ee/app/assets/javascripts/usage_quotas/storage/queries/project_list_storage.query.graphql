@@ -1,6 +1,6 @@
 #import "~/graphql_shared/fragments/page_info.fragment.graphql"
 
-query getProjectListStorageStatistics(
+query getProjectListStorageStatisticsEE(
   $fullPath: ID!
   $searchTerm: String = ""
   $first: Int

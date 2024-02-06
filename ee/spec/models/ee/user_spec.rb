@@ -17,9 +17,15 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to delegate_method(:shared_runners_minutes_limit).to(:namespace) }
     it { is_expected.to delegate_method(:shared_runners_minutes_limit=).to(:namespace).with_arguments(133) }
     it { is_expected.to delegate_method(:onboarding_step_url=).to(:user_detail).with_arguments('_url_').allow_nil }
-    it { is_expected.to delegate_method(:code_suggestions_enabled?).to(:namespace) }
-    it { is_expected.to delegate_method(:code_suggestions).to(:namespace) }
-    it { is_expected.to delegate_method(:code_suggestions=).to(:namespace).with_arguments(true) }
+    it { is_expected.to delegate_method(:onboarding_status_step_url=).to(:user_detail).with_arguments('url').allow_nil }
+    it { is_expected.to delegate_method(:onboarding_status_step_url).to(:user_detail).allow_nil }
+
+    it do
+      is_expected.to delegate_method(:onboarding_status_email_opt_in=).to(:user_detail).with_arguments(true).allow_nil
+    end
+
+    it { is_expected.to delegate_method(:onboarding_status_email_opt_in).to(:user_detail).allow_nil }
+    it { is_expected.to delegate_method(:onboarding_status).to(:user_detail).allow_nil }
   end
 
   describe 'associations' do
@@ -705,6 +711,43 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
+  describe '#update_onboarding_status' do
+    let_it_be(:user, reload: true) { create(:user) }
+
+    context 'with adding attribute' do
+      it 'sets the attribute' do
+        expect(user.onboarding_status_step_url).to eq(nil)
+        expect(user.update_onboarding_status(:step_url, '_step_url_')).to be_truthy
+        expect(user.reload.onboarding_status_step_url).to eq('_step_url_')
+      end
+    end
+
+    context 'with overriding existing attribute' do
+      before do
+        user.update!(onboarding_status_step_url: '_foo_')
+      end
+
+      it 'sets the attribute' do
+        expect(user.update_onboarding_status(:step_url, '_step_url_')).to be_truthy
+        expect(user.reload.onboarding_status_step_url).to eq('_step_url_')
+      end
+
+      context 'when overriding with string field value' do
+        it 'sets the attribute' do
+          expect(user.update_onboarding_status('step_url', '_step_url_')).to be_truthy
+          expect(user.reload.onboarding_status_step_url).to eq('_step_url_')
+        end
+      end
+    end
+
+    context 'with an unknown attribute' do
+      it 'does not set the attribute' do
+        expect(user.update_onboarding_status(:foo, '_foo_')).to be(false)
+        expect(user).to be_invalid
+      end
+    end
+  end
+
   describe '#can_read_all_resources?' do
     it 'returns true for auditor user' do
       user = build(:user, :auditor)
@@ -1222,6 +1265,7 @@ RSpec.describe User, feature_category: :system_access do
              OR "members"."access_level" = 10
              AND \(admin_group_member = true
              OR admin_merge_request = true
+             OR admin_terraform_state = true
              OR admin_vulnerability = true
              OR archive_project = true
              OR manage_group_access_tokens = true
@@ -1252,6 +1296,37 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
+  describe '#pending_billable_invitations' do
+    let_it_be(:user) { described_class.new(confirmed_at: Time.zone.now, email: 'test@example.com') }
+
+    it 'returns pending billable invitations for the user' do
+      invitation = create(:group_member, :guest, :invited, invite_email: user.email)
+
+      expect(user.pending_billable_invitations).to eq([invitation])
+    end
+
+    it 'returns both project and group invitations' do
+      project_invitation = create(:project_member, :maintainer, :invited, invite_email: user.email)
+      group_invitation = create(:group_member, :developer, :invited, invite_email: user.email)
+
+      expect(user.pending_billable_invitations).to contain_exactly(project_invitation, group_invitation)
+    end
+
+    context 'with an ultimate license' do
+      before do
+        license = create(:license, plan: License::ULTIMATE_PLAN)
+        allow(License).to receive(:current).and_return(license)
+      end
+
+      it 'excludes pending non-billable invitations for the user' do
+        create(:group_member, :guest, :invited, invite_email: user.email)
+        developer_invitation = create(:group_member, :developer, :invited, invite_email: user.email)
+
+        expect(user.pending_billable_invitations).to eq([developer_invitation])
+      end
+    end
+  end
+
   describe '#group_managed_account?' do
     subject { user.group_managed_account? }
 
@@ -1265,42 +1340,6 @@ RSpec.describe User, feature_category: :system_access do
 
     context 'when user has no linked managing group' do
       it { is_expected.to eq false }
-    end
-  end
-
-  describe '#managed_by?' do
-    let(:group) { create :group }
-    let(:owner) { create :user }
-    let(:member1) { create :user }
-    let(:member2) { create :user }
-
-    before do
-      group.add_owner(owner)
-      group.add_developer(member1)
-      group.add_developer(member2)
-    end
-
-    context 'when a normal user account' do
-      it 'returns false' do
-        expect(member1.managed_by?(owner)).to be_falsey
-        expect(member1.managed_by?(member2)).to be_falsey
-      end
-    end
-
-    context 'when a group managed account' do
-      let(:group) { create :group_with_managed_accounts }
-
-      before do
-        member1.update!(managing_group: group)
-      end
-
-      it 'returns true with group managed account owner' do
-        expect(member1.managed_by?(owner)).to be_truthy
-      end
-
-      it 'returns false with a regular user account' do
-        expect(member1.managed_by?(member2)).to be_falsey
-      end
     end
   end
 
@@ -1985,14 +2024,17 @@ RSpec.describe User, feature_category: :system_access do
     let_it_be(:indexed_parent_namespace) { create(:group) }
     let_it_be(:unindexed_namespace) { create(:namespace) }
     let_it_be(:node) { create(:zoekt_node, index_base_url: 'http://example.com:1234/', search_base_url: 'http://example.com:4567/') }
-    let_it_be(:zoekt_indexed_namespace) { create(:zoekt_indexed_namespace, node: node, namespace: indexed_parent_namespace) }
+    let_it_be(:zoekt_enabled_namespace) { create(:zoekt_enabled_namespace, namespace: indexed_parent_namespace) }
+    let_it_be(:zoekt_index) do
+      create(:zoekt_index, :ready, zoekt_enabled_namespace: zoekt_enabled_namespace, node: node)
+    end
 
     let(:user) { create(:user, namespace: create(:user_namespace)) }
 
     describe '#zoekt_indexed_namespaces' do
       it 'returns zoekt indexed namespaces for user' do
         indexed_parent_namespace.add_maintainer(user)
-        expect(user.zoekt_indexed_namespaces).to match_array([zoekt_indexed_namespace])
+        expect(user.zoekt_indexed_namespaces).to match_array([zoekt_enabled_namespace])
       end
 
       it 'returns empty array if there are user is not have access of reporter or above' do
@@ -2002,7 +2044,7 @@ RSpec.describe User, feature_category: :system_access do
 
     describe '#has_zoekt_indexed_namespace?' do
       it 'returns true if there are zoekt_indexed_namespaces' do
-        allow(user).to receive(:zoekt_indexed_namespaces).and_return([zoekt_indexed_namespace])
+        allow(user).to receive(:zoekt_indexed_namespaces).and_return([zoekt_enabled_namespace])
         expect(user).to be_has_zoekt_indexed_namespace
 
         allow(user).to receive(:zoekt_indexed_namespaces).and_return([])
@@ -3012,7 +3054,7 @@ RSpec.describe User, feature_category: :system_access do
 
     context 'when on Saas/Gitlab.com' do
       before do
-        stub_saas_features(gitlab_saas_subscriptions: true)
+        stub_saas_features(gitlab_com_subscriptions: true)
       end
 
       it 'returns false by default' do
@@ -3022,7 +3064,7 @@ RSpec.describe User, feature_category: :system_access do
 
     context 'when on self managed' do
       before do
-        stub_saas_features(gitlab_saas_subscriptions: false)
+        stub_saas_features(gitlab_com_subscriptions: false)
         stub_licensed_features(code_suggestions: true)
       end
 
@@ -3048,16 +3090,53 @@ RSpec.describe User, feature_category: :system_access do
   describe '#code_suggestions_add_on_available?' do
     subject { user.code_suggestions_add_on_available? }
 
-    it 'returns true when the user belongs to a namespace with add on subscription' do
-      allow(user).to receive(:code_suggestions_add_on_available_namespace_ids).and_return([1])
+    context 'on saas', :saas do
+      it 'returns true when the user belongs to a namespace with an add-on subscription' do
+        allow(user).to receive(:code_suggestions_add_on_available_namespace_ids).and_return([1])
 
-      is_expected.to eq(true)
+        is_expected.to eq(true)
+      end
+
+      it 'returns false when the user does not belong to a namespace with add-on subscription' do
+        allow(user).to receive(:code_suggestions_add_on_available_namespace_ids).and_return([])
+
+        is_expected.to eq(false)
+      end
     end
 
-    it 'returns false when the user does not belong to a namespace with add on subscription' do
-      allow(user).to receive(:code_suggestions_add_on_available_namespace_ids).and_return([])
+    context 'on self-managed' do
+      let(:user) { create(:user) }
+      let_it_be(:code_suggestions) { create(:gitlab_subscription_add_on) }
 
-      is_expected.to eq(false)
+      let(:add_on_purchase) do
+        create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: code_suggestions)
+      end
+
+      context 'when the user is assigned' do
+        before do
+          create(:gitlab_subscription_user_add_on_assignment, user: user, add_on_purchase: add_on_purchase)
+        end
+
+        it 'returns true' do
+          expect(user.code_suggestions_add_on_available?).to be_truthy
+        end
+
+        context 'when the add_on_purchase has expired' do
+          let(:add_on_purchase) do
+            create(:gitlab_subscription_add_on_purchase, :expired, :self_managed, add_on: code_suggestions)
+          end
+
+          it 'returns false' do
+            expect(user.code_suggestions_add_on_available?).to eq(false)
+          end
+        end
+      end
+
+      context 'when the user is not assigned' do
+        it 'returns false' do
+          expect(user.code_suggestions_add_on_available?).to be_falsey
+        end
+      end
     end
   end
 

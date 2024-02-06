@@ -33,7 +33,8 @@ module Geo
                             :with_verification_state, :verification_started,
                             :verification_succeeded?, :verification_failed,
                             :verification_pending, :verification_disabled,
-                            :verification_disabled!, :verification_disabled?].freeze
+                            :verification_disabled!, :verification_disabled?,
+                            :verification_pending?].freeze
 
     included do
       sha_attribute :verification_checksum
@@ -127,7 +128,6 @@ module Geo
         <<~SQL.squish
           UPDATE #{verification_state_table_name}
           SET "verification_state" = #{started_enum_value},
-            "verification_checksum" = NULL,
             "verification_started_at" = NOW()
           WHERE #{self.verification_state_model_key} IN (#{start_verification_batch_subselect(relation).to_sql})
 
@@ -237,8 +237,7 @@ module Geo
 
         <<~SQL.squish
           UPDATE #{verification_state_table_name}
-          SET "verification_state" = #{pending_enum_value},
-            "verification_checksum" = NULL
+          SET "verification_state" = #{pending_enum_value}
           WHERE #{self.verification_state_model_key} IN (#{relation.select(self.verification_state_model_key).to_sql})
         SQL
       end

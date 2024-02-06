@@ -218,10 +218,6 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resource :scim_oauth, only: [:create], controller: :scim_oauth
 
-    get :sign_up, to: 'sso#sign_up_form'
-    post :sign_up, to: 'sso#sign_up'
-    post :authorize_managed_account, to: 'sso#authorize_managed_account'
-
     resource :roadmap, only: [:show], controller: 'roadmap'
 
     post '/restore' => '/groups#restore', as: :restore
@@ -236,5 +232,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         delete '/descriptions/:version_id', action: :delete_description_version, as: :delete_description_version
       end
     end
+
+    resource :discover, only: [:show]
   end
 end

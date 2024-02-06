@@ -14,17 +14,12 @@ module Gitlab
       include ::Gitlab::Import::AdvanceStage
 
       loggable_arguments 1, 2
-      sidekiq_options retry: 6
-
-      # TODO: Allow this class to include GithubImport::Queue and remove
-      # the following two lines https://gitlab.com/gitlab-org/gitlab/-/issues/435622
-      feature_category :importers
-      sidekiq_options dead: false
 
       # The known importer stages and their corresponding Sidekiq workers.
       #
-      # Note: AdvanceStageWorker is not used for the repository, base_data, and pull_requests stages.
+      # Note: AdvanceStageWorker is not used to initiate the repository, base_data, and pull_requests stages.
       # They are included in the list for us to easily see all stage workers and the order in which they are executed.
+
       STAGES = {
         repository: Stage::ImportRepositoryWorker,
         base_data: Stage::ImportBaseDataWorker,

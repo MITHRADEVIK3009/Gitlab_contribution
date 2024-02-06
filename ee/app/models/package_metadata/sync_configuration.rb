@@ -35,8 +35,6 @@ module PackageMetadata
     end
 
     def self.advisory_configs
-      return [] unless Feature.enabled?(:package_metadata_advisory_sync)
-
       storage_type, base_uri = Location.for_advisories
 
       permitted_purl_types.map do |purl_type, _|
@@ -111,3 +109,7 @@ module PackageMetadata
     end
   end
 end
+
+# Added for JiHu
+# Used in https://jihulab.com/gitlab-cn/gitlab/-/blob/main-jh/jh/app/models/jh/package_metadata/sync_configuration.rb
+PackageMetadata::SyncConfiguration::Location.prepend_mod

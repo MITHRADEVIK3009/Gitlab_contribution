@@ -54,7 +54,7 @@ familiarizing yourself with:
 
 - [Update instructions](../update/index.md)
 - [Reference architectures](../administration/reference_architectures/index.md)
-- [GitLab.com's architecture](https://about.gitlab.com/handbook/engineering/infrastructure/production/architecture/)
+- [GitLab.com's architecture](https://handbook.gitlab.com/handbook/engineering/infrastructure/production/architecture/)
 - [GitLab.com's upgrade pipeline](https://gitlab.com/gitlab-org/release/docs/blob/master/general/deploy/gitlab-com-deployer.md#upgrade-pipeline-default)
 
 To illustrate how these problems arise, take a look at this example:
@@ -93,7 +93,7 @@ These users accept some downtime during the update. Unfortunately we can't ignor
 
 ## What kind of components can GitLab be broken down into?
 
-The [50,000 reference architecture](../administration/reference_architectures/50k_users.md) runs GitLab on 48+ nodes. GitLab.com is [bigger than that](https://about.gitlab.com/handbook/engineering/infrastructure/production/architecture/), plus a portion of the [infrastructure runs on Kubernetes](https://about.gitlab.com/handbook/engineering/infrastructure/production/kubernetes/gitlab-com/), plus there is a ["canary" stage which receives updates first](https://about.gitlab.com/handbook/engineering/#sts=Canary%20Testing).
+The [50,000 reference architecture](../administration/reference_architectures/50k_users.md) runs GitLab on 48+ nodes. GitLab.com is [bigger than that](https://handbook.gitlab.com/handbook/engineering/infrastructure/production/architecture/), plus a portion of the [infrastructure runs on Kubernetes](https://handbook.gitlab.com/handbook/engineering/infrastructure/production/kubernetes/gitlab-com/), plus there is a ["canary" stage which receives updates first](https://handbook.gitlab.com/handbook/engineering/infrastructure/environments/canary-stage/).
 
 But the problem isn't just that there are many nodes. The bigger problem is that a deployment can be divided into different contexts. And GitLab.com is not the only one that does this. Some possible divisions:
 
@@ -234,7 +234,7 @@ And these deployments align perfectly with application changes.
 1. At the beginning we have `Version N` on `Schema A`.
 1. Then we have a _long_ transition period with both `Version N` and `Version N+1` on `Schema B`.
 1. When we only have `Version N+1` on `Schema B` the schema changes again.
-1. Finally we have  `Version N+1` on `Schema C`.
+1. Finally we have `Version N+1` on `Schema C`.
 
 With all those details in mind, let's imagine we need to replace a query, and this query has an index to support it.
 
@@ -310,10 +310,10 @@ variable `CI_NODE_TOTAL` being an integer failed. This was caused because after 
 1. New code: Sidekiq created a new pipeline and new build. `build.options[:parallel]` is a `Hash`.
 1. Old code: Runners requested a job from an API node that is running the previous version.
 1. As a result, the [new code](https://gitlab.com/gitlab-org/gitlab/-/blob/42b82a9a3ac5a96f9152aad6cbc583c42b9fb082/app/models/concerns/ci/contextable.rb#L104)
-was not run on the API server. The runner's request failed because the
-older API server tried return the `CI_NODE_TOTAL` CI/CD variable, but
-instead of sending an integer value (for example, 9), it sent a serialized
-`Hash` value (`{:number=>9, :total=>9}`).
+   was not run on the API server. The runner's request failed because the
+   older API server tried return the `CI_NODE_TOTAL` CI/CD variable, but
+   instead of sending an integer value (for example, 9), it sent a serialized
+   `Hash` value (`{:number=>9, :total=>9}`).
 
 If you look at the [deployment pipeline](https://ops.gitlab.net/gitlab-com/gl-infra/deployer/-/pipelines/202212),
 you see all nodes were updated in parallel:
@@ -322,11 +322,11 @@ you see all nodes were updated in parallel:
 
 However, even though the updated started around the same time, the completion time varied significantly:
 
-|Node type|Duration (min)|
-|---------|--------------|
-|API      |54            |
-|Sidekiq  |21            |
-|K8S      |8             |
+| Node type | Duration (min) |
+|-----------|----------------|
+| API       | 54             |
+| Sidekiq   | 21             |
+| K8S       | 8              |
 
 Builds that used the `parallel` keyword and depended on `CI_NODE_TOTAL`
 and `CI_NODE_INDEX` would fail during the time after Sidekiq was

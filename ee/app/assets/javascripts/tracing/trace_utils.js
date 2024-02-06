@@ -1,4 +1,5 @@
 import { s__, sprintf } from '~/locale';
+import { periodToDate } from '~/observability/utils';
 
 // See https://design.gitlab.com/data-visualization/color/#categorical-data
 const SPAN_COLOR_WEIGHT = ['500', '600', '700', '800', '900', '950'];
@@ -9,7 +10,34 @@ export function durationNanoToMs(durationNano) {
 }
 
 export function formatDurationMs(durationMs) {
-  return sprintf(s__('Tracing|%{ms} ms'), { ms: durationMs.toFixed(2) });
+  if (durationMs <= 0) return s__('Tracing|0ms');
+
+  const durationSecs = durationMs / 1000;
+  const milliseconds = durationMs % 1000;
+  const seconds = Math.floor(durationSecs) % 60;
+  const minutes = Math.floor(durationSecs / 60) % 60;
+  const hours = Math.floor(durationSecs / 60 / 60);
+
+  const formattedTime = [];
+  if (hours > 0) {
+    formattedTime.push(sprintf(s__('Tracing|%{h}h'), { h: hours }));
+  }
+  if (minutes > 0) {
+    formattedTime.push(sprintf(s__('Tracing|%{m}m'), { m: minutes }));
+  }
+  if (seconds > 0) {
+    formattedTime.push(sprintf(s__('Tracing|%{s}s'), { s: seconds }));
+  }
+
+  if (milliseconds > 0) {
+    const ms =
+      durationMs >= 1000 || Math.floor(milliseconds) === milliseconds
+        ? Math.floor(milliseconds)
+        : milliseconds.toFixed(2);
+    formattedTime.push(sprintf(s__('Tracing|%{ms}ms'), { ms }));
+  }
+
+  return formattedTime.join(' ');
 }
 
 export function formatTraceDuration(durationNano) {
@@ -55,6 +83,7 @@ export function mapTraceToTreeRoot(trace) {
     service: span.service_name,
     duration_ms: durationNanoToMs(span.duration_nano),
     children: [],
+    hasError: span.status_code === 'STATUS_CODE_ERROR',
   });
 
   // We need to loop twice here because we don't want to assume that parent nodes appear
@@ -90,24 +119,5 @@ export const periodFilterToDate = (filters) => {
   }
   if (!timePeriod) return {};
 
-  const maxMs = Date.now();
-  let minMs;
-  const periodValue = parseInt(timePeriod.slice(0, -1), 10);
-  if (Number.isNaN(periodValue) || periodValue <= 0) return {};
-
-  const unit = timePeriod[timePeriod.length - 1];
-  switch (unit) {
-    case 'm':
-      minMs = periodValue * 60 * 1000;
-      break;
-    case 'h':
-      minMs = periodValue * 60 * 1000 * 60;
-      break;
-    case 'd':
-      minMs = periodValue * 60 * 1000 * 60 * 24;
-      break;
-    default:
-      return {};
-  }
-  return { min: new Date(maxMs - minMs), max: new Date(maxMs) };
+  return periodToDate(timePeriod);
 };

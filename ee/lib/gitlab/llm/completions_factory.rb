@@ -29,11 +29,6 @@ module Gitlab
           prompt_class: ::Gitlab::Llm::VertexAi::Templates::ExplainCode,
           feature_category: :ai_abstraction_layer
         },
-        generate_test_file: {
-          service_class: ::Gitlab::Llm::VertexAi::Completions::GenerateTestFile,
-          prompt_class: ::Gitlab::Llm::Templates::GenerateTestFile,
-          feature_category: :code_review_workflow
-        },
         generate_description: {
           service_class: ::Gitlab::Llm::Anthropic::Completions::GenerateDescription,
           prompt_class: ::Gitlab::Llm::Templates::GenerateDescription,
@@ -68,6 +63,11 @@ module Gitlab
           service_class: ::Gitlab::Llm::VertexAi::Completions::SummarizeMergeRequest,
           prompt_class: ::Gitlab::Llm::Templates::SummarizeMergeRequest,
           feature_category: :code_review_workflow
+        },
+        generate_cube_query: {
+          service_class: ::Gitlab::Llm::VertexAi::Completions::GenerateCubeQuery,
+          prompt_class: ::Gitlab::Llm::VertexAi::Templates::GenerateCubeQuery,
+          feature_category: :product_analytics_visualization
         },
         categorize_question: {
           service_class: ::Gitlab::Llm::Anthropic::Completions::CategorizeQuestion,

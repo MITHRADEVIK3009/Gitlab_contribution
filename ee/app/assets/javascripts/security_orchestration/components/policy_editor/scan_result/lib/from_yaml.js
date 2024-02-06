@@ -1,6 +1,6 @@
 import { safeLoad } from 'js-yaml';
 import { isBoolean, isEqual } from 'lodash';
-import { hasInvalidKey, isValidPolicy } from '../../utils';
+import { addIdsToPolicy, hasInvalidKey, isValidPolicy } from '../../utils';
 import { PRIMARY_POLICY_KEYS } from '../../constants';
 import {
   VALID_APPROVAL_SETTINGS,
@@ -13,7 +13,8 @@ import {
 */
 export const fromYaml = ({ manifest, validateRuleMode = false }) => {
   try {
-    const policy = safeLoad(manifest, { json: true });
+    const policy = addIdsToPolicy(safeLoad(manifest, { json: true }));
+
     if (validateRuleMode) {
       /**
        * These values are what is supported by rule mode. If the yaml has any other values,
@@ -22,16 +23,9 @@ export const fromYaml = ({ manifest, validateRuleMode = false }) => {
        * schema. These values should not be retrieved from the backend schema because
        * the UI for new attributes may not be available.
        */
-      const hasApprovalSettings =
-        gon.features?.scanResultPoliciesBlockUnprotectingBranches ||
-        gon.features?.scanResultAnyMergeRequest ||
-        gon.features?.scanResultPoliciesBlockForcePush;
 
       const primaryKeys = [
         ...PRIMARY_POLICY_KEYS,
-        ...(hasApprovalSettings || isEqual(policy.approval_settings, PERMITTED_INVALID_SETTINGS) // Temporary workaround to allow the rule builder to load with wrongly persisted settings
-          ? [`approval_settings`]
-          : []),
         ...(gon?.features?.securityPoliciesPolicyScope ? ['policy_scope'] : []),
       ];
       const rulesKeys = [
@@ -49,6 +43,7 @@ export const fromYaml = ({ manifest, validateRuleMode = false }) => {
         'vulnerability_states',
         'vulnerability_age',
         'vulnerability_attributes',
+        'id',
       ];
       const actionsKeys = [
         'type',
@@ -58,18 +53,20 @@ export const fromYaml = ({ manifest, validateRuleMode = false }) => {
         'user_approvers_ids',
         'group_approvers_ids',
         'role_approvers',
+        'id',
       ];
 
       const { approval_settings: settings = {} } = policy;
 
-      const hasInvalidApprovalSettings = hasApprovalSettings
-        ? hasInvalidKey(settings, [...VALID_APPROVAL_SETTINGS, PERMITTED_INVALID_SETTINGS_KEY])
-        : false;
+      // Temporary workaround to allow the rule builder to load with wrongly persisted settings
+      const hasInvalidApprovalSettings = hasInvalidKey(settings, [
+        ...VALID_APPROVAL_SETTINGS,
+        PERMITTED_INVALID_SETTINGS_KEY,
+      ]);
 
-      const hasInvalidSettingStructure =
-        hasApprovalSettings && !isEqual(settings, PERMITTED_INVALID_SETTINGS)
-          ? !Object.values(settings).every((setting) => isBoolean(setting))
-          : false;
+      const hasInvalidSettingStructure = !isEqual(settings, PERMITTED_INVALID_SETTINGS)
+        ? !Object.values(settings).every((setting) => isBoolean(setting))
+        : false;
 
       return isValidPolicy({ policy, primaryKeys, rulesKeys, actionsKeys }) &&
         !hasInvalidApprovalSettings &&

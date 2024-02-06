@@ -1,4 +1,5 @@
 import { GlEmptyState } from '@gitlab/ui';
+import { uniqueId } from 'lodash';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import SettingsSection from 'ee/security_orchestration/components/policy_editor/scan_result/settings/settings_section.vue';
@@ -18,11 +19,12 @@ import {
   USER_TYPE,
 } from 'ee/security_orchestration/constants';
 import {
-  mockBlockUnprotectingBranchesSettingsManifest,
   mockForcePushSettingsManifest,
   mockBlockAndForceSettingsManifest,
   mockDefaultBranchesScanResultManifest,
   mockDefaultBranchesScanResultObject,
+  mockDeprecatedScanResultManifest,
+  mockDeprecatedScanResultObject,
 } from 'ee_jest/security_orchestration/mocks/mock_scan_result_policy_data';
 import { unsupportedManifest } from 'ee_jest/security_orchestration/mocks/mock_data';
 import { visitUrl } from '~/lib/utils/url_utility';
@@ -45,6 +47,8 @@ import {
 import DimDisableContainer from 'ee/security_orchestration/components/policy_editor/dim_disable_container.vue';
 import ActionSection from 'ee/security_orchestration/components/policy_editor/scan_result/action/action_section.vue';
 import RuleSection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/rule_section.vue';
+
+jest.mock('lodash/uniqueId');
 
 jest.mock('ee/security_orchestration/components/policy_editor/scan_result/lib', () => ({
   ...jest.requireActual('ee/security_orchestration/components/policy_editor/scan_result/lib'),
@@ -151,6 +155,7 @@ describe('EditorComponent', () => {
 
   beforeEach(() => {
     getInvalidBranches.mockClear();
+    uniqueId.mockImplementation(jest.fn((prefix) => `${prefix}0`));
   });
 
   afterEach(() => {
@@ -158,35 +163,21 @@ describe('EditorComponent', () => {
   });
 
   describe('rendering', () => {
+    it('passes the default yamlEditorValue prop to the PolicyEditorLayout component', () => {
+      factory();
+      expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(mockForcePushSettingsManifest);
+    });
+
     describe('feature flags', () => {
-      describe('when the "scanResultPoliciesBlockUnprotectingBranches" feature flag is enabled and the "scanResultPoliciesBlockForcePush" feature flag is enabled', () => {
+      describe('when the "scanResultPoliciesBlockUnprotectingBranches" feature flag is enabled', () => {
         it('passes the correct yamlEditorValue prop to the PolicyEditorLayout component', () => {
           factory({
             glFeatures: {
               scanResultPoliciesBlockUnprotectingBranches: true,
-              scanResultPoliciesBlockForcePush: true,
             },
           });
           expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
             mockBlockAndForceSettingsManifest,
-          );
-        });
-      });
-
-      describe('when the "scanResultPoliciesBlockUnprotectingBranches" feature flag is enabled and the "scanResultPoliciesBlockForcePush" feature flag is disabled', () => {
-        it('passes the correct yamlEditorValue prop to the PolicyEditorLayout component', () => {
-          factory({ glFeatures: { scanResultPoliciesBlockUnprotectingBranches: true } });
-          expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
-            mockBlockUnprotectingBranchesSettingsManifest,
-          );
-        });
-      });
-
-      describe('when the "scanResultPoliciesBlockUnprotectingBranches" feature flag is disabled and the "scanResultPoliciesBlockForcePush" feature flag is enabled', () => {
-        it('passes the correct yamlEditorValue prop to the PolicyEditorLayout component', () => {
-          factory({ glFeatures: { scanResultPoliciesBlockForcePush: true } });
-          expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
-            mockForcePushSettingsManifest,
           );
         });
       });
@@ -200,22 +191,20 @@ describe('EditorComponent', () => {
     `(
       'passes the correct $prop prop to the PolicyEditorLayout component',
       ({ prop, compareFn, expected }) => {
+        uniqueId.mockRestore();
         factory();
-
         expect(findPolicyEditorLayout().props(prop))[compareFn](expected);
       },
     );
 
     it('displays the initial rule and add rule button', () => {
       factory();
-
       expect(findAllRuleSections()).toHaveLength(1);
       expect(findAddRuleButton().exists()).toBe(true);
     });
 
     it('displays the initial action', () => {
       factory();
-
       expect(findAllActionSections()).toHaveLength(1);
       expect(findActionSection().props('existingApprovers')).toEqual(scanResultPolicyApprovers);
     });
@@ -231,6 +220,28 @@ describe('EditorComponent', () => {
         expect(emptyState.props('svgPath')).toBe(policyEditorEmptyStateSvgPath);
       });
     });
+
+    describe('existing policy', () => {
+      it('displays an approval policy', () => {
+        factoryWithExistingPolicy();
+        expect(findEmptyActionsAlert().exists()).toBe(false);
+        expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
+          mockDefaultBranchesScanResultManifest,
+        );
+        expect(findAllRuleSections()).toHaveLength(1);
+        expect(findAllActionSections()).toHaveLength(1);
+      });
+
+      it('displays a scan result policy', () => {
+        factoryWithExistingPolicy({ policy: mockDeprecatedScanResultObject });
+        expect(findPolicyEditorLayout().props('hasParsingError')).toBe(false);
+        expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
+          mockDeprecatedScanResultManifest,
+        );
+        expect(findAllRuleSections()).toHaveLength(1);
+        expect(findAllActionSections()).toHaveLength(1);
+      });
+    });
   });
 
   describe('rule mode updates', () => {
@@ -241,11 +252,8 @@ describe('EditorComponent', () => {
       ${'enabled'}     | ${true}  | ${false}
     `('triggers a change on $component', ({ component, newValue, oldValue }) => {
       factory();
-
       expect(findPolicyEditorLayout().props('policy')[component]).toBe(oldValue);
-
       findPolicyEditorLayout().vm.$emit('set-policy-property', component, newValue);
-
       expect(findPolicyEditorLayout().props('policy')[component]).toBe(newValue);
     });
 
@@ -253,19 +261,16 @@ describe('EditorComponent', () => {
       it('adds a new rule', async () => {
         const rulesCount = 1;
         factory();
-
         expect(findAllRuleSections()).toHaveLength(rulesCount);
-
         await findAddRuleButton().vm.$emit('click');
-
         expect(findAllRuleSections()).toHaveLength(rulesCount + 1);
       });
 
       it('hides add button when the limit of five rules has been reached', () => {
         const limit = 5;
-        const rule = mockDefaultBranchesScanResultObject.rules[0];
+        const { id, ...rule } = mockDefaultBranchesScanResultObject.rules[0];
+        uniqueId.mockRestore();
         factoryWithExistingPolicy({ policy: { rules: [rule, rule, rule, rule, rule] } });
-
         expect(findAllRuleSections()).toHaveLength(limit);
         expect(findAddRuleButton().exists()).toBe(false);
       });
@@ -304,11 +309,24 @@ describe('EditorComponent', () => {
           [PREVENT_PUSHING_AND_FORCE_PUSHING]: true,
         };
 
-        it('does update the settings with the "scanResultPoliciesBlockUnprotectingBranches" ff enabled and the "scanResultAnyMergeRequest" ff enabled and the "scanResultPoliciesBlockForcePush" ff enabled', () => {
+        it('does update the settings containing permitted invalid settings', () => {
+          factoryWithExistingPolicy({
+            policy: { approval_settings: PERMITTED_INVALID_SETTINGS },
+          });
+          expect(findPolicyEditorLayout().props('policy')).toEqual(
+            expect.objectContaining({ approval_settings: PERMITTED_INVALID_SETTINGS }),
+          );
+          findAllRuleSections().at(0).vm.$emit('changed', { type: SCAN_FINDING });
+          expect(findPolicyEditorLayout().props('policy')).toEqual(
+            expect.objectContaining({
+              approval_settings: pushingBranchesConfiguration,
+            }),
+          );
+        });
+
+        it('does update the settings with the "scanResultPoliciesBlockUnprotectingBranches" ff enabled', () => {
           const features = {
             scanResultPoliciesBlockUnprotectingBranches: true,
-            scanResultAnyMergeRequest: true,
-            scanResultPoliciesBlockForcePush: true,
           };
           window.gon = { features };
           const newValue = { type: ANY_MERGE_REQUEST };
@@ -329,7 +347,7 @@ describe('EditorComponent', () => {
           );
         });
 
-        it('does update the settings with the "scanResultPoliciesBlockUnprotectingBranches" ff enabled and the "scanResultAnyMergeRequest" ff disabled', () => {
+        it('does update the settings containing permitted invalid values with the "scanResultPoliciesBlockUnprotectingBranches" ff enabled', () => {
           const features = {
             scanResultPoliciesBlockUnprotectingBranches: true,
           };
@@ -346,45 +364,31 @@ describe('EditorComponent', () => {
           findAllRuleSections().at(0).vm.$emit('changed', { type: SCAN_FINDING });
           expect(findPolicyEditorLayout().props('policy')).toEqual(
             expect.objectContaining({
-              approval_settings: { [BLOCK_BRANCH_MODIFICATION]: false },
+              approval_settings: {
+                ...pushingBranchesConfiguration,
+                [BLOCK_BRANCH_MODIFICATION]: false,
+              },
             }),
           );
         });
 
-        it('does update the settings with the "scanResultAnyMergeRequest" ff enabled', () => {
-          const newValue = { type: ANY_MERGE_REQUEST };
-          factory({ glFeatures: { scanResultAnyMergeRequest: true } });
-          expect(findPolicyEditorLayout().props('policy')).not.toHaveProperty('approval_settings');
-          findAllRuleSections().at(0).vm.$emit('changed', newValue);
-          expect(findPolicyEditorLayout().props('policy')).toEqual(
-            expect.objectContaining({ approval_settings: mergeRequestConfiguration }),
-          );
-        });
-
-        it('does update the settings with the "scanResultPoliciesBlockForcePush" ff enabled', () => {
-          const features = { scanResultPoliciesBlockForcePush: true };
-          window.gon = { features };
-          factoryWithExistingPolicy({
-            policy: { approval_settings: PERMITTED_INVALID_SETTINGS },
-            glFeatures: features,
-          });
-          expect(findPolicyEditorLayout().props('policy')).toEqual(
-            expect.objectContaining({ approval_settings: PERMITTED_INVALID_SETTINGS }),
-          );
-          findAllRuleSections().at(0).vm.$emit('changed', { type: SCAN_FINDING });
-          expect(findPolicyEditorLayout().props('policy')).toEqual(
-            expect.objectContaining({
-              approval_settings: pushingBranchesConfiguration,
-            }),
-          );
-        });
-
-        it('does not update the settings with no feature flags enabled', () => {
+        it('does update the settings with ANY_MERGE_REQUEST type', () => {
           const newValue = { type: ANY_MERGE_REQUEST };
           factory();
-          expect(findPolicyEditorLayout().props('policy')).not.toHaveProperty('approval_settings');
+          expect(findPolicyEditorLayout().props('policy')).toEqual(
+            expect.objectContaining({
+              approval_settings: { [PREVENT_PUSHING_AND_FORCE_PUSHING]: true },
+            }),
+          );
           findAllRuleSections().at(0).vm.$emit('changed', newValue);
-          expect(findPolicyEditorLayout().props('policy')).not.toHaveProperty('approval_settings');
+          expect(findPolicyEditorLayout().props('policy')).toEqual(
+            expect.objectContaining({
+              approval_settings: {
+                [PREVENT_PUSHING_AND_FORCE_PUSHING]: true,
+                ...mergeRequestConfiguration,
+              },
+            }),
+          );
         });
       });
     });
@@ -426,6 +430,7 @@ describe('EditorComponent', () => {
             {
               approvals_required: 1,
               type: 'require_approval',
+              id: 'action_0',
             },
           ]);
           expect(findActionSection().props('existingApprovers')).toEqual({});
@@ -470,7 +475,6 @@ describe('EditorComponent', () => {
 
     it('updates the policy yaml and policy object when "update-yaml" is emitted', async () => {
       await findPolicyEditorLayout().vm.$emit('update-yaml', mockDefaultBranchesScanResultManifest);
-
       expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
         mockDefaultBranchesScanResultManifest,
       );
@@ -735,12 +739,54 @@ describe('EditorComponent', () => {
 
   describe('settings section', () => {
     describe('settings', () => {
-      it('does not display the settings', () => {
-        factory();
-        expect(findSettingsSection().exists()).toBe(false);
+      describe('without default flags', () => {
+        beforeEach(() => {
+          factory();
+        });
+
+        it('displays setting section', () => {
+          expect(findSettingsSection().exists()).toBe(true);
+        });
+
+        it('shows default settings for non-merge request rules', async () => {
+          await findAllRuleSections().at(0).vm.$emit('changed', { type: 'scan_finding' });
+          expect(findSettingsSection().exists()).toBe(true);
+          expect(findSettingsSection().props('settings')).toEqual({
+            [PREVENT_PUSHING_AND_FORCE_PUSHING]: true,
+          });
+        });
+
+        it('does show the policy for merge request rule in addition to the default settings', async () => {
+          await findAllRuleSections().at(0).vm.$emit('changed', { type: 'any_merge_request' });
+          expect(findSettingsSection().props('settings')).toEqual({
+            [PREVENT_PUSHING_AND_FORCE_PUSHING]: true,
+            ...mergeRequestConfiguration,
+          });
+        });
+
+        it('updates the policy for merge request rule', async () => {
+          findAllRuleSections().at(0).vm.$emit('changed', { type: 'any_merge_request' });
+          await findSettingsSection().vm.$emit('changed', {
+            [PREVENT_APPROVAL_BY_AUTHOR]: false,
+          });
+          expect(findSettingsSection().props('settings')).toEqual({
+            ...pushingBranchesConfiguration,
+            ...mergeRequestConfiguration,
+            [PREVENT_APPROVAL_BY_AUTHOR]: false,
+          });
+        });
+
+        it('updates the policy when a change is emitted for pushingBranchesConfiguration', async () => {
+          await findSettingsSection().vm.$emit('changed', {
+            [PREVENT_PUSHING_AND_FORCE_PUSHING]: false,
+          });
+          expect(findPolicyEditorLayout().props('yamlEditorValue')).toContain(
+            `${PREVENT_PUSHING_AND_FORCE_PUSHING}: false`,
+          );
+        });
       });
 
-      describe('feature flags', () => {
+      describe('with feature flags', () => {
         describe('with "scanResultPoliciesBlockUnprotectingBranches" feature flag enabled', () => {
           beforeEach(() => {
             const features = { scanResultPoliciesBlockUnprotectingBranches: true };
@@ -751,6 +797,7 @@ describe('EditorComponent', () => {
           it('displays setting section', () => {
             expect(findSettingsSection().exists()).toBe(true);
             expect(findSettingsSection().props('settings')).toEqual({
+              [PREVENT_PUSHING_AND_FORCE_PUSHING]: true,
               [BLOCK_BRANCH_MODIFICATION]: true,
             });
           });
@@ -761,66 +808,6 @@ describe('EditorComponent', () => {
             });
             expect(findPolicyEditorLayout().props('yamlEditorValue')).toContain(
               `${BLOCK_BRANCH_MODIFICATION}: false`,
-            );
-          });
-        });
-
-        describe('with "scanResultAnyMergeRequest" feature flag enabled', () => {
-          beforeEach(() => {
-            const features = { scanResultAnyMergeRequest: true };
-            window.gon = { features };
-            factory({ glFeatures: features });
-          });
-
-          it('displays setting section', () => {
-            expect(findSettingsSection().exists()).toBe(true);
-          });
-
-          it('does not show settings for non-merge request rules', async () => {
-            await findAllRuleSections().at(0).vm.$emit('changed', { type: 'scan_finding' });
-            expect(findSettingsSection().exists()).toBe(true);
-            expect(findSettingsSection().props('settings')).toEqual({});
-          });
-
-          it('does show the policy for merge request rule', async () => {
-            await findAllRuleSections().at(0).vm.$emit('changed', { type: 'any_merge_request' });
-            expect(findSettingsSection().props('settings')).toEqual({
-              ...mergeRequestConfiguration,
-            });
-          });
-
-          it('updates the policy for merge request rule', async () => {
-            findAllRuleSections().at(0).vm.$emit('changed', { type: 'any_merge_request' });
-            await findSettingsSection().vm.$emit('changed', {
-              [PREVENT_APPROVAL_BY_AUTHOR]: false,
-            });
-            expect(findSettingsSection().props('settings')).toEqual({
-              ...mergeRequestConfiguration,
-              [PREVENT_APPROVAL_BY_AUTHOR]: false,
-            });
-          });
-        });
-
-        describe('with "scanResultPoliciesBlockForcePush" feature flag enabled', () => {
-          beforeEach(() => {
-            const features = { scanResultPoliciesBlockForcePush: true };
-            window.gon = { features };
-            factory({ glFeatures: features });
-          });
-
-          it('displays setting section', () => {
-            expect(findSettingsSection().exists()).toBe(true);
-            expect(findSettingsSection().props('settings')).toEqual({
-              [PREVENT_PUSHING_AND_FORCE_PUSHING]: true,
-            });
-          });
-
-          it('updates the policy when a change is emitted', async () => {
-            await findSettingsSection().vm.$emit('changed', {
-              [PREVENT_PUSHING_AND_FORCE_PUSHING]: false,
-            });
-            expect(findPolicyEditorLayout().props('yamlEditorValue')).toContain(
-              `${PREVENT_PUSHING_AND_FORCE_PUSHING}: false`,
             );
           });
         });

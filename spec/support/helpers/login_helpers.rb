@@ -110,11 +110,11 @@ module LoginHelpers
   def login_via(provider, user, uid, remember_me: false, additional_info: {})
     mock_auth_hash(provider, uid, user.email, additional_info: additional_info)
     visit new_user_session_path
-    expect(page).to have_css('.omniauth-container')
+    expect(page).to have_css('.js-oauth-login')
 
-    check 'remember_me_omniauth' if remember_me
+    check 'js-remember-me-omniauth' if remember_me
 
-    click_button "oauth-login-#{provider}"
+    click_button Gitlab::Auth::OAuth::Provider.label_for(provider)
   end
 
   def sign_in_using_ldap!(user, ldap_tab, ldap_name)
@@ -132,7 +132,7 @@ module LoginHelpers
     visit new_user_registration_path
     expect(page).to have_content('Create an account using').or(have_content('Register with'))
 
-    click_link_or_button "oauth-login-#{provider}"
+    click_button Gitlab::Auth::OAuth::Provider.label_for(provider)
   end
 
   def fake_successful_webauthn_authentication

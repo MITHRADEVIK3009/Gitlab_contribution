@@ -16,11 +16,10 @@ import {
 } from './filter_bar/filters';
 import TracingTableList from './tracing_table.vue';
 import FilteredSearch from './filter_bar/tracing_filtered_search.vue';
-import ScatterChart from './tracing_scatter_chart.vue';
+import TracingAnalytics from './tracing_analytics.vue';
 
 const PAGE_SIZE = 500;
-const CHART_HEIGHT = 300;
-const TRACING_LIST_VERTICAL_PADDING = 120; // Accounts for the search bar height + the legend height + some more v padding
+const TRACING_LIST_VERTICAL_PADDING = 140; // Accounts for the search bar height + the legend height + some more v padding
 
 export default {
   components: {
@@ -29,7 +28,7 @@ export default {
     FilteredSearch,
     UrlSync,
     GlInfiniteScroll,
-    ScatterChart,
+    TracingAnalytics,
   },
   props: {
     observabilityClient: {
@@ -48,6 +47,7 @@ export default {
       nextPageToken: null,
       highlightedTraceId: null,
       sortBy: sortBy || DEFAULT_SORTING_OPTION,
+      analytics: [],
     };
   },
   computed: {
@@ -66,27 +66,41 @@ export default {
       return null;
     },
     listHeight() {
-      return window.innerHeight - contentTop() - TRACING_LIST_VERTICAL_PADDING - CHART_HEIGHT;
+      return this.containerHeight - this.chartHeight - TRACING_LIST_VERTICAL_PADDING;
+    },
+    chartHeight() {
+      return (this.containerHeight * 30) / 100;
+    },
+    containerHeight() {
+      return window.innerHeight - contentTop();
     },
   },
   created() {
     this.debouncedChartItemOver = debounce(this.chartItemOver, DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
-    this.fetchTraces();
+    this.fetchTraces(true);
   },
   methods: {
-    async fetchTraces() {
+    async fetchTraces(updateAnalytics = false) {
       this.loading = true;
 
       try {
-        const {
-          traces,
-          next_page_token: nextPageToken,
-        } = await this.observabilityClient.fetchTraces({
-          filters: this.filters,
-          pageToken: this.nextPageToken,
-          pageSize: PAGE_SIZE,
-          sortBy: this.sortBy,
-        });
+        const apiRequests = [
+          this.observabilityClient.fetchTraces({
+            filters: this.filters,
+            pageToken: this.nextPageToken,
+            pageSize: PAGE_SIZE,
+            sortBy: this.sortBy,
+          }),
+        ];
+        if (updateAnalytics) {
+          apiRequests.push(
+            this.observabilityClient.fetchTracesAnalytics({ filters: this.filters }),
+          );
+        }
+
+        const [tracesResults, analyticsResults] = await Promise.all(apiRequests);
+        this.analytics = analyticsResults;
+        const { traces, next_page_token: nextPageToken } = tracesResults;
         this.traces = [...this.traces, ...traces];
         if (nextPageToken) {
           this.nextPageToken = nextPageToken;
@@ -107,7 +121,7 @@ export default {
       this.filters = filterTokensToFilterObj(filterTokens);
       this.nextPageToken = null;
       this.traces = [];
-      this.fetchTraces();
+      this.fetchTraces(true);
     },
     onSort(sortBy) {
       this.sortBy = sortBy;
@@ -116,7 +130,7 @@ export default {
       this.fetchTraces();
     },
     bottomReached() {
-      this.fetchTraces({ skipUpdatingChartRange: true });
+      this.fetchTraces();
     },
     chartItemSelected({ traceId }) {
       this.onTraceClicked({ traceId });
@@ -139,7 +153,6 @@ export default {
       this.highlightedTraceId = null;
     },
   },
-  CHART_HEIGHT,
 };
 </script>
 
@@ -158,13 +171,8 @@ export default {
         @submit="handleFilters"
         @sort="onSort"
       />
-      <scatter-chart
-        :height="$options.CHART_HEIGHT"
-        :traces="traces"
-        @chart-item-selected="chartItemSelected"
-        @chart-item-over="debouncedChartItemOver"
-        @chart-item-out="chartItemOut"
-      />
+
+      <tracing-analytics v-if="analytics && analytics.length" :analytics="analytics" />
 
       <gl-infinite-scroll
         ref="infiniteScroll"

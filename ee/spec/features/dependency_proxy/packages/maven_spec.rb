@@ -42,7 +42,8 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
     stub_licensed_features(dependency_proxy_for_packages: true)
     stub_config(dependency_proxy: { enabled: true })
 
-    dependency_proxy_setting.update!(maven_external_registry_url: remote_server.base_url)
+    # avoid restriction on localhost url
+    dependency_proxy_setting.update_column(:maven_external_registry_url, remote_server.base_url)
   end
 
   shared_examples 'pulling and caching the remote file' do
@@ -143,11 +144,12 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
         end
 
         before do
-          allow(::Gitlab::Workhorse).to receive(:send_url).and_wrap_original do |original_method, *args, &block|
+          allow(::Gitlab::Workhorse)
+            .to receive(:send_url).and_wrap_original do |original_method, *args, **kwargs, &block|
             # we use `10m` that the function will add an `s` = `10ms`
             # Workhorse will parse that as a timeout of 10 milliseconds which is what we want here.
-            args.last[:timeouts] = { read: '10m' }
-            original_method.call(*args, &block)
+            kwargs[:timeouts] = { read: '10m' }
+            original_method.call(*args, **kwargs, &block)
           end
         end
 

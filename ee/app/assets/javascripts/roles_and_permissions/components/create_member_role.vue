@@ -9,18 +9,27 @@ import {
   GlFormSelect,
   GlFormTextarea,
 } from '@gitlab/ui';
-import { createMemberRole } from 'ee/rest_api';
+import { difference, pull } from 'lodash';
 import { createAlert } from '~/alert';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { s__ } from '~/locale';
-import { ACCESS_LEVEL_GUEST_INTEGER, ACCESS_LEVEL_LABELS } from '~/access_level/constants';
-
-// Base roles with Guest access or higher.
-export const BASE_ROLES = Object.entries(ACCESS_LEVEL_LABELS)
-  .filter(([value]) => value >= ACCESS_LEVEL_GUEST_INTEGER)
-  .map(([value, text]) => ({ value, text }));
+import { sprintf, s__, __ } from '~/locale';
+import { BASE_ROLES } from '~/access_level/constants';
+import createMemberRoleMutation from '../graphql/create_member_role.mutation.graphql';
 
 export default {
+  i18n: {
+    createError: s__('MemberRole|Failed to create role.'),
+    createErrorWithReason: s__('MemberRole|Failed to create role: %{error}'),
+    createNewRole: s__('MemberRole|Create new role'),
+    cancel: __('Cancel'),
+    baseRoleLabel: s__('MemberRole|Base role to use as template'),
+    baseRoleDescription: s__('MemberRole|Select a standard role to add permissions.'),
+    nameLabel: s__('MemberRole|Role name'),
+    nameDescription: s__('MemberRole|Enter a short name.'),
+    namePlaceholder: s__('MemberRole|Incident manager'),
+    descriptionLabel: s__('MemberRole|Description'),
+    permissionsLabel: s__('MemberRole|Permissions'),
+    invalidFeedback: __('This field is required.'),
+  },
   components: {
     GlButton,
     GlForm,
@@ -31,11 +40,11 @@ export default {
     GlFormSelect,
     GlFormTextarea,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
-    groupId: {
+    groupFullPath: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
     },
     availablePermissions: {
       type: Array,
@@ -52,30 +61,69 @@ export default {
       nameValid: true,
       permissions: [],
       permissionsValid: true,
+      isSubmitting: false,
     };
   },
   computed: {
-    selectablePermissions() {
-      return this.availablePermissions.filter(({ value }) => {
-        switch (value) {
-          case 'MANAGE_PROJECT_ACCESS_TOKENS':
-            return this.glFeatures.manageProjectAccessTokens;
-          default:
-            return true;
+    parentPermissionsLookup() {
+      return this.availablePermissions.reduce((acc, { value, requirements }) => {
+        if (requirements) {
+          acc[value] = requirements;
         }
-      });
+
+        return acc;
+      }, {});
+    },
+    childPermissionsLookup() {
+      return this.availablePermissions.reduce((acc, { value, requirements }) => {
+        requirements?.forEach((requirement) => {
+          // Create the array if it doesn't exist, then add the requirement to it.
+          acc[requirement] = acc[requirement] || [];
+          acc[requirement].push(value);
+        });
+
+        return acc;
+      }, {});
+    },
+  },
+  watch: {
+    permissions(newPermissions, oldPermissions) {
+      const added = difference(newPermissions, oldPermissions);
+      const removed = difference(oldPermissions, newPermissions);
+
+      added.forEach((permission) => this.selectParentPermissions(permission));
+      removed.forEach((permission) => this.deselectChildPermissions(permission));
     },
   },
   methods: {
+    selectParentPermissions(permission) {
+      const parentPermissions = this.parentPermissionsLookup[permission];
+
+      parentPermissions?.forEach((parentPermission) => {
+        // Only select the parent permission if it's not already selected.
+        if (!this.permissions.includes(parentPermission)) {
+          this.permissions.push(parentPermission);
+          this.selectParentPermissions(parentPermission);
+        }
+      });
+    },
+    deselectChildPermissions(permission) {
+      const childPermissions = this.childPermissionsLookup[permission];
+
+      childPermissions?.forEach((childPermission) => {
+        // Only remove the child permission if it's selected.
+        if (this.permissions.includes(childPermission)) {
+          pull(this.permissions, childPermission);
+          this.deselectChildPermissions(childPermission);
+        }
+      });
+    },
     validateFields() {
       this.baseRoleValid = this.baseRole !== null;
       this.nameValid = Boolean(this.name);
       this.permissionsValid = this.permissions.length > 0;
 
       return this.baseRoleValid && this.nameValid && this.permissionsValid;
-    },
-    cancel() {
-      this.$emit('cancel');
     },
     async createMemberRole() {
       this.alert?.dismiss();
@@ -84,22 +132,33 @@ export default {
         return;
       }
 
-      const data = {
-        base_access_level: this.baseRole,
-        name: this.name,
-        description: this.description,
-      };
-      this.permissions.forEach((permission) => {
-        data[permission.toLowerCase()] = 1;
-      });
-
+      this.isSubmitting = true;
       try {
-        await createMemberRole(this.groupId, data);
-        this.$emit('success');
-      } catch (error) {
-        this.alert = createAlert({
-          message: error?.response?.data?.message || s__('MemberRole|Failed to create role.'),
+        const { data } = await this.$apollo.mutate({
+          mutation: createMemberRoleMutation,
+          variables: {
+            input: {
+              baseAccessLevel: this.baseRole,
+              name: this.name,
+              description: this.description,
+              permissions: this.permissions,
+              ...(this.groupFullPath ? { groupPath: this.groupFullPath } : {}),
+            },
+          },
         });
+
+        const error = data.memberRoleCreate.errors[0];
+        if (error) {
+          this.alert = createAlert({
+            message: sprintf(this.$options.i18n.createErrorWithReason, { error }, false),
+          });
+        } else {
+          this.$emit('success');
+        }
+      } catch {
+        this.alert = createAlert({ message: sprintf(this.$options.i18n.createError) });
+      } finally {
+        this.isSubmitting = false;
       }
     },
   },
@@ -109,13 +168,13 @@ export default {
 
 <template>
   <gl-form @submit.prevent="createMemberRole">
-    <h4 class="gl-mt-0">{{ s__('MemberRole|Create new role') }}</h4>
+    <h4 class="gl-mt-0">{{ $options.i18n.createNewRole }}</h4>
     <div class="row">
       <gl-form-group
         class="col-md-4"
-        :label="s__('MemberRole|Base role to use as template')"
-        :description="s__('MemberRole|Select a standard role to add permissions.')"
-        :invalid-feedback="__('This field is required.')"
+        :label="$options.i18n.baseRoleLabel"
+        :description="$options.i18n.baseRoleDescription"
+        :invalid-feedback="$options.i18n.invalidFeedback"
         label-for="base-role-select"
       >
         <gl-form-select
@@ -128,28 +187,28 @@ export default {
 
       <gl-form-group
         class="col-md-4"
-        :label="s__('MemberRole|Role name')"
-        :description="s__('MemberRole|Enter a short name.')"
-        :invalid-feedback="__('This field is required.')"
+        :label="$options.i18n.nameLabel"
+        :description="$options.i18n.nameDescription"
+        :invalid-feedback="$options.i18n.invalidFeedback"
         label-for="role-name"
       >
         <gl-form-input
           id="role-name"
           v-model.trim="name"
-          :placeholder="s__('MemberRole|Incident manager')"
+          :placeholder="$options.i18n.namePlaceholder"
           :state="nameValid"
         />
       </gl-form-group>
 
-      <gl-form-group class="col-lg-8" :label="s__('MemberRole|Description')">
+      <gl-form-group class="col-lg-8" :label="$options.i18n.descriptionLabel">
         <gl-form-textarea v-model="description" />
       </gl-form-group>
     </div>
 
-    <gl-form-group :label="s__('MemberRole|Permissions')">
+    <gl-form-group :label="$options.i18n.permissionsLabel">
       <gl-form-checkbox-group v-model="permissions" :state="permissionsValid ? null : false">
         <gl-form-checkbox
-          v-for="permission in selectablePermissions"
+          v-for="permission in availablePermissions"
           :key="permission.value"
           :value="permission.value"
           :data-testid="permission.value"
@@ -165,14 +224,20 @@ export default {
     <div class="gl-display-flex gl-flex-wrap gl-gap-3">
       <gl-button
         type="submit"
+        :loading="isSubmitting"
         data-testid="submit-button"
         variant="confirm"
         class="js-no-auto-disable"
       >
-        {{ s__('MemberRole|Create new role') }}
+        {{ $options.i18n.createNewRole }}
       </gl-button>
-      <gl-button type="reset" data-testid="cancel-button" @click="cancel">
-        {{ __('Cancel') }}
+      <gl-button
+        type="reset"
+        data-testid="cancel-button"
+        :disabled="isSubmitting"
+        @click="$emit('cancel')"
+      >
+        {{ $options.i18n.cancel }}
       </gl-button>
     </div>
   </gl-form>

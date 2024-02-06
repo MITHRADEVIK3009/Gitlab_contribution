@@ -4,11 +4,28 @@ group: Tenant Scale
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Share a project with a group **(FREE ALL)**
+# Share a project with a group
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
 
 When you want a group to have access to your project,
 you can invite [a group](../../group/index.md) to the project.
 The group's direct and inherited members get access to the project, which becomes a *shared project*.
+
+In this case, inherited members are members that are inherited from parent groups into the groups that are shared.
+Only members of the group that is shared get access to the project.
+If you want to give members of a subgroup of the group you are sharing access to the project, you have to share the subgroup.
+
+The following table provides an overview of the group members that get access to a shared project.
+
+| Group member source                                              | Access to shared project          |
+|------------------------------------------------------------------|------------------------|
+| Direct member of the group that is shared                        | **{check-circle}** Yes |
+| Inherited member of the group that is shared                        | **{check-circle}** Yes |
+| Direct member of a subgroup, but not of the group that is shared | **{dotted-circle}** No |
+| Inherited member of a subgroup, but not of the group that is shared | **{dotted-circle}** No |
 
 ## Example
 
@@ -16,7 +33,7 @@ For a project that was created by `Group 1`:
 
 - The members of `Group 1` have access to the project.
 - The owner of `Group 1` can invite `Group 2` to the project.
-This way, members of both `Group 1` and `Group 2` have access to the shared project.
+  This way, members of both `Group 1` and `Group 2` have access to the shared project.
 
 ## Prerequisites
 
@@ -31,7 +48,7 @@ In addition:
 - You must be a member of the group or the subgroup being invited.
 
 - The [visibility level](../../public_access.md) of the group you're inviting
-must be at least as restrictive as that of the project. For example, you can invite:
+  must be at least as restrictive as that of the project. For example, you can invite:
   - A _private_ group to a _private_ project
   - A _private_ group to an _internal_ project.
   - A _private_ group to a _public_ project.
@@ -39,6 +56,7 @@ must be at least as restrictive as that of the project. For example, you can inv
   - An _internal_ group to a _public_ project.
   - A _public_ group to a _public_ project.
 
+- If a group in the project's hierarchy [does not allow projects to be shared with groups](../../group/access_and_permissions.md#prevent-a-project-from-being-shared-with-groups), the option to **Invite a group** is not available.
 - If the project's root ancestor group [does not allow the project to be shared outside the hierarchy](../../group/access_and_permissions.md#prevent-group-sharing-outside-the-group-hierarchy), the invited group or subgroup must be in the project's [namespace](../../namespace/index.md).
   For example, a project in the namespace `group/subgroup01/project`:
   - Can be shared with `group/subgroup02` or `group/subgroup01/subgroup03`.
@@ -46,12 +64,9 @@ must be at least as restrictive as that of the project. For example, you can inv
 
 ## Share a project with a group
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/247208) in GitLab 13.11 from a form to a modal
-    window [with a flag](../../feature_flags.md). Disabled by default.
-> - Modal window [enabled on GitLab.com and self-managed](https://gitlab.com/gitlab-org/gitlab/-/issues/247208)
-    in GitLab 14.8.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/352526) in GitLab 14.9.
-    [Feature flag `invite_members_group_modal`](https://gitlab.com/gitlab-org/gitlab/-/issues/352526) removed.
+> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/247208) in GitLab 13.11 from a form to a modal window [with a flag](../../feature_flags.md). Disabled by default.
+> - Modal window [enabled on GitLab.com and self-managed](https://gitlab.com/gitlab-org/gitlab/-/issues/247208) in GitLab 14.8.
+> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/352526) in GitLab 14.9. [Feature flag `invite_members_group_modal`](https://gitlab.com/gitlab-org/gitlab/-/issues/352526) removed.
 
 Similar to how you [share a group with another group](../../group/manage.md#share-a-group-with-another-group),
 you can share a project with a group by inviting that group to the project.
@@ -132,3 +147,4 @@ A list of shared projects is displayed.
 ## Related topics
 
 - [Prevent a project from being shared with groups](../../group/access_and_permissions.md#prevent-a-project-from-being-shared-with-groups).
+- [Prevent group sharing outside the group hierarchy](../../group/access_and_permissions.md#prevent-group-sharing-outside-the-group-hierarchy).

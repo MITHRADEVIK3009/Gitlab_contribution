@@ -5,10 +5,10 @@ import * as actions from 'ee/dependencies/store/modules/list/actions';
 import {
   FILTER,
   SORT_DESCENDING,
-  FETCH_ERROR_MESSAGE,
   FETCH_EXPORT_ERROR_MESSAGE,
   DEPENDENCIES_FILENAME,
   LICENSES_FETCH_ERROR_MESSAGE,
+  VULNERABILITIES_FETCH_ERROR_MESSAGE,
 } from 'ee/dependencies/store/modules/list/constants';
 import * as types from 'ee/dependencies/store/modules/list/mutation_types';
 import getInitialState from 'ee/dependencies/store/modules/list/state';
@@ -260,10 +260,11 @@ describe('Dependencies actions', () => {
     });
 
     describe.each`
-      responseType             | responseDetails
-      ${'an invalid response'} | ${[HTTP_STATUS_OK, { foo: 'bar' }]}
-      ${'a response error'}    | ${[HTTP_STATUS_INTERNAL_SERVER_ERROR]}
-    `('given $responseType', ({ responseDetails }) => {
+      responseType                         | responseDetails                                                             | expectedErrorMessage
+      ${'invalid response'}                | ${[HTTP_STATUS_OK, { foo: 'bar' }]}                                         | ${'Error fetching the dependency list. Please check your network connection and try again.'}
+      ${'a response error'}                | ${[HTTP_STATUS_INTERNAL_SERVER_ERROR]}                                      | ${'Error fetching the dependency list. Please check your network connection and try again.'}
+      ${'a response error with a message'} | ${[HTTP_STATUS_INTERNAL_SERVER_ERROR, { message: 'Custom error message' }]} | ${'Error fetching the dependency list: Custom error message'}
+    `('given $responseType', ({ responseDetails, expectedErrorMessage }) => {
       beforeEach(() => {
         mock.onGet(state.endpoint).replyOnce(...responseDetails);
       });
@@ -286,7 +287,7 @@ describe('Dependencies actions', () => {
         ).then(() => {
           expect(createAlert).toHaveBeenCalledTimes(1);
           expect(createAlert).toHaveBeenCalledWith({
-            message: FETCH_ERROR_MESSAGE,
+            message: expectedErrorMessage,
           });
         }));
     });
@@ -510,17 +511,22 @@ describe('Dependencies actions', () => {
       const filters = [
         {
           type: 'packager',
-          value: { data: 'bundler' },
+          value: { data: ['bundler'] },
         },
         {
           type: 'project',
           value: { data: ['GitLab', 'Gnome'] },
         },
+        // filters that contain strings (this happens when a user types in a value) should be ignored
+        {
+          type: 'ignored',
+          value: { data: 'string_value' },
+        },
       ];
 
       const expected = {
         project: ['GitLab', 'Gnome'],
-        packager: 'bundler',
+        packager: ['bundler'],
       };
 
       return testAction(
@@ -593,7 +599,7 @@ describe('Dependencies actions', () => {
     });
 
     describe('on success', () => {
-      it('correctly sets the loading state and the fetched licenses transformed to camelCased', () => {
+      it('correctly sets the loading state and the fetched licenses transformed to camelCased and an added id property', () => {
         const licenses = [
           {
             name: 'BSD Zero Clause License',
@@ -601,8 +607,9 @@ describe('Dependencies actions', () => {
             web_url: 'https://spdx.org/licenses/0BSD.html',
           },
         ];
-        const camelCasedLicenses = [
+        const camelCasedLicensesWithId = [
           {
+            id: 0,
             name: 'BSD Zero Clause License',
             spdxIdentifier: '0BSD',
             webUrl: 'https://spdx.org/licenses/0BSD.html',
@@ -622,7 +629,7 @@ describe('Dependencies actions', () => {
             },
             {
               type: types.SET_LICENSES,
-              payload: camelCasedLicenses,
+              payload: camelCasedLicensesWithId,
             },
             {
               type: types.SET_FETCHING_LICENSES_IN_PROGRESS,
@@ -658,6 +665,89 @@ describe('Dependencies actions', () => {
         expect(createAlert).toHaveBeenCalledTimes(1);
         expect(createAlert).toHaveBeenCalledWith({
           message: LICENSES_FETCH_ERROR_MESSAGE,
+        });
+      });
+    });
+  });
+
+  describe('fetchVulnerabilities', () => {
+    let mock;
+    const dependenciesEndpoint = `${TEST_HOST}/vulnerabilities`;
+    const item = { occurrenceId: 1 };
+
+    beforeEach(() => {
+      mock = new MockAdapter(axios);
+    });
+
+    afterEach(() => {
+      mock.restore();
+    });
+
+    describe('when the given endpoint is empty', () => {
+      it('does nothing', () => {
+        testAction(
+          actions.fetchVulnerabilities,
+          { item: null, vulnerabilitiesEndpoint: null },
+          getInitialState(),
+          [],
+          [],
+        );
+      });
+    });
+
+    describe('on success', () => {
+      const payload = [{ occurrence_id: 1 }];
+
+      it('correctly sets the loading item and the fetched vulnerabilities', async () => {
+        mock.onGet(dependenciesEndpoint).replyOnce(HTTP_STATUS_OK, payload);
+
+        await testAction(
+          actions.fetchVulnerabilities,
+          { item, vulnerabilitiesEndpoint: dependenciesEndpoint },
+          getInitialState(),
+          [
+            {
+              type: types.TOGGLE_VULNERABILITY_ITEM_LOADING,
+              payload: item,
+            },
+            {
+              type: types.SET_VULNERABILITIES,
+              payload,
+            },
+            {
+              type: types.TOGGLE_VULNERABILITY_ITEM_LOADING,
+              payload: item,
+            },
+          ],
+          [],
+        );
+      });
+    });
+
+    describe('on error', () => {
+      it('creates an alert and sets vulnerability item to null', async () => {
+        mock.onGet(dependenciesEndpoint).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
+
+        await testAction(
+          actions.fetchVulnerabilities,
+          { item, vulnerabilitiesEndpoint: dependenciesEndpoint },
+          getInitialState(),
+          [
+            {
+              type: types.TOGGLE_VULNERABILITY_ITEM_LOADING,
+              payload: item,
+            },
+            {
+              type: types.TOGGLE_VULNERABILITY_ITEM_LOADING,
+              payload: item,
+            },
+          ],
+          [],
+        );
+
+        expect(createAlert).toHaveBeenCalledTimes(1);
+        expect(createAlert).toHaveBeenCalledWith({
+          message: VULNERABILITIES_FETCH_ERROR_MESSAGE,
         });
       });
     });

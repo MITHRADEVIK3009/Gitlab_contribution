@@ -12,6 +12,12 @@ RSpec.describe Gitlab::Observability, feature_category: :tracing do
     it { is_expected.to eq("#{described_class.observability_url}/v3/query/#{project.id}/traces") }
   end
 
+  describe '.tracing_analytics_url' do
+    subject { described_class.tracing_analytics_url(project) }
+
+    it { is_expected.to eq("#{described_class.observability_url}/v3/query/#{project.id}/traces/analytics") }
+  end
+
   describe '.services_url' do
     subject { described_class.services_url(project) }
 
@@ -38,5 +44,17 @@ RSpec.describe Gitlab::Observability, feature_category: :tracing do
     subject { described_class.metrics_search_url(project) }
 
     it { is_expected.to eq("#{described_class.observability_url}/v3/query/#{project.id}/metrics/search") }
+  end
+
+  describe '.metrics_search_metadata_url' do
+    subject { described_class.metrics_search_metadata_url(project) }
+
+    it { is_expected.to eq("#{described_class.observability_url}/v3/query/#{project.id}/metrics/searchmetadata") }
+  end
+
+  describe '.logs_search_url' do
+    subject { described_class.logs_search_url(project) }
+
+    it { is_expected.to eq("#{described_class.observability_url}/v3/query/#{project.id}/logs/search") }
   end
 end

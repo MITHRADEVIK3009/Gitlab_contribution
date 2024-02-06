@@ -109,6 +109,18 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
     end
   end
 
+  describe '.for_project' do
+    it 'returns approval rules belonging to a project' do
+      project1 = create(:project)
+      project2 = create(:project)
+
+      rule_for_project1 = create(:approval_project_rule, project: project1)
+      create(:approval_project_rule, project: project2)
+
+      expect(described_class.for_project(project1)).to contain_exactly(rule_for_project1)
+    end
+  end
+
   describe '.regular_or_any_approver scope' do
     it 'returns regular or any-approver rules' do
       any_approver_rule = create(:approval_project_rule, rule_type: :any_approver)
@@ -188,10 +200,30 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
       regular_rule = create(:approval_project_rule)
       create(:approval_project_rule, :license_scanning)
       create(:approval_project_rule, :scan_finding)
+      create(:approval_project_rule, :any_merge_request)
 
       expect(described_class.not_from_scan_result_policy).to(
         contain_exactly(any_approver_rule, regular_rule)
       )
+    end
+  end
+
+  describe '.report_approver_without_scan_finding' do
+    subject { described_class.report_approver_without_scan_finding }
+
+    let_it_be(:regular_rule) { create(:approval_project_rule) }
+    let_it_be(:code_owner_rule) { create(:code_owner_rule) }
+    let_it_be(:any_approver_rule) { create(:any_approver_rule) }
+    let_it_be(:code_coverage_rule) { create(:approval_project_rule, :code_coverage) }
+    let_it_be(:license_scanning_rule) { create(:approval_project_rule, :license_scanning) }
+    let_it_be(:scan_finding_rule) { create(:approval_project_rule, :scan_finding) }
+    let_it_be(:any_merge_request_rule) { create(:approval_project_rule, :any_merge_request) }
+
+    it { is_expected.to include(code_coverage_rule) }
+
+    it do
+      is_expected.not_to include(regular_rule, code_owner_rule, any_approver_rule, scan_finding_rule,
+        license_scanning_rule, any_merge_request_rule)
     end
   end
 
@@ -666,13 +698,22 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
     describe '#vulnerability_states_for_branch' do
       let(:project) { create(:project, :repository) }
       let(:branch_name) { project.default_branch }
-      let!(:rule) { build(:approval_project_rule, project: project, protected_branches: protected_branches, vulnerability_states: %w[newly_detected resolved]) }
+      let(:vulnerability_states) { %w[new_needs_triage resolved] }
+      let!(:rule) { build(:approval_project_rule, project: project, protected_branches: protected_branches, vulnerability_states: vulnerability_states) }
 
       context 'with protected branch set to any' do
         let(:protected_branches) { [] }
 
         it 'returns all content of vulnerability states' do
-          expect(rule.vulnerability_states_for_branch).to contain_exactly('newly_detected', 'resolved')
+          expect(rule.vulnerability_states_for_branch).to contain_exactly('new_needs_triage', 'resolved')
+        end
+
+        context 'when vulnerabilty_states is empty' do
+          let(:vulnerability_states) { [] }
+
+          it 'returns only default states' do
+            expect(rule.vulnerability_states_for_branch).to contain_exactly('new_needs_triage', 'new_dismissed')
+          end
         end
       end
 
@@ -680,7 +721,15 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
         let(:protected_branches) { [create(:protected_branch, project: project, name: 'custom_branch')] }
 
         it 'returns only the content of vulnerability states' do
-          expect(rule.vulnerability_states_for_branch).to contain_exactly('newly_detected')
+          expect(rule.vulnerability_states_for_branch).to contain_exactly('new_needs_triage')
+        end
+
+        context 'when vulnerabilty_states is empty' do
+          let(:vulnerability_states) { [] }
+
+          it 'returns only default states' do
+            expect(rule.vulnerability_states_for_branch).to contain_exactly('new_needs_triage', 'new_dismissed')
+          end
         end
       end
     end

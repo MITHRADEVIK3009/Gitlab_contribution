@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_category: :system_access do
+RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_category: :instance_resiliency do
   using RSpec::Parameterized::TableSyntax
 
   let_it_be_with_reload(:user) { create(:user) }
@@ -12,6 +12,17 @@ RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_ca
 
   describe '#execute' do
     before do
+      allow(Gitlab::ApplicationRateLimiter).to receive(:throttled?)
+        .with(:phone_verification_send_code, scope: user).and_return(false)
+
+      %i[soft hard].each do |prefix|
+        rate_limit_name = "#{prefix}_phone_verification_transactions_limit".to_sym
+        allow(Gitlab::ApplicationRateLimiter)
+          .to receive(:peek).with(rate_limit_name, scope: nil).and_return(false)
+        allow(Gitlab::ApplicationRateLimiter)
+          .to receive(:throttled?).with(rate_limit_name, scope: nil).and_return(false)
+      end
+
       allow_next_instance_of(PhoneVerification::TelesignClient::RiskScoreService) do |instance|
         allow(instance).to receive(:execute).and_return(risk_service_response)
       end
@@ -19,12 +30,6 @@ RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_ca
       allow_next_instance_of(PhoneVerification::TelesignClient::SendVerificationCodeService) do |instance|
         allow(instance).to receive(:execute).and_return(send_verification_code_response)
       end
-
-      allow(Gitlab::ApplicationRateLimiter).to receive(:throttled?)
-        .with(:phone_verification_send_code, scope: user).and_return(false)
-
-      allow(Gitlab::ApplicationRateLimiter)
-      .to receive(:throttled?).with(:soft_phone_verification_transactions_limit, scope: nil).and_return(false)
     end
 
     context 'when params are invalid' do
@@ -41,11 +46,15 @@ RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_ca
     end
 
     context 'when user has reached max verification attempts' do
-      let(:record) { create(:phone_number_validation, user: user) }
+      let_it_be(:record) { create(:phone_number_validation, sms_send_count: 1, sms_sent_at: Time.current, user: user) }
 
       before do
         allow(Gitlab::ApplicationRateLimiter).to receive(:throttled?)
         .with(:phone_verification_send_code, scope: user).and_return(true)
+      end
+
+      it 'resets sms_send_count and sms_sent_at' do
+        expect { service.execute }.to change { [record.reload.sms_send_count, record.reload.sms_sent_at] }.to([0, nil])
       end
 
       it 'returns an error', :aggregate_failures do
@@ -272,6 +281,15 @@ RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_ca
       end
     end
 
+    shared_examples 'it returns a success response' do
+      it 'returns a success response', :aggregate_failures do
+        response = service.execute
+
+        expect(response).to be_a(ServiceResponse)
+        expect(response).to be_success
+      end
+    end
+
     context 'when verification code is sent successfully' do
       let_it_be(:risk_score) { 10 }
       let_it_be(:telesign_reference_xid) { '123' }
@@ -284,20 +302,39 @@ RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_ca
         ServiceResponse.success(payload: { telesign_reference_xid: telesign_reference_xid })
       end
 
-      it 'increments soft_phone_verification_transactions_limit rate limit count' do
+      it 'increments phone verification transactions count' do
         expect(PhoneVerification::Users::RateLimitService).to receive(:increase_daily_attempts)
 
         service.execute
       end
 
-      it 'returns a success response', :aggregate_failures do
-        response = service.execute
+      context 'when limit is hit' do
+        where(:limit, :rate_limit_key) do
+          'soft' | :soft_phone_verification_transactions_limit
+          'hard' | :hard_phone_verification_transactions_limit
+        end
 
-        expect(response).to be_a(ServiceResponse)
-        expect(response).to be_success
+        with_them do
+          before do
+            allow(Gitlab::ApplicationRateLimiter).to receive(:peek).with(rate_limit_key, scope: nil).and_return(true)
+          end
+
+          it 'logs the event' do
+            expect(Gitlab::AppLogger).to receive(:info).with({
+              class: described_class.name,
+              message: 'IdentityVerification::Phone',
+              event: 'Phone verification daily transaction limit exceeded',
+              exceeded_limit: rate_limit_key.to_s
+            })
+
+            service.execute
+          end
+        end
       end
 
-      it 'saves the risk score, telesign_reference_xid and increases verification attempts', :aggregate_failures do
+      it_behaves_like 'it returns a success response'
+
+      it 'saves the risk score and telesign_reference_xid', :aggregate_failures do
         service.execute
         record = user.phone_number_validation
 
@@ -309,6 +346,64 @@ RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_ca
         expect(Abuse::TrustScoreWorker).to receive(:perform_async).once.with(user.id, :telesign, instance_of(Float))
 
         service.execute
+      end
+
+      it 'updates sms_send_count and sms_sent_at', :freeze_time do
+        service.execute
+        record = user.phone_number_validation
+        expect(record.sms_send_count).to eq(1)
+        expect(record.sms_sent_at).to eq(Time.current)
+      end
+
+      context 'when last SMS was sent before the current day' do
+        before do
+          create(:phone_number_validation, user: user, sms_sent_at: 1.day.ago, sms_send_count: 2)
+        end
+
+        it 'sets sms_send_count to 1' do
+          record = user.phone_number_validation
+          expect { service.execute }.to change { record.reload.sms_send_count }.from(2).to(1)
+        end
+      end
+
+      context 'when send is allowed', :freeze_time do
+        let_it_be(:record) do
+          create(:phone_number_validation, user: user, sms_send_count: 1, sms_sent_at: Time.current)
+        end
+
+        let!(:old_sms_sent_at) { record.sms_sent_at }
+
+        before do
+          travel_to(5.minutes.from_now)
+        end
+
+        it_behaves_like 'it returns a success response'
+
+        it 'increments sms_send_count and sets sms_sent_at', :aggregate_failures do
+          expect(record.sms_send_count).to eq 1
+          expect(record.sms_sent_at).to be_within(1.second).of(old_sms_sent_at)
+
+          service.execute
+          record.reload
+
+          expect(record.sms_send_count).to eq 2
+          expect(record.sms_sent_at).to be_within(1.second).of(old_sms_sent_at + 5.minutes)
+        end
+      end
+
+      context 'when send is not allowed', :freeze_time do
+        let_it_be(:record) do
+          create(:phone_number_validation, user: user, sms_send_count: 1, sms_sent_at: Time.current)
+        end
+
+        it 'returns an error', :aggregate_failures do
+          response = service.execute
+
+          expect(response).to be_a(ServiceResponse)
+          expect(response).to be_error
+          expect(response.message).to eq('Sending not allowed at this time')
+          expect(response.reason).to eq(:send_not_allowed)
+        end
       end
     end
 
@@ -325,12 +420,7 @@ RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_ca
         stub_feature_flags(telesign_intelligence: false)
       end
 
-      it 'returns a success response', :aggregate_failures do
-        response = service.execute
-
-        expect(response).to be_a(ServiceResponse)
-        expect(response).to be_success
-      end
+      it_behaves_like 'it returns a success response'
 
       it 'does not save the risk_score' do
         service.execute

@@ -18,10 +18,24 @@ describe('CiResourcesListItem', () => {
 
   const router = createRouter();
   const resource = catalogSinglePageResponse.data.ciCatalogResources.nodes[0];
+  const componentList = {
+    components: {
+      nodes: [
+        {
+          id: 'gid://gitlab/Ci::Catalog::Resources::Component/2',
+          name: 'test-component',
+        },
+        {
+          id: 'gid://gitlab/Ci::Catalog::Resources::Component/1',
+          name: 'component_two',
+        },
+      ],
+    },
+  };
   const release = {
     author: { name: 'author', webUrl: '/user/1' },
     releasedAt: Date.now(),
-    tagName: '1.0.0',
+    name: '1.0.0',
   };
   const defaultProps = {
     resource,
@@ -42,6 +56,7 @@ describe('CiResourcesListItem', () => {
 
   const findAvatar = () => wrapper.findComponent(GlAvatar);
   const findBadge = () => wrapper.findComponent(GlBadge);
+  const findComponentNames = () => wrapper.findByTestId('ci-resource-component-names');
   const findResourceName = () => wrapper.findByTestId('ci-resource-link');
   const findResourceDescription = () => wrapper.findByText(defaultProps.resource.description);
   const findUserLink = () => wrapper.findByTestId('user-link');
@@ -82,6 +97,35 @@ describe('CiResourcesListItem', () => {
     });
   });
 
+  describe('components', () => {
+    describe('when there are no components', () => {
+      beforeEach(() => {
+        createComponent({ props: { resource: { ...resource, latestVersion: null } } });
+      });
+
+      it('does not render the component names', () => {
+        expect(findComponentNames().exists()).toBe(false);
+      });
+    });
+
+    describe('when there are components', () => {
+      beforeEach(() => {
+        createComponent({
+          props: { resource: { ...resource, latestVersion: { ...componentList, ...release } } },
+        });
+      });
+
+      it('renders the component name template', () => {
+        expect(findComponentNames().exists()).toBe(true);
+      });
+
+      it('renders the correct component names', () => {
+        expect(findComponentNames().text()).toContain(componentList.components.nodes[0].name);
+        expect(findComponentNames().text()).toContain(componentList.components.nodes[1].name);
+      });
+    });
+  });
+
   describe('release time', () => {
     describe('when there is no release data', () => {
       beforeEach(() => {
@@ -114,7 +158,7 @@ describe('CiResourcesListItem', () => {
 
       it('renders the version badge', () => {
         expect(findBadge().exists()).toBe(true);
-        expect(findBadge().text()).toBe(release.tagName);
+        expect(findBadge().text()).toBe(release.name);
       });
     });
   });

@@ -4,7 +4,11 @@ group: Product Planning
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Requirements management **(ULTIMATE ALL)**
+# Requirements management
+
+DETAILS:
+**Tier:** Ultimate
+**Offering:** SaaS, Self-managed
 
 NOTE:
 In 14.4, Requirements was moved under **Issues**.
@@ -50,7 +54,7 @@ To create a requirement:
 
 1. In a project, go to **Plan > Requirements**.
 1. Select **New requirement**.
-1. Enter a title and description and select **Create requirement**.
+1. Enter a title and description and select **New requirement**.
 
 ![requirement create view](img/requirement_create_v13_5.png)
 
@@ -68,7 +72,7 @@ next to the requirement title.
 
 ## Edit a requirement
 
-> The ability to mark a requirement as Satisfied [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/218607) in GitLab 13.5.
+> - The ability to mark a requirement as Satisfied [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/218607) in GitLab 13.5.
 
 You can edit a requirement from the requirements list page.
 
@@ -219,7 +223,7 @@ requirements_confirmation:
 
 ## Import requirements from a CSV file
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/246857) in GitLab 13.7.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/246857) in GitLab 13.7.
 
 You must have at least the Reporter role.
 
@@ -240,7 +244,8 @@ To import requirements:
 
 1. In a project, go to **Plan > Requirements**.
    - For a project with requirements, in the
-     upper-right corner, select the import icon (**{import}**).
+     upper-right corner, select the vertical ellipsis (**{ellipsis_v}**),
+     then select **Import requirements** (**{import}**).
    - For a project without requirements, in the middle of the page, select **Import CSV**.
 1. Select the file and select **Import requirements**.
 
@@ -300,7 +305,8 @@ Prerequisites:
 To export requirements:
 
 1. In a project, go to **Plan > Requirements**.
-1. In the upper-right corner, select **Export as CSV** (**{export}**).
+1. In the upper-right corner, select the vertical ellipsis (**{ellipsis_v}**),
+   then select **Export as CSV** (**{export}**).
 
    A confirmation modal appears.
 

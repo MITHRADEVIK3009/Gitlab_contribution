@@ -27,9 +27,6 @@ boards_epic_board_recent_visits:
 boards_epic_user_preferences:
   index_boards_epic_user_preferences_on_board_user_epic_unique:
     - index_boards_epic_user_preferences_on_board_id
-ci_build_trace_metadata:
-  index_ci_build_trace_metadata_on_trace_artifact_id:
-    - index_ci_build_trace_metadata_on_trace_artifact_id_partition_id
 ci_job_artifacts:
   index_ci_job_artifacts_on_id_project_id_and_created_at:
     - index_ci_job_artifacts_on_project_id
@@ -37,9 +34,6 @@ ci_job_artifacts:
     - index_ci_job_artifacts_on_project_id
   index_ci_job_artifacts_on_project_id_and_id:
     - index_ci_job_artifacts_on_project_id
-ci_job_artifact_states:
-  index_ci_job_artifact_states_on_job_artifact_id:
-    - index_ci_job_artifact_states_on_job_artifact_id_partition_id
 ci_pipeline_artifacts:
   index_ci_pipeline_artifacts_on_pipeline_id_and_file_type:
     - index_ci_pipeline_artifacts_on_pipeline_id
@@ -105,19 +99,6 @@ ml_models:
 p_ci_runner_machine_builds:
   index_p_ci_runner_machine_builds_on_runner_machine_id:
     - index_ci_runner_machine_builds_on_runner_machine_id
-packages_debian_group_distributions:
-  uniq_pkgs_debian_group_distributions_group_id_and_codename:
-    - index_packages_debian_group_distributions_on_group_id
-  uniq_pkgs_debian_group_distributions_group_id_and_suite:
-    - index_packages_debian_group_distributions_on_group_id
-packages_debian_project_distributions:
-  uniq_pkgs_debian_project_distributions_project_id_and_codename:
-    - index_packages_debian_project_distributions_on_project_id
-  uniq_pkgs_debian_project_distributions_project_id_and_suite:
-    - index_packages_debian_project_distributions_on_project_id
-packages_tags:
-  index_packages_tags_on_package_id_and_updated_at:
-    - index_packages_tags_on_package_id
 pages_domains:
   index_pages_domains_on_project_id_and_enabled_until:
     - index_pages_domains_on_project_id
@@ -141,9 +122,6 @@ project_compliance_standards_adherence:
 project_repositories:
   index_project_repositories_on_shard_id_and_project_id:
     - index_project_repositories_on_shard_id
-protected_environments:
-  index_protected_environments_on_project_id_and_name:
-    - index_protected_environments_on_project_id
 protected_tags:
   index_protected_tags_on_project_id_and_name:
     - index_protected_tags_on_project_id
@@ -157,8 +135,6 @@ sbom_component_versions:
   index_sbom_component_versions_on_component_id_and_version:
     - index_sbom_component_versions_on_component_id
 sbom_occurrences:
-  index_sbom_occurrences_for_input_file_path_search:
-    - index_sbom_occurrences_on_project_id_component_id
   index_sbom_occurrences_on_project_id_and_component_id_and_id:
     - index_sbom_occurrences_on_project_id_component_id
 search_namespace_index_assignments:
@@ -178,9 +154,6 @@ term_agreements:
 todos:
   index_todos_on_author_id_and_created_at:
     - index_todos_on_author_id
-user_callouts:
-  index_user_callouts_on_user_id_and_feature_name:
-    - index_user_callouts_on_user_id
 vulnerabilities:
   index_vulnerabilities_project_id_state_severity_default_branch:
     - index_vulnerabilities_on_project_id_and_state_and_severity

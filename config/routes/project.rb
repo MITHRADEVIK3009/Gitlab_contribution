@@ -334,7 +334,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
             get :search
           end
 
-          resources :deployments, only: [:index] do
+          resources :deployments, only: [:index, :show] do
             member do
               get :metrics
               get :additional_metrics
@@ -408,7 +408,6 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         # its preferable to keep it below all other project routes
         draw :repository
         draw :wiki
-        draw :gcp
 
         namespace :import do
           resource :jira, only: [:show], controller: :jira
@@ -444,6 +443,12 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           end
         end
 
+        namespace :integrations do
+          resource :slash_commands, only: [:show] do
+            post :confirm
+          end
+        end
+
         get :planning_hierarchy
 
         resources :badges, only: [] do
@@ -465,7 +470,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         namespace :ml do
           resources :experiments, only: [:index, :show, :destroy], controller: 'experiments', param: :iid
           resources :candidates, only: [:show, :destroy], controller: 'candidates', param: :iid
-          resources :models, only: [:index, :show, :destroy], controller: 'models', param: :model_id do
+          resources :models, only: [:index, :show, :destroy, :new], controller: 'models', param: :model_id do
             resources :versions, only: [:show], controller: 'model_versions', param: :model_version_id
           end
         end

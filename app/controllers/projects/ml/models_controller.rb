@@ -4,23 +4,15 @@ module Projects
   module Ml
     class ModelsController < ::Projects::ApplicationController
       before_action :authorize_read_model_registry!
-      before_action :authorize_write_model_registry!, only: [:destroy]
+      before_action :authorize_write_model_registry!, only: [:destroy, :new]
       before_action :set_model, only: [:show, :destroy]
       feature_category :mlops
 
       MAX_MODELS_PER_PAGE = 20
 
-      def index
-        find_params = params
-                        .transform_keys(&:underscore)
-                        .permit(:name, :order_by, :sort)
+      def index; end
 
-        finder = ::Projects::Ml::ModelFinder.new(@project, find_params)
-
-        @paginator = finder.execute.keyset_paginate(cursor: params[:cursor], per_page: MAX_MODELS_PER_PAGE)
-
-        @model_count = finder.count
-      end
+      def new; end
 
       def show; end
 

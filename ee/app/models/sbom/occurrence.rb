@@ -7,10 +7,12 @@ module Sbom
     include IgnorableColumns
 
     belongs_to :component, optional: false
+    belongs_to :source_package
     belongs_to :component_version
     belongs_to :project, optional: false
     belongs_to :pipeline, class_name: 'Ci::Pipeline'
     belongs_to :source
+    belongs_to :source_package, optional: true
 
     has_many :occurrences_vulnerabilities,
       class_name: 'Sbom::OccurrencesVulnerability',
@@ -34,7 +36,9 @@ module Sbom
     delegate :purl_type, to: :component
     delegate :component_type, to: :component
     delegate :version, to: :component_version, allow_nil: true
-    delegate :packager, to: :source, allow_nil: true
+    delegate :source_package_name, to: :component_version, allow_nil: true
+
+    alias_attribute :packager, :package_manager
 
     scope :order_by_id, -> { order(id: :asc) }
 
@@ -61,11 +65,19 @@ module Sbom
     end
 
     scope :by_licenses, ->(licenses, depth: 1) do
-      query_parts = (0..depth).map do |index|
+      unknown, ids = licenses.partition { |id| id.casecmp?("unknown") }
+
+      id_filters = (0..depth).map do |index|
         "(licenses#>'{#{index},spdx_identifier}' ?| array[:licenses])"
       end
 
-      where(query_parts.join(' OR '), licenses: Array(licenses))
+      query_parts = []
+      query_parts.append(*id_filters) if ids.present?
+      query_parts.append("licenses = '[]'") if unknown.present?
+
+      return none unless query_parts.present?
+
+      where(query_parts.join(' OR '), licenses: Array(ids))
     end
 
     scope :by_project_ids, ->(project_ids) { where(project_id: project_ids) }
@@ -78,13 +90,21 @@ module Sbom
       where(component: components)
     end
 
+    scope :filter_by_source_packages, ->(source_packages) do
+      where(source_package: source_packages)
+    end
+
     scope :filter_by_component_names, ->(component_names) do
       where(component_name: component_names)
     end
 
     scope :filter_by_search_with_component_and_group, ->(search, component_id, group) do
-      includes(project: :namespace).where('input_file_path ILIKE ?', "%#{sanitize_sql_like(search.to_s)}%") # rubocop:disable GitlabSecurity/SqlInjection
-                                   .where(component_id: component_id, project: group.all_projects)
+      relation = includes(project: :namespace).where(component_version_id: component_id, project: group.all_projects)
+      if search.present?
+        relation.where('input_file_path ILIKE ?', "%#{sanitize_sql_like(search.to_s)}%") # rubocop:disable GitlabSecurity/SqlInjection -- This cop is a false positive as we are using parameterization via ?
+      else
+        relation
+      end
     end
 
     scope :with_component, -> { includes(:component) }
@@ -112,7 +132,7 @@ module Sbom
     def location
       {
         blob_path: input_file_blob_path,
-        path: source&.input_file_path,
+        path: input_file_path,
         top_level: false,
         ancestors: nil
       }
@@ -121,9 +141,9 @@ module Sbom
     private
 
     def input_file_blob_path
-      return unless source&.input_file_path.present?
+      return unless input_file_path.present?
 
-      Gitlab::Routing.url_helpers.project_blob_path(project, File.join(commit_sha, source.input_file_path))
+      Gitlab::Routing.url_helpers.project_blob_path(project, File.join(commit_sha, input_file_path))
     end
 
     def self.highest_severity_arel_nodes(direction)

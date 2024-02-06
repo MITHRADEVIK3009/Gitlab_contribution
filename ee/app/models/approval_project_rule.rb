@@ -34,10 +34,18 @@ class ApprovalProjectRule < ApplicationRecord
 
   attribute :severity_levels, default: DEFAULT_SEVERITIES
 
-  scope :not_from_scan_result_policy, -> { where(report_type: nil).or(where.not(report_type: [:scan_finding, :license_scanning])) }
-  scope :report_approver_without_scan_finding, -> { report_approver.where.not(report_type: [:scan_finding, :license_scanning]) }
+  scope :not_from_scan_result_policy, -> { where(report_type: nil).or(where.not(report_type: [:scan_finding, :license_scanning, :any_merge_request])) }
+  scope :report_approver_without_scan_finding, -> { report_approver.where.not(report_type: [:scan_finding, :license_scanning, :any_merge_request]) }
   scope :for_all_branches, -> { where.missing(:protected_branches).where(applies_to_all_protected_branches: false) }
   scope :for_all_protected_branches, -> { where.missing(:protected_branches).where(applies_to_all_protected_branches: true) }
+  scope :for_project, ->(project_id) { where(project_id: project_id) }
+  scope :with_unique_policies_for_protected_branch, ->(protected_branch) {
+    where(security_orchestration_policy_configuration_id: nil)
+      .or(where(id: joins(:protected_branches)
+                      .where(protected_branches: protected_branch)
+                      .group(:security_orchestration_policy_configuration_id, :orchestration_policy_idx)
+                      .select(arel_table[:id].minimum.as('id'))))
+  }
 
   alias_method :code_owner, :code_owner?
 
@@ -88,7 +96,6 @@ class ApprovalProjectRule < ApplicationRecord
       rule = merge_request_report_approver_rule(merge_request)
       rule.update!(report_approver_attributes)
 
-      next rule unless Feature.enabled?(:scan_result_any_merge_request, merge_request.project)
       next rule unless rule.scan_result_policy_id
 
       Security::ScanResultPolicyViolation.upsert_all(
@@ -114,10 +121,12 @@ class ApprovalProjectRule < ApplicationRecord
   end
 
   def vulnerability_states_for_branch(branch = project.default_branch)
+    states = self.vulnerability_states.presence || DEFAULT_VULNERABILITY_STATUSES
+
     if applies_to_branch?(branch)
-      self.vulnerability_states
+      states
     else
-      self.vulnerability_states.select { |state| NEWLY_DETECTED == state }
+      states & NEWLY_DETECTED_STATUSES
     end
   end
 

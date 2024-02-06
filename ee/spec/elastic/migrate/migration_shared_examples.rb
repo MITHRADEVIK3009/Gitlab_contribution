@@ -468,3 +468,304 @@ RSpec.shared_examples 'a deprecated Advanced Search migration' do |version|
     end
   end
 end
+
+RSpec.shared_examples 'migration reindexes all data' do
+  let(:migration) { described_class.new(version) }
+  let(:klass) { objects.first.class }
+
+  before do
+    stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    set_elasticsearch_migration_to(version, including: false)
+
+    # ensure objects are indexed
+    objects
+
+    ensure_elasticsearch_index!
+  end
+
+  describe 'QueryRecorder to check N+1' do
+    it 'avoids N+1 queries' do
+      allow(migration).to receive(:limit_per_iteration).and_return(1)
+
+      control = ActiveRecord::QueryRecorder.new(skip_cached: false) { migration.migrate }
+
+      create_list(klass.name.downcase.to_sym, objects.size)
+      ensure_elasticsearch_index!
+
+      expect { migration.migrate }.to issue_same_number_of_queries_as(control)
+    end
+  end
+
+  describe 'migration_options' do
+    it 'has migration options set', :aggregate_failures do
+      expect(migration).to be_batched
+      expect(migration.throttle_delay).to eq(expected_throttle_delay)
+      expect(migration.batch_size).to eq(expected_batch_size)
+    end
+  end
+
+  describe '.migrate' do
+    subject { migration.migrate }
+
+    context 'when migration is already completed' do
+      before do
+        migration.set_migration_state(current_id: objects.map(&:id).max)
+      end
+
+      it 'does not modify data' do
+        expect(::Elastic::ProcessInitialBookkeepingService).not_to receive(:track!)
+
+        subject
+      end
+    end
+
+    context 'migration process' do
+      before do
+        stub_ee_application_setting(elasticsearch_limit_indexing?: true)
+        migration.set_migration_state(current_id: 0)
+      end
+
+      it 'respects the limiting setting' do
+        if migration.respect_limited_indexing?
+
+          allow(migration.document_type).to receive(:maintaining_elasticsearch?).and_return(false)
+          expected_count = 0
+        else
+          expected_count = objects.size
+        end
+
+        expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!).once.and_call_original do |*tracked_refs|
+          expect(tracked_refs.count).to eq(expected_count)
+        end
+        subject
+
+        ensure_elasticsearch_index!
+
+        expect(migration.completed?).to be_truthy
+      end
+
+      it 'updates all documents' do
+        expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!).once.and_call_original do |*tracked_refs|
+          expect(tracked_refs.count).to eq(objects.size)
+        end
+
+        subject
+
+        ensure_elasticsearch_index!
+
+        expect(migration.completed?).to be_truthy
+      end
+
+      it 'processes in batches', :aggregate_failures do
+        allow(migration).to receive(:batch_size).and_return(1)
+        allow(migration).to receive(:limit_per_iteration).and_return(1)
+
+        expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!).exactly(objects.size).times.and_call_original
+
+        # cannot use subject in spec because it is memoized
+        migration.migrate
+
+        ensure_elasticsearch_index!
+
+        migration.migrate
+
+        ensure_elasticsearch_index!
+
+        migration.migrate
+
+        ensure_elasticsearch_index!
+
+        expect(migration.completed?).to be_truthy
+      end
+    end
+  end
+
+  describe '.completed?' do
+    context 'when all data has been backfilled' do
+      before do
+        migration.set_migration_state(current_id: objects.map(&:id).max)
+      end
+
+      specify { expect(migration).to be_completed }
+    end
+
+    context 'when some data is left to be backfilled' do
+      before do
+        migration.set_migration_state(current_id: 0)
+      end
+
+      specify { expect(migration).not_to be_completed }
+    end
+  end
+end
+
+RSpec.shared_examples 'migration deletes documents based on schema version' do
+  let(:migration) { described_class.new(version) }
+  let(:klass) { objects.first.class }
+  let(:helper) { Gitlab::Elastic::Helper.new }
+  let(:client) { ::Gitlab::Search::Client.new }
+
+  before do
+    stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    set_elasticsearch_migration_to(version, including: false)
+    allow(migration).to receive(:helper).and_return(helper)
+    allow(migration).to receive(:client).and_return(client)
+
+    # ensure objects are indexed
+    objects
+
+    ensure_elasticsearch_index!
+  end
+
+  after do
+    update_by_query(objects, { source: "ctx._source.schema_version=#{migration.schema_version}" })
+  end
+
+  describe 'migration_options' do
+    it 'has migration options set', :aggregate_failures do
+      expect(migration).to be_batched
+      expect(migration.throttle_delay).to eq(expected_throttle_delay)
+      expect(migration.batch_size).to eq(expected_batch_size)
+    end
+  end
+
+  describe '.migrate', :elastic, :sidekiq_inline do
+    subject { migration.migrate }
+
+    context 'when migration fails' do
+      context 'and es responds with errors' do
+        before do
+          allow(client).to receive(:delete_by_query).and_return('task' => 'task_1')
+        end
+
+        context 'when a task throws an error' do
+          before do
+            update_by_query(objects, { source: "ctx._source.schema_version=#{migration.schema_version.pred}" })
+            allow(helper).to receive(:task_status).and_return('error' => ['failed'])
+            migration.migrate
+          end
+
+          it 'resets task_id' do
+            expect { migration.migrate }.to raise_error(/Failed to delete/)
+            expect(migration.migration_state).to match(task_id: nil, documents_remaining: anything)
+          end
+        end
+
+        context 'when delete_by_query fails' do
+          before do
+            allow(client).to receive(:delete_by_query).and_return('failures' => 'failed')
+            update_by_query(objects, { source: "ctx._source.schema_version=#{migration.schema_version.pred}" })
+          end
+
+          it 'resets task_id' do
+            expect { migration.migrate }.to raise_error(/Failed to delete/)
+            expect(migration.migration_state).to match(task_id: nil, documents_remaining: anything)
+          end
+        end
+      end
+    end
+
+    context 'when migration is already completed' do
+      it 'does not modify data' do
+        expect(::Elastic::ProcessInitialBookkeepingService).not_to receive(:track!)
+        expect(objects.all? { |o| o.__elasticsearch__.as_indexed_json['schema_version'] >= migration.schema_version }).to be true
+
+        subject
+      end
+    end
+
+    context 'migration process' do
+      before do
+        update_by_query(objects, { source: "ctx._source.schema_version=#{migration.schema_version.pred}" })
+      end
+
+      context 'when task in progress' do
+        before do
+          allow(migration).to receive(:completed?).and_return(false)
+          allow(migration).to receive(:client).and_return(client)
+          allow(helper).to receive(:task_status).and_return('completed' => false)
+          migration.set_migration_state(task_id: 'task_1')
+        end
+
+        it 'does nothing if task is not completed' do
+          migration.migrate
+          expect(client).not_to receive(:delete_by_query)
+          migration.set_migration_state(task_id: nil)
+        end
+      end
+
+      context 'when documents are still present in the index' do
+        it 'removes documents from the index' do
+          expect(migration.completed?).to be_falsey
+          migration.migrate
+          expect(migration.migration_state).to match(documents_remaining: anything, task_id: anything)
+          # the migration might not complete after the initial task is created
+          # so make sure it actually completes
+          10.times do
+            migration.migrate
+            break if migration.completed?
+
+            sleep 0.01
+          end
+
+          migration.migrate # To set a pristine state
+          expect(migration.completed?).to be_truthy
+          expect(migration.migration_state).to match(task_id: nil, documents_remaining: 0)
+        end
+
+        context 'and task in progress' do
+          it 'does nothing if task is not completed' do
+            allow(migration).to receive(:completed?).and_return(false)
+            allow(helper).to receive(:task_status).and_return('completed' => false)
+            migration.set_migration_state(task_id: 'task_1')
+            migration.migrate
+            expect(client).not_to receive(:delete_by_query)
+          end
+        end
+      end
+    end
+  end
+
+  describe '.completed?' do
+    context 'when all data has been deleted' do
+      before do
+        update_by_query(objects, { source: "ctx._source.schema_version=#{migration.schema_version}" })
+      end
+
+      specify { expect(migration).to be_completed }
+    end
+
+    context 'when some data is left to be deleted' do
+      before do
+        update_by_query(objects, { source: "ctx._source.schema_version=#{migration.schema_version.pred}" })
+      end
+
+      specify { expect(migration).not_to be_completed }
+    end
+  end
+
+  private
+
+  def update_by_query(objects, script)
+    object_ids = objects.map(&:id)
+    client.update_by_query({
+                             index: migration.index_name,
+                             wait_for_completion: true, # run synchronously
+                             refresh: true, # make operation visible to search
+                             body: {
+                               script: script,
+                               query: {
+                                 bool: {
+                                   must: [
+                                     {
+                                       terms: {
+                                         id: object_ids
+                                       }
+                                     }
+                                   ]
+                                 }
+                               }
+                             }
+                           })
+  end
+end

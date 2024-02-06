@@ -243,7 +243,7 @@ export default {
       return [
         {
           href: `${this.mr.pipeline.path}/security`,
-          text: this.$options.i18n.fullReport,
+          text: this.$options.i18n.viewAllPipelineFindings,
           trackFullReportClicked: true,
         },
       ];
@@ -660,7 +660,6 @@ export default {
         :finding-uuid="modalData.vulnerability.uuid"
         :pipeline-iid="pipelineIid"
         :project-full-path="mr.targetProjectFullPath"
-        :has-create-issue-path="hasCreateIssuePath"
         @hidden="clearModalData"
         @dismissed="updateFindingState('dismissed')"
         @detected="updateFindingState('detected')"

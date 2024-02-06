@@ -42,6 +42,21 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
       project.add_developer(owner)
     end
 
+    shared_examples_for 'MergeRequests::ApprovalsResetEvent published' do
+      it 'publishes MergeRequests::ApprovalsResetEvent' do
+        expect { action }
+          .to publish_event(MergeRequests::ApprovalsResetEvent)
+          .with(expected_data)
+      end
+    end
+
+    shared_examples_for 'MergeRequests::ApprovalsResetEvent not published' do
+      it 'does not publish MergeRequests::ApprovalsResetEvent' do
+        expect { action }
+          .not_to publish_event(MergeRequests::ApprovalsResetEvent)
+      end
+    end
+
     context 'as default' do
       let(:patch_id_sha) { nil }
 
@@ -70,7 +85,7 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
       end
 
       it 'resets all approvals and does not create new todos for approvers' do
-        service.execute("refs/heads/master", newrev)
+        service.execute('refs/heads/master', newrev)
         merge_request.reload
 
         expect(merge_request.approvals).to be_empty
@@ -80,7 +95,7 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
       it 'removes the unmergeable flag after the service is run' do
         merge_request.approval_state.temporarily_unapprove!
 
-        service.execute("refs/heads/master", newrev)
+        service.execute('refs/heads/master', newrev)
         merge_request.reload
 
         expect(merge_request.approval_state.temporarily_unapproved?).to be_falsey
@@ -94,15 +109,32 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         let(:action) { service.execute('refs/heads/master', newrev) }
       end
 
+      it_behaves_like 'MergeRequests::ApprovalsResetEvent published' do
+        let(:action) { service.execute('refs/heads/master', newrev) }
+
+        let(:expected_data) do
+          {
+            current_user_id: current_user.id,
+            merge_request_id: merge_request.id,
+            cause: 'new_push',
+            approver_ids: merge_request.approvals.pluck(:user_id)
+          }
+        end
+      end
+
       context 'when approvals patch_id_sha matches MergeRequest#current_patch_id_sha' do
         let(:patch_id_sha) { merge_request.current_patch_id_sha }
 
         it 'does not delete approvals' do
-          service.execute("refs/heads/master", newrev)
+          service.execute('refs/heads/master', newrev)
 
           merge_request.reload
 
           expect(merge_request.approvals).to contain_exactly(approval_1, approval_2)
+        end
+
+        it_behaves_like 'MergeRequests::ApprovalsResetEvent not published' do
+          let(:action) { service.execute('refs/heads/master', newrev) }
         end
       end
     end
@@ -138,7 +170,7 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         expect(service).to receive(:delete_approvals).and_call_original
         expect(service).not_to receive(:reset_approvals)
 
-        service.execute("refs/heads/master", newrev, skip_reset_checks: true)
+        service.execute('refs/heads/master', newrev, skip_reset_checks: true)
 
         merge_request.reload
 
@@ -150,7 +182,7 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         expect(service).to receive(:reset_approvals?).and_return(false)
 
         expect do
-          service.execute("refs/heads/master", newrev)
+          service.execute('refs/heads/master', newrev)
           merge_request.reload
         end.not_to change { merge_request.approvals.length }
 
@@ -158,7 +190,7 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         expect(service).to receive(:delete_approvals).and_call_original
         expect(service).not_to receive(:reset_approvals)
 
-        service.execute("refs/heads/master", newrev, skip_reset_checks: true)
+        service.execute('refs/heads/master', newrev, skip_reset_checks: true)
 
         merge_request.reload
 
@@ -166,15 +198,32 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         expect(approval_todos(merge_request)).to be_empty
       end
 
+      it_behaves_like 'MergeRequests::ApprovalsResetEvent published' do
+        let(:action) { service.execute('refs/heads/master', newrev, skip_reset_checks: true) }
+
+        let(:expected_data) do
+          {
+            current_user_id: current_user.id,
+            merge_request_id: merge_request.id,
+            cause: 'new_push',
+            approver_ids: merge_request.approvals.pluck(:user_id)
+          }
+        end
+      end
+
       context 'when approvals patch_id_sha matches MergeRequest#current_patch_id_sha' do
         let(:patch_id_sha) { merge_request.current_patch_id_sha }
 
         it 'does not delete approvals' do
-          service.execute("refs/heads/master", newrev, skip_reset_checks: true)
+          service.execute('refs/heads/master', newrev, skip_reset_checks: true)
 
           merge_request.reload
 
           expect(merge_request.approvals).to contain_exactly(approval_1, approval_2)
+        end
+
+        it_behaves_like 'MergeRequests::ApprovalsResetEvent not published' do
+          let(:action) { service.execute('refs/heads/master', newrev, skip_reset_checks: true) }
         end
       end
     end
@@ -228,19 +277,20 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         )
       end
 
-      let_it_be(:merge_request) do
-        create(:merge_request,
-          author: current_user,
-          source_project: project,
-          source_branch: 'feature',
-          target_project: project,
-          target_branch: 'master'
+      let_it_be(:feature2_change_unrelated_to_codeowners) do
+        project.repository.add_branch(current_user, 'feature2', 'feature')
+        project.repository.create_file(
+          current_user,
+          'file.txt',
+          'text',
+          message: 'text file',
+          branch_name: 'feature2'
         )
       end
 
-      let(:patch_id_sha) { nil }
+      let(:patch_id_sha) { previous_merge_request_diff.patch_id_sha }
 
-      let!(:approval_1) do
+      let(:security_approval) do
         create(
           :approval,
           merge_request: merge_request,
@@ -249,7 +299,7 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         )
       end
 
-      let!(:approval_2) do
+      let(:js_approval) do
         create(
           :approval,
           merge_request: merge_request,
@@ -258,7 +308,7 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         )
       end
 
-      let!(:approval_3) do
+      let(:rb_approval) do
         create(
           :approval,
           merge_request: merge_request,
@@ -267,8 +317,28 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         )
       end
 
+      let!(:previous_merge_request_diff) do
+        create(:merge_request_diff,
+          merge_request: merge_request,
+          head_commit_sha: feature_sha2,
+          start_commit_sha: merge_request.target_branch_sha,
+          base_commit_sha: merge_request.target_branch_sha
+        )
+      end
+
+      let!(:merge_request) do
+        create(:merge_request,
+          # Skip creating the diff so we can specify them for the context
+          :skip_diff_creation,
+          author: current_user,
+          source_project: project,
+          source_branch: 'feature',
+          target_project: project,
+          target_branch: 'master'
+        )
+      end
+
       before do
-        ::MergeRequests::SyncCodeOwnerApprovalRules.new(merge_request).execute
         perform_enqueued_jobs do
           merge_request.update!(approver_ids: [approver.id, owner.id, current_user.id])
         end
@@ -277,14 +347,112 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         merge_request.approval_rules.regular.each do |rule|
           rule.users = [security]
         end
+
+        previous_merge_request_diff
+        merge_request.create_merge_request_diff
+
+        # Instantiate these after the MergeRequestDiff we will use for patch_id_sha
+        security_approval
+        js_approval
+        rb_approval
+        ::MergeRequests::SyncCodeOwnerApprovalRules.new(merge_request).execute
       end
 
-      it 'resets code owner approvals with changes' do
-        service.execute("feature", feature_sha3)
-        merge_request.reload
+      context 'when the latest push is related to codeowners' do
+        it 'resets code owner approvals with changes' do
+          service.execute('feature', feature_sha3)
+          merge_request.reload
 
-        expect(merge_request.approvals.count).to be(2)
-        expect(merge_request.approvals).to contain_exactly(approval_1, approval_2)
+          expect(merge_request.approvals.count).to eq(2)
+          expect(merge_request.approvals).to contain_exactly(security_approval, js_approval)
+        end
+
+        it_behaves_like 'MergeRequests::ApprovalsResetEvent published' do
+          let(:action) { service.execute('feature', feature_sha3) }
+
+          let(:expected_data) do
+            {
+              current_user_id: current_user.id,
+              merge_request_id: merge_request.id,
+              cause: 'new_push',
+              approver_ids: [rb_approval.user_id]
+            }
+          end
+        end
+      end
+
+      context 'when the latest push affects multiple codeowners entries' do
+        let(:previous_merge_request_diff) do
+          create(:merge_request_diff,
+            merge_request: merge_request,
+            head_commit_sha: feature_sha1,
+            start_commit_sha: merge_request.target_branch_sha,
+            base_commit_sha: merge_request.target_branch_sha
+          )
+        end
+
+        it 'resets code owner approvals with changes' do
+          service.execute('feature', feature_sha3)
+          merge_request.reload
+
+          expect(merge_request.approvals.count).to eq(1)
+          expect(merge_request.approvals).to contain_exactly(security_approval)
+        end
+
+        it_behaves_like 'MergeRequests::ApprovalsResetEvent published' do
+          let(:action) { service.execute('feature', feature_sha3) }
+
+          let(:expected_data) do
+            {
+              current_user_id: current_user.id,
+              merge_request_id: merge_request.id,
+              cause: 'new_push',
+              approver_ids: [js_approval.user_id, rb_approval.user_id]
+            }
+          end
+        end
+      end
+
+      context 'when the latest push is not related to codeowners' do
+        let!(:merge_request) do
+          create(:merge_request,
+            # Skip creating the diff so we can specify them for the context
+            :skip_diff_creation,
+            author: current_user,
+            source_project: project,
+            source_branch: 'feature2',
+            target_project: project,
+            target_branch: 'master'
+          )
+        end
+
+        before do
+          ::MergeRequests::SyncCodeOwnerApprovalRules.new(merge_request).execute
+        end
+
+        context 'and codeowners related changes were in a previous push' do
+          let(:previous_merge_request_diff) do
+            create(:merge_request_diff,
+              merge_request: merge_request,
+              head_commit_sha: feature_sha3,
+              start_commit_sha: merge_request.target_branch_sha,
+              base_commit_sha: merge_request.target_branch_sha
+            )
+          end
+
+          it 'does not reset code owner approvals' do
+            expect do
+              service.execute('feature2', feature2_change_unrelated_to_codeowners)
+            end.not_to change {
+              merge_request.reload.approvals.count
+            }
+            expect(merge_request.approvals).to contain_exactly(security_approval, js_approval, rb_approval)
+          end
+
+          it_behaves_like 'MergeRequests::ApprovalsResetEvent not published' do
+            let(:action) { service.execute('feature2', feature2_change_unrelated_to_codeowners) }
+          end
+        end
       end
 
       it_behaves_like 'triggers GraphQL subscription mergeRequestMergeStatusUpdated' do
@@ -299,11 +467,15 @@ RSpec.describe MergeRequests::ResetApprovalsService, feature_category: :code_rev
         let(:patch_id_sha) { merge_request.current_patch_id_sha }
 
         it 'does not delete any code owner approvals' do
-          service.execute("feature", feature_sha3)
+          service.execute('feature', feature_sha3)
           merge_request.reload
 
-          expect(merge_request.approvals.count).to be(3)
-          expect(merge_request.approvals).to contain_exactly(approval_1, approval_2, approval_3)
+          expect(merge_request.approvals.count).to eq(3)
+          expect(merge_request.approvals).to contain_exactly(security_approval, js_approval, rb_approval)
+        end
+
+        it_behaves_like 'MergeRequests::ApprovalsResetEvent not published' do
+          let(:action) { service.execute('feature', feature_sha3) }
         end
       end
     end

@@ -1,23 +1,26 @@
 <script>
-import { GlAlert } from '@gitlab/ui';
-import { n__ } from '~/locale';
-import PackagesListLoader from '~/packages_and_registries/shared/components/packages_list_loader.vue';
-import RegistryList from '~/packages_and_registries/shared/components/registry_list.vue';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { makeLoadVersionsErrorMessage } from '~/ml/model_registry/translations';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
+import { s__ } from '~/locale';
 import getModelVersionsQuery from '../graphql/queries/get_model_versions.query.graphql';
-import { GRAPHQL_PAGE_SIZE, MODEL_ENTITIES } from '../constants';
+import {
+  GRAPHQL_PAGE_SIZE,
+  LIST_KEY_CREATED_AT,
+  LIST_KEY_VERSION,
+  MODEL_ENTITIES,
+  SORT_KEY_CREATED_AT,
+  SORT_KEY_ORDER,
+} from '../constants';
+import SearchableList from './searchable_list.vue';
 import EmptyState from './empty_state.vue';
 import ModelVersionRow from './model_version_row.vue';
 
 export default {
   components: {
     EmptyState,
-    GlAlert,
     ModelVersionRow,
-    PackagesListLoader,
-    RegistryList,
+    SearchableList,
   },
   props: {
     modelId: {
@@ -29,6 +32,8 @@ export default {
     return {
       modelVersions: {},
       errorMessage: undefined,
+      skipQueries: true,
+      queryVariables: {},
     };
   },
   apollo: {
@@ -41,8 +46,10 @@ export default {
         return data.mlModel?.versions ?? {};
       },
       error(error) {
-        this.errorMessage = makeLoadVersionsErrorMessage(error.message);
-        Sentry.captureException(error);
+        this.handleError(error);
+      },
+      skip() {
+        return this.skipQueries;
       },
     },
   },
@@ -50,88 +57,66 @@ export default {
     gid() {
       return convertToGraphQLId('Ml::Model', this.modelId);
     },
-    isListEmpty() {
-      return this.count === 0;
-    },
     isLoading() {
       return this.$apollo.queries.modelVersions.loading;
     },
     pageInfo() {
       return this.modelVersions?.pageInfo ?? {};
     },
-    listTitle() {
-      return n__('%d version', '%d versions', this.versions.length);
-    },
-    queryVariables() {
-      return {
-        id: this.gid,
-        first: GRAPHQL_PAGE_SIZE,
-      };
-    },
     versions() {
       return this.modelVersions?.nodes ?? [];
     },
-    count() {
-      return this.modelVersions?.count ?? 0;
-    },
   },
   methods: {
-    fetchPreviousVersionsPage() {
-      const variables = {
-        ...this.queryVariables,
-        first: null,
-        last: GRAPHQL_PAGE_SIZE,
-        before: this.pageInfo?.startCursor,
-      };
-      this.$apollo.queries.modelVersions.fetchMore({
-        variables,
-        updateQuery: (previousResult, { fetchMoreResult }) => {
-          return fetchMoreResult;
-        },
-      });
-    },
-    fetchNextVersionsPage() {
-      const variables = {
-        ...this.queryVariables,
+    fetchPage(variables) {
+      this.queryVariables = {
+        id: this.gid,
         first: GRAPHQL_PAGE_SIZE,
-        last: null,
-        after: this.pageInfo?.endCursor,
+        ...variables,
+        version: variables.name,
+        orderBy: variables.orderBy?.toUpperCase() || SORT_KEY_CREATED_AT,
+        sort: variables.sort?.toUpperCase() || SORT_KEY_ORDER,
       };
 
-      this.$apollo.queries.modelVersions.fetchMore({
-        variables,
-        updateQuery: (previousResult, { fetchMoreResult }) => {
-          return fetchMoreResult;
-        },
-      });
+      this.errorMessage = null;
+      this.skipQueries = false;
+
+      this.$apollo.queries.modelVersions.fetchMore({});
+    },
+    handleError(error) {
+      this.errorMessage = makeLoadVersionsErrorMessage(error.message);
+      Sentry.captureException(error);
     },
   },
   modelVersionEntity: MODEL_ENTITIES.modelVersion,
+  sortableFields: [
+    {
+      orderBy: LIST_KEY_VERSION,
+      label: s__('MlExperimentTracking|Version'),
+    },
+    {
+      orderBy: LIST_KEY_CREATED_AT,
+      label: s__('MlExperimentTracking|Created at'),
+    },
+  ],
 };
 </script>
 <template>
-  <div>
-    <div v-if="isLoading">
-      <packages-list-loader />
-    </div>
-    <gl-alert v-else-if="errorMessage" variant="danger" :dismissible="false">{{
-      errorMessage
-    }}</gl-alert>
-    <empty-state v-else-if="isListEmpty" :entity-type="$options.modelVersionEntity" />
-    <div v-else>
-      <registry-list
-        :hidden-delete="true"
-        :is-loading="isLoading"
-        :items="versions"
-        :pagination="pageInfo"
-        :title="listTitle"
-        @prev-page="fetchPreviousVersionsPage"
-        @next-page="fetchNextVersionsPage"
-      >
-        <template #default="{ item }">
-          <model-version-row :model-version="item" />
-        </template>
-      </registry-list>
-    </div>
-  </div>
+  <searchable-list
+    show-search
+    :page-info="pageInfo"
+    :items="versions"
+    :error-message="errorMessage"
+    :is-loading="isLoading"
+    :sortable-fields="$options.sortableFields"
+    @fetch-page="fetchPage"
+  >
+    <template #empty-state>
+      <empty-state :entity-type="$options.modelVersionEntity" />
+    </template>
+
+    <template #item="{ item }">
+      <model-version-row :model-version="item" />
+    </template>
+  </searchable-list>
 </template>

@@ -10,7 +10,6 @@ module Gitlab
     ALL_CLASSES = [
       Gitlab::Redis::BufferedCounter,
       Gitlab::Redis::Cache,
-      Gitlab::Redis::ClusterSharedState,
       Gitlab::Redis::DbLoadBalancing,
       Gitlab::Redis::FeatureFlag,
       Gitlab::Redis::Queues,
@@ -19,6 +18,7 @@ module Gitlab
       Gitlab::Redis::RepositoryCache,
       Gitlab::Redis::Sessions,
       Gitlab::Redis::SharedState,
+      Gitlab::Redis::SidekiqStatusMigrator,
       Gitlab::Redis::TraceChunks,
       Gitlab::Redis::Chat,
       Gitlab::Redis::Workhorse

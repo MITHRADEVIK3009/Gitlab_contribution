@@ -12,8 +12,6 @@ module TrialStatusWidgetHelper
     )
 
     base_attrs.merge(
-      track_action: 'click_button',
-      track_label: 'trial_status_popover_hand_raise_lead_form',
       days_remaining: trial_status.days_remaining,
       target_id: base_attrs[:container_id],
       trial_end_date: trial_status.ends_on
@@ -41,7 +39,8 @@ module TrialStatusWidgetHelper
     {
       container_id: 'trial-status-sidebar-widget',
       plan_name: group.gitlab_subscription.plan_title,
-      plans_href: group_billings_path(group)
+      plans_href: group_billings_path(group),
+      trial_discover_page_path: group_discover_path(group)
     }
   end
 end

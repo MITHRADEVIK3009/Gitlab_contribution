@@ -384,6 +384,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           _, updates, _ = service.execute(content, issuable)
 
           expect(updates).to eq(spend_time: {
+                                  category: nil,
                                   duration: 3600,
                                   user_id: developer.id,
                                   spent_at: DateTime.current
@@ -398,6 +399,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           _, updates, _ = service.execute(content, issuable)
 
           expect(updates).to eq(spend_time: {
+                                  category: nil,
                                   duration: -7200,
                                   user_id: developer.id,
                                   spent_at: DateTime.current
@@ -417,6 +419,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         _, updates, _ = service.execute(content, issuable)
 
         expect(updates).to eq(spend_time: {
+                                category: nil,
                                 duration: 1800,
                                 user_id: developer.id,
                                 spent_at: Date.parse(date)
@@ -437,6 +440,14 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         _, updates, _ = service.execute(content, issuable)
 
         expect(updates).to eq({})
+      end
+    end
+
+    shared_examples 'spend command with category' do
+      it 'populates spend_time with expected attributes' do
+        _, updates, _ = service.execute(content, issuable)
+
+        expect(updates).to match(spend_time: a_hash_including(category: 'pm'))
       end
     end
 
@@ -1544,6 +1555,11 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       let(:issuable) { issue }
     end
 
+    it_behaves_like 'spend command with category' do
+      let(:content) { '/spent 30m [timecategory:pm]' }
+      let(:issuable) { issue }
+    end
+
     it_behaves_like 'failed command' do
       let(:content) { '/spend' }
       let(:issuable) { issue }
@@ -2324,7 +2340,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
     end
 
-    context 'invite_email command' do
+    describe 'invite_email command' do
       let_it_be(:issuable) { issue }
 
       it_behaves_like 'failed command', "No email participants were added. Either none were provided, or they already exist." do
@@ -2450,6 +2466,102 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
 
         it 'is not part of the available commands' do
           expect(service.available_commands(issuable)).not_to include(a_hash_including(name: :invite_email))
+        end
+      end
+    end
+
+    describe 'remove_email command' do
+      let_it_be_with_reload(:issuable) { issue }
+
+      it 'is not part of the available commands' do
+        expect(service.available_commands(issuable)).not_to include(a_hash_including(name: :remove_email))
+      end
+
+      context 'with existing email participant' do
+        let(:content) { '/remove_email user@example.com' }
+
+        subject(:remove_email) { service.execute(content, issuable) }
+
+        before do
+          issuable.issue_email_participants.create!(email: "user@example.com")
+        end
+
+        it 'returns message' do
+          _, _, message = service.execute(content, issuable)
+
+          expect(message).to eq('Removed user@example.com.')
+        end
+
+        it 'removes 1 participant' do
+          expect { remove_email }.to change { issue.issue_email_participants.count }.by(-1)
+        end
+
+        context 'with mixed case email' do
+          let(:content) { '/remove_email FirstLast@GitLab.com' }
+
+          before do
+            issuable.issue_email_participants.create!(email: "FirstLast@GitLab.com")
+          end
+
+          it 'returns correctly cased message' do
+            _, _, message = service.execute(content, issuable)
+
+            expect(message).to eq('Removed FirstLast@GitLab.com.')
+          end
+
+          it 'removes 1 participant' do
+            expect { remove_email }.to change { issue.issue_email_participants.count }.by(-1)
+          end
+        end
+
+        context 'with invalid email' do
+          let(:content) { '/remove_email user@example.com bad_email' }
+
+          it 'only removes valid emails' do
+            expect { remove_email }.to change { issue.issue_email_participants.count }.by(-1)
+          end
+        end
+
+        context 'with non-existing email address' do
+          let(:content) { '/remove_email NonExistent@gitlab.com' }
+
+          it 'returns message' do
+            _, _, message = service.execute(content, issuable)
+
+            expect(message).to eq("No email participants were removed. Either none were provided, or they don't exist.")
+          end
+        end
+
+        context 'with more than the max number of emails' do
+          let(:content) { '/remove_email user@example.com user1@example.com' }
+
+          before do
+            stub_const("IssueEmailParticipants::DestroyService::MAX_NUMBER_OF_EMAILS", 1)
+            # user@example.com has already been added above
+            issuable.issue_email_participants.create!(email: "user1@example.com")
+          end
+
+          it 'only removes the max allowed number of emails' do
+            expect { remove_email }.to change { issue.issue_email_participants.count }.by(-1)
+          end
+        end
+      end
+
+      context 'with non-persisted issue' do
+        let(:issuable) { build(:issue) }
+
+        it 'is not part of the available commands' do
+          expect(service.available_commands(issuable)).not_to include(a_hash_including(name: :remove_email))
+        end
+      end
+
+      context 'with feature flag disabled' do
+        before do
+          stub_feature_flags(issue_email_participants: false)
+        end
+
+        it 'is not part of the available commands' do
+          expect(service.available_commands(issuable)).not_to include(a_hash_including(name: :remove_email))
         end
       end
     end
@@ -2656,6 +2768,42 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         _, updates, _ = service.execute(content, work_item)
 
         expect(updates).to eq(set_parent: parent)
+      end
+    end
+
+    context '/remove_parent command' do
+      let_it_be_with_reload(:work_item) { create(:work_item, :task, project: project) }
+
+      let(:content) { "/remove_parent" }
+
+      context 'when a parent is not present' do
+        it 'is empty' do
+          _, explanations = service.explain(content, work_item)
+
+          expect(explanations).to eq([])
+        end
+      end
+
+      context 'when a parent is present' do
+        let_it_be(:parent) { create(:work_item, :issue, project: project) }
+
+        before do
+          create(:parent_link, work_item_parent: parent, work_item: work_item)
+        end
+
+        it 'returns correct explanation' do
+          _, explanations = service.explain(content, work_item)
+
+          expect(explanations)
+            .to contain_exactly("Remove #{parent.to_reference(work_item)} as this work item's parent.")
+        end
+
+        it 'returns success message' do
+          _, updates, message = service.execute(content, work_item)
+
+          expect(updates).to eq(remove_parent: true)
+          expect(message).to eq('Work item parent removed successfully')
+        end
       end
     end
   end
@@ -3116,7 +3264,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       it 'keeps quick actions' do
         content_result, explanations = service.explain(content, issue, keep_actions: true)
 
-        expect(content_result).to eq("\n/close")
+        expect(content_result).to eq("<p>/close</p>")
         expect(explanations).to eq(['Closes this issue.'])
       end
 

@@ -1077,8 +1077,6 @@ module API
         end
       end
 
-      helpers Helpers::UserPreferencesHelpers
-
       desc "Get the currently authenticated user's SSH keys" do
         success Entities::SSHKey
       end
@@ -1243,6 +1241,8 @@ module API
         requires :credit_card_holder_name, type: String, desc: 'The credit card holder name'
         requires :credit_card_mask_number, type: String, desc: 'The last 4 digits of credit card number'
         requires :credit_card_type, type: String, desc: 'The credit card network name'
+
+        optional :zuora_payment_method_xid, type: String, desc: 'The Zuora payment method ID'
       end
       put ":user_id/credit_card_validation", urgency: :low, feature_category: :purchase do
         authenticated_as_admin!
@@ -1269,9 +1269,7 @@ module API
         optional :view_diffs_file_by_file, type: Boolean, desc: 'Flag indicating the user sees only one file diff per page'
         optional :show_whitespace_in_diffs, type: Boolean, desc: 'Flag indicating the user sees whitespace changes in diffs'
         optional :pass_user_identities_to_ci_jwt, type: Boolean, desc: 'Flag indicating the user passes their external identities to a CI job as part of a JSON web token.'
-        optional :code_suggestions, type: Boolean, desc: 'Flag indicating the user allows code suggestions.' \
-                                                         'Argument is experimental and can be removed in the future without notice.'
-        at_least_one_of :view_diffs_file_by_file, :show_whitespace_in_diffs, :pass_user_identities_to_ci_jwt, :code_suggestions
+        at_least_one_of :view_diffs_file_by_file, :show_whitespace_in_diffs, :pass_user_identities_to_ci_jwt
       end
       put "preferences", feature_category: :user_profile, urgency: :high do
         authenticate!
@@ -1279,8 +1277,6 @@ module API
         preferences = current_user.user_preference
 
         attrs = declared_params(include_missing: false)
-
-        attrs = update_user_namespace_settings(attrs)
 
         render_api_error!('400 Bad Request', 400) unless attrs
 
@@ -1353,11 +1349,11 @@ module API
       end
       # rubocop: disable CodeReuse/ActiveRecord
       get "activities", feature_category: :user_profile do
-        authenticated_as_admin!
-
         activities = User
           .where(User.arel_table[:last_activity_on].gteq(params[:from]))
           .reorder(last_activity_on: :asc)
+
+        activities = activities.with_public_profile unless current_user.can_read_all_resources?
 
         present paginate(activities), with: Entities::UserActivity
       end

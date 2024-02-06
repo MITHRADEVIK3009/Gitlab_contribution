@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Organizations
-  class Organization < ApplicationRecord
+  class Organization < MainClusterwide::ApplicationRecord
     DEFAULT_ORGANIZATION_ID = 1
 
     scope :without_default, -> { where.not(id: DEFAULT_ORGANIZATION_ID) }
@@ -30,9 +30,10 @@ module Organizations
       'organizations/path': true,
       length: { minimum: 2, maximum: 255 }
 
-    delegate :description, :avatar, :avatar_url, :remove_avatar!, to: :organization_detail
+    delegate :description, :description_html, :avatar, :avatar_url, :remove_avatar!, to: :organization_detail
 
     accepts_nested_attributes_for :organization_detail
+    accepts_nested_attributes_for :organization_users
 
     def self.default_organization
       find_by(id: DEFAULT_ORGANIZATION_ID)
@@ -52,6 +53,10 @@ module Organizations
 
     def user?(user)
       organization_users.exists?(user: user)
+    end
+
+    def owner?(user)
+      organization_users.owners.exists?(user: user)
     end
 
     def web_url(only_path: nil)

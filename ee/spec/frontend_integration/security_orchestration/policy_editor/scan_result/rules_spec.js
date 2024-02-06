@@ -7,7 +7,6 @@ import LicenseScanRuleBuilder from 'ee/security_orchestration/components/policy_
 import SecurityScanRuleBuilder from 'ee/security_orchestration/components/policy_editor/scan_result/rule/security_scan_rule_builder.vue';
 import SettingsItem from 'ee/security_orchestration/components/policy_editor/scan_result/settings/settings_item.vue';
 import SettingsSection from 'ee/security_orchestration/components/policy_editor/scan_result/settings/settings_section.vue';
-import RuleSection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/rule_section.vue';
 import * as urlUtils from '~/lib/utils/url_utility';
 import { DEFAULT_ASSIGNED_POLICY_PROJECT } from 'ee/security_orchestration/constants';
 import {
@@ -17,11 +16,11 @@ import {
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib';
 import { DEFAULT_PROVIDE } from '../mocks/mocks';
 import {
-  mockSecurityScanResultManifest,
-  mockLicenseScanResultManifest,
-  mockAnyMergeRequestScanResultManifest,
+  mockSecurityApprovalManifest,
+  mockLicenseApprovalManifest,
+  mockAnyMergeRequestApprovalManifest,
 } from '../mocks/rule_mocks';
-import { verify, findYamlPreview } from '../utils';
+import { verify } from '../utils';
 
 describe('Scan result policy rules', () => {
   let wrapper;
@@ -56,21 +55,8 @@ describe('Scan result policy rules', () => {
   const findDefaultRuleBuilder = () => wrapper.findComponent(DefaultRuleBuilder);
   const findScanTypeSelect = () => wrapper.findComponent(ScanTypeSelect);
   const findAnyMergeRequestRuleBuilder = () => wrapper.findComponent(AnyMergeRequestRuleBuilder);
-  const findRuleSection = () => wrapper.findComponent(RuleSection);
   const findSettingsSection = () => wrapper.findComponent(SettingsSection);
   const findAllSettingsItem = () => wrapper.findAllComponents(SettingsItem);
-
-  describe('initial state', () => {
-    beforeEach(() => {
-      createWrapper();
-    });
-
-    it('should render rule section', () => {
-      expect(findRuleSection().exists()).toBe(true);
-      expect(findDefaultRuleBuilder().exists()).toBe(true);
-      expect(findYamlPreview(wrapper).text()).toContain("rules:\n  - type: ''");
-    });
-  });
 
   describe('security scan', () => {
     beforeEach(() => {
@@ -81,12 +67,12 @@ describe('Scan result policy rules', () => {
       const verifyRuleMode = () => {
         expect(findDefaultRuleBuilder().exists()).toBe(false);
         expect(findSecurityScanRuleBuilder().exists()).toBe(true);
-        expect(findSettingsSection().exists()).toBe(false);
+        expect(findSettingsSection().exists()).toBe(true);
       };
 
       await findScanTypeSelect().vm.$emit('select', SCAN_FINDING);
       await verify({
-        manifest: mockSecurityScanResultManifest,
+        manifest: mockSecurityApprovalManifest,
         verifyRuleMode,
         wrapper,
       });
@@ -98,22 +84,20 @@ describe('Scan result policy rules', () => {
       createWrapper();
     });
 
-    it('should select licence rule', async () => {
+    it('should select license rule', async () => {
       const verifyRuleMode = () => {
         expect(findDefaultRuleBuilder().exists()).toBe(false);
         expect(findLicenseScanRuleBuilder().exists()).toBe(true);
-        expect(findSettingsSection().exists()).toBe(false);
+        expect(findSettingsSection().exists()).toBe(true);
       };
       await findScanTypeSelect().vm.$emit('select', LICENSE_FINDING);
-      await verify({ manifest: mockLicenseScanResultManifest, verifyRuleMode, wrapper });
+      await verify({ manifest: mockLicenseApprovalManifest, verifyRuleMode, wrapper });
     });
   });
 
   describe('any merge request rule', () => {
     beforeEach(() => {
-      createWrapper({
-        provide: { glFeatures: { scanResultAnyMergeRequest: true } },
-      });
+      createWrapper();
     });
 
     it('should select any merge request rule', async () => {
@@ -121,11 +105,11 @@ describe('Scan result policy rules', () => {
         expect(findDefaultRuleBuilder().exists()).toBe(false);
         expect(findAnyMergeRequestRuleBuilder().exists()).toBe(true);
         expect(findSettingsSection().exists()).toBe(true);
-        expect(findAllSettingsItem()).toHaveLength(1);
+        expect(findAllSettingsItem()).toHaveLength(2);
       };
 
       await findScanTypeSelect().vm.$emit('select', ANY_MERGE_REQUEST);
-      await verify({ manifest: mockAnyMergeRequestScanResultManifest, verifyRuleMode, wrapper });
+      await verify({ manifest: mockAnyMergeRequestApprovalManifest, verifyRuleMode, wrapper });
     });
   });
 });

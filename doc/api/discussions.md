@@ -4,7 +4,11 @@ group: Source Code
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Discussions API **(FREE ALL)**
+# Discussions API
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
 
 Discussions are a set of related notes on:
 
@@ -190,7 +194,7 @@ Parameters:
 | `id`            | integer or string | yes      | The ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding). |
 | `issue_iid`     | integer        | yes      | The IID of an issue. |
 | `note_id`       | integer        | yes      | The ID of a thread note. |
-| `created_at`    | string         | no       | Date time string, ISO 8601 formatted, such as `2016-03-11T03:45:40Z`. Requires administrator or project/group owner rights.
+| `created_at`    | string         | no       | Date time string, ISO 8601 formatted, such as `2016-03-11T03:45:40Z`. Requires administrator or project/group owner rights. |
 
 ```shell
 curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" \
@@ -356,7 +360,7 @@ Parameters:
 
 | Attribute       | Type           | Required | Description |
 | --------------- | -------------- | -------- | ----------- |
-| `discussion_id` | integer        | yes      | The ID of a discussion item.
+| `discussion_id` | integer        | yes      | The ID of a discussion item. |
 | `id`            | integer or string | yes      | The ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding). |
 | `snippet_id`    | integer        | yes      | The ID of an snippet. |
 
@@ -457,7 +461,11 @@ curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" \
   "https://gitlab.example.com/api/v4/projects/5/snippets/11/discussions/636"
 ```
 
-## Epics **(ULTIMATE ALL)**
+## Epics
+
+DETAILS:
+**Tier:** Ultimate
+**Offering:** SaaS, self-managed
 
 ### List group epic discussion items
 
@@ -876,27 +884,27 @@ POST /projects/:id/merge_requests/:merge_request_iid/discussions
 
 Parameters for all comments:
 
-| Attribute                                | Type           | Required | Description |
-| ---------------------------------------- | -------------- | -------- | ----------- |
-| `body`                                   | string         | yes      | The content of the thread. |
-| `id`                                     | integer/string | yes      | The ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding). |
-| `merge_request_iid`                      | integer        | yes      | The IID of a merge request. |
-| `position[base_sha]`                     | string         | yes      | Base commit SHA in the source branch. |
-| `position[head_sha]`                     | string         | yes      | SHA referencing HEAD of this merge request. |
-| `position[start_sha]`                    | string         | yes      | SHA referencing commit in target branch. |
+| Attribute                                | Type           | Required                             | Description |
+| ---------------------------------------- | -------------- |--------------------------------------| ----------- |
+| `body`                                   | string         | yes                                  | The content of the thread. |
+| `id`                                     | integer/string | yes                                  | The ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding). |
+| `merge_request_iid`                      | integer        | yes                                  | The IID of a merge request. |
+| `position[base_sha]`                     | string         | yes (if `position*` is supplied)     | Base commit SHA in the source branch. |
+| `position[head_sha]`                     | string         | yes (if `position*` is supplied)     | SHA referencing HEAD of this merge request. |
+| `position[start_sha]`                    | string         | yes (if `position*` is supplied)     | SHA referencing commit in target branch. |
 | `position[new_path]`                     | string         | yes (if the position type is `text`) | File path after change. |
 | `position[old_path]`                     | string         | yes (if the position type is `text`) | File path before change. |
-| `position[position_type]`                | string         | yes      | Type of the position reference. Allowed values: `text` or `image`. |
-| `commit_id`                              | string         | no       | SHA referencing commit to start this thread on. |
-| `created_at`                             | string         | no       | Date time string, ISO 8601 formatted, such as `2016-03-11T03:45:40Z`. Requires administrator or project/group owner rights. |
-| `position`                               | hash           | no       | Position when creating a diff note. |
-| `position[new_line]`                     | integer        | no       | For `text` diff notes, the line number after change. |
-| `position[old_line]`                     | integer        | no       | For `text` diff notes, the line number before change. |
-| `position[line_range]`                   | hash           | no       | Line range for a multi-line diff note. |
-| `position[width]`                        | integer        | no       | For `image` diff notes, width of the image. |
-| `position[height]`                       | integer        | no       | For `image` diff notes, height of the image. |
-| `position[x]`                            | float          | no       | For `image` diff notes, X coordinate. |
-| `position[y]`                            | float          | no       | For `image` diff notes, Y coordinate. |
+| `position[position_type]`                | string         | yes (if position* is supplied)       | Type of the position reference. Allowed values: `text` or `image`. |
+| `commit_id`                              | string         | no                                   | SHA referencing commit to start this thread on. |
+| `created_at`                             | string         | no                                   | Date time string, ISO 8601 formatted, such as `2016-03-11T03:45:40Z`. Requires administrator or project/group owner rights. |
+| `position`                               | hash           | no                                   | Position when creating a diff note. |
+| `position[new_line]`                     | integer        | no                                   | For `text` diff notes, the line number after change. |
+| `position[old_line]`                     | integer        | no                                   | For `text` diff notes, the line number before change. |
+| `position[line_range]`                   | hash           | no                                   | Line range for a multi-line diff note. |
+| `position[width]`                        | integer        | no                                   | For `image` diff notes, width of the image. |
+| `position[height]`                       | integer        | no                                   | For `image` diff notes, height of the image. |
+| `position[x]`                            | float          | no                                   | For `image` diff notes, X coordinate. |
+| `position[y]`                            | float          | no                                   | For `image` diff notes, Y coordinate. |
 
 #### Create a new thread on the overview page
 
@@ -979,7 +987,7 @@ Parameters for multiline comments only:
 
 A line code is of the form `<SHA>_<old>_<new>`, like this: `adc83b19e793491b1c6ea0fd8b46cd9f32e292fc_5_5`
 
-- `<SHA>` is the SHA1 hash of the file name.
+- `<SHA>` is the SHA1 hash of the filename.
 - `<old>` is the line number before the change.
 - `<new>` is the line number after the change.
 
@@ -1287,17 +1295,17 @@ POST /projects/:id/repository/commits/:commit_id/discussions
 
 Parameters:
 
-| Attribute                 | Type           | Required | Description |
-| ------------------------- | -------------- | -------- | ----------- |
-| `body`                    | string         | yes      | The content of the thread. |
-| `commit_id`               | string         | yes      | The SHA of a commit. |
-| `id`                      | integer/string | yes      | The ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding). |
-| `position[base_sha]`      | string         | yes      | SHA of the parent commit. |
-| `position[head_sha]`      | string         | yes      | The SHA of this commit. Same as `commit_id`. |
-| `position[start_sha]`     | string         | yes      | SHA of the parent commit. |
-| `position[position_type]` | string         | yes      | Type of the position reference. Allowed values: `text` or `image`. |
-| `created_at`              | string         | no       | Date time string, ISO 8601 formatted, such as `2016-03-11T03:45:40Z`. Requires administrator or project/group owner rights. |
-| `position`                | hash           | no       | Position when creating a diff note. |
+| Attribute                 | Type           | Required                         | Description |
+| ------------------------- | -------------- |----------------------------------| ----------- |
+| `body`                    | string         | yes                              | The content of the thread. |
+| `commit_id`               | string         | yes                              | The SHA of a commit. |
+| `id`                      | integer/string | yes                              | The ID or [URL-encoded path of the project](rest/index.md#namespaced-path-encoding). |
+| `position[base_sha]`      | string         | yes (if `position*` is supplied) | SHA of the parent commit. |
+| `position[head_sha]`      | string         | yes (if `position*` is supplied) | The SHA of this commit. Same as `commit_id`. |
+| `position[start_sha]`     | string         | yes (if `position*` is supplied) | SHA of the parent commit. |
+| `position[position_type]` | string         | yes (if `position*` is supplied) | Type of the position reference. Allowed values: `text` or `image`. |
+| `created_at`              | string         | no                               | Date time string, ISO 8601 formatted, such as `2016-03-11T03:45:40Z`. Requires administrator or project/group owner rights. |
+| `position`                | hash           | no                               | Position when creating a diff note. |
 
 | `position[new_path]`      | string         | no       | File path after change. |
 | `position[new_line]`      | integer        | no       | Line number after change. |

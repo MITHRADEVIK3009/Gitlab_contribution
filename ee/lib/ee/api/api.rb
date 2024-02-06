@@ -16,6 +16,7 @@ module EE
         mount ::API::Ai::Experimentation::Anthropic
         mount ::API::AuditEvents
         mount ::API::ProjectApprovalRules
+        mount ::API::GroupApprovalRules
         mount ::API::StatusChecks
         mount ::API::ProjectApprovalSettings
         mount ::API::Dora::Metrics
@@ -45,6 +46,7 @@ module EE
         mount ::API::ServiceAccounts
         mount ::API::ManagedLicenses
         mount ::API::ProjectApprovals
+        mount ::API::ProjectGoogleCloudIntegration
         mount ::API::Vulnerabilities
         mount ::API::VulnerabilityFindings
         mount ::API::VulnerabilityIssueLinks

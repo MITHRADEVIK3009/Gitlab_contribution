@@ -4,7 +4,11 @@ group: Authentication
 info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
 ---
 
-# Group access tokens **(FREE)**
+# Group access tokens
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
 
 With group access tokens, you can use a single token to:
 
@@ -82,7 +86,7 @@ or API. However, administrators can use a workaround:
    # Set the GitLab administration user to use. If user ID 1 is not available or is not an administrator, use 'admin = User.admins.first' instead to select an administrator.
    admin = User.find(1)
 
-   # Set the group group you want to create a token for. For example, group with ID 109.
+   # Set the group you want to create a token for. For example, group with ID 109.
    group = Group.find(109)
 
    # Create the group bot user. For further group access tokens, the username should be `group_{group_id}_bot_{random_string}` and email address `group_{group_id}_bot_{random_string}@noreply.{Gitlab.config.gitlab.host}`.
@@ -115,7 +119,7 @@ or API. However, administrators can use a workaround:
 
 ## Revoke a group access token using the UI
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/214045) in GitLab 14.7.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/214045) in GitLab 14.7.
 
 To revoke a group access token:
 

@@ -146,8 +146,7 @@ module Gitlab
 
           context 'when retry count is specified by default' do
             let(:config) do
-              YAML.dump(default: { retry: { max: 1 } },
-                        rspec: { script: 'rspec' })
+              YAML.dump(default: { retry: { max: 1 } }, rspec: { script: 'rspec' })
             end
 
             it 'does use the default value' do
@@ -157,8 +156,9 @@ module Gitlab
 
           context 'when retry count default value is overridden' do
             let(:config) do
-              YAML.dump(default: { retry: { max: 1 } },
-                        rspec: { script: 'rspec', retry: { max: 2 } })
+              YAML.dump(
+                default: { retry: { max: 1 } }, rspec: { script: 'rspec', retry: { max: 2 } }
+              )
             end
 
             it 'does use the job value' do
@@ -171,9 +171,7 @@ module Gitlab
           context 'when job is a manual action' do
             context 'when allow_failure is defined' do
               let(:config) do
-                YAML.dump(rspec: { script: 'rspec',
-                                   when: 'manual',
-                                   allow_failure: false })
+                YAML.dump(rspec: { script: 'rspec', when: 'manual', allow_failure: false })
               end
 
               it 'is not allowed to fail' do
@@ -183,8 +181,7 @@ module Gitlab
 
             context 'when allow_failure is not defined' do
               let(:config) do
-                YAML.dump(rspec: { script: 'rspec',
-                                   when: 'manual' })
+                YAML.dump(rspec: { script: 'rspec', when: 'manual' })
               end
 
               it 'is allowed to fail' do
@@ -194,9 +191,7 @@ module Gitlab
 
             context 'when allow_failure has exit_codes' do
               let(:config) do
-                YAML.dump(rspec: { script: 'rspec',
-                                   when: 'manual',
-                                   allow_failure: { exit_codes: 1 } })
+                YAML.dump(rspec: { script: 'rspec', when: 'manual', allow_failure: { exit_codes: 1 } })
               end
 
               it 'is not allowed to fail' do
@@ -213,8 +208,7 @@ module Gitlab
           context 'when job is not a manual action' do
             context 'when allow_failure is defined' do
               let(:config) do
-                YAML.dump(rspec: { script: 'rspec',
-                                   allow_failure: false })
+                YAML.dump(rspec: { script: 'rspec', allow_failure: false })
               end
 
               it 'is not allowed to fail' do
@@ -234,8 +228,7 @@ module Gitlab
 
             context 'when allow_failure is dynamically specified' do
               let(:config) do
-                YAML.dump(rspec: { script: 'rspec',
-                                   allow_failure: { exit_codes: 1 } })
+                YAML.dump(rspec: { script: 'rspec', allow_failure: { exit_codes: 1 } })
               end
 
               it 'is not allowed to fail' do
@@ -513,6 +506,32 @@ module Gitlab
             expect(subject.workflow_auto_cancel).to eq({
               on_new_commit: 'interruptible',
               on_job_failure: 'all'
+            })
+          end
+        end
+
+        context 'with rules and auto_cancel' do
+          let(:config) do
+            <<-YML
+              workflow:
+                rules:
+                  - if: $VAR == "value"
+                    auto_cancel:
+                      on_new_commit: none
+                      on_job_failure: none
+
+              hello:
+                script: echo world
+            YML
+          end
+
+          it 'parses workflow_rules' do
+            expect(subject.workflow_rules).to contain_exactly({
+              if: '$VAR == "value"',
+              auto_cancel: {
+                on_new_commit: 'none',
+                on_job_failure: 'none'
+              }
             })
           end
         end
@@ -1295,10 +1314,12 @@ module Gitlab
                 name: ruby:2.7
                 docker:
                   platform: linux/amd64
+                  user: dave
               services:
                 - name: postgres:11.9
                   docker:
                     platform: linux/amd64
+                    user: john
             YAML
           end
 
@@ -1313,9 +1334,9 @@ module Gitlab
               options: {
                 script: ["exit 0"],
                 image: { name: "ruby:2.7",
-                         executor_opts: { docker: { platform: 'linux/amd64' } } },
+                         executor_opts: { docker: { platform: 'linux/amd64', user: 'dave' } } },
                 services: [{ name: "postgres:11.9",
-                             executor_opts: { docker: { platform: 'linux/amd64' } } }]
+                             executor_opts: { docker: { platform: 'linux/amd64', user: 'john' } } }]
               },
               allow_failure: false,
               when: "on_success",

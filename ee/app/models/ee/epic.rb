@@ -31,28 +31,30 @@ module EE
       MAX_CHILDREN_COUNT = 100
 
       attribute :color, ::Gitlab::Database::Type::Color.new, default: DEFAULT_COLOR
-
-      enum state_id: {
-        opened: ::Epic.available_states[:opened],
-        closed: ::Epic.available_states[:closed]
-      }
-
       validates :color, color: true, presence: true
-
-      alias_attribute :state, :state_id
 
       belongs_to :closed_by, class_name: 'User'
 
-      def reopen
-        return if opened?
+      state_machine :state_id, initial: :opened, initialize: false do
+        event :close do
+          transition [:opened] => :closed
+        end
 
-        update(state: :opened, closed_at: nil, closed_by: nil)
-      end
+        event :reopen do
+          transition closed: :opened
+        end
 
-      def close
-        return if closed?
+        state :opened, value: ::Epic.available_states[:opened]
+        state :closed, value: ::Epic.available_states[:closed]
 
-        update(state: :closed, closed_at: Time.zone.now)
+        before_transition any => :closed do |epic|
+          epic.closed_at = Time.zone.now
+        end
+
+        before_transition closed: :opened do |epic|
+          epic.closed_at = nil
+          epic.closed_by = nil
+        end
       end
 
       belongs_to :assignee, class_name: "User"
@@ -64,6 +66,7 @@ module EE
       belongs_to :parent, class_name: "Epic"
       has_many :children, class_name: "Epic", foreign_key: :parent_id
       has_many :events, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent
+      belongs_to :work_item, foreign_key: 'issue_id', inverse_of: :synced_epic
 
       has_internal_id :iid, scope: :group
 
@@ -395,6 +398,13 @@ module EE
         DeclarativePolicy.user_scope do
           epics.select { |epic| epic.readable_by?(user) }
         end
+      end
+
+      # Note: overwrite the `epics` internal id usage to lookup the group level `issues` usage
+      # this would help us to have epics iids in sync with group level work items and have a smooth iid
+      # transition from legacy epics to work item epics
+      def internal_id_scope_usage
+        :issues
       end
     end
 

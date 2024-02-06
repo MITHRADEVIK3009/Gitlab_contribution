@@ -3,6 +3,7 @@
 module Ml
   class Experiment < ApplicationRecord
     include AtomicInternalId
+    include Sortable
 
     PACKAGE_PREFIX = 'ml_experiment_'
 
@@ -15,11 +16,14 @@ module Ml
     has_many :candidates, class_name: 'Ml::Candidate'
     has_many :metadata, class_name: 'Ml::ExperimentMetadata'
 
+    scope :including_project, -> { includes(:project) }
+    scope :by_project, ->(project) { where(project: project) }
     scope :with_candidate_count, -> {
       left_outer_joins(:candidates)
         .select("ml_experiments.*, count(ml_candidates.id) as candidate_count")
         .group(:id)
     }
+    scope :exclude_experiments_for_models, -> { where(model_id: nil) }
 
     has_internal_id :iid, scope: :project
 
@@ -45,10 +49,6 @@ module Ml
 
       def by_project_id_and_name(project_id, name)
         find_by(project_id: project_id, name: name)
-      end
-
-      def by_project_id(project_id)
-        where(project_id: project_id).order(id: :desc)
       end
 
       def package_for_experiment?(package_name)

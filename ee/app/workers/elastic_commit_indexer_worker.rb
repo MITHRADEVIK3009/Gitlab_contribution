@@ -5,6 +5,7 @@ class ElasticCommitIndexerWorker
 
   data_consistency :always
   prepend Elastic::IndexingControl
+  prepend ::Geo::SkipSecondary
   include Gitlab::ExclusiveLeaseHelpers
 
   feature_category :global_search
@@ -12,9 +13,11 @@ class ElasticCommitIndexerWorker
   urgency :throttled
   idempotent!
   loggable_arguments 1, 2
+  concurrency_limit -> { Gitlab::CurrentSettings.elasticsearch_max_code_indexing_concurrency }
 
   LOCK_RETRIES = 2
   LOCK_SLEEP_SEC = 1
+  RETRY_IN_IF_LOCKED = 10.minutes
 
   # Performs the commits and blobs indexation
   #
@@ -62,5 +65,7 @@ class ElasticCommitIndexerWorker
     end
 
     @ret
+  rescue Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError
+    self.class.perform_in(RETRY_IN_IF_LOCKED, project_id, wiki, options)
   end
 end

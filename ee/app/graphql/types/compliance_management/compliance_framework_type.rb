@@ -29,8 +29,8 @@ module Types
 
       field :pipeline_configuration_full_path, GraphQL::Types::String,
             null: true,
-            description: 'Full path of the compliance pipeline configuration stored in a project repository, such as `.gitlab/.compliance-gitlab-ci.yml@compliance/hipaa` **(ULTIMATE ALL)**.',
-            authorize: :manage_group_level_compliance_pipeline_config
+            description: 'Full path of the compliance pipeline configuration stored in a project repository, such as `.gitlab/.compliance-gitlab-ci.yml@compliance/hipaa`. Ultimate only.',
+            authorize: :admin_compliance_pipeline_configuration
 
       field :projects, Types::ProjectType.connection_type,
             null: true,

@@ -6,31 +6,30 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
   let_it_be(:indexed_namespace1) { create(:namespace) }
   let_it_be(:indexed_namespace2) { create(:namespace) }
   let_it_be(:unindexed_namespace) { create(:namespace) }
-  let(:node) do
+  let_it_be(:node) do
     create(:zoekt_node, index_base_url: 'http://example.com:1234/', search_base_url: 'http://example.com:4567/')
   end
 
   before do
-    create(:zoekt_indexed_namespace, node: node, namespace: indexed_namespace1)
-    create(:zoekt_indexed_namespace, node: node, namespace: indexed_namespace2)
+    enabled_namespace1 = create(:zoekt_enabled_namespace, namespace: indexed_namespace1)
+    create(:zoekt_index, :ready, node: node, zoekt_enabled_namespace: enabled_namespace1)
+    enabled_namespace2 = create(:zoekt_enabled_namespace, namespace: indexed_namespace2)
+    create(:zoekt_index, :ready, node: node, zoekt_enabled_namespace: enabled_namespace2)
   end
 
   describe 'relations' do
     it { is_expected.to have_many(:indices).inverse_of(:node) }
+    it { is_expected.to have_many(:enabled_namespaces).through(:indices) }
   end
 
-  it 'has many indexed_namespaces' do
-    expect(node.indexed_namespaces.count).to eq(2)
-    expect(node.indexed_namespaces.map(&:namespace)).to contain_exactly(indexed_namespace1, indexed_namespace2)
-  end
+  describe 'scopes' do
+    describe '.descending_order_by_free_bytes' do
+      let_it_be(:node_with_more_free_space) { create(:zoekt_node, used_bytes: node.used_bytes.pred) }
 
-  describe '.for_namespace' do
-    it 'returns associated node' do
-      expect(described_class.for_namespace(indexed_namespace1.id)).to contain_exactly(node)
-    end
-
-    it 'returns empty active record relation when no node is associated' do
-      expect(described_class.for_namespace(unindexed_namespace.id)).to be_empty
+      it 'returns node by the descending order of free bytes' do
+        expect(described_class.descending_order_by_free_bytes.pluck(:id)).to eq [node_with_more_free_space.id, node.id]
+        expect(described_class.pluck(:id)).to eq [node.id, node_with_more_free_space.id]
+      end
     end
   end
 

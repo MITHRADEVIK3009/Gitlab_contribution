@@ -1,6 +1,6 @@
 import Api, { DEFAULT_PER_PAGE } from '~/api';
 import axios from '~/lib/utils/axios_utils';
-import { ContentTypeMultipartFormData } from '~/lib/utils/headers';
+import { contentTypeMultipartFormData } from '~/lib/utils/headers';
 
 export default {
   ...Api,
@@ -20,6 +20,7 @@ export default {
   paymentFormPath: '/-/subscriptions/payment_form',
   paymentMethodPath: '/-/subscriptions/payment_method',
   confirmOrderPath: '/-/subscriptions',
+  filePath: '/api/:version/projects/:id/repository/files/:file_path',
   validatePaymentMethodPath: '/-/subscriptions/validate_payment_method',
   vulnerabilityPath: '/api/:version/vulnerabilities/:id',
   vulnerabilityActionPath: '/api/:version/vulnerabilities/:id/:action',
@@ -124,6 +125,14 @@ export default {
     return axios.get(url, { params: { id } });
   },
 
+  getFile(id, filePath, params = {}) {
+    const url = Api.buildUrl(this.filePath)
+      .replace(':id', encodeURIComponent(id))
+      .replace(':file_path', encodeURIComponent(filePath));
+
+    return axios.get(url, { params });
+  },
+
   validatePaymentMethod(id, gitlabUserId) {
     const url = Api.buildUrl(this.validatePaymentMethodPath);
     return axios.post(url, { id, gitlab_user_id: gitlabUserId });
@@ -185,7 +194,7 @@ export default {
   },
 
   uploadIssueMetricImage({ issueIid, id, file, url = null, urlText = null }) {
-    const options = { headers: { ...ContentTypeMultipartFormData } };
+    const options = { headers: { ...contentTypeMultipartFormData } };
     const metricImagesUrl = Api.buildUrl(this.issueMetricImagesPath)
       .replace(':id', encodeURIComponent(id))
       .replace(':issue_iid', encodeURIComponent(issueIid));

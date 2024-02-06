@@ -38,6 +38,10 @@ module EE
         :search_max_shard_size_gb,
         numericality: { only_integer: true, greater_than: 0 }
 
+      validates :elasticsearch_max_code_indexing_concurrency,
+        presence: true,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+
       validates :namespace_storage_forks_cost_factor,
         presence: true,
         numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
@@ -202,6 +206,7 @@ module EE
           elasticsearch_indexed_file_size_limit_kb: 1024, # 1 MiB (units in KiB)
           elasticsearch_max_bulk_concurrency: 10,
           elasticsearch_max_bulk_size_bytes: 10.megabytes,
+          elasticsearch_max_code_indexing_concurrency: 30,
           elasticsearch_url: ENV['ELASTIC_URL'] || 'http://localhost:9200',
           elasticsearch_username: nil,
           elasticsearch_password: nil,
@@ -250,13 +255,6 @@ module EE
           search_max_docs_denominator: 100,
           search_min_docs_before_rollover: 50
         )
-      end
-
-      override :enabled_git_access_protocol_values
-      def enabled_git_access_protocol_values
-        return super unless License.feature_available?(:ssh_certificates)
-
-        super + ['ssh_certificates']
       end
     end
 
@@ -333,7 +331,7 @@ module EE
     def elasticsearch_indexing
       return false unless elasticsearch_indexing_column_exists?
 
-      super && License.feature_available?(:elastic_search)
+      super && License.feature_available?(:elastic_search) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency
     end
     alias_method :elasticsearch_indexing?, :elasticsearch_indexing
 
@@ -347,7 +345,7 @@ module EE
     def elasticsearch_search
       return false unless elasticsearch_search_column_exists?
 
-      License.feature_available?(:elastic_search) && super
+      super && License.feature_available?(:elastic_search) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency
     end
     alias_method :elasticsearch_search?, :elasticsearch_search
 
@@ -417,7 +415,7 @@ module EE
     end
 
     def custom_project_templates_enabled?
-      License.feature_available?(:custom_project_templates)
+      License.feature_available?(:custom_project_templates) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency
     end
 
     def custom_project_templates_group_id
@@ -458,7 +456,7 @@ module EE
     override :personal_access_tokens_disabled?
     def personal_access_tokens_disabled?
       ::Gitlab::CurrentSettings.disable_personal_access_tokens &&
-        License.feature_available?(:disable_personal_access_tokens)
+        License.feature_available?(:disable_personal_access_tokens) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency as it's not used in Registration features
     end
 
     def disable_feed_token
@@ -502,7 +500,7 @@ module EE
     end
 
     def update_personal_access_tokens_lifetime
-      return unless max_personal_access_token_lifetime.present? && License.feature_available?(:personal_access_token_expiration_policy)
+      return unless max_personal_access_token_lifetime.present? && License.feature_available?(:personal_access_token_expiration_policy) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency as it's not used for Registration features
 
       ::PersonalAccessTokens::Instance::UpdateLifetimeService.new.execute
     end
@@ -547,10 +545,11 @@ module EE
       # ElasticSearch only exposes a RESTful API, hence we need
       # to use the HTTP protocol on all URLs.
       elasticsearch_url.each do |str|
-        ::Gitlab::UrlBlocker.validate!(str,
+        ::Gitlab::HTTP_V2::UrlBlocker.validate!(str,
           schemes: %w[http https],
           allow_localhost: true,
-          dns_rebind_protection: false)
+          dns_rebind_protection: false,
+          deny_all_requests_except_allowed: deny_all_requests_except_allowed?)
       end
     rescue ::Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError
       errors.add(:elasticsearch_url, "only supports valid HTTP(S) URLs.")

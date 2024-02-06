@@ -4,9 +4,15 @@ group: Pipeline Security
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Instance-level CI/CD variables API **(FREE SELF)**
+# Instance-level CI/CD variables API
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed
 
 ## List all instance variables
+
+> - `description` parameter [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/418331) in GitLab 16.8.
 
 Get the list of all instance-level variables.
 
@@ -22,6 +28,7 @@ curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/a
 [
     {
         "key": "TEST_VARIABLE_1",
+        "description": null,
         "variable_type": "env_var",
         "value": "TEST_1",
         "protected": false,
@@ -30,6 +37,7 @@ curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/a
     },
     {
         "key": "TEST_VARIABLE_2",
+        "description": null,
         "variable_type": "env_var",
         "value": "TEST_2",
         "protected": false,
@@ -40,6 +48,8 @@ curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/a
 ```
 
 ## Show instance variable details
+
+> - `description` parameter [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/418331) in GitLab 16.8.
 
 Get the details of a specific instance-level variable.
 
@@ -58,6 +68,7 @@ curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/a
 ```json
 {
     "key": "TEST_VARIABLE_1",
+    "description": null,
     "variable_type": "env_var",
     "value": "TEST_1",
     "protected": false,
@@ -67,6 +78,8 @@ curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/a
 ```
 
 ## Create instance variable
+
+> - `description` parameter [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/418331) in GitLab 16.8.
 
 Create a new instance-level variable.
 
@@ -78,12 +91,13 @@ POST /admin/ci/variables
 
 | Attribute       | Type    | Required | Description |
 |-----------------|---------|----------|-------------|
-| `key`           | string  | Yes      | The `key` of a variable. Maximum of 255 characters, only `A-Z`, `a-z`, `0-9`, and `_` are allowed. |
-| `value`         | string  | Yes      | The `value` of a variable. Maximum of 10,000 characters. |
-| `variable_type` | string  | No       | The type of a variable. Available types are: `env_var` (default) and `file`. |
-| `protected`     | boolean | No       | Whether the variable is protected. |
+| `key`           | string  | Yes      | The `key` of the variable. Maximum of 255 characters, only `A-Z`, `a-z`, `0-9`, and `_` are allowed. |
+| `value`         | string  | Yes      | The `value` of the variable. Maximum of 10,000 characters. |
+| `description`   | string  | No       | The description of the variable. Maximum of 255 characters. |
 | `masked`        | boolean | No       | Whether the variable is masked. |
+| `protected`     | boolean | No       | Whether the variable is protected. |
 | `raw`           | boolean | No       | Whether the variable is expandable. |
+| `variable_type` | string  | No       | The type of the variable. Available types are: `env_var` (default) and `file`. |
 
 ```shell
 curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" \
@@ -93,6 +107,7 @@ curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" \
 ```json
 {
     "key": "NEW_VARIABLE",
+    "description": null,
     "value": "new value",
     "variable_type": "env_var",
     "protected": false,
@@ -103,6 +118,8 @@ curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" \
 
 ## Update instance variable
 
+> - `description` parameter [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/418331) in GitLab 16.8.
+
 Update an instance-level variable.
 
 ```plaintext
@@ -111,12 +128,13 @@ PUT /admin/ci/variables/:key
 
 | Attribute       | Type    | Required | Description |
 |-----------------|---------|----------|-------------|
-| `key`           | string  | Yes      | The `key` of a variable. Maximum of 255 characters, only `A-Z`, `a-z`, `0-9`, and `_` are allowed. |
-| `value`         | string  | Yes      | The `value` of a variable. Maximum of 10,000 characters. |
-| `variable_type` | string  | No       | The type of a variable. Available types are: `env_var` (default) and `file`. |
-| `protected`     | boolean | No       | Whether the variable is protected. |
+| `description`   | string  | No       | The description of the variable. Maximum of 255 characters. |
+| `key`           | string  | Yes      | The `key` of the variable. Maximum of 255 characters, only `A-Z`, `a-z`, `0-9`, and `_` are allowed. |
 | `masked`        | boolean | No       | Whether the variable is masked. |
+| `protected`     | boolean | No       | Whether the variable is protected. |
 | `raw`           | boolean | No       | Whether the variable is expandable. |
+| `value`         | string  | Yes      | The `value` of the variable. Maximum of 10,000 characters. |
+| `variable_type` | string  | No       | The type of the variable. Available types are: `env_var` (default) and `file`. |
 
 ```shell
 curl --request PUT --header "PRIVATE-TOKEN: <your_access_token>" \
@@ -126,6 +144,7 @@ curl --request PUT --header "PRIVATE-TOKEN: <your_access_token>" \
 ```json
 {
     "key": "NEW_VARIABLE",
+    "description": null,
     "value": "updated value",
     "variable_type": "env_var",
     "protected": true,

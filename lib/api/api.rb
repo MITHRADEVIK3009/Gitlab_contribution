@@ -151,7 +151,7 @@ module API
     end
 
     rescue_from Grape::Exceptions::Base do |e|
-      error! e.message, e.status, e.headers
+      error!(e.message, e.status, e.headers || {})
     end
 
     rescue_from MovedPermanentlyError do |e|
@@ -330,7 +330,7 @@ module API
         mount ::API::Suggestions
         mount ::API::SystemHooks
         mount ::API::Tags
-        mount ::API::Terraform::Modules::V1::Packages
+        mount ::API::Terraform::Modules::V1::NamespacePackages
         mount ::API::Terraform::Modules::V1::ProjectPackages
         mount ::API::Terraform::State
         mount ::API::Terraform::StateVersion

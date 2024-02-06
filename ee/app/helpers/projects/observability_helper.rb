@@ -25,6 +25,10 @@ module Projects
       end
     end
 
+    def observability_logs_view_model(project)
+      generate_model(project)
+    end
+
     private
 
     def generate_model(project)
@@ -41,10 +45,13 @@ module Projects
           oauthUrl: ::Gitlab::Observability.oauth_url,
           provisioningUrl: ::Gitlab::Observability.provisioning_url(project),
           tracingUrl: ::Gitlab::Observability.tracing_url(project),
+          tracingAnalyticsUrl: ::Gitlab::Observability.tracing_analytics_url(project),
           servicesUrl: ::Gitlab::Observability.services_url(project),
           operationsUrl: ::Gitlab::Observability.operations_url(project),
           metricsUrl: ::Gitlab::Observability.metrics_url(project),
-          metricsSearchUrl: ::Gitlab::Observability.metrics_search_url(project)
+          metricsSearchUrl: ::Gitlab::Observability.metrics_search_url(project),
+          metricsSearchMetadataUrl: ::Gitlab::Observability.metrics_search_metadata_url(project),
+          logsSearchUrl: ::Gitlab::Observability.logs_search_url(project)
         }
       }
     end

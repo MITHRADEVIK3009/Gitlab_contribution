@@ -29,11 +29,15 @@ module EE
       end
 
       def schedule_sync_for(merge_request)
-        if ::Feature.enabled?(:scan_result_any_merge_request, merge_request.project) &&
-            merge_request.approval_rules.any_merge_request.any?
+        if merge_request.approval_rules.any_merge_request.any?
           # We need to make sure to run the merge request worker after hooks were called to
           # get correct commit signatures
           ::Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker.perform_async(merge_request.id)
+        end
+
+        if ::Feature.enabled?(:security_policies_sync_preexisting_state, project, type: :gitlab_com_derisk) &&
+            merge_request.approval_rules.scan_finding.any?
+          ::Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker.perform_async(merge_request.id)
         end
 
         pipeline_id = merge_request.head_pipeline_id

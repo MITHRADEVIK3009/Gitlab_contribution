@@ -3,19 +3,48 @@
 module Gitlab
   module Database
     class Dictionary
+      include Enumerable
+
+      delegate :each, to: :@dictionary_entries
+
+      ALL_SCOPES = ['', 'views', 'deleted_tables'].freeze
+
+      def initialize(dictionary_entries)
+        @dictionary_entries = dictionary_entries
+      end
+
+      def to_name_and_schema_mapping
+        @dictionary_entries.map(&:name_and_schema).to_h
+      end
+
+      def find_by_table_name(name)
+        @dictionary_entries.find { |entry| entry.key_name == name }
+      end
+
+      def find_all_by_schema(schema_name)
+        @dictionary_entries.select { |entry| entry.schema?(schema_name) }
+      end
+
       def self.entries(scope = '')
         @entries ||= {}
-        @entries[scope] ||= Dir.glob(dictionary_path_globs(scope)).map do |file_path|
-          dictionary = Entry.new(file_path)
-          dictionary.validate!
-          dictionary
+        @entries[scope] ||= new(
+          Dir.glob(dictionary_path_globs(scope)).map do |file_path|
+            Entry.new(file_path).tap(&:validate!)
+          end
+        )
+      end
+
+      def self.any_entry(name)
+        ALL_SCOPES.each do |scope|
+          e = entry(name, scope)
+          return e if e
         end
+
+        nil
       end
 
       def self.entry(name, scope = '')
-        entries(scope).find do |entry|
-          entry.key_name == name
-        end
+        entries(scope).find_by_table_name(name)
       end
 
       private_class_method def self.dictionary_path_globs(scope)
@@ -67,6 +96,10 @@ module Gitlab
 
         def classes
           data['classes']
+        end
+
+        def allow_cross_to_schemas(type)
+          data["allow_cross_#{type}"].to_a.map(&:to_sym)
         end
 
         def schema?(schema_name)

@@ -4,7 +4,6 @@ require 'spec_helper'
 
 # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
 RSpec.describe RemoteDevelopment::RemoteDevelopmentAgentConfig, feature_category: :remote_development do
-  # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31543
   let_it_be_with_reload(:agent) { create(:ee_cluster_agent, :with_remote_development_agent_config) }
   let(:default_default_resources_per_workspace_container) { {} }
   let(:default_max_resources_per_workspace) { {} }
@@ -35,15 +34,6 @@ RSpec.describe RemoteDevelopment::RemoteDevelopmentAgentConfig, feature_category
         expect(config.reload.workspaces).to contain_exactly(workspace_1, workspace_2)
         expect(workspace_1.remote_development_agent_config).to eq(config)
       end
-    end
-  end
-
-  describe '#after_update' do
-    it 'prevents dns_zone from being updated' do
-      expect { config.update!(dns_zone: 'new-zone') }.to raise_error(
-        ActiveRecord::RecordInvalid,
-        "Validation failed: Dns zone is currently immutable, and cannot be updated. Create a new agent instead."
-      )
     end
   end
 

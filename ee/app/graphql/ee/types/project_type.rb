@@ -184,8 +184,22 @@ module EE
               ::Types::SecurityOrchestration::ScanResultPolicyType.connection_type,
               calls_gitaly: true,
               null: true,
+              deprecated: { reason: 'Use `approvalPolicies`', milestone: '16.9' },
               description: 'Scan Result Policies of the project',
               resolver: ::Resolvers::SecurityOrchestration::ScanResultPolicyResolver
+
+        field :approval_policies,
+              ::Types::SecurityOrchestration::ApprovalPolicyType.connection_type,
+              calls_gitaly: true,
+              null: true,
+              description: 'Approval Policies of the project',
+              resolver: ::Resolvers::SecurityOrchestration::ApprovalPolicyResolver
+
+        field :security_policy_project,
+              ::Types::ProjectType,
+              null: true,
+              method: :security_policy_management_project,
+              description: 'Security policy project assigned to the project, absent if assigned to a parent group.'
 
         field :network_policies,
               ::Types::NetworkPolicyType.connection_type,
@@ -291,11 +305,9 @@ module EE
         field :dependency_proxy_packages_setting,
           ::Types::DependencyProxy::Packages::SettingType,
           null: true,
-          alpha: { milestone: '16.5' },
           description: 'Packages Dependency Proxy settings for the project. ' \
                        'Requires the packages and dependency proxy to be enabled in the config. ' \
-                       'Requires the packages feature to be enabled at the project level. ' \
-                       'Returns `null` if `packages_dependency_proxy_maven` feature flag is disabled.'
+                       'Requires the packages feature to be enabled at the project level. '
         field :member_roles, ::Types::MemberRoles::MemberRoleType.connection_type,
           null: true, description: 'Member roles available for the group.',
           resolver: ::Resolvers::MemberRoles::RolesResolver,
@@ -304,14 +316,18 @@ module EE
         field :ci_subscriptions_projects,
           type: ::Types::Ci::Subscriptions::ProjectType.connection_type,
           method: :upstream_project_subscriptions,
-          description: 'Triggers a new pipeline in the(downstream) project when a pipeline successfully' \
-                       'completes on the upstream project.'
+          description: 'Pipeline subscriptions for the project.'
 
         field :ci_subscribed_projects,
           type: ::Types::Ci::Subscriptions::ProjectType.connection_type,
           method: :downstream_project_subscriptions,
-          description: 'Triggers a new pipeline in the downstream project when a pipeline successfully' \
-                       'completes on the(upstream) project.'
+          description: 'Pipeline subscriptions for projects subscribed to the project.'
+
+        field :ai_agents, ::Types::Ai::Agents::AgentType.connection_type,
+          null: true,
+          alpha: { milestone: '16.9' },
+          description: 'Ai Agents for the project.',
+          resolver: ::Resolvers::Ai::Agents::FindAgentResolver
       end
 
       def tracking_key
@@ -355,12 +371,6 @@ module EE
             end
           end
         end
-      end
-
-      def dependency_proxy_packages_setting
-        return if ::Feature.disabled?(:packages_dependency_proxy_maven, object)
-
-        object.dependency_proxy_packages_setting
       end
     end
   end

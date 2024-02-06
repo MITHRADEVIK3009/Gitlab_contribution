@@ -21,6 +21,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:prevent_merge_without_jira_issue).to(:project_setting) }
     it { is_expected.to delegate_method(:prevent_merge_without_jira_issue=).to(:project_setting).with_arguments(true) }
     it { is_expected.to delegate_method(:only_allow_merge_if_all_status_checks_passed).to(:project_setting) }
+    it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
 
     it { is_expected.to belong_to(:deleting_user) }
 
@@ -59,6 +60,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:xray_reports).class_name('Projects::XrayReport') }
 
     it { is_expected.to have_one(:github_integration) }
+    it { is_expected.to have_one(:zoekt_repository) }
+    it { is_expected.to have_one(:google_cloud_platform_artifact_registry_integration) }
+    it { is_expected.to have_one(:git_guardian_integration) }
     it { is_expected.to have_many(:project_aliases) }
     it { is_expected.to have_many(:approval_rules) }
 
@@ -2024,6 +2028,30 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         end
       end
     end
+
+    context 'artifact registry' do
+      before do
+        stub_saas_features(google_artifact_registry: true)
+      end
+
+      it { is_expected.not_to include('google_cloud_platform_artifact_registry') }
+
+      context 'when gcp_artifact_registry FF is disabled' do
+        before do
+          stub_feature_flags(gcp_artifact_registry: false)
+        end
+
+        it { is_expected.to include('google_cloud_platform_artifact_registry') }
+      end
+
+      context 'when google artifact registry feature is unavailable' do
+        before do
+          stub_saas_features(google_artifact_registry: false)
+        end
+
+        it { is_expected.to include('google_cloud_platform_artifact_registry') }
+      end
+    end
   end
 
   describe '#pull_mirror_available?' do
@@ -3573,18 +3601,20 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   end
 
   describe '#ci_cancellation_restriction' do
-    it 'returns the initalized cancellation restrication object' do
+    it 'returns the initialized cancellation restriction object' do
       expect(project.ci_cancellation_restriction.class).to be Ci::ProjectCancellationRestriction
       expect(project.ci_cancellation_restriction).to respond_to(:feature_available?)
     end
   end
 
   describe '#visible_approval_rules' do
-    let(:scan_finding_rule) { create(:approval_project_rule, :scan_finding, project: project) }
+    let!(:scan_finding_rule) { create(:approval_project_rule, :scan_finding, project: project) }
+    let!(:license_scanning_rule) { create(:approval_project_rule, :license_scanning, project: project) }
+    let!(:any_merge_request_rule) { create(:approval_project_rule, :any_merge_request, project: project) }
 
     subject { project.visible_approval_rules }
 
-    it { is_expected.not_to include(scan_finding_rule) }
+    it { is_expected.not_to include(scan_finding_rule, license_scanning_rule, any_merge_request_rule) }
   end
 
   describe '#all_security_orchestration_policy_configurations' do
@@ -4348,6 +4378,67 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     context 'when multiple_merge_request_reviewers feature is disabled' do
       before do
         stub_licensed_features(multiple_merge_request_reviewers: false)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#on_demand_dast_available?' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:project) { create(:project) }
+
+    subject(:on_demand_dast_available?) { project.on_demand_dast_available? }
+
+    where(:feature_available, :fips, :browser_based_ff, :on_demand_available) do
+      false | false | true | false
+      false | false | false | false
+      false | true | true | false
+      false | true | false | false
+      true | false | true | true
+      true | false | false | true
+      true | true | true | true
+      true | true | false | false
+    end
+    with_them do
+      context "when feature is #{params[:feature_available] ? 'allowed' : 'disallowed'}" do
+        before do
+          stub_licensed_features(security_on_demand_scans: feature_available)
+        end
+
+        it do
+          allow(::Gitlab::FIPS).to receive(:enabled?).and_return(fips)
+          stub_feature_flags(dast_ods_browser_based_scanner: browser_based_ff)
+
+          is_expected.to eq(on_demand_available)
+        end
+      end
+    end
+  end
+
+  describe '#gcp_artifact_registry_enabled?' do
+    subject { project.gcp_artifact_registry_enabled? }
+
+    let_it_be(:project) { build_stubbed(:project) }
+
+    before do
+      stub_saas_features(google_artifact_registry: true)
+    end
+
+    it { is_expected.to eq(true) }
+
+    context 'when feature is unavailable' do
+      before do
+        stub_saas_features(google_artifact_registry: false)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when gcp_artifact_registry feature is disabled' do
+      before do
+        stub_feature_flags(gcp_artifact_registry: false)
       end
 
       it { is_expected.to eq(false) }

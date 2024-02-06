@@ -31,7 +31,7 @@ module EE
     def immediately_remove_group_message(group)
       message = _('This action will %{strongOpen}permanently remove%{strongClose} %{codeOpen}%{group}%{codeClose} %{strongOpen}immediately%{strongClose}.')
 
-      html_escape(message) % {
+      ERB::Util.html_escape(message) % {
         group: group.path,
         strongOpen: '<strong>'.html_safe,
         strongClose: '</strong>'.html_safe,
@@ -84,7 +84,7 @@ module EE
     end
 
     def code_suggestions_usage_app_data(group)
-      data = { full_path: group.full_path, group_id: group.id }
+      data = { full_path: group.full_path, group_id: group.id, add_duo_pro_href: duo_pro_url(group) }
 
       return data unless ::Feature.enabled?(:cs_connect_with_sales, group)
 
@@ -121,8 +121,25 @@ module EE
         .merge(button_attributes: { 'data-testid': 'code_suggestions_hand_raise_lead_button' }.to_json)
     end
 
+    def code_suggestions_owner_alert_hand_raise_props(namespace)
+      hand_raise_props(
+        namespace,
+        glm_content: 'code-suggestions',
+        product_interaction: 'Requested Contact-Code Suggestions owner alert'
+      ).merge(
+        dismiss_feature_id: ::EE::Users::CalloutsHelper::CODE_SUGGESTIONS_GA_OWNER_ALERT,
+        button_text: s_('CodeSuggestionsGAAlert|Contact Sales'),
+        button_attributes: {
+          variant: 'confirm',
+          'data-testid': 'code_suggestions_owner_alert_hand_raise_lead_button'
+        }.to_json,
+        track_action: 'click_button',
+        track_label: 'cs_group_owner_alert'
+      )
+    end
+
     def show_code_suggestions_tab?(group)
-      gitlab_saas? && code_suggestions_available?(group) && !group.has_free_or_no_subscription?
+      gitlab_com_subscription? && code_suggestions_available?(group) && !group.has_free_or_no_subscription?
     end
 
     def saml_sso_settings_generate_helper_text(display_none:, text:)
@@ -133,23 +150,6 @@ module EE
       {
         full_path: group.full_path
       }
-    end
-
-    override :enabled_git_access_protocol_options_for_group
-    def enabled_git_access_protocol_options_for_group(group)
-      return super unless ::Feature.enabled?(:enforce_ssh_certificates, group)
-      return super unless group.licensed_feature_available?(:ssh_certificates)
-
-      ssh_certificates_label = [[_("Only SSH Certificates"), "ssh_certificates"]]
-
-      case ::Gitlab::CurrentSettings.enabled_git_access_protocol
-      when nil, ""
-        super + ssh_certificates_label
-      when 'ssh_certificates'
-        ssh_certificates_label
-      else
-        super
-      end
     end
   end
 end

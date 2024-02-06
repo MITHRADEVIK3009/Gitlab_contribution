@@ -44,7 +44,10 @@ export const i18n = {
   cancel: __('Cancel'),
   defaultScope: __('All (default)'),
   deleteVariable: s__('CiVariables|Delete variable'),
+  description: __('Description'),
+  descriptionHelpText: s__("CiVariables|The description of the variable's value or usage."),
   editVariable: s__('CiVariables|Edit variable'),
+  saveVariable: __('Save changes'),
   environments: __('Environments'),
   environmentScopeLinkTitle: ENVIRONMENT_SCOPE_LINK_TITLE,
   expandedField: s__('CiVariables|Expand variable reference'),
@@ -258,8 +261,11 @@ export default {
 
       return validationIssuesText.trim();
     },
-    modalActionText() {
+    modalTitle() {
       return this.isEditing ? this.$options.i18n.editVariable : this.$options.i18n.addVariable;
+    },
+    modalActionText() {
+      return this.isEditing ? this.$options.i18n.saveVariable : this.$options.i18n.addVariable;
     },
     removeVariableMessage() {
       return sprintf(this.$options.i18n.modalDeleteMessage, { key: this.variable.key });
@@ -358,7 +364,7 @@ export default {
       @close="close"
     >
       <template #title>
-        <h2 class="gl-m-0">{{ modalActionText }}</h2>
+        <h2 class="gl-m-0">{{ modalTitle }}</h2>
       </template>
       <gl-form-group
         :label="$options.i18n.type"
@@ -455,6 +461,21 @@ export default {
           </p>
         </gl-form-checkbox>
       </gl-form-group>
+      <gl-form-group
+        label-for="ci-variable-description"
+        :label="$options.i18n.description"
+        class="gl-border-none gl-mb-n5"
+        data-testid="ci-variable-description-label"
+        :description="$options.i18n.descriptionHelpText"
+        optional
+      >
+        <gl-form-input
+          id="ci-variable-description"
+          v-model="variable.description"
+          class="gl-border-none"
+          data-testid="ci-variable-description"
+        />
+      </gl-form-group>
       <gl-form-combobox
         v-model="variable.key"
         :token-list="$options.awsTokenList"
@@ -492,8 +513,8 @@ export default {
           v-model="variable.value"
           :spellcheck="false"
           class="gl-border-none gl-font-monospace!"
-          rows="3"
-          max-rows="10"
+          rows="5"
+          :no-resize="false"
           data-testid="ci-variable-value"
         />
         <p
@@ -514,9 +535,15 @@ export default {
       >
         {{ $options.i18n.variableReferenceDescription }}
       </gl-alert>
-      <div class="gl-display-flex gl-justify-content-end">
-        <gl-button category="secondary" class="gl-mr-3" data-testid="cancel-button" @click="close"
-          >{{ $options.i18n.cancel }}
+      <div class="gl-display-flex">
+        <gl-button
+          category="primary"
+          class="gl-mr-3"
+          variant="confirm"
+          :disabled="!canSubmit"
+          data-testid="ci-variable-confirm-button"
+          @click="submit"
+          >{{ modalActionText }}
         </gl-button>
         <gl-button
           v-if="isEditing"
@@ -527,13 +554,8 @@ export default {
           data-testid="ci-variable-delete-button"
           >{{ $options.i18n.deleteVariable }}</gl-button
         >
-        <gl-button
-          category="primary"
-          variant="confirm"
-          :disabled="!canSubmit"
-          data-testid="ci-variable-confirm-button"
-          @click="submit"
-          >{{ modalActionText }}
+        <gl-button category="secondary" class="gl-mr-3" data-testid="cancel-button" @click="close"
+          >{{ $options.i18n.cancel }}
         </gl-button>
       </div>
     </gl-drawer>

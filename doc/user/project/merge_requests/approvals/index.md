@@ -4,7 +4,11 @@ group: Source Code
 info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
 ---
 
-# Merge request approvals **(FREE ALL)**
+# Merge request approvals
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
 
 You can configure your merge requests so that they must be approved before
 they can be merged. While [GitLab Free](https://about.gitlab.com/pricing/) allows
@@ -17,15 +21,13 @@ flexibility:
 - Create required [rules](rules.md) about the number and type of approvers before work can merge.
 - Specify a list of users who act as [code owners](../../codeowners/index.md) for specific files,
   and require their approval before work can merge.
+- For GitLab Premium and GitLab Ultimate, configure approvals
+  [for the entire instance](../../../../administration/merge_requests_approvals.md).
 
 You can configure merge request approvals on a per-project basis, and some approvals can be configured
 [on the group level](../../../group/manage.md#group-merge-request-approval-settings). Support for
 group-level settings for merge request approval rules is tracked in this
-[epic](https://gitlab.com/groups/gitlab-org/-/epics/4367). Administrators of
-[GitLab Premium](https://about.gitlab.com/pricing/) and
-[GitLab Ultimate](https://about.gitlab.com/pricing/) self-managed GitLab instances
-can also configure approvals
-[for the entire instance](../../../../administration/admin_area.md).
+[epic](https://gitlab.com/groups/gitlab-org/-/epics/4367).
 
 ## How approvals work
 
@@ -36,7 +38,7 @@ rules to define what types of users can approve work. Some examples of rules you
 - Users with specific permissions can always approve work.
 - [Code owners](../../codeowners/index.md) can approve work for files they own.
 - Users with specific permissions can approve work,
-  [even if they don't have merge rights](rules.md#merge-request-approval-segregation-of-duties)
+  [even if they don't have merge rights](rules.md#enable-approval-permissions-for-users-with-the-reporter-role)
   to the repository.
 - Users with specific permissions can be allowed or denied the ability
   to [override approval rules on a specific merge request](rules.md#edit-or-override-merge-request-approval-rules).
@@ -47,6 +49,8 @@ You can also configure:
   level of oversight and security your project needs.
 - Merge request approval rules and settings through the GitLab UI or with the
   [Merge request approvals API](../../../../api/merge_request_approvals.md).
+
+Approvals cannot be changed after a merge request is merged.
 
 ## Approve a merge request
 
@@ -60,9 +64,8 @@ GitLab displays one of these buttons after the body of the merge request:
 
 Eligible approvers can also use the `/approve`
 [quick action](../../../project/quick_actions.md) when adding a comment to
-a merge request.  [In GitLab 13.10 and later](https://gitlab.com/gitlab-org/gitlab/-/issues/292936),
-if a user approves a merge request and is shown in the reviewer list, a green check mark
-(**{check-circle-filled}**) displays next to their name.
+a merge request. Users in the reviewer list who have approved a merge request display
+a green check mark (**{check-circle-filled}**) next to their name.
 
 After a merge request receives the [number and type of approvals](rules.md) you configure, it can merge
 unless it's blocked for another reason. Merge requests can be blocked by other problems,
@@ -80,15 +83,17 @@ of the rule.
 
 ## Optional approvals
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/27426) in GitLab 13.2.
-
 GitLab allows all users with Developer or greater [permissions](../../../permissions.md)
 to approve merge requests. Approvals in GitLab Free are optional, and don't prevent
 a merge request from merging without approval.
 
-## Required approvals **(PREMIUM ALL)**
+## Required approvals
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** SaaS, self-managed
+
+> - Moved to GitLab Premium in 13.9.
 
 Required approvals enforce code reviews by the number and type of users you specify.
 Without the approvals, the work cannot merge. Required approvals enable multiple use cases:
@@ -121,14 +126,14 @@ Whenever an approval rule cannot be satisfied, the rule is displayed as **Auto a
 - The number of required approvals is more than the number of eligible approvers.
 
 These rules are automatically approved to unblock their respective merge requests, unless they were
-created through a [scan result policy](../../../application_security/policies/scan-result-policies.md).
-Invalid approval rules created through a scan result policy are presented with
+created through a [merge request approval policy](../../../application_security/policies/scan-result-policies.md).
+Invalid approval rules created through a merge request approval policy are presented with
 **Action required** and are not automatically approved, blocking their respective merge requests.
 
 ## Related topics
 
 - [Merge request approvals API](../../../../api/merge_request_approvals.md)
-- [Instance-level approval rules](../../../../administration/admin_area.md) for self-managed installations
+- [Instance-level approval rules](../../../../administration/merge_requests_approvals.md) for self-managed installations
 
 <!-- ## Troubleshooting
 

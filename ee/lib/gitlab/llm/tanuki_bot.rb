@@ -12,15 +12,11 @@ module Gitlab
       MODEL = 'claude-instant-1.1'
 
       def self.enabled_for?(user:, container: nil)
-        return false unless Feature.enabled?(:ai_global_switch, type: :ops)
+        return false unless Feature.enabled?(:ai_duo_chat_switch, type: :ops)
 
         return false unless user
 
-        if container
-          container.member?(user) && Gitlab::Llm::StageCheck.available?(container.resource_parent, :chat)
-        else
-          user.any_group_with_ai_available?
-        end
+        container ? user.can?(:access_duo_chat, container) : user.can?(:access_duo_chat)
       end
 
       def self.show_breadcrumbs_entry_point?(user:, container: nil)
@@ -40,6 +36,12 @@ module Gitlab
       def execute(&block)
         return empty_response unless question.present?
         return empty_response unless self.class.enabled_for?(user: current_user)
+
+        unless ::Embedding::Vertex::GitlabDocumentation.table_exists?
+          logger.info_or_debug(current_user, message: "Embeddings database does not exist")
+
+          return unsupported_response
+        end
 
         unless ::Embedding::Vertex::GitlabDocumentation.any?
           logger.info_or_debug(current_user, message: "Need to query docs but no embeddings are found")
@@ -118,6 +120,14 @@ module Gitlab
       def empty_response
         Gitlab::Llm::ResponseModifiers::EmptyResponseModifier.new(
           _("I'm sorry, I was not able to find any documentation to answer your question.")
+        )
+      end
+
+      def unsupported_response
+        Gitlab::Llm::ResponseModifiers::EmptyResponseModifier.new(
+          _("It seems your question relates to GitLab documentation. " \
+            "Unfortunately, this feature is not yet available in this GitLab instance. " \
+            "Your feedback is welcome.")
         )
       end
     end

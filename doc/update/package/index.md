@@ -4,7 +4,11 @@ group: Distribution
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Upgrade GitLab by using the GitLab package **(FREE SELF)**
+# Upgrade GitLab by using the GitLab package
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed
 
 You can upgrade GitLab to a new version by using the
 GitLab package.
@@ -39,9 +43,9 @@ GitLab package.
 Upgrading versions might need some manual intervention. For more information,
 check the version your are upgrading to:
 
-- [GitLab 16](https://docs.gitlab.com/omnibus/update/gitlab_16_changes.html)
-- [GitLab 15](https://docs.gitlab.com/omnibus/update/gitlab_15_changes.html)
-- [GitLab 14](https://docs.gitlab.com/omnibus/update/gitlab_14_changes.html)
+- [GitLab 16](../versions/gitlab_16_changes.md)
+- [GitLab 15](../versions/gitlab_15_changes.md)
+- [GitLab 14](../versions/gitlab_14_changes.md)
 
 ### Earlier GitLab versions
 
@@ -93,10 +97,10 @@ To upgrade to the latest GitLab version:
 # Ubuntu/Debian
 sudo apt update && sudo apt install gitlab-ee
 
-# RHEL/CentOS 6 and 7
+# RHEL/CentOS 7 and Amazon Linux 2
 sudo yum install gitlab-ee
 
-# RHEL/CentOS 8
+# RHEL/Almalinux 8/9 and Amazon Linux 2023
 sudo dnf install gitlab-ee
 
 # SUSE
@@ -124,10 +128,10 @@ or upgrade command:
    # Ubuntu/Debian
    sudo apt-cache madison gitlab-ee
 
-   # RHEL/CentOS 6 and 7
+   # RHEL/CentOS 7 and Amazon Linux 2
    yum --showduplicates list gitlab-ee
 
-   # RHEL/CentOS 8
+   # RHEL/Almalinux 8/9 and Amazon Linux 2023
    dnf --showduplicates list gitlab-ee
 
    # SUSE
@@ -141,21 +145,27 @@ or upgrade command:
 
    ```shell
    # Ubuntu/Debian
-   sudo apt install gitlab-ee=<version>
+   sudo apt install gitlab-ee=<version>-ee.0
 
-   # RHEL/CentOS 6 and 7
-   yum install gitlab-ee-<version>
+   # RHEL/CentOS 7 and Amazon Linux 2
+   sudo yum install gitlab-ee-<version>-ee.0.el7
 
-   # RHEL/CentOS 8
-   dnf install gitlab-ee-<version>
+   # RHEL/Almalinux 8/9
+   sudo dnf install gitlab-ee-<version>-ee.0.el8
 
-   # SUSE
-   zypper install gitlab-ee=<version>
+   # Amazon Linux 2023
+   sudo dnf install gitlab-ee-<version>-ee.0.amazon2023
+
+   # OpenSUSE Leap 15.5
+   sudo zypper install gitlab-ee=<version>-ee.sles15
+
+   # SUSE Enterprise Server 12.2/12.5
+   sudo zypper install gitlab-ee=<version>-ee.0.sles12
    ```
 
 NOTE:
-For the GitLab Community Edition, replace `gitlab-ee` with
-`gitlab-ce`.
+For the GitLab Community Edition, replace `ee` with
+`ce`.
 
 ## Upgrade using a manually-downloaded package
 
@@ -184,10 +194,10 @@ To download and install GitLab:
    # Debian/Ubuntu
    dpkg -i <package_name>
 
-   # RHEL/CentOS 6 and 7
+   # RHEL/CentOS 7 and Amazon Linux 2
    rpm -Uvh <package_name>
 
-   # RHEL/CentOS 8
+   # RHEL/Almalinux 8/9 and Amazon Linux 2023
    dnf install <package_name>
 
    # SUSE

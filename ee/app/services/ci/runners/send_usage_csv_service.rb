@@ -21,6 +21,8 @@ module Ci
       end
 
       def execute
+        Gitlab::InternalEvents.track_event('export_runner_usage_by_project_as_csv', user: @current_user)
+
         result = process_csv
         return result if result.error?
 
@@ -34,7 +36,7 @@ module Ci
 
       def process_csv
         GenerateUsageCsvService.new(
-          current_user: @current_user,
+          @current_user,
           runner_type: @runner_type,
           from_date: @from_date,
           to_date: @to_date,

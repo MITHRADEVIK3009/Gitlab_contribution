@@ -4,7 +4,11 @@ group: Distribution
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Zero downtime upgrades **(FREE SELF)**
+# Zero downtime upgrades
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed
 
 It's possible to upgrade to a newer major, minor, or patch version of GitLab
 without having to take your GitLab instance offline. However, for this to work
@@ -325,7 +329,11 @@ sure you remove `/etc/gitlab/skip-auto-reconfigure` and revert
 setting `gitlab_rails['auto_migrate'] = false` in
 `/etc/gitlab/gitlab.rb` after you've completed these steps.
 
-### Redis HA (using Sentinel) **(PREMIUM SELF)**
+### Redis HA (using Sentinel)
+
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** Self-managed
 
 Package upgrades may involve version updates to the bundled Redis service. On
 instances using [Redis for scaling](../administration/redis/index.md),
@@ -343,7 +351,7 @@ version), and then upgrade the original primary. For this, we must know
 the address of the current Redis primary.
 
 - If your application node is running GitLab 12.7.0 or later, you can use the
-following command to get address of current Redis primary
+  following command to get address of current Redis primary
 
   ```shell
   sudo gitlab-ctl get-redis-master
@@ -424,7 +432,11 @@ failover is complete, we can go ahead and upgrade the original primary node.
 Install the package for new version and follow regular package upgrade
 procedure.
 
-## Geo deployment **(PREMIUM SELF)**
+## Geo deployment
+
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** Self-managed
 
 WARNING:
 You can only upgrade one minor release at a time.
@@ -514,34 +526,38 @@ the update on the **primary** node:
 
 - Run post-deployment database migrations
 
-   ```shell
-   sudo gitlab-rake db:migrate
-   ```
+  ```shell
+  sudo gitlab-rake db:migrate
+  ```
 
 - After the update is finalized on the primary node, hot reload `puma` and
-restart `sidekiq` and `geo-logcursor` services on **all primary and secondary**
-nodes:
+  restart `sidekiq` and `geo-logcursor` services on **all primary and secondary**
+  nodes:
 
-   ```shell
-   sudo gitlab-ctl hup puma
-   sudo gitlab-ctl restart sidekiq
-   sudo gitlab-ctl restart geo-logcursor
-   ```
+  ```shell
+  sudo gitlab-ctl hup puma
+  sudo gitlab-ctl restart sidekiq
+  sudo gitlab-ctl restart geo-logcursor
+  ```
 
 After updating all nodes (both **primary** and all **secondaries**), check their status:
 
 - Verify Geo configuration and dependencies
 
-   ```shell
-   sudo gitlab-rake gitlab:geo:check
-   ```
+  ```shell
+  sudo gitlab-rake gitlab:geo:check
+  ```
 
 If you do not want to run zero downtime upgrades in the future, make
 sure you remove `/etc/gitlab/skip-auto-reconfigure` and revert
 setting `gitlab_rails['auto_migrate'] = false` in
 `/etc/gitlab/gitlab.rb` after you've completed these steps.
 
-## Multi-node / HA deployment with Geo **(PREMIUM SELF)**
+## Multi-node / HA deployment with Geo
+
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** Self-managed
 
 WARNING:
 You can only upgrade one minor release at a time. You also must first start with the Gitaly cluster, updating Gitaly one node one at a time. This will ensure access to the Git repositories for the remainder of the upgrade process.

@@ -4,7 +4,11 @@ group: Utilization
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Storage **(FREE SAAS)**
+# Storage
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS
 
 All projects on GitLab SaaS have 10 GiB of free storage for their Git repository and Large File Storage (LFS).
 
@@ -15,7 +19,11 @@ you must [purchase more storage](../subscriptions/gitlab_com/index.md#purchase-m
 GitLab plans to introduce storage limits for namespaces on GitLab SaaS. After these storage limits have been applied,
 storage usage will be calculated across the entire namespace and project storage limits will no longer apply.
 
-## View storage **(FREE ALL)**
+## View storage
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
 
 You can view the following statistics for storage usage in projects and namespaces:
 
@@ -163,11 +171,11 @@ Storage limits are included in GitLab subscription terms but do not apply. At le
 GitLab will notify you of namespaces that exceed, or are close to exceeding, the storage limit.
 
 - In the command-line interface, a notification displays after each `git push`
-action when your namespace has reached between 95% and 100% of your namespace storage quota.
+  action when your namespace has reached between 95% and 100% of your namespace storage quota.
 - In the GitLab UI, a notification displays when your namespace has reached between
-75% and 100% of your namespace storage quota.
+  75% and 100% of your namespace storage quota.
 - GitLab sends an email to members with the Owner role to notify them when namespace
-storage usage is at 70%, 85%, 95%, and 100%.
+  storage usage is at 70%, 85%, 95%, and 100%.
 
 ## Manage storage usage
 

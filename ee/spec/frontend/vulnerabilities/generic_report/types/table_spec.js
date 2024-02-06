@@ -1,20 +1,19 @@
 import { GlTableLite } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
 import ReportItem from 'ee/vulnerabilities/components/generic_report/report_item.vue';
-import { REPORT_TYPES } from 'ee/vulnerabilities/components/generic_report/types/constants';
-import Table from 'ee/vulnerabilities/components/generic_report/types/table.vue';
+import Table from 'ee/vulnerabilities/components/generic_report/types/report_type_table.vue';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 
 const TEST_DATA = {
-  header: [{ key: 'column_1', type: REPORT_TYPES.text, value: 'foo ' }],
+  header: [{ key: 'column_1', type: 'text', value: 'foo ' }],
   rows: [
     {
-      column_1: { type: REPORT_TYPES.url, href: 'bar' },
+      column_1: { type: 'url', href: 'bar' },
     },
   ],
 };
 
-describe('ee/vulnerabilities/components/generic_report/types/table.vue', () => {
+describe('ee/vulnerabilities/components/generic_report/types/report_type_table.vue', () => {
   let wrapper;
 
   const createWrapper = () => {

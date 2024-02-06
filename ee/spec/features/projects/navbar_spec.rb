@@ -19,8 +19,9 @@ RSpec.describe 'Project navbar', :js, feature_category: :navigation do
     stub_feature_flags(ml_experiment_tracking: false)
     stub_feature_flags(model_registry: false)
     stub_feature_flags(remove_monitor_metrics: false)
+    stub_feature_flags(combined_analytics_dashboards: false)
     insert_package_nav
-    insert_infrastructure_registry_nav
+    insert_infrastructure_registry_nav(s_('Terraform|Terraform states'))
     insert_infrastructure_google_cloud_nav
     insert_infrastructure_aws_nav
   end
@@ -97,27 +98,51 @@ RSpec.describe 'Project navbar', :js, feature_category: :navigation do
     it_behaves_like 'verified navigation bar'
 
     context 'when FIPS mode is enabled' do
-      let(:secure_nav_item) do
-        {
-          nav_item: _('Secure'),
-          nav_sub_items: [
+      let(:nav_sub_items) do
+        [
+          _('Security dashboard'),
+          _('Vulnerability report'),
+          _('Audit events'),
+          _('On-demand scans'),
+          _('Security configuration')
+        ]
+      end
+
+      let(:secure_nav_item) { { nav_item: _('Secure'), nav_sub_items: nav_sub_items } }
+
+      before do
+        allow(::Gitlab::FIPS).to receive(:enabled?).and_return(true)
+        stub_licensed_features(security_dashboard: true, security_on_demand_scans: true)
+      end
+
+      context 'when browser based on demand scan feature flag is enabled' do
+        before do
+          stub_feature_flags(dast_ods_browser_based_scanner: true)
+
+          visit project_path(project)
+        end
+
+        it_behaves_like 'verified navigation bar'
+      end
+
+      context 'when browser based on demand scan feature flag is disabled' do
+        let(:nav_sub_items) do
+          [
             _('Security dashboard'),
             _('Vulnerability report'),
             _('Audit events'),
             _('Security configuration')
           ]
-        }
+        end
+
+        before do
+          stub_feature_flags(dast_ods_browser_based_scanner: false)
+
+          visit project_path(project)
+        end
+
+        it_behaves_like 'verified navigation bar'
       end
-
-      before do
-        # When the Javascript driver is enabled ::Gitlab::FIPS.enabled? is called a 4th time
-        allow(::Gitlab::FIPS).to receive(:enabled?).exactly(4).times.and_return(true)
-        stub_licensed_features(security_dashboard: true, security_on_demand_scans: true)
-
-        visit project_path(project)
-      end
-
-      it_behaves_like 'verified navigation bar'
     end
   end
 
@@ -133,7 +158,35 @@ RSpec.describe 'Project navbar', :js, feature_category: :navigation do
 
   context 'when container registry is available' do
     before do
+      stub_config(registry: { enabled: true })
+
+      insert_container_nav
+
+      visit project_path(project)
+    end
+
+    it_behaves_like 'verified navigation bar'
+  end
+
+  context 'when google artifact registry is available' do
+    before do
+      stub_config(registry: { enabled: true })
+      stub_saas_features(google_artifact_registry: true)
+
+      insert_container_nav
+      insert_google_artifact_registry_nav
+
+      visit project_path(project)
+    end
+
+    it_behaves_like 'verified navigation bar'
+  end
+
+  context 'when google artifact registry is unavailable' do
+    before do
       stub_config(packages: { enabled: true }, registry: { enabled: true })
+      stub_feature_flags(gcp_artifact_registry: false)
+      stub_saas_features(google_artifact_registry: false)
 
       insert_container_nav
 
@@ -160,18 +213,40 @@ RSpec.describe 'Project navbar', :js, feature_category: :navigation do
   context 'when analytics dashboards is available' do
     before do
       stub_feature_flags(combined_analytics_dashboards: true)
-      stub_licensed_features(combined_project_analytics_dashboards: true)
-
-      insert_before_sub_nav_item(
-        _('Value stream analytics'),
-        within: _('Analyze'),
-        new_sub_nav_item_name: _('Analytics dashboards')
-      )
-
+      stub_licensed_features({ combined_project_analytics_dashboards: true, iterations: false })
       visit project_path(project)
     end
 
-    it_behaves_like 'verified navigation bar'
+    context 'when project is namespaced to a user' do
+      it_behaves_like 'verified navigation bar'
+    end
+
+    context 'when project is namespaced to a group' do
+      let_it_be_with_reload(:group) { create(:group) }
+      let_it_be_with_reload(:project) { create(:project, :repository, group: group) }
+
+      before_all do
+        project.add_maintainer(user)
+      end
+
+      before do
+        insert_before_sub_nav_item(
+          _('Value stream analytics'),
+          within: _('Analyze'),
+          new_sub_nav_item_name: _('Analytics dashboards')
+        )
+
+        insert_after_sub_nav_item(
+          _('Monitor'),
+          within: _('Settings'),
+          new_sub_nav_item_name: _('Analytics')
+        )
+
+        visit project_path(project)
+      end
+
+      it_behaves_like 'verified navigation bar'
+    end
   end
 
   context 'when model experiments is available' do

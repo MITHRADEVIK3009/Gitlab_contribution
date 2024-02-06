@@ -12,8 +12,9 @@ module Gitlab
         milestone
         group_ability
         project_ability
-        requirement
+        requirements
         skip_seat_consumption
+        available_from_access_level
       ].freeze
     end
   end

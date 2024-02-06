@@ -24,8 +24,8 @@ import * as utils from './diff_row_utils';
 
 export default {
   DiffGutterAvatars,
-  InlineFindingsFlagSwitcher: () =>
-    import('ee_component/diffs/components/inline_findings_flag_switcher.vue'),
+  InlineFindingsGutterIconDropdown: () =>
+    import('ee_component/diffs/components/inline_findings_gutter_icon_dropdown.vue'),
 
   // Temporary mixin for migration from Vue.js 2 to @vue/compat
   mixins: [compatFunctionalMixin],
@@ -79,11 +79,6 @@ export default {
     fileLineCoverage: {
       type: Function,
       required: true,
-    },
-    inlineFindingsExpanded: {
-      type: Boolean,
-      required: false,
-      default: false,
     },
   },
   classNameMap: memoize(
@@ -292,7 +287,7 @@ export default {
             v-if="props.line.left.old_line && props.line.left.type !== $options.CONFLICT_THEIR"
             :data-linenumber="props.line.left.old_line"
             :href="props.line.lineHrefOld"
-            @click="listeners.setHighlightedRow(props.line.lineCode)"
+            @click="listeners.setHighlightedRow({ lineCode: props.line.lineCode, event: $event })"
           >
           </a>
           <component
@@ -318,7 +313,7 @@ export default {
             v-if="props.line.left.new_line && props.line.left.type !== $options.CONFLICT_OUR"
             :data-linenumber="props.line.left.new_line"
             :href="props.line.lineHrefOld"
-            @click="listeners.setHighlightedRow(props.line.lineCode)"
+            @click="listeners.setHighlightedRow({ lineCode: props.line.lineCode, event: $event })"
           >
           </a>
         </div>
@@ -336,9 +331,8 @@ export default {
           :class="$options.parallelViewLeftLineType(props)"
         >
           <component
-            :is="$options.InlineFindingsFlagSwitcher"
+            :is="$options.InlineFindingsGutterIconDropdown"
             v-if="$options.showCodequalityLeft(props) || $options.showSecurityLeft(props)"
-            :inline-findings-expanded="props.inlineFindingsExpanded"
             :code-quality="props.line.left.codequality"
             :sast="props.line.left.sast"
             :file-path="props.filePath"
@@ -446,7 +440,7 @@ export default {
             v-if="props.line.right.new_line"
             :data-linenumber="props.line.right.new_line"
             :href="props.line.lineHrefNew"
-            @click="listeners.setHighlightedRow(props.line.lineCode)"
+            @click="listeners.setHighlightedRow({ lineCode: props.line.lineCode, event: $event })"
           >
           </a>
           <component
@@ -478,7 +472,7 @@ export default {
           :class="$options.classNameMapCellRight(props)"
         >
           <component
-            :is="$options.InlineFindingsFlagSwitcher"
+            :is="$options.InlineFindingsGutterIconDropdown"
             v-if="$options.showCodequalityRight(props) || $options.showSecurityRight(props)"
             :code-quality="props.line.right.codequality"
             :sast="props.line.right.sast"

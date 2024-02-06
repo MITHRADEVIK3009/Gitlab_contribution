@@ -1,7 +1,12 @@
 import { formatAsPercentageWithoutSymbol, secondsToDays } from 'ee/dora/components/util';
-import { VULNERABILITY_METRICS } from '~/analytics/shared/constants';
+import { CONTRIBUTOR_METRICS, VULNERABILITY_METRICS } from '~/analytics/shared/constants';
 import { groupDoraPerformanceScoreCountsByCategory } from './utils';
-import { TABLE_METRICS, UNITS, DORA_PERFORMERS_SCORE_CATEGORIES } from './constants';
+import {
+  TABLE_METRICS,
+  UNITS,
+  DORA_PERFORMERS_SCORE_CATEGORIES,
+  MAX_METRIC_PRECISION,
+} from './constants';
 
 /**
  * @typedef {Object} ValueStreamDashboardTableMetric
@@ -45,11 +50,15 @@ export const extractGraphqlVulnerabilitiesData = (rawVulnerabilityData = []) => 
   };
 };
 
-const scaledValueForDisplay = (value, units) => {
-  if ([UNITS.PERCENT, UNITS.DAYS].includes(units)) {
-    return units === UNITS.PERCENT ? formatAsPercentageWithoutSymbol(value) : secondsToDays(value);
+export const scaledValueForDisplay = (value, units, precision = MAX_METRIC_PRECISION) => {
+  switch (units) {
+    case UNITS.PERCENT:
+      return formatAsPercentageWithoutSymbol(value);
+    case UNITS.DAYS:
+      return secondsToDays(value, precision);
+    default:
+      return value;
   }
-  return value;
 };
 
 /**
@@ -178,6 +187,31 @@ export const extractGraphqlMergeRequestsData = (data = {}) =>
         : acc,
     {},
   );
+
+/**
+ * @typedef {Object} ValueStreamDashboardCountItem
+ * @property {String} identifier - Type of object being measured
+ * @property {Integer} count - Object count
+ * @property {Date} recordedAt - Time the measurement was taken
+ */
+
+/**
+ * @typedef {Object} ContributorsCountResponseItem
+ * @property {ValueStreamDashboardTableMetric} contributors - Count of distinct contributors in the given time period
+ */
+
+/**
+ * Takes the contributors count from the raw Group.valueStreamDashboardUsageOverview graphql response
+ * and prepares the data for display
+ * @param {ValueStreamDashboardCountItem} data
+ * @return {ContributorsCountResponseItem} - Contributors count ready for rendering in the Value Streams Dashboard
+ */
+export const extractGraphqlContributorCountData = (data = {}) => ({
+  [CONTRIBUTOR_METRICS.COUNT]: {
+    identifier: CONTRIBUTOR_METRICS.COUNT,
+    value: data?.count || 0,
+  },
+});
 
 /**
  * Takes an array of timePeriods, a query function to execute and query parameters

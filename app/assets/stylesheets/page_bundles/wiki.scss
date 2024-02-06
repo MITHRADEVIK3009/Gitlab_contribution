@@ -101,16 +101,16 @@
   }
 
   .active > .wiki-list {
-    background-color: $gray-50;
+    background-color: var(--gray-50, $gray-50);
   }
 
   .wiki-list {
     padding: $gl-spacing-scale-2 $gl-spacing-scale-3;
     margin-bottom: $gl-spacing-scale-1;
-    @include gl-rounded-base;
+    border-radius: $gl-border-radius-base;
 
     &:hover {
-      background: $gray-50;
+      background: var(--gray-50, $gray-50);
 
       .wiki-list-create-child-button {
         display: block;
@@ -150,10 +150,6 @@
 
   .wiki-sidebar-header {
     padding: 0 $gl-padding $gl-padding;
-
-    .gutter-toggle {
-      margin-top: 0;
-    }
   }
 }
 

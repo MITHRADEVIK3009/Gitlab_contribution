@@ -13,7 +13,7 @@ we encourage team members to create [CI/CD components](../../ci/components/index
 for the catalog. This transition enhances the modularity and maintainability of our
 shared CI/CD resources, and avoids the complexities of contributing new CI/CD templates.
 If you need to update an existing template, you must also update the matching CI/CD component.
-If no component exists that matches the CI/CD template yet, consider creating the matching component.
+If no component exists that matches the CI/CD template yet, consider [creating the matching component](components.md).
 This ensures that template and component functionality remain in sync, aligning with
 our new development practices.
 
@@ -459,7 +459,7 @@ To add a metric definition for a new template:
    - `introduced_by_url:`: The URL of the MR adding the template.
    - `data_source:`: Set to `redis_hll`.
    - `description`: Add a short description of what this metric counts, for example: `Count of pipelines using the latest Auto Deploy template`
-   - `product_*`: Set to [section, stage, group, and feature category](https://about.gitlab.com/handbook/product/categories/#devops-stages)
+   - `product_*`: Set to [section, stage, group, and feature category](https://handbook.gitlab.com/handbook/product/categories/#devops-stages)
      as per the [metrics dictionary guide](../internal_analytics/metrics/metrics_dictionary.md#metrics-definition-and-validation).
      If you are unsure what to use for these keywords, you can ask for help in the merge request.
    - Add the following to the end of each file:

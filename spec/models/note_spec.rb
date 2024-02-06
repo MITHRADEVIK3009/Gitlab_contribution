@@ -176,8 +176,16 @@ RSpec.describe Note, feature_category: :team_planning do
           expect(subject).to be_valid
         end
 
-        context 'when noteable is not allowed to have confidential notes' do
+        context 'when noteable is a merge request' do
           let_it_be(:noteable) { create(:merge_request) }
+
+          it 'can not be set confidential' do
+            expect(subject).to be_valid
+          end
+        end
+
+        context 'when noteable is not allowed to have confidential notes' do
+          let_it_be(:noteable) { create(:snippet) }
 
           it 'can not be set confidential' do
             expect(subject).not_to be_valid
@@ -448,13 +456,13 @@ RSpec.describe Note, feature_category: :team_planning do
       # Project authorization checks are cached, establish a baseline
       retrieve_participants
 
-      control_count = ActiveRecord::QueryRecorder.new do
+      control = ActiveRecord::QueryRecorder.new do
         retrieve_participants
       end
 
       create(:note_on_commit, project: note.project, note: 'another note', noteable_id: commit.id)
 
-      expect { retrieve_participants }.not_to exceed_query_limit(control_count)
+      expect { retrieve_participants }.not_to exceed_query_limit(control)
     end
   end
 

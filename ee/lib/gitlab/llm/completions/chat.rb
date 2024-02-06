@@ -20,7 +20,7 @@ module Gitlab
           ::Gitlab::Llm::Chain::Tools::RefactorCode
         ].freeze
 
-        def initialize(prompt_message, ai_prompt_class, options = nil)
+        def initialize(prompt_message, ai_prompt_class, options = {})
           super
 
           # we should be able to switch between different providers that we know agent supports, by initializing the
@@ -86,6 +86,7 @@ module Gitlab
 
         def response_post_processing
           return if Rails.env.development?
+          return unless Gitlab::Saas.feature_available?(:duo_chat_categorize_question)
 
           service_options = {
             request_id: tracking_context[:request_id],

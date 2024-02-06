@@ -124,7 +124,11 @@ module EE
       def active_owner_ids
         return [] unless namespace&.group_namespace?
 
-        namespace.owners.active.pluck_primary_key
+        owner_ids = []
+        namespace.all_owner_members.non_invite.each_batch do |relation|
+          owner_ids.concat(::User.active.id_in(relation.pluck_user_ids).pluck_primary_key)
+        end
+        owner_ids
       end
 
       def experiment_features_allowed
@@ -175,7 +179,6 @@ module EE
         allow_merge_on_skipped_pipeline
         only_allow_merge_if_all_discussions_are_resolved
         experiment_features_enabled
-        third_party_ai_features_enabled
         service_access_tokens_expiration_enforced
       ].freeze
 

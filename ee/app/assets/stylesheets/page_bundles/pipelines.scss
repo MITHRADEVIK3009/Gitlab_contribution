@@ -5,12 +5,12 @@
     &:active,
     &:focus,
     &:focus:active {
-      @include gl-bg-transparent;
+      background-color: transparent;
       @include gl-focus;
     }
 
     &:first-of-type:last-of-type {
-      @include gl-mr-0;
+      margin-right: 0;
     }
   }
 

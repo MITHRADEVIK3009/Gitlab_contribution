@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::BackgroundMigration::BackfillProjectStatisticsStorageSizeWithoutUploadsSize, :migration, schema: 20221104115712, feature_category: :consumables_cost_management do # rubocop:disable Layout/LineLength
+RSpec.describe Gitlab::BackgroundMigration::BackfillProjectStatisticsStorageSizeWithoutUploadsSize, :migration, schema: 20230216060333, feature_category: :consumables_cost_management do # rubocop:disable Layout/LineLength
   include MigrationHelpers::ProjectStatisticsHelper
 
   let!(:namespace) { table(:namespaces) }
@@ -112,10 +112,15 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillProjectStatisticsStorageSize
     end
 
     let(:migration) do
-      described_class.new(start_id: 1, end_id: proj4.id,
-                          batch_table: 'project_statistics', batch_column: 'project_id',
-                          sub_batch_size: 1_000, pause_ms: 0,
-                          connection: ApplicationRecord.connection)
+      described_class.new(
+        start_id: 1,
+        end_id: proj4.id,
+        batch_table: 'project_statistics',
+        batch_column: 'project_id',
+        sub_batch_size: 1_000,
+        pause_ms: 0,
+        connection: ApplicationRecord.connection
+      )
     end
 
     let(:default_projects) do

@@ -58,6 +58,7 @@ module EE
 
       has_one :audit_event_http_namespace_filter, class_name: 'AuditEvents::Streaming::HTTP::NamespaceFilter'
       has_one :audit_event_http_instance_namespace_filter, class_name: 'AuditEvents::Streaming::HTTP::Instance::NamespaceFilter'
+      has_many :work_items_colors, inverse_of: :namespace, class_name: 'WorkItems::Color'
 
       has_one :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace',
         foreign_key: :root_namespace_id, inverse_of: :namespace
@@ -154,6 +155,8 @@ module EE
         to: :namespace_settings,
         allow_nil: true
       )
+
+      delegate :security_policy_management_project, to: :security_orchestration_policy_configuration, allow_nil: true
 
       before_create :sync_membership_lock_with_parent
 
@@ -271,12 +274,6 @@ module EE
 
         projects_for_repository_size_excess.pick(total_excess) || 0
       end
-    end
-
-    def top_most_excess_storage_projects
-      projects_for_repository_size_excess
-        .order_by_storage_size('desc')
-        .limit(5)
     end
 
     def repository_size_excess_project_count

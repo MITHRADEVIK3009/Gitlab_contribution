@@ -119,8 +119,6 @@ module API
         post ":id/members", feature_category: feature_category do
           source = find_source(source_type, params[:id])
 
-          authorize_admin_source_member!(source_type, source)
-
           create_service_params = params.merge(source: source)
 
           if add_multiple_members?(params[:user_id].to_s)
@@ -176,7 +174,7 @@ module API
           source = find_source(source_type, params[:id])
           member = source_members(source).find_by!(user_id: params[:user_id])
 
-          check_rate_limit!(:member_delete, scope: [source, current_user])
+          check_rate_limit!(:members_delete, scope: [source, current_user])
 
           destroy_conditionally!(member) do
             ::Members::DestroyService.new(current_user).execute(member, skip_subresources: params[:skip_subresources], unassign_issuables: params[:unassign_issuables])

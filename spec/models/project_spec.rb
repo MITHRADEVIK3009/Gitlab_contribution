@@ -89,6 +89,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     it { is_expected.to have_one(:external_wiki_integration) }
     it { is_expected.to have_one(:confluence_integration) }
     it { is_expected.to have_one(:gitlab_slack_application_integration) }
+    it { is_expected.to have_one(:beyond_identity_integration) }
     it { is_expected.to have_one(:project_feature) }
     it { is_expected.to have_one(:project_repository) }
     it { is_expected.to have_one(:container_expiration_policy) }
@@ -2111,6 +2112,18 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
       expect(projects).to eq([project3, project1, project2])
     end
+
+    it 'reorders the input relation by path asc' do
+      projects = described_class.sort_by_attribute(:path_asc)
+
+      expect(projects).to eq([project1, project2, project3].sort_by(&:path))
+    end
+
+    it 'reorders the input relation by path desc' do
+      projects = described_class.sort_by_attribute(:path_desc)
+
+      expect(projects).to eq([project1, project2, project3].sort_by(&:path).reverse)
+    end
   end
 
   describe '.with_shared_runners_enabled' do
@@ -2342,11 +2355,11 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     it 'avoids n + 1', :aggregate_failures do
       create(:prometheus_integration)
       run_test = -> { described_class.include_integration(:prometheus_integration).map(&:prometheus_integration) }
-      control_count = ActiveRecord::QueryRecorder.new { run_test.call }
+      control = ActiveRecord::QueryRecorder.new { run_test.call }
       create(:prometheus_integration)
 
       expect(run_test.call.count).to eq(2)
-      expect { run_test.call }.not_to exceed_query_limit(control_count)
+      expect { run_test.call }.not_to exceed_query_limit(control)
     end
   end
 
@@ -3031,8 +3044,53 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
           expect(project.project_repository).to have_attributes(
             disk_path: project.disk_path,
-            shard_name: project.repository_storage
+            shard_name: project.repository_storage,
+            object_format: 'sha1'
           )
+        end
+
+        context 'when repository is missing' do
+          let(:project) { create(:project) }
+
+          it 'sets a default sha1 object format' do
+            project.track_project_repository
+
+            expect(project.project_repository).to have_attributes(
+              disk_path: project.disk_path,
+              shard_name: project.repository_storage,
+              object_format: 'sha1'
+            )
+          end
+        end
+
+        context 'when repository has sha256 object format' do
+          let(:project) { create(:project, :empty_repo, object_format: 'sha256') }
+
+          it 'tracks a correct object format' do
+            project.track_project_repository
+
+            expect(project.project_repository).to have_attributes(
+              disk_path: project.disk_path,
+              shard_name: project.repository_storage,
+              object_format: 'sha256'
+            )
+          end
+
+          context 'when feature flag "store_object_format" is disabled' do
+            before do
+              stub_feature_flags(store_object_format: false)
+            end
+
+            it 'tracks a SHA1 object format' do
+              project.track_project_repository
+
+              expect(project.project_repository).to have_attributes(
+                disk_path: project.disk_path,
+                shard_name: project.repository_storage,
+                object_format: 'sha1'
+              )
+            end
+          end
         end
       end
 
@@ -3047,12 +3105,14 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
         it 'updates the project storage location' do
           allow(project).to receive(:disk_path).and_return('fancy/new/path')
           allow(project).to receive(:repository_storage).and_return('foo')
+          allow(project.repository).to receive(:object_format).and_return('sha1')
 
           project.track_project_repository
 
           expect(project.project_repository).to have_attributes(
             disk_path: 'fancy/new/path',
-            shard_name: 'foo'
+            shard_name: 'foo',
+            object_format: 'sha1'
           )
         end
 
@@ -3061,6 +3121,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
           allow(project).to receive(:disk_path).and_return('fancy/new/path')
           allow(project).to receive(:repository_storage).and_return('foo')
+          allow(project.repository).to receive(:object_format).and_return('sha1')
 
           project.track_project_repository
 
@@ -3070,13 +3131,13 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     end
 
     context 'with projects on legacy storage' do
-      let(:project) { create(:project, :legacy_storage) }
+      let_it_be_with_reload(:project) { create(:project, :empty_repo, :legacy_storage) }
 
       it_behaves_like 'tracks storage location'
     end
 
     context 'with projects on hashed storage' do
-      let(:project) { create(:project) }
+      let_it_be_with_reload(:project) { create(:project, :empty_repo) }
 
       it_behaves_like 'tracks storage location'
     end
@@ -3352,28 +3413,6 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
       it 'returns the correct path' do
         expect(project.ci_config_path.presence || :default).to eq(expected_ci_config_path)
       end
-    end
-  end
-
-  describe '#uses_default_ci_config?' do
-    let(:project) { build(:project) }
-
-    it 'has a custom ci config path' do
-      project.ci_config_path = 'something_custom'
-
-      expect(project.uses_default_ci_config?).to be_falsey
-    end
-
-    it 'has a blank ci config path' do
-      project.ci_config_path = ''
-
-      expect(project.uses_default_ci_config?).to be_truthy
-    end
-
-    it 'does not have a custom ci config path' do
-      project.ci_config_path = nil
-
-      expect(project.uses_default_ci_config?).to be_truthy
     end
   end
 
@@ -5274,15 +5313,9 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   describe '#has_ci?' do
     let_it_be(:project, reload: true) { create(:project) }
 
-    let(:repository) { double }
-
-    before do
-      expect(project).to receive(:repository) { repository }
-    end
-
     context 'when has .gitlab-ci.yml' do
       before do
-        expect(repository).to receive(:gitlab_ci_yml) { 'content' }
+        expect(project).to receive(:has_ci_config_file?) { true }
       end
 
       it "CI is available" do
@@ -5292,7 +5325,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
     context 'when there is no .gitlab-ci.yml' do
       before do
-        expect(repository).to receive(:gitlab_ci_yml) { nil }
+        expect(project).to receive(:has_ci_config_file?) { false }
       end
 
       it "CI is available" do
@@ -5307,6 +5340,63 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
         it "CI is not available" do
           expect(project).not_to have_ci
         end
+      end
+    end
+  end
+
+  describe '#has_ci_config_file?' do
+    subject(:has_ci_config_file) { project.has_ci_config_file? }
+
+    # Extract these from `shared_examples` when the FF ci_refactor_has_ci_config_file is removed.
+    shared_examples '#has_ci_config_file?' do
+      context 'when the repository does not exist' do
+        let_it_be(:project) { create(:project) }
+
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when the repository has a .gitlab-ci.yml file' do
+        let_it_be(:project) { create(:project, :small_repo, files: { '.gitlab-ci.yml' => 'test' }) }
+
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when the repository does not have a .gitlab-ci.yml file' do
+        let_it_be(:project) { create(:project, :small_repo, files: { 'README.md' => 'hello' }) }
+
+        it { is_expected.to be_falsey }
+      end
+    end
+
+    context 'when the FF ci_refactor_has_ci_config_file is enabled' do
+      it_behaves_like '#has_ci_config_file?'
+
+      context 'when the repository has a custom CI config file' do
+        let_it_be(:project) { create(:project, :small_repo, files: { 'my_ci_file.yml' => 'test' }) }
+
+        before do
+          project.ci_config_path = 'my_ci_file.yml'
+        end
+
+        it { is_expected.to be_truthy }
+      end
+    end
+
+    context 'when the FF ci_refactor_has_ci_config_file is disabled' do
+      before do
+        stub_feature_flags(ci_refactor_has_ci_config_file: false)
+      end
+
+      it_behaves_like '#has_ci_config_file?'
+
+      context 'when the repository has a custom CI config file' do
+        let_it_be(:project) { create(:project, :small_repo, files: { 'my_ci_file.yml' => 'test' }) }
+
+        before do
+          project.ci_config_path = 'my_ci_file.yml'
+        end
+
+        it { is_expected.to be_falsey }
       end
     end
   end
@@ -6593,17 +6683,17 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     let_it_be(:subject) { create(:project) }
 
     it 'avoids N+1 database queries' do
-      control_count = ActiveRecord::QueryRecorder.new { subject.find_or_initialize_integrations }.count
+      control = ActiveRecord::QueryRecorder.new { subject.find_or_initialize_integrations }
 
-      expect(control_count).to be <= 4
+      expect(control.count).to be <= 4
     end
 
     it 'avoids N+1 database queries with more available integrations' do
       allow(Integration).to receive(:available_integration_names).and_return(%w[pushover])
-      control_count = ActiveRecord::QueryRecorder.new { subject.find_or_initialize_integrations }
+      control = ActiveRecord::QueryRecorder.new { subject.find_or_initialize_integrations }
 
       allow(Integration).to receive(:available_integration_names).and_call_original
-      expect { subject.find_or_initialize_integrations }.not_to exceed_query_limit(control_count)
+      expect { subject.find_or_initialize_integrations }.not_to exceed_query_limit(control)
     end
 
     context 'with disabled integrations' do
@@ -6617,6 +6707,14 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
           have_attributes(title: 'JetBrains TeamCity'),
           have_attributes(title: 'Pushover')
         ]
+      end
+    end
+
+    context 'with instance specific integration' do
+      it 'does not contain instance specific integrations' do
+        expect(subject.find_or_initialize_integrations).not_to include(
+          have_attributes(title: 'Beyond Identity')
+        )
       end
     end
   end
@@ -6650,11 +6748,11 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     it 'avoids N+1 database queries' do
       allow(Integration).to receive(:available_integration_names).and_return(%w[prometheus pushover])
 
-      control_count = ActiveRecord::QueryRecorder.new { subject.find_or_initialize_integration('prometheus') }.count
+      control = ActiveRecord::QueryRecorder.new { subject.find_or_initialize_integration('prometheus') }
 
       allow(Integration).to receive(:available_integration_names).and_call_original
 
-      expect { subject.find_or_initialize_integration('prometheus') }.not_to exceed_query_limit(control_count)
+      expect { subject.find_or_initialize_integration('prometheus') }.not_to exceed_query_limit(control)
     end
 
     it 'returns nil if integration is disabled' do
@@ -6693,6 +6791,12 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
       it 'builds the integration' do
         expect(subject.find_or_initialize_integration('prometheus')).to be_a(::Integrations::Prometheus)
         expect(subject.find_or_initialize_integration('prometheus').api_url).to be_nil
+      end
+    end
+
+    context 'with instance specific integrations' do
+      it 'does not create an instance specific integration' do
+        expect(subject.find_or_initialize_integration('beyond_identity')).to be_nil
       end
     end
   end
@@ -8925,6 +9029,28 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     end
   end
 
+  describe '#repository_object_format' do
+    subject { project.repository_object_format }
+
+    let_it_be(:project) { create(:project) }
+
+    context 'when project without a repository' do
+      it { is_expected.to be_nil }
+    end
+
+    context 'when project with sha1 repository' do
+      let_it_be(:project_repository) { create(:project_repository, project: project, object_format: 'sha1') }
+
+      it { is_expected.to eq 'sha1' }
+    end
+
+    context 'when project with sha256 repository' do
+      let_it_be(:project_repository) { create(:project_repository, project: project, object_format: 'sha256') }
+
+      it { is_expected.to eq 'sha256' }
+    end
+  end
+
   describe '#supports_lock_on_merge?' do
     it_behaves_like 'checks self (project) and root ancestor feature flag' do
       let(:feature_flag) { :enforce_locked_labels_on_merge }
@@ -9006,6 +9132,14 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     it { is_expected.to eq(false) }
   end
 
+  describe '#on_demand_dast_available?' do
+    let_it_be(:project) { create(:project) }
+
+    subject(:on_demand_dast_available?) { project.on_demand_dast_available? }
+
+    it { is_expected.to be_falsy }
+  end
+
   private
 
   def finish_job(export_job)
@@ -9038,6 +9172,28 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     it_behaves_like 'cleanup by a loose foreign key' do
       let_it_be(:parent) { create(:user) }
       let_it_be(:model) { create(:project, creator: parent) }
+    end
+  end
+
+  describe '#parent_groups' do
+    context 'when project has parent groups' do
+      let_it_be(:nested_group) { create(:group, parent: group) }
+      let_it_be_with_reload(:group) { create(:group, name: 'foo', parent: nested_group) }
+      let_it_be(:project) { create(:project, group: group) }
+
+      it 'builds an groups path' do
+        groups_path = project.parent_groups
+        expect(groups_path).to match_array([group, nested_group])
+      end
+    end
+
+    context 'when project does not have a parent group' do
+      let_it_be(:project) { create(:project) }
+
+      it 'builds an empty path' do
+        groups_path = project.parent_groups
+        expect(groups_path).to eq([])
+      end
     end
   end
 end

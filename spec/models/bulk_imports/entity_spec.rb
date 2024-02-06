@@ -307,8 +307,7 @@ RSpec.describe BulkImports::Entity, type: :model, feature_category: :importers d
           import = build(:bulk_import, source_version: '16.2.0')
           entity = build(:bulk_import_entity, :project_entity, bulk_import: import)
 
-          expect(entity.export_relations_url_path(batched: true))
-            .to eq("/projects/#{entity.source_xid}/export_relations?batched=true")
+          expect(entity.export_relations_url_path).to eq("/projects/#{entity.source_xid}/export_relations?batched=true")
         end
       end
 
@@ -316,8 +315,7 @@ RSpec.describe BulkImports::Entity, type: :model, feature_category: :importers d
         it 'returns export relations url' do
           entity = build(:bulk_import_entity)
 
-          expect(entity.export_relations_url_path(batched: true))
-            .to eq("/groups/#{entity.source_xid}/export_relations")
+          expect(entity.export_relations_url_path).to eq("/groups/#{entity.source_xid}/export_relations")
         end
       end
     end
@@ -487,6 +485,73 @@ RSpec.describe BulkImports::Entity, type: :model, feature_category: :importers d
 
     it 'pulls the source version from the associated BulkImport' do
       expect(subject.source_version).to eq(subject.bulk_import.source_version_info)
+    end
+  end
+
+  describe '#checksums' do
+    let(:entity) { create(:bulk_import_entity) }
+
+    it 'returns checksums for all imported relations' do
+      create(:bulk_import_tracker,
+        entity: entity,
+        relation: 'BulkImports::Common::Pipelines::MilestonesPipeline',
+        source_objects_count: 7,
+        fetched_objects_count: 6,
+        imported_objects_count: 5
+      )
+
+      create(:bulk_import_tracker,
+        entity: entity,
+        relation: 'BulkImports::Common::Pipelines::LabelsPipeline',
+        source_objects_count: 10,
+        fetched_objects_count: 9,
+        imported_objects_count: 8
+      )
+
+      expect(entity.checksums).to eq(
+        {
+          milestones: {
+            source: 7,
+            fetched: 6,
+            imported: 5
+          },
+          labels: {
+            source: 10,
+            fetched: 9,
+            imported: 8
+          }
+        }
+      )
+    end
+
+    context 'when tracker should not be included' do
+      let(:tracker) { create(:bulk_import_tracker, entity: entity, relation: 'BulkImports::Common::Pipelines::MilestonesPipeline') }
+
+      context 'when tracker is for a file extraction pipeline' do
+        it 'does not include the tracker' do
+          expect(entity.checksums).to eq({})
+        end
+      end
+
+      context 'when tracker is skipped' do
+        it 'does not include the tracker' do
+          tracker.skip!
+
+          expect(entity.checksums).to eq({})
+        end
+      end
+
+      context 'when tracker checksums are zeros' do
+        it 'does not include the tracker' do
+          tracker.update!(
+            source_objects_count: 0,
+            fetched_objects_count: 0,
+            imported_objects_count: 0
+          )
+
+          expect(entity.checksums).to eq({})
+        end
+      end
     end
   end
 end

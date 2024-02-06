@@ -1,27 +1,36 @@
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
-import { REPORT_TYPES } from './constants';
 
-const REPORT_TYPE_TO_COMPONENT_MAP = {
-  [REPORT_TYPES.list]: () => import('./list.vue'),
-  [REPORT_TYPES.url]: () => import('./url.vue'),
-  [REPORT_TYPES.diff]: () => import('./diff.vue'),
-  [REPORT_TYPES.namedList]: () => import('./named_list.vue'),
-  [REPORT_TYPES.text]: () => import('./value.vue'),
-  [REPORT_TYPES.value]: () => import('./value.vue'),
-  [REPORT_TYPES.moduleLocation]: () => import('./module_location.vue'),
-  [REPORT_TYPES.fileLocation]: () => import('./file_location.vue'),
-  [REPORT_TYPES.table]: () => import('./table.vue'),
-  [REPORT_TYPES.code]: () => import('./code.vue'),
-  [REPORT_TYPES.markdown]: () => import('./markdown.vue'),
-  [REPORT_TYPES.commit]: () => import('./commit.vue'),
-};
+import {
+  REPORT_TYPE_LIST,
+  REPORT_TYPE_URL,
+  REPORT_TYPE_DIFF,
+  REPORT_TYPE_NAMED_LIST,
+  REPORT_TYPE_TEXT,
+  REPORT_TYPE_VALUE,
+  REPORT_TYPE_MODULE_LOCATION,
+  REPORT_TYPE_FILE_LOCATION,
+  REPORT_TYPE_TABLE,
+  REPORT_TYPE_CODE,
+  REPORT_TYPE_MARKDOWN,
+  REPORT_TYPE_COMMIT,
+} from './constants';
 
 export const getComponentNameForType = (reportType) =>
   `ReportType${capitalizeFirstCharacter(reportType)}`;
 
-export const REPORT_COMPONENTS = Object.fromEntries(
-  Object.entries(REPORT_TYPE_TO_COMPONENT_MAP).map(([reportType, component]) => [
-    getComponentNameForType(reportType),
-    component,
-  ]),
-);
+export const REPORT_COMPONENTS = {
+  [getComponentNameForType(REPORT_TYPE_LIST)]: () => import('./report_type_list.vue'),
+  [getComponentNameForType(REPORT_TYPE_URL)]: () => import('./report_type_url.vue'),
+  [getComponentNameForType(REPORT_TYPE_DIFF)]: () => import('./report_type_diff.vue'),
+  [getComponentNameForType(REPORT_TYPE_NAMED_LIST)]: () => import('./report_type_named_list.vue'),
+  [getComponentNameForType(REPORT_TYPE_TEXT)]: () => import('./report_type_value.vue'),
+  [getComponentNameForType(REPORT_TYPE_VALUE)]: () => import('./report_type_value.vue'),
+  [getComponentNameForType(REPORT_TYPE_MODULE_LOCATION)]: () =>
+    import('./report_type_module_location.vue'),
+  [getComponentNameForType(REPORT_TYPE_FILE_LOCATION)]: () =>
+    import('./report_type_file_location.vue'),
+  [getComponentNameForType(REPORT_TYPE_TABLE)]: () => import('./report_type_table.vue'),
+  [getComponentNameForType(REPORT_TYPE_CODE)]: () => import('./report_type_code.vue'),
+  [getComponentNameForType(REPORT_TYPE_MARKDOWN)]: () => import('./report_type_markdown.vue'),
+  [getComponentNameForType(REPORT_TYPE_COMMIT)]: () => import('./report_type_commit.vue'),
+};

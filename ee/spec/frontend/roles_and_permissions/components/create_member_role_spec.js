@@ -1,13 +1,22 @@
-import { GlFormInput, GlFormSelect, GlFormTextarea, GlFormCheckbox } from '@gitlab/ui';
-import { nextTick } from 'vue';
-import { createAlert, VARIANT_DANGER } from '~/alert';
-import { createMemberRole } from 'ee/api/member_roles_api';
+import {
+  GlFormInput,
+  GlFormSelect,
+  GlFormTextarea,
+  GlFormCheckbox,
+  GlFormCheckboxGroup,
+} from '@gitlab/ui';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import { createAlert } from '~/alert';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import createMemberRoleMutation from 'ee/roles_and_permissions/graphql/create_member_role.mutation.graphql';
 import CreateMemberRole from 'ee/roles_and_permissions/components/create_member_role.vue';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { stubComponent } from 'helpers/stub_component';
+import { mockDefaultPermissions } from '../mock_data';
 
-jest.mock('ee/api/member_roles_api');
+Vue.use(VueApollo);
 
 const mockAlertDismiss = jest.fn();
 jest.mock('~/alert', () => ({
@@ -16,28 +25,23 @@ jest.mock('~/alert', () => ({
   })),
 }));
 
-const DEFAULT_PERMISSIONS = [
-  { name: 'Permission A', description: 'Description A', value: 'permission_a' },
-  { name: 'Permission B', description: 'Description B', value: 'permission_b' },
-  { name: 'Permission C', description: 'Description C', value: 'permission_c' },
-];
-
 describe('CreateMemberRole', () => {
   let wrapper;
 
+  const mutationSuccessHandler = jest
+    .fn()
+    .mockResolvedValue({ data: { memberRoleCreate: { errors: [] } } });
+
   const createComponent = ({
-    availablePermissions = DEFAULT_PERMISSIONS,
-    manageProjectAccessTokens = false,
-    archiveProjects = false,
+    availablePermissions = mockDefaultPermissions,
     stubs = {},
+    mutationMock = mutationSuccessHandler,
+    groupFullPath = 'test-group',
   } = {}) => {
     wrapper = mountExtended(CreateMemberRole, {
-      propsData: {
-        groupId: '4',
-        availablePermissions,
-      },
-      provide: { glFeatures: { manageProjectAccessTokens, archiveProjects } },
+      propsData: { groupFullPath, availablePermissions },
       stubs,
+      apolloProvider: createMockApollo([[createMemberRoleMutation, mutationMock]]),
     });
   };
 
@@ -49,10 +53,17 @@ describe('CreateMemberRole', () => {
   const findTextArea = () => wrapper.findComponent(GlFormTextarea);
 
   const fillForm = () => {
-    findSelect().setValue('10');
+    findSelect().setValue('GUEST');
     findNameField().setValue('My role name');
     findTextArea().setValue('My description');
     findCheckboxes().at(0).find('input').setChecked();
+
+    return nextTick();
+  };
+
+  const submitForm = (waitFn = nextTick) => {
+    findButtonSubmit().trigger('submit');
+    return waitFn();
   };
 
   it('shows the role dropdown with the expected options', () => {
@@ -61,17 +72,17 @@ describe('CreateMemberRole', () => {
     createComponent({ stubs });
 
     expect(findSelect().props('options')).toEqual([
-      { value: '10', text: 'Guest' },
-      { value: '20', text: 'Reporter' },
-      { value: '30', text: 'Developer' },
-      { value: '40', text: 'Maintainer' },
-      { value: '50', text: 'Owner' },
+      { value: 'GUEST', text: 'Guest' },
+      { value: 'REPORTER', text: 'Reporter' },
+      { value: 'DEVELOPER', text: 'Developer' },
+      { value: 'MAINTAINER', text: 'Maintainer' },
+      { value: 'OWNER', text: 'Owner' },
     ]);
   });
 
   it('has the expected permissions checkboxes', () => {
     createComponent();
-    DEFAULT_PERMISSIONS.forEach((permission, index) => {
+    mockDefaultPermissions.forEach((permission, index) => {
       const checkbox = findCheckboxes().at(index);
 
       expect(checkbox.text()).toContain(permission.name);
@@ -79,29 +90,22 @@ describe('CreateMemberRole', () => {
     });
   });
 
-  describe('manageProjectAccessTokens feature flag', () => {
+  it('shows the manage project access token permission', () => {
     const permission = {
       name: 'Manage tokens',
       description: 'Manage tokens description',
       value: 'MANAGE_PROJECT_ACCESS_TOKENS',
     };
 
-    it('does not show the manage project access token permission when the feature flag is off', () => {
-      createComponent({ manageProjectAccessTokens: false, availablePermissions: [permission] });
+    createComponent({ availablePermissions: [permission] });
 
-      expect(findCheckboxes()).toHaveLength(0);
-    });
+    const checkbox = findCheckboxes().at(0);
 
-    it('shows the manage project access token permission when the feature flag is on', () => {
-      createComponent({ manageProjectAccessTokens: true, availablePermissions: [permission] });
-      const checkbox = findCheckboxes().at(0);
-
-      expect(checkbox.text()).toContain('Manage tokens');
-      expect(checkbox.text()).toContain('Manage tokens description');
-    });
+    expect(checkbox.text()).toContain('Manage tokens');
+    expect(checkbox.text()).toContain('Manage tokens description');
   });
 
-  it('emits cancel event', () => {
+  it('emits cancel event when the cancel button is clicked', () => {
     createComponent();
 
     expect(wrapper.emitted('cancel')).toBeUndefined();
@@ -117,8 +121,7 @@ describe('CreateMemberRole', () => {
     it('shows a warning if no base role is selected', async () => {
       expect(findSelect().classes()).not.toContain('is-invalid');
 
-      findButtonSubmit().trigger('submit');
-      await nextTick();
+      await submitForm();
 
       expect(findSelect().classes()).toContain('is-invalid');
     });
@@ -126,8 +129,7 @@ describe('CreateMemberRole', () => {
     it('shows a warning if name field is empty', async () => {
       expect(findNameField().classes()).toContain('is-valid');
 
-      findButtonSubmit().trigger('submit');
-      await nextTick();
+      await submitForm();
 
       expect(findNameField().classes()).toContain('is-invalid');
     });
@@ -135,68 +137,168 @@ describe('CreateMemberRole', () => {
     it('shows a warning if permissions are unchecked', async () => {
       expect(findCheckboxes().at(0).find('input').classes()).not.toContain('is-invalid');
 
-      findButtonSubmit().trigger('submit');
-      await nextTick();
+      await submitForm();
 
       expect(findCheckboxes().at(0).find('input').classes()).toContain('is-invalid');
     });
   });
 
-  describe('when successful submission', () => {
+  describe('when create role form is submitted', () => {
+    it('disables the submit and cancel buttons', async () => {
+      createComponent();
+      await fillForm();
+      // Verify that the buttons don't start off as disabled.
+      expect(findButtonSubmit().props('loading')).toBe(false);
+      expect(findButtonCancel().props('disabled')).toBe(false);
+
+      await submitForm();
+
+      expect(findButtonSubmit().props('loading')).toBe(true);
+      expect(findButtonCancel().props('disabled')).toBe(true);
+    });
+
+    it('dismisses any previous alert', async () => {
+      createComponent({ mutationMock: jest.fn().mockRejectedValue() });
+      await fillForm();
+      await submitForm(waitForPromises);
+
+      // Verify that the first alert was created and not dismissed.
+      expect(createAlert).toHaveBeenCalledTimes(1);
+      expect(mockAlertDismiss).toHaveBeenCalledTimes(0);
+
+      await submitForm(waitForPromises);
+
+      // Verify that the second alert was created and the first was dismissed.
+      expect(createAlert).toHaveBeenCalledTimes(2);
+      expect(mockAlertDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['group-path', null])(
+      'calls the mutation with the correct data when groupFullPath is %s',
+      async (groupFullPath) => {
+        createComponent({ groupFullPath });
+        await fillForm();
+        await submitForm();
+
+        const input = {
+          baseAccessLevel: 'GUEST',
+          name: 'My role name',
+          description: 'My description',
+          permissions: ['READ_CODE'],
+          ...(groupFullPath ? { groupPath: groupFullPath } : {}),
+        };
+
+        expect(mutationSuccessHandler).toHaveBeenCalledWith({ input });
+      },
+    );
+  });
+
+  describe('when create role succeeds', () => {
     beforeEach(() => {
       createComponent();
       fillForm();
-    });
-
-    it('sends the correct data', async () => {
-      findButtonSubmit().trigger('submit');
-      await waitForPromises();
-
-      expect(createMemberRole).toHaveBeenCalledWith('4', {
-        base_access_level: 10,
-        name: 'My role name',
-        description: 'My description',
-        permission_a: 1,
-      });
     });
 
     it('emits success event', async () => {
       expect(wrapper.emitted('success')).toBeUndefined();
 
-      findButtonSubmit().trigger('submit');
-      await waitForPromises();
+      await submitForm(waitForPromises);
 
       expect(wrapper.emitted('success')).toHaveLength(1);
     });
   });
 
-  describe('when unsuccessful submission', () => {
+  describe('when there is an error creating the role', () => {
+    const mutationMock = jest
+      .fn()
+      .mockResolvedValue({ data: { memberRoleCreate: { errors: ['reason'] } } });
+
     beforeEach(() => {
-      createComponent();
+      createComponent({ mutationMock });
       fillForm();
-
-      createMemberRole.mockRejectedValue(new Error());
     });
 
-    it('shows alert', async () => {
-      findButtonSubmit().trigger('submit');
-      await waitForPromises();
+    it('shows an error alert', async () => {
+      await submitForm(waitForPromises);
 
-      expect(createAlert).toHaveBeenCalledWith({
-        message: 'Failed to create role.',
-        variant: VARIANT_DANGER,
-      });
+      expect(createAlert).toHaveBeenCalledWith({ message: 'Failed to create role: reason' });
     });
 
-    it('dismisses previous alert', async () => {
-      findButtonSubmit().trigger('submit');
-      await waitForPromises();
-
-      expect(mockAlertDismiss).toHaveBeenCalledTimes(0);
-
-      findButtonSubmit().trigger('submit');
-
-      expect(mockAlertDismiss).toHaveBeenCalledTimes(1);
+    it('enables the submit and cancel buttons', () => {
+      expect(findButtonSubmit().props('loading')).toBe(false);
+      expect(findButtonCancel().props('disabled')).toBe(false);
     });
+
+    it('does not emit the success event', () => {
+      expect(wrapper.emitted('success')).toBeUndefined();
+    });
+  });
+
+  describe('dependent permissions', () => {
+    const availablePermissions = [
+      { value: 'A' },
+      { value: 'B', requirements: ['A'] },
+      { value: 'C', requirements: ['B'] }, // Nested dependency: C -> B -> A
+      { value: 'D', requirements: ['C'] }, // Nested dependency: D -> C -> B -> A
+      { value: 'E', requirements: ['F'] }, // Circular dependency
+      { value: 'F', requirements: ['E'] }, // Circular dependency
+      { value: 'G', requirements: ['A', 'B', 'C'] }, // Multiple dependencies
+    ];
+
+    const checkPermissions = (permissions) => {
+      wrapper.findComponent(GlFormCheckboxGroup).vm.$emit('input', permissions);
+    };
+
+    const expectCheckedPermissions = (expected) => {
+      const selectedValues = wrapper
+        .findComponent(GlFormCheckboxGroup)
+        .attributes('checked')
+        .split(',')
+        .sort();
+
+      expect(selectedValues).toEqual(expected.sort());
+    };
+
+    beforeEach(() => {
+      createComponent({ availablePermissions, stubs: { GlFormCheckboxGroup: true } });
+    });
+
+    it.each`
+      permission | expected
+      ${'A'}     | ${['A']}
+      ${'B'}     | ${['A', 'B']}
+      ${'C'}     | ${['A', 'B', 'C']}
+      ${'D'}     | ${['A', 'B', 'C', 'D']}
+      ${'E'}     | ${['E', 'F']}
+      ${'F'}     | ${['E', 'F']}
+      ${'G'}     | ${['A', 'B', 'C', 'G']}
+    `('selects $expected when $permission is selected', async ({ permission, expected }) => {
+      await checkPermissions([permission]);
+
+      expectCheckedPermissions(expected);
+    });
+
+    it.each`
+      permission | expected
+      ${'A'}     | ${['E', 'F']}
+      ${'B'}     | ${['A', 'E', 'F']}
+      ${'C'}     | ${['A', 'B', 'E', 'F']}
+      ${'D'}     | ${['A', 'B', 'C', 'E', 'F', 'G']}
+      ${'E'}     | ${['A', 'B', 'C', 'D', 'G']}
+      ${'F'}     | ${['A', 'B', 'C', 'D', 'G']}
+      ${'G'}     | ${['A', 'B', 'C', 'D', 'E', 'F']}
+    `(
+      'selects $expected when all permissions are selected and $permission is unselected',
+      async ({ permission, expected }) => {
+        const allPermissions = availablePermissions.map((p) => p.value);
+        const selectedPermissions = allPermissions.filter((v) => v !== permission);
+        // Start by checking all the permissions.
+        await checkPermissions(allPermissions);
+        // Uncheck the permission by removing it from all permissions.
+        await checkPermissions(selectedPermissions);
+
+        expectCheckedPermissions(expected);
+      },
+    );
   });
 });

@@ -7,9 +7,7 @@ import { createAlert } from '~/alert';
 import { initMergeRequestMergeChecksApp } from 'ee/merge_checks';
 import { __ } from '~/locale';
 
-if (gon.features.saasUserCapsAutoApprovePendingUsersOnCapIncrease) {
-  initGroupPermissionsFormSubmit();
-}
+initGroupPermissionsFormSubmit();
 
 initAccessRestrictionField({
   selector: '.js-allowed-email-domains',
@@ -48,7 +46,7 @@ if (mergeRequestApprovalSetting) {
   (async () => {
     try {
       const { mountGroupApprovalSettings } = await import(
-        /* webpackChunkName: 'mountGroupApprovalSettings' */ 'ee/approvals/mount_group_settings'
+        /* webpackChunkName: 'mountGroupApprovalSettings' */ 'ee/approvals/group_settings/mount_group_settings'
       );
       mountGroupApprovalSettings(mergeRequestApprovalSetting);
     } catch (error) {

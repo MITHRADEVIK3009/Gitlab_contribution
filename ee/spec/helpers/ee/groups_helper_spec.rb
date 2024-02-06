@@ -310,7 +310,8 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     let(:data) do
       {
         full_path: group.full_path,
-        group_id: group.id
+        group_id: group.id,
+        add_duo_pro_href: ::Gitlab::Routing.url_helpers.subscription_portal_add_duo_pro_seats_url(group.id)
       }
     end
 
@@ -418,10 +419,43 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
+  describe '#code_suggestions_owner_alert_hand_raise_props' do
+    let(:user) { build(:user, username: 'Joe', first_name: 'Joe', last_name: 'Doe', organization: 'ACME') }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+    end
+
+    it 'builds correct hash' do
+      expected_result = {
+        namespace_id: group.id,
+        user_name: 'Joe',
+        first_name: 'Joe',
+        last_name: 'Doe',
+        company_name: 'ACME',
+        glm_content: 'code-suggestions',
+        product_interaction: 'Requested Contact-Code Suggestions owner alert',
+        create_hand_raise_lead_path: '/-/subscriptions/hand_raise_leads',
+        dismiss_feature_id: ::EE::Users::CalloutsHelper::CODE_SUGGESTIONS_GA_OWNER_ALERT,
+        button_text: s_('CodeSuggestionsGAAlert|Contact Sales'),
+        button_attributes: {
+          variant: 'confirm',
+          'data-testid': 'code_suggestions_owner_alert_hand_raise_lead_button'
+        }.to_json,
+        track_action: 'click_button',
+        track_label: 'cs_group_owner_alert'
+      }
+
+      props = helper.code_suggestions_owner_alert_hand_raise_props(group)
+
+      expect(props).to eq(expected_result)
+    end
+  end
+
   describe '#show_code_suggestions_tab?' do
     context 'on saas' do
       before do
-        stub_saas_features(gitlab_saas_subscriptions: true)
+        stub_saas_features(gitlab_com_subscriptions: true)
         allow(group).to receive(:has_free_or_no_subscription?) { has_free_or_no_subscription? }
       end
 
@@ -453,7 +487,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
 
     context 'on self managed' do
       before do
-        stub_saas_features(gitlab_saas_subscriptions: false)
+        stub_saas_features(gitlab_com_subscriptions: false)
         stub_feature_flags(self_managed_code_suggestions: true)
       end
 
@@ -498,81 +532,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
 
     it 'returns false when current_user can not admin members' do
       expect(helper.can_admin_service_accounts?(group)).to be(false)
-    end
-  end
-
-  describe '#enabled_git_access_protocol_options_for_group' do
-    let_it_be(:group) { create(:group) }
-
-    subject { helper.enabled_git_access_protocol_options_for_group(group) }
-
-    before do
-      allow(::Gitlab::CurrentSettings).to receive(:enabled_git_access_protocol).and_return(instance_setting)
-    end
-
-    context "instance setting is nil" do
-      let(:instance_setting) { nil }
-
-      it 'returns all settings' do
-        is_expected.to contain_exactly(
-          [_("Both SSH and HTTP(S)"), "all"],
-          [_("Only SSH"), "ssh"],
-          [_("Only HTTP(S)"), "http"]
-        )
-      end
-    end
-
-    context 'when ssh_certificates licensed feature is available' do
-      before do
-        stub_licensed_features(ssh_certificates: true)
-      end
-
-      context "instance setting is nil" do
-        let(:instance_setting) { nil }
-
-        it 'returns all settings' do
-          is_expected.to contain_exactly(
-            [_("Both SSH and HTTP(S)"), "all"],
-            [_("Only SSH"), "ssh"],
-            [_("Only HTTP(S)"), "http"],
-            [_("Only SSH Certificates"), "ssh_certificates"]
-          )
-        end
-
-        context 'when enforce_ssh_certificates is disabled' do
-          before do
-            stub_feature_flags(enforce_ssh_certificates: false)
-          end
-
-          it 'does not return SSH Certificates label' do
-            is_expected.to contain_exactly(
-              [_("Both SSH and HTTP(S)"), "all"],
-              [_("Only SSH"), "ssh"],
-              [_("Only HTTP(S)"), "http"]
-            )
-          end
-        end
-      end
-
-      context 'when instance setting is ssh_certificates' do
-        let(:instance_setting) { 'ssh_certificates' }
-
-        it 'returns SSH Certificates label' do
-          is_expected.to contain_exactly([_("Only SSH Certificates"), "ssh_certificates"])
-        end
-      end
-
-      context "instance setting is ssh" do
-        let(:instance_setting) { "ssh" }
-
-        it { is_expected.to contain_exactly([_("Only SSH"), "ssh"]) }
-      end
-
-      context "instance setting is http" do
-        let(:instance_setting) { "http" }
-
-        it { is_expected.to contain_exactly([_("Only HTTP(S)"), "http"]) }
-      end
     end
   end
 

@@ -30,7 +30,7 @@ module EE
       end
 
       condition(:clickhouse_main_database_available) do
-        ClickHouse::Client.database_configured?(:main)
+        ::Gitlab::ClickHouse.configured?
       end
 
       condition(:instance_devops_adoption_available) do
@@ -59,17 +59,15 @@ module EE
         ::License.feature_available?(:code_suggestions)
       end
 
-      condition(:code_suggestions_enabled_by_instance) do
+      condition(:code_suggestions_enabled_for_user) do
         next true if ::Gitlab.org_or_com?
 
-        ::Gitlab::CurrentSettings.instance_level_code_suggestions_enabled
-      end
-
-      condition(:code_suggestions_enabled_by_user) do
-        next true unless ::Gitlab.org_or_com?
-        next true if ::Feature.enabled?(:code_suggestions_used_by_default, @user)
-
-        @user&.code_suggestions_enabled?
+        if ::CodeSuggestions::SelfManaged::SERVICE_START_DATE.past?
+          @user.code_suggestions_add_on_available?
+        else # Before service start date
+          # TODO: Remove this else branch after the service start date
+          ::Gitlab::CurrentSettings.instance_level_code_suggestions_enabled
+        end
       end
 
       condition(:code_suggestions_disabled_by_group) do
@@ -77,6 +75,25 @@ module EE
         next false unless @user
 
         @user.code_suggestions_disabled_by_group?
+      end
+
+      condition(:duo_chat_enabled_by_instance) do
+        next true if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+
+        ::Gitlab::CurrentSettings.instance_level_ai_beta_features_enabled?
+      end
+
+      condition(:duo_chat_licensed) do
+        next true if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+
+        ::License.feature_available?(:ai_chat)
+      end
+
+      condition(:user_allowed_to_use_chat) do
+        next false unless @user
+        next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+
+        user.any_group_with_ai_available?
       end
 
       condition(:user_belongs_to_paid_namespace) do
@@ -151,9 +168,11 @@ module EE
         enable :admin_instance_external_audit_events
       end
 
-      rule { code_suggestions_licensed & code_suggestions_enabled_by_user & code_suggestions_enabled_by_instance }
+      rule { code_suggestions_licensed & code_suggestions_enabled_for_user }
         .enable :access_code_suggestions
       rule { code_suggestions_disabled_by_group }.prevent :access_code_suggestions
+
+      rule { duo_chat_licensed & duo_chat_enabled_by_instance & user_allowed_to_use_chat }.enable :access_duo_chat
 
       rule { runner_upgrade_management_available | user_belongs_to_paid_namespace }.enable :read_runner_upgrade_status
 

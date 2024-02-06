@@ -1,6 +1,6 @@
-import { shallowMount } from '@vue/test-utils';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import addOnPurchaseQuery from 'ee/usage_quotas/add_on/graphql/get_add_on_purchase.query.graphql';
 import CodeSuggestionsIntro from 'ee/usage_quotas/code_suggestions/components/code_suggestions_intro.vue';
@@ -11,13 +11,17 @@ import SelfManagedAddOnEligibleUserList from 'ee/usage_quotas/code_suggestions/c
 import CodeSuggestionsUsage from 'ee/usage_quotas/code_suggestions/components/code_suggestions_usage.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import {
+  ADD_ON_ERROR_DICTIONARY,
+  ADD_ON_PURCHASE_FETCH_ERROR_CODE,
+} from 'ee/usage_quotas/error_constants';
 import { noAssignedAddonData, noPurchasedAddonData, purchasedAddonFuzzyData } from '../mock_data';
 
 Vue.use(VueApollo);
 
 jest.mock('~/sentry/sentry_browser_wrapper');
 
-describe('Code Suggestions Usage', () => {
+describe('Duo Pro Usage', () => {
   let wrapper;
 
   const error = new Error('Something went wrong');
@@ -33,12 +37,15 @@ describe('Code Suggestions Usage', () => {
   const findCodeSuggestionsIntro = () => wrapper.findComponent(CodeSuggestionsIntro);
   const findCodeSuggestionsInfo = () => wrapper.findComponent(CodeSuggestionsInfo);
   const findCodeSuggestionsStatistics = () => wrapper.findComponent(CodeSuggestionsStatisticsCard);
+  const findCodeSuggestionsSubtitle = () => wrapper.findByTestId('code-suggestions-subtitle');
+  const findCodeSuggestionsTitle = () => wrapper.findByTestId('code-suggestions-title');
   const findSaasAddOnEligibleUserList = () => wrapper.findComponent(SaasAddOnEligibleUserList);
   const findSelfManagedAddOnEligibleUserList = () =>
     wrapper.findComponent(SelfManagedAddOnEligibleUserList);
+  const findErrorAlert = () => wrapper.findByTestId('add-on-purchase-fetch-error');
 
   const createComponent = ({ handler, provideProps } = {}) => {
-    wrapper = shallowMount(CodeSuggestionsUsage, {
+    wrapper = shallowMountExtended(CodeSuggestionsUsage, {
       provide: {
         isSaaS: true,
         ...provideProps,
@@ -77,30 +84,103 @@ describe('Code Suggestions Usage', () => {
   });
 
   describe('with no code suggestions data', () => {
-    beforeEach(() => {
-      return createComponent();
+    describe('when instance is SaaS', () => {
+      beforeEach(() => {
+        return createComponent();
+      });
+
+      it('does not render code suggestions title', () => {
+        expect(findCodeSuggestionsTitle().exists()).toBe(false);
+      });
+
+      it('does not render code suggestions subtitle', () => {
+        expect(findCodeSuggestionsSubtitle().exists()).toBe(false);
+      });
+
+      it('renders code suggestions intro', () => {
+        expect(findCodeSuggestionsIntro().exists()).toBe(true);
+      });
     });
 
-    it('renders code suggestions intro', () => {
-      expect(findCodeSuggestionsIntro().exists()).toBe(true);
+    describe('when instance is SM', () => {
+      beforeEach(() => {
+        return createComponent({ provideProps: { isSaaS: false } });
+      });
+
+      it('does not render code suggestions title', () => {
+        expect(findCodeSuggestionsTitle().exists()).toBe(false);
+      });
+
+      it('does not render code suggestions subtitle', () => {
+        expect(findCodeSuggestionsSubtitle().exists()).toBe(false);
+      });
+
+      it('renders code suggestions intro', () => {
+        expect(findCodeSuggestionsIntro().exists()).toBe(true);
+      });
     });
   });
 
   describe('with code suggestions data', () => {
-    beforeEach(() => {
-      return createComponent({ handler: noAssignedAddonDataHandler });
+    describe('when instance is SaaS', () => {
+      beforeEach(() => {
+        return createComponent({
+          handler: noAssignedAddonDataHandler,
+          provideProps: { groupId: '289561' },
+        });
+      });
+
+      it('does not render code suggestions title', () => {
+        expect(findCodeSuggestionsTitle().exists()).toBe(false);
+      });
+
+      it('does not render code suggestions subtitle', () => {
+        expect(findCodeSuggestionsSubtitle().exists()).toBe(false);
+      });
+
+      it('does not render code suggestions intro', () => {
+        expect(findCodeSuggestionsIntro().exists()).toBe(false);
+      });
+
+      it('renders code suggestions statistics card', () => {
+        expect(findCodeSuggestionsStatistics().props()).toEqual({ usageValue: 0, totalValue: 20 });
+      });
+
+      it('renders code suggestions info card', () => {
+        expect(findCodeSuggestionsInfo().exists()).toBe(true);
+        expect(findCodeSuggestionsInfo().props()).toEqual({ groupId: '289561' });
+      });
     });
 
-    it('does not render code suggestions intro', () => {
-      expect(findCodeSuggestionsIntro().exists()).toBe(false);
-    });
+    describe('when instance is SM', () => {
+      beforeEach(() => {
+        return createComponent({
+          handler: noAssignedAddonDataHandler,
+          provideProps: { isSaaS: false },
+        });
+      });
 
-    it('renders code suggestions statistics card', () => {
-      expect(findCodeSuggestionsStatistics().props()).toEqual({ usageValue: 0, totalValue: 20 });
-    });
+      it('renders code suggestions title', () => {
+        expect(findCodeSuggestionsTitle().text()).toBe('Duo Pro');
+      });
 
-    it('renders code suggestions info card', () => {
-      expect(findCodeSuggestionsInfo().exists()).toBe(true);
+      it('renders code suggestions subtitle', () => {
+        expect(findCodeSuggestionsSubtitle().text()).toBe(
+          'Manage seat assignments for Duo Pro across your instance.',
+        );
+      });
+
+      it('does not render code suggestions intro', () => {
+        expect(findCodeSuggestionsIntro().exists()).toBe(false);
+      });
+
+      it('renders code suggestions statistics card', () => {
+        expect(findCodeSuggestionsStatistics().props()).toEqual({ usageValue: 0, totalValue: 20 });
+      });
+
+      it('renders code suggestions info card', () => {
+        expect(findCodeSuggestionsInfo().exists()).toBe(true);
+      });
     });
   });
 
@@ -135,17 +215,70 @@ describe('Code Suggestions Usage', () => {
   });
 
   describe('with errors', () => {
-    beforeEach(() => {
-      return createComponent({ handler: purchasedAddonErrorHandler });
+    describe('when instance is SaaS', () => {
+      beforeEach(() => {
+        return createComponent({ handler: purchasedAddonErrorHandler });
+      });
+
+      it('does not render code suggestions title', () => {
+        expect(findCodeSuggestionsTitle().exists()).toBe(false);
+      });
+
+      it('does not render code suggestions subtitle', () => {
+        expect(findCodeSuggestionsSubtitle().exists()).toBe(false);
+      });
+
+      it('does not render code suggestions intro', () => {
+        expect(findCodeSuggestionsIntro().exists()).toBe(false);
+      });
+
+      it('captures the error', () => {
+        expect(Sentry.captureException).toHaveBeenCalledWith(error, {
+          tags: { vue_component: wrapper.vm.$options.name },
+        });
+      });
+
+      it('shows an error alert', () => {
+        expect(findErrorAlert().props()).toMatchObject({
+          error: ADD_ON_PURCHASE_FETCH_ERROR_CODE,
+          errorDictionary: ADD_ON_ERROR_DICTIONARY,
+        });
+      });
     });
 
-    it('renders code suggestions intro', () => {
-      expect(findCodeSuggestionsIntro().exists()).toBe(true);
-    });
+    describe('when instance is SM', () => {
+      beforeEach(() => {
+        return createComponent({
+          handler: purchasedAddonErrorHandler,
+          provideProps: { isSaaS: false },
+        });
+      });
 
-    it('captures the error', () => {
-      expect(Sentry.captureException).toHaveBeenCalledWith(error, {
-        tags: { vue_component: wrapper.vm.$options.name },
+      it('renders code suggestions title', () => {
+        expect(findCodeSuggestionsTitle().text()).toBe('Duo Pro');
+      });
+
+      it('renders code suggestions subtitle', () => {
+        expect(findCodeSuggestionsSubtitle().text()).toBe(
+          'Manage seat assignments for Duo Pro across your instance.',
+        );
+      });
+
+      it('does not render code suggestions intro', () => {
+        expect(findCodeSuggestionsIntro().exists()).toBe(false);
+      });
+
+      it('captures the error', () => {
+        expect(Sentry.captureException).toHaveBeenCalledWith(error, {
+          tags: { vue_component: wrapper.vm.$options.name },
+        });
+      });
+
+      it('shows an error alert', () => {
+        expect(findErrorAlert().props()).toMatchObject({
+          error: ADD_ON_PURCHASE_FETCH_ERROR_CODE,
+          errorDictionary: ADD_ON_ERROR_DICTIONARY,
+        });
       });
     });
   });

@@ -11,11 +11,11 @@ module Llm
       summarize_comments: Llm::GenerateSummaryService,
       summarize_review: Llm::MergeRequests::SummarizeReviewService,
       explain_code: Llm::ExplainCodeService,
-      generate_test_file: Llm::GenerateTestFileService,
       generate_description: Llm::GenerateDescriptionService,
       generate_commit_message: Llm::GenerateCommitMessageService,
       chat: Llm::ChatService,
-      fill_in_merge_request_template: Llm::FillInMergeRequestTemplateService
+      fill_in_merge_request_template: Llm::FillInMergeRequestTemplateService,
+      generate_cube_query: ::Llm::ProductAnalytics::GenerateCubeQueryService
     }.freeze
 
     INTERNAL_METHODS = {

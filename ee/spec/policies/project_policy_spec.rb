@@ -2700,6 +2700,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
+    context 'for a member role with admin_terraform_state true' do
+      let(:member_role_abilities) { { admin_terraform_state: true } }
+      let(:allowed_abilities) { [:read_terraform_state, :admin_terraform_state] }
+
+      it_behaves_like 'custom roles abilities'
+    end
+
     context 'for a member role with admin_vulnerability true' do
       let(:member_role_abilities) { { read_vulnerability: true, admin_vulnerability: true } }
       let(:allowed_abilities) do
@@ -2759,23 +2766,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:member_role_abilities) { { manage_project_access_tokens: true } }
       let(:allowed_abilities) { [:manage_resource_access_tokens] }
 
-      context 'with manage_project_access_tokens FF enabled' do
-        before do
-          stub_feature_flags(manage_project_access_tokens: [project.group])
-        end
-
-        it_behaves_like 'custom roles abilities'
-      end
-
-      context 'with manage_project_access_tokens FF disabled' do
-        before do
-          stub_feature_flags(manage_project_access_tokens: false)
-        end
-
-        let(:disallowed_abilities) { [:manage_resource_access_tokens] }
-
-        it { is_expected.to be_disallowed(*disallowed_abilities) }
-      end
+      it_behaves_like 'custom roles abilities'
     end
 
     context 'for a member role with archive_project true' do
@@ -2842,42 +2833,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       it 'does not allow permissions' do
         expect_disallowed(*permissions)
-      end
-    end
-  end
-
-  describe 'read_namespace_catalog' do
-    let(:current_user) { owner }
-
-    context 'when the ci_namespace_catalog licensed feature is unavailable' do
-      before do
-        stub_licensed_features(ci_namespace_catalog: false)
-      end
-
-      it { is_expected.to be_disallowed(:read_namespace_catalog) }
-    end
-
-    context 'when ci_namespace_catalog is available' do
-      using RSpec::Parameterized::TableSyntax
-
-      let(:current_user) { public_send(role) }
-
-      where(:role, :allowed) do
-        :owner      | true
-        :maintainer | true
-        :developer  | true
-        :reporter   | false
-        :guest      | false
-      end
-
-      before do
-        stub_licensed_features(ci_namespace_catalog: true)
-      end
-
-      with_them do
-        it do
-          expect(subject.can?(:read_namespace_catalog)).to be(allowed)
-        end
       end
     end
   end
@@ -3284,6 +3239,296 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     describe 'when the user has permission' do
       it { is_expected.to be_allowed(:read_observability_metrics) }
+    end
+  end
+
+  describe 'read_observability_logs policy' do
+    let(:current_user) { reporter }
+
+    before do
+      stub_licensed_features(logs_observability: true)
+    end
+
+    describe 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(observability_logs: false)
+      end
+
+      it { is_expected.to be_disallowed(:read_observability_logs) }
+    end
+
+    describe 'when feature flag is enabled for root namespace' do
+      before do
+        stub_feature_flags(observability_logs: false)
+        stub_feature_flags(observability_logs: project.root_namespace)
+      end
+
+      it { is_expected.to be_allowed(:read_observability_logs) }
+    end
+
+    describe 'when the project does not have the correct license' do
+      before do
+        stub_licensed_features(logs_observability: false)
+      end
+
+      it { is_expected.to be_disallowed(:read_observability_logs) }
+    end
+
+    describe 'when the user does not have permission' do
+      let(:current_user) { guest }
+
+      it { is_expected.to be_disallowed(:read_observability_logs) }
+    end
+
+    describe 'when the user has permission' do
+      it { is_expected.to be_allowed(:read_observability_logs) }
+    end
+  end
+
+  describe 'generate_cube_query policy' do
+    using RSpec::Parameterized::TableSyntax
+
+    let(:current_user) { owner }
+
+    where(:ai_global_switch, :flag_enabled, :licensed, :allowed) do
+      true | true | true | true
+      true | true | false | false
+      true | false | true | false
+      true | false | false | false
+      false | true | true | false
+      false | true | false | false
+      false | false | true | false
+      false | false | false | false
+    end
+
+    with_them do
+      before do
+        stub_feature_flags(ai_global_switch: ai_global_switch)
+        stub_feature_flags(generate_cube_query: flag_enabled)
+        stub_licensed_features(ai_generate_cube_query: licensed)
+      end
+
+      it 'permits the correct abilities' do
+        if allowed
+          is_expected.to be_allowed(:generate_cube_query)
+        else
+          is_expected.to be_disallowed(:generate_cube_query)
+        end
+      end
+    end
+  end
+
+  describe 'read_ai_agents' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:feature_flag_enabled, :licensed_feature, :current_user, :allowed) do
+      true  | true  | ref(:owner)      | true
+      true  | true  | ref(:reporter)   | true
+      true  | true  | ref(:guest)      | true
+      true  | true  | ref(:non_member) | true
+      true  | false | ref(:owner)      | false
+      true  | false | ref(:reporter)   | false
+      true  | false | ref(:guest)      | false
+      true  | false | ref(:non_member) | false
+      false | true  | ref(:owner)      | false
+      false | true  | ref(:reporter)   | false
+      false | true  | ref(:guest)      | false
+      false | true  | ref(:non_member) | false
+      false | false | ref(:owner)      | false
+      false | false | ref(:reporter)   | false
+      false | false | ref(:guest)      | false
+      false | false | ref(:non_member) | false
+    end
+    with_them do
+      before do
+        stub_feature_flags(agent_registry: feature_flag_enabled)
+        stub_licensed_features(ai_agents: licensed_feature)
+      end
+
+      if params[:allowed]
+        it { expect_allowed(:read_ai_agents) }
+      else
+        it { expect_disallowed(:read_ai_agents) }
+      end
+    end
+  end
+
+  describe 'write_ai_agents' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:feature_flag_enabled, :licensed_feature, :current_user, :allowed) do
+      true  | true  | ref(:owner)      | true
+      true  | true  | ref(:reporter)   | true
+      true  | true  | ref(:guest)      | false
+      true  | true  | ref(:non_member) | false
+      true  | false | ref(:owner)      | false
+      true  | false | ref(:reporter)   | false
+      true  | false | ref(:guest)      | false
+      true  | false | ref(:non_member) | false
+      false | true  | ref(:owner)      | false
+      false | true  | ref(:reporter)   | false
+      false | true  | ref(:guest)      | false
+      false | true  | ref(:non_member) | false
+      false | false | ref(:owner)      | false
+      false | false | ref(:reporter)   | false
+      false | false | ref(:guest)      | false
+      false | false | ref(:non_member) | false
+    end
+    with_them do
+      before do
+        stub_feature_flags(agent_registry: feature_flag_enabled)
+        stub_licensed_features(ai_agents: licensed_feature)
+      end
+
+      if params[:allowed]
+        it { expect_allowed(:write_ai_agents) }
+      else
+        it { expect_disallowed(:write_ai_agents) }
+      end
+    end
+  end
+
+  describe 'access_duo_chat' do
+    let_it_be(:current_user) { create(:user) }
+    let(:project) { create(:project, group: group) }
+
+    subject { described_class.new(current_user, project) }
+
+    context 'when on SaaS instance', :saas do
+      let_it_be_with_reload(:group) { create(:group_with_plan, plan: :ultimate_plan) }
+
+      context 'when container is a group with AI enabled' do
+        include_context 'with ai features enabled for group'
+
+        context 'when user is a member of the group' do
+          before do
+            group.add_guest(current_user)
+          end
+
+          it { is_expected.to be_allowed(:access_duo_chat) }
+
+          context 'when the group does not have an Ultimate SaaS license' do
+            let_it_be(:group) { create(:group) }
+
+            it { is_expected.to be_disallowed(:access_duo_chat) }
+          end
+        end
+
+        context 'when user is not a member of the parent group' do
+          context 'when the user has AI enabled via another group' do
+            it 'is disallowed' do
+              allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
+
+              is_expected.to be_disallowed(:access_duo_chat)
+            end
+          end
+        end
+
+        context 'when user is a member of the project' do
+          before do
+            project.add_guest(current_user)
+          end
+
+          context 'when the user has AI enabled through parent group' do
+            it 'is allowed' do
+              allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
+
+              is_expected.to be_allowed(:access_duo_chat)
+            end
+          end
+        end
+      end
+
+      context 'when group has not AI enabled' do
+        context 'when user has AI enabled' do
+          before do
+            allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
+          end
+
+          context 'when container is a group' do
+            include_context 'with experiment features disabled for group'
+
+            it 'returns false' do
+              allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
+
+              is_expected.to be_disallowed(:access_duo_chat)
+            end
+          end
+        end
+      end
+    end
+
+    context 'for self-managed' do
+      using RSpec::Parameterized::TableSyntax
+
+      let_it_be_with_reload(:group) { create(:group) }
+      let(:policy) { :access_duo_chat }
+
+      before do
+        project.add_guest(current_user)
+      end
+
+      context 'when not on .org or .com' do
+        where(:licensed, :instance_level_ai_beta_features_enabled, :cs_matcher) do
+          true  | false | be_disallowed(policy)
+          true  | true  | be_allowed(policy)
+          false | false | be_disallowed(policy)
+          false | true  | be_disallowed(policy)
+        end
+
+        with_them do
+          before do
+            allow(::Gitlab).to receive(:org_or_com?).and_return(false)
+            stub_ee_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+            stub_licensed_features(ai_chat: licensed)
+          end
+
+          it { is_expected.to cs_matcher }
+        end
+      end
+    end
+  end
+
+  describe 'on_demand_scans_enabled policy' do
+    using RSpec::Parameterized::TableSyntax
+    let(:current_user) { owner }
+    let(:permissions) { [:read_on_demand_dast_scan, :create_on_demand_dast_scan, :edit_on_demand_dast_scan] }
+
+    where(:feature_available, :fips_enabled, :browser_based_ff_enabled, :allowed) do
+      false | false | false | false
+      false | false | true | false
+      true | false | false | true
+      true | false | true | true
+      true | true | false | false
+      true | true | true | true
+    end
+
+    with_them do
+      context "when feature is #{params[:feature_available] ? 'available' : 'unavailable'}" do
+        before do
+          stub_licensed_features(security_on_demand_scans: feature_available)
+        end
+
+        describe "when FIPS is #{params[:fips_enabled] ? 'enabled' : 'disabled'}" do
+          before do
+            allow(::Gitlab::FIPS).to receive(:enabled?).and_return(fips_enabled)
+          end
+
+          describe "when browser based on demand scan feature flag is #{params[:browser_based_ff_enabled] ? 'enabled' : 'disabled'}" do
+            before do
+              stub_feature_flags(dast_ods_browser_based_scanner: browser_based_ff_enabled)
+            end
+
+            it "on demand scan permissions are #{params[:allowed] ? 'allowed' : 'disallowed'}" do
+              if allowed
+                expect_allowed(*permissions)
+              else
+                expect_disallowed(*permissions)
+              end
+            end
+          end
+        end
+      end
     end
   end
 end

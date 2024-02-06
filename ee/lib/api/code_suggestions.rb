@@ -6,7 +6,7 @@ module API
 
     feature_category :code_suggestions
 
-    helpers ::API::Helpers::GlobalIds
+    helpers ::API::Helpers::CloudConnector
 
     # a limit used for overall body size when forwarding request to ai-assist, overall size should not be bigger than
     # summary of limits on accepted parameters
@@ -31,17 +31,14 @@ module API
       def model_gateway_headers(headers, gateway_token)
         telemetry_headers = headers.select { |k| /\Ax-gitlab-cs-/i.match?(k) }
 
-        instance_id, user_id = global_instance_and_user_id_for(current_user)
         {
-          'X-Gitlab-Instance-Id' => instance_id,
-          'X-Gitlab-Global-User-Id' => user_id,
           'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
-          'X-Gitlab-Realm' => gitlab_realm,
           'X-Gitlab-Authentication-Type' => 'oidc',
           'Authorization' => "Bearer #{gateway_token}",
           'Content-Type' => 'application/json',
           'User-Agent' => headers["User-Agent"] # Forward the User-Agent on to the model gateway
-        }.merge(telemetry_headers).merge(saas_headers).transform_values { |v| Array(v) }
+        }.merge(telemetry_headers).merge(saas_headers).merge(cloud_connector_headers(current_user))
+          .transform_values { |v| Array(v) }
       end
 
       def saas_headers
@@ -73,11 +70,9 @@ module API
       def gitlab_realm
         # NOTE: This code path is being phased out as part of working towards GA for code suggestions.
         # See https://gitlab.com/groups/gitlab-org/-/epics/11114
-        return Gitlab::Ai::AccessToken::GITLAB_REALM_SELF_MANAGED if proxied?
+        return Gitlab::CloudConnector::SelfIssuedToken::GITLAB_REALM_SELF_MANAGED if proxied?
 
-        return Gitlab::Ai::AccessToken::GITLAB_REALM_SAAS if Gitlab.org_or_com?
-
-        Gitlab::Ai::AccessToken::GITLAB_REALM_SELF_MANAGED
+        super
       end
     end
 
@@ -106,7 +101,8 @@ module API
             user: current_user
           )
 
-          token = Gitlab::Ai::AccessToken.new(current_user, scopes: [:code_suggestions], gitlab_realm: gitlab_realm)
+          token = Gitlab::CloudConnector::SelfIssuedToken.new(
+            current_user, scopes: [:code_suggestions], gitlab_realm: gitlab_realm)
           present token, with: Entities::CodeSuggestionsAccessToken
         end
       end
@@ -129,22 +125,17 @@ module API
             documentation: { example: 'namespace/project' }
         end
         post do
+          # rubocop: disable Style/SoleNestedConditional -- Feature Flag shouldn't be checked in the same condition.
           if Gitlab.org_or_com?
             if ::Feature.enabled?(:purchase_code_suggestions)
-              not_found! unless current_user.code_suggestions_add_on_available? # rubocop: disable Style/SoleNestedConditional -- Feature Flag shouldn't be checked in the same condition.
+              not_found! unless current_user.code_suggestions_add_on_available?
             end
-
-            token = Gitlab::Ai::AccessToken.new(
-              current_user,
-              scopes: [:code_suggestions],
-              gitlab_realm: gitlab_realm
-            ).encoded
-          else
-            code_suggestions_token = ::Ai::ServiceAccessToken.active.last
-            unauthorized! if code_suggestions_token.nil?
-
-            token = code_suggestions_token.token
           end
+          # rubocop: enable Style/SoleNestedConditional
+
+          token = ::CloudConnector::AccessService.new.access_token([:code_suggestions], gitlab_realm)
+
+          unauthorized! if token.nil?
 
           check_rate_limit!(:code_suggestions_api_endpoint, scope: current_user) do
             Gitlab::InternalEvents.track_event(
@@ -163,6 +154,11 @@ module API
 
           body = task.body
           file_too_large! if body.size > MAX_BODY_SIZE
+
+          Gitlab::InternalEvents.track_event(
+            'code_suggestions_requested',
+            user: current_user
+          )
 
           workhorse_headers =
             Gitlab::Workhorse.send_url(

@@ -7,35 +7,6 @@ module API
     # The data structures inside this model are returned using class methods,
     # allowing EE to extend them where necessary.
     module IntegrationsHelpers
-      def self.chat_notification_settings
-        [
-          {
-            required: true,
-            name: :webhook,
-            type: String,
-            desc: 'The chat webhook'
-          },
-          {
-            required: false,
-            name: :username,
-            type: String,
-            desc: 'The chat username'
-          },
-          {
-            required: false,
-            name: :channel,
-            type: String,
-            desc: 'The default chat channel'
-          },
-          {
-            required: false,
-            name: :branches_to_be_notified,
-            type: String,
-            desc: 'Branches for which notifications are to be sent'
-          }
-        ].freeze
-      end
-
       def self.chat_notification_flags
         [
           {
@@ -151,26 +122,7 @@ module API
               desc: 'DEPRECATED: This parameter has no effect since SSL verification will always be enabled'
             }
           ],
-          'campfire' => [
-            {
-              required: true,
-              name: :token,
-              type: String,
-              desc: 'Campfire token'
-            },
-            {
-              required: false,
-              name: :subdomain,
-              type: String,
-              desc: 'Campfire subdomain'
-            },
-            {
-              required: false,
-              name: :room,
-              type: String,
-              desc: 'Campfire room'
-            }
-          ],
+          'campfire' => ::Integrations::Campfire.api_fields,
           'confluence' => ::Integrations::Confluence.api_fields,
           'custom-issue-tracker' => ::Integrations::CustomIssueTracker.api_fields,
           'datadog' => [
@@ -217,6 +169,7 @@ module API
               desc: 'Custom tags in Datadog. Specify one tag per line in the format: "key:value\nkey2:value2"'
             }
           ],
+          'diffblue-cover' => ::Integrations::DiffblueCover.api_fields,
           'discord' => [
             ::Integrations::Discord.api_fields,
             chat_notification_flags,
@@ -268,14 +221,11 @@ module API
               desc: 'Branches for which notifications are to be sent'
             }
           ],
-          'external-wiki' => [
-            {
-              required: true,
-              name: :external_wiki_url,
-              type: String,
-              desc: 'The URL of the external wiki'
-            }
-          ],
+          'external-wiki' => ::Integrations::ExternalWiki.api_fields,
+          'gitlab-slack-application' => [
+            ::Integrations::GitlabSlackApplication.api_fields,
+            chat_notification_channels
+          ].flatten,
           'google-play' => ::Integrations::GooglePlay.api_fields,
           'hangouts-chat' => [
             {
@@ -291,32 +241,7 @@ module API
               desc: 'Branches for which notifications are to be sent'
             }
           ].flatten,
-          'harbor' => [
-            {
-              required: true,
-              name: :url,
-              type: String,
-              desc: 'The base URL to the Harbor instance which is being linked to this GitLab project. For example, https://demo.goharbor.io.'
-            },
-            {
-              required: true,
-              name: :project_name,
-              type: String,
-              desc: 'The Project name to the Harbor instance. For example, testproject.'
-            },
-            {
-              required: true,
-              name: :username,
-              type: String,
-              desc: 'The username created from Harbor interface.'
-            },
-            {
-              required: true,
-              name: :password,
-              type: String,
-              desc: 'The password of the user.'
-            }
-          ],
+          'harbor' => ::Integrations::Harbor.api_fields,
           'irker' => [
             {
               required: true,
@@ -443,14 +368,7 @@ module API
               desc: 'Enable comments inside Jira issues on each GitLab event (commit / merge request)'
             }
           ],
-          'mattermost-slash-commands' => [
-            {
-              required: true,
-              name: :token,
-              type: String,
-              desc: 'The Mattermost token'
-            }
-          ],
+          'mattermost-slash-commands' => ::Integrations::MattermostSlashCommands.api_fields,
           'slack-slash-commands' => [
             {
               required: true,
@@ -590,8 +508,7 @@ module API
           'youtrack' => ::Integrations::Youtrack.api_fields,
           'clickup' => ::Integrations::Clickup.api_fields,
           'slack' => [
-            chat_notification_settings,
-            chat_notification_flags,
+            ::Integrations::Slack.api_fields,
             chat_notification_channels
           ].flatten,
           'microsoft-teams' => [
@@ -610,8 +527,7 @@ module API
             chat_notification_flags
           ].flatten,
           'mattermost' => [
-            chat_notification_settings,
-            chat_notification_flags,
+            ::Integrations::Mattermost.api_fields,
             chat_notification_channels
           ].flatten,
           'teamcity' => [
@@ -720,11 +636,13 @@ module API
           ::Integrations::Confluence,
           ::Integrations::CustomIssueTracker,
           ::Integrations::Datadog,
+          ::Integrations::DiffblueCover,
           ::Integrations::Discord,
           ::Integrations::DroneCi,
           ::Integrations::EmailsOnPush,
           ::Integrations::Ewm,
           ::Integrations::ExternalWiki,
+          ::Integrations::GitlabSlackApplication,
           ::Integrations::GooglePlay,
           ::Integrations::HangoutsChat,
           ::Integrations::Harbor,

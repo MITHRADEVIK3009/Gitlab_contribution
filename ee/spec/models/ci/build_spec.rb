@@ -244,6 +244,10 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
     end
 
     describe 'variable CI_HAS_OPEN_REQUIREMENTS' do
+      before do
+        stub_licensed_features(requirements: true)
+      end
+
       it "is included with value 'true' if there are open requirements" do
         create(:work_item, :requirement, project: project)
 
@@ -257,6 +261,20 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         requirement_variable = subject.find { |var| var[:key] == 'CI_HAS_OPEN_REQUIREMENTS' }
 
         expect(requirement_variable).to be_nil
+      end
+
+      context 'when feature is not available' do
+        before do
+          stub_licensed_features(requirements: false)
+        end
+
+        it 'is not included even if there are open requirements' do
+          create(:work_item, :requirement, project: project)
+
+          requirement_variable = subject.find { |var| var[:key] == 'CI_HAS_OPEN_REQUIREMENTS' }
+
+          expect(requirement_variable).to be_nil
+        end
       end
     end
   end
@@ -819,6 +837,10 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         context 'on create' do
           let(:ci_build) { build(:ci_build, secrets: valid_secrets, user: user) }
 
+          before do
+            allow(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event).and_call_original
+          end
+
           it 'tracks RedisHLL event with user_id' do
             expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
               .with('i_ci_secrets_management_vault_build_created', values: user.id)
@@ -843,25 +865,6 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
             ci_build.save!
 
             expect_snowplow_event(**params)
-          end
-
-          context 'with usage_data_i_ci_secrets_management_vault_build_created FF disabled' do
-            before do
-              stub_feature_flags(usage_data_i_ci_secrets_management_vault_build_created: false)
-            end
-
-            it 'does not track RedisHLL event' do
-              # Events FF are checked inside track_event, so need to verify it on the next level
-              expect(::Gitlab::Redis::HLL).not_to receive(:add)
-
-              ci_build.save!
-            end
-
-            it 'does not track Snowplow event' do
-              ci_build.save!
-
-              expect_no_snowplow_event
-            end
           end
         end
 
@@ -889,6 +892,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       context 'on create' do
         it 'does not track RedisHLL event' do
           expect(::Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event)
+            .with('i_ci_secrets_management_id_tokens_build_created', values: user.id)
 
           ci_build.save!
         end
@@ -961,6 +965,85 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       end
 
       it { is_expected.to eq(true) }
+    end
+
+    context 'when only one GCP Secrets Manager CI variable is set' do
+      before do
+        project.variables.create!(key: 'GCP_PROJECT_NUMBER', value: '1234')
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when all GCP Secrets Manager CI variables are set' do
+      before do
+        project.variables.create!(key: 'GCP_PROJECT_NUMBER', value: '1234')
+        project.variables.create!(key: 'GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID', value: 'pool-id')
+        project.variables.create!(key: 'GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID', value: 'provider-id')
+      end
+
+      it { is_expected.to eq(true) }
+    end
+  end
+
+  describe 'build identity_provider' do
+    let_it_be(:user) { create(:user) }
+
+    let(:identity_provider) { 'google_cloud' }
+    let(:build) do
+      create(:ci_build, pipeline: pipeline, user: user, options: { identity_provider: identity_provider })
+    end
+
+    subject(:variables) { build.variables }
+
+    before do
+      rsa_key = OpenSSL::PKey::RSA.generate(3072)
+      stub_application_setting(ci_jwt_signing_key: rsa_key.to_s)
+    end
+
+    it 'does not include the gcloud file variables' do
+      runner_vars = variables.to_runner_variables.index_by { |v| v[:key] }
+      runner_var_names = runner_vars.keys
+
+      expect(runner_var_names).not_to include('CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE')
+      expect(runner_var_names).not_to include('GOOGLE_APPLICATION_CREDENTIALS')
+    end
+
+    context 'with integration active' do
+      let!(:project) { create(:project) }
+      let!(:integration) { create(:google_cloud_platform_artifact_registry_integration, project: project) }
+      let!(:pipeline) { create(:ci_pipeline, project: project, status: 'success') }
+
+      it 'includes the gcloud file variables' do
+        runner_vars = variables.to_runner_variables.index_by { |v| v[:key] }
+        runner_var_names = runner_vars.keys
+
+        expect(runner_var_names).to include('CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE')
+        expect(runner_var_names).to include('GOOGLE_APPLICATION_CREDENTIALS')
+        expect(runner_vars['GOOGLE_APPLICATION_CREDENTIALS']).to include(file: true)
+        expect(runner_vars['GOOGLE_APPLICATION_CREDENTIALS'].except(:key)).to eq(
+          runner_vars['CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE'].except(:key))
+
+        json = Gitlab::Json.parse(runner_vars['CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE'][:value])
+        expect(json).to match(
+          'type' => 'external_account',
+          'audience' => an_instance_of(String),
+          'subject_token_type' => 'urn:ietf:params:oauth:token-type:jwt',
+          'token_url' => 'https://sts.googleapis.com/v1/token',
+          'credential_source' => {
+            'url' => 'https://auth.gcp.gitlab.com/token',
+            'headers' => { 'Authorization' => an_instance_of(String) },
+            'format' => { 'type' => 'json', 'subject_token_field_name' => 'token' }
+          })
+      end
+
+      context 'when identity_provider is unknown' do
+        let(:identity_provider) { 'unknown' }
+
+        it 'raises an error' do
+          expect { subject }.to raise_error ArgumentError, "Unknown identity_provider value: #{identity_provider}"
+        end
+      end
     end
   end
 

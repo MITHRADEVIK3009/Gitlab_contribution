@@ -16,7 +16,8 @@ RSpec.describe 'Database schema', feature_category: :database do
     search_namespace_index_assignments: [%w[search_index_id index_type]],
     slack_integrations_scopes: [%w[slack_api_scope_id]],
     notes: %w[namespace_id], # this index is added in an async manner, hence it needs to be ignored in the first phase.
-    users: [%w[accepted_term_id]]
+    users: [%w[accepted_term_id]],
+    ci_builds: [%w[partition_id stage_id]] # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142804#note_1745483081
   }.with_indifferent_access.freeze
 
   TABLE_PARTITIONS = %w[ci_builds_metadata].freeze
@@ -48,7 +49,10 @@ RSpec.describe 'Database schema', feature_category: :database do
     chat_teams: %w[team_id],
     ci_builds: %w[project_id runner_id user_id erased_by_id trigger_request_id partition_id auto_canceled_by_partition_id],
     ci_namespace_monthly_usages: %w[namespace_id],
+    ci_pipeline_artifacts: %w[partition_id],
     ci_pipeline_chat_data: %w[partition_id],
+    ci_pipelines_config: %w[partition_id],
+    ci_pipeline_metadata: %w[partition_id],
     ci_pipeline_variables: %w[partition_id],
     ci_pipelines: %w[partition_id],
     ci_runner_projects: %w[runner_id],
@@ -87,6 +91,7 @@ RSpec.describe 'Database schema', feature_category: :database do
     merge_request_diffs: %w[project_id],
     merge_request_diff_commits: %w[commit_author_id committer_id],
     namespaces: %w[owner_id parent_id],
+    namespace_descendants: %w[namespace_id],
     notes: %w[author_id commit_id noteable_id updated_by_id resolved_by_id confirmed_by_id discussion_id namespace_id],
     notification_settings: %w[source_id],
     oauth_access_grants: %w[resource_owner_id application_id],
@@ -96,6 +101,7 @@ RSpec.describe 'Database schema', feature_category: :database do
     p_batched_git_ref_updates_deletions: %w[project_id partition_id],
     p_catalog_resource_sync_events: %w[catalog_resource_id project_id partition_id],
     p_ci_finished_build_ch_sync_events: %w[build_id],
+    p_ci_pipeline_variables: %w[partition_id],
     product_analytics_events_experimental: %w[event_id txn_id user_id],
     project_build_artifacts_size_refreshes: %w[last_job_artifact_id],
     project_data_transfers: %w[project_id namespace_id],
@@ -130,7 +136,8 @@ RSpec.describe 'Database schema', feature_category: :database do
     webauthn_registrations: %w[u2f_registration_id], # this column will be dropped
     ml_candidates: %w[internal_id],
     value_stream_dashboard_counts: %w[namespace_id],
-    zoekt_indices: %w[namespace_id] # needed for cells sharding key
+    zoekt_indices: %w[namespace_id], # needed for cells sharding key
+    zoekt_repositories: %w[namespace_id project_identifier] # needed for cells sharding key
   }.with_indifferent_access.freeze
 
   context 'for table' do

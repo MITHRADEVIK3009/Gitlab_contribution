@@ -9,7 +9,11 @@ module Projects
 
     def execute
       if project.import_url &&
-          Gitlab::UrlBlocker.blocked_url?(normalized_url(project.import_url), schemes: Project::VALID_MIRROR_PROTOCOLS)
+          Gitlab::HTTP_V2::UrlBlocker.blocked_url?(
+            normalized_url(project.import_url),
+            schemes: Project::VALID_MIRROR_PROTOCOLS,
+            deny_all_requests_except_allowed: Gitlab::CurrentSettings.deny_all_requests_except_allowed?,
+            outbound_local_requests_allowlist: Gitlab::CurrentSettings.outbound_local_requests_whitelist) # rubocop:disable Naming/InclusiveLanguage -- existing setting
         return error("The import URL is invalid.")
       end
 
@@ -114,7 +118,7 @@ module Projects
       tags.each do |tag|
         old_tag = old_tags[tag.name]
         tag_target = tag.dereferenced_target.sha
-        old_tag_target = old_tag ? old_tag.dereferenced_target.sha : Gitlab::Git::SHA1_BLANK_SHA
+        old_tag_target = old_tag ? old_tag.dereferenced_target.sha : repository.blank_ref
 
         next if old_tag_target == tag_target
 

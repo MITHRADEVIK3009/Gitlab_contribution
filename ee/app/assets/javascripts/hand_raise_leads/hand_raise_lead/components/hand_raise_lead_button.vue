@@ -9,6 +9,7 @@ import {
   GlModalDirective,
 } from '@gitlab/ui';
 import * as SubscriptionsApi from 'ee/api/subscriptions_api';
+import * as CalloutsApi from 'ee/api/callouts_api';
 import { createAlert, VARIANT_SUCCESS } from '~/alert';
 import { sprintf } from '~/locale';
 import Tracking from '~/tracking';
@@ -58,6 +59,7 @@ export default {
   mixins: [Tracking.mixin()],
   inject: {
     createHandRaiseLeadPath: {},
+    dismissFeatureId: {},
     user: {
       default: {},
     },
@@ -134,6 +136,7 @@ export default {
     tracking() {
       return {
         label: 'hand_raise_lead_form',
+        experiment: this.ctaTracking.experiment,
       };
     },
     companySizeOptionsWithDefault() {
@@ -184,6 +187,10 @@ export default {
           });
           this.resetForm();
           this.track('hand_raise_submit_form_succeeded');
+
+          if (this.dismissFeatureId) {
+            CalloutsApi.dismissUsersCallouts(this.dismissFeatureId);
+          }
         })
         .catch((error) => {
           createAlert({
@@ -201,6 +208,12 @@ export default {
       this.country = country;
       this.state = state;
       this.stateRequired = stateRequired;
+    },
+    trackBtnClick() {
+      const { action, ...options } = this.ctaTracking;
+      if (action) {
+        this.track(action, options);
+      }
     },
   },
   i18n: {
@@ -233,11 +246,7 @@ export default {
       v-gl-modal.hand-raise-lead
       v-bind="buttonAttributes"
       :loading="isLoading"
-      :data-track-action="ctaTracking.action"
-      :data-track-label="ctaTracking.label"
-      :data-track-property="ctaTracking.property"
-      :data-track-value="ctaTracking.value"
-      :data-track-experiment="ctaTracking.experiment"
+      @click="trackBtnClick"
     >
       {{ buttonText }}
     </gl-button>

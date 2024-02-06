@@ -68,8 +68,14 @@ export default {
     projectPath: { default: null },
     sourceProjectPath: { default: null },
     title: { default: '' },
-    tabs: { default: () => [] },
     isFluidLayout: { default: false },
+    blocksMerge: { default: false },
+  },
+  props: {
+    tabs: {
+      type: Array,
+      required: true,
+    },
   },
   data() {
     return {
@@ -97,7 +103,7 @@ export default {
       return isLoggedIn();
     },
     isNotificationsTodosButtons() {
-      return this.glFeatures.notificationsTodosButtons && this.glFeatures.movedMrSidebar;
+      return this.glFeatures.notificationsTodosButtons;
     },
     isForked() {
       return this.projectPath !== this.sourceProjectPath;
@@ -226,7 +232,7 @@ export default {
             </li>
           </ul>
           <div class="gl-display-none gl-lg-display-flex gl-align-items-center gl-ml-auto">
-            <discussion-counter blocks-merge hide-options />
+            <discussion-counter :blocks-merge="blocksMerge" hide-options />
             <div
               v-if="isSignedIn"
               :class="{ 'gl-display-flex gl-gap-3': isNotificationsTodosButtons }"

@@ -11,6 +11,7 @@ RSpec.describe 'Merge request > User sees security policy rules license complian
   let(:policy_management_project) { create(:project, :repository, creator: user, namespace: project.namespace) }
   let_it_be(:user) { create(:user) }
   let_it_be(:approver) { create(:user) }
+  let_it_be(:approver_roles) { ['maintainer'] }
 
   before_all do
     project.add_developer(user)
@@ -28,13 +29,14 @@ RSpec.describe 'Merge request > User sees security policy rules license complian
     end
 
     let(:ee_merge_request_path) { project_merge_request_path(project, ee_merge_request) }
+    let(:policy_branch_names) { %w[master] }
 
     shared_examples 'a merge request without violations' do
       it 'does not block the MR' do
         visit(ee_merge_request_path)
         wait_for_requests
 
-        expect(page).not_to have_content 'Policy violation(s) detected'
+        expect(page).not_to have_content 'Merge blocked'
         expect(page).to have_content 'Ready to merge!'
         expect(page).to have_button('Merge', exact: true)
       end
@@ -49,38 +51,101 @@ RSpec.describe 'Merge request > User sees security policy rules license complian
 
       let(:policy_name) { "Deny #{license_type} licenses" }
 
-      before do
-        stub_feature_flags(merge_when_checks_pass: false)
-        stub_licensed_features(security_dashboard: true,
-          license_scanning: true,
-          security_orchestration_policies: true)
-        policy_management_project.add_developer(user)
-
-        create(:security_orchestration_policy_configuration,
-          security_policy_management_project: policy_management_project,
-          project: project)
-
-        create_security_policy
-      end
-
       context 'when scan result policy for license scanning is not violated' do
         let(:license_type) { 'Apache-2.0' }
+        let(:license_states) { %w[newly_detected] }
+
+        before do
+          create_policy_setup
+        end
 
         it_behaves_like 'a merge request without violations'
       end
 
       context 'when scan result policy for license scanning is violated' do
-        let(:license_type) { 'MIT' }
+        before do
+          create_policy_setup
+        end
 
-        it 'requires approval', :aggregate_failures do
+        context 'when signed in as user' do
+          let(:license_type) { 'MIT' }
+          let(:license_states) { %w[newly_detected] }
+
+          it 'requires approval', :aggregate_failures do
+            visit(ee_merge_request_path)
+            wait_for_requests
+
+            expect(page).to have_content "Requires 1 approval from #{policy_name}"
+            expect(page).to have_content 'Policy violation(s) detected'
+            expect(page).to have_content 'Merge blocked'
+            expect(page).not_to have_button('Merge', exact: true)
+          end
+        end
+
+        context 'when signed in as maintainer' do
+          before do
+            sign_in(approver)
+          end
+
+          let(:license_type) { 'MIT' }
+          let(:license_states) { %w[newly_detected] }
+
+          it 'can approve and merge the MR', :aggregate_failures do
+            visit(ee_merge_request_path)
+            wait_for_requests
+
+            expect(page).to have_content 'Merge blocked'
+            expect(page).to have_button('Approve', exact: true)
+
+            click_button 'Approve'
+            wait_for_requests
+            expect(page).to have_button('Merge', exact: true)
+          end
+        end
+      end
+
+      context 'when scan result policy rule has detected licenses' do
+        let(:license_type) { 'MIT' }
+        let(:license_states) { %w[detected] }
+        let!(:target_pipeline) do
+          create(:ee_ci_pipeline, :with_cyclonedx_report, project: project,
+            status: :success)
+        end
+
+        let(:pipeline_report) { create(:ci_reports_license_scanning_report) }
+        let(:sbom_scanner) do
+          instance_double('Gitlab::LicenseScanning::SbomScanner',
+            report: pipeline_report, results_available?: true, has_data?: true)
+        end
+
+        before do
+          pipeline_report.add_license(id: license_type, name: license_type).add_dependency(name: package.name)
+          allow(::Gitlab::LicenseScanning).to receive(:scanner_for_pipeline)
+            .with(project, anything).and_return(sbom_scanner)
+          create_policy_setup
+        end
+
+        it 'requires approval for detected', :aggregate_failures do
           visit(ee_merge_request_path)
           wait_for_requests
 
-          expect(page).to have_content 'Requires 1 approval from eligible users'
+          expect(page).to have_content "Requires 1 approval from #{policy_name}"
           expect(page).to have_content 'Policy violation(s) detected'
           expect(page).to have_content 'Merge blocked'
-          expect(page).not_to have_button('Merge', exact: true)
         end
+      end
+
+      context 'when policy branch is different MR target branch' do
+        let(:license_type) { 'MIT' }
+        let(:policy_branch_names) { %w[spooky-stuff] }
+        let(:license_states) { %w[newly_detected] }
+        let!(:protected_branch) { create(:protected_branch, name: policy_branch_names.first, project: project) }
+
+        before do
+          create_policy_setup
+        end
+
+        it_behaves_like 'a merge request without violations'
       end
     end
 

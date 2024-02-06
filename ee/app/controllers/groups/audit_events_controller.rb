@@ -11,6 +11,8 @@ class Groups::AuditEventsController < Groups::ApplicationController
 
   before_action :check_audit_events_available!
 
+  BATCH_SIZE = 100
+
   track_event :index,
     name: 'g_compliance_audit_events',
     action: 'visit_group_compliance_audit_events',
@@ -27,14 +29,6 @@ class Groups::AuditEventsController < Groups::ApplicationController
     @is_last_page = events.last_page?
     @events = AuditEventSerializer.new.represent(events)
     @audit_event_definitions = Gitlab::Audit::Type::Definition.names_with_category
-
-    @all_projects = group.all_projects_except_soft_deleted.map do |project|
-      { value: project.full_path, text: project.name, type: "Projects" }
-    end
-
-    @all_groups = group.descendants.map do |group|
-      { value: group.full_path, text: group.name, type: "Groups" }
-    end
 
     Gitlab::Tracking.event(self.class.name, 'search_audit_event', user: current_user, namespace: group)
   end

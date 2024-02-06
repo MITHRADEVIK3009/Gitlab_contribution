@@ -1,16 +1,22 @@
 <script>
 import { GlSprintf } from '@gitlab/ui';
+import { debounce } from 'lodash';
+import Api from 'ee/api';
 import { s__, __ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { THOUSAND } from '~/lib/utils/constants';
 import CodeBlockSourceSelector from 'ee/security_orchestration/components/policy_editor/scan_execution/action/code_block_source_selector.vue';
 import PolicyPopover from 'ee/security_orchestration/components/policy_popover.vue';
 import { parseCustomFileConfiguration } from 'ee/security_orchestration/components/policy_editor/utils';
-import { toYaml } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib';
+import {
+  buildCustomCodeAction,
+  fromYaml,
+  toYaml,
+} from 'ee/security_orchestration/components/policy_editor/scan_execution/lib';
 import SectionLayout from '../../section_layout.vue';
 import { ACTION_AND_LABEL } from '../../constants';
 import {
-  CUSTOM_ACTION_KEY,
   CUSTOM_ACTION_OPTIONS,
   CUSTOM_ACTION_OPTIONS_LISTBOX_ITEMS,
   CUSTOM_ACTION_OPTIONS_KEYS,
@@ -63,12 +69,13 @@ export default {
   },
   data() {
     const { project: selectedProject, showLinkedFile } = parseCustomFileConfiguration(
-      this.initAction?.ci_configuration_path,
+      fromYaml({ manifest: this.initAction?.ci_configuration || '' })?.include,
     );
 
     const yamlEditorValue = (this.initAction?.ci_configuration || '').trim();
 
     return {
+      doesFileExist: true,
       selectedProject,
       selectedType: showLinkedFile ? LINKED_EXISTING_FILE : INSERTED_CODE_BLOCK,
       yamlEditorValue,
@@ -76,7 +83,10 @@ export default {
   },
   computed: {
     ciConfigurationPath() {
-      return this.initAction?.ci_configuration_path || {};
+      return this.ciConfigurationParsed?.include || {};
+    },
+    ciConfigurationParsed() {
+      return fromYaml({ manifest: this.initAction?.ci_configuration || '' });
     },
     filePath() {
       return this.ciConfigurationPath.file;
@@ -96,17 +106,35 @@ export default {
     toggleText() {
       return CUSTOM_ACTION_OPTIONS[this.selectedType] || this.$options.i18n.customSectionTypeLabel;
     },
-    isValidFilePath() {
-      if (this.filePath === undefined) {
-        return undefined;
-      }
-
-      return Boolean(this.filePath);
+  },
+  watch: {
+    filePath() {
+      this.resetValidation();
+      this.handleFileValidation();
     },
+    selectedProject() {
+      this.resetValidation();
+      this.handleFileValidation();
+    },
+    selectedRef() {
+      this.resetValidation();
+      this.handleFileValidation();
+    },
+  },
+  created() {
+    this.handleFileValidation = debounce(this.validateFilePath, THOUSAND);
+  },
+  mounted() {
+    this.validateFilePath();
   },
   methods: {
     resetActionToDefault() {
-      this.$emit('changed', { scan: CUSTOM_ACTION_KEY });
+      this.$emit('changed', buildCustomCodeAction(this.initAction.id));
+    },
+    resetValidation() {
+      if (!this.doesFileExist) {
+        this.doesFileExist = true;
+      }
     },
     setSelectedType(type) {
       this.selectedType = type;
@@ -116,18 +144,15 @@ export default {
     },
     updateYaml(val) {
       this.yamlEditorValue = val;
-      const yaml = toYaml(val);
 
       this.triggerChanged({
-        ci_configuration: yaml,
+        ci_configuration: val,
       });
     },
     setSelectedRef(ref) {
-      this.triggerChanged({
-        ci_configuration_path: {
-          ...this.ciConfigurationPath,
-          ref,
-        },
+      this.setCiConfigurationPath({
+        ...this.ciConfigurationPath,
+        ref,
       });
     },
     setSelectedProject(project) {
@@ -147,15 +172,41 @@ export default {
           delete config.id;
         }
 
-        this.triggerChanged({ ci_configuration_path: config });
+        this.setCiConfigurationPath({ ...config });
       });
     },
     updatedFilePath(path) {
+      this.setCiConfigurationPath({
+        ...this.ciConfigurationPath,
+        file: path,
+      });
+    },
+    async validateFilePath() {
+      const selectedProjectId = getIdFromGraphQLId(this.selectedProject?.id);
+      if (!selectedProjectId) {
+        this.doesFileExist = false;
+        return;
+      }
+
+      if (!this.selectedRef) {
+        this.doesFileExist = true;
+        return;
+      }
+
+      try {
+        await Api.getFile(selectedProjectId, this.filePath, { ref: this.selectedRef });
+        this.doesFileExist = true;
+      } catch {
+        this.doesFileExist = false;
+      }
+    },
+    setCiConfigurationPath(pathConfig) {
       this.triggerChanged({
-        ci_configuration_path: {
-          ...this.ciConfigurationPath,
-          file: path,
-        },
+        ci_configuration: toYaml({
+          include: {
+            ...pathConfig,
+          },
+        }),
       });
     },
     triggerChanged(value) {
@@ -209,6 +260,7 @@ export default {
                   :selected-type="selectedType"
                   :selected-ref="selectedRef"
                   :selected-project="selectedProject"
+                  :does-file-exist="doesFileExist"
                   @select-ref="setSelectedRef"
                   @select-type="setSelectedType"
                   @select-project="setSelectedProject"
@@ -226,6 +278,7 @@ export default {
           <yaml-editor
             data-testid="custom-yaml-editor"
             policy-type="scan_execution_policy"
+            :file-global-id="initAction.id"
             :disable-schema="true"
             :value="yamlEditorValue"
             :read-only="false"

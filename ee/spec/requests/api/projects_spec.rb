@@ -77,7 +77,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
         expect do
           get api('/projects', admin)
-        end.not_to exceed_all_query_limit(control.count)
+        end.not_to exceed_all_query_limit(control)
       end
     end
 
@@ -1265,6 +1265,33 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response).not_to have_key 'merge_trains_enabled'
+      end
+    end
+
+    context 'when setting ci_restrict_pipeline_cancellation_role' do
+      let(:new_role) { 'maintainer' }
+      let(:project_params) { { ci_restrict_pipeline_cancellation_role: new_role } }
+
+      context 'when licence is availible' do
+        before do
+          stub_licensed_features(ci_pipeline_cancellation_restrictions: true)
+        end
+
+        it 'updates the value' do
+          expect { subject }.to change { project.reload.ci_cancellation_restriction.role }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['ci_restrict_pipeline_cancellation_role']).to eq new_role
+        end
+      end
+
+      context 'when licence is not availible' do
+        it 'does not update the value' do
+          expect { subject }.not_to change { project.reload.ci_cancellation_restriction.role }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).not_to have_key 'ci_restrict_pipeline_cancellation_role'
+        end
       end
     end
 

@@ -25,7 +25,7 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
       it { is_expected.not_to validate_presence_of(:namespace) }
     end
 
-    context 'for attributes_locked_after_member_associated' do
+    context 'for base_access_level_locked' do
       before do
         member_role.base_access_level = ProjectMember::GUEST
         member_role.read_vulnerability = true
@@ -36,32 +36,23 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
         member_role.description = 'new description'
       end
 
-      context 'when assigned to member' do
-        before do
-          member_role.members << create(
-            :project_member, :guest, project: create(:project, group: member_role.namespace)
-          )
-        end
+      it 'cannot be saved when base_access_level has changes' do
+        member_role.base_access_level = ProjectMember::DEVELOPER
 
-        it 'cannot be changed when abilities change' do
-          expect(member_role).not_to be_valid
-          expect(member_role.errors.messages[:base]).to include(s_(
-            "MemberRole|cannot be changed because it is already assigned to a user. " \
-            "Please create a new Member Role instead"
-          ))
-        end
-
-        it 'can be changed when only name and description change' do
-          member_role.read_vulnerability = true
-
-          expect(member_role).to be_valid
-        end
+        expect(member_role).not_to be_valid
+        expect(member_role.errors.messages[:base_access_level]).to include(
+          s_('MemberRole|cannot be changed. Please create a new Member Role instead.')
+        )
       end
 
-      context 'when not assigned to member' do
-        it 'can be changed' do
-          expect(member_role).to be_valid
-        end
+      it 'can be changed when only name, description and permissions change' do
+        expect(member_role).to be_valid
+      end
+    end
+
+    context 'when not assigned to member' do
+      it 'can be changed' do
+        expect(member_role).to be_valid
       end
     end
 
@@ -165,8 +156,8 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
         expect(member_role.errors.messages[:base])
           .to(
             include(s_(
-              "MemberRole|cannot be deleted because it is already assigned to a user. " \
-              "Please disassociate the member role from all users before deletion."
+              "MemberRole|Role is assigned to one or more group members. " \
+              "Remove role from all group members, then delete role."
             ))
           )
       end
@@ -212,9 +203,11 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
       end
     end
 
-    describe 'ordered_by_name' do
-      it 'returns member roles orderd by name' do
-        expect(described_class.ordered_by_name).to eq([group_2_member_role, member_role_2, member_role_1])
+    describe 'for_instance' do
+      let_it_be(:instance_member_role) { create(:member_role, :instance, name: 'Manager') }
+
+      it 'returns member roles created on the instance' do
+        expect(described_class.for_instance).to match_array([instance_member_role])
       end
     end
 
@@ -264,6 +257,55 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
       member_role = build_stubbed(:member_role, read_code: true, read_vulnerability: true, read_dependency: false)
 
       expect(member_role.enabled_permissions).to match_array([:read_code, :read_vulnerability])
+    end
+  end
+
+  shared_examples 'ability with the correct `available_from_access_level` attribute' do |policy_class|
+    where(:role, :level) { Gitlab::Access.sym_options_with_owner.to_a }
+
+    with_them do
+      before do
+        stub_member_access_level(object, role => user)
+        stub_licensed_features(security_dashboard: true)
+      end
+
+      let(:policy) { policy_class.new(user, object) }
+
+      it 'gives access from the specified access level' do
+        abilities.each do |ability|
+          if ability[:available_from_access_level] > level
+            expect(policy).to be_disallowed(ability[:name])
+          else
+            expect(policy).to be_allowed(ability[:name])
+          end
+        end
+      end
+    end
+  end
+
+  describe 'available_from_access_level for abilities' do
+    let_it_be(:user) { build_stubbed(:user) }
+
+    context 'for group abilities' do
+      let_it_be(:object) { build_stubbed(:group) }
+      let_it_be(:abilities) do
+        described_class.all_customizable_permissions.select do |_k, v|
+          v[:group_ability] && v[:available_from_access_level]
+        end.values
+      end
+
+      it_behaves_like 'ability with the correct `available_from_access_level` attribute', GroupPolicy
+    end
+
+    context 'for project abilities' do
+      let_it_be(:object) { build_stubbed(:project) }
+      let_it_be(:abilities) do
+        described_class.all_customizable_permissions.select do |_k, v|
+          v[:project_ability] && v[:available_from_access_level]
+        end.values
+      end
+
+      it_behaves_like 'ability with the correct `available_from_access_level` attribute', ProjectPolicy
     end
   end
 end

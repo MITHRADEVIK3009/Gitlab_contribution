@@ -63,6 +63,7 @@ RSpec.describe MemberEntity, feature_category: :system_access do
     end
 
     it 'correctly exposes `can_disable_two_factor`' do
+      allow(member.user).to receive(:managed_by_user?).and_call_original
       allow(member.user).to receive(:managed_by_user?).with(current_user, group: group).and_return(true)
       allow(member.user).to receive(:two_factor_enabled?).and_return(true)
 
@@ -70,6 +71,7 @@ RSpec.describe MemberEntity, feature_category: :system_access do
     end
 
     it 'always returns boolean value for `can_disable_two_factor`' do
+      allow(member.user).to receive(:managed_by_user?).and_call_original
       allow(member.user).to receive(:managed_by_user?).with(current_user, group: group).and_return(nil)
       allow(member.user).to receive(:two_factor_enabled?).and_return(true)
 
@@ -84,7 +86,7 @@ RSpec.describe MemberEntity, feature_category: :system_access do
     it_behaves_like 'member.json'
 
     context 'with custom role' do
-      let(:member_role) { create(:member_role, :guest, name: 'guest plus', namespace: group, read_code: true) }
+      let(:member_role) { create(:member_role, :guest, name: 'guest plus', description: 'My custom role', namespace: group, read_code: true) }
       let(:member) { GroupMemberPresenter.new(create(:group_member, :guest, group: group, member_role: member_role, user: current_user), current_user: current_user) }
 
       it_behaves_like 'member.json'
@@ -99,7 +101,7 @@ RSpec.describe MemberEntity, feature_category: :system_access do
     it_behaves_like 'member.json'
 
     context 'with custom role' do
-      let_it_be(:member_role) { create(:member_role, :guest, name: 'guest plus', namespace: group, read_code: true) }
+      let_it_be(:member_role) { create(:member_role, :guest, name: 'guest plus', description: 'My custom role', namespace: group, read_code: true) }
       let_it_be(:member) { ProjectMemberPresenter.new(create(:project_member, :guest, project: project, member_role: member_role, user: current_user), current_user: current_user) }
 
       it_behaves_like 'member.json'

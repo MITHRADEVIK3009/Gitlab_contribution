@@ -35,6 +35,7 @@ const ICON_COLORS = {
   'merge-request-close': 'gl-bg-red-100 gl-text-red-700',
   merge: 'gl-bg-blue-100 gl-text-blue-700',
   'issue-close': 'gl-bg-blue-100 gl-text-blue-700',
+  issues: 'gl-bg-green-100 gl-text-green-700',
 };
 
 export default {
@@ -99,6 +100,18 @@ export default {
     iconBgClass() {
       return ICON_COLORS[this.note.system_note_icon_name] || 'gl-bg-gray-50 gl-text-gray-600';
     },
+    systemNoteIconName() {
+      let icon = this.note.system_note_icon_name;
+      if (this.note.system_note_icon_name === 'issues') {
+        // eslint-disable-next-line @gitlab/require-i18n-strings
+        if (this.note.noteable_type === 'Issue') {
+          icon = 'issue-open-m';
+        } else if (this.note.noteable_type === 'MergeRequest') {
+          icon = 'merge-request-open';
+        }
+      }
+      return icon;
+    },
   },
   mounted() {
     renderGFM(this.$refs['gfm-content']);
@@ -142,7 +155,7 @@ export default {
     >
       <gl-icon
         v-if="isAllowedIcon"
-        :name="note.system_note_icon_name"
+        :name="systemNoteIconName"
         :size="12"
         data-testid="timeline-icon"
       />
@@ -160,13 +173,12 @@ export default {
             v-if="canSeeDescriptionVersion || note.outdated_line_change_path"
             #extra-controls
           >
-            &middot;
             <gl-button
               v-if="canSeeDescriptionVersion"
               variant="link"
               :icon="descriptionVersionToggleIcon"
               data-testid="compare-btn"
-              class="gl-vertical-align-text-bottom gl-font-sm!"
+              class="gl-vertical-align-text-bottom gl-font-sm! gl-ml-3"
               @click="toggleDescriptionVersion"
               >{{ __('Compare with previous version') }}</gl-button
             >
@@ -190,8 +202,11 @@ export default {
           class="note-text md"
         ></div>
         <div v-if="hasMoreCommits" class="flex-list">
-          <div class="system-note-commit-list-toggler flex-row" @click="expanded = !expanded">
-            <gl-icon :name="toggleIcon" :size="8" class="gl-mr-2" />
+          <div
+            class="system-note-commit-list-toggler flex-row gl-pl-4 gl-pt-3"
+            @click="expanded = !expanded"
+          >
+            <gl-icon :name="toggleIcon" :size="12" class="gl-mr-2" />
             <span>{{ __('Toggle commit list') }}</span>
           </div>
         </div>

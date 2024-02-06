@@ -245,6 +245,21 @@ RSpec.describe ElasticCommitIndexerWorker, feature_category: :global_search do
 
         worker.perform(project.id)
       end
+
+      it 'skips index and schedules a job' do
+        expect(subject).to receive(:in_lock)
+          .with("ElasticCommitIndexerWorker/#{project.id}/false",
+            ttl: (Gitlab::Elastic::Indexer::TIMEOUT + 1.minute),
+            retries: 2,
+            sleep_sec: 1)
+          .and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
+
+        expect(Gitlab::Elastic::Indexer).not_to receive(:new)
+        expect(described_class).to receive(:perform_in)
+          .with(described_class::RETRY_IN_IF_LOCKED, project.id, false, {})
+
+        worker.perform(project.id)
+      end
     end
 
     context 'when the indexer fails' do
@@ -278,5 +293,12 @@ RSpec.describe ElasticCommitIndexerWorker, feature_category: :global_search do
         worker.perform(project.id)
       end
     end
+  end
+
+  it 'registers worker to limit concurrency' do
+    stub_application_setting(elasticsearch_max_code_indexing_concurrency: 35)
+
+    max_jobs = ::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap.limit_for(worker: described_class).call
+    expect(max_jobs).to eq(35)
   end
 end

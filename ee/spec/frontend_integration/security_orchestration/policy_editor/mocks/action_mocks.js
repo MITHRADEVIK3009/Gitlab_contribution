@@ -17,7 +17,7 @@ export const GROUP = {
   type: GROUP_TYPE,
 };
 
-export const mockRoleApproversScanResultManifest = `type: scan_result_policy
+export const mockRoleApproversApprovalManifest = `type: approval_policy
 name: ''
 description: ''
 enabled: true
@@ -28,9 +28,11 @@ actions:
     approvals_required: 2
     role_approvers:
       - developer
+approval_settings:
+  prevent_pushing_and_force_pushing: true
 `;
 
-export const mockUserApproversScanResultManifest = `type: scan_result_policy
+export const mockUserApproversApprovalManifest = `type: approval_policy
 name: ''
 description: ''
 enabled: true
@@ -41,9 +43,11 @@ actions:
     approvals_required: 2
     user_approvers_ids:
       - ${USER.id}
+approval_settings:
+  prevent_pushing_and_force_pushing: true
 `;
 
-export const mockGroupApproversScanResultManifest = `type: scan_result_policy
+export const mockGroupApproversApprovalManifest = `type: approval_policy
 name: ''
 description: ''
 enabled: true
@@ -54,6 +58,8 @@ actions:
     approvals_required: 2
     group_approvers_ids:
       - ${GROUP.id}
+approval_settings:
+  prevent_pushing_and_force_pushing: true
 `;
 
 const mockScanExecutionManifest = `type: scan_execution_policy

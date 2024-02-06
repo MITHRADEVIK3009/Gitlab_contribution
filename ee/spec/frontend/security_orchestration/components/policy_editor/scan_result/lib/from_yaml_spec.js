@@ -22,10 +22,13 @@ afterEach(() => {
   window.gon = {};
 });
 
+jest.mock('lodash/uniqueId', () => jest.fn((prefix) => `${prefix}0`));
+
 describe('fromYaml', () => {
   it.each`
     title                                                                                                | input                                                                    | output
-    ${'returns the policy object for a supported manifest'}                                              | ${{ manifest: mockDefaultBranchesScanResultManifest }}                   | ${mockDefaultBranchesScanResultObject}
+    ${'returns the policy object for a supported manifest without approval_settings'}                    | ${{ manifest: mockDefaultBranchesScanResultManifest }}                   | ${mockDefaultBranchesScanResultObject}
+    ${'returns the policy object for a supported manifest with approval_settings'}                       | ${{ manifest: mockApprovalSettingsScanResultManifest }}                  | ${mockApprovalSettingsScanResultObject}
     ${'returns the error object for a policy with an unsupported attribute'}                             | ${{ manifest: unsupportedManifest, validateRuleMode: true }}             | ${{ error: true }}
     ${'returns the error object for a policy with colliding self excluded keys'}                         | ${{ manifest: collidingKeysScanResultManifest, validateRuleMode: true }} | ${{ error: true }}
     ${'returns the policy object for a policy with an unsupported attribute when validation is skipped'} | ${{ manifest: unsupportedManifest }}                                     | ${unsupportedManifestObject}
@@ -61,23 +64,9 @@ describe('fromYaml', () => {
       expect(fromYaml(input)).toStrictEqual(output);
     });
 
-    it('returns the policy object for a manifest with "approval_settings" with the "scanResultAnyMergeRequest" feature flag on', () => {
+    it('returns the policy object for a manifest with "approval_settings" with all feature flags off', () => {
       const input = { manifest: mockApprovalSettingsScanResultManifest, validateRuleMode: true };
       const output = mockApprovalSettingsScanResultObject;
-      window.gon = { features: { scanResultAnyMergeRequest: true } };
-      expect(fromYaml(input)).toStrictEqual(output);
-    });
-
-    it('returns the policy object for a manifest with "approval_settings" with the "scanResultPoliciesBlockForcePush" feature flag on', () => {
-      const input = { manifest: mockApprovalSettingsScanResultManifest, validateRuleMode: true };
-      const output = mockApprovalSettingsScanResultObject;
-      window.gon = { features: { scanResultPoliciesBlockForcePush: true } };
-      expect(fromYaml(input)).toStrictEqual(output);
-    });
-
-    it('returns the error object for a manifest with "approval_settings" with all feature flags off', () => {
-      const input = { manifest: mockApprovalSettingsScanResultManifest, validateRuleMode: true };
-      const output = { error: true };
       window.gon = { features: {} };
       expect(fromYaml(input)).toStrictEqual(output);
     });
@@ -101,9 +90,7 @@ describe('createPolicyObject', () => {
       ${'returns the policy object for a manifest with `approval_settings` containing permitted invalid settings and the `scanResultPoliciesBlockUnprotectingBranches` feature flag on'} | ${{ scanResultPoliciesBlockUnprotectingBranches: true }} | ${mockApprovalSettingsPermittedInvalidScanResultManifest} | ${{ policy: mockApprovalSettingsPermittedInvalidScanResultObject, hasParsingError: false }}
       ${'returns the policy object for a manifest with `policy_scope` feature flag on'}                                                                                                  | ${{ securityPoliciesPolicyScope: true }}                 | ${mockPolicyScopeScanResultManifest}                      | ${{ policy: mockPolicyScopeScanResultObject, hasParsingError: false }}
       ${'returns the error object for a manifest with `approval_settings` containing permitted invalid settings and the `scanResultPoliciesBlockUnprotectingBranches` feature flag off'} | ${{}}                                                    | ${mockApprovalSettingsPermittedInvalidScanResultManifest} | ${{ policy: mockApprovalSettingsPermittedInvalidScanResultObject, hasParsingError: false }}
-      ${'returns the policy object for a manifest with `approval_settings` with the `scanResultAnyMergeRequest` feature flag on'}                                                        | ${{ scanResultAnyMergeRequest: true }}                   | ${mockApprovalSettingsScanResultManifest}                 | ${{ policy: mockApprovalSettingsScanResultObject, hasParsingError: false }}
-      ${'returns the error object for a manifest with `approval_settings` with all feature flags off'}                                                                                   | ${{}}                                                    | ${mockApprovalSettingsScanResultManifest}                 | ${{ policy: { error: true }, hasParsingError: true }}
-      ${'returns the error object for a manifest with `approval_settings` with all feature flags off'}                                                                                   | ${{}}                                                    | ${mockApprovalSettingsScanResultManifest}                 | ${{ policy: { error: true }, hasParsingError: true }}
+      ${'returns the policy object for a manifest with `approval_settings` with all feature flags off'}                                                                                  | ${{}}                                                    | ${mockApprovalSettingsScanResultManifest}                 | ${{ policy: mockApprovalSettingsScanResultObject, hasParsingError: false }}
       ${'returns the error object for a manifest with `policy_scope` feature flag off'}                                                                                                  | ${{}}                                                    | ${mockPolicyScopeScanResultManifest}                      | ${{ policy: { error: true }, hasParsingError: true }}
     `('$title', ({ features, input, output }) => {
       window.gon = { features };

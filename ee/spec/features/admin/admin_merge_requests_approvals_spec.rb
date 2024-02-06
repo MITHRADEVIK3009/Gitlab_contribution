@@ -47,6 +47,9 @@ RSpec.describe 'Admin interacts with merge requests approvals settings', :js, fe
     let_it_be(:policy) { create(:scan_result_policy) }
     let_it_be(:policy_name) { 'Deny MIT licenses' }
     let_it_be(:approver) { create(:user) }
+    let_it_be(:approver_roles) { ['maintainer'] }
+    let_it_be(:license_states) { %w[newly_detected] }
+    let_it_be(:policy_branch_names) { %w[master] }
 
     before_all do
       project.add_developer(user)

@@ -12,6 +12,7 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Ci::PipelineCreatedEvent,
         ::Repositories::KeepAroundRefsCreatedEvent,
         ::MergeRequests::ApprovedEvent,
+        ::MergeRequests::ApprovalsResetEvent,
         ::MergeRequests::DraftStateChangeEvent,
         ::MergeRequests::UnblockedStateEvent,
         ::GitlabSubscriptions::RenewedEvent,
@@ -20,6 +21,7 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Members::MembersAddedEvent,
         ::ProjectAuthorizations::AuthorizationsChangedEvent,
         ::ProjectAuthorizations::AuthorizationsRemovedEvent,
+        ::ProjectAuthorizations::AuthorizationsAddedEvent,
         ::Projects::ComplianceFrameworkChangedEvent
       )
     end

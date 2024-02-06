@@ -8,7 +8,7 @@ module Users
 
     self.table_name = 'user_credit_card_validations'
 
-    ignore_columns %i[last_digits network holder_name expiration_date], remove_with: '16.8', remove_after: '2023-12-22'
+    ignore_columns %i[last_digits network holder_name expiration_date], remove_with: '16.9', remove_after: '2024-01-22'
 
     attr_accessor :last_digits, :network, :holder_name, :expiration_date
 
@@ -21,6 +21,8 @@ module Users
     validates :last_digits, allow_nil: true, numericality: {
       greater_than_or_equal_to: 0, less_than_or_equal_to: 9999
     }
+
+    validates :zuora_payment_method_xid, length: { maximum: 50 }, uniqueness: true, allow_nil: true
 
     validates :last_digits_hash, length: { maximum: 44 }
     validates :holder_name_hash, length: { maximum: 44 }

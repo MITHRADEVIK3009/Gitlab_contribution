@@ -207,9 +207,9 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
           end
         end
 
-        context 'when redirect_with_ref_type is disabled' do
+        context 'when ambiguous_ref_modal is disabled' do
           before do
-            stub_feature_flags(redirect_with_ref_type: false)
+            stub_feature_flags(ambiguous_ref_modal: false)
           end
 
           context 'when there is a tag with the same name as the default branch' do
@@ -1142,6 +1142,23 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
       with_them do
         it_behaves_like 'feature update success'
+      end
+    end
+
+    context 'project topics' do
+      context 'on updates with topics of the same name (case insensitive)' do
+        it 'returns 200, with alert about update failing' do
+          put :update, params: {
+            namespace_id: project.namespace,
+            id: project.path,
+            project: {
+              topics: 'smoketest, SMOKETEST'
+            }
+          }
+
+          expect(response).to be_successful
+          expect(flash[:alert]).to eq('Project could not be updated!')
+        end
       end
     end
   end

@@ -124,6 +124,19 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       end
     end
 
+    describe '#latest_finished_jobs' do
+      it 'has a one to many relationship with its latest finished jobs' do
+        _old_build = create(:ci_build, :retried, pipeline: pipeline)
+        _expired_build = create(:ci_build, :expired, pipeline: pipeline)
+
+        failed_job = create(:ci_build, :failed, pipeline: pipeline)
+        successful_job = create(:ci_build, :success, pipeline: pipeline)
+        canceled_job = create(:ci_build, :canceled, pipeline: pipeline)
+
+        expect(pipeline.latest_finished_jobs).to contain_exactly(failed_job, successful_job, canceled_job)
+      end
+    end
+
     describe '#downloadable_artifacts' do
       let_it_be(:build) { create(:ci_build, pipeline: pipeline) }
       let_it_be(:downloadable_artifact) { create(:ci_job_artifact, :codequality, job: build) }
@@ -154,6 +167,40 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
         expect(Ci::PipelineArtifacts::CoverageReportWorker).to receive(:perform_async).with(pipeline.id)
 
         pipeline.succeed!
+      end
+    end
+  end
+
+  describe 'callbacks' do
+    describe '.track_ci_pipeline_created_event' do
+      let(:pipeline) { build(:ci_pipeline, user: user) }
+
+      it 'tracks the creation event with user information' do
+        expect(Gitlab::InternalEvents).to receive(:track_event).with('create_ci_internal_pipeline', project: project, user: user)
+
+        pipeline.save!
+      end
+
+      context 'when pipeline is external' do
+        let(:pipeline) { build(:ci_pipeline, source: :external) }
+
+        it 'does not track creation event' do
+          expect(Gitlab::InternalEvents).not_to receive(:track_event)
+
+          pipeline.save!
+        end
+      end
+
+      context 'with FF track_ci_pipeline_created_event disabled' do
+        before do
+          stub_feature_flags(track_ci_pipeline_created_event: false)
+        end
+
+        it 'does not track the creation event' do
+          expect(Gitlab::InternalEvents).not_to receive(:track_event)
+
+          pipeline.save!
+        end
       end
     end
   end
@@ -5724,6 +5771,38 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
 
           it { is_expected.to be_truthy }
         end
+      end
+    end
+  end
+
+  describe '#auto_cancel_on_new_commit' do
+    let_it_be_with_reload(:pipeline) { create(:ci_pipeline, project: project) }
+
+    subject(:auto_cancel_on_new_commit) { pipeline.auto_cancel_on_new_commit }
+
+    context 'when pipeline_metadata is not present' do
+      it { is_expected.to eq('conservative') }
+    end
+
+    context 'when pipeline_metadata is present' do
+      before_all do
+        create(:ci_pipeline_metadata, project: pipeline.project, pipeline: pipeline)
+      end
+
+      context 'when auto_cancel_on_new_commit is nil' do
+        before do
+          pipeline.pipeline_metadata.auto_cancel_on_new_commit = nil
+        end
+
+        it { is_expected.to eq('conservative') }
+      end
+
+      context 'when auto_cancel_on_new_commit is a valid value' do
+        before do
+          pipeline.pipeline_metadata.auto_cancel_on_new_commit = 'interruptible'
+        end
+
+        it { is_expected.to eq('interruptible') }
       end
     end
   end

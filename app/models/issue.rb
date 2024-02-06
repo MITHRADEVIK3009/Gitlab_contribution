@@ -232,7 +232,7 @@ class Issue < ApplicationRecord
 
   before_validation :ensure_namespace_id, :ensure_work_item_type
 
-  after_save :ensure_metrics!, unless: :importing?
+  after_save :ensure_metrics!, unless: :skip_metrics?
   after_commit :expire_etag_cache, unless: :importing?
   after_create_commit :record_create_action, unless: :importing?
 
@@ -273,11 +273,6 @@ class Issue < ApplicationRecord
 
   class << self
     extend ::Gitlab::Utils::Override
-
-    # Alias to state machine .with_state_id method
-    # This needs to be defined after the state machine block to avoid errors
-    alias_method :with_state, :with_state_id
-    alias_method :with_states, :with_state_ids
 
     override :order_upvotes_desc
     def order_upvotes_desc
@@ -744,6 +739,10 @@ class Issue < ApplicationRecord
   override :gfm_reference
   def gfm_reference(from = nil)
     "#{work_item_type_with_default.name.underscore} #{to_reference(from)}"
+  end
+
+  def skip_metrics?
+    importing?
   end
 
   private

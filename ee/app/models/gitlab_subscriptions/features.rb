@@ -79,7 +79,6 @@ module GitlabSubscriptions
       blocking_merge_requests
       board_assignee_lists
       board_milestone_lists
-      ci_namespace_catalog
       ci_secrets_management
       ci_pipeline_cancellation_restrictions
       cluster_agents_ci_impersonation
@@ -129,6 +128,7 @@ module GitlabSubscriptions
       merge_trains
       metrics_reports
       metrics_observability
+      logs_observability
       multiple_alert_http_integrations
       multiple_approval_rules
       multiple_group_issue_boards
@@ -175,6 +175,7 @@ module GitlabSubscriptions
       ai_git_command
       ai_tanuki_bot
       ai_analyze_ci_job_failure
+      ai_agents
       api_discovery
       api_fuzzing
       auto_rollback
@@ -190,6 +191,7 @@ module GitlabSubscriptions
       dast
       dependency_scanning
       dora4_analytics
+      epic_colors
       enterprise_templates
       environment_alerts
       evaluate_group_level_compliance_pipeline
@@ -199,6 +201,7 @@ module GitlabSubscriptions
       generate_description
       generate_commit_message
       generate_test_file
+      ai_generate_cube_query
       git_abuse_rate_limit
       group_ci_cd_analytics
       group_level_compliance_dashboard

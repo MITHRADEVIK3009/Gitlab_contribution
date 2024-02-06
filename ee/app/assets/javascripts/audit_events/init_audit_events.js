@@ -26,9 +26,6 @@ export default (selector) => {
     filterViewOnly,
     filterTokenValues,
     auditEventDefinitions,
-    allGroups,
-    allProjects,
-    allowStreamingInstanceAuditEventsToAmazonS3,
   } = el.dataset;
 
   const store = createStore();
@@ -58,11 +55,6 @@ export default (selector) => {
       filterViewOnly: parseBoolean(filterViewOnly) || false,
       filterTokenValues: filterTokenValues ? JSON.parse(filterTokenValues) : [],
       auditEventDefinitions: auditEventDefinitions ? JSON.parse(auditEventDefinitions) : [],
-      allGroups: allGroups ? JSON.parse(allGroups) : [],
-      allProjects: allProjects ? JSON.parse(allProjects) : [],
-      allowStreamingInstanceAuditEventsToAmazonS3: parseBoolean(
-        allowStreamingInstanceAuditEventsToAmazonS3,
-      ),
     },
     apolloProvider,
     render: (createElement) => createElement(AuditEventsApp),

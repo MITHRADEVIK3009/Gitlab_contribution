@@ -9,6 +9,7 @@ module Security
       def execute
         return error(s_('User does not have permission to create a Security Policy project.')) unless can_create_projects_in_container?
         return error(s_('Security Policy project already exists.')) if container.security_orchestration_policy_configuration.present?
+        return error(s_('Security Policy project already exists, but is not linked.')) if unlinked_project_exists?
 
         policy_project = ::Projects::CreateService.new(current_user, create_project_params).execute
 
@@ -26,14 +27,34 @@ module Security
 
       private
 
-      def add_members(policy_project)
-        members_to_add = developers_and_maintainers - policy_project.team.members
-        policy_project.add_members(members_to_add, :developer) || []
+      delegate :id, :projects, to: :namespace, prefix: true
+
+      def unlinked_project_exists?
+        namespace_projects.with_name(create_project_params[:name]).exists?
       end
 
-      def developers_and_maintainers
-        container.team.members_with_access_levels(ACCESS_LEVELS_TO_ADD)
+      def add_members(policy_project)
+        members_to_add = developers_and_maintainers_without_group_access(policy_project)
+        policy_project.add_members(members_to_add, :developer)
       end
+
+      # rubocop:disable CodeReuse/ActiveRecord -- too specific for a scope
+      def developers_and_maintainers_without_group_access(policy_project)
+        user_ids = ProjectAuthorization
+                     .where(project_id: container.id, access_level: ACCESS_LEVELS_TO_ADD)
+                     .where_not_exists(
+                       GroupMember
+                         .where("members.user_id = project_authorizations.user_id")
+                         .where(source_id: policy_project.namespace.self_and_ancestor_ids,
+                           access_level: ::Gitlab::Access::DEVELOPER...))
+                     .distinct
+                     .pluck(:user_id) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- avoids cross-join
+
+        return User.none if user_ids.none?
+
+        User.where(id: user_ids)
+      end
+      # rubocop:enable CodeReuse/ActiveRecord
 
       def create_project_params
         {
@@ -61,12 +82,10 @@ module Security
         end
       end
 
-      def namespace_id
-        if project_container?
-          container.namespace_id
-        elsif namespace_container?
-          container.id
-        end
+      def namespace
+        return container if namespace_container?
+
+        container.namespace
       end
 
       def readme_template
@@ -92,7 +111,7 @@ module Security
       end
 
       def can_create_projects_in_container?
-        current_user.can?(:create_projects, project_container? ? container.namespace : container)
+        current_user.can?(:create_projects, namespace)
       end
     end
   end

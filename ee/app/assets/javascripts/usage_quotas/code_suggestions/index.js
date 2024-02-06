@@ -1,11 +1,9 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import CodeSuggestionsUsage from 'ee/usage_quotas/code_suggestions/components/code_suggestions_usage.vue';
-import createDefaultClient from '~/lib/graphql';
+import apolloProvider from 'ee/usage_quotas/shared/provider';
 
-const apolloProvider = new VueApollo({
-  defaultClient: createDefaultClient(),
-});
+Vue.use(VueApollo);
 
 export default (containerId = 'js-code-suggestions-usage-app') => {
   const el = document.getElementById(containerId);
@@ -28,6 +26,7 @@ export default (containerId = 'js-code-suggestions-usage-app') => {
     trackAction,
     trackLabel,
     userName,
+    addDuoProHref,
   } = el.dataset;
 
   return new Vue({
@@ -38,6 +37,7 @@ export default (containerId = 'js-code-suggestions-usage-app') => {
       fullPath,
       groupId,
       createHandRaiseLeadPath,
+      addDuoProHref,
       isSaaS: true,
       buttonAttributes: buttonAttributes && { ...JSON.parse(buttonAttributes), variant: 'confirm' },
       user: {

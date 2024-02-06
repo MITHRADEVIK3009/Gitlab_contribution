@@ -129,6 +129,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: cronjob:cloud_connector_sync_service_token
+  :worker_name: CloudConnector::SyncServiceTokenWorker
+  :feature_category: :cloud_connector
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:compliance_management_merge_requests_compliance_violations_consistency
   :worker_name: ComplianceManagement::MergeRequests::ComplianceViolationsConsistencyWorker
   :feature_category: :compliance_management
@@ -467,6 +476,15 @@
   :feature_category: :global_search
   :has_external_dependencies: false
   :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:search_zoekt_scheduling
+  :worker_name: Search::Zoekt::SchedulingWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
@@ -840,6 +858,15 @@
   :weight: 2
   :idempotent: true
   :tags: []
+- :name: security_scans:security_scan_result_policies_sync_preexisting_states_approval_rules
+  :worker_name: Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 2
+  :idempotent: true
+  :tags: []
 - :name: security_scans:security_store_scans
   :worker_name: Security::StoreScansWorker
   :feature_category: :vulnerability_management
@@ -1074,6 +1101,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: compliance_management_standards_gitlab_at_least_two_approvals_group
+  :worker_name: ComplianceManagement::Standards::Gitlab::AtLeastTwoApprovalsGroupWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: compliance_management_standards_gitlab_base
   :worker_name: ComplianceManagement::Standards::Gitlab::BaseWorker
   :feature_category: :compliance_management
@@ -1121,6 +1157,15 @@
   :tags: []
 - :name: compliance_management_standards_gitlab_prevent_approval_by_committer_group
   :worker_name: ComplianceManagement::Standards::Gitlab::PreventApprovalByCommitterGroupWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: compliance_management_standards_refresh
+  :worker_name: ComplianceManagement::Standards::RefreshWorker
   :feature_category: :compliance_management
   :has_external_dependencies: false
   :urgency: :low
@@ -1533,17 +1578,17 @@
   :weight: 1
   :idempotent: true
   :tags: []
-- :name: merge_requests_fetch_suggested_reviewers
-  :worker_name: MergeRequests::FetchSuggestedReviewersWorker
+- :name: merge_requests_create_approvals_reset_note
+  :worker_name: MergeRequests::CreateApprovalsResetNoteWorker
   :feature_category: :code_review_workflow
-  :has_external_dependencies: true
+  :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
   :tags: []
-- :name: merge_requests_llm_summarize_merge_request
-  :worker_name: MergeRequests::Llm::SummarizeMergeRequestWorker
+- :name: merge_requests_fetch_suggested_reviewers
+  :worker_name: MergeRequests::FetchSuggestedReviewersWorker
   :feature_category: :code_review_workflow
   :has_external_dependencies: true
   :urgency: :low
@@ -1776,6 +1821,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_elastic_trigger_indexing
+  :worker_name: Search::Elastic::TriggerIndexingWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :throttled
+  :resource_boundary: :cpu
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: search_namespace_index_integrity
   :worker_name: Search::NamespaceIndexIntegrityWorker
   :feature_category: :global_search
@@ -1920,8 +1974,26 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: security_scan_result_policies_add_approvers_to_rules
+  :worker_name: Security::ScanResultPolicies::AddApproversToRulesWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: security_scan_result_policies_sync_any_merge_request_approval_rules
   :worker_name: Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: security_scan_result_policies_sync_merge_request_approvals
+  :worker_name: Security::ScanResultPolicies::SyncMergeRequestApprovalsWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low

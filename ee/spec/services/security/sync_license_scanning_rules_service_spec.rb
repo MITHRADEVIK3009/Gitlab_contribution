@@ -62,11 +62,12 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
 
     context 'with license_finding security policy' do
       let(:license_states) { ['newly_detected'] }
-      let(:match_on_inclusion) { true }
+      let(:match_on_inclusion_license) { true }
       let(:approvals_required) { 1 }
 
       let(:scan_result_policy_read) do
-        create(:scan_result_policy_read, license_states: license_states, match_on_inclusion: match_on_inclusion)
+        create(:scan_result_policy_read, license_states: license_states,
+          match_on_inclusion_license: match_on_inclusion_license)
       end
 
       let!(:license_finding_rule) do
@@ -129,19 +130,6 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
           end
 
           it_behaves_like 'triggers policy bot comment', :license_scanning, true, requires_approval: true
-
-          context 'with feature disabled' do
-            before do
-              stub_feature_flags(scan_result_policy_license_scanning_merge_base_pipeline: false)
-            end
-
-            it 'uses the most recent security orchestration pipeline for comparison' do
-              expect(::Gitlab::LicenseScanning).to receive(:scanner_for_pipeline).with(project,
-                pipeline_without_sbom).and_return(sbom_scanner)
-
-              execute
-            end
-          end
         end
 
         context 'with merge base pipeline and SBOM report present' do
@@ -224,7 +212,7 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
       end
 
       with_them do
-        let(:match_on_inclusion) { policy_state == :denied }
+        let(:match_on_inclusion_license) { policy_state == :denied }
         let(:target_branch_report) { create(:ci_reports_license_scanning_report) }
         let(:pipeline_report) { create(:ci_reports_license_scanning_report) }
         let(:license_states) { states }

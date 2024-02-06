@@ -9,8 +9,8 @@ module EE
       include CrudPolicyHelpers
 
       condition(:ldap_synced, scope: :subject) { @subject.ldap_synced? }
-      condition(:saml_group_links_enabled, scope: :subject) do
-        @subject.root_ancestor.saml_group_links_enabled?
+      condition(:saml_group_links_exists, scope: :subject) do
+        @subject.root_ancestor.saml_group_links_exists?
       end
 
       condition(:epics_available, scope: :subject) { @subject.feature_available?(:epics) }
@@ -121,7 +121,7 @@ module EE
         !@subject.subgroup? && @subject.feature_available?(:group_saml)
       end
 
-      condition(:group_saml_group_sync_available, scope: :subject) do
+      condition(:saml_group_sync_available, scope: :subject) do
         @subject.saml_group_sync_available?
       end
 
@@ -253,8 +253,24 @@ module EE
       end
 
       condition(:developer_access_to_admin_vulnerability) do
-        ::Feature.disabled?(:disable_developer_access_to_admin_vulnerability, subject) &&
+        ::Feature.disabled?(:disable_developer_access_to_admin_vulnerability, subject&.root_ancestor) &&
           can?(:developer_access)
+      end
+
+      condition(:chat_allowed_for_group, scope: :subject) do
+        next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+
+        ::Gitlab::Llm::StageCheck.available?(@subject, :chat)
+      end
+
+      condition(:chat_available_for_user, scope: :global) do
+        Ability.allowed?(@user, :access_duo_chat)
+      end
+
+      condition(:membership_for_chat) do
+        next Ability.allowed?(@user, :read_group, @subject) unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+
+        @subject.member?(@user)
       end
 
       rule { user_banned_from_namespace }.prevent_all
@@ -420,7 +436,7 @@ module EE
 
       rule { group_saml_globally_enabled & group_saml_available & (admin | owner) }.enable :admin_group_saml
 
-      rule { group_saml_group_sync_available & (admin | owner) }.policy do
+      rule { saml_group_sync_available & (admin | owner) }.policy do
         enable :admin_saml_group_links
       end
 
@@ -446,9 +462,10 @@ module EE
 
       rule { (admin | owner) & service_accounts_available }.policy do
         enable :admin_service_accounts
+        enable :admin_service_account_member
       end
 
-      rule { memberships_locked_to_saml & saml_group_links_enabled & ~admin }.policy do
+      rule { memberships_locked_to_saml & saml_group_sync_available & saml_group_links_exists & ~admin }.policy do
         prevent :admin_group_member
       end
 
@@ -504,6 +521,10 @@ module EE
         enable :admin_group_member
         enable :update_group_member
         enable :destroy_group_member
+      end
+
+      rule { custom_roles_allowed & role_enables_admin_group_member & service_accounts_available }.policy do
+        enable :admin_service_account_member
       end
 
       rule { custom_roles_allowed & role_enables_manage_group_access_tokens & resource_access_token_feature_available }.policy do
@@ -639,6 +660,8 @@ module EE
       end
 
       rule { guest }.enable :read_limit_alert
+
+      rule { membership_for_chat & chat_allowed_for_group & chat_available_for_user }.enable :access_duo_chat
     end
 
     override :lookup_access_level!

@@ -89,15 +89,16 @@ module SubscriptionPortalHelpers
       }.to_json)
   end
 
-  def stub_subscription_permissions_data(namespace_id, can_add_seats: true, can_renew: true, community_plan: false, reason: 'MANAGED_BY_RESELLER')
+  def stub_subscription_permissions_data(namespace_id, can_add_seats: true, can_add_duo_pro_seats: true, can_renew: true, community_plan: false, reason: 'MANAGED_BY_RESELLER')
     stub_full_request(graphql_url, method: :post)
       .with(
-        body: "{\"operationName\":\"getSubscriptionPermissionsData\",\"variables\":{\"namespaceId\":#{namespace_id}},\"query\":\"query getSubscriptionPermissionsData($namespaceId: ID!) {\\n  subscription(namespaceId: $namespaceId) {\\n    canAddSeats\\n    canRenew\\n    communityPlan\\n    __typename\\n  }\\n  userActionAccess(namespaceId: $namespaceId) {\\n    limitedAccessReason\\n    __typename\\n  }\\n}\\n\"}"
+        body: "{\"operationName\":\"getSubscriptionPermissionsData\",\"variables\":{\"namespaceId\":#{namespace_id}},\"query\":\"query getSubscriptionPermissionsData($namespaceId: ID!) {\\n  subscription(namespaceId: $namespaceId) {\\n    canAddSeats\\n    canAddDuoProSeats\\n    canRenew\\n    communityPlan\\n    __typename\\n  }\\n  userActionAccess(namespaceId: $namespaceId) {\\n    limitedAccessReason\\n    __typename\\n  }\\n}\\n\"}"
       )
       .to_return(status: 200, body: {
         "data": {
           "subscription": {
             "canAddSeats": can_add_seats,
+            "canAddDuoProSeats": can_add_duo_pro_seats,
             "canRenew": can_renew,
             "communityPlan": community_plan
           },
@@ -156,6 +157,48 @@ module SubscriptionPortalHelpers
           "temporaryExtension": {
             "endDate": (Date.current + 2.weeks).strftime('%F')
           }
+        }
+      }.to_json)
+  end
+
+  def stub_get_billing_account(has_billing_account: false)
+    contact = {
+      "id": 1,
+      "workEmail": "example@gitlab.com",
+      "firstName": "Lucille",
+      "lastName": "Bluth",
+      "address1": "1 Lucille Lane",
+      "address2": "",
+      "city": "Newport Coast",
+      "state": "California",
+      "postalCode": "92606",
+      "country": "United States"
+    }
+
+    billing_account = if has_billing_account
+                        {
+                          "zuoraAccountName": "My Account",
+                          "zuoraAccountVatId": "A012345",
+                          "vatFieldVisible": true,
+                          "billingAccountCustomers": [{
+                            "id": contact['id'],
+                            "firstName": contact['firstName'],
+                            "lastName": contact['lastName'],
+                            "fullName": "#{contact['firstName']} #{contact['lastName']}",
+                            "email": contact['workEmail']
+                          }],
+                          "soldToContact": contact,
+                          "billToContact": contact
+                        }
+                      else
+                        {}
+                      end
+
+    stub_full_request(graphql_url, method: :post)
+      .with(body: /getBillingAccount/)
+      .to_return(status: 200, body: {
+        "data": {
+          "billingAccount": billing_account
         }
       }.to_json)
   end

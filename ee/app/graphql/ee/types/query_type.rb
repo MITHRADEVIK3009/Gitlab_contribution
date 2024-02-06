@@ -28,8 +28,8 @@ module EE
           description: 'Fields related to the current license.'
         field :devops_adoption_enabled_namespaces,
           null: true,
-          description: 'Get configured DevOps adoption namespaces. **BETA** This endpoint is subject to change ' \
-                       'without notice.',
+          description: 'Get configured DevOps adoption namespaces. **Status:** Beta. This endpoint is subject to ' \
+                       'change without notice.',
           resolver: ::Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver
         field :epic_board_list, ::Types::Boards::EpicListType,
           null: true,
@@ -86,7 +86,6 @@ module EE
         end
         field :workspace, ::Types::RemoteDevelopment::WorkspaceType,
           null: true,
-          alpha: { milestone: '16.0' },
           description: 'Find a workspace.' do
           argument :id, ::Types::GlobalIDType[::RemoteDevelopment::Workspace],
             required: true,
@@ -95,7 +94,6 @@ module EE
         field :workspaces,
           ::Types::RemoteDevelopment::WorkspaceType.connection_type,
           null: true,
-          alpha: { milestone: '16.0' },
           resolver: ::Resolvers::RemoteDevelopment::WorkspacesForQueryRootResolver,
           description: 'Find workspaces across the entire instance. This field is only available to instance admins, ' \
                        'it will return an empty result for all non-admins.'
@@ -117,6 +115,18 @@ module EE
           description: 'Time it took for ci job to be picked up by runner in percentiles.',
           resolver: ::Resolvers::Ci::QueueingHistoryResolver,
           extras: [:lookahead]
+        field :runner_usage_by_project,
+          [::Types::Ci::RunnerUsageByProjectType],
+          null: true,
+          alpha: { milestone: '16.9' },
+          description: 'Runner usage by project.',
+          resolver: ::Resolvers::Ci::RunnerUsageByProjectResolver
+        field :runner_usage,
+          [::Types::Ci::RunnerUsageType],
+          null: true,
+          alpha: { milestone: '16.9' },
+          description: 'Runner usage by runner.',
+          resolver: ::Resolvers::Ci::RunnerUsageResolver
 
         field :instance_google_cloud_logging_configurations,
           ::Types::AuditEvents::Instance::GoogleCloudLoggingConfigurationType.connection_type,
@@ -125,7 +135,6 @@ module EE
           resolver: ::Resolvers::AuditEvents::Instance::GoogleCloudLoggingConfigurationsResolver
         field :member_role_permissions,
           ::Types::MemberRoles::CustomizablePermissionType.connection_type,
-          resolver: ::Resolvers::MemberRoles::PermissionListResolver,
           null: true,
           description: 'List of all customizable permissions.',
           alpha: { milestone: '16.4' }
@@ -179,6 +188,10 @@ module EE
         else
           ::Ci::Minutes::NamespaceMonthlyUsage.for_namespace(root_namespace)
         end
+      end
+
+      def member_role_permissions
+        MemberRole.all_customizable_permissions.keys
       end
 
       private

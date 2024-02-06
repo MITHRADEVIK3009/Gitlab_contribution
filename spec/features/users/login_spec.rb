@@ -402,7 +402,7 @@ RSpec.describe 'Login', :clean_gitlab_redis_sessions, feature_category: :system_
       it 'displays the remember me checkbox' do
         visit new_user_session_path
 
-        expect(page).to have_field('remember_me_omniauth')
+        expect(page).to have_field('js-remember-me-omniauth')
       end
 
       context 'when remember me is not enabled' do
@@ -413,7 +413,7 @@ RSpec.describe 'Login', :clean_gitlab_redis_sessions, feature_category: :system_
         it 'does not display the remember me checkbox' do
           visit new_user_session_path
 
-          expect(page).not_to have_field('remember_me_omniauth')
+          expect(page).not_to have_field('js-remember-me-omniauth')
         end
       end
 
@@ -789,7 +789,7 @@ RSpec.describe 'Login', :clean_gitlab_redis_sessions, feature_category: :system_
         visit new_user_session_path
 
         image = find('img.js-portrait-logo-detection')
-        expect(image['class']).to include('gl-h-9')
+        expect(image['class']).to include('gl-h-10')
       end
 
       it 'renders link to sign up path' do
@@ -1085,7 +1085,7 @@ RSpec.describe 'Login', :clean_gitlab_redis_sessions, feature_category: :system_
           expect_to_be_on_terms_page
           click_button 'Accept terms'
 
-          expect(page).to have_current_path(profile_path, ignore_query: true)
+          expect(page).to have_current_path(user_settings_profile_path, ignore_query: true)
 
           fill_in 'Email', with: 'hello@world.com'
 

@@ -61,4 +61,17 @@ export default {
   [types.SET_FETCHING_LICENSES_IN_PROGRESS](state, fetchLicensesInProgress) {
     state.fetchingLicensesInProgress = fetchLicensesInProgress;
   },
+  [types.SET_VULNERABILITIES](state, payload) {
+    if (payload.length) {
+      const id = parseInt(payload[0].occurrence_id, 10);
+      state.vulnerabilityInfo[id] = payload;
+    }
+  },
+  [types.TOGGLE_VULNERABILITY_ITEM_LOADING](state, item) {
+    if (state.vulnerabilityItemsLoading.includes(item)) {
+      state.vulnerabilityItemsLoading = state.vulnerabilityItemsLoading.filter((i) => i !== item);
+    } else {
+      state.vulnerabilityItemsLoading.push(item);
+    }
+  },
 };

@@ -8,7 +8,9 @@ module ButtonHelper
   #         :gfm    - GitLab Flavored Markdown to copy, if different from `text` (optional)
   #         :target - Selector for target element to copy from (optional)
   #         :class  - CSS classes to be applied to the button (optional)
-  #         :title  - Button's title attribute (used for the tooltip) (optional)
+  #         :title  - Button's title attribute (used for the tooltip) (optional, default: Copy)
+  #         :aria_label - Button's aria-label attribute (optional)
+  #         :aria_keyshortcuts - Button's aria-keyshortcuts attribute (optional)
   #         :button_text - Button's displayed label (optional)
   #         :hide_tooltip - Whether the tooltip should be hidden (optional, default: false)
   #         :hide_button_icon - Whether the icon should be hidden (optional, default: false)
@@ -31,6 +33,8 @@ module ButtonHelper
   def clipboard_button(data = {})
     css_class = data.delete(:class)
     title = data.delete(:title) || _('Copy')
+    aria_keyshortcuts = data.delete(:aria_keyshortcuts) || nil
+    aria_label = data.delete(:aria_label) || title
     button_text = data[:button_text] || nil
     hide_tooltip = data[:hide_tooltip] || false
     hide_button_icon = data[:hide_button_icon] || false
@@ -54,7 +58,7 @@ module ButtonHelper
     data[:clipboard_target] = target if target
 
     unless hide_tooltip
-      data = { toggle: 'tooltip', placement: 'bottom', container: 'body' }.merge(data)
+      data = { toggle: 'tooltip', placement: 'bottom', container: 'body', html: 'true' }.merge(data)
     end
 
     render ::Pajamas::ButtonComponent.new(
@@ -62,69 +66,8 @@ module ButtonHelper
       variant: variant,
       category: category,
       size: size,
-      button_options: { class: css_class, title: title, aria: { label: title, live: 'polite' }, data: data, itemprop: item_prop }) do
+      button_options: { class: css_class, title: title, aria: { keyshortcuts: aria_keyshortcuts, label: aria_label, live: 'polite' }, data: data, itemprop: item_prop }) do
       button_text
-    end
-  end
-
-  # Output a "Copy to Clipboard" button
-  # Note: This is being replaced by a Pajamas-compliant helper that renders the button
-  # via ::Pajamas::ButtonComponent. Please use clipboard_button instead.
-  #
-  # data  - Data attributes passed to `content_tag` (default: {}):
-  #         :text   - Text to copy (optional)
-  #         :gfm    - GitLab Flavored Markdown to copy, if different from `text` (optional)
-  #         :target - Selector for target element to copy from (optional)
-  #
-  # Examples:
-  #
-  #   # Define the clipboard's text
-  #   clipboard_button(text: "Foo")
-  #   # => "<button class='...' data-clipboard-text='Foo'>...</button>"
-  #
-  #   # Define the target element
-  #   clipboard_button(target: "div#foo")
-  #   # => "<button class='...' data-clipboard-target='div#foo'>...</button>"
-  #
-  # See http://clipboardjs.com/#usage
-  def deprecated_clipboard_button(data = {})
-    css_class = data.delete(:class) || 'btn-clipboard gl-button btn-default-tertiary btn-icon btn-sm'
-    title = data.delete(:title) || _('Copy')
-    button_text = data[:button_text] || nil
-    hide_tooltip = data[:hide_tooltip] || false
-    hide_button_icon = data[:hide_button_icon] || false
-    item_prop = data[:itemprop] || nil
-
-    # This supports code in app/assets/javascripts/copy_to_clipboard.js that
-    # works around ClipboardJS limitations to allow the context-specific copy/pasting of plain text or GFM.
-    if text = data.delete(:text)
-      data[:clipboard_text] =
-        if gfm = data.delete(:gfm)
-          { text: text, gfm: gfm }
-        else
-          text
-        end
-    end
-
-    target = data.delete(:target)
-    data[:clipboard_target] = target if target
-
-    unless hide_tooltip
-      data = { toggle: 'tooltip', placement: 'bottom', container: 'body' }.merge(data)
-    end
-
-    button_attributes = {
-      class: "btn #{css_class}",
-      data: data,
-      type: :button,
-      title: title,
-      aria: { label: title, live: 'polite' },
-      itemprop: item_prop
-    }
-
-    content_tag :button, button_attributes do
-      concat(sprite_icon('copy-to-clipboard', css_class: ['gl-icon', *('gl-button-icon' unless button_text.nil?)].join(' '))) unless hide_button_icon
-      concat(content_tag(:span, button_text, class: 'gl-button-text')) unless button_text.nil?
     end
   end
 

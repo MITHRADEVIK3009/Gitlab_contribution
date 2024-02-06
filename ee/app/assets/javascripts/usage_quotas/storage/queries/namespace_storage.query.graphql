@@ -1,4 +1,4 @@
-query getNamespaceStorageStatistics($fullPath: ID!) {
+query getNamespaceStorageStatisticsEE($fullPath: ID!) {
   namespace(fullPath: $fullPath) {
     id
     storageSizeLimit

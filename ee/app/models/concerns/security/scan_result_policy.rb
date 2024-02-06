@@ -13,6 +13,7 @@ module Security
     LICENSE_SCANNING = 'license_scanning'
     LICENSE_FINDING = 'license_finding'
     ANY_MERGE_REQUEST = 'any_merge_request'
+    SCAN_RESULT_POLICY_TYPES = %i[scan_result_policy approval_policy].freeze
 
     REQUIRE_APPROVAL = 'require_approval'
 
@@ -31,7 +32,7 @@ module Security
         inverse_of: :security_orchestration_policy_configuration
 
       def delete_scan_finding_rules
-        delete_in_batches(approval_merge_request_rules)
+        delete_in_batches(approval_merge_request_rules.for_unmerged_merge_requests)
         delete_in_batches(approval_project_rules)
       end
 
@@ -41,7 +42,9 @@ module Security
 
       def delete_scan_finding_rules_for_project(project_id)
         delete_in_batches(approval_project_rules.where(project_id: project_id))
-        delete_in_batches(approval_merge_request_rules.for_merge_request_project(project_id))
+        delete_in_batches(approval_merge_request_rules
+                            .for_unmerged_merge_requests
+                            .for_merge_request_project(project_id))
       end
 
       def delete_software_license_policies(project)
@@ -65,8 +68,15 @@ module Security
         scan_result_policies&.select { |config| config[:enabled] }&.first(LIMIT)
       end
 
+      def applicable_scan_result_policies_for_project(project)
+        strong_memoize_with(:applicable_scan_result_policies_for_project, project) do
+          policy_scope_service = ::Security::SecurityOrchestrationPolicies::PolicyScopeService.new(project: project)
+          active_scan_result_policies.select { |policy| policy_scope_service.policy_applicable?(policy) }
+        end
+      end
+
       def scan_result_policies
-        policy_by_type(:scan_result_policy)
+        policy_by_type(SCAN_RESULT_POLICY_TYPES)
       end
 
       def delete_in_batches(relation)

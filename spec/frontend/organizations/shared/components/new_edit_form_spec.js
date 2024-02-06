@@ -1,9 +1,10 @@
-import { GlButton } from '@gitlab/ui';
 import { nextTick } from 'vue';
 
 import NewEditForm from '~/organizations/shared/components/new_edit_form.vue';
 import OrganizationUrlField from '~/organizations/shared/components/organization_url_field.vue';
 import AvatarUploadDropzone from '~/vue_shared/components/upload_dropzone/avatar_upload_dropzone.vue';
+import MarkdownField from '~/vue_shared/components/markdown/field.vue';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import {
   FORM_FIELD_NAME,
   FORM_FIELD_ID,
@@ -18,6 +19,7 @@ describe('NewEditForm', () => {
   const defaultProvide = {
     organizationsPath: '/-/organizations',
     rootUrl: 'http://127.0.0.1:3000/',
+    previewMarkdownPath: '/-/organizations/preview_markdown',
   };
 
   const defaultPropsData = {
@@ -38,6 +40,9 @@ describe('NewEditForm', () => {
   const findNameField = () => wrapper.findByLabelText('Organization name');
   const findIdField = () => wrapper.findByLabelText('Organization ID');
   const findUrlField = () => wrapper.findComponent(OrganizationUrlField);
+  const findDescriptionField = () => wrapper.findByLabelText('Organization description (optional)');
+  const findDescriptionCharacterCounter = () =>
+    wrapper.findByTestId('description-character-counter');
   const findAvatarField = () => wrapper.findComponent(AvatarUploadDropzone);
 
   const setUrlFieldValue = async (value) => {
@@ -67,6 +72,81 @@ describe('NewEditForm', () => {
       value: null,
       entity: { [FORM_FIELD_NAME]: '', [FORM_FIELD_PATH]: '', [FORM_FIELD_AVATAR]: null },
       label: 'Organization avatar',
+    });
+  });
+
+  it('renders `Organization description` field as markdown editor', () => {
+    createComponent();
+
+    expect(findDescriptionField().exists()).toBe(true);
+    expect(wrapper.findComponent(MarkdownField).props()).toMatchObject({
+      markdownPreviewPath: defaultProvide.previewMarkdownPath,
+      markdownDocsPath: helpPagePath('user/organization/index', {
+        anchor: 'organization-description-supported-markdown',
+      }),
+      textareaValue: '',
+      restrictedToolBarItems: [
+        'code',
+        'quote',
+        'bullet-list',
+        'numbered-list',
+        'task-list',
+        'collapsible-section',
+        'table',
+        'attach-file',
+        'full-screen',
+      ],
+    });
+  });
+
+  describe('Organization description character counter', () => {
+    describe('when character count is within 1024 characters', () => {
+      let charactersLeft = 1024;
+      const MOCK_DESCRIPTION = 'asdf';
+
+      beforeEach(() => {
+        createComponent();
+
+        findDescriptionField().setValue(MOCK_DESCRIPTION);
+        charactersLeft -= MOCK_DESCRIPTION.length;
+      });
+
+      it('renders the character counter correctly', () => {
+        expect(findDescriptionCharacterCounter().classes()).toStrictEqual(['gl-text-gray-500']);
+        expect(findDescriptionCharacterCounter().text()).toBe(
+          `${charactersLeft} characters remaining`,
+        );
+      });
+    });
+
+    describe('when character count is over 1024 characters', () => {
+      let charactersLeft = 1024;
+      const MOCK_DESCRIPTION =
+        'abCFgSVTTWxeDCGyabhBdMWMrLvQJdGdUPvRwyvJWYhQieBSMzyJTyAjkEPQLPVhYnMczFeCdbxLqFRiNjEiTNbnUgunuWpBfTtLbRZyJmYgAjrynvxuAbMcfGxPyrPSrnCcKVbJrSANjmFwyKQBbfgifXrnnyaEBFXCGaSjBvhtBSTvNbTNjiJpJLigAaPPZSDvpNyWtqaqJawBWGfFTMqwYMQRxPzNtfBWHznjqkwjhVvdfVLvbWgbBgYRpTWCugAzUfFUeejLpGgmbhGfZgVDCqULGvtPNYwnecMnXuSzygVpWPBALZXjnBWAyYwqmddfwYrqTgZfqYuUAbgXnfxFSpfvpXpwLLirLkfRDhiAYKtivNcmVWRKxgRVSMZkJKfuydkZtFdxDDeaWYGCHEQEzuWQPEiPNPbbSBweQgYEiebAqZTqCwWuDwSnKagPtRYQjznQxxbwjaPVrubBULiZceqZTPLxqidSPRHJbfUKphtpuSYHPQmWzFqpJejrtCtiQEYnQdvLedvyPLBMzctVUwBtwJDqMtZrSvZSdUmJiZakJWmGKUWWmcqUyrAvKZUzAypUUkHcfvXkLQDjnXXHTXyhezqBvTtLmSueFrQSfAXitHCCAGSULMxJcqHvdvkJtBDHEudxjqvKPpJtubKLWhQgfaXebxGkJVGgBtYgjiyYZqVYzftFKPjzBdcMAhAhfKVbXbmXEkdYWURVnaWjTvducTmdNYFVRqvywjjCJxQbngkqQAdmgaJZwukeYHTrRWqVPZQgtmcKCAjXSDQKKrfbdHAiWvVbRGmiMgLzVBCewpdEzrrZyNQUVSFHPSPmrJwjaypweBCDNeRxQcdbgJqafjuDeeZiurzCceDEmetNnfEkGpUSmwAUamnbFCTjaiyUZaQqhJkGFSJUQdcASNDRJZUTdeFJyTNXWNULiLcWNbaeQJuqcmiUAqQMVNiLUDNtEcTAqeJZSmfdivixUiCpcVcRwYBgVWPPuivTmJVkMDjhDEhNfyVncKGKAc';
+
+      beforeEach(() => {
+        createComponent();
+
+        findDescriptionField().setValue(MOCK_DESCRIPTION);
+        charactersLeft -= MOCK_DESCRIPTION.length;
+      });
+
+      it('renders the character counter correctly', () => {
+        expect(findDescriptionCharacterCounter().classes()).toStrictEqual(['gl-text-red-500']);
+        expect(findDescriptionCharacterCounter().text()).toBe(
+          `${Math.abs(charactersLeft)} characters over limit`,
+        );
+      });
+
+      it('renders client-side error when user attempts to submit', async () => {
+        await submitForm();
+
+        expect(
+          wrapper
+            .findByText('Organization description is too long (maximum is 1024 characters).')
+            .exists(),
+        ).toBe(true);
+      });
     });
   });
 
@@ -154,12 +234,13 @@ describe('NewEditForm', () => {
 
       await findNameField().setValue('Foo bar');
       await setUrlFieldValue('foo-bar');
+      await findDescriptionField().setValue('Foo bar description');
       await submitForm();
     });
 
     it('emits `submit` event with form values', () => {
       expect(wrapper.emitted('submit')).toEqual([
-        [{ name: 'Foo bar', path: 'foo-bar', avatar: null }],
+        [{ name: 'Foo bar', path: 'foo-bar', description: 'Foo bar description', avatar: null }],
       ]);
     });
   });
@@ -221,7 +302,7 @@ describe('NewEditForm', () => {
     });
 
     it('shows button with loading icon', () => {
-      expect(wrapper.findComponent(GlButton).props('loading')).toBe(true);
+      expect(wrapper.findByTestId('submit-button').props('loading')).toBe(true);
     });
   });
 

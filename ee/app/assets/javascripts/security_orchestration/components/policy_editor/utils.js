@@ -1,4 +1,4 @@
-import { intersection } from 'lodash';
+import { intersection, uniqueId } from 'lodash';
 import { isValidCron } from 'cron-validator';
 import { sprintf } from '~/locale';
 import createPolicyProject from 'ee/security_orchestration/graphql/mutations/create_policy_project.mutation.graphql';
@@ -184,9 +184,9 @@ export const isValidPolicy = ({
 }) => {
   return !(
     hasInvalidKey(policy, primaryKeys) ||
-    policy.rules?.some((rule) => hasInvalidKey(rule, rulesKeys)) ||
+    policy.rules?.some((rule) => hasInvalidKey(rule, [...rulesKeys, 'id'])) ||
     policy.rules?.some(hasConflictingKeys) ||
-    policy.actions?.some((action) => hasInvalidKey(action, actionsKeys))
+    policy.actions?.some((action) => hasInvalidKey(action, [...actionsKeys, 'id']))
   );
 };
 
@@ -317,4 +317,91 @@ export const parseCustomFileConfiguration = (configuration = {}) => {
     showLinkedFile: hasFilePath || hasRef || hasProjectPath || hasProjectId,
     project,
   };
+};
+
+/**
+ * Convert branch exceptions from yaml editor
+ * to list box format
+ * @param item
+ * @param index
+ * @returns {{fullPath: undefined, name: string, value: string}|{fullPath: *, name, value: string}}
+ */
+export const mapExceptionsListBoxItem = (item, index) => {
+  if (!item) return undefined;
+
+  if (typeof item === 'string') {
+    return {
+      value: `${item}_${index}`,
+      name: item,
+      fullPath: '',
+    };
+  }
+
+  const fullPath = item.fullPath || item.full_path || '';
+
+  return {
+    value: `${item.name}@${fullPath}_${index}`,
+    name: item.name,
+    fullPath,
+  };
+};
+
+/**
+ * convert branch and full_path to branch
+ * full format branch-name@fullPath
+ * @param branches
+ * @returns {*}
+ */
+export const mapBranchesToString = (branches) => {
+  return branches
+    .filter(Boolean)
+    .map(({ name = '', fullPath = '', full_path = '' }) => {
+      // eslint-disable-next-line camelcase
+      const path = fullPath || full_path;
+
+      return `${name}${path ? '@' : ''}${path}`;
+    })
+    .filter(Boolean)
+    .join(', ');
+};
+
+/**
+ * Validate branch full format branch-name@fullPath
+ * @param value string input
+ * @returns {boolean}
+ */
+export const validateBranchProjectFormat = (value) => {
+  const branchProjectRegexp = /\S+@\S/;
+  return branchProjectRegexp.test(value);
+};
+
+export const addIdsToPolicy = (policy) => {
+  const updatedPolicy = { ...policy };
+
+  if (updatedPolicy.actions) {
+    updatedPolicy.actions = policy.actions?.map((action) => ({
+      ...action,
+      id: uniqueId('action_'),
+    }));
+  }
+
+  if (updatedPolicy.rules) {
+    updatedPolicy.rules = policy.rules?.map((action) => ({ ...action, id: uniqueId('rule_') }));
+  }
+
+  return updatedPolicy;
+};
+
+export const removeIdsFromPolicy = (policy) => {
+  const updatedPolicy = { ...policy };
+
+  if (updatedPolicy.actions) {
+    updatedPolicy.actions = policy.actions?.map(({ id, ...action }) => ({ ...action }));
+  }
+
+  if (updatedPolicy.rules) {
+    updatedPolicy.rules = policy.rules?.map(({ id, ...rule }) => ({ ...rule }));
+  }
+
+  return updatedPolicy;
 };

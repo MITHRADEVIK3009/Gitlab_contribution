@@ -4,9 +4,14 @@ group: MLOps
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# MLflow client compatibility **(FREE ALL EXPERIMENT)**
+# MLflow client compatibility
 
-> [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/8560) in GitLab 15.11 as an [Experiment](../../../../policy/experiment-beta-support.md#experiment) release [with a flag](../../../../administration/feature_flags.md) named `ml_experiment_tracking`. Disabled by default.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
+**Status:** Experiment
+
+> - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/8560) in GitLab 15.11 as an [Experiment](../../../../policy/experiment-beta-support.md#experiment) release [with a flag](../../../../administration/feature_flags.md) named `ml_experiment_tracking`. Disabled by default.
 
 NOTE:
 Model registry and model experiment tracking are [Experiments](../../../../policy/experiment-beta-support.md).
@@ -39,6 +44,9 @@ To use MLflow client compatibility from a local environment:
 
 1. If the training code contains the call to `mlflow.set_tracking_uri()`, remove it.
 
+In the model registry, you can copy the tracking URI from the overflow menu in the top right
+by selecting the vertical ellipsis (**{ellipsis_v}**).
+
 ## Model experiments
 
 When running the training code, MLflow client can be used to create experiments, runs,
@@ -50,7 +58,7 @@ Runs are registered as candidates, which can be explored by selecting an experim
 
 ### Associating a candidate to a CI/CD job
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/119454) in GitLab 16.1.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/119454) in GitLab 16.1.
 
 If your training code is being run from a CI/CD job, GitLab can use that information to enhance
 candidate metadata. To associate a candidate to a CI/CD job:
@@ -141,11 +149,22 @@ description = 'Model version description'
 model_version = client.create_model_version(model_name, source="", description=description)
 ```
 
+If the version parameter is not passed, it will be auto-incremented from the latest uploaded
+version. You can set the version by passing a tag during model version creation. The version
+must follow [SemVer](https://semver.org/) format.
+
+```python
+client = MlflowClient()
+model_name = '<your_model_name>'
+version = '<your_version>'
+tags = { "gitlab.version" = version }
+client.create_model)version(model_name, version, description=description, tags=tags)
+```
+
 **Notes**
 
 - Argument `run_id` is ignored. Every model version behaves as a Candidate/Run. Creating a mode version from a run is not yet supported.
 - Argument `source` is ignored. GitLab will create a package location for the model version files.
-- Argument `tags` is ignored.
 - Argument `run_link` is ignored.
 - Argument `await_creation_for` is ignored.
 

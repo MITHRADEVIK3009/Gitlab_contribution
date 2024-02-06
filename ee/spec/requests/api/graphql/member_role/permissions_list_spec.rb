@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Query.member_role_permissions', feature_category: :system_access do
+RSpec.describe 'Query.member_role_permissions', feature_category: :permissions do
   include GraphqlHelpers
 
   let(:fields) do
@@ -11,8 +11,11 @@ RSpec.describe 'Query.member_role_permissions', feature_category: :system_access
         availableFor
         description
         name
-        requirement
+        requirements
         value
+        availableFromAccessLevel {
+          integerValue
+        }
       }
     QUERY
   end
@@ -21,32 +24,51 @@ RSpec.describe 'Query.member_role_permissions', feature_category: :system_access
     graphql_query_for('memberRolePermissions', fields)
   end
 
+  def redefine_enum!
+    # We need to override the enum values, because they are defined at boot time
+    # and stubbing the permissions won't have an effect.
+    Types::MemberRoles::PermissionsEnum.class_eval do
+      def self.enum_values(_)
+        MemberRole.all_customizable_permissions.map do |key, _|
+          enum_value_class.new(key.upcase, value: key, owner: self)
+        end
+      end
+    end
+  end
+
+  def reset_enum!
+    # Remove the override
+    Types::MemberRoles::PermissionsEnum.singleton_class.remove_method(:enum_values)
+  end
+
   before do
     allow(MemberRole).to receive(:all_customizable_permissions).and_return(
       {
         admin_ability_one: {
           description: 'Allows admin access to do something.',
-          minimal_level: Gitlab::Access::GUEST
+          project_ability: true,
+          available_from_access_level: 50
         },
         admin_ability_two: {
           description: 'Allows admin access to do something else.',
-          minimal_level: Gitlab::Access::DEVELOPER,
-          requirement: :read_ability_two
+          requirements: [:read_ability_two],
+          group_ability: true
         },
         read_ability_two: {
           description: 'Allows read access to do something else.',
-          minimal_level: Gitlab::Access::GUEST
+          group_ability: true,
+          project_ability: true
         }
       }
     )
-    allow(MemberRole).to receive(:all_customizable_project_permissions).and_return(
-      [:admin_ability_one, :read_ability_two]
-    )
-    allow(MemberRole).to receive(:all_customizable_group_permissions).and_return(
-      [:admin_ability_two, :read_ability_two]
-    )
+
+    redefine_enum!
 
     post_graphql(query)
+  end
+
+  after do
+    reset_enum!
   end
 
   subject { graphql_data.dig('memberRolePermissions', 'nodes') }
@@ -56,11 +78,14 @@ RSpec.describe 'Query.member_role_permissions', feature_category: :system_access
   it 'returns all customizable ablities' do
     expected_result = [
       { 'availableFor' => ['project'], 'description' => 'Allows admin access to do something.',
-        'name' => 'Admin ability one', 'requirement' => nil, 'value' => 'ADMIN_ABILITY_ONE' },
+        'name' => 'Admin ability one', 'requirements' => nil, 'value' => 'ADMIN_ABILITY_ONE',
+        'availableFromAccessLevel' => { 'integerValue' => 50 } },
       { 'availableFor' => %w[project group], 'description' => 'Allows read access to do something else.',
-        'name' => 'Read ability two', 'requirement' => nil, 'value' => 'READ_ABILITY_TWO' },
+        'name' => 'Read ability two', 'requirements' => nil, 'value' => 'READ_ABILITY_TWO',
+        'availableFromAccessLevel' => nil },
       { 'availableFor' => ['group'], 'description' => "Allows admin access to do something else.",
-        'requirement' => 'READ_ABILITY_TWO', 'name' => 'Admin ability two', 'value' => 'ADMIN_ABILITY_TWO' }
+        'requirements' => ['READ_ABILITY_TWO'], 'name' => 'Admin ability two', 'value' => 'ADMIN_ABILITY_TWO',
+        'availableFromAccessLevel' => nil }
     ]
 
     expect(subject).to match_array(expected_result)

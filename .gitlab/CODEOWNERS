@@ -1443,11 +1443,13 @@ ee/lib/ee/api/entities/project.rb
 /ee/lib/sidebars/
 /ee/lib/ee/sidebars/
 
-# Necessary for availablity, similar to DB migrations
+# Necessary for availability, similar to DB migrations
 [Global Search] @gitlab-org/search-team/migration-maintainers
 /ee/elastic/migrate/
-/ee/spec/elastic/migrate/
 /ee/spec/support/elastic.rb
+
+^[Global Search] @gitlab-org/search-team/migration-maintainers
+/ee/spec/elastic/migrate/
 
 ^[Create::IDE - Remote Development Backend] @gitlab-org/maintainers/remote-development/backend
 /ee/app/models/remote_development/
@@ -1492,6 +1494,16 @@ ee/lib/ee/api/entities/project.rb
 
 ^[DiffMatchPatch gem]
 /vendor/gems/diff_match_patch @garyh
+
+^[Gitlab Housekeeper gem] @DylanGriffith @rymai @tigerwnz
+/gems/gitlab-housekeeper/
+/keeps/
+
+^[Storage Statistics] @gitlab-org/fulfillment/utilization/be
+/app/models/namespace/root_storage_statistics.rb
+/ee/app/models/ee/namespace/root_storage_statistics.rb
+/app/models/project_statistics.rb
+/ee/app/models/ee/project_statistics.rb
 
 # JiHu GitLab rules. See https://gitlab.com/gitlab-jh/gitlab-jh-enablement/-/issues/213#note_1024367528
 

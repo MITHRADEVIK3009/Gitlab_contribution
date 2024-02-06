@@ -31,13 +31,13 @@ RSpec.describe Ci::Runners::SendUsageCsvService, :enable_admin_mode, :click_hous
 
   it 'sends the csv by email' do
     expect_next_instance_of(Ci::Runners::GenerateUsageCsvService,
-      current_user: current_user, runner_type: :instance_type, from_date: from_date, to_date: to_date,
+      current_user, runner_type: :instance_type, from_date: from_date, to_date: to_date,
       max_project_count: max_project_count
     ) do |service|
       expect(service).to receive(:execute).and_call_original
     end
 
-    expected_status = { rows_expected: 1, rows_written: 1, truncated: false }
+    expected_status = { projects_expected: 1, projects_written: 1, rows_expected: 1, rows_written: 1, truncated: false }
     expect(Notify).to receive(:runner_usage_by_project_csv_email)
       .with(user: current_user, from_date: from_date, to_date: to_date, csv_data: anything,
         export_status: expected_status)
@@ -45,6 +45,13 @@ RSpec.describe Ci::Runners::SendUsageCsvService, :enable_admin_mode, :click_hous
 
     expect(response).to be_success
     expect(response.payload).to eq({ status: expected_status })
+  end
+
+  it 'creates tracking event' do
+    expect(Gitlab::InternalEvents).to receive(:track_event)
+      .with('export_runner_usage_by_project_as_csv', user: current_user)
+
+    response
   end
 
   it 'creates audit event' do
@@ -68,7 +75,7 @@ RSpec.describe Ci::Runners::SendUsageCsvService, :enable_admin_mode, :click_hous
 
   context 'when report fails to be generated' do
     before do
-      allow(ClickHouse::Client).to receive(:database_configured?).and_return(false)
+      allow(::Gitlab::ClickHouse).to receive(:configured?).and_return(false)
     end
 
     it 'returns error from GenerateUsageCsvService' do

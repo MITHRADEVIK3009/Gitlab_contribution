@@ -4,7 +4,7 @@ module Gitlab
   module Analytics
     module CycleAnalytics
       module StageEvents
-        class IssueFirstAssignedAt < FirstAssignedAt
+        class IssueFirstAssignedAt < FirstResourceEventBase
           override :name
           def self.name
             s_("CycleAnalyticsEvent|Issue first assigned")

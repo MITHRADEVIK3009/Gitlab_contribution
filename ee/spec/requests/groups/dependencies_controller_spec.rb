@@ -161,7 +161,9 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
                     'occurrence_count' => 1,
                     'project_count' => 1,
                     "project" => { "full_path" => project.full_path, "name" => project.name },
-                    "component_id" => sbom_occurrence_npm.component_id
+                    "component_id" => sbom_occurrence_npm.component_version_id,
+                    "occurrence_id" => sbom_occurrence_npm.id,
+                    "vulnerability_count" => 0
                   },
                   {
                     'location' => sbom_occurrence_bundler.location.as_json,
@@ -178,7 +180,9 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
                     'occurrence_count' => 1,
                     'project_count' => 1,
                     "project" => { "full_path" => project.full_path, "name" => project.name },
-                    "component_id" => sbom_occurrence_bundler.component_id
+                    "component_id" => sbom_occurrence_bundler.component_version_id,
+                    "occurrence_id" => sbom_occurrence_bundler.id,
+                    "vulnerability_count" => 0
                   }
                 ]
               }
@@ -364,6 +368,23 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
                 end
               end
 
+              context 'when filtered by unknown licenses' do
+                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, project: project) }
+
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    licenses: ['unknown']
+                  }
+                end
+
+                it 'returns a filtered list' do
+                  subject
+
+                  expect(json_response['dependencies'].pluck('occurrence_id')).to eq([sbom_occurrence_unknown.id])
+                end
+              end
+
               context 'when filtered by projects' do
                 let_it_be(:other_project) { create(:project, group: group) }
                 let_it_be(:occurrence_from_other_project) { create(:sbom_occurrence, project: other_project) }
@@ -418,8 +439,8 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
 
   describe 'GET locations' do
     let_it_be(:project) { create(:project, namespace: group) }
-    let_it_be(:component) { create(:sbom_component) }
-    let(:params) { { group_id: group.to_param, search: 'file', component_id: component.id } }
+    let_it_be(:component_version) { create(:sbom_component_version) }
+    let(:params) { { group_id: group.to_param, search: 'file', component_id: component_version.id } }
 
     subject { get locations_group_dependencies_path(group_id: group.full_path), params: params, as: :json }
 
@@ -446,11 +467,14 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
         end
 
         context 'with existing matches' do
-          let_it_be(:occurrence_npm) { create(:sbom_occurrence, component: component, project: project) }
+          let_it_be(:occurrence_npm) do
+            create(:sbom_occurrence, component_version: component_version, project: project)
+          end
+
           let_it_be(:source_npm) { occurrence_npm.source }
           let_it_be(:source_bundler) { create(:sbom_source, packager_name: 'bundler', input_file_path: 'Gemfile.lock') }
           let_it_be(:occurrence_bundler) do
-            create(:sbom_occurrence, source: source_bundler, component: component, project: project)
+            create(:sbom_occurrence, source: source_bundler, component_version: component_version, project: project)
           end
 
           let_it_be(:location_bundler) { occurrence_bundler.location }
@@ -526,43 +550,16 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
           expect(response).to have_gitlab_http_status(:ok)
         end
 
-        it 'returns empty array' do
+        it 'returns licenses from Gitlab::SPDX::Catalogue sorted by name' do
+          expect_next_instance_of(Gitlab::SPDX::Catalogue) do |catalogue|
+            expect(catalogue).to receive(:licenses).and_call_original
+          end
+
           subject
 
-          expect(json_response['licenses']).to be_empty
-        end
-
-        context 'with detected licenses' do
-          let_it_be(:occurrence_1) { create(:sbom_occurrence, :mit, project: project) }
-          let_it_be(:occurrence_2) { create(:sbom_occurrence, :apache_2, project: project) }
-          let_it_be(:occurrence_3) { create(:sbom_occurrence, :mpl_2, project: project) }
-          let_it_be(:occurrence_4) { create(:sbom_occurrence, :apache_2, project: project) }
-
-          let(:expected_response) do
-            [
-              {
-                'spdx_identifier' => 'Apache-2.0',
-                'name' => 'Apache 2.0 License',
-                'url' => 'https://spdx.org/licenses/Apache-2.0.html'
-              },
-              {
-                'spdx_identifier' => 'MIT',
-                'name' => 'MIT License',
-                'url' => 'https://spdx.org/licenses/MIT.html'
-              },
-              {
-                'spdx_identifier' => 'MPL-2.0',
-                'name' => 'Mozilla Public License 2.0',
-                'url' => 'https://spdx.org/licenses/MPL-2.0.html'
-              }
-            ]
-          end
-
-          it 'returns the list of detected licenses' do
-            subject
-
-            expect(json_response['licenses']).to eq(expected_response)
-          end
+          expect(json_response['licenses']).not_to be_empty
+          license_names = json_response['licenses'].pluck('name')
+          expect(license_names.sort).to eq(license_names)
         end
 
         context 'when feature flag `group_level_dependencies_filtering` is disabled' do

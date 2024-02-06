@@ -25,7 +25,7 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
   validate :belongs_to_top_level_namespace
   validate :max_count_per_group_hierarchy, on: :create
   validate :validate_namespace_locked, on: :update
-  validate :attributes_locked_after_member_associated, on: :update
+  validate :base_access_level_locked, on: :update
   validate :validate_requirements
 
   validates_associated :members
@@ -38,8 +38,8 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
     where(query)
   end
 
-  scope :ordered_by_name, -> { order(:name) }
   scope :by_namespace, ->(group_ids) { where(namespace_id: group_ids) }
+  scope :for_instance, -> { where(namespace_id: nil) }
 
   scope :with_members_count, -> do
     left_outer_joins(:members)
@@ -116,29 +116,28 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
 
   def validate_requirements
     self.class.all_customizable_permissions.each do |permission, params|
-      requirement = params[:requirement]
+      requirements = params[:requirements]
 
       next unless self[permission] # skipping permissions not set for the object
-      next unless requirement.present? # skipping permissions that have no requirement
-      next if self[requirement] # the requirement is met
+      next unless requirements.present? # skipping permissions that have no requirements
 
-      errors.add(:base,
-        format(s_("MemberRole|%{requirement} has to be enabled in order to enable %{permission}"),
-          requirement: requirement.to_s.humanize, permission: permission.to_s.humanize)
-      )
+      requirements.each do |requirement|
+        next if self[requirement] # the requirement is met
+
+        errors.add(:base,
+          format(s_("MemberRole|%{requirement} has to be enabled in order to enable %{permission}"),
+            requirement: requirement.to_s.humanize, permission: permission.to_s.humanize)
+        )
+      end
     end
   end
 
-  def attributes_locked_after_member_associated
-    return unless members.present?
-    return if changed_attributes.except('name', 'description').empty?
+  def base_access_level_locked
+    return unless changed_attributes.include?('base_access_level')
 
     errors.add(
-      :base,
-      s_(
-        "MemberRole|cannot be changed because it is already assigned to a user. " \
-        "Please create a new Member Role instead"
-      )
+      :base_access_level,
+      s_('MemberRole|cannot be changed. Please create a new Member Role instead.')
     )
   end
 
@@ -148,8 +147,8 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
     errors.add(
       :base,
       s_(
-        "MemberRole|cannot be deleted because it is already assigned to a user. " \
-        "Please disassociate the member role from all users before deletion."
+        "MemberRole|Role is assigned to one or more group members. " \
+        "Remove role from all group members, then delete role."
       )
     )
 

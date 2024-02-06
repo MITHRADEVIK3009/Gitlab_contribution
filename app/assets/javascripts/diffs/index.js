@@ -28,14 +28,12 @@ export default function initDiffsApp(store = notesStore) {
     apolloProvider,
     provide: {
       newCommentTemplatePath: dataset.newCommentTemplatePath,
-      showGenerateTestFileButton: parseBoolean(dataset.showGenerateTestFileButton),
     },
     data() {
       return {
         projectPath: dataset.projectPath || '',
         iid: dataset.iid || '',
         endpointCoverage: dataset.endpointCoverage || '',
-        endpointCodequality: dataset.endpointCodequality || '',
         codequalityReportAvailable: parseBoolean(dataset.codequalityReportAvailable),
         sastReportAvailable: parseBoolean(dataset.sastReportAvailable),
         helpPagePath: dataset.helpPagePath,
@@ -93,6 +91,7 @@ export default function initDiffsApp(store = notesStore) {
           helpPagePath: this.helpPagePath,
           shouldShow: this.activeTab === 'diffs',
           changesEmptyStateIllustration: this.changesEmptyStateIllustration,
+          pinnedFileUrl: dataset.pinnedFileUrl,
         },
       });
     },

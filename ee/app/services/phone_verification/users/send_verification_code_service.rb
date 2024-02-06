@@ -30,7 +30,13 @@ module PhoneVerification
           return error_related_to_banned_user
         end
 
-        return error_rate_limited if rate_limited?
+        if rate_limited?
+          reset_sms_send_data
+          return error_rate_limited
+        end
+
+        return error_send_not_allowed unless send_allowed?
+        return error_high_risk_number if related_to_banned_user?
 
         risk_result = ::PhoneVerification::TelesignClient::RiskScoreService.new(
           phone_number: phone_number,
@@ -84,6 +90,10 @@ module PhoneVerification
         )
       end
 
+      def reset_sms_send_data
+        record.update!(sms_send_count: 0, sms_sent_at: nil)
+      end
+
       def error_rate_limited
         interval_in_seconds = ::Gitlab::ApplicationRateLimiter.rate_limits[:phone_verification_send_code][:interval]
         interval = distance_of_time_in_words(interval_in_seconds)
@@ -114,6 +124,15 @@ module PhoneVerification
         )
       end
 
+      def send_allowed?
+        sms_send_allowed_after = @record.sms_send_allowed_after
+        sms_send_allowed_after ? (Time.current > sms_send_allowed_after) : true
+      end
+
+      def error_send_not_allowed
+        ServiceResponse.error(message: 'Sending not allowed at this time', reason: :send_not_allowed)
+      end
+
       def error_downstream_service(result)
         force_verify if result.reason == TELESIGN_ERROR
 
@@ -139,20 +158,46 @@ module PhoneVerification
       end
 
       def success(risk_result, send_code_result)
-        PhoneVerification::Users::RateLimitService.increase_daily_attempts
+        rate_limit_service = PhoneVerification::Users::RateLimitService
+        rate_limit_service.increase_daily_attempts
 
-        attrs = { telesign_reference_xid: send_code_result[:telesign_reference_xid] }
+        if rate_limit_service.daily_transaction_soft_limit_exceeded?
+          log_limit_exceeded_event(:soft_phone_verification_transactions_limit)
+        end
+
+        if rate_limit_service.daily_transaction_hard_limit_exceeded?
+          log_limit_exceeded_event(:hard_phone_verification_transactions_limit)
+        end
+
+        last_sms_sent_today = record.sms_sent_at&.today?
+        sms_send_count = last_sms_sent_today ? record.sms_send_count + 1 : 1
+
+        attrs = {
+          sms_sent_at: Time.current,
+          sms_send_count: sms_send_count,
+          telesign_reference_xid: send_code_result[:telesign_reference_xid]
+        }
+
         attrs[:risk_score] = risk_result[:risk_score] if Feature.enabled?(:telesign_intelligence, type: :ops)
 
         record.update!(attrs)
 
-        ServiceResponse.success
+        ServiceResponse.success(payload: { send_allowed_after: record.sms_send_allowed_after })
       end
 
       def store_risk_score(risk_score)
         return unless Feature.enabled?(:telesign_intelligence, type: :ops)
 
         Abuse::TrustScoreWorker.perform_async(user.id, :telesign, risk_score.to_f)
+      end
+
+      def log_limit_exceeded_event(rate_limit_key)
+        ::Gitlab::AppLogger.info(
+          class: self.class.name,
+          message: 'IdentityVerification::Phone',
+          event: 'Phone verification daily transaction limit exceeded',
+          exceeded_limit: rate_limit_key.to_s
+        )
       end
     end
   end

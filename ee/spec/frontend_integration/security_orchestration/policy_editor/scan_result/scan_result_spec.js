@@ -25,7 +25,7 @@ describe('Policy Editor', () => {
   };
 
   const findSelectScanResultPolicyButton = () =>
-    wrapper.findByTestId('select-policy-scan_result_policy');
+    wrapper.findByTestId('select-policy-approval_policy');
   const findYamlPreview = () => wrapper.findByTestId('rule-editor-preview');
   const findEmptyState = () => wrapper.findComponent(GlEmptyState);
   const findActionSection = () => wrapper.findComponent(ActionSection);
@@ -46,7 +46,7 @@ describe('Policy Editor', () => {
       expect(findEmptyState().exists()).toBe(false);
       expect(findActionSection().exists()).toBe(true);
       expect(findRuleSection().exists()).toBe(true);
-      expect(findSettingsSection().exists()).toBe(false);
+      expect(findSettingsSection().exists()).toBe(true);
       expect(findYamlPreview().exists()).toBe(true);
     });
   });

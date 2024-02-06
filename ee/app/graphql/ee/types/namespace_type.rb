@@ -115,8 +115,33 @@ module EE
               ::Types::SecurityOrchestration::ScanResultPolicyType.connection_type,
               calls_gitaly: true,
               null: true,
+              deprecated: { reason: 'Use `approvalPolicies`', milestone: '16.9' },
               description: 'Scan Result Policies of the project',
               resolver: ::Resolvers::SecurityOrchestration::ScanResultPolicyResolver
+
+        field :approval_policies,
+              ::Types::SecurityOrchestration::ApprovalPolicyType.connection_type,
+              calls_gitaly: true,
+              null: true,
+              description: 'Approval Policies of the project',
+              resolver: ::Resolvers::SecurityOrchestration::ApprovalPolicyResolver
+
+        field :security_policy_project,
+          ::Types::ProjectType,
+          null: true,
+          method: :security_policy_management_project,
+          description: 'Security policy project assigned to the namespace.'
+
+        field :product_analytics_stored_events_limit,
+              ::GraphQL::Types::Int,
+              null: true,
+              description: 'Number of product analytics events namespace is permitted to store per cycle.',
+              alpha: { milestone: '16.9' },
+              authorize: :modify_product_analytics_settings
+
+        def product_analytics_stored_events_limit
+          object.root_ancestor.product_analytics_stored_events_limit
+        end
 
         def additional_purchased_storage_size
           object.additional_purchased_storage_size.megabytes

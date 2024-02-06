@@ -6,10 +6,6 @@ class Import::BulkImportsController < ApplicationController
   before_action :ensure_bulk_import_enabled
   before_action :verify_blocked_uri, only: :status
 
-  before_action only: [:history] do
-    push_frontend_feature_flag(:bulk_import_details_page)
-  end
-
   feature_category :importers
   urgency :low
 
@@ -53,9 +49,7 @@ class Import::BulkImportsController < ApplicationController
     end
   end
 
-  def details
-    render_404 unless Feature.enabled?(:bulk_import_details_page)
-  end
+  def details; end
 
   def create
     return render json: { success: false }, status: :too_many_requests if throttled_request?
@@ -154,11 +148,13 @@ class Import::BulkImportsController < ApplicationController
   end
 
   def verify_blocked_uri
-    Gitlab::UrlBlocker.validate!(
+    Gitlab::HTTP_V2::UrlBlocker.validate!(
       session[url_key],
       allow_localhost: allow_local_requests?,
       allow_local_network: allow_local_requests?,
-      schemes: %w[http https]
+      schemes: %w[http https],
+      deny_all_requests_except_allowed: Gitlab::CurrentSettings.deny_all_requests_except_allowed?,
+      outbound_local_requests_allowlist: Gitlab::CurrentSettings.outbound_local_requests_whitelist # rubocop:disable Naming/InclusiveLanguage -- existing setting
     )
   rescue Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError => e
     clear_session_data

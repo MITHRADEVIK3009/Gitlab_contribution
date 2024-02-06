@@ -5,6 +5,20 @@ require 'spec_helper'
 RSpec.describe WorkItem do
   let_it_be(:reusable_project) { create(:project) }
 
+  it 'has one `color`' do
+    is_expected.to have_one(:color)
+      .class_name('WorkItems::Color')
+      .with_foreign_key('issue_id')
+      .inverse_of(:work_item)
+  end
+
+  it 'has one `synced_epic`' do
+    is_expected.to have_one(:synced_epic)
+      .class_name('Epic')
+      .with_foreign_key('issue_id')
+      .inverse_of(:work_item)
+  end
+
   describe '#supported_quick_action_commands' do
     subject { work_item.supported_quick_action_commands }
 
@@ -164,6 +178,42 @@ RSpec.describe WorkItem do
 
         it 'omits an instance of the progress widget' do
           is_expected.not_to include(instance_of(WorkItems::Widgets::Progress))
+        end
+      end
+    end
+
+    context 'for color widget' do
+      context 'when epic color is licensed' do
+        subject { build(:work_item, *work_item_type).widgets }
+
+        before do
+          stub_licensed_features(epic_colors: true)
+        end
+
+        context 'when work item supports color' do
+          let(:work_item_type) { [:epic] }
+
+          it 'returns an instance of the color widget' do
+            is_expected.to include(instance_of(WorkItems::Widgets::Color))
+          end
+        end
+
+        context 'when work item does not support color' do
+          let(:work_item_type) { :requirement }
+
+          it 'omits an instance of the color widget' do
+            is_expected.not_to include(instance_of(WorkItems::Widgets::Color))
+          end
+        end
+      end
+
+      context 'when epic_colors is unlicensed' do
+        before do
+          stub_licensed_features(epic_colors: false)
+        end
+
+        it 'omits an instance of the color widget' do
+          is_expected.not_to include(instance_of(WorkItems::Widgets::Color))
         end
       end
     end
@@ -403,5 +453,45 @@ RSpec.describe WorkItem do
     subject { described_class.with_previous_reminder_sent_before(2.days.ago) }
 
     it { is_expected.to contain_exactly(work_item_without_progress, work_item_with_stale_reminder) }
+  end
+
+  describe 'versioned descriptions' do
+    it_behaves_like 'versioned description'
+
+    context 'when it is a work item of type epic' do
+      let(:type) { create(:work_item_type, :epic) }
+      let(:work_item) do
+        create(:work_item, description: 'Original description', work_item_type: type, project: reusable_project)
+      end
+
+      it 'does not create a versioned description' do
+        expect { work_item.update!(description: 'Another description') }
+          .not_to change { work_item.description_versions.count }
+      end
+    end
+  end
+
+  describe '#ensure_metrics!' do
+    subject(:create_work_item) { create(:work_item, project: reusable_project, work_item_type: type) }
+
+    context 'when it is not a work item of type epic' do
+      let(:type) { create(:work_item_type, :issue) }
+
+      it 'creates metrics after saving' do
+        expect(create_work_item).to be_persisted
+
+        expect(Issue::Metrics.count).to eq(1)
+      end
+    end
+
+    context 'when it is a work item of type epic' do
+      let(:type) { create(:work_item_type, :epic) }
+
+      it 'does not create metrics after saving' do
+        expect(create_work_item).to be_persisted
+
+        expect(Issue::Metrics.count).to eq(0)
+      end
+    end
   end
 end

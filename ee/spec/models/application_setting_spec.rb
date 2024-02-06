@@ -60,6 +60,15 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.not_to allow_value(nil).for(:elasticsearch_max_bulk_concurrency) }
 
       it { is_expected.to validate_numericality_of(:elasticsearch_client_request_timeout).only_integer.is_greater_than_or_equal_to(0) }
+
+      it { is_expected.to allow_value(2).for(:elasticsearch_max_code_indexing_concurrency) }
+      it { is_expected.to allow_value(0).for(:elasticsearch_max_code_indexing_concurrency) }
+      it { is_expected.not_to allow_value(-1).for(:elasticsearch_max_code_indexing_concurrency) }
+      it { is_expected.not_to allow_value(nil).for(:elasticsearch_max_code_indexing_concurrency) }
+      it { is_expected.not_to allow_value(1.1).for(:elasticsearch_max_code_indexing_concurrency) }
+
+      it { is_expected.to allow_value(30).for(:elasticsearch_client_request_timeout) }
+      it { is_expected.to allow_value(0).for(:elasticsearch_client_request_timeout) }
       it { is_expected.not_to allow_value(nil).for(:elasticsearch_client_request_timeout) }
 
       it { is_expected.to allow_value('').for(:elasticsearch_username) }
@@ -97,23 +106,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
       it { is_expected.to validate_numericality_of(:max_ssh_key_lifetime).is_greater_than(0).is_less_than_or_equal_to(365).allow_nil }
       it { is_expected.to validate_numericality_of(:deletion_adjourned_period).is_greater_than(0).is_less_than_or_equal_to(90) }
-    end
-
-    describe 'enabled_git_access_protocol setting' do
-      it 'validates inclusion in the list of settings' do
-        is_expected.to allow_values('ssh', 'http').for(:enabled_git_access_protocol)
-        is_expected.not_to allow_value('ssh_certificates').for(:enabled_git_access_protocol)
-      end
-
-      context 'when ssh_certificates licensed feature is available' do
-        before do
-          stub_licensed_features(ssh_certificates: true)
-        end
-
-        it 'validates inclusion in the list of settings' do
-          is_expected.to allow_values('ssh', 'http', 'ssh_certificates').for(:enabled_git_access_protocol)
-        end
-      end
     end
 
     describe 'namespace_storage_forks_cost_factor' do

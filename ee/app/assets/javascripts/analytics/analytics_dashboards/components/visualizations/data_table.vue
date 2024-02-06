@@ -1,7 +1,10 @@
 <script>
 import { GlIcon, GlLink, GlTableLite } from '@gitlab/ui';
+
 import { __ } from '~/locale';
 import { isExternal } from '~/lib/utils/url_utility';
+
+import { formatVisualizationValue } from './utils';
 
 export default {
   name: 'DataTable',
@@ -43,6 +46,7 @@ export default {
     isExternalLink(href) {
       return isExternal(href);
     },
+    formatVisualizationValue,
   },
   i18n: {
     externalLink: __('external link'),
@@ -55,7 +59,7 @@ export default {
     <gl-table-lite :fields="fields" :items="data" hover responsive class="gl-mt-4">
       <template #cell()="{ value }">
         <gl-link v-if="isLink(value)" :href="value.href" is-unsafe-link
-          >{{ value.text }}
+          >{{ formatVisualizationValue(value.text) }}
           <gl-icon
             v-if="isExternalLink(value.href)"
             name="external-link"
@@ -65,7 +69,7 @@ export default {
           />
         </gl-link>
         <template v-else>
-          {{ value }}
+          {{ formatVisualizationValue(value) }}
         </template>
       </template>
     </gl-table-lite>

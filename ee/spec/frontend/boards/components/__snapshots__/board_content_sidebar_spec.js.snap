@@ -88,9 +88,12 @@ exports[`ee/BoardContentSidebar incident sidebar matches the snapshot 1`] = `
           Severity
         </span>
         <button
+          aria-keyshortcuts=""
+          aria-label=""
           class="btn btn-default btn-default-tertiary btn-sm gl-button gl-ml-auto gl-mr-n2 gl-text-gray-900! hide-collapsed shortcut-sidebar-dropdown-toggle"
           data-testid="edit-button"
           id="reference-0"
+          title=""
           type="button"
         >
           <span
@@ -212,7 +215,7 @@ exports[`ee/BoardContentSidebar incident sidebar matches the snapshot 1`] = `
                 class="gl-new-dropdown-contents gl-new-dropdown-contents-with-scrim-overlay"
                 id="reference-4"
                 role="listbox"
-                tabindex="-1"
+                tabindex="0"
               >
                 <li
                   aria-hidden="true"

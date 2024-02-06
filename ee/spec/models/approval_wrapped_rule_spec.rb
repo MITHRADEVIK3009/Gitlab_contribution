@@ -178,14 +178,6 @@ RSpec.describe ApprovalWrappedRule, feature_category: :code_review_workflow do
       let(:rule) { create(:report_approver_rule, :any_merge_request) }
 
       it { is_expected.to eq(false) }
-
-      context 'when feature flag "scan_result_any_merge_request" is disabled' do
-        before do
-          stub_feature_flags(scan_result_any_merge_request: false)
-        end
-
-        it { is_expected.to eq(true) }
-      end
     end
 
     context 'when report_type is nil' do
@@ -312,11 +304,11 @@ RSpec.describe ApprovalWrappedRule, feature_category: :code_review_workflow do
       rule.users = [approver1]
 
       approved_approvers_for_rule_id(rule.id) # warm up the cache
-      control_count = ActiveRecord::QueryRecorder.new { approved_approvers_for_rule_id(rule.id) }.count
+      control = ActiveRecord::QueryRecorder.new { approved_approvers_for_rule_id(rule.id) }
 
       rule.users += [approver2, approver3]
 
-      expect { approved_approvers_for_rule_id(rule.id) }.not_to exceed_query_limit(control_count)
+      expect { approved_approvers_for_rule_id(rule.id) }.not_to exceed_query_limit(control)
     end
 
     def approved_approvers_for_rule_id(rule_id)

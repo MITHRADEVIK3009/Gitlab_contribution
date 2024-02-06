@@ -5,13 +5,20 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 description: "Documentation on Git file blame."
 ---
 
-# Git file blame **(FREE ALL)**
+# Git file blame
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** SaaS, self-managed
 
 [Git blame](https://git-scm.com/docs/git-blame) provides more information
 about every line in a file, including the last modified time, author, and
 commit hash.
 
 ## View blame for a file
+
+> - Viewing blame directly in the file view [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/430950) in GitLab 16.7 [with flags](../../../administration/feature_flags.md) named `graphql_git_blame` and `highlight_js_worker`. Enabled by default.
+> - Feature flags [`highlight_js_worker`](https://gitlab.com/gitlab-org/gitlab/-/issues/432706) and [`graphql_git_blame`](https://gitlab.com/gitlab-org/gitlab/-/issues/439847) removed in GitLab 16.9.
 
 Prerequisites:
 
@@ -23,7 +30,10 @@ To view the blame for a file:
 1. On the left sidebar, select **Search or go to** and find your project.
 1. Select **Code > Repository**.
 1. Select the file you want to review.
-1. In the upper-right corner, select **Blame**, and go to the line you want to see.
+1. Either:
+   - To change the view of the current file, in the file header, select **Blame**.
+   - To open the full blame page, in the upper-right corner, select **Blame**.
+1. Go to the line you want to see.
 
 When you select **Blame**, this information is displayed:
 

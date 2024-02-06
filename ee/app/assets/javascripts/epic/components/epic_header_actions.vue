@@ -9,6 +9,9 @@ import {
 } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapGetters, mapState } from 'vuex';
+import { keysFor, ISSUABLE_EDIT_DESCRIPTION } from '~/behaviors/shortcuts/keybindings';
+import { shouldDisableShortcuts } from '~/behaviors/shortcuts/shortcuts_toggle';
+import { sanitize } from '~/lib/dompurify';
 import { TYPE_EPIC } from '~/issues/constants';
 import DeleteIssueModal from '~/issues/show/components/delete_issue_modal.vue';
 import issuesEventHub from '~/issues/show/event_hub';
@@ -65,17 +68,8 @@ export default {
     actionButtonText() {
       return this.isEpicOpen ? __('Close epic') : __('Reopen epic');
     },
-    isMrSidebarMoved() {
-      return this.glFeatures.movedMrSidebar;
-    },
-    showDesktopDropdown() {
-      return this.canCreate || this.canDestroy || this.isMrSidebarMoved;
-    },
-    showMobileDropdown() {
-      return this.showDesktopDropdown || this.canUpdate;
-    },
     showNotificationToggle() {
-      return this.isMrSidebarMoved && isLoggedIn();
+      return isLoggedIn();
     },
     newEpicDropdownItem() {
       return {
@@ -123,9 +117,7 @@ export default {
         items.push(this.toggleEpicStatusDropdownItem);
       }
 
-      if (this.isMrSidebarMoved) {
-        items.push(this.copyReferenceDropdownItem);
-      }
+      items.push(this.copyReferenceDropdownItem);
 
       return { items };
     },
@@ -140,9 +132,7 @@ export default {
         items.push(this.newEpicDropdownItem);
       }
 
-      if (this.isMrSidebarMoved) {
-        items.push(this.copyReferenceDropdownItem);
-      }
+      items.push(this.copyReferenceDropdownItem);
 
       return { items };
     },
@@ -151,6 +141,16 @@ export default {
     },
     authorId() {
       return this.author?.id;
+    },
+    editShortcutKey() {
+      return shouldDisableShortcuts() ? null : keysFor(ISSUABLE_EDIT_DESCRIPTION)[0];
+    },
+    editTooltip() {
+      const description = this.$options.i18n.editTitleAndDescription;
+      const key = this.editShortcutKey;
+      return shouldDisableShortcuts()
+        ? description
+        : sanitize(`${description} <kbd class="flat gl-ml-1" aria-hidden=true>${key}</kbd>`);
     },
   },
   methods: {
@@ -179,7 +179,6 @@ export default {
 <template>
   <div class="gl-display-contents">
     <gl-disclosure-dropdown
-      v-if="showMobileDropdown"
       ref="epicActionsDropdownMobile"
       class="gl-display-block gl-md-display-none! gl-w-full gl-mt-3"
       category="secondary"
@@ -224,8 +223,10 @@ export default {
 
     <gl-button
       v-if="canUpdate"
-      :title="$options.i18n.editTitleAndDescription"
+      v-gl-tooltip.viewport.html
+      :title="editTooltip"
       :aria-label="$options.i18n.editTitleAndDescription"
+      :aria-keyshortcuts="editShortcutKey"
       category="secondary"
       class="js-issuable-edit gl-display-none gl-md-display-block"
       @click="editEpic"
@@ -234,7 +235,6 @@ export default {
     </gl-button>
 
     <gl-disclosure-dropdown
-      v-if="showDesktopDropdown"
       ref="epicActionsDropdownDesktop"
       class="gl-display-none gl-md-display-block"
       placement="right"

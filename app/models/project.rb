@@ -200,6 +200,7 @@ class Project < ApplicationRecord
   has_one :asana_integration, class_name: 'Integrations::Asana'
   has_one :assembla_integration, class_name: 'Integrations::Assembla'
   has_one :bamboo_integration, class_name: 'Integrations::Bamboo'
+  has_one :beyond_identity_integration, class_name: 'Integrations::BeyondIdentity'
   has_one :bugzilla_integration, class_name: 'Integrations::Bugzilla'
   has_one :buildkite_integration, class_name: 'Integrations::Buildkite'
   has_one :campfire_integration, class_name: 'Integrations::Campfire'
@@ -208,6 +209,7 @@ class Project < ApplicationRecord
   has_one :custom_issue_tracker_integration, class_name: 'Integrations::CustomIssueTracker'
   has_one :datadog_integration, class_name: 'Integrations::Datadog'
   has_one :container_registry_data_repair_detail, class_name: 'ContainerRegistry::DataRepairDetail'
+  has_one :diffblue_cover_integration, class_name: 'Integrations::DiffblueCover'
   has_one :discord_integration, class_name: 'Integrations::Discord'
   has_one :drone_ci_integration, class_name: 'Integrations::DroneCi'
   has_one :emails_on_push_integration, class_name: 'Integrations::EmailsOnPush'
@@ -346,6 +348,8 @@ class Project < ApplicationRecord
     primary_key: :project_namespace_id, foreign_key: :member_namespace_id, inverse_of: :project, class_name: 'ProjectMember'
 
   has_many :members_and_requesters, as: :source, class_name: 'ProjectMember'
+  has_many :member_approvals, through: :members_and_requesters
+
   has_many :namespace_members_and_requesters, -> { unscope(where: %i[source_id source_type]) },
     primary_key: :project_namespace_id, foreign_key: :member_namespace_id, inverse_of: :project,
     class_name: 'ProjectMember'
@@ -630,6 +634,8 @@ class Project < ApplicationRecord
   scope :sorted_by_updated_desc, -> { reorder(self.arel_table['updated_at'].desc) }
   scope :sorted_by_stars_desc, -> { reorder(self.arel_table['star_count'].desc) }
   scope :sorted_by_stars_asc, -> { reorder(self.arel_table['star_count'].asc) }
+  scope :sorted_by_path_asc, -> { reorder(self.arel_table['path'].asc) }
+  scope :sorted_by_path_desc, -> { reorder(self.arel_table['path'].desc) }
   # Sometimes queries (e.g. using CTEs) require explicit disambiguation with table name
   scope :projects_order_id_asc, -> { reorder(self.arel_table['id'].asc) }
   scope :projects_order_id_desc, -> { reorder(self.arel_table['id'].desc) }
@@ -750,6 +756,7 @@ class Project < ApplicationRecord
     preload(:project_feature, :route, namespace: [:route, :owner])
   }
 
+  scope :with_name, -> (name) { where(name: name) }
   scope :created_by, -> (user) { where(creator: user) }
   scope :imported_from, -> (type) { where(import_type: type) }
   scope :imported, -> { where.not(import_type: nil) }
@@ -951,6 +958,10 @@ class Project < ApplicationRecord
         sorted_by_updated_desc
       when 'latest_activity_asc'
         sorted_by_updated_asc
+      when 'path_asc'
+        sorted_by_path_asc
+      when 'path_desc'
+        sorted_by_path_desc
       when 'stars_desc'
         sorted_by_stars_desc
       when 'stars_asc'
@@ -1721,7 +1732,7 @@ class Project < ApplicationRecord
 
   def find_or_initialize_integrations
     Integration
-      .available_integration_names
+      .available_integration_names(include_instance_specific: false)
       .difference(disabled_integrations)
       .map { find_or_initialize_integration(_1) }
       .sort_by(&:title)
@@ -1738,7 +1749,8 @@ class Project < ApplicationRecord
   end
 
   def find_or_initialize_integration(name)
-    return if disabled_integrations.include?(name) || Integration.available_integration_names.exclude?(name)
+    return if disabled_integrations.include?(name)
+    return if Integration.available_integration_names(include_instance_specific: false).exclude?(name)
 
     find_integration(integrations, name) || build_from_instance(name) || build_integration(name)
   end
@@ -1936,8 +1948,17 @@ class Project < ApplicationRecord
   end
 
   def track_project_repository
-    repository = project_repository || build_project_repository
-    repository.update!(shard_name: repository_storage, disk_path: disk_path)
+    (project_repository || build_project_repository).tap do |proj_repo|
+      attributes = { shard_name: repository_storage, disk_path: disk_path }
+
+      if Feature.enabled?(:store_object_format, namespace, type: :gitlab_com_derisk)
+        object_format = repository.object_format
+
+        attributes[:object_format] = object_format if object_format.present?
+      end
+
+      proj_repo.update!(**attributes)
+    end
 
     cleanup
   end
@@ -2365,7 +2386,17 @@ class Project < ApplicationRecord
   end
 
   def has_ci?
-    repository.gitlab_ci_yml || auto_devops_enabled?
+    has_ci_config_file? || auto_devops_enabled?
+  end
+
+  def has_ci_config_file?
+    if ::Feature.enabled?(:ci_refactor_has_ci_config_file, self, type: :gitlab_com_derisk)
+      strong_memoize(:has_ci_config_file) do
+        ci_config_for('HEAD').present?
+      end
+    else
+      repository.gitlab_ci_yml.present?
+    end
   end
 
   def predefined_variables
@@ -2822,10 +2853,6 @@ class Project < ApplicationRecord
     JiraConnectSubscription.for_project(self).exists?
   end
 
-  def uses_default_ci_config?
-    ci_config_path.blank? || Gitlab::FileDetector.type_of(ci_config_path) == :gitlab_ci
-  end
-
   def limited_protected_branches(limit)
     protected_branches.limit(limit)
   end
@@ -3065,6 +3092,10 @@ class Project < ApplicationRecord
     end
   end
 
+  def parent_groups
+    Gitlab::ObjectHierarchy.new(Group.where(id: group)).base_and_ancestors
+  end
+
   def enforced_runner_token_expiration_interval
     all_parent_groups = Gitlab::ObjectHierarchy.new(Group.where(id: group)).base_and_ancestors
     all_group_settings = NamespaceSetting.where(namespace_id: all_parent_groups)
@@ -3194,6 +3225,10 @@ class Project < ApplicationRecord
     errors.add(:path, s_('Project|already in use'))
   end
 
+  def repository_object_format
+    project_repository&.object_format
+  end
+
   def instance_runner_running_jobs_count
     # excluding currently started job
     ::Ci::RunningBuild.instance_type.where(project_id: self.id)
@@ -3213,6 +3248,11 @@ class Project < ApplicationRecord
 
   # Overridden in EE
   def allows_multiple_merge_request_reviewers?
+    false
+  end
+
+  # Overridden in EE
+  def on_demand_dast_available?
     false
   end
 

@@ -53,11 +53,9 @@ module EE
         to: :namespace
       delegate :provisioned_by_group, :provisioned_by_group=,
         :provisioned_by_group_id, :provisioned_by_group_id=,
-        :onboarding_step_url=,
+        :onboarding_step_url=, :onboarding_status_step_url, :onboarding_status_step_url=,
+        :onboarding_status_email_opt_in, :onboarding_status_email_opt_in=, :onboarding_status,
         to: :user_detail, allow_nil: true
-
-      delegate :code_suggestions_enabled?, :code_suggestions, :code_suggestions=,
-        to: :namespace
 
       delegate :enabled_zoekt?, :enabled_zoekt, :enabled_zoekt=,
         to: :user_preference
@@ -117,13 +115,6 @@ module EE
       has_many :assigned_add_ons, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :user
 
       scope :auditors, -> { where('auditor IS true') }
-
-      scope :not_managed, ->(group: nil) {
-        scope = where(managing_group_id: nil)
-        scope = scope.or(where.not(managing_group_id: group.id)) if group
-        scope
-      }
-
       scope :managed_by, ->(group) { where(managing_group: group) }
 
       scope :excluding_guests, -> do
@@ -261,6 +252,14 @@ module EE
       end
     end
 
+    def pending_billable_invitations
+      if ::License.current.exclude_guests_from_active_count?
+        pending_invitations.where('access_level > ?', ::Gitlab::Access::GUEST)
+      else
+        pending_invitations
+      end
+    end
+
     def external?
       return true if security_policy_bot?
 
@@ -337,15 +336,30 @@ module EE
     def available_subgroups_with_custom_project_templates(group_id = nil)
       found_groups = GroupsWithTemplatesFinder.new(self, group_id).execute
 
-      params = ::Feature.enabled?(:project_templates_without_min_access, self) ? {} : { min_access_level: ::Gitlab::Access::DEVELOPER }
+      if ::Feature.enabled?(:project_templates_without_min_access, self)
+        params = {
+          filter_group_ids: found_groups.select(:custom_project_templates_group_id)
+        }
 
-      ::GroupsFinder.new(self, params)
-        .execute
-        .where(id: found_groups.select(:custom_project_templates_group_id))
-        .preload(:projects)
-        .joins(:projects)
-        .reorder(nil)
-        .distinct
+        ::GroupsFinder.new(self, params)
+          .execute
+          .preload(:projects)
+          .joins(:projects)
+          .reorder(nil)
+          .distinct
+      else
+        params = {
+          min_access_level: ::Gitlab::Access::DEVELOPER
+        }
+
+        ::GroupsFinder.new(self, params)
+          .execute
+          .where(id: found_groups.select(:custom_project_templates_group_id))
+          .preload(:projects)
+          .joins(:projects)
+          .reorder(nil)
+          .distinct
+      end
     end
 
     def roadmap_layout
@@ -367,13 +381,13 @@ module EE
     end
 
     # Returns true if the user is a Reporter or higher on any namespace
-    # that is associated as a Zoekt::IndexedNamespace
+    # that is associated as a Zoekt::EnabledNamespace
     def has_zoekt_indexed_namespace?
       zoekt_indexed_namespaces.any?
     end
 
     def zoekt_indexed_namespaces
-      ::Zoekt::IndexedNamespace.where(
+      ::Search::Zoekt::EnabledNamespace.where(
         namespace: ::Namespace
           .from("(#{namespace_union_for_reporter_developer_maintainer_owned}) #{::Namespace.table_name}")
       )
@@ -405,6 +419,11 @@ module EE
       License.current.present?
     end
 
+    def update_onboarding_status(field, value)
+      onboarding_status[field] = value
+      save
+    end
+
     def using_license_seat?
       active? &&
         !internal? &&
@@ -434,12 +453,6 @@ module EE
 
     def group_managed_account?
       managing_group.present?
-    end
-
-    # This method is outdated, see https://gitlab.com/groups/gitlab-org/-/epics/8518.
-    # Use `managed_by_user?` instead.
-    def managed_by?(user)
-      self.group_managed_account? && self.managing_group.owned_by?(user)
     end
 
     def managed_by_group?(group)
@@ -608,11 +621,13 @@ module EE
     end
 
     def code_suggestions_add_on_available?
-      code_suggestions_add_on_available_namespace_ids.any?
+      return code_suggestions_add_on_available_namespace_ids.any? if gitlab_com_subscription?
+
+      GitlabSubscriptions::UserAddOnAssignment.by_user(self).for_active_code_suggestions_purchase.any?
     end
 
     def eligible_for_self_managed_code_suggestions?
-      return false if gitlab_saas?
+      return false if gitlab_com_subscription?
 
       active? && !bot? && !ghost?
     end

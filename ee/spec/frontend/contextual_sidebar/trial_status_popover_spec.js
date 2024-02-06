@@ -8,6 +8,7 @@ import TrialStatusPopover from 'ee/contextual_sidebar/components/trial_status_po
 import { mockTracking, unmockTracking } from 'helpers/tracking_helper';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import { __ } from '~/locale';
+import { stubExperiments } from 'helpers/experimentation_helper';
 
 Vue.config.ignoredElements = ['gl-emoji'];
 
@@ -19,6 +20,7 @@ describe('TrialStatusPopover component', () => {
   const defaultDaysRemaining = 20;
 
   const findGlPopover = () => wrapper.findComponent(GlPopover);
+  const findLearnAboutFeaturesBtn = () => wrapper.findByTestId('learn-about-features-btn');
 
   const expectTracking = (category, { action, ...options } = {}) => {
     return expect(trackingSpy).toHaveBeenCalledWith(category, action, { category, ...options });
@@ -32,11 +34,10 @@ describe('TrialStatusPopover component', () => {
           daysRemaining: defaultDaysRemaining,
           planName: 'Ultimate',
           plansHref: 'billing/path-for/group',
+          trialDiscoverPagePath: 'discover-path',
           targetId: 'target-element-identifier',
           createHandRaiseLeadPath: '/-/subscriptions/hand_raise_leads',
           trialEndDate: new Date('2021-02-21'),
-          trackAction: trackingEvents.contactSalesBtnClick.action,
-          trackLabel: trackingEvents.contactSalesBtnClick.label,
           user: {
             namespaceId: 'namespaceId',
             userName: 'userName',
@@ -115,8 +116,8 @@ describe('TrialStatusPopover component', () => {
     });
   });
 
-  it('tracks when the contact sales button is clicked', async () => {
-    expect(wrapper.findByTestId('contact-sales-block').attributes()).toMatchObject({
+  it('sets correct attributes to the contact sales button', () => {
+    expect(wrapper.findByTestId('contact-sales-btn').attributes()).toMatchObject({
       'data-create-hand-raise-lead-path': '/-/subscriptions/hand_raise_leads',
       'data-namespace-id': 'namespaceId',
       'data-user-name': 'userName',
@@ -124,13 +125,10 @@ describe('TrialStatusPopover component', () => {
       'data-last-name': 'lastName',
       'data-company-name': 'companyName',
       'data-glm-content': 'glmContent',
+      'data-track-category': trackingEvents.activeTrialCategory,
       'data-track-action': trackingEvents.contactSalesBtnClick.action,
       'data-track-label': trackingEvents.contactSalesBtnClick.label,
     });
-
-    await wrapper.findByTestId('contact-sales-btn').trigger('click');
-
-    expectTracking(trackingEvents.activeTrialCategory, trackingEvents.contactSalesBtnClick);
   });
 
   it('tracks when the compare button is clicked', () => {
@@ -144,10 +142,19 @@ describe('TrialStatusPopover component', () => {
       wrapper = createComponent({ providers: { daysRemaining: -5 } });
     });
 
-    it('tracks when the contact sales button is clicked', async () => {
-      await wrapper.findByTestId('contact-sales-btn').trigger('click');
-
-      expectTracking(trackingEvents.trialEndedCategory, trackingEvents.contactSalesBtnClick);
+    it('sets correct attributes to the contact sales button', () => {
+      expect(wrapper.findByTestId('contact-sales-btn').attributes()).toMatchObject({
+        'data-create-hand-raise-lead-path': '/-/subscriptions/hand_raise_leads',
+        'data-namespace-id': 'namespaceId',
+        'data-user-name': 'userName',
+        'data-first-name': 'firstName',
+        'data-last-name': 'lastName',
+        'data-company-name': 'companyName',
+        'data-glm-content': 'glmContent',
+        'data-track-category': trackingEvents.trialEndedCategory,
+        'data-track-action': trackingEvents.contactSalesBtnClick.action,
+        'data-track-label': trackingEvents.contactSalesBtnClick.label,
+      });
     });
 
     it('tracks when the compare button is clicked', () => {
@@ -218,6 +225,35 @@ describe('TrialStatusPopover component', () => {
         findGlPopover().vm.$emit('shown');
 
         expectTracking(trackingEvents.trialEndedCategory, trackingEvents.popoverShown);
+      });
+    });
+  });
+
+  describe('trial_discover_page experiment', () => {
+    describe('when experiment is control', () => {
+      beforeEach(() => {
+        stubExperiments({ trial_discover_page: 'control' });
+      });
+
+      it('does not render link to discover page', () => {
+        wrapper = createComponent({ providers: { daysRemaining: 5 }, mountFn: mount });
+
+        expect(wrapper.text()).not.toContain(__('Learn about features'));
+        expect(findLearnAboutFeaturesBtn().exists()).toBe(false);
+      });
+    });
+
+    describe('when experiment is candidate', () => {
+      beforeEach(() => {
+        stubExperiments({ trial_discover_page: 'candidate' });
+      });
+
+      it('renders link to discover page', () => {
+        wrapper = createComponent({ providers: { daysRemaining: 5 }, mountFn: mount });
+
+        expect(wrapper.text()).toContain(__('Learn about features'));
+        expect(findLearnAboutFeaturesBtn().exists()).toBe(true);
+        expect(findLearnAboutFeaturesBtn().attributes('href')).toBe('discover-path');
       });
     });
   });

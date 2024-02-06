@@ -114,13 +114,13 @@ RSpec.describe GroupsHelper, feature_category: :groups_and_projects do
     end
 
     it 'avoids N+1 queries' do
-      control_count = ActiveRecord::QueryRecorder.new do
+      control = ActiveRecord::QueryRecorder.new do
         helper.group_title(nested_group)
       end
 
       expect do
         helper.group_title(very_deep_nested_group)
-      end.not_to exceed_query_limit(control_count)
+      end.not_to exceed_query_limit(control)
     end
   end
 
@@ -490,6 +490,7 @@ RSpec.describe GroupsHelper, feature_category: :groups_and_projects do
           new_project_illustration: including('illustrations/project-create-new-sm'),
           empty_projects_illustration: including('illustrations/empty-state/empty-projects-md'),
           empty_subgroup_illustration: including('illustrations/empty-state/empty-subgroup-md'),
+          empty_search_illustration: including('illustrations/empty-state/empty-search-md'),
           render_empty_state: 'true',
           can_create_subgroups: 'true',
           can_create_projects: 'true'
@@ -532,24 +533,22 @@ RSpec.describe GroupsHelper, feature_category: :groups_and_projects do
   end
 
   describe "#enabled_git_access_protocol_options_for_group" do
-    let_it_be(:group) { create(:group) }
-
-    subject { helper.enabled_git_access_protocol_options_for_group(group) }
+    subject { helper.enabled_git_access_protocol_options_for_group }
 
     before do
-      allow(::Gitlab::CurrentSettings).to receive(:enabled_git_access_protocol).and_return(instance_setting)
+      expect(::Gitlab::CurrentSettings).to receive(:enabled_git_access_protocol).and_return(instance_setting)
     end
 
     context "instance setting is nil" do
       let(:instance_setting) { nil }
 
-      it { is_expected.to include([_("Both SSH and HTTP(S)"), "all"], [_("Only SSH"), "ssh"], [_("Only HTTP(S)"), "http"]) }
+      it { is_expected.to contain_exactly([_("Both SSH and HTTP(S)"), "all"], [_("Only SSH"), "ssh"], [_("Only HTTP(S)"), "http"]) }
     end
 
     context "instance setting is blank" do
-      let(:instance_setting) { '' }
+      let(:instance_setting) { nil }
 
-      it { is_expected.to include([_("Both SSH and HTTP(S)"), "all"], [_("Only SSH"), "ssh"], [_("Only HTTP(S)"), "http"]) }
+      it { is_expected.to contain_exactly([_("Both SSH and HTTP(S)"), "all"], [_("Only SSH"), "ssh"], [_("Only HTTP(S)"), "http"]) }
     end
 
     context "instance setting is ssh" do
@@ -570,38 +569,28 @@ RSpec.describe GroupsHelper, feature_category: :groups_and_projects do
 
     let_it_be(:group) { create(:group) }
 
-    context 'with feature flag disabled' do
+    context 'with nil group' do
+      let(:group) { nil }
+
+      it { is_expected.to eq(nil) }
+    end
+
+    context 'with current_user who has no permissions' do
       before do
-        stub_feature_flags(custom_emoji: false)
+        allow(helper).to receive(:current_user).and_return(create(:user))
       end
 
       it { is_expected.to eq(nil) }
     end
 
-    context 'with feature flag enabled' do
-      context 'with nil group' do
-        let(:group) { nil }
-
-        it { is_expected.to eq(nil) }
+    context 'with current_user who has permissions' do
+      before do
+        user = create(:user)
+        group.add_owner(user)
+        allow(helper).to receive(:current_user).and_return(user)
       end
 
-      context 'with current_user who has no permissions' do
-        before do
-          allow(helper).to receive(:current_user).and_return(create(:user))
-        end
-
-        it { is_expected.to eq(nil) }
-      end
-
-      context 'with current_user who has permissions' do
-        before do
-          user = create(:user)
-          group.add_owner(user)
-          allow(helper).to receive(:current_user).and_return(user)
-        end
-
-        it { is_expected.to eq(new_group_custom_emoji_path(group)) }
-      end
+      it { is_expected.to eq(new_group_custom_emoji_path(group)) }
     end
   end
 

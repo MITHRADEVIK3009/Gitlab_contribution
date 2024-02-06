@@ -4,7 +4,6 @@ module Gitlab
   module Search
     module Zoekt
       class Client # rubocop:disable Search/NamespacedClass
-        include Gitlab::Utils::StrongMemoize
         include ::Gitlab::Loggable
         INDEXING_TIMEOUT_S = 30.minutes.to_i
 
@@ -16,11 +15,13 @@ module Gitlab
           delegate :search, :index, :delete, :truncate, to: :instance
         end
 
-        def search(query, num:, project_ids:, node_id:)
+        def search(query, num:, project_ids:, node_id:, search_mode:)
           start = Time.current
 
+          q = format_query(query, search_mode: search_mode)
+
           payload = {
-            Q: query,
+            Q: q,
             Opts: {
               TotalMaxMatchCount: num,
               NumContextLines: 1
@@ -38,12 +39,7 @@ module Gitlab
           raise 'Node can not be found' unless target_node
 
           with_node_exception_handling(target_node) do
-            response = post_request(
-              join_url(target_node.search_base_url, path),
-              payload,
-              allow_local_requests: true,
-              basic_auth: basic_auth_params
-            )
+            response = post_request(join_url(target_node.search_base_url, path), payload)
 
             log_error('Zoekt search failed', status: response.code, response: response.body) unless response.success?
 
@@ -54,33 +50,30 @@ module Gitlab
         end
 
         def index(project, node_id, force: false)
-          target_node = node(node_id)
-          with_node_exception_handling(target_node) do
-            response = zoekt_indexer_post('/indexer/index', indexing_payload(project, force: force), node_id)
+          raise 'Node can not be found' unless node(node_id)
 
-            raise "Request failed with: #{response.inspect}" unless response.success?
+          response = zoekt_indexer_post('/indexer/index', indexing_payload(project, force: force), node_id)
 
-            parsed_response = parse_response(response)
-            raise parsed_response['Error'] if parsed_response['Error']
+          raise "Request failed with: #{response.inspect}" unless response.success?
 
-            response
-          end
+          parsed_response = parse_response(response)
+          raise parsed_response['Error'] if parsed_response['Error']
+
+          response
         end
 
         def delete(node_id:, project_id:)
           target_node = node(node_id)
           raise 'Node can not be found' unless target_node
 
-          with_node_exception_handling(target_node) do
-            response = delete_request(join_url(target_node.index_base_url, "/indexer/index/#{project_id}"))
+          response = delete_request(join_url(target_node.index_base_url, "/indexer/index/#{project_id}"))
 
-            raise "Request failed with: #{response.inspect}" unless response.success?
+          raise "Request failed with: #{response.inspect}" unless response.success?
 
-            parsed_response = parse_response(response)
-            raise parsed_response['Error'] if parsed_response['Error']
+          parsed_response = parse_response(response)
+          raise parsed_response['Error'] if parsed_response['Error']
 
-            response
-          end
+          response
         end
 
         def truncate
@@ -93,7 +86,7 @@ module Gitlab
 
         def post_request(url, payload = {}, **options)
           defaults = {
-            headers: { "Content-Type" => "application/json" },
+            headers: { 'Content-Type' => 'application/json' },
             body: payload.to_json,
             allow_local_requests: true,
             basic_auth: basic_auth_params
@@ -243,6 +236,17 @@ module Gitlab
 
         def log_error(message, payload = {})
           logger.error(build_structured_payload(**payload.merge(message: message)))
+        end
+
+        def format_query(query, search_mode:)
+          case search_mode.to_sym
+          when :exact
+            ::Search::Zoekt::Query.new(query).exact_search_query
+          when :regex
+            query
+          else
+            raise ArgumentError, 'Not a valid search_mode'
+          end
         end
       end
     end

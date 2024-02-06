@@ -15,6 +15,7 @@ import {
   PQL_MODAL_FOOTER_TEXT,
 } from 'ee/hand_raise_leads/hand_raise_lead/constants';
 import * as SubscriptionsApi from 'ee/api/subscriptions_api';
+import * as CalloutsApi from 'ee/api/callouts_api';
 import { FORM_DATA } from './mock_data';
 
 Vue.use(VueApollo);
@@ -28,6 +29,7 @@ describe('HandRaiseLeadButton', () => {
       provide: {
         small: false,
         createHandRaiseLeadPath: '/-/subscriptions/hand_raise_leads',
+        dismissFeatureId: undefined,
         user: {
           namespaceId: '1',
           userName: 'joe',
@@ -168,6 +170,7 @@ describe('HandRaiseLeadButton', () => {
   });
 
   describe('when provided with CTA tracking options', () => {
+    const category = 'category';
     const action = 'click_button';
     const label = 'contact sales';
     const experiment = 'some_experiment';
@@ -178,48 +181,40 @@ describe('HandRaiseLeadButton', () => {
 
       beforeEach(() => {
         wrapper = createComponent({
-          ctaTracking: { action, label, property, value, experiment },
+          ctaTracking: { category, action, label, property, value, experiment },
         });
-        trackingSpy = mockTracking(undefined, wrapper.element, jest.spyOn);
+        trackingSpy = mockTracking(category, wrapper.element, jest.spyOn);
       });
 
       it('sets up tracking on the CTA button', () => {
         const button = findButton();
 
-        expect(button.attributes()).toMatchObject({
-          'data-track-action': action,
-          'data-track-label': label,
-          'data-track-property': property,
-          'data-track-value': value,
-          'data-track-experiment': experiment,
+        button.vm.$emit('click');
+
+        expect(trackingSpy).toHaveBeenCalledWith(category, action, {
+          category,
+          label,
+          property,
+          value,
+          experiment,
         });
-
-        button.trigger('click');
-
-        expect(trackingSpy).toHaveBeenCalledWith('_category_', action, { label, property, value });
       });
     });
 
     describe('when provided with some of the CTA tracking options', () => {
       beforeEach(() => {
         wrapper = createComponent({
-          ctaTracking: { action, label, experiment },
+          ctaTracking: { category, action, label, experiment },
         });
-        trackingSpy = mockTracking(undefined, wrapper.element, jest.spyOn);
+        trackingSpy = mockTracking(category, wrapper.element, jest.spyOn);
       });
 
       it('sets up tracking on the CTA button', () => {
         const button = findButton();
 
-        expect(button.attributes()).toMatchObject({
-          'data-track-action': action,
-          'data-track-label': label,
-          'data-track-experiment': experiment,
-        });
+        button.vm.$emit('click');
 
-        button.trigger('click');
-
-        expect(trackingSpy).toHaveBeenCalledWith('_category_', action, { label });
+        expect(trackingSpy).toHaveBeenCalledWith(category, action, { label, experiment, category });
       });
     });
 
@@ -228,15 +223,13 @@ describe('HandRaiseLeadButton', () => {
         wrapper = createComponent({
           ctaTracking: { label },
         });
-        trackingSpy = mockTracking(undefined, wrapper.element, jest.spyOn);
+        trackingSpy = mockTracking(category, wrapper.element, jest.spyOn);
       });
 
       it('does not track when action is missing', () => {
         const button = findButton();
 
-        expect(button.attributes()).toMatchObject({ 'data-track-label': label });
-
-        button.trigger('click');
+        button.vm.$emit('click');
 
         expect(trackingSpy).not.toHaveBeenCalled();
       });
@@ -277,7 +270,8 @@ describe('HandRaiseLeadButton', () => {
 
   describe('form', () => {
     beforeEach(async () => {
-      wrapper = createComponent();
+      wrapper = createComponent({ dismissFeatureId: '_dismiss_feature_id_' });
+      jest.spyOn(CalloutsApi, 'dismissUsersCallouts').mockResolvedValue();
       trackingSpy = mockTracking(undefined, wrapper.element, jest.spyOn);
       await fillForm({ stateRequired: true, comment: 'comment' });
     });
@@ -320,6 +314,10 @@ describe('HandRaiseLeadButton', () => {
           label: 'hand_raise_lead_form',
         });
       });
+
+      it('dismisses banner with lead button', () => {
+        expect(CalloutsApi.dismissUsersCallouts).toHaveBeenCalledWith('_dismiss_feature_id_');
+      });
     });
 
     describe('failed submission', () => {
@@ -333,6 +331,10 @@ describe('HandRaiseLeadButton', () => {
         expect(trackingSpy).toHaveBeenCalledWith(undefined, 'hand_raise_submit_form_failed', {
           label: 'hand_raise_lead_form',
         });
+      });
+
+      it('does not dismiss banner with lead button', () => {
+        expect(CalloutsApi.dismissUsersCallouts).not.toHaveBeenCalled();
       });
     });
 

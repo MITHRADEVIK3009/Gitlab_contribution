@@ -107,6 +107,22 @@ RSpec.describe Gitlab::GonHelper do
     end
   end
 
+  describe '#push_frontend_ability' do
+    it 'pushes an ability to the frontend' do
+      user = create(:user)
+      gon = class_double('Gon')
+      allow(helper)
+        .to receive(:gon)
+        .and_return(gon)
+
+      expect(gon)
+        .to receive(:push)
+        .with({ abilities: { 'logIn' => true } }, true)
+
+      helper.push_frontend_ability(ability: :log_in, user: user)
+    end
+  end
+
   describe '#push_frontend_feature_flag' do
     before do
       skip_feature_flags_yaml_validation
@@ -194,20 +210,6 @@ RSpec.describe Gitlab::GonHelper do
 
       context 'when Gitlab.com? is false' do
         let(:is_gitlab_com) { false }
-
-        it "doesn't set the analytics_url and analytics_id" do
-          expect(gon).not_to receive(:analytics_url=)
-          expect(gon).not_to receive(:analytics_id=)
-
-          helper.add_browsersdk_tracking
-        end
-      end
-
-      context 'when feature flag is false' do
-        before do
-          stub_feature_flags(browsersdk_tracking: false)
-          stub_feature_flags(gl_analytics_tracking: false)
-        end
 
         it "doesn't set the analytics_url and analytics_id" do
           expect(gon).not_to receive(:analytics_url=)

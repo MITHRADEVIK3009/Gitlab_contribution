@@ -265,7 +265,7 @@ This enables us to integrate Vue components without changing how the form submit
     = form.text_field :email, class: 'form-control gl-form-input', data: { js_name: 'email' }
 ```
 
-> The `js_name` data attribute is used as the key in the resulting JavaScript object.
+The `js_name` data attribute is used as the key in the resulting JavaScript object.
 For example `= form.text_field :email, data: { js_name: 'fooBarBaz' }` would be translated
 to `{ fooBarBaz: { name: 'user[email]', id: 'user_email', value: '' } }`
 
@@ -349,6 +349,31 @@ return new Vue({
     });
   },
 });
+```
+
+#### Accessing abilities
+
+After pushing an ability to the [frontend](../permissions/authorizations.md#frontend),
+use the [`provide` and `inject`](https://v2.vuejs.org/v2/api/#provide-inject)
+mechanisms in Vue to make abilities available to any descendant components
+in a Vue application. The `glAbilties` object is already provided in
+`commons/vue.js`, so only the mixin is required to use the flags:
+
+```javascript
+// An arbitrary descendant component
+
+import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
+
+export default {
+  // ...
+  mixins: [glAbilitiesMixin()],
+  // ...
+  created() {
+    if (this.glAbilities.someAbility) {
+      // ...
+    }
+  },
+}
 ```
 
 #### Accessing feature flags
@@ -543,7 +568,7 @@ Based on the Vue guidance:
 - **Do not** use or create a JavaScript class in your [data function](https://v2.vuejs.org/v2/api/#data).
 - **Do not** add new JavaScript class implementations.
 - **Do** use [GraphQL](../api_graphql_styleguide.md), [Vuex](vuex.md) or a set of components if
-cannot use primitives or objects.
+  cannot use primitives or objects.
 - **Do** maintain existing implementations using such approaches.
 - **Do** Migrate components to a pure object model when there are substantial changes to it.
 - **Do** add business logic to helpers or utilities, so you can test them separately from your component.
@@ -555,7 +580,7 @@ Additional reasons why having a JavaScript class presents maintainability issues
 - After a class is created, it can be extended in a way that can infringe Vue reactivity and best practices.
 - A class adds a layer of abstraction, which makes the component API and its inner workings less clear.
 - It makes it harder to test. Because the class is instantiated by the component data function, it is
-harder to 'manage' component and class separately.
+  harder to 'manage' component and class separately.
 - Adding Object Oriented Principles (OOP) to a functional codebase adds another way of writing code, reducing consistency and clarity.
 
 ## Style guide
@@ -641,7 +666,7 @@ export default {
 }
 ```
 
-#### Prefix function and file names with `use`
+#### Prefix function and filenames with `use`
 
 Common naming convention in Vue for composables is to prefix them with `use` and then refer to composable functionality briefly (`useBreakpoints`, `useGeolocation` etc). The same rule applies to the `.js` files containing composables - they should start with `use_` even if the file contains more than one composable.
 
@@ -831,7 +856,7 @@ describe('~/todos/app.vue', () => {
 
 1. Test any directive that defines if/how child component is rendered (for example, `v-if` and `v-for`).
 1. Test any props we are passing to child components (especially if the prop is calculated in the
-component under test, with the `computed` property, for example). Remember to use `.props()` and not `.vm.someProp`.
+   component under test, with the `computed` property, for example). Remember to use `.props()` and not `.vm.someProp`.
 1. Test we react correctly to any events emitted from child components:
 
   ```javascript
@@ -918,7 +943,7 @@ You should only apply to be a Vue.js expert when your own merge requests and you
 
 ## Vue 2 -> Vue 3 Migration
 
-> This section is added temporarily to support the efforts to migrate the codebase from Vue 2.x to Vue 3.x
+> - This section is added temporarily to support the efforts to migrate the codebase from Vue 2.x to Vue 3.x
 
 We recommend to minimize adding certain features to the codebase to prevent increasing
 the tech debt for the eventual migration:

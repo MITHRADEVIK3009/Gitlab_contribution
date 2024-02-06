@@ -4,6 +4,10 @@ class NamespaceSetting < ApplicationRecord
   include CascadingNamespaceSettingAttribute
   include Sanitizable
   include ChronicDurationAttribute
+  include IgnorableColumns
+
+  ignore_column :project_import_level, remove_with: '16.10', remove_after: '2024-02-22'
+  ignore_column :third_party_ai_features_enabled, remove_with: '16.10', remove_after: '2024-02-22'
 
   cascading_attr :delayed_project_removal
   cascading_attr :toggle_security_policy_custom_ci
@@ -12,7 +16,7 @@ class NamespaceSetting < ApplicationRecord
   belongs_to :namespace, inverse_of: :namespace_settings
 
   enum jobs_to_be_done: { basics: 0, move_repository: 1, code_storage: 2, exploring: 3, ci: 4, other: 5 }, _suffix: true
-  enum enabled_git_access_protocol: { all: 0, ssh: 1, http: 2, ssh_certificates: 3 }, _suffix: true
+  enum enabled_git_access_protocol: { all: 0, ssh: 1, http: 2 }, _suffix: true
 
   attribute :default_branch_protection_defaults, default: -> { {} }
 

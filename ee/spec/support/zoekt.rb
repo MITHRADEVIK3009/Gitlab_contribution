@@ -25,13 +25,26 @@ module Zoekt
     module_function :zoekt_truncate_index!
 
     def zoekt_ensure_namespace_indexed!(namespace)
-      ::Zoekt::IndexedNamespace.find_or_create_by!(node: zoekt_node, namespace: namespace.root_ancestor)
+      root_namespace = namespace.root_ancestor
+      zoekt_enabled_namespace = ::Search::Zoekt::EnabledNamespace.find_or_create_by!(namespace: root_namespace)
+      index = ::Search::Zoekt::Index.find_or_create_by!(zoekt_enabled_namespace: zoekt_enabled_namespace,
+        node: zoekt_node,
+        namespace_id: root_namespace.id)
+      index.update!(state: :ready)
     end
 
     def zoekt_ensure_project_indexed!(project)
       zoekt_ensure_namespace_indexed!(project.namespace)
 
       project.repository.update_zoekt_index!
+      # Add delay to allow Zoekt wbeserver to finish the indexing
+      10.times do
+        results = Gitlab::Search::Zoekt::Client.new.search('.*', num: 1, project_ids: [project.id],
+          node_id: zoekt_node.id, search_mode: :regex)
+        break if results[:Result][:FileCount] > 0
+
+        sleep 0.01
+      end
     end
   end
 end

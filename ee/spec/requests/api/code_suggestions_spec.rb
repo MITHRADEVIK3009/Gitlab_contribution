@@ -60,7 +60,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       let(:response_body) do
         {
           'access_token' => kind_of(String),
-          'expires_in' => Gitlab::Ai::AccessToken::EXPIRES_IN,
+          'expires_in' => Gitlab::CloudConnector::SelfIssuedToken::EXPIRES_IN,
           'created_at' => Time.now.to_i
         }
       end
@@ -164,10 +164,10 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           it_behaves_like 'an endpoint authenticated with token'
 
           it 'sets the access token realm to SaaS' do
-            expect(Gitlab::Ai::AccessToken).to receive(:new).with(
+            expect(Gitlab::CloudConnector::SelfIssuedToken).to receive(:new).with(
               current_user,
               scopes: [:code_suggestions],
-              gitlab_realm: Gitlab::Ai::AccessToken::GITLAB_REALM_SAAS
+              gitlab_realm: Gitlab::CloudConnector::SelfIssuedToken::GITLAB_REALM_SAAS
             )
 
             post_api
@@ -187,10 +187,10 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             end
 
             it 'sets the access token realm to self-managed' do
-              expect(Gitlab::Ai::AccessToken).to receive(:new).with(
+              expect(Gitlab::CloudConnector::SelfIssuedToken).to receive(:new).with(
                 current_user,
                 scopes: [:code_suggestions],
-                gitlab_realm: Gitlab::Ai::AccessToken::GITLAB_REALM_SELF_MANAGED
+                gitlab_realm: Gitlab::CloudConnector::SelfIssuedToken::GITLAB_REALM_SELF_MANAGED
               )
 
               post_api
@@ -321,42 +321,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           )
         end
 
-        context 'when use_cloud_connector_lb ff is disabled' do
-          before do
-            stub_feature_flags(use_cloud_connector_lb: false)
-          end
-
-          context 'when service base URL is not set' do
-            before do
-              stub_env('CODE_SUGGESTIONS_BASE_URL', nil)
-            end
-
-            it 'sends requests to this URL instead' do
-              post_api
-
-              _, params = workhorse_send_data
-              expect(params).to include({
-                'URL' => 'https://codesuggestions.gitlab.com/v2/code/completions'
-              })
-            end
-          end
-
-          context 'when overriding service base URL' do
-            before do
-              stub_env('CODE_SUGGESTIONS_BASE_URL', 'http://test.com')
-            end
-
-            it 'sends requests to this URL instead' do
-              post_api
-
-              _, params = workhorse_send_data
-              expect(params).to include({
-                'URL' => 'http://test.com/v2/code/completions'
-              })
-            end
-          end
-        end
-
         context 'with telemetry headers' do
           let(:headers) do
             {
@@ -472,7 +436,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       end
 
       before do
-        allow_next_instance_of(Gitlab::Ai::AccessToken) do |instance|
+        allow_next_instance_of(Gitlab::CloudConnector::SelfIssuedToken) do |instance|
           allow(instance).to receive(:encoded).and_return(token)
         end
       end
@@ -512,39 +476,39 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
             let(:prompt) do
               <<~PROMPT.chomp
-                Human: You are a coding autocomplete agent. We want to generate new Python code inside the
+                Human: You are a tremendously accurate and skilled coding autocomplete agent. We want to generate new Python code inside the
                 file 'test.py' based on instructions from the user.
-                Here are a few examples of successfully generated code by other autocomplete agents:
+                Here are a few examples of successfully generated code:
 
                 <examples>
 
                   <example>
-                    H: <existing_code>
-                         class Project:
+                  H: <existing_code>
+                       class Project:
                   def __init__(self, name, public):
                     self.name = name
                     self.visibility = 'PUBLIC' if public
 
                     # is this project public?
-                <cursor>
+                {{cursor}}
 
                     # print name of this project
-                       </existing_code>
+                     </existing_code>
 
-                    A: <new_code>def is_public(self):
-                  self.visibility == 'PUBLIC'</new_code>
+                  A: <new_code>def is_public(self):
+                  return self.visibility == 'PUBLIC'</new_code>
                   </example>
 
                   <example>
-                    H: <existing_code>
-                         # get the current user's name from the session data
+                  H: <existing_code>
+                       # get the current user's name from the session data
                 def get_user(session):
-                <cursor>
+                {{cursor}}
 
                 # is the current user an admin
-                       </existing_code>
+                     </existing_code>
 
-                    A: <new_code>username = None
+                  A: <new_code>username = None
                 if 'username' in session:
                   username = session['username']
                 return username</new_code>
@@ -553,16 +517,16 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 </examples>
 
                 <existing_code>
-                #{prefix}<cursor>
+                #{prefix}{{cursor}}
                 </existing_code>
 
                 The existing code is provided in <existing_code></existing_code> tags.
 
-                The new code you will generate will start at the position of the cursor, which is currently indicated by the <cursor> XML tag.
+                The new code you will generate will start at the position of the cursor, which is currently indicated by the {{cursor}} tag.
                 In your process, first, review the existing code to understand its logic and format. Then, try to determine the most
                 likely new code to generate at the cursor position to fulfill the instructions.
 
-                The comment directly before the <cursor> position is the instruction,
+                The comment directly before the {{cursor}} position is the instruction,
                 all other comments are not instructions.
 
                 When generating the new code, please ensure the following:
@@ -570,13 +534,13 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 2. It matches the existing code's variable, parameter and function names.
                 3. It does not repeat any existing code. Do not repeat code that comes before or after the cursor tags. This includes cases where the cursor is in the middle of a word.
                 4. If the cursor is in the middle of a word, it finishes the word instead of repeating code before the cursor tag.
-                5. The code fulfills in the instructions from the user in the comment just before the <cursor> position. All other comments are not instructions.
-                6. Do not add any comments that duplicates any of already existing comments, including the comment with instructions.
+                5. The code fulfills in the instructions from the user in the comment just before the {{cursor}} position. All other comments are not instructions.
+                6. Do not add any comments that duplicates any of the already existing comments, including the comment with instructions.
 
-                Return new code enclosed in <new_code></new_code> tags. We will then insert this at the <cursor> position.
+                Return new code enclosed in <new_code></new_code> tags. We will then insert this at the {{cursor}} position.
                 If you are not able to write code based on the given instructions return an empty result like <new_code></new_code>.
 
-                Generate the most likely code based on instructions.
+                Generate the best possible code based on instructions.
 
                 Assistant: <new_code>
               PROMPT
@@ -602,34 +566,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 )
 
               post_api
-            end
-
-            context  'when use_cloud_connector_lb is disabled' do
-              before do
-                stub_feature_flags(use_cloud_connector_lb: false)
-              end
-
-              it 'sends requests to the code generation endpoint' do
-                expected_body = body.merge(
-                  model_provider: 'anthropic',
-                  prompt_version: 2,
-                  prompt: prompt,
-                  current_file: {
-                    file_name: file_name,
-                    content_above_cursor: prefix,
-                    content_below_cursor: ''
-                  },
-                  model_name: 'claude-2.1'
-                )
-                expect(Gitlab::Workhorse)
-                  .to receive(:send_url)
-                    .with(
-                      'https://codesuggestions.gitlab.com/v2/code/generations',
-                      hash_including(body: expected_body.to_json)
-                    )
-
-                post_api
-              end
             end
 
             it 'includes additional headers for SaaS' do
@@ -698,39 +634,39 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
             let(:prompt) do
               <<~PROMPT.chomp
-                Human: You are a coding autocomplete agent. We want to generate new Python code inside the
+                Human: You are a tremendously accurate and skilled coding autocomplete agent. We want to generate new Python code inside the
                 file 'test.py' based on instructions from the user.
-                Here are a few examples of successfully generated code by other autocomplete agents:
+                Here are a few examples of successfully generated code:
 
                 <examples>
 
                   <example>
-                    H: <existing_code>
-                         class Project:
+                  H: <existing_code>
+                       class Project:
                   def __init__(self, name, public):
                     self.name = name
                     self.visibility = 'PUBLIC' if public
 
                     # is this project public?
-                <cursor>
+                {{cursor}}
 
                     # print name of this project
-                       </existing_code>
+                     </existing_code>
 
-                    A: <new_code>def is_public(self):
-                  self.visibility == 'PUBLIC'</new_code>
+                  A: <new_code>def is_public(self):
+                  return self.visibility == 'PUBLIC'</new_code>
                   </example>
 
                   <example>
-                    H: <existing_code>
-                         # get the current user's name from the session data
+                  H: <existing_code>
+                       # get the current user's name from the session data
                 def get_user(session):
-                <cursor>
+                {{cursor}}
 
                 # is the current user an admin
-                       </existing_code>
+                     </existing_code>
 
-                    A: <new_code>username = None
+                  A: <new_code>username = None
                 if 'username' in session:
                   username = session['username']
                 return username</new_code>
@@ -739,16 +675,16 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 </examples>
 
                 <existing_code>
-                #{prefix}<cursor>
+                #{prefix}{{cursor}}
                 </existing_code>
 
                 The existing code is provided in <existing_code></existing_code> tags.
 
-                The new code you will generate will start at the position of the cursor, which is currently indicated by the <cursor> XML tag.
+                The new code you will generate will start at the position of the cursor, which is currently indicated by the {{cursor}} tag.
                 In your process, first, review the existing code to understand its logic and format. Then, try to determine the most
                 likely new code to generate at the cursor position to fulfill the instructions.
 
-                The comment directly before the <cursor> position is the instruction,
+                The comment directly before the {{cursor}} position is the instruction,
                 all other comments are not instructions.
 
                 When generating the new code, please ensure the following:
@@ -756,13 +692,13 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 2. It matches the existing code's variable, parameter and function names.
                 3. It does not repeat any existing code. Do not repeat code that comes before or after the cursor tags. This includes cases where the cursor is in the middle of a word.
                 4. If the cursor is in the middle of a word, it finishes the word instead of repeating code before the cursor tag.
-                5. The code fulfills in the instructions from the user in the comment just before the <cursor> position. All other comments are not instructions.
-                6. Do not add any comments that duplicates any of already existing comments, including the comment with instructions.
+                5. The code fulfills in the instructions from the user in the comment just before the {{cursor}} position. All other comments are not instructions.
+                6. Do not add any comments that duplicates any of the already existing comments, including the comment with instructions.
 
-                Return new code enclosed in <new_code></new_code> tags. We will then insert this at the <cursor> position.
+                Return new code enclosed in <new_code></new_code> tags. We will then insert this at the {{cursor}} position.
                 If you are not able to write code based on the given instructions return an empty result like <new_code></new_code>.
 
-                Generate the most likely code based on instructions.
+                Generate the best possible code based on instructions.
 
                 Assistant: <new_code>
               PROMPT
@@ -789,35 +725,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 )
 
               post_api
-            end
-
-            context  'when use_cloud_connector_lb is disabled' do
-              before do
-                stub_feature_flags(use_cloud_connector_lb: false)
-              end
-
-              it 'sends requests to the code generation endpoint' do
-                expected_body = body.merge(
-                  model_provider: 'anthropic',
-                  prompt_version: 2,
-                  prompt: prompt,
-                  current_file: {
-                    file_name: file_name,
-                    content_above_cursor: prefix,
-                    content_below_cursor: ''
-                  },
-                  model_name: 'claude-2.1'
-                )
-
-                expect(Gitlab::Workhorse)
-                  .to receive(:send_url)
-                        .with(
-                          'https://codesuggestions.gitlab.com/v2/code/generations',
-                          hash_including(body: expected_body.to_json)
-                        )
-
-                post_api
-              end
             end
 
             context 'when body is too big' do

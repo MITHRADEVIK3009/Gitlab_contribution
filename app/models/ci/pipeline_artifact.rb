@@ -4,11 +4,15 @@
 
 module Ci
   class PipelineArtifact < Ci::ApplicationRecord
+    include Ci::Partitionable
     include UpdateProjectStatistics
     include Artifactable
     include FileStoreMounter
     include Lockable
     include Presentable
+    include SafelyChangeColumnDefault
+
+    columns_changing_default :partition_id
 
     FILE_SIZE_LIMIT = 10.megabytes.freeze
     EXPIRATION_DATE = 1.week.freeze
@@ -30,6 +34,8 @@ module Ci
     validates :file_store, presence: true, inclusion: { in: ObjectStorage::SUPPORTED_STORES }
     validates :size, presence: true, numericality: { less_than_or_equal_to: FILE_SIZE_LIMIT }
     validates :file_type, presence: true
+
+    partitionable scope: :pipeline
 
     mount_file_store_uploader Ci::PipelineArtifactUploader
 

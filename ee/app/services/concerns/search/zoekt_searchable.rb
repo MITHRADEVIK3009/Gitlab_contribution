@@ -10,6 +10,7 @@ module Search
       return false unless ::License.feature_available?(:zoekt_code_search)
       return false if current_user && !current_user.enabled_zoekt?
       return false unless zoekt_searchable_scope?
+      return false if skip_api?
 
       zoekt_node_available_for_search?
     end
@@ -32,11 +33,16 @@ module Search
 
     def zoekt_nodes
       # Note: there will be more zoekt nodes whenever replicas are introduced.
-      @zoekt_nodes ||= ::Search::Zoekt::Node.for_namespace(zoekt_searchable_scope.root_ancestor.id)
+      @zoekt_nodes ||= zoekt_searchable_scope.root_ancestor.zoekt_enabled_namespace.nodes
     end
 
     def zoekt_node_available_for_search?
       ::Search::Zoekt::CircuitBreaker.new(*zoekt_nodes).operational?
+    end
+
+    def skip_api?
+      params[:source] == 'api' &&
+        Feature.disabled?(:zoekt_search_api, zoekt_searchable_scope&.root_ancestor, type: :ops)
     end
 
     def zoekt_search_results
@@ -47,7 +53,8 @@ module Search
         node_id: zoekt_node_id,
         order_by: params[:order_by],
         sort: params[:sort],
-        filters: { language: params[:language] }
+        filters: { language: params[:language] },
+        modes: { regex: params[:regex] }
       )
     end
   end

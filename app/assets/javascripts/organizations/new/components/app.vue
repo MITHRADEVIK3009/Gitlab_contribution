@@ -42,7 +42,12 @@ export default {
         } = await this.$apollo.mutate({
           mutation: organizationCreateMutation,
           variables: {
-            input: { name: formValues.name, path: formValues.path, avatar: formValues.avatar },
+            input: {
+              name: formValues.name,
+              path: formValues.path,
+              description: formValues.description,
+              avatar: formValues.avatar,
+            },
           },
           context: {
             hasUpload: formValues.avatar instanceof File,
@@ -75,7 +80,6 @@ export default {
 
 <template>
   <div class="gl-py-6">
-    <form-errors-alert v-model="errors" />
     <h1 class="gl-mt-0 gl-font-size-h-display">{{ $options.i18n.pageTitle }}</h1>
     <p>
       <gl-sprintf :message="$options.i18n.pageDescription">
@@ -84,6 +88,7 @@ export default {
         >
       </gl-sprintf>
     </p>
+    <form-errors-alert v-model="errors" :scroll-on-error="true" />
     <new-edit-form :loading="loading" @submit="onSubmit" />
   </div>
 </template>

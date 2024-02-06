@@ -26,6 +26,15 @@ module EE
           argument :health_status_widget, ::Types::WorkItems::Widgets::HealthStatusInputType,
                    required: false,
                    description: 'Input for health status widget.'
+
+          argument :color_widget, ::Types::WorkItems::Widgets::ColorInputType,
+                   required: false,
+                   description: 'Input for color widget.'
+
+          argument :rolledup_dates_widget, ::Types::WorkItems::Widgets::RolledupDatesInputType,
+                   required: false,
+                   description: 'Input for rolledup dates widget.',
+                   alpha: { milestone: '16.9' }
         end
       end
     end

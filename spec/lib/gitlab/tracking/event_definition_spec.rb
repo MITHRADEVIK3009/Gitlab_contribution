@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Tracking::EventDefinition do
+RSpec.describe Gitlab::Tracking::EventDefinition, feature_category: :service_ping do
   let(:attributes) do
     {
       description: 'Created issues',
@@ -15,8 +15,10 @@ RSpec.describe Gitlab::Tracking::EventDefinition do
       product_stage: 'growth',
       product_section: 'dev',
       product_group: 'group::product analytics',
-      distribution: %w[ee ce],
-      tier: %w[free premium ultimate]
+      distributions: %w[ee ce],
+      tiers: %w[free premium ultimate],
+      introduced_by_url: "https://gitlab.com/example/-/merge_requests/123",
+      milestone: '1.6'
     }
   end
 
@@ -29,10 +31,6 @@ RSpec.describe Gitlab::Tracking::EventDefinition do
     dir = File.dirname(path)
     FileUtils.mkdir_p(dir)
     File.write(path, content)
-  end
-
-  it 'has all definitions valid' do
-    expect { described_class.definitions }.not_to raise_error
   end
 
   it 'has no duplicated actions in InternalEventTracking events', :aggregate_failures do
@@ -85,10 +83,8 @@ RSpec.describe Gitlab::Tracking::EventDefinition do
         attributes[attribute] = value
       end
 
-      it 'raise exception' do
-        expect(Gitlab::ErrorTracking).to receive(:track_and_raise_for_dev_exception).at_least(:once).with(instance_of(Gitlab::Tracking::InvalidEventError))
-
-        described_class.new(path, attributes).validate!
+      it 'has validation errors' do
+        expect(described_class.new(path, attributes).validation_errors).not_to be_empty
       end
     end
   end

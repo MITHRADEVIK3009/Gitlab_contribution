@@ -427,7 +427,7 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
 
         enable_admin_mode!(admin) if enable_admin_mode
 
-        allow(ClickHouse::Client).to receive(:database_configured?).with(:main).and_return(clickhouse_configured)
+        allow(::Gitlab::ClickHouse).to receive(:configured?).and_return(clickhouse_configured)
       end
 
       let(:current_user) { is_admin ? admin : user }
@@ -565,28 +565,19 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     let_it_be_with_reload(:second_group) { create(:group) }
 
     context 'when on .org or .com' do
-      where(:licensed, :user_code_suggestions_setting, :flag_enabled,
-        :group_1_cs_setting, :group_2_cs_setting, :cs_matcher) do
-        true  | false | false | false | false | be_disallowed(:access_code_suggestions)
-        true  | true  | false | false | false | be_disallowed(:access_code_suggestions)
-        true  | false | false | false | true  | be_disallowed(:access_code_suggestions)
-        true  | true  | false | false | true  | be_allowed(:access_code_suggestions)
-        true  | false | false | true  | true  | be_disallowed(:access_code_suggestions)
-        true  | true  | false | true  | true  | be_allowed(:access_code_suggestions)
-        true  | false | true  | true  | true  | be_allowed(:access_code_suggestions)
-        false | false | false | false | false | be_disallowed(:access_code_suggestions)
-        false | true  | false | false | false | be_disallowed(:access_code_suggestions)
-        false | false | false | false | true  | be_disallowed(:access_code_suggestions)
-        false | true  | false | false | true  | be_allowed(:access_code_suggestions)
-        false | false | false | true  | true  | be_disallowed(:access_code_suggestions)
-        false | true  | false | true  | true  | be_allowed(:access_code_suggestions)
+      where(:licensed, :group_1_cs_setting, :group_2_cs_setting, :cs_matcher) do
+        true  | false | false | be_disallowed(:access_code_suggestions)
+        true  | false | true  | be_allowed(:access_code_suggestions)
+        true  | true  | true  | be_allowed(:access_code_suggestions)
+        false | false | false | be_disallowed(:access_code_suggestions)
+        false | false | true  | be_allowed(:access_code_suggestions)
+        false | true  | true  | be_allowed(:access_code_suggestions)
       end
 
       with_them do
         before do
           allow(::Gitlab).to receive(:org_or_com?).and_return(true)
 
-          current_user.update_attribute(:code_suggestions, user_code_suggestions_setting)
           first_group.update_attribute(:code_suggestions, group_1_cs_setting)
           second_group.update_attribute(:code_suggestions, group_2_cs_setting)
 
@@ -594,7 +585,6 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
           second_group.add_owner(current_user)
 
           stub_licensed_features(code_suggestions: licensed)
-          stub_feature_flags(code_suggestions_used_by_default: flag_enabled)
         end
 
         it { is_expected.to cs_matcher }
@@ -602,22 +592,115 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     end
 
     context 'when not on .org or .com' do
-      where(:licensed, :instance_level_code_suggestions_enabled, :cs_matcher) do
-        true  | false | be_disallowed(:access_code_suggestions)
-        true  | true  | be_allowed(:access_code_suggestions)
-        true  | false | be_disallowed(:access_code_suggestions)
-        true  | true  | be_allowed(:access_code_suggestions)
-        false | false | be_disallowed(:access_code_suggestions)
-        false | true  | be_disallowed(:access_code_suggestions)
-        false | false | be_disallowed(:access_code_suggestions)
-        false | true  | be_disallowed(:access_code_suggestions)
+      context 'when it is before the code suggestions service start date' do
+        # TODO: When CS service start date has passed, we can remove this
+        around do |example|
+          travel_to(::CodeSuggestions::SelfManaged::SERVICE_START_DATE - 1.second) do
+            example.run
+          end
+        end
+
+        # :cs_seat_assigned should be ignored by the code here
+        where(:licensed, :instance_level_code_suggestions_enabled, :cs_seat_assigned, :cs_matcher) do
+          true  | false | true  | be_disallowed(:access_code_suggestions)
+          true  | false | false | be_disallowed(:access_code_suggestions)
+          true  | true  | true  | be_allowed(:access_code_suggestions)
+          true  | true  | false | be_allowed(:access_code_suggestions)
+          false | false | true  | be_disallowed(:access_code_suggestions)
+          false | false | false | be_disallowed(:access_code_suggestions)
+          false | true  | true  | be_disallowed(:access_code_suggestions)
+          false | true  | false | be_disallowed(:access_code_suggestions)
+        end
+
+        with_them do
+          before do
+            allow(::Gitlab).to receive(:org_or_com?).and_return(false)
+            stub_ee_application_setting(
+              instance_level_code_suggestions_enabled: instance_level_code_suggestions_enabled
+            )
+            stub_licensed_features(code_suggestions: licensed)
+          end
+
+          it { is_expected.to cs_matcher }
+        end
+      end
+
+      context 'when it is past the code suggestions service start date' do
+        around do |example|
+          travel_to(::CodeSuggestions::SelfManaged::SERVICE_START_DATE + 1.second) do
+            example.run
+          end
+        end
+
+        # :instance_level_code_suggestions_enabled should be ignored by the code here
+        where(:licensed, :instance_level_code_suggestions_enabled, :cs_seat_assigned, :cs_matcher) do
+          true  | false | true  | be_allowed(:access_code_suggestions)
+          true  | false | false | be_disallowed(:access_code_suggestions)
+          true  | true  | true  | be_allowed(:access_code_suggestions)
+          true  | true  | false | be_disallowed(:access_code_suggestions)
+          false | false | true  | be_disallowed(:access_code_suggestions)
+          false | false | false | be_disallowed(:access_code_suggestions)
+          false | true  | true  | be_disallowed(:access_code_suggestions)
+          false | true  | false | be_disallowed(:access_code_suggestions)
+        end
+
+        with_them do
+          before do
+            allow(::Gitlab).to receive(:org_or_com?).and_return(false)
+            stub_licensed_features(code_suggestions: licensed)
+            allow(current_user).to receive(:code_suggestions_add_on_available?).and_return(cs_seat_assigned)
+          end
+
+          it { is_expected.to cs_matcher }
+        end
+      end
+    end
+  end
+
+  describe 'access_duo_chat' do
+    let(:policy) { :access_duo_chat }
+
+    let_it_be_with_reload(:current_user) { create(:user) }
+
+    context 'when on .org or .com', :saas do
+      let_it_be_with_reload(:group) { create(:group_with_plan, plan: :ultimate_plan) }
+
+      context 'when user is member of a group' do
+        before do
+          group.add_developer(current_user)
+        end
+
+        context 'when group has AI licensing and settings' do
+          include_context 'with ai features enabled for group'
+
+          it { is_expected.to be_allowed(:access_duo_chat) }
+        end
+
+        context 'when group has not AI licensing and settings' do
+          include_context 'with experiment features disabled for group'
+
+          it { is_expected.to be_disallowed(:access_duo_chat) }
+        end
+      end
+
+      context 'when user is not a member of a group' do
+        it { is_expected.to be_disallowed(:access_duo_chat) }
+      end
+    end
+
+    context 'when not on .org or .com' do
+      where(:licensed, :instance_level_ai_beta_features_enabled, :cs_matcher) do
+        true  | false | be_disallowed(policy)
+        true  | true  | be_allowed(policy)
+        false | false | be_disallowed(policy)
+        false | true  | be_disallowed(policy)
       end
 
       with_them do
         before do
           allow(::Gitlab).to receive(:org_or_com?).and_return(false)
-          stub_ee_application_setting(instance_level_code_suggestions_enabled: instance_level_code_suggestions_enabled)
-          stub_licensed_features(code_suggestions: licensed)
+          stub_ee_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+          stub_licensed_features(ai_chat: licensed)
         end
 
         it { is_expected.to cs_matcher }

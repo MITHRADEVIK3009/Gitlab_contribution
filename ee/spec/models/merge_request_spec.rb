@@ -32,6 +32,16 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     it { is_expected.to have_many(:compliance_violations).class_name('MergeRequests::ComplianceViolation') }
 
     describe 'approval_rules association' do
+      describe '#applicable_post_merge' do
+        it 'returns only the rules applicable_post_merge true or nil' do
+          create(:approval_merge_request_rule, merge_request: merge_request, applicable_post_merge: false)
+          rule_2 = create(:approval_merge_request_rule, merge_request: merge_request, applicable_post_merge: true)
+          rule_3 = create(:approval_merge_request_rule, merge_request: merge_request, applicable_post_merge: true)
+
+          expect(merge_request.approval_rules.applicable_post_merge).to contain_exactly(rule_2, rule_3)
+        end
+      end
+
       describe '#applicable_to_branch' do
         let!(:rule) { create(:approval_merge_request_rule, merge_request: merge_request) }
         let(:branch) { 'stable' }
@@ -1410,28 +1420,12 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       let(:service_class) { ::Ci::CompareLicenseScanningReportsCollapsedService }
 
       it { is_expected.to eq(true) }
-
-      context 'with feature disabled' do
-        before do
-          stub_feature_flags(scan_result_policy_license_scanning_merge_base_pipeline: false)
-        end
-
-        it { is_expected.to eq(false) }
-      end
     end
 
     context 'when service class is Ci::CompareLicenseScanningReportsService' do
       let(:service_class) { ::Ci::CompareLicenseScanningReportsService }
 
       it { is_expected.to eq(true) }
-
-      context 'with feature disabled' do
-        before do
-          stub_feature_flags(scan_result_policy_license_scanning_merge_base_pipeline: false)
-        end
-
-        it { is_expected.to eq(false) }
-      end
     end
 
     context 'when service class is different' do
@@ -1978,24 +1972,10 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
           stub_licensed_features(external_status_checks: true)
         end
 
-        context 'when feature `pending_status_check_responses` is enabled' do
-          it 'creates `pending` status check responses' do
-            expect(ComplianceManagement::PendingStatusCheckWorker).to receive(:perform_async).and_call_original
+        it 'creates `pending` status check responses' do
+          expect(ComplianceManagement::PendingStatusCheckWorker).to receive(:perform_async).and_call_original
 
-            create_merge_request
-          end
-        end
-
-        context 'when feature `pending_status_check_responses` is disabled' do
-          before do
-            Feature.disable(:pending_status_check_responses)
-          end
-
-          it 'does not create status check responses' do
-            expect(ComplianceManagement::PendingStatusCheckWorker).not_to receive(:perform_async)
-
-            create_merge_request
-          end
+          create_merge_request
         end
       end
 
@@ -2372,6 +2352,164 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
         it 'returns the latest base pipeline with an SBOM artifact' do
           expect(pipeline).to eq(old_base_pipeline)
+        end
+      end
+    end
+  end
+
+  describe '#latest_scan_finding_comparison_pipeline' do
+    let_it_be(:project) { create(:project, :public, :repository) }
+    let_it_be_with_refind(:merge_request) do
+      create(:merge_request, :with_merge_request_pipeline, source_project: project)
+    end
+
+    let_it_be(:base_pipeline) do
+      create(
+        :ee_ci_pipeline,
+        :with_dependency_scanning_report,
+        project: project,
+        ref: merge_request.target_branch,
+        sha: merge_request.diff_base_sha)
+    end
+
+    subject(:pipeline) { merge_request.latest_scan_finding_comparison_pipeline }
+
+    before do
+      merge_request.update_head_pipeline
+    end
+
+    context 'when there are merge base pipelines' do
+      let_it_be(:old_merge_base_pipeline) do
+        create(
+          :ee_ci_pipeline,
+          :success,
+          :with_dependency_scanning_report,
+          project: project,
+          ref: merge_request.target_branch,
+          sha: merge_request.target_branch_sha)
+      end
+
+      let_it_be(:most_recent_merge_base_pipeline) do
+        create(
+          :ee_ci_pipeline,
+          :success,
+          :with_dependency_scanning_report,
+          project: project,
+          ref: merge_request.target_branch,
+          sha: merge_request.target_branch_sha)
+      end
+
+      context 'when all pipelines have security reports' do
+        it 'returns the most recent merge base pipeline' do
+          expect(pipeline).to eq(most_recent_merge_base_pipeline)
+        end
+      end
+
+      context 'when the most recent pipeline does not have security reports' do
+        before do
+          most_recent_merge_base_pipeline.job_artifacts.security_reports.delete_all
+        end
+
+        context 'when other merge base pipeline has security reports' do
+          it 'returns the latest merge base pipeline with security reports' do
+            expect(pipeline).to eq(old_merge_base_pipeline)
+          end
+        end
+
+        context 'when no other merge base pipeline has security reports' do
+          before do
+            old_merge_base_pipeline.job_artifacts.security_reports.delete_all
+          end
+
+          context 'when base pipeline has security reports' do
+            it 'returns the base pipeline' do
+              expect(pipeline).to eq(base_pipeline)
+            end
+          end
+
+          context 'when no base pipeline has security reports' do
+            before do
+              base_pipeline.job_artifacts.security_reports.delete_all
+
+              most_recent_merge_base_pipeline.update!(status: :manual)
+            end
+
+            it 'returns nil' do
+              expect(pipeline).to be_nil
+            end
+          end
+        end
+      end
+    end
+
+    context 'when there is no merge base pipeline' do
+      let_it_be_with_refind(:old_base_pipeline) do
+        create(
+          :ee_ci_pipeline,
+          :with_dependency_scanning_report,
+          project: project,
+          ref: merge_request.target_branch,
+          sha: merge_request.diff_base_sha)
+      end
+
+      let_it_be_with_refind(:most_recent_base_pipeline) do
+        create(
+          :ee_ci_pipeline,
+          :with_dependency_scanning_report,
+          project: project,
+          ref: merge_request.target_branch,
+          sha: merge_request.diff_base_sha)
+      end
+
+      context 'when all pipelines have security reports' do
+        it 'returns the most recent base pipeline' do
+          expect(pipeline).to eq(most_recent_base_pipeline)
+        end
+      end
+
+      context 'when the most recent pipeline does not have security reports' do
+        before do
+          most_recent_base_pipeline.job_artifacts.security_reports.delete_all
+        end
+
+        it 'returns the latest base pipeline with security reports' do
+          expect(pipeline).to eq(old_base_pipeline)
+        end
+
+        context 'when no base pipeline has security reports' do
+          before do
+            base_pipeline.job_artifacts.security_reports.delete_all
+            old_base_pipeline.job_artifacts.security_reports.delete_all
+            most_recent_base_pipeline.job_artifacts.security_reports.delete_all
+          end
+
+          it 'returns nil' do
+            expect(pipeline).to be_nil
+          end
+        end
+
+        context 'when no base pipeline has completed' do
+          before do
+            base_pipeline.update!(status: :manual)
+            old_base_pipeline.update!(status: :manual)
+            most_recent_base_pipeline.update!(status: :manual)
+          end
+
+          context 'when comparison prior to pipeline completion is disabled' do
+            before do
+              stub_feature_flags(mr_show_reports_immediately: false)
+            end
+
+            it 'returns nil' do
+              expect(pipeline).to be_nil
+            end
+          end
+
+          context 'when comparison prior to pipeline completion is enabled' do
+            it 'returns the most recent base pipeline' do
+              expect(pipeline).to eq(old_base_pipeline)
+            end
+          end
         end
       end
     end

@@ -59,12 +59,7 @@ module NavbarStructureHelper
     insert_after_sub_nav_item(
       after,
       within: _('Plan'),
-      new_sub_nav_item_name: _("Customer contacts")
-    )
-    insert_after_sub_nav_item(
-      _("Customer contacts"),
-      within: _('Plan'),
-      new_sub_nav_item_name: _("Customer organizations")
+      new_sub_nav_item_name: _("Customer relations")
     )
   end
 
@@ -76,6 +71,14 @@ module NavbarStructureHelper
     )
   end
 
+  def insert_google_artifact_registry_nav
+    insert_after_sub_nav_item(
+      _('Container Registry'),
+      within: _('Deploy'),
+      new_sub_nav_item_name: _('Google Artifact Registry')
+    )
+  end
+
   def insert_dependency_proxy_nav
     insert_before_sub_nav_item(
       _('Kubernetes'),
@@ -84,9 +87,9 @@ module NavbarStructureHelper
     )
   end
 
-  def insert_infrastructure_registry_nav
+  def insert_infrastructure_registry_nav(within)
     insert_after_sub_nav_item(
-      s_('Terraform|Terraform states'),
+      within,
       within: _('Operate'),
       new_sub_nav_item_name: _('Terraform modules')
     )

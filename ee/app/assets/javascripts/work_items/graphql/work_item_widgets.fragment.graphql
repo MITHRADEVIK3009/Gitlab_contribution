@@ -33,6 +33,14 @@ fragment WorkItemWidgets on WorkItemWidget {
       }
     }
   }
+  ... on WorkItemWidgetParticipants {
+    type
+    participants {
+      nodes {
+        ...User
+      }
+    }
+  }
   ... on WorkItemWidgetStartAndDueDate {
     type
     dueDate
@@ -77,6 +85,7 @@ fragment WorkItemWidgets on WorkItemWidget {
         createdAt
         closedAt
         webUrl
+        reference(full: true)
         widgets {
           ... on WorkItemWidgetHierarchy {
             type
@@ -95,6 +104,12 @@ fragment WorkItemWidgets on WorkItemWidget {
       title
       startDate
       dueDate
+      webUrl
+      updatedAt
+      iterationCadence {
+        id
+        title
+      }
     }
     type
   }
@@ -106,6 +121,7 @@ fragment WorkItemWidgets on WorkItemWidget {
   }
   ... on WorkItemWidgetNotes {
     type
+    discussionLocked
   }
   ... on WorkItemWidgetHealthStatus {
     type
@@ -146,6 +162,7 @@ fragment WorkItemWidgets on WorkItemWidget {
           createdAt
           closedAt
           webUrl
+          reference(full: true)
           widgets {
             ...WorkItemMetadataWidgets
           }

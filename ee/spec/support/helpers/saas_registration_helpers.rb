@@ -51,6 +51,14 @@ module SaasRegistrationHelpers
     expect_verification_completed
   end
 
+  def accept_privacy_and_terms
+    checkbox = find('[data-testid="privacy-and-terms-confirm"] > input')
+
+    expect(checkbox).not_to be_checked
+
+    checkbox.set(true)
+  end
+
   def regular_sign_up(params = {}, password: User.random_password)
     perform_enqueued_jobs do
       user_signs_up(params, password: password)
@@ -109,7 +117,7 @@ module SaasRegistrationHelpers
 
     wait_for_all_requests
 
-    click_link_or_button "oauth-login-#{provider}"
+    click_link_or_button Gitlab::Auth::OAuth::Provider.label_for(provider)
     solve_arkose_verify_challenge(saml: true)
   end
 
@@ -244,8 +252,8 @@ module SaasRegistrationHelpers
 
   def expect_to_be_in_import_process
     expect(page).to have_content <<~MESSAGE.tr("\n", ' ')
-      To connect GitHub repositories, you first need to authorize
-      GitLab to access the list of your GitHub repositories.
+      To import GitHub repositories, you must first authorize
+      GitLab to access your GitHub repositories.
     MESSAGE
   end
 
@@ -320,6 +328,10 @@ module SaasRegistrationHelpers
   def expect_to_be_on_projects_dashboard_with_zero_authorized_projects
     expect(page).to have_content 'Welcome to GitLab'
     expect(page).to have_content 'Faster releases. Better code. Less pain.'
+
+    page.within('[data-testid="joining-a-project-alert"') do
+      expect(page).to have_content 'Looking for your team?'
+    end
   end
 
   def super_sidebar_selector
@@ -395,7 +407,7 @@ module SaasRegistrationHelpers
       ).and_call_original
   end
 
-  def fill_in_company_form(with_last_name: false, glm: true, success: true, opt_in_email: false, trial: false)
+  def fill_in_company_form(with_last_name: false, glm: true, success: true, trial: false)
     result = if success
                ServiceResponse.success
              else
@@ -404,7 +416,7 @@ module SaasRegistrationHelpers
 
     expect(GitlabSubscriptions::CreateCompanyLeadService).to receive(:new).with(
       user: user,
-      params: company_params(user, glm: glm, opt_in: opt_in_email, trial: trial)
+      params: company_params(user, glm: glm, trial: trial)
     ).and_return(instance_double(GitlabSubscriptions::CreateCompanyLeadService, execute: result))
 
     fill_in_company_user_last_name if with_last_name
@@ -424,7 +436,7 @@ module SaasRegistrationHelpers
     fill_in 'website_url', with: 'https://gitlab.com'
   end
 
-  def company_params(user, opt_in:, glm: true, trial: false)
+  def company_params(user, glm: true, trial: false)
     base_params = ActionController::Parameters.new(
       company_name: 'Test Company',
       company_size: '1-99',
@@ -439,7 +451,6 @@ module SaasRegistrationHelpers
       role: 'software_developer',
       registration_objective: 'other',
       jobs_to_be_done_other: 'My reason',
-      opt_in: (opt_in || user.setup_for_company).to_s,
       trial: trial
     ).permit!
 
@@ -482,7 +493,21 @@ module SaasRegistrationHelpers
     expect(page).to have_content('Subscription details')
   end
 
-  def fill_in_checkout_form
+  def fill_in_checkout_form(has_billing_account: false)
+    subscription_portal_url = ::Gitlab::Routing.url_helpers.subscription_portal_url
+
+    stub_request(:get, "#{subscription_portal_url}/payment_forms/paid_signup_flow")
+      .with(
+        headers: {
+          'Accept' => 'application/json',
+          'Accept-Encoding' => 'gzip;q=1.0,deflate;q=0.6,identity;q=0.3',
+          'Content-Type' => 'application/json',
+          'User-Agent' => 'Ruby',
+          'X-Admin-Email' => 'gl_com_api@gitlab.com',
+          'X-Admin-Token' => 'customer_admin_token'
+        })
+      .to_return(status: 200, body: "", headers: {})
+
     if user.setup_for_company
       within_fieldset('Name of company or organization using GitLab') do
         fill_in with: 'Test company'
@@ -491,24 +516,26 @@ module SaasRegistrationHelpers
 
     click_button 'Continue to billing'
 
-    within_fieldset('Country') do
-      select 'United States of America'
-    end
+    unless has_billing_account
+      within_fieldset('Country') do
+        select 'United States of America'
+      end
 
-    within_fieldset('Street address') do
-      first("input[type='text']").fill_in with: '123 fake street'
-    end
+      within_fieldset('Street address') do
+        first("input[type='text']").fill_in with: '123 fake street'
+      end
 
-    within_fieldset('City') do
-      fill_in with: 'Fake city'
-    end
+      within_fieldset('City') do
+        fill_in with: 'Fake city'
+      end
 
-    within_fieldset('State') do
-      select 'Florida'
-    end
+      within_fieldset('State') do
+        select 'Florida'
+      end
 
-    within_fieldset('Zip code') do
-      fill_in with: 'A1B 2C3'
+      within_fieldset('Zip code') do
+        fill_in with: 'A1B 2C3'
+      end
     end
 
     click_button 'Continue to payment'
@@ -533,6 +560,8 @@ module SaasRegistrationHelpers
     page.execute_script <<~JS
       document.querySelector('[data-testid="subscription_app"]').__vue__.$store.dispatch('fetchPaymentMethodDetailsSuccess')
     JS
+
+    accept_privacy_and_terms
 
     click_button 'Confirm purchase'
   end

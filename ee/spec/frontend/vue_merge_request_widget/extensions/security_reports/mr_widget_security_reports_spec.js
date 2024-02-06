@@ -41,6 +41,9 @@ const DISMISSAL_RESPONSE = jest.fn().mockResolvedValue({
     securityFindingDismiss: {
       errors: [],
       securityFinding: {
+        id: 1,
+        state: 'DISMISSED',
+        dismissalReason: 'FALSE_POSITIVE',
         vulnerability: {
           id: 1,
           stateTransitions: {
@@ -308,13 +311,13 @@ describe('MR Widget Security Reports', () => {
       expect(mockAxios.history.get).toHaveLength(2);
     });
 
-    it('should display the full report button', async () => {
+    it('should display the view all pipeline findings button', async () => {
       await createComponent();
 
       expect(findWidget().props('actionButtons')).toEqual([
         {
           href: '/path/to/pipeline/security',
-          text: 'Full report',
+          text: 'View all pipeline findings',
           trackFullReportClicked: true,
         },
       ]);
@@ -693,37 +696,6 @@ describe('MR Widget Security Reports', () => {
           projectFullPath: targetProjectFullPath,
         });
       });
-
-      it.each([
-        {
-          feedbackIssuePath: 'my-issue-path',
-          createJiraIssueUrl: null,
-          expectedHasCreateIssuePath: true,
-        },
-        {
-          feedbackIssuePath: null,
-          createJiraIssueUrl: 'my-jira-issue-path',
-          expectedHasCreateIssuePath: true,
-        },
-        { feedbackIssuePath: null, createJiraIssueUrl: null, expectedHasCreateIssuePath: false },
-      ])(
-        'passes the `hasCreateIssuePath` prop as "$expectedHasCreateIssuePath" to the modal when the feedback path is "$feedbackIssuePath" and the Jira issue URL is "$createJiraIssueUrl"',
-        async ({ feedbackIssuePath, createJiraIssueUrl, expectedHasCreateIssuePath }) => {
-          await createComponentExpandWidgetAndOpenModal({
-            mrProps: {
-              targetProjectFullPath: 'root/security-reports-v2',
-              createVulnerabilityFeedbackIssuePath: feedbackIssuePath,
-            },
-            mockDataProps: {
-              create_jira_issue_url: createJiraIssueUrl,
-            },
-          });
-
-          const modal = findStandaloneModal();
-
-          expect(modal.props('hasCreateIssuePath')).toBe(expectedHasCreateIssuePath);
-        },
-      );
 
       it('renders the dismissed badge when `dismissed` is emitted', async () => {
         await createComponentExpandWidgetAndOpenModal({
@@ -1190,6 +1162,9 @@ describe('MR Widget Security Reports', () => {
                     securityFindingRevertToDetected: {
                       errors: [],
                       securityFinding: {
+                        id: 1,
+                        state: 'DETECTED',
+                        dismissalReason: null,
                         vulnerability: {
                           id: 1,
                           stateTransitions: {

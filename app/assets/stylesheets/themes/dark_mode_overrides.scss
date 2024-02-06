@@ -1,7 +1,6 @@
 @import './themes/dark';
 @import '@gitlab/ui/dist/tokens/css/tokens.dark';
 @import 'page_bundles/mixins_and_variables_and_functions';
-@import './themes/theme_helper';
 
 :root {
   color-scheme: dark;
@@ -65,7 +64,7 @@
     &:focus,
     &:focus:active {
       .gl-new-dropdown-item-content {
-        @include gl-bg-gray-10;
+        background-color: $gray-10;
       }
     }
   }
@@ -131,7 +130,7 @@
 }
 
 .gl-avatar {
-  @include gl-border-none;
+  border-style: none;
   box-shadow: inset 0 0 0 1px rgba($gray-950, $gl-avatar-border-opacity);
 }
 

@@ -11,6 +11,10 @@ module Projects
     urgency :low
     track_govern_activity 'dependencies', :index
 
+    before_action do
+      push_frontend_feature_flag(:project_level_sbom_occurrences, project)
+    end
+
     def index
       respond_to do |format|
         format.html do
@@ -35,7 +39,11 @@ module Projects
     def collect_dependencies
       return [] if not_able_to_collect_dependencies?
 
-      ::Security::DependencyListService.new(pipeline: pipeline, params: dependency_list_params).execute
+      if project_level_sbom_occurrences_enabled?
+        dependencies_finder.execute.with_component.with_version.with_source
+      else
+        ::Security::DependencyListService.new(pipeline: pipeline, params: dependency_list_params).execute
+      end
     end
 
     def authorize_read_dependency_list!
@@ -55,12 +63,15 @@ module Projects
     end
 
     def report_service
-      job_artifacts = ::Ci::JobArtifact.of_report_type(:dependency_list)
       @report_service ||= ::Security::ReportFetchService.new(project, job_artifacts)
     end
 
     def serializer
       ::DependencyListSerializer.new(project: project, user: current_user).with_pagination(request, response)
+    end
+
+    def dependencies_finder
+      ::Sbom::DependenciesFinder.new(project, params: dependency_list_params)
     end
 
     def render_not_authorized
@@ -72,6 +83,15 @@ module Projects
           render_403
         end
       end
+    end
+
+    def project_level_sbom_occurrences_enabled?
+      Feature.enabled?(:project_level_sbom_occurrences, project)
+    end
+
+    def job_artifacts
+      report_type = project_level_sbom_occurrences_enabled? ? :sbom : :dependency_list
+      ::Ci::JobArtifact.of_report_type(report_type)
     end
   end
 end

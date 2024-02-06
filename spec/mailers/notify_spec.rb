@@ -1538,9 +1538,12 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
     end
 
     context 'for service desk issues' do
+      let_it_be(:issue_email_participant) do
+        create(:issue_email_participant, issue: issue, email: 'service.desk@example.com')
+      end
+
       before do
         issue.update!(external_author: 'service.desk@example.com')
-        issue.issue_email_participants.create!(email: 'service.desk@example.com')
       end
 
       describe 'thank you email', feature_category: :service_desk do
@@ -1615,7 +1618,7 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
       describe 'new note email', feature_category: :service_desk do
         let_it_be(:first_note) { create(:discussion_note_on_issue, note: 'Hello world') }
 
-        subject { described_class.service_desk_new_note_email(issue.id, first_note.id, 'service.desk@example.com') }
+        subject { described_class.service_desk_new_note_email(issue.id, first_note.id, issue_email_participant) }
 
         it_behaves_like 'an unsubscribeable thread'
         it_behaves_like 'appearance header and footer enabled'
@@ -2461,23 +2464,27 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
       end
 
       it 'avoids N+1 cached queries when rendering html', :use_sql_query_cache, :request_store do
-        control_count = ActiveRecord::QueryRecorder.new(query_recorder_debug: true, skip_cached: false) do
+        control = ActiveRecord::QueryRecorder.new(query_recorder_debug: true, skip_cached: false) do
           subject.html_part
         end
 
         create_list(:diff_note_on_merge_request, 3, review: review, project: project, author: review.author, noteable: merge_request)
 
-        expect { described_class.new_review_email(recipient.id, review.id).html_part }.not_to exceed_all_query_limit(control_count)
+        expect do
+          described_class.new_review_email(recipient.id, review.id).html_part
+        end.not_to exceed_all_query_limit(control)
       end
 
       it 'avoids N+1 cached queries when rendering text', :use_sql_query_cache, :request_store do
-        control_count = ActiveRecord::QueryRecorder.new(query_recorder_debug: true, skip_cached: false) do
+        control = ActiveRecord::QueryRecorder.new(query_recorder_debug: true, skip_cached: false) do
           subject.text_part
         end
 
         create_list(:diff_note_on_merge_request, 3, review: review, project: project, author: review.author, noteable: merge_request)
 
-        expect { described_class.new_review_email(recipient.id, review.id).text_part }.not_to exceed_all_query_limit(control_count)
+        expect do
+          described_class.new_review_email(recipient.id, review.id).text_part
+        end.not_to exceed_all_query_limit(control)
       end
     end
 

@@ -7,7 +7,8 @@ RSpec.describe Ai::SyncServiceTokenWorker, type: :worker, feature_category: :clo
     let(:service_response) { ServiceResponse.success }
 
     before do
-      allow(Ai::SyncServiceAccessTokenService).to receive_message_chain(:new, :execute).and_return(service_response)
+      allow(CloudConnector::SyncCloudConnectorAccessService).to receive_message_chain(:new,
+        :execute).and_return(service_response)
     end
 
     include_examples 'an idempotent worker' do
@@ -15,8 +16,8 @@ RSpec.describe Ai::SyncServiceTokenWorker, type: :worker, feature_category: :clo
 
       subject(:sync_service_token) { perform_multiple(worker: worker) }
 
-      it 'executes the SyncServiceAccessTokenService with expected params' do
-        expect(Ai::SyncServiceAccessTokenService).to receive_message_chain(:new, :execute)
+      it 'executes the SyncCloudConnectorAccessService with expected params' do
+        expect(CloudConnector::SyncCloudConnectorAccessService).to receive_message_chain(:new, :execute)
         expect(worker).not_to receive(:log_extra_metadata_on_done)
 
         sync_service_token
@@ -27,15 +28,15 @@ RSpec.describe Ai::SyncServiceTokenWorker, type: :worker, feature_category: :clo
           stub_feature_flags(use_sync_service_token_worker: false)
         end
 
-        it 'does not call Ai::SyncServiceAccessTokenService' do
-          expect(::Ai::SyncServiceAccessTokenService).not_to receive(:new)
+        it 'does not call CloudConnector::SyncCloudConnectorAccessService' do
+          expect(::CloudConnector::SyncCloudConnectorAccessService).not_to receive(:new)
           expect(worker).not_to receive(:log_extra_metadata_on_done)
 
           sync_service_token
         end
       end
 
-      context 'when SyncServiceAccessTokenService fails' do
+      context 'when SyncCloudConnectorAccessService fails' do
         let(:service_response) { ServiceResponse.error(message: 'Error') }
 
         it { expect { sync_service_token }.not_to raise_error }

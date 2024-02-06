@@ -214,6 +214,11 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
 
           expect(merge_request.reload.approvals).to be_empty
         end
+
+        it 'does not publish MergeRequests::ApprovalsResetEvent' do
+          expect { update_merge_request(target_branch: 'video') }
+            .not_to publish_event(MergeRequests::ApprovalsResetEvent)
+        end
       end
 
       context 'when reset_approvals_on_push is set to true' do
@@ -443,18 +448,6 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
 
       context 'without any_merge_request rule' do
         let!(:any_merge_request_approval_rule) { nil }
-
-        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
-          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
-
-          execute
-        end
-      end
-
-      context 'when feature flag "scan_result_any_merge_request" is disabled' do
-        before do
-          stub_feature_flags(scan_result_any_merge_request: false)
-        end
 
         it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
           expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)

@@ -149,16 +149,6 @@ export const fileLineCoverage = (state) => (file, line) => {
   return {};
 };
 
-// This function is overwritten for the inline codequality feature in EE
-export const fileLineCodequality = () => () => {
-  return null;
-};
-
-// This function is overwritten for the inline SAST feature in EE
-export const fileLineSast = () => () => {
-  return null;
-};
-
 /**
  * Returns index of a currently selected diff in diffFiles
  * @returns {number}
@@ -201,3 +191,18 @@ export const isVirtualScrollingEnabled = (state) => {
 
 export const isBatchLoading = (state) => state.batchLoadingState === 'loading';
 export const isBatchLoadingError = (state) => state.batchLoadingState === 'error';
+
+export const diffFiles = (state, getters) => {
+  const { pinnedFile } = getters;
+  if (pinnedFile) {
+    const diffs = state.diffFiles.slice(0);
+    diffs.splice(diffs.indexOf(pinnedFile), 1);
+    return [pinnedFile, ...diffs];
+  }
+  return state.diffFiles;
+};
+
+export const pinnedFile = (state) => {
+  if (!state.pinnedFileHash) return null;
+  return state.diffFiles.find((file) => file.file_hash === state.pinnedFileHash);
+};

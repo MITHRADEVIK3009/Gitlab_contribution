@@ -34,7 +34,7 @@ describe('PanelsBase', () => {
         namespaceId: '1',
         namespaceName: 'Namespace name',
         namespaceFullPath: 'namespace/full/path',
-        rootNamespaceName: 'Root namespace name',
+        rootNamespaceName: 'MEOW',
         rootNamespaceFullPath: 'namespace',
         isProject: true,
       },
@@ -50,6 +50,8 @@ describe('PanelsBase', () => {
   const findVisualization = () => wrapper.findComponent(LineChart);
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findPanelTitle = () => wrapper.findComponent(TooltipOnTruncate);
+  const findPanelTitleTooltipIcon = () => wrapper.findByTestId('panel-title-tooltip-icon');
+  const findPanelTitlePopover = () => wrapper.findByTestId('panel-title-popover');
   const findPanelErrorPopover = () => wrapper.findComponent(GlPopover);
   const findPanelRetryButton = () => wrapper.findComponent(GlButton);
   const findPanelActionsDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
@@ -184,14 +186,17 @@ describe('PanelsBase', () => {
   });
 
   describe('when there was an error while fetching the data', () => {
+    let captureExceptionSpy;
+
+    beforeEach(() => {
+      captureExceptionSpy = jest.spyOn(Sentry, 'captureException');
+    });
+
     describe('generic or unknown error', () => {
       const mockGenericError = new Error('foo');
 
-      let captureExceptionSpy;
-
       beforeEach(() => {
         jest.spyOn(dataSources.cube_analytics(), 'fetch').mockRejectedValue(mockGenericError);
-        captureExceptionSpy = jest.spyOn(Sentry, 'captureException');
 
         createWrapper();
 
@@ -242,6 +247,38 @@ describe('PanelsBase', () => {
         await waitForPromises();
 
         expect(dataSources.cube_analytics().fetch).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    describe('visualization error', () => {
+      const error = 'test error';
+      const mockData = [{ name: 'foo' }];
+
+      describe.each([true, false])('can be retried: %s', (canRetry) => {
+        beforeEach(async () => {
+          jest.spyOn(dataSources.cube_analytics(), 'fetch').mockReturnValue(mockData);
+          createWrapper();
+
+          await waitForPromises();
+
+          findVisualization().vm.$emit('error', { error, canRetry });
+        });
+
+        it('should hide the visualization', () => {
+          expect(findVisualization().exists()).toBe(false);
+        });
+
+        it('should render the error state', () => {
+          expect(wrapper.text()).toContain('Something went wrong.');
+        });
+
+        it('should log the error to Sentry', () => {
+          expect(captureExceptionSpy).toHaveBeenCalledWith(error);
+        });
+
+        it(`${canRetry ? 'renders' : 'does not render'} a retry button`, () => {
+          expect(findPanelRetryButton().exists()).toBe(canRetry);
+        });
       });
     });
 
@@ -297,6 +334,16 @@ describe('PanelsBase', () => {
     });
   });
 
+  describe('when the title includes %{namespaceName}', () => {
+    beforeEach(() => {
+      createWrapper({ title: 'title for %{namespaceName}' });
+    });
+
+    it('replaces the token with the root namespace name', () => {
+      expect(findPanelTitle().text()).toBe('title for MEOW');
+    });
+  });
+
   describe('when editing', () => {
     beforeEach(() => {
       createWrapper({ editing: true }, mountExtended);
@@ -311,6 +358,30 @@ describe('PanelsBase', () => {
       await nextTick();
 
       expect(wrapper.emitted('delete')).toHaveLength(1);
+    });
+  });
+
+  describe('panel title tooltip', () => {
+    const mockData = [{ name: 'foo' }];
+
+    beforeEach(() => {
+      jest.spyOn(dataSources.cube_analytics(), 'fetch').mockReturnValue(mockData);
+      createWrapper();
+      return waitForPromises();
+    });
+
+    it('does not render by default', () => {
+      expect(findPanelTitleTooltipIcon().exists()).toBe(false);
+    });
+
+    it('renders when the visualization emits a `showTooltip` event', async () => {
+      const tooltipText = 'BOO';
+      findVisualization().vm.$emit('showTooltip', tooltipText);
+
+      await nextTick();
+
+      expect(findPanelTitleTooltipIcon().exists()).toBe(true);
+      expect(findPanelTitlePopover().text()).toContain(tooltipText);
     });
   });
 });

@@ -4,7 +4,11 @@ group: Geo
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Back up GitLab **(FREE SELF)**
+# Back up GitLab
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed
 
 The exact procedure for backing up GitLab depends on many factors. Your particular deployment's usage and configuration determine what kind of data exists, where it is located, and how much there is. These factors influence your options for how to perform a back up, how to store it, and how to restore it.
 
@@ -136,13 +140,13 @@ For more information, see [Backup and restore Linux package (Omnibus) configurat
 :::TabTitle Docker
 
 - Back up the volume where the configuration files are stored. If you created
-the GitLab container according to the documentation, it should be in the
-`/srv/gitlab/config` directory.
+  the GitLab container according to the documentation, it should be in the
+  `/srv/gitlab/config` directory.
 
 :::TabTitle GitLab Helm chart
 
 - Follow the [Back up the secrets](https://docs.gitlab.com/charts/backup-restore/backup.html#back-up-the-secrets)
-instructions.
+  instructions.
 
 ::EndTabs
 
@@ -150,8 +154,8 @@ You may also want to back up any TLS keys and certificates (`/etc/gitlab/ssl`, `
 [SSH host keys](https://superuser.com/questions/532040/copy-ssh-keys-from-one-server-to-another-server/532079#532079)
 to avoid man-in-the-middle attack warnings if you have to perform a full machine restore.
 
-In the unlikely event that the secrets file is lost, see the
-[troubleshooting section](#when-the-secrets-file-is-lost).
+In the unlikely event that the secrets file is lost, see
+[When the secrets file is lost](../../administration/backup_restore/troubleshooting_backup_gitlab.md#when-the-secrets-file-is-lost).
 
 ### Other data
 
@@ -178,12 +182,13 @@ including:
 - Snippets
 - [Group wikis](../../user/project/wiki/group.md)
 - Project-level Secure Files ([introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/121142) in GitLab 16.1)
+- Merge request diffs (Helm chart installation only)
 
 Backups do not include:
 
-- [Mattermost data](https://docs.mattermost.com/administration/config-settings.html#file-storage)
+- [Mattermost data](../../integration/mattermost/index.md#back-up-gitlab-mattermost)
 - Redis (and thus Sidekiq jobs)
-- [Object storage](#object-storage)
+- [Object storage](#object-storage) on Linux package (Omnibus) / Docker / Self-compiled installations
 
 WARNING:
 GitLab does not back up any configuration files (`/etc/gitlab`), TLS keys and certificates, or system
@@ -208,7 +213,7 @@ system. If you installed GitLab:
 ### Backup command
 
 WARNING:
-The backup command does not back up items in [object storage](#object-storage).
+The backup command does not back up items in [object storage](#object-storage) on Linux package (Omnibus) / Docker / Self-compiled installations.
 
 WARNING:
 The backup command requires [additional parameters](#back-up-and-restore-for-installations-using-pgbouncer) when
@@ -238,8 +243,6 @@ Run the backup task by using `kubectl` to run the `backup-utility` script on the
 :::TabTitle Docker
 
 Run the backup from the host.
-
-- GitLab 12.2 or later:
 
 ```shell
 docker exec -t <container name> gitlab-backup create
@@ -316,14 +319,14 @@ To use the `copy` strategy instead of the default streaming strategy, specify
 sudo gitlab-backup create STRATEGY=copy
 ```
 
-#### Backup file name
+#### Backup filename
 
 WARNING:
-If you use a custom backup file name, you can't
+If you use a custom backup filename, you can't
 [limit the lifetime of the backups](#limit-backup-lifetime-for-local-files-prune-old-backups).
 
-Backup files are created with file names according to [specific defaults](index.md#backup-id). However, you can
-override the `<backup-id>` portion of the file name by setting the `BACKUP`
+Backup files are created with filenames according to [specific defaults](index.md#backup-id). However, you can
+override the `<backup-id>` portion of the filename by setting the `BACKUP`
 environment variable. For example:
 
 ```shell
@@ -347,7 +350,7 @@ Caveats:
 
 - The compression command is used in a pipeline, so your custom command must output to `stdout`.
 - If you specify a command that is not packaged with GitLab, then you must install it yourself.
-- The resultant file names will still end in `.gz`.
+- The resultant filenames will still end in `.gz`.
 - The default decompression command, used during restore, is `gzip -cd`. Therefore if you override the compression command to use a format that cannot be decompressed by `gzip -cd`, you must override the decompression command during restore.
 - [Do not place environment variables after the backup command](https://gitlab.com/gitlab-org/gitlab/-/issues/433227). For example, `gitlab-backup create COMPRESS_CMD="pigz -c --best"` doesn't work as intended.
 
@@ -429,7 +432,7 @@ DECOMPRESS_CMD="zstd --decompress --stdout" sudo gitlab-backup restore
 
 To ensure the generated archive is transferable by rsync, you can set the `GZIP_RSYNCABLE=yes`
 option. This sets the `--rsyncable` option to `gzip`, which is useful only in
-combination with setting [the Backup file name option](#backup-file-name).
+combination with setting [the Backup filename option](#backup-filename).
 
 The `--rsyncable` option in `gzip` isn't guaranteed to be available
 on all distributions. To verify that it's available in your distribution, run
@@ -439,28 +442,45 @@ on all distributions. To verify that it's available in your distribution, run
 sudo gitlab-backup create BACKUP=dump GZIP_RSYNCABLE=yes
 ```
 
-#### Excluding specific directories from the backup
+#### Excluding specific data from the backup
 
-You can exclude specific directories from the backup by adding the environment variable `SKIP`, whose values are a comma-separated list of the following options:
+Depending on your installation type, slightly different components can be skipped on backup creation.
+
+::Tabs
+
+:::TabTitle Linux package (Omnibus) / Docker / Self-compiled
+
+<!-- source: https://gitlab.com/gitlab-org/gitlab/-/blob/31c3df7ebb65768208772da3e20d32688a6c90ef/lib/backup/manager.rb#L126 -->
 
 - `db` (database)
+- `repositories` (Git repositories data, including wikis)
 - `uploads` (attachments)
 - `builds` (CI job output logs)
 - `artifacts` (CI job artifacts)
+- `pages` (Pages content)
 - `lfs` (LFS objects)
 - `terraform_state` (Terraform states)
 - `registry` (Container registry images)
-- `pages` (Pages content)
-- `repositories` (Git repositories data)
 - `packages` (Packages)
 - `ci_secure_files` (Project-level Secure Files)
 
-NOTE:
-When [backing up and restoring Helm Charts](https://docs.gitlab.com/charts/architecture/backup-restore.html), there is an additional option `packages`, which refers to any packages managed by the GitLab [package registry](../../user/packages/package_registry/index.md).
-For more information see [command line arguments](https://docs.gitlab.com/charts/architecture/backup-restore.html#command-line-arguments).
+:::TabTitle Helm chart (Kubernetes)
 
-All wikis are backed up as part of the `repositories` group. Non-existent
-wikis are skipped during a backup.
+<!-- source: https://gitlab.com/gitlab-org/build/CNG/-/blob/068e146db915efcd875414e04403410b71a2e70c/gitlab-toolbox/scripts/bin/backup-utility#L19 -->
+
+- `db` (database)
+- `repositories` (Git repositories data, including wikis)
+- `uploads` (attachments)
+- `artifacts` (CI job artifacts and output logs)
+- `pages` (Pages content)
+- `lfs` (LFS objects)
+- `terraform_state` (Terraform states)
+- `registry` (Container registry images)
+- `packages` (Package registry)
+- `ci_secure_files` (Project-level Secure Files)
+- `external_diffs` (Merge request diffs)
+
+::EndTabs
 
 ::Tabs
 
@@ -469,6 +489,10 @@ wikis are skipped during a backup.
 ```shell
 sudo gitlab-backup create SKIP=db,uploads
 ```
+
+:::TabTitle Helm chart (Kubernetes)
+
+See [Skipping components](https://docs.gitlab.com/charts/backup-restore/backup.html#skipping-components) in charts backup documentation.
 
 :::TabTitle Self-compiled
 
@@ -604,8 +628,8 @@ to create an incremental backup from:
 
 - In GitLab 14.9 and 14.10, use the `BACKUP=<backup-id>` option to choose the backup to use. The chosen previous backup is overwritten.
 - In GitLab 15.0 and later, use the `PREVIOUS_BACKUP=<backup-id>` option to choose the backup to use. By default, a backup file is created
-  as documented in the [Backup ID](index.md#backup-id) section. You can override the `<backup-id>` portion of the file name by setting the
-  [`BACKUP` environment variable](#backup-file-name).
+  as documented in the [Backup ID](index.md#backup-id) section. You can override the `<backup-id>` portion of the filename by setting the
+  [`BACKUP` environment variable](#backup-filename).
 
 To create an incremental backup, run:
 
@@ -629,7 +653,7 @@ sudo gitlab-backup create INCREMENTAL=yes SKIP=tar
 
 #### Back up specific repository storages
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/86896) in GitLab 15.0.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/86896) in GitLab 15.0.
 
 When using [multiple repository storages](../repository_storage_paths.md),
 repositories from specific repository storages can be backed up separately
@@ -656,7 +680,8 @@ sudo -u git -H bundle exec rake gitlab:backup:create REPOSITORIES_STORAGES=stora
 
 #### Back up specific repositories
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88094) in GitLab 15.1.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88094) in GitLab 15.1.
+> - [Skipping specific repositories added](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/121865) in GitLab 16.1.
 
 You can back up specific repositories using the `REPOSITORIES_PATHS` option.
 Similarly, you can use `SKIP_REPOSITORIES_PATHS` to skip certain repositories.
@@ -722,7 +747,7 @@ For Linux package (Omnibus):
 
 ##### S3 Encrypted Buckets
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/64765) in GitLab 14.3.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/64765) in GitLab 14.3.
 
 AWS supports these [modes for server side encryption](https://docs.aws.amazon.com/AmazonS3/latest/userguide/serv-side-encryption.html):
 
@@ -964,7 +989,7 @@ For self-compiled installations:
 
 ##### Using Azure Blob storage
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25877) in GitLab 13.4.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/25877) in GitLab 13.4.
 
 ::Tabs
 
@@ -1197,7 +1222,7 @@ When troubleshooting backup problems, however, replace `CRON=1` with `--trace` t
 #### Limit backup lifetime for local files (prune old backups)
 
 WARNING:
-The process described in this section doesn't work if you used a [custom file name](#backup-file-name)
+The process described in this section doesn't work if you used a [custom filename](#backup-filename)
 for your backups.
 
 To prevent regular backups from using all your disk space, you may want to set a limited lifetime
@@ -1277,7 +1302,7 @@ There are two ways to fix this:
 
 ###### Environment variable overrides
 
-> Multiple databases support was [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/133177) in GitLab 16.5.
+> - Multiple databases support was [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/133177) in GitLab 16.5.
 
 By default, GitLab uses the database configuration stored in a
 configuration file (`database.yml`). However, you can override the database settings
@@ -1340,7 +1365,7 @@ If you have a specific reason to change the path, it can be configured in the Li
 
 Because every deployment may have different capabilities, you should first review [what data needs to be backed up](#what-data-needs-to-be-backed-up) to better understand if, and how, you can leverage them.
 
-For example, if you use Amazon RDS, you might choose to use its built-in backup and restore features to handle your GitLab [PostgreSQL data](#postgresql-databases), and [exclude PostgreSQL data](#excluding-specific-directories-from-the-backup) when using the [backup command](#backup-command).
+For example, if you use Amazon RDS, you might choose to use its built-in backup and restore features to handle your GitLab [PostgreSQL data](#postgresql-databases), and [exclude PostgreSQL data](#excluding-specific-data-from-the-backup) when using the [backup command](#backup-command).
 
 In the following cases, consider using file system data transfer or snapshots as part of your backup strategy:
 
@@ -1380,7 +1405,7 @@ practical use.
 
 ### Back up repository data separately
 
-First, ensure you back up existing GitLab data while [skipping repositories](#excluding-specific-directories-from-the-backup):
+First, ensure you back up existing GitLab data while [skipping repositories](#excluding-specific-data-from-the-backup):
 
 ::Tabs
 
@@ -1451,618 +1476,3 @@ There are a few possible downsides to this:
 
 There is an **experimental** script that attempts to automate this process in
 [the Geo team Runbooks project](https://gitlab.com/gitlab-org/geo-team/runbooks/-/tree/main/experimental-online-backup-through-rsync).
-
-## Troubleshooting
-
-The following are possible problems you might encounter, along with potential
-solutions.
-
-### When the secrets file is lost
-
-If you didn't [back up the secrets file](#storing-configuration-files), you
-must complete several steps to get GitLab working properly again.
-
-The secrets file is responsible for storing the encryption key for the columns
-that contain required, sensitive information. If the key is lost, GitLab can't
-decrypt those columns, preventing access to the following items:
-
-- [CI/CD variables](../../ci/variables/index.md)
-- [Kubernetes / GCP integration](../../user/infrastructure/clusters/index.md)
-- [Custom Pages domains](../../user/project/pages/custom_domains_ssl_tls_certification/index.md)
-- [Project error tracking](../../operations/error_tracking.md)
-- [Runner authentication](../../ci/runners/index.md)
-- [Project mirroring](../../user/project/repository/mirror/index.md)
-- [Integrations](../../user/project/integrations/index.md)
-- [Web hooks](../../user/project/integrations/webhooks.md)
-
-In cases like CI/CD variables and runner authentication, you can experience
-unexpected behaviors, such as:
-
-- Stuck jobs.
-- 500 errors.
-
-In this case, you must reset all the tokens for CI/CD variables and
-runner authentication, which is described in more detail in the following
-sections. After resetting the tokens, you should be able to visit your project
-and the jobs begin running again.
-
-WARNING:
-The steps in this section can potentially lead to **data loss** on the above listed items.
-Consider opening a [Support Request](https://support.gitlab.com/hc/en-us/requests/new) if you're a Premium or Ultimate customer.
-
-#### Verify that all values can be decrypted
-
-You can determine if your database contains values that can't be decrypted by using a
-[Rake task](../raketasks/check.md#verify-database-values-can-be-decrypted-using-the-current-secrets).
-
-#### Take a backup
-
-You must directly modify GitLab data to work around your lost secrets file.
-
-WARNING:
-Be sure to create a full database backup before attempting any changes.
-
-#### Disable user two-factor authentication (2FA)
-
-Users with 2FA enabled can't sign in to GitLab. In that case, you must
-[disable 2FA for everyone](../../security/two_factor_authentication.md#for-all-users),
-after which users must reactivate 2FA.
-
-#### Reset CI/CD variables
-
-1. Enter the database console:
-
-   For the Linux package (Omnibus) GitLab 14.1 and earlier:
-
-   ```shell
-   sudo gitlab-rails dbconsole
-   ```
-
-   For the Linux package (Omnibus) GitLab 14.2 and later:
-
-   ```shell
-   sudo gitlab-rails dbconsole --database main
-   ```
-
-   For self-compiled installations, GitLab 14.1 and earlier:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production
-   ```
-
-   For self-compiled installations, GitLab 14.2 and later:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production --database main
-   ```
-
-1. Examine the `ci_group_variables` and `ci_variables` tables:
-
-   ```sql
-   SELECT * FROM public."ci_group_variables";
-   SELECT * FROM public."ci_variables";
-   ```
-
-   These are the variables that you need to delete.
-
-1. Delete all variables:
-
-   ```sql
-   DELETE FROM ci_group_variables;
-   DELETE FROM ci_variables;
-   ```
-
-1. If you know the specific group or project from which you wish to delete variables, you can include a `WHERE` statement to specify that in your `DELETE`:
-
-   ```sql
-   DELETE FROM ci_group_variables WHERE group_id = <GROUPID>;
-   DELETE FROM ci_variables WHERE project_id = <PROJECTID>;
-   ```
-
-You may need to reconfigure or restart GitLab for the changes to take effect.
-
-#### Reset runner registration tokens
-
-1. Enter the database console:
-
-   For the Linux package (Omnibus) GitLab 14.1 and earlier:
-
-   ```shell
-   sudo gitlab-rails dbconsole
-   ```
-
-   For the Linux package (Omnibus) GitLab 14.2 and later:
-
-   ```shell
-   sudo gitlab-rails dbconsole --database main
-   ```
-
-   For self-compiled installations, GitLab 14.1 and earlier:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production
-   ```
-
-   For self-compiled installations, GitLab 14.2 and later:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production --database main
-   ```
-
-1. Clear all tokens for projects, groups, and the entire instance:
-
-   WARNING:
-   The final `UPDATE` operation stops the runners from being able to pick
-   up new jobs. You must register new runners.
-
-   ```sql
-   -- Clear project tokens
-   UPDATE projects SET runners_token = null, runners_token_encrypted = null;
-   -- Clear group tokens
-   UPDATE namespaces SET runners_token = null, runners_token_encrypted = null;
-   -- Clear instance tokens
-   UPDATE application_settings SET runners_registration_token_encrypted = null;
-   -- Clear key used for JWT authentication
-   -- This may break the $CI_JWT_TOKEN job variable:
-   -- https://gitlab.com/gitlab-org/gitlab/-/issues/325965
-   UPDATE application_settings SET encrypted_ci_jwt_signing_key = null;
-   -- Clear runner tokens
-   UPDATE ci_runners SET token = null, token_encrypted = null;
-   ```
-
-#### Reset pending pipeline jobs
-
-1. Enter the database console:
-
-   For the Linux package (Omnibus) GitLab 14.1 and earlier:
-
-   ```shell
-   sudo gitlab-rails dbconsole
-   ```
-
-   For the Linux package (Omnibus) GitLab 14.2 and later:
-
-   ```shell
-   sudo gitlab-rails dbconsole --database main
-   ```
-
-   For self-compiled installations, GitLab 14.1 and earlier:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production
-   ```
-
-   For self-compiled installations, GitLab 14.2 and later:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production --database main
-   ```
-
-1. Clear all the tokens for pending jobs:
-
-   For GitLab 15.3 and earlier:
-
-   ```sql
-   -- Clear build tokens
-   UPDATE ci_builds SET token = null, token_encrypted = null;
-   ```
-
-   For GitLab 15.4 and later:
-
-   ```sql
-   -- Clear build tokens
-   UPDATE ci_builds SET token_encrypted = null;
-   ```
-
-A similar strategy can be employed for the remaining features. By removing the
-data that can't be decrypted, GitLab can be returned to operation, and the
-lost data can be manually replaced.
-
-#### Fix integrations and webhooks
-
-If you've lost your secrets, the [integrations settings](../../user/project/integrations/index.md)
-and [webhooks settings](../../user/project/integrations/webhooks.md) pages might display `500` error messages. Lost secrets might also produce `500` errors when you try to access a repository in a project with a previously configured integration or webhook.
-
-The fix is to truncate the affected tables (those containing encrypted columns).
-This deletes all your configured integrations, webhooks, and related metadata.
-You should verify that the secrets are the root cause before deleting any data.
-
-1. Enter the database console:
-
-   For the Linux package (Omnibus) GitLab 14.1 and earlier:
-
-   ```shell
-   sudo gitlab-rails dbconsole
-   ```
-
-   For the Linux package (Omnibus) GitLab 14.2 and later:
-
-   ```shell
-   sudo gitlab-rails dbconsole --database main
-   ```
-
-   For self-compiled installations, GitLab 14.1 and earlier:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production
-   ```
-
-   For self-compiled installations, GitLab 14.2 and later:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production --database main
-   ```
-
-1. Truncate the following tables:
-
-   ```sql
-   -- truncate web_hooks table
-   TRUNCATE integrations, chat_names, issue_tracker_data, jira_tracker_data, slack_integrations, web_hooks, zentao_tracker_data, web_hook_logs CASCADE;
-   ```
-
-### Container registry push failures after restoring from a backup
-
-If you use the [container registry](../../user/packages/container_registry/index.md),
-pushes to the registry may fail after restoring your backup on a Linux package (Omnibus)
-instance after restoring the registry data.
-
-These failures mention permission issues in the registry logs, similar to:
-
-```plaintext
-level=error
-msg="response completed with error"
-err.code=unknown
-err.detail="filesystem: mkdir /var/opt/gitlab/gitlab-rails/shared/registry/docker/registry/v2/repositories/...: permission denied"
-err.message="unknown error"
-```
-
-This issue is caused by the restore running as the unprivileged user `git`,
-which is unable to assign the correct ownership to the registry files during
-the restore process ([issue #62759](https://gitlab.com/gitlab-org/gitlab-foss/-/issues/62759 "Incorrect permissions on registry filesystem after restore")).
-
-To get your registry working again:
-
-```shell
-sudo chown -R registry:registry /var/opt/gitlab/gitlab-rails/shared/registry/docker
-```
-
-If you changed the default file system location for the registry, run `chown`
-against your custom location, instead of `/var/opt/gitlab/gitlab-rails/shared/registry/docker`.
-
-### Backup fails to complete with Gzip error
-
-When running the backup, you may receive a Gzip error message:
-
-```shell
-sudo /opt/gitlab/bin/gitlab-backup create
-...
-Dumping ...
-...
-gzip: stdout: Input/output error
-
-Backup failed
-```
-
-If this happens, examine the following:
-
-- Confirm there is sufficient disk space for the Gzip operation. It's not uncommon for backups that
-  use the [default strategy](#backup-strategy-option) to require half the instance size
-  in free disk space during backup creation.
-- If NFS is being used, check if the mount option `timeout` is set. The
-  default is `600`, and changing this to smaller values results in this error.
-
-### Backup fails with `File name too long` error
-
-During backup, you can get the `File name too long` error ([issue #354984](https://gitlab.com/gitlab-org/gitlab/-/issues/354984)). For example:
-
-```plaintext
-Problem: <class 'OSError: [Errno 36] File name too long:
-```
-
-This problem stops the backup script from completing. To fix this problem, you must truncate the file names causing the problem. A maximum of 246 characters, including the file extension, is permitted.
-
-WARNING:
-The steps in this section can potentially lead to **data loss**. All steps must be followed strictly in the order given.
-Consider opening a [Support Request](https://support.gitlab.com/hc/en-us/requests/new) if you're a Premium or Ultimate customer.
-
-Truncating file names to resolve the error involves:
-
-- Cleaning up remote uploaded files that aren't tracked in the database.
-- Truncating the file names in the database.
-- Rerunning the backup task.
-
-#### Clean up remote uploaded files
-
-A [known issue](https://gitlab.com/gitlab-org/gitlab-foss/-/issues/45425) caused object store uploads to remain after a parent resource was deleted. This issue was [resolved](https://gitlab.com/gitlab-org/gitlab-foss/-/merge_requests/18698).
-
-To fix these files, you must clean up all remote uploaded files that are in the storage but not tracked in the `uploads` database table.
-
-1. List all the object store upload files that can be moved to a lost and found directory if they don't exist in the GitLab database:
-
-   ```shell
-   bundle exec rake gitlab:cleanup:remote_upload_files RAILS_ENV=production
-   ```
-
-1. If you are sure you want to delete these files and remove all non-referenced uploaded files, run:
-
-   WARNING:
-   The following action is **irreversible**.
-
-   ```shell
-   bundle exec rake gitlab:cleanup:remote_upload_files RAILS_ENV=production DRY_RUN=false
-   ```
-
-#### Truncate the file names referenced by the database
-
-You must truncate the files referenced by the database that are causing the problem. The file names referenced by the database are stored:
-
-- In the `uploads` table.
-- In the references found. Any reference found from other database tables and columns.
-- On the file system.
-
-Truncate the file names in the `uploads` table:
-
-1. Enter the database console:
-
-   For the Linux package (Omnibus) GitLab 14.2 and later:
-
-   ```shell
-   sudo gitlab-rails dbconsole --database main
-   ```
-
-   For the Linux package (Omnibus) GitLab 14.1 and earlier:
-
-   ```shell
-   sudo gitlab-rails dbconsole
-   ```
-
-   For self-compiled installations, GitLab 14.2 and later:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production --database main
-   ```
-
-   For self-compiled installations, GitLab 14.1 and earlier:
-
-   ```shell
-   sudo -u git -H bundle exec rails dbconsole -e production
-   ```
-
-1. Search the `uploads` table for file names longer than 246 characters:
-
-   The following query selects the `uploads` records with file names longer than 246 characters in batches of 0 to 10000. This improves the performance on large GitLab instances with tables having thousand of records.
-
-      ```sql
-      CREATE TEMP TABLE uploads_with_long_filenames AS
-      SELECT ROW_NUMBER() OVER(ORDER BY id) row_id, id, path
-      FROM uploads AS u
-      WHERE LENGTH((regexp_match(u.path, '[^\\/:*?"<>|\r\n]+$'))[1]) > 246;
-
-      CREATE INDEX ON uploads_with_long_filenames(row_id);
-
-      SELECT
-         u.id,
-         u.path,
-         -- Current file name
-         (regexp_match(u.path, '[^\\/:*?"<>|\r\n]+$'))[1] AS current_filename,
-         -- New file name
-         CONCAT(
-            LEFT(SPLIT_PART((regexp_match(u.path, '[^\\/:*?"<>|\r\n]+$'))[1], '.', 1), 242),
-            COALESCE(SUBSTRING((regexp_match(u.path, '[^\\/:*?"<>|\r\n]+$'))[1] FROM '\.(?:.(?!\.))+$'))
-         ) AS new_filename,
-         -- New path
-         CONCAT(
-            COALESCE((regexp_match(u.path, '(.*\/).*'))[1], ''),
-            CONCAT(
-               LEFT(SPLIT_PART((regexp_match(u.path, '[^\\/:*?"<>|\r\n]+$'))[1], '.', 1), 242),
-               COALESCE(SUBSTRING((regexp_match(u.path, '[^\\/:*?"<>|\r\n]+$'))[1] FROM '\.(?:.(?!\.))+$'))
-            )
-         ) AS new_path
-      FROM uploads_with_long_filenames AS u
-      WHERE u.row_id > 0 AND u.row_id <= 10000;
-      ```
-
-      Output example:
-
-      ```postgresql
-      -[ RECORD 1 ]----+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-      id               | 34
-      path             | public/@hashed/loremipsumdolorsitametconsecteturadipiscingelitseddoeiusmodtemporincididuntutlaboreetdoloremagnaaliquaauctorelitsedvulputatemisitloremipsumdolorsitametconsecteturadipiscingelitseddoeiusmodtemporincididuntutlaboreetdoloremagnaaliquaauctorelitsedvulputatemisit.txt
-      current_filename | loremipsumdolorsitametconsecteturadipiscingelitseddoeiusmodtemporincididuntutlaboreetdoloremagnaaliquaauctorelitsedvulputatemisitloremipsumdolorsitametconsecteturadipiscingelitseddoeiusmodtemporincididuntutlaboreetdoloremagnaaliquaauctorelitsedvulputatemisit.txt
-      new_filename     | loremipsumdolorsitametconsecteturadipiscingelitseddoeiusmodtemporincididuntutlaboreetdoloremagnaaliquaauctorelitsedvulputatemisitloremipsumdolorsitametconsecteturadipiscingelitseddoeiusmodtemporincididuntutlaboreetdoloremagnaaliquaauctorelits.txt
-      new_path         | public/@hashed/loremipsumdolorsitametconsecteturadipiscingelitseddoeiusmodtemporincididuntutlaboreetdoloremagnaaliquaauctorelitsedvulputatemisitloremipsumdolorsitametconsecteturadipiscingelitseddoeiusmodtemporincididuntutlaboreetdoloremagnaaliquaauctorelits.txt
-      ```
-
-      Where:
-
-      - `current_filename`: a file name that is currently more than 246 characters long.
-      - `new_filename`: a file name that has been truncated to 246 characters maximum.
-      - `new_path`: new path considering the `new_filename` (truncated).
-
-   After you validate the batch results, you must change the batch size (`row_id`) using the following sequence of numbers (10000 to 20000). Repeat this process until you reach the last record in the `uploads` table.
-
-1. Rename the files found in the `uploads` table from long file names to new truncated file names. The following query rolls back the update so you can check the results safely in a transaction wrapper:
-
-   ```sql
-   CREATE TEMP TABLE uploads_with_long_filenames AS
-   SELECT ROW_NUMBER() OVER(ORDER BY id) row_id, path, id
-   FROM uploads AS u
-   WHERE LENGTH((regexp_match(u.path, '[^\\/:*?"<>|\r\n]+$'))[1]) > 246;
-
-   CREATE INDEX ON uploads_with_long_filenames(row_id);
-
-   BEGIN;
-   WITH updated_uploads AS (
-      UPDATE uploads
-      SET
-         path =
-         CONCAT(
-            COALESCE((regexp_match(updatable_uploads.path, '(.*\/).*'))[1], ''),
-            CONCAT(
-               LEFT(SPLIT_PART((regexp_match(updatable_uploads.path, '[^\\/:*?"<>|\r\n]+$'))[1], '.', 1), 242),
-               COALESCE(SUBSTRING((regexp_match(updatable_uploads.path, '[^\\/:*?"<>|\r\n]+$'))[1] FROM '\.(?:.(?!\.))+$'))
-            )
-         )
-      FROM
-         uploads_with_long_filenames AS updatable_uploads
-      WHERE
-         uploads.id = updatable_uploads.id
-      AND updatable_uploads.row_id > 0 AND updatable_uploads.row_id  <= 10000
-      RETURNING uploads.*
-   )
-   SELECT id, path FROM updated_uploads;
-   ROLLBACK;
-   ```
-
-   After you validate the batch update results, you must change the batch size (`row_id`) using the following sequence of numbers (10000 to 20000). Repeat this process until you reach the last record in the `uploads` table.
-
-1. Validate that the new file names from the previous query are the expected ones. If you are sure you want to truncate the records found in the previous step to 246 characters, run the following:
-
-   WARNING:
-   The following action is **irreversible**.
-
-   ```sql
-   CREATE TEMP TABLE uploads_with_long_filenames AS
-   SELECT ROW_NUMBER() OVER(ORDER BY id) row_id, path, id
-   FROM uploads AS u
-   WHERE LENGTH((regexp_match(u.path, '[^\\/:*?"<>|\r\n]+$'))[1]) > 246;
-
-   CREATE INDEX ON uploads_with_long_filenames(row_id);
-
-   UPDATE uploads
-   SET
-   path =
-      CONCAT(
-         COALESCE((regexp_match(updatable_uploads.path, '(.*\/).*'))[1], ''),
-         CONCAT(
-            LEFT(SPLIT_PART((regexp_match(updatable_uploads.path, '[^\\/:*?"<>|\r\n]+$'))[1], '.', 1), 242),
-            COALESCE(SUBSTRING((regexp_match(updatable_uploads.path, '[^\\/:*?"<>|\r\n]+$'))[1] FROM '\.(?:.(?!\.))+$'))
-         )
-      )
-   FROM
-   uploads_with_long_filenames AS updatable_uploads
-   WHERE
-   uploads.id = updatable_uploads.id
-   AND updatable_uploads.row_id > 0 AND updatable_uploads.row_id  <= 10000;
-   ```
-
-   After you finish the batch update, you must change the batch size (`updatable_uploads.row_id`) using the following sequence of numbers (10000 to 20000). Repeat this process until you reach the last record in the `uploads` table.
-
-Truncate the file names in the references found:
-
-1. Check if those records are referenced somewhere. One way to do this is to dump the database and search for the parent directory name and file name:
-
-   1. To dump your database, you can use the following command as an example:
-
-      ```shell
-      pg_dump -h /var/opt/gitlab/postgresql/ -d gitlabhq_production > gitlab-dump.tmp
-      ```
-
-   1. Then you can search for the references using the `grep` command. Combining the parent directory and the file name can be a good idea. For example:
-
-      ```shell
-      grep public/alongfilenamehere.txt gitlab-dump.tmp
-      ```
-
-1. Replace those long file names using the new file names obtained from querying the `uploads` table.
-
-Truncate the file names on the file system. You must manually rename the files in your file system to the new file names obtained from querying the `uploads` table.
-
-#### Re-run the backup task
-
-After following all the previous steps, re-run the backup task.
-
-### Restoring database backup fails when `pg_stat_statements` was previously enabled
-
-The GitLab backup of the PostgreSQL database includes all SQL statements required to enable extensions that were
-previously enabled in the database.
-
-The `pg_stat_statements` extension can only be enabled or disabled by a PostgreSQL user with `superuser` role.
-As the restore process uses a database user with limited permissions, it can't execute the following SQL statements:
-
-```sql
-DROP EXTENSION IF EXISTS pg_stat_statements;
-CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public;
-```
-
-When trying to restore the backup in a PostgreSQL instance that doesn't have the `pg_stats_statements` extension,
-the following error message is displayed:
-
-```plaintext
-ERROR: permission denied to create extension "pg_stat_statements"
-HINT: Must be superuser to create this extension.
-ERROR: extension "pg_stat_statements" does not exist
-```
-
-When trying to restore in an instance that has the `pg_stats_statements` extension enabled, the cleaning up step
-fails with an error message similar to the following:
-
-```plaintext
-rake aborted!
-ActiveRecord::StatementInvalid: PG::InsufficientPrivilege: ERROR: must be owner of view pg_stat_statements
-/opt/gitlab/embedded/service/gitlab-rails/lib/tasks/gitlab/db.rake:42:in `block (4 levels) in <top (required)>'
-/opt/gitlab/embedded/service/gitlab-rails/lib/tasks/gitlab/db.rake:41:in `each'
-/opt/gitlab/embedded/service/gitlab-rails/lib/tasks/gitlab/db.rake:41:in `block (3 levels) in <top (required)>'
-/opt/gitlab/embedded/service/gitlab-rails/lib/tasks/gitlab/backup.rake:71:in `block (3 levels) in <top (required)>'
-/opt/gitlab/embedded/bin/bundle:23:in `load'
-/opt/gitlab/embedded/bin/bundle:23:in `<main>'
-Caused by:
-PG::InsufficientPrivilege: ERROR: must be owner of view pg_stat_statements
-/opt/gitlab/embedded/service/gitlab-rails/lib/tasks/gitlab/db.rake:42:in `block (4 levels) in <top (required)>'
-/opt/gitlab/embedded/service/gitlab-rails/lib/tasks/gitlab/db.rake:41:in `each'
-/opt/gitlab/embedded/service/gitlab-rails/lib/tasks/gitlab/db.rake:41:in `block (3 levels) in <top (required)>'
-/opt/gitlab/embedded/service/gitlab-rails/lib/tasks/gitlab/backup.rake:71:in `block (3 levels) in <top (required)>'
-/opt/gitlab/embedded/bin/bundle:23:in `load'
-/opt/gitlab/embedded/bin/bundle:23:in `<main>'
-Tasks: TOP => gitlab:db:drop_tables
-(See full trace by running task with --trace)
-```
-
-#### Prevent the dump file to include `pg_stat_statements`
-
-To prevent the inclusion of the extension in the PostgreSQL dump file that is part of the backup bundle,
-enable the extension in any schema except the `public` schema:
-
-```sql
-CREATE SCHEMA adm;
-CREATE EXTENSION pg_stat_statements SCHEMA adm;
-```
-
-If the extension was previously enabled in the `public` schema, move it to a new one:
-
-```sql
-CREATE SCHEMA adm;
-ALTER EXTENSION pg_stat_statements SET SCHEMA adm;
-```
-
-To query the `pg_stat_statements` data after changing the schema, prefix the view name with the new schema:
-
-```sql
-SELECT * FROM adm.pg_stat_statements limit 0;
-```
-
-To make it compatible with third-party monitoring solutions that expect it to be enabled in the `public` schema,
-you need to include it in the `search_path`:
-
-```sql
-set search_path to public,adm;
-```
-
-#### Fix an existing dump file to remove references to `pg_stat_statements`
-
-To fix an existing backup file, do the following changes:
-
-1. Extract from the backup the following file: `db/database.sql.gz`.
-1. Decompress the file or use an editor that is capable of handling it compressed.
-1. Remove the following lines, or similar ones:
-
-   ```sql
-   CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public;
-   ```
-
-   ```sql
-   COMMENT ON EXTENSION pg_stat_statements IS 'track planning and execution statistics of all SQL statements executed';
-   ```
-
-1. Save the changes and recompress the file.
-1. Update the backup file with the modified `db/database.sql.gz`.

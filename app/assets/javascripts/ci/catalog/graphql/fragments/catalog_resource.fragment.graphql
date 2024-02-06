@@ -7,8 +7,14 @@ fragment CatalogResourceFields on CiCatalogResource {
   starCount
   latestVersion {
     id
-    tagName
-    tagPath
+    components {
+      nodes {
+        id
+        name
+      }
+    }
+    name
+    path
     releasedAt
     author {
       id

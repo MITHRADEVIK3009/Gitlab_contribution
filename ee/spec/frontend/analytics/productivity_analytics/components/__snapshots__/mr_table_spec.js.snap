@@ -15,7 +15,7 @@ exports[`MergeRequestTable component matches the snapshot 1`] = `
         role="row"
       >
         <div
-          class="d-md-flex d-none section-50 table-section"
+          class="d-none gl-md-display-flex! section-50 table-section"
           role="rowheader"
         >
           Title
@@ -28,7 +28,7 @@ exports[`MergeRequestTable component matches the snapshot 1`] = `
             class="d-flex"
           >
             <span
-              class="d-md-flex d-none metric-col"
+              class="d-none gl-md-display-flex! metric-col"
             >
               Time to merge
             </span>
@@ -49,6 +49,7 @@ exports[`MergeRequestTable component matches the snapshot 1`] = `
               selected="time_to_last_commit"
               showselectallbuttonlabel=""
               size="medium"
+              sronlyresultslabel="[Function]"
               toggleclass="dropdown-menu-toggle gl-w-full!"
               toggletext="Time from first comment to last commit"
               variant="default"

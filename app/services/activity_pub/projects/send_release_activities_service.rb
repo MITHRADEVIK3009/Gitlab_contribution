@@ -17,19 +17,22 @@ module ActivityPub
 
       def execute
         subscriptions = ReleasesSubscription.pending_notification(release)
+
         shared_inboxes = subscriptions.with_shared_inbox.group_by_shared_inbox.with_limit(MAX_REQUEST_PER_RUN)
 
         if shared_inboxes.count.present?
           notify_shared_inboxes(shared_inboxes)
-        else
-          individuals = subscriptions.without_shared_inbox.with_limit(MAX_REQUEST_PER_RUN)
-          if individuals.count == 0
-            @has_more = false
-            return
-          end
-
-          notify_individuals(individuals)
+          return
         end
+          
+        individual_inboxes = subscriptions.without_shared_inbox.with_limit(MAX_REQUEST_PER_RUN)
+
+        if individual_inboxes.empty?
+          @has_more = false
+          return
+        end
+
+        notify_individuals(individual_inboxes)
       end
 
       def has_more?

@@ -101,10 +101,16 @@ export default {
     showTags() {
       return Boolean(this.packageEntity.tags?.nodes?.length);
     },
-    showPackageProtectionLabel() {
+    showPackageProtectionRuleBadge() {
       return (
         Boolean(this.glFeatures.packagesProtectedPackages) &&
         Boolean(this.packageEntity?.matchingPackageProtectionRules?.nodes?.length)
+      );
+    },
+    showPackageProtectedFromUserBadge() {
+      return (
+        Boolean(this.glFeatures.packagesProtectedPackages) &&
+        Boolean(!this.packageEntity?.userPermissions?.writePackage)
       );
     },
     nonDefaultRow() {
@@ -160,13 +166,22 @@ export default {
         />
 
         <gl-badge
-          v-if="showPackageProtectionLabel"
+          v-if="showPackageProtectionRuleBadge"
           size="sm"
           variant="neutral"
           icon-size="sm"
           href=""
           class="gl-ml-3"
-          >{{ __('Protected') }}</gl-badge
+          >{{ __('Protection rule for push') }}</gl-badge
+        >
+        <gl-badge
+          v-if="showPackagePushProtectedFromUserBadge"
+          size="sm"
+          variant="neutral"
+          icon-size="sm"
+          href=""
+          class="gl-ml-3"
+          >{{ __('Protected for push') }}</gl-badge
         >
       </div>
     </template>

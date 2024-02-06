@@ -40036,6 +40036,9 @@ msgstr ""
 msgid "Protected environments"
 msgstr ""
 
+msgid "Protected for push"
+msgstr ""
+
 msgid "Protected paths"
 msgstr ""
 
@@ -40386,6 +40389,9 @@ msgid "ProtectedTag|What are protected tags?"
 msgstr ""
 
 msgid "ProtectedTag|default"
+msgstr ""
+
+msgid "Protection rule for push"
 msgstr ""
 
 msgid "Provide Feedback"

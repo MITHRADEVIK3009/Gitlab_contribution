@@ -35,6 +35,9 @@ fragment PackageData on Package {
       pushProtectedUpToAccessLevel
     }
   }
+  userPermissions {
+    writePackage
+  }
   _links {
     webPath
   }

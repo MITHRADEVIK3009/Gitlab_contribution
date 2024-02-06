@@ -7,6 +7,8 @@ module Types
 
       ability_field :destroy_package,
         description: 'If `true`, the user can perform `destroy_package` on this resource'
+      ability_field :write_package,
+        description: 'If `true`, the user can perform `write_package` on this resource'
     end
   end
 end

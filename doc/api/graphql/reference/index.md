@@ -24515,6 +24515,7 @@ Represents links to perform actions on the package.
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | <a id="packagepermissionsdestroypackage"></a>`destroyPackage` | [`Boolean!`](#boolean) | If `true`, the user can perform `destroy_package` on this resource. |
+| <a id="packagepermissionswritepackage"></a>`writePackage` | [`Boolean!`](#boolean) | If `true`, the user can perform `write_package` on this resource. |
 
 ### `PackageSettings`
 

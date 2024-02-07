@@ -152,7 +152,7 @@ module Integrations
 
     def self.diffblue_link_config
       ActionController::Base.helpers.link_to(
-        s_('DiffblueCover|Diffblue documentation'),
+        s_('DiffblueCover|Diffblue Documentation'),
         '=https://docs.diffblue.com/features/cover-pipeline/cover-pipeline-for-gitlab/configuration#integration-config',
         target: '_blank',
         rel: 'noopener noreferrer'

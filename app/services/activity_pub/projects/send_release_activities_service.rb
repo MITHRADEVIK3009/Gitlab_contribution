@@ -12,7 +12,7 @@ module ActivityPub
       def initialize(release, activity)
         @release = release
         @activity = activity
-        @has_more = true
+        @has_pending_subscriptions = true
       end
 
       def execute
@@ -28,15 +28,15 @@ module ActivityPub
         individual_inboxes = subscriptions.without_shared_inbox.with_limit(MAX_REQUEST_PER_RUN)
 
         if individual_inboxes.empty?
-          @has_more = false
+          @has_pending_subscriptions = false
           return
         end
 
         notify_individuals(individual_inboxes)
       end
 
-      def has_more?
-        @has_more
+      def has_pending_subscriptions?
+        @has_pending_subscriptions
       end
 
       private

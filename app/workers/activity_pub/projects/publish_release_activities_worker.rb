@@ -18,7 +18,7 @@ module ActivityPub
         service = SendReleaseActivitiesService.new(release, activity_for(release))
         service.execute
 
-        return unless service.has_more?
+        return unless service.has_pending_subscriptions?
 
         PublishReleaseActivitiesWorker.perform_async(::Projects::ReleasePublishedEvent, event.data)
       end

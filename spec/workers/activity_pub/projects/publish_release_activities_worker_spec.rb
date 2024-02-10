@@ -12,7 +12,8 @@ RSpec.describe ActivityPub::Projects::PublishReleaseActivitiesWorker, feature_ca
   end
 
   let(:service) do
-    instance_double(ActivityPub::Projects::SendReleaseActivitiesService, has_more?: has_more, execute: true)
+    instance_double(ActivityPub::Projects::SendReleaseActivitiesService, has_pending_subscriptions?: has_more,
+      execute: true)
   end
 
   let(:serializer) { instance_double(ActivityPub::PublishReleaseActivitySerializer, represent: payload) }

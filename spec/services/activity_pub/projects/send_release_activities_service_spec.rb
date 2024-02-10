@@ -63,7 +63,7 @@ RSpec.describe ActivityPub::Projects::SendReleaseActivitiesService, feature_cate
       end
 
       it 'says there may be more subscriptions to proceed' do
-        expect(service.has_more?).to be_truthy
+        expect(service.has_pending_subscriptions?).to be_truthy
       end
     end
 
@@ -82,7 +82,7 @@ RSpec.describe ActivityPub::Projects::SendReleaseActivitiesService, feature_cate
       end
 
       it 'says there may be more subscriptions to proceed' do
-        expect(service.has_more?).to be_truthy
+        expect(service.has_pending_subscriptions?).to be_truthy
       end
     end
 
@@ -97,7 +97,7 @@ RSpec.describe ActivityPub::Projects::SendReleaseActivitiesService, feature_cate
       end
 
       it 'says there is no more subscriptions to proceed' do
-        expect(service.has_more?).to be_falsey
+        expect(service.has_pending_subscriptions?).to be_falsey
       end
     end
   end

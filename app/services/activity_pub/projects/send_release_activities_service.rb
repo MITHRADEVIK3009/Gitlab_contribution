@@ -48,19 +48,17 @@ module ActivityPub
           rescue ActivityPub::ThirdPartyError
           end
 
-          ReleasesSubscription.touch_shared_inbox(release.project_id, subscription.shared_inbox_url)
+          ReleasesSubscription.for_project_shared_inbox_url(release.project_id, subscription.shared_inbox_url).touch_all
         end
       end
 
       def notify_individuals(subscriptions)
         subscriptions.each do |subscription|
-          begin
-            upload_activity(activity, subscription.subscriber_inbox_url)
-          rescue ActivityPub::ThirdPartyError
-          end
-
-          subscription.touch
+          upload_activity(activity, subscription.subscriber_inbox_url)
+        rescue ActivityPub::ThirdPartyError
         end
+
+        subscriptions.touch_all
       end
     end
   end

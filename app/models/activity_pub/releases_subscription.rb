@@ -13,6 +13,7 @@ module ActivityPub
     end
     scope :with_limit, ->(maximum) { limit(maximum) }
     scope :group_by_shared_inbox, -> { select(:shared_inbox_url).group(:shared_inbox_url) }
+    scope :for_project_shared_inbox_url, ->(project_id, url) { where(project_id: project_id, shared_inbox_url: url) }
 
     attribute :payload, Gitlab::Database::Type::JsonPgSafe.new
 
@@ -23,15 +24,9 @@ module ActivityPub
       public_url: { allow_nil: true }
     validates :shared_inbox_url, public_url: { allow_nil: true }
 
-    class << self
-      def find_by_project_and_subscriber(project_id, subscriber_url)
-        find_by('project_id = :project_id AND LOWER(subscriber_url) = :subscriber_url',
-          project_id: project_id, subscriber_url: subscriber_url.downcase)
-      end
-
-      def touch_shared_inbox(project_id, shared_inbox_url)
-        where(project_id: project_id, shared_inbox_url: shared_inbox_url).touch_all
-      end
+    def self.find_by_project_and_subscriber(project_id, subscriber_url)
+      find_by('project_id = :project_id AND LOWER(subscriber_url) = :subscriber_url',
+        project_id: project_id, subscriber_url: subscriber_url.downcase)
     end
   end
 end

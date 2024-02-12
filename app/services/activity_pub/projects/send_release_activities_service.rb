@@ -54,11 +54,13 @@ module ActivityPub
 
       def notify_individuals(subscriptions)
         subscriptions.each do |subscription|
-          upload_activity(activity, subscription.subscriber_inbox_url)
-        rescue ActivityPub::ThirdPartyError
-        end
+          begin
+            upload_activity(activity, subscription.subscriber_inbox_url)
+          rescue ActivityPub::ThirdPartyError
+          end
 
-        subscriptions.touch_all
+          subscription.touch
+        end
       end
     end
   end

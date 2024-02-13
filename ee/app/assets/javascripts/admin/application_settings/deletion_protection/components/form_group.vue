@@ -43,22 +43,19 @@ export default {
         this.invalidFeedback = DEL_ADJ_PERIOD_MAX_LIMIT_ERROR;
         return;
       }
-
       if (this.formData.deletionAdjournedPeriod < 1) {
         this.invalidFeedback = DEL_ADJ_PERIOD_MIN_LIMIT_ERROR;
         return;
       }
-
       this.invalidFeedback = '';
     },
     onBlur() {
-     this.validate();
+      this.validate();
     },
     onInvalid() {
-     this.validate();
+      this.validate();
       this.$refs.formInput.$el.focus();
     },
-
   },
 };
 </script>

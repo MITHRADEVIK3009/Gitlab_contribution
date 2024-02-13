@@ -38,7 +38,7 @@ export default {
     },
   },
   methods: {
-    onInvalid() {
+    validate() {
       if (this.formData.deletionAdjournedPeriod > 90) {
         this.invalidFeedback = DEL_ADJ_PERIOD_MAX_LIMIT_ERROR;
         return;
@@ -51,6 +51,14 @@ export default {
 
       this.invalidFeedback = '';
     },
+    onBlur() {
+     this.validate();
+    },
+    onInvalid() {
+     this.validate();
+      this.$refs.formInput.$el.focus();
+    },
+
   },
 };
 </script>
@@ -71,6 +79,7 @@ export default {
     >
       <gl-form-input
         :id="$options.inputId"
+        ref="formInput"
         v-model="formData.deletionAdjournedPeriod"
         name="application_setting[deletion_adjourned_period]"
         data-testid="deletion_adjourned_period"
@@ -79,7 +88,8 @@ export default {
         :min="1"
         :max="90"
         :state="state"
-        @blur="onInvalid"
+        @blur="onBlur"
+        @invalid.prevent="onInvalid"
       />
       <span class="gl-ml-3">{{ $options.i18n.days }}</span>
     </div>

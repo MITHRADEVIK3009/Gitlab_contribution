@@ -188,6 +188,7 @@ export default {
           data-track-action="click_dropdown"
           data-track-label="merge_requests_menu"
           data-track-property="nav_core_menu"
+          aria-expanded="false"
         />
       </merge-request-menu>
       <counter

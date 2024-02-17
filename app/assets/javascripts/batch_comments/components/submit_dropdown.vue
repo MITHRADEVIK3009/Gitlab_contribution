@@ -5,6 +5,7 @@ import {
   GlIcon,
   GlForm,
   GlFormCheckbox,
+  GlAlert,
   GlFormRadioGroup,
 } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
@@ -39,6 +40,7 @@ export default {
   },
   components: {
     GlDisclosureDropdown,
+    GlAlert,
     GlButton,
     GlIcon,
     GlForm,
@@ -52,6 +54,11 @@ export default {
   mixins: [glFeatureFlagsMixin()],
   inject: {
     canSummarize: { default: false },
+  },
+  i18n: {
+    warningTooManyBatchedCommentsBodyText: __(
+      'Attention: You are about to submit a review with more than 50 draft notes. This can cause additional load on our backend and can lead to a degraded experience.',
+    ),
   },
   data() {
     return {
@@ -77,6 +84,7 @@ export default {
   },
   computed: {
     ...mapGetters(['getNotesData', 'getNoteableData', 'noteableType', 'getCurrentUserLastNote']),
+    ...mapGetters('batchComments', ['draftsCount']),
     ...mapState('batchComments', ['shouldAnimateReviewButton']),
     ...mapState('diffs', ['projectPath']),
     autocompleteDataSources() {
@@ -116,6 +124,9 @@ export default {
           value: 'requested_changes',
         },
       ];
+    },
+    showWarningTooManyBatchedComments() {
+      return this.draftsCount > 50;
     },
   },
   watch: {
@@ -229,6 +240,11 @@ export default {
             class="gl-ml-auto"
             @input="updateNote"
           />
+        </div>
+        <div class="gl-mb-3">
+          <gl-alert v-if="showWarningTooManyBatchedComments" variant="warning" :dismissible="false">
+            {{ $options.i18n.warningTooManyBatchedCommentsBodyText }}
+          </gl-alert>
         </div>
         <div class="common-note-form gfm-form">
           <markdown-editor

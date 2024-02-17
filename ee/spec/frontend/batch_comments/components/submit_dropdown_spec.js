@@ -63,6 +63,9 @@ function factory({ canApprove = true, requirePasswordToApprove = true } = {}) {
         actions: {
           publishReview,
         },
+        getters: {
+          draftsCount: () => 0,
+        },
       },
     },
   });

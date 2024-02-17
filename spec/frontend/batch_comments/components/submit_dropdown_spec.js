@@ -1,4 +1,4 @@
-import { GlDisclosureDropdown } from '@gitlab/ui';
+import { GlDisclosureDropdown, GlAlert } from '@gitlab/ui';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 // eslint-disable-next-line no-restricted-imports
@@ -23,6 +23,7 @@ function factory({
   canApprove = true,
   shouldAnimateReviewButton = false,
   mrRequestChanges = false,
+  storeBatchedCommentsDraftsCount = 0,
 } = {}) {
   publishReview = jest.fn();
   trackingSpy = mockTracking(undefined, null, jest.spyOn);
@@ -72,6 +73,9 @@ function factory({
         state: { shouldAnimateReviewButton },
         actions: {
           publishReview,
+        },
+        getters: {
+          draftsCount: () => storeBatchedCommentsDraftsCount,
         },
       },
     },
@@ -225,6 +229,29 @@ describe('Batch comments submit dropdown', () => {
         approval_password: '',
         reviewer_state: value,
       });
+    });
+  });
+
+  describe('alert warning "Too many batched comments"', () => {
+    const findAlertWarning = () =>
+      wrapper.findByRole('alert', {
+        value: {
+          text: /attention: you are about to submit a review with more than 50 draft notes/i,
+        },
+      });
+    const findAlertWarningComponent = () => wrapper.findComponent(GlAlert);
+
+    it('displays alert warning when draftsCount > 50', () => {
+      factory({ storeBatchedCommentsDraftsCount: 51 });
+
+      expect(findAlertWarning().isVisible()).toBe(true);
+      expect(findAlertWarningComponent().props('dismissible')).toBe(false);
+    });
+
+    it('does not display alert warning when draftsCount <= 50', () => {
+      factory({ storeBatchedCommentsDraftsCount: 50 });
+
+      expect(findAlertWarning().exists()).toBe(false);
     });
   });
 });

@@ -6906,6 +6906,9 @@ msgstr ""
 msgid "Attempted to update the pipeline trigger token but failed"
 msgstr ""
 
+msgid "Attention: You are about to submit a review with more than 50 draft notes. This can cause additional load on our backend and can lead to a degraded experience."
+msgstr ""
+
 msgid "Audit Events"
 msgstr ""
 

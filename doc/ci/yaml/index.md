@@ -4214,11 +4214,11 @@ build-prod:
 
 specs:
   stage: test
-  needs: ['build-dev']
   rules:
+    - if: $CI_COMMIT_REF_NAME != $CI_DEFAULT_BRANCH
+      needs: ['build-dev']
     - if: $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
       needs: ['build-prod']
-    - when: on_success # Run the job in other cases
   script: echo "Running dev specs by default, or prod specs when default branch..."
 ```
 

@@ -17,6 +17,10 @@ module API
           desc: 'The group ids for this rule'
       end
 
+      params :delete_group_approval_rule do
+        requires :approval_rule_id, type: Integer, desc: 'The ID of an approval_rule'
+      end
+
       def check_feature_availability
         forbidden! unless ::License.feature_available?(:merge_request_approvers)
       end
@@ -41,6 +45,16 @@ module API
           present result[:rule], with: present_with, current_user: current_user
         else
           render_api_error!(result[:message], result[:http_status] || 400)
+        end
+      end
+
+      def destroy_group_approval_rule
+        authorize_update_group_approval_rule!
+
+        approval_rule = user_group.approval_rules.not_from_scan_result_policy.find(params[:approval_rule_id])
+
+        destroy_conditionally!(approval_rule) do |rule|
+          ::ApprovalRules::GroupRuleDestroyService.new(rule, current_user).execute
         end
       end
     end

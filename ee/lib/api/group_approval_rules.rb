@@ -27,6 +27,17 @@ module API
           create_group_approval_rule(present_with: EE::API::Entities::GroupApprovalRule)
         end
       end
+      segment ':approval_rule_id' do
+        desc 'Destroy group approval rule' do
+          success [{ code: 204 }]
+        end
+        params do
+          use :delete_group_approval_rule
+        end
+        delete do
+          destroy_group_approval_rule
+        end
+      end
     end
   end
 end

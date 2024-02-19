@@ -96,14 +96,8 @@
       = render_if_exists 'profiles/email_settings', form: f
       .form-group.gl-form-group
         = f.label :social_networks, _('Social networks')
-        .dropdown
-          %button.dropdown-menu-toggle.gl-btn.gl-btn-default{type: "button", data: {toggle: "dropdown"}}
-            = _("Select social network")
-            = sprite_icon("chevron-down")
-          .dropdown-menu
-            = link_to _("Skype"), "#", class: "dropdown-item", data: {social_network: "skype"}
-            = link_to _("LinkedIn"), "#", class: "dropdown-item", data: {social_network: "linkedin"} 
-            = link_to _("X (formerly Twitter)"), "#", class: "dropdown-item", data: {social_network: "twitter"}
+
+        = f.select :social_network, [["Skype", "skype"], ["LinkedIn", "linkedin"], ["X (formerly Twitter)", "twitter"]], {include_blank: _("Select social network")}, {class: "gl-form-select form-control gl-md-form-input-lg"}
 
         .js-social-network-fields
           .form-group.gl-form-group.js-skype-field{style: "display:none"}

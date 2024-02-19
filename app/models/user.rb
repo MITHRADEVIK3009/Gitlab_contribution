@@ -1009,6 +1009,10 @@ class User < MainClusterwide::ApplicationRecord
     username
   end
 
+  def social_network
+    [["Skype", "skype"], ["LinkedIn", "linkedin"], ["X (formerly Twitter)", "twitter"]]
+  end
+
   def to_param
     username
   end

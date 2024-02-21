@@ -6,7 +6,7 @@ info: For assistance with this tutorials page, see https://handbook.gitlab.com/h
 
 # Find more tutorial content
 
-If you're learning about GitLab, to find more tutorial content:
+To find more tutorial content about GitLab:
 
 - Find learning tracks and certification options at [GitLab University](https://university.gitlab.com/).
 

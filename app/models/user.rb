@@ -659,6 +659,10 @@ class User < MainClusterwide::ApplicationRecord
     read_attribute('preferred_language').presence || Gitlab::CurrentSettings.default_preferred_language
   end
 
+  #def dpop?
+  #  read_attribute('dpop_enabled')
+  #end
+
   def active_for_authentication?
     return false unless super
 

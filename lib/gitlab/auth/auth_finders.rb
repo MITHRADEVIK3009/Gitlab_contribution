@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+require 'jwt'
 
 module Gitlab
   module Auth
@@ -9,6 +10,8 @@ module Gitlab
     RevokedError = Class.new(AuthenticationError)
     ImpersonationDisabled = Class.new(AuthenticationError)
     UnauthorizedError = Class.new(AuthenticationError)
+    DpopCountError = Class.new(AuthenticationError)
+    DpopDecodeError = Class.new(AuthenticationError)
 
     class InsufficientScopeError < AuthenticationError
       attr_reader :scopes
@@ -149,9 +152,28 @@ module Gitlab
 
         validate_access_token!
 
+        user = access_token&.user
+
+        validate_dpop_proof! #if user&.dpop?
+
         ::PersonalAccessTokens::LastUsedService.new(access_token).execute
 
-        access_token.user || raise(UnauthorizedError)
+        user || raise(UnauthorizedError)
+      end
+
+      def validate_dpop_proof!
+        raise DpopCountError unless current_request.headers['dpop'].split(",").count == 1
+
+        jwt_string = JWT.decode current_request.headers['dpop'], nil, false
+        puts jwt_string
+
+      #  raise DpopError unless jwt
+
+      #  jwt = JWT.decode( ... )
+      #  raise ErrorType1 unless signature_valid
+      #  raise ErrorType2 unless claim1_valid
+      #  raise ErrorType3 if issued_at > 5.minutes.ago
+      # go through each claim https://gitlab.com/gitlab-com/gl-security/appsec/security-feature-blueprints/-/blob/80d5aa8c2e5b5d4a55f741fe6db16eae2cb6917c/sender_constraining_access_tokens/index.md#dpop-proof-jwt-syntax
       end
 
       # This returns a deploy token, not a user since a deploy token does not

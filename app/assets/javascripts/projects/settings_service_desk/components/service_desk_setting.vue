@@ -272,7 +272,7 @@ export default {
           <template v-if="hasProjectKeySupport" #description>
             <gl-sprintf
               :message="
-                __('Add a suffix to Service Desk email address. %{linkStart}Learn more.%{linkEnd}')
+                __('Add a suffix to Service Desk email address. %{linkStart}Learn more%{linkEnd}.')
               "
             >
               <template #link="{ content }">
@@ -285,7 +285,7 @@ export default {
               <gl-sprintf
                 :message="
                   __(
-                    'To add a custom suffix, set up a Service Desk email address. %{linkStart}Learn more.%{linkEnd}',
+                    'To add a custom suffix, set up a Service Desk email address. %{linkStart}Learn more%{linkEnd}.',
                   )
                 "
               >

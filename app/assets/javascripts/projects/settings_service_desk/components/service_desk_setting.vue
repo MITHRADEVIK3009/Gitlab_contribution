@@ -276,7 +276,7 @@ export default {
               "
             >
               <template #link="{ content }">
-                <gl-link :href="emailSuffixHelpUrl" target="_blank">{{ content }} </gl-link>
+                <gl-link :href="emailSuffixHelpUrl" target="_blank">{{ content }}</gl-link>
               </template>
             </gl-sprintf>
           </template>
@@ -290,9 +290,9 @@ export default {
                 "
               >
                 <template #link="{ content }">
-                  <gl-link :href="serviceDeskEmailAddressHelpUrl" target="_blank"
-                    >{{ content }}
-                  </gl-link>
+                  <gl-link :href="serviceDeskEmailAddressHelpUrl" target="_blank">{{
+                    content
+                  }}</gl-link>
                 </template>
               </gl-sprintf>
             </span>

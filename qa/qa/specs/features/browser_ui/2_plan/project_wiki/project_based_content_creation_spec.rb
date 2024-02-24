@@ -91,7 +91,8 @@ module QA
         end
       end
 
-      it 'by adding a wiki page with spaces in the path using git push' do
+      it 'by adding a wiki page with spaces in the path using git push',
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/442387' do
         Resource::Repository::WikiPush.fabricate! do |push|
           push.file_name = "#{new_wiki_page_with_spaces_in_the_path}.md"
           push.file_content = new_wiki_page_with_spaces_in_the_path_content

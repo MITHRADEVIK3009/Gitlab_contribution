@@ -36,7 +36,8 @@ module QA
         end
       end
 
-      it 'by manipulating content on the page with spaces' do
+      it 'by manipulating content on the page with spaces',
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/442390' do
         Resource::Repository::WikiPush.fabricate! do |push|
           push.file_name = "#{new_wiki_page_with_spaces_in_the_path}.md"
           push.file_content = new_wiki_page_with_spaces_in_the_path_content

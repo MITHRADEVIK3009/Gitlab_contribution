@@ -262,6 +262,9 @@
         "null"
       ]
     },
+    "matchingPackageProtectionRuleForExists": {
+      "type": "boolean"
+    },
     "matchingPackageProtectionRuleForCurrentUserExists": {
       "type": "boolean"
     },

@@ -159,6 +159,8 @@ export const packageData = (extend) => ({
     'http://__token__:<your_personal_token>@gdk.test:3000/api/v4/projects/1/packages/pypi/simple',
   publicPackage: false,
   pypiSetupUrl: 'http://gdk.test:3000/api/v4/projects/1/packages/pypi',
+  matchingPackageProtectionRuleExists: false,
+  matchingPackageProtectionRuleForCurrentUserExists: false,
   ...extend,
 });
 
@@ -422,7 +424,6 @@ export const packagesListQuery = ({
         nodes: [
           {
             ...packageData(),
-            matchingPackageProtectionRuleForCurrentUserExists: false,
             ...linksData,
             project: packageProject(),
             tags: { nodes: packageTags() },
@@ -432,7 +433,6 @@ export const packagesListQuery = ({
           },
           {
             ...packageData(),
-            matchingPackageProtectionRuleForCurrentUserExists: false,
             project: packageProject(),
             tags: { nodes: [] },
             pipelines: { nodes: [] },

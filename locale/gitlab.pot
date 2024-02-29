@@ -35139,6 +35139,9 @@ msgstr ""
 msgid "PackageRegistry|%{name} version %{version} was first created %{datetime}"
 msgstr ""
 
+msgid "PackageRegistry|A protection rule exits for this package."
+msgstr ""
+
 msgid "PackageRegistry|Add Conan Remote"
 msgstr ""
 
@@ -40524,6 +40527,9 @@ msgid "ProtectedTag|What are protected tags?"
 msgstr ""
 
 msgid "ProtectedTag|default"
+msgstr ""
+
+msgid "Protection rule exists"
 msgstr ""
 
 msgid "Provide Feedback"

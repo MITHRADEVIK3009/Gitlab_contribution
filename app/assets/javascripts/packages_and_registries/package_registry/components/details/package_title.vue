@@ -1,5 +1,5 @@
 <script>
-import { GlSprintf, GlBadge, GlResizeObserverDirective } from '@gitlab/ui';
+import { GlSprintf, GlBadge, GlResizeObserverDirective, GlTooltipDirective } from '@gitlab/ui';
 import { GlBreakpointInstance } from '@gitlab/ui/dist/utils';
 import { __, s__, sprintf } from '~/locale';
 import { formatDate } from '~/lib/utils/datetime_utility';
@@ -9,6 +9,7 @@ import { getPackageTypeLabel } from '~/packages_and_registries/package_registry/
 import MetadataItem from '~/vue_shared/components/registry/metadata_item.vue';
 import TitleArea from '~/vue_shared/components/registry/title_area.vue';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
 export default {
   name: 'PackageTitle',
@@ -22,11 +23,17 @@ export default {
   },
   directives: {
     GlResizeObserver: GlResizeObserverDirective,
+    GlTooltip: GlTooltipDirective,
   },
+  mixins: [glFeatureFlagsMixin()],
   inject: ['isGroupPage'],
   i18n: {
     lastDownloadedAt: s__('PackageRegistry|Last downloaded %{dateTime}'),
     packageInfo: __('v%{version} published %{timeAgo}'),
+    badgeProtectedFromUserTooltipTitle: s__(
+      'PackageRegistry|You are prevented from modifying this package because of a package protection rule.',
+    ),
+    badgeProtectionRuleExists: s__('PackageRegistry|A protection rule exits for this package.'),
   },
   props: {
     packageEntity: {
@@ -59,6 +66,18 @@ export default {
     },
     hasTagsToDisplay() {
       return Boolean(this.packageEntity.tags?.nodes && this.packageEntity.tags?.nodes.length);
+    },
+    showBadgeProtectedFromUser() {
+      return (
+        Boolean(this.glFeatures.packagesProtectedPackages) &&
+        Boolean(this.packageEntity?.matchingPackageProtectionRuleForCurrentUserExists)
+      );
+    },
+    showBadgeProtectionRuleExists() {
+      return (
+        Boolean(this.glFeatures.packagesProtectedPackages) &&
+        Boolean(this.packageEntity.matchingPackageProtectionRuleExists)
+      );
     },
   },
   mounted() {
@@ -110,6 +129,27 @@ export default {
             {{ tag.name }}
           </gl-badge>
         </template>
+
+        <gl-badge
+          v-if="showBadgeProtectedFromUser"
+          v-gl-tooltip="{ title: $options.i18n.badgeProtectedFromUserTooltipTitle }"
+          class="gl-ml-3"
+          icon-size="sm"
+          size="sm"
+          variant="neutral"
+        >
+          {{ __('Protected from user') }}
+        </gl-badge>
+
+        <gl-badge
+          v-if="showBadgeProtectionRuleExists"
+          v-gl-tooltip="{ title: $options.i18n.badgeProtectionRuleExists }"
+          class="gl-ml-3"
+          icon-size="sm"
+          size="sm"
+          variant="neutral"
+          >{{ __('Protection rule exists') }}</gl-badge
+        >
       </div>
     </template>
 

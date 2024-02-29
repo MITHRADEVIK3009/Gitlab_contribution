@@ -1,4 +1,4 @@
-import { GlSprintf } from '@gitlab/ui';
+import { GlSprintf, GlBadge } from '@gitlab/ui';
 import { GlBreakpointInstance } from '@gitlab/ui/dist/utils';
 import { nextTick } from 'vue';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
@@ -39,6 +39,7 @@ describe('PackageTitle', () => {
       provide,
       directives: {
         GlResizeObserver: createMockDirective('gl-resize-observer'),
+        GlTooltip: createMockDirective('gl-tooltip'),
       },
     });
     await nextTick();
@@ -227,6 +228,125 @@ describe('PackageTitle', () => {
         text: 'Last downloaded Aug 17, 2021',
         icon: 'download',
         size: 'm',
+      });
+    });
+  });
+
+  describe('badge "Protected from user"', () => {
+    const createComponentForBadgeProtectedFromUser = async ({
+      packageEntityMatchingPackageProtectionRuleForCurrentUserExists = true,
+      glFeaturesPackagesProtectedPackages = true,
+    } = {}) => {
+      await createComponent(
+        {
+          ...packageWithTags,
+          matchingPackageProtectionRuleForCurrentUserExists: packageEntityMatchingPackageProtectionRuleForCurrentUserExists,
+        },
+        {
+          ...defaultProvide,
+          glFeatures: { packagesProtectedPackages: glFeaturesPackagesProtectedPackages },
+        },
+      );
+    };
+
+    const findBadgeProtectedFromUser = () => wrapper.findComponent(GlBadge);
+
+    describe('when package is protected from user', () => {
+      it('shows badge', () => {
+        createComponentForBadgeProtectedFromUser();
+
+        expect(findBadgeProtectedFromUser().exists()).toBe(true);
+        expect(findBadgeProtectedFromUser().text()).toBe('Protected from user');
+      });
+
+      it('binds tooltip directive', () => {
+        createComponentForBadgeProtectedFromUser();
+
+        const badgeProtectedFromUserTooltipBinding = getBinding(
+          findBadgeProtectedFromUser().element,
+          'gl-tooltip',
+        );
+        expect(badgeProtectedFromUserTooltipBinding.value).toMatchObject({
+          title:
+            'You are prevented from modifying this package because of a package protection rule.',
+        });
+      });
+    });
+
+    describe('when package is not protected from user', () => {
+      it('does not show badge', () => {
+        createComponentForBadgeProtectedFromUser({
+          packageEntityMatchingPackageProtectionRuleForCurrentUserExists: false,
+        });
+
+        expect(findBadgeProtectedFromUser().exists()).toBe(false);
+      });
+    });
+
+    describe('when feature flag ":packages_protected_packages" disabled', () => {
+      it('does not show badge', () => {
+        createComponentForBadgeProtectedFromUser({ glFeaturesPackagesProtectedPackages: false });
+
+        expect(findBadgeProtectedFromUser().exists()).toBe(false);
+      });
+    });
+  });
+
+  describe('badge "Protection rule exists"', () => {
+    const createComponentForBadgeProtectionRuleExists = async ({
+      packageEntityMatchingPackageProtectionRuleExists = true,
+      glFeaturesPackagesProtectedPackages = true,
+    } = {}) => {
+      await createComponent(
+        {
+          ...packageWithTags,
+          matchingPackageProtectionRuleExists: packageEntityMatchingPackageProtectionRuleExists,
+        },
+        {
+          ...defaultProvide,
+          glFeatures: { packagesProtectedPackages: glFeaturesPackagesProtectedPackages },
+        },
+      );
+    };
+
+    const findBadgeProtectionRuleExists = () => wrapper.findComponent(GlBadge);
+
+    describe('when package is protection rule exists', () => {
+      it('shows badge', () => {
+        createComponentForBadgeProtectionRuleExists();
+
+        expect(findBadgeProtectionRuleExists().exists()).toBe(true);
+        expect(findBadgeProtectionRuleExists().text()).toBe('Protection rule exists');
+      });
+
+      it('binds tooltip directive', () => {
+        createComponentForBadgeProtectionRuleExists();
+
+        const badgeProtectionRuleExistsTooltipBinding = getBinding(
+          findBadgeProtectionRuleExists().element,
+          'gl-tooltip',
+        );
+        expect(badgeProtectionRuleExistsTooltipBinding.value).toMatchObject({
+          title: 'A protection rule exits for this package.',
+        });
+      });
+    });
+
+    describe('when package is not protection rule exists', () => {
+      it('does not show badge', () => {
+        createComponentForBadgeProtectionRuleExists({
+          packageEntityMatchingPackageProtectionRuleExists: false,
+        });
+
+        expect(findBadgeProtectionRuleExists().exists()).toBe(false);
+      });
+    });
+
+    describe('when feature flag ":packages_protected_packages" disabled', () => {
+      it('does not show badge', () => {
+        createComponentForBadgeProtectionRuleExists({ glFeaturesPackagesProtectedPackages: false });
+
+        expect(findBadgeProtectionRuleExists().exists()).toBe(false);
       });
     });
   });

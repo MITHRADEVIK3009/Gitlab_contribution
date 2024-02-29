@@ -4,7 +4,7 @@ group: Contributor Success
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
 ---
 
-# GitLab Beta program
+# GitLab Beta program - features guide
 
 The GitLab Beta program provides GitLab Beta program members with early access to exclusive features.
 This page lists features available for testing as part of the program.

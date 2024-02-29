@@ -4,7 +4,15 @@ group: Contributor Success
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
 ---
 
-# GitLab Beta Program status
+# Contribute with GitLab Beta program
+
+GitLab’s Beta program is a dynamic initiative designed to bring together a diverse community of users and gather valuable insights on upcoming features.
+
+- [Handbook page](https://handbook.gitlab.com/handbook/marketing/developer-relations/community-programs/gitlab-beta)
+- [Before getting started](before_getting_started.md)
+- [Features guide](features.md)
+
+## GitLab Beta Program status
 
 NOTE:
 Last status update 2024-02-20.
@@ -30,4 +38,4 @@ The GitLab Beta Program is not operational yet. This page is in draft & in prepa
 | Name                                                                              | Status     | Enrolled at   | Removed at   |
 |-----------------------------------------------------------------------------------|------------|---------------| -------------|
 |                                                                                   |            |               |              |
---> 
+-->

@@ -17,3 +17,4 @@ This content is intended for both GitLab team members and members of the wider c
 - [Contribute to GitLab distribution development](distribution/index.md)
 - [Contribute to the GitLab Design System](https://design.gitlab.com/get-started/contributing)
 - [Contribute to the GitLab documentation](documentation/index.md)
+- [Contribute with GitLab Beta program](gitlab_beta_program/index.md)

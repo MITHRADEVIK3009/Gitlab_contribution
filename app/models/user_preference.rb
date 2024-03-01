@@ -45,6 +45,7 @@ class UserPreference < MainClusterwide::ApplicationRecord
   attribute :project_shortcut_buttons, default: true
   attribute :keyboard_shortcuts_enabled, default: true
   attribute :use_web_ide_extension_marketplace, default: false
+  attribute :dpop_enabled, default: false
 
   enum visibility_pipeline_id_type: { id: 0, iid: 1 }
 
@@ -107,6 +108,13 @@ class UserPreference < MainClusterwide::ApplicationRecord
         s_('Time Display|24-hour: 14:34') => TIME_DISPLAY_FORMATS[:iso_format]
       }
     end
+  end
+
+  def dpop_enabled
+    value = read_attribute(:dpop_enabled)
+    return value unless value.nil? # the default is set to false
+
+    self.class.column_defaults['dpop_enabled']
   end
 
   def time_display_relative

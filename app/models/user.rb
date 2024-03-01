@@ -392,6 +392,7 @@ class User < MainClusterwide::ApplicationRecord
   delegate :notes_filter_for,
     :set_notes_filter,
     :first_day_of_week, :first_day_of_week=,
+    :dpop_enabled,
     :timezone, :timezone=,
     :time_display_relative, :time_display_relative=,
     :time_display_format, :time_display_format=,

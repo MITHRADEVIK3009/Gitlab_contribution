@@ -37134,9 +37134,6 @@ msgstr ""
 msgid "PackageRegistry|RubyGems"
 msgstr ""
 
-msgid "PackageRegistry|Rule saved."
-msgstr ""
-
 msgid "PackageRegistry|Show Composer commands"
 msgstr ""
 

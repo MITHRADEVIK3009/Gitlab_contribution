@@ -499,13 +499,7 @@ describe('Container protection rules project settings', () => {
     it('renders alert and dismisses it correctly', async () => {
       const alertErrorMessage = 'Error message';
       createComponent({
-        config: {
-          data() {
-            return {
-              alertErrorMessage,
-            };
-          },
-        },
+        config: { data: () => ({ alertErrorMessage }) },
       });
 
       await waitForPromises();

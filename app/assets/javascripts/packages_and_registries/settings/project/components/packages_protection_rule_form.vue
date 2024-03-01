@@ -12,11 +12,6 @@ import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.
 import createPackagesProtectionRuleMutation from '~/packages_and_registries/settings/project/graphql/mutations/create_packages_protection_rule.mutation.graphql';
 import { s__, __ } from '~/locale';
 
-const PACKAGES_PROTECTION_RULES_SAVED_SUCCESS_MESSAGE = s__('PackageRegistry|Rule saved.');
-const PACKAGES_PROTECTION_RULES_SAVED_ERROR_MESSAGE = s__(
-  'PackageRegistry|Something went wrong while saving the package protection rule.',
-);
-
 const GRAPHQL_ACCESS_LEVEL_VALUE_MAINTAINER = 'MAINTAINER';
 const GRAPHQL_ACCESS_LEVEL_VALUE_DEVELOPER = 'DEVELOPER';
 const GRAPHQL_ACCESS_LEVEL_VALUE_OWNER = 'OWNER';
@@ -34,29 +29,30 @@ export default {
   },
   inject: ['projectPath'],
   i18n: {
-    PACKAGES_PROTECTION_RULES_SAVED_SUCCESS_MESSAGE,
-    PACKAGES_PROTECTION_RULES_SAVED_ERROR_MESSAGE,
     packageNamePatternInputHelpText: s__(
       'PackageRegistry|%{linkStart}Wildcards%{linkEnd} such as `@my-scope/my-package-*` are supported.',
+    ),
+    protectionRulesSavedErrorMessage: s__(
+      'PackageRegistry|Something went wrong while saving the package protection rule.',
     ),
   },
   data() {
     return {
-      packageProtectionRuleFormData: {
+      protectionRuleFormData: {
         packageNamePattern: '',
         packageType: 'NPM',
         pushProtectedUpToAccessLevel: GRAPHQL_ACCESS_LEVEL_VALUE_DEVELOPER,
       },
-      updateInProgress: false,
+      protectionRuleMutationInProgress: false,
       alertErrorMessage: '',
     };
   },
   computed: {
     showLoadingIcon() {
-      return this.updateInProgress;
+      return this.protectionRuleMutationInProgress;
     },
     isEmptyPackageName() {
-      return !this.packageProtectionRuleFormData.packageNamePattern;
+      return !this.protectionRuleFormData.packageNamePattern;
     },
     isSubmitButtonDisabled() {
       return this.isEmptyPackageName || this.showLoadingIcon;
@@ -64,13 +60,12 @@ export default {
     isFieldDisabled() {
       return this.showLoadingIcon;
     },
-    createPackagesProtectionRuleMutationInput() {
+    createProtectionRuleMutationInput() {
       return {
         projectPath: this.projectPath,
-        packageNamePattern: this.packageProtectionRuleFormData.packageNamePattern,
-        packageType: this.packageProtectionRuleFormData.packageType,
-        pushProtectedUpToAccessLevel: this.packageProtectionRuleFormData
-          .pushProtectedUpToAccessLevel,
+        packageNamePattern: this.protectionRuleFormData.packageNamePattern,
+        packageType: this.protectionRuleFormData.packageType,
+        pushProtectedUpToAccessLevel: this.protectionRuleFormData.pushProtectedUpToAccessLevel,
       };
     },
     packageTypeOptions() {
@@ -88,12 +83,12 @@ export default {
     submit() {
       this.clearAlertErrorMessage();
 
-      this.updateInProgress = true;
+      this.protectionRuleMutationInProgress = true;
       return this.$apollo
         .mutate({
           mutation: createPackagesProtectionRuleMutation,
           variables: {
-            input: this.createPackagesProtectionRuleMutationInput,
+            input: this.createProtectionRuleMutationInput,
           },
         })
         .then(({ data }) => {
@@ -106,10 +101,10 @@ export default {
           this.$emit('submit', data.createPackagesProtectionRule.packageProtectionRule);
         })
         .catch(() => {
-          this.alertErrorMessage = PACKAGES_PROTECTION_RULES_SAVED_ERROR_MESSAGE;
+          this.alertErrorMessage = this.$options.i18n.protectionRulesSavedErrorMessage;
         })
         .finally(() => {
-          this.updateInProgress = false;
+          this.protectionRuleMutationInProgress = false;
         });
     },
     clearAlertErrorMessage() {
@@ -141,7 +136,7 @@ export default {
       >
         <gl-form-input
           id="input-package-name-pattern"
-          v-model.trim="packageProtectionRuleFormData.packageNamePattern"
+          v-model.trim="protectionRuleFormData.packageNamePattern"
           type="text"
           required
           :disabled="isFieldDisabled"
@@ -166,7 +161,7 @@ export default {
       >
         <gl-form-select
           id="input-package-type"
-          v-model="packageProtectionRuleFormData.packageType"
+          v-model="protectionRuleFormData.packageType"
           :disabled="isFieldDisabled"
           :options="packageTypeOptions"
           required
@@ -180,7 +175,7 @@ export default {
       >
         <gl-form-select
           id="input-push-protected-up-to-access-level"
-          v-model="packageProtectionRuleFormData.pushProtectedUpToAccessLevel"
+          v-model="protectionRuleFormData.pushProtectedUpToAccessLevel"
           :options="pushProtectedUpToAccessLevelOptions"
           :disabled="isFieldDisabled"
           required

@@ -8,9 +8,9 @@ import { getBinding } from 'helpers/vue_mock_directive';
 import PackagesProtectionRules from '~/packages_and_registries/settings/project/components/packages_protection_rules.vue';
 import PackagesProtectionRuleForm from '~/packages_and_registries/settings/project/components/packages_protection_rule_form.vue';
 import SettingsBlock from '~/packages_and_registries/shared/components/settings_block.vue';
-import packagesProtectionRuleQuery from '~/packages_and_registries/settings/project/graphql/queries/get_packages_protection_rules.query.graphql';
-import deletePackagesProtectionRuleMutation from '~/packages_and_registries/settings/project/graphql/mutations/delete_packages_protection_rule.mutation.graphql';
-import updatePackagesProtectionRuleMutation from '~/packages_and_registries/settings/project/graphql/mutations/update_packages_protection_rule.mutation.graphql';
+import graphMutationDeleteProtectionRule from '~/packages_and_registries/settings/project/graphql/mutations/delete_packages_protection_rule.mutation.graphql';
+import graphMutationUpdateProtectionRule from '~/packages_and_registries/settings/project/graphql/mutations/update_packages_protection_rule.mutation.graphql';
+import graphQueryProtectionRules from '~/packages_and_registries/settings/project/graphql/queries/get_packages_protection_rules.query.graphql';
 import {
   packagesProtectionRuleQueryPayload,
   packagesProtectionRulesData,
@@ -37,11 +37,11 @@ describe('Packages protection rules project settings', () => {
   const findTableRow = (i) => extendedWrapper(findTableBody().findAllByRole('row').at(i));
   const findTableRowButtonDelete = (i) => findTableRow(i).findByRole('button', { name: /delete/i });
   const findTableLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
-  const findProtectionRuleForm = () => wrapper.findComponent(PackagesProtectionRuleForm);
-  const findAddProtectionRuleButton = () =>
+  const findAddProtectionRuleForm = () => wrapper.findComponent(PackagesProtectionRuleForm);
+  const findAddProtectionRuleFormSubmitButton = () =>
     wrapper.findByRole('button', { name: /add protection rule/i });
   const findAlert = () => wrapper.findByRole('alert');
-  const findModal = () => wrapper.findComponent(GlModal);
+  const findDeleteProtectionRuleConfirmationModal = () => wrapper.findComponent(GlModal);
 
   const mountComponent = (mountFn = mountExtended, provide = defaultProvidedValues, config) => {
     wrapper = mountFn(PackagesProtectionRules, {
@@ -60,21 +60,21 @@ describe('Packages protection rules project settings', () => {
   const createComponent = ({
     mountFn = mountExtended,
     provide = defaultProvidedValues,
-    packagesProtectionRuleQueryResolver = jest
+    protectionRulesQueryResolver = jest
       .fn()
       .mockResolvedValue(packagesProtectionRuleQueryPayload()),
-    deletePackagesProtectionRuleMutationResolver = jest
+    deleteProtectionRuleMutationResolver = jest
       .fn()
       .mockResolvedValue(deletePackagesProtectionRuleMutationPayload()),
-    updatePackagesProtectionRuleMutationResolver = jest
+    updateProtectionRuleMutationResolver = jest
       .fn()
       .mockResolvedValue(updatePackagesProtectionRuleMutationPayload()),
     config = {},
   } = {}) => {
     const requestHandlers = [
-      [packagesProtectionRuleQuery, packagesProtectionRuleQueryResolver],
-      [deletePackagesProtectionRuleMutation, deletePackagesProtectionRuleMutationResolver],
-      [updatePackagesProtectionRuleMutation, updatePackagesProtectionRuleMutationResolver],
+      [graphQueryProtectionRules, protectionRulesQueryResolver],
+      [graphMutationDeleteProtectionRule, deleteProtectionRuleMutationResolver],
+      [graphMutationUpdateProtectionRule, updateProtectionRuleMutationResolver],
     ];
 
     fakeApollo = createMockApollo(requestHandlers);
@@ -126,12 +126,12 @@ describe('Packages protection rules project settings', () => {
     });
 
     it('calls graphql api query', () => {
-      const packagesProtectionRuleQueryResolver = jest
+      const protectionRulesQueryResolver = jest
         .fn()
         .mockResolvedValue(packagesProtectionRuleQueryPayload());
-      createComponent({ packagesProtectionRuleQueryResolver });
+      createComponent({ protectionRulesQueryResolver });
 
-      expect(packagesProtectionRuleQueryResolver).toHaveBeenCalledWith(
+      expect(protectionRulesQueryResolver).toHaveBeenCalledWith(
         expect.objectContaining({ projectPath: defaultProvidedValues.projectPath }),
       );
     });
@@ -154,12 +154,12 @@ describe('Packages protection rules project settings', () => {
       });
 
       it('calls initial graphql api query with pagination information', () => {
-        const packagesProtectionRuleQueryResolver = jest
+        const protectionRulesQueryResolver = jest
           .fn()
           .mockResolvedValue(packagesProtectionRuleQueryPayload());
-        createComponent({ packagesProtectionRuleQueryResolver });
+        createComponent({ protectionRulesQueryResolver });
 
-        expect(packagesProtectionRuleQueryResolver).toHaveBeenCalledWith(
+        expect(protectionRulesQueryResolver).toHaveBeenCalledWith(
           expect.objectContaining({
             projectPath: defaultProvidedValues.projectPath,
             first: 10,
@@ -169,11 +169,11 @@ describe('Packages protection rules project settings', () => {
 
       it('show alert when GraphQL request fails', async () => {
         const protectionRuleQueryResolverRejectedErrorMessage = 'Error protectionRuleQueryResolver';
-        const packagesProtectionRuleQueryResolver = jest
+        const protectionRulesQueryResolver = jest
           .fn()
           .mockRejectedValue(new Error(protectionRuleQueryResolverRejectedErrorMessage));
 
-        createComponent({ packagesProtectionRuleQueryResolver });
+        createComponent({ protectionRulesQueryResolver });
 
         await waitForPromises();
 
@@ -182,7 +182,7 @@ describe('Packages protection rules project settings', () => {
       });
 
       describe('when button "Previous" is clicked', () => {
-        const packagesProtectionRuleQueryResolver = jest
+        const protectionRulesQueryResolver = jest
           .fn()
           .mockResolvedValueOnce(
             packagesProtectionRuleQueryPayload({
@@ -201,7 +201,7 @@ describe('Packages protection rules project settings', () => {
           extendedWrapper(findPagination()).findByRole('button', { name: /previous/i });
 
         beforeEach(async () => {
-          createComponent({ packagesProtectionRuleQueryResolver });
+          createComponent({ protectionRulesQueryResolver });
 
           await waitForPromises();
 
@@ -209,8 +209,8 @@ describe('Packages protection rules project settings', () => {
         });
 
         it('sends a second graphql api query with new pagination params', () => {
-          expect(packagesProtectionRuleQueryResolver).toHaveBeenCalledTimes(2);
-          expect(packagesProtectionRuleQueryResolver).toHaveBeenLastCalledWith(
+          expect(protectionRulesQueryResolver).toHaveBeenCalledTimes(2);
+          expect(protectionRulesQueryResolver).toHaveBeenLastCalledWith(
             expect.objectContaining({
               before: '10',
               last: 10,
@@ -221,7 +221,7 @@ describe('Packages protection rules project settings', () => {
       });
 
       describe('when button "Next" is clicked', () => {
-        const packagesProtectionRuleQueryResolver = jest
+        const protectionRulesQueryResolver = jest
           .fn()
           .mockResolvedValueOnce(packagesProtectionRuleQueryPayload())
           .mockResolvedValueOnce(
@@ -240,7 +240,7 @@ describe('Packages protection rules project settings', () => {
           extendedWrapper(findPagination()).findByRole('button', { name: /next/i });
 
         beforeEach(async () => {
-          createComponent({ packagesProtectionRuleQueryResolver });
+          createComponent({ protectionRulesQueryResolver });
 
           await waitForPromises();
 
@@ -248,8 +248,8 @@ describe('Packages protection rules project settings', () => {
         });
 
         it('sends a second graphql api query with new pagination params', () => {
-          expect(packagesProtectionRuleQueryResolver).toHaveBeenCalledTimes(2);
-          expect(packagesProtectionRuleQueryResolver).toHaveBeenLastCalledWith(
+          expect(protectionRulesQueryResolver).toHaveBeenCalledTimes(2);
+          expect(protectionRulesQueryResolver).toHaveBeenLastCalledWith(
             expect.objectContaining({
               after: '10',
               first: 10,
@@ -311,18 +311,18 @@ describe('Packages protection rules project settings', () => {
         });
 
         it('sends graphql mutation', async () => {
-          const updatePackagesProtectionRuleMutationResolver = jest
+          const updateProtectionRuleMutationResolver = jest
             .fn()
             .mockResolvedValue(updatePackagesProtectionRuleMutationPayload());
 
-          createComponent({ updatePackagesProtectionRuleMutationResolver });
+          createComponent({ updateProtectionRuleMutationResolver });
 
           await waitForPromises();
 
           await findComboboxInTableRow(0).setValue(accessLevelValueOwner);
 
-          expect(updatePackagesProtectionRuleMutationResolver).toHaveBeenCalledTimes(1);
-          expect(updatePackagesProtectionRuleMutationResolver).toHaveBeenCalledWith({
+          expect(updateProtectionRuleMutationResolver).toHaveBeenCalledTimes(1);
+          expect(updateProtectionRuleMutationResolver).toHaveBeenCalledWith({
             input: {
               id: packagesProtectionRulesData[0].id,
               pushProtectedUpToAccessLevel: accessLevelValueOwner,
@@ -363,11 +363,11 @@ describe('Packages protection rules project settings', () => {
         });
 
         it('handles erroneous graphql mutation', async () => {
-          const updatePackagesProtectionRuleMutationResolver = jest
+          const updateProtectionRuleMutationResolver = jest
             .fn()
             .mockRejectedValue(new Error('error'));
 
-          createComponent({ updatePackagesProtectionRuleMutationResolver });
+          createComponent({ updateProtectionRuleMutationResolver });
 
           await waitForPromises();
 
@@ -381,14 +381,14 @@ describe('Packages protection rules project settings', () => {
 
         it('handles graphql mutation with error response', async () => {
           const serverErrorMessage = 'Server error message';
-          const updatePackagesProtectionRuleMutationResolver = jest.fn().mockResolvedValue(
+          const updateProtectionRuleMutationResolver = jest.fn().mockResolvedValue(
             updatePackagesProtectionRuleMutationPayload({
               packageProtectionRule: null,
               errors: [serverErrorMessage],
             }),
           );
 
-          createComponent({ updatePackagesProtectionRuleMutationResolver });
+          createComponent({ updateProtectionRuleMutationResolver });
 
           await waitForPromises();
 
@@ -434,9 +434,11 @@ describe('Packages protection rules project settings', () => {
 
             const modalId = getBinding(findTableRowButtonDelete(0).element, 'gl-modal');
 
-            expect(findModal().props('modal-id')).toBe(modalId);
-            expect(findModal().props('title')).toBe('Delete package protection rule?');
-            expect(findModal().text()).toContain(
+            expect(findDeleteProtectionRuleConfirmationModal().props('modal-id')).toBe(modalId);
+            expect(findDeleteProtectionRuleConfirmationModal().props('title')).toBe(
+              'Delete package protection rule?',
+            );
+            expect(findDeleteProtectionRuleConfirmationModal().text()).toContain(
               'Users with at least the Developer role for this project will be able to publish, edit, and delete packages with this package name.',
             );
           });
@@ -448,11 +450,11 @@ describe('Packages protection rules project settings', () => {
   describe('modal "confirmation for delete action"', () => {
     const createComponentAndClickButtonDeleteInTableRow = async ({
       tableRowIndex = 0,
-      deletePackagesProtectionRuleMutationResolver = jest
+      deleteProtectionRuleMutationResolver = jest
         .fn()
         .mockResolvedValue(deletePackagesProtectionRuleMutationPayload()),
     } = {}) => {
-      createComponent({ deletePackagesProtectionRuleMutationResolver });
+      createComponent({ deleteProtectionRuleMutationResolver });
 
       await waitForPromises();
 
@@ -460,7 +462,8 @@ describe('Packages protection rules project settings', () => {
     };
 
     describe('when modal button "primary" clicked', () => {
-      const clickOnModalPrimaryBtn = () => findModal().vm.$emit('primary');
+      const clickOnModalPrimaryBtn = () =>
+        findDeleteProtectionRuleConfirmationModal().vm.$emit('primary');
 
       it('disables the button when graphql mutation is executed', async () => {
         await createComponentAndClickButtonDeleteInTableRow();
@@ -473,30 +476,30 @@ describe('Packages protection rules project settings', () => {
       });
 
       it('sends graphql mutation', async () => {
-        const deletePackagesProtectionRuleMutationResolver = jest
+        const deleteProtectionRuleMutationResolver = jest
           .fn()
           .mockResolvedValue(deletePackagesProtectionRuleMutationPayload());
 
         await createComponentAndClickButtonDeleteInTableRow({
-          deletePackagesProtectionRuleMutationResolver,
+          deleteProtectionRuleMutationResolver,
         });
 
         await clickOnModalPrimaryBtn();
 
-        expect(deletePackagesProtectionRuleMutationResolver).toHaveBeenCalledTimes(1);
-        expect(deletePackagesProtectionRuleMutationResolver).toHaveBeenCalledWith({
+        expect(deleteProtectionRuleMutationResolver).toHaveBeenCalledTimes(1);
+        expect(deleteProtectionRuleMutationResolver).toHaveBeenCalledWith({
           input: { id: packagesProtectionRulesData[0].id },
         });
       });
 
       it('handles erroneous graphql mutation', async () => {
         const alertErrorMessage = 'Client error message';
-        const deletePackagesProtectionRuleMutationResolver = jest
+        const deleteProtectionRuleMutationResolver = jest
           .fn()
           .mockRejectedValue(new Error(alertErrorMessage));
 
         await createComponentAndClickButtonDeleteInTableRow({
-          deletePackagesProtectionRuleMutationResolver,
+          deleteProtectionRuleMutationResolver,
         });
 
         await clickOnModalPrimaryBtn();
@@ -509,7 +512,7 @@ describe('Packages protection rules project settings', () => {
 
       it('handles graphql mutation with error response', async () => {
         const alertErrorMessage = 'Server error message';
-        const deletePackagesProtectionRuleMutationResolver = jest.fn().mockResolvedValue({
+        const deleteProtectionRuleMutationResolver = jest.fn().mockResolvedValue({
           data: {
             deletePackagesProtectionRule: {
               packageProtectionRule: null,
@@ -519,7 +522,7 @@ describe('Packages protection rules project settings', () => {
         });
 
         await createComponentAndClickButtonDeleteInTableRow({
-          deletePackagesProtectionRuleMutationResolver,
+          deleteProtectionRuleMutationResolver,
         });
 
         await clickOnModalPrimaryBtn();
@@ -531,22 +534,22 @@ describe('Packages protection rules project settings', () => {
       });
 
       it('refetches package protection rules after successful graphql mutation', async () => {
-        const deletePackagesProtectionRuleMutationResolver = jest
+        const deleteProtectionRuleMutationResolver = jest
           .fn()
           .mockResolvedValue(deletePackagesProtectionRuleMutationPayload());
 
-        const packagesProtectionRuleQueryResolver = jest
+        const protectionRulesQueryResolver = jest
           .fn()
           .mockResolvedValue(packagesProtectionRuleQueryPayload());
 
         createComponent({
-          packagesProtectionRuleQueryResolver,
-          deletePackagesProtectionRuleMutationResolver,
+          protectionRulesQueryResolver,
+          deleteProtectionRuleMutationResolver,
         });
 
         await waitForPromises();
 
-        expect(packagesProtectionRuleQueryResolver).toHaveBeenCalledTimes(1);
+        expect(protectionRulesQueryResolver).toHaveBeenCalledTimes(1);
 
         await findTableRowButtonDelete(0).trigger('click');
 
@@ -554,7 +557,7 @@ describe('Packages protection rules project settings', () => {
 
         await waitForPromises();
 
-        expect(packagesProtectionRuleQueryResolver).toHaveBeenCalledTimes(2);
+        expect(protectionRulesQueryResolver).toHaveBeenCalledTimes(2);
       });
 
       it('shows a toast with success message', async () => {
@@ -575,7 +578,7 @@ describe('Packages protection rules project settings', () => {
 
       await waitForPromises();
 
-      expect(findAddProtectionRuleButton().isVisible()).toBe(true);
+      expect(findAddProtectionRuleFormSubmitButton().isVisible()).toBe(true);
     });
 
     it('does not initially render form "add package protection"', async () => {
@@ -583,8 +586,8 @@ describe('Packages protection rules project settings', () => {
 
       await waitForPromises();
 
-      expect(findAddProtectionRuleButton().isVisible()).toBe(true);
-      expect(findProtectionRuleForm().exists()).toBe(false);
+      expect(findAddProtectionRuleFormSubmitButton().isVisible()).toBe(true);
+      expect(findAddProtectionRuleForm().exists()).toBe(false);
     });
 
     describe('when button is clicked', () => {
@@ -593,50 +596,50 @@ describe('Packages protection rules project settings', () => {
 
         await waitForPromises();
 
-        await findAddProtectionRuleButton().trigger('click');
+        await findAddProtectionRuleFormSubmitButton().trigger('click');
       });
 
       it('renders form "add package protection"', () => {
-        expect(findProtectionRuleForm().isVisible()).toBe(true);
+        expect(findAddProtectionRuleForm().isVisible()).toBe(true);
       });
 
       it('disables the button "add protection rule"', () => {
-        expect(findAddProtectionRuleButton().attributes('disabled')).toBeDefined();
+        expect(findAddProtectionRuleFormSubmitButton().attributes('disabled')).toBeDefined();
       });
     });
   });
 
   describe('form "add protection rule"', () => {
-    let packagesProtectionRuleQueryResolver;
+    let protectionRulesQueryResolver;
 
     beforeEach(async () => {
-      packagesProtectionRuleQueryResolver = jest
+      protectionRulesQueryResolver = jest
         .fn()
         .mockResolvedValue(packagesProtectionRuleQueryPayload());
 
-      createComponent({ packagesProtectionRuleQueryResolver });
+      createComponent({ protectionRulesQueryResolver });
 
       await waitForPromises();
 
-      await findAddProtectionRuleButton().trigger('click');
+      await findAddProtectionRuleFormSubmitButton().trigger('click');
     });
 
     it('handles event "submit"', async () => {
-      await findProtectionRuleForm().vm.$emit('submit');
+      await findAddProtectionRuleForm().vm.$emit('submit');
 
-      expect(packagesProtectionRuleQueryResolver).toHaveBeenCalledTimes(2);
+      expect(protectionRulesQueryResolver).toHaveBeenCalledTimes(2);
 
-      expect(findProtectionRuleForm().exists()).toBe(false);
-      expect(findAddProtectionRuleButton().attributes('disabled')).not.toBeDefined();
+      expect(findAddProtectionRuleForm().exists()).toBe(false);
+      expect(findAddProtectionRuleFormSubmitButton().attributes('disabled')).not.toBeDefined();
     });
 
     it('handles event "cancel"', async () => {
-      await findProtectionRuleForm().vm.$emit('cancel');
+      await findAddProtectionRuleForm().vm.$emit('cancel');
 
-      expect(packagesProtectionRuleQueryResolver).toHaveBeenCalledTimes(1);
+      expect(protectionRulesQueryResolver).toHaveBeenCalledTimes(1);
 
-      expect(findProtectionRuleForm().exists()).toBe(false);
-      expect(findAddProtectionRuleButton().attributes()).not.toHaveProperty('disabled');
+      expect(findAddProtectionRuleForm().exists()).toBe(false);
+      expect(findAddProtectionRuleFormSubmitButton().attributes()).not.toHaveProperty('disabled');
     });
   });
 
@@ -646,13 +649,7 @@ describe('Packages protection rules project settings', () => {
     it('renders alert and dismisses it correctly', async () => {
       const alertErrorMessage = 'Error message';
       createComponent({
-        config: {
-          data() {
-            return {
-              alertErrorMessage,
-            };
-          },
-        },
+        config: { data: () => ({ alertErrorMessage }) },
       });
 
       await waitForPromises();

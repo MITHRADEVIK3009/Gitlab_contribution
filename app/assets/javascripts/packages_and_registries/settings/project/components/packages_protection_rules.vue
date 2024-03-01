@@ -12,13 +12,13 @@ import {
   GlFormSelect,
   GlSprintf,
 } from '@gitlab/ui';
-import packagesProtectionRuleQuery from '~/packages_and_registries/settings/project/graphql/queries/get_packages_protection_rules.query.graphql';
 import { getPackageTypeLabel } from '~/packages_and_registries/package_registry/utils';
-import deletePackagesProtectionRuleMutation from '~/packages_and_registries/settings/project/graphql/mutations/delete_packages_protection_rule.mutation.graphql';
-import updatePackagesProtectionRuleMutation from '~/packages_and_registries/settings/project/graphql/mutations/update_packages_protection_rule.mutation.graphql';
-import SettingsBlock from '~/packages_and_registries/shared/components/settings_block.vue';
-import PackagesProtectionRuleForm from '~/packages_and_registries/settings/project/components/packages_protection_rule_form.vue';
 import { s__, __ } from '~/locale';
+import graphMutationDeleteProtectionRule from '~/packages_and_registries/settings/project/graphql/mutations/delete_packages_protection_rule.mutation.graphql';
+import graphMutationUpdateProtectionRule from '~/packages_and_registries/settings/project/graphql/mutations/update_packages_protection_rule.mutation.graphql';
+import graphQueryProtectionRules from '~/packages_and_registries/settings/project/graphql/queries/get_packages_protection_rules.query.graphql';
+import PackagesProtectionRuleForm from '~/packages_and_registries/settings/project/components/packages_protection_rule_form.vue';
+import SettingsBlock from '~/packages_and_registries/shared/components/settings_block.vue';
 
 const PAGINATION_DEFAULT_PER_PAGE = 10;
 
@@ -61,12 +61,53 @@ export default {
     },
     pushProtectedUpToAccessLevel: I18N_PUSH_PROTECTED_UP_TO_ACCESS_LEVEL,
   },
+  apollo: {
+    protectionRulesQueryPayload: {
+      query: graphQueryProtectionRules,
+      variables() {
+        return {
+          projectPath: this.projectPath,
+          ...this.protectionRulesQueryPaginationParams,
+        };
+      },
+      update(data) {
+        return data.project?.packagesProtectionRules ?? this.protectionRulesQueryPayload;
+      },
+      error(error) {
+        this.alertErrorMessage = error.message;
+      },
+    },
+  },
+  fields: [
+    {
+      key: 'col_1_package_name_pattern',
+      label: s__('PackageRegistry|Name pattern'),
+      tdClass: '!gl-align-middle',
+    },
+    {
+      key: 'col_2_package_type',
+      label: s__('PackageRegistry|Type'),
+      tdClass: '!gl-align-middle',
+    },
+    {
+      key: 'col_3_push_protected_up_to_access_level',
+      label: I18N_PUSH_PROTECTED_UP_TO_ACCESS_LEVEL,
+      tdClass: '!gl-align-middle',
+    },
+    {
+      key: 'col_4_actions',
+      label: __('Actions'),
+      thClass: 'gl-text-right',
+      tdClass: '!gl-align-middle gl-text-right',
+    },
+  ],
+  modal: { id: 'delete-protection-rule-confirmation-modal' },
   data() {
     return {
       packageProtectionRules: [],
       protectionRuleFormVisibility: false,
-      packageProtectionRulesQueryPayload: { nodes: [], pageInfo: {} },
-      packageProtectionRulesQueryPaginationParams: { first: PAGINATION_DEFAULT_PER_PAGE },
+      protectionRulesQueryPayload: { nodes: [], pageInfo: {} },
+      protectionRulesQueryPaginationParams: { first: PAGINATION_DEFAULT_PER_PAGE },
       protectionRuleMutationInProgress: false,
       protectionRuleMutationItem: null,
       alertErrorMessage: '',
@@ -74,23 +115,23 @@ export default {
   },
   computed: {
     tableItems() {
-      return this.packageProtectionRulesQueryResult.map((packagesProtectionRule) => {
+      return this.protectionRulesQueryPayloadNodes.map((protectionRule) => {
         return {
-          id: packagesProtectionRule.id,
-          pushProtectedUpToAccessLevel: packagesProtectionRule.pushProtectedUpToAccessLevel,
-          col_1_package_name_pattern: packagesProtectionRule.packageNamePattern,
-          col_2_package_type: getPackageTypeLabel(packagesProtectionRule.packageType),
+          id: protectionRule.id,
+          pushProtectedUpToAccessLevel: protectionRule.pushProtectedUpToAccessLevel,
+          col_1_package_name_pattern: protectionRule.packageNamePattern,
+          col_2_package_type: getPackageTypeLabel(protectionRule.packageType),
         };
       });
     },
-    packageProtectionRulesQueryPageInfo() {
-      return this.packageProtectionRulesQueryPayload.pageInfo;
+    protectionRulesQueryPageInfo() {
+      return this.protectionRulesQueryPayload.pageInfo;
     },
-    packageProtectionRulesQueryResult() {
-      return this.packageProtectionRulesQueryPayload.nodes;
+    protectionRulesQueryPayloadNodes() {
+      return this.protectionRulesQueryPayload.nodes;
     },
-    isLoadingPackageProtectionRules() {
-      return this.$apollo.queries.packageProtectionRulesQueryPayload.loading;
+    isProtectionRulesQueryPayloadLoading() {
+      return this.$apollo.queries.protectionRulesQueryPayload.loading;
     },
     isAddProtectionRuleButtonDisabled() {
       return this.protectionRuleFormVisibility;
@@ -116,23 +157,6 @@ export default {
       ];
     },
   },
-  apollo: {
-    packageProtectionRulesQueryPayload: {
-      query: packagesProtectionRuleQuery,
-      variables() {
-        return {
-          projectPath: this.projectPath,
-          ...this.packageProtectionRulesQueryPaginationParams,
-        };
-      },
-      update(data) {
-        return data.project?.packagesProtectionRules ?? this.packageProtectionRulesQueryPayload;
-      },
-      error(e) {
-        this.alertErrorMessage = e.message;
-      },
-    },
-  },
   methods: {
     showProtectionRuleForm() {
       this.protectionRuleFormVisibility = true;
@@ -141,18 +165,18 @@ export default {
       this.protectionRuleFormVisibility = false;
     },
     refetchProtectionRules() {
-      this.$apollo.queries.packageProtectionRulesQueryPayload.refetch();
+      this.$apollo.queries.protectionRulesQueryPayload.refetch();
       this.hideProtectionRuleForm();
     },
     onNextPage() {
-      this.packageProtectionRulesQueryPaginationParams = {
-        after: this.packageProtectionRulesQueryPageInfo.endCursor,
+      this.protectionRulesQueryPaginationParams = {
+        after: this.protectionRulesQueryPageInfo.endCursor,
         first: PAGINATION_DEFAULT_PER_PAGE,
       };
     },
     onPrevPage() {
-      this.packageProtectionRulesQueryPaginationParams = {
-        before: this.packageProtectionRulesQueryPageInfo.startCursor,
+      this.protectionRulesQueryPaginationParams = {
+        before: this.protectionRulesQueryPageInfo.startCursor,
         last: PAGINATION_DEFAULT_PER_PAGE,
       };
     },
@@ -166,7 +190,7 @@ export default {
 
       return this.$apollo
         .mutate({
-          mutation: deletePackagesProtectionRuleMutation,
+          mutation: graphMutationDeleteProtectionRule,
           variables: { input: { id: protectionRule.id } },
         })
         .then(({ data }) => {
@@ -178,26 +202,26 @@ export default {
           this.refetchProtectionRules();
           this.$toast.show(s__('PackageRegistry|Package protection rule deleted.'));
         })
-        .catch((e) => {
-          this.alertErrorMessage = e.message;
+        .catch((error) => {
+          this.alertErrorMessage = error.message;
         })
         .finally(() => {
           this.resetProtectionRuleMutation();
         });
     },
-    updatePackageProtectionRule(packageProtectionRule) {
+    updateProtectionRule(protectionRule) {
       this.clearAlertMessage();
 
-      this.protectionRuleMutationItem = packageProtectionRule;
+      this.protectionRuleMutationItem = protectionRule;
       this.protectionRuleMutationInProgress = true;
 
       return this.$apollo
         .mutate({
-          mutation: updatePackagesProtectionRuleMutation,
+          mutation: graphMutationUpdateProtectionRule,
           variables: {
             input: {
-              id: packageProtectionRule.id,
-              pushProtectedUpToAccessLevel: packageProtectionRule.pushProtectedUpToAccessLevel,
+              id: protectionRule.id,
+              pushProtectedUpToAccessLevel: protectionRule.pushProtectedUpToAccessLevel,
             },
           },
         })
@@ -233,30 +257,6 @@ export default {
       return this.protectionRuleMutationItem === item && this.protectionRuleMutationInProgress;
     },
   },
-  fields: [
-    {
-      key: 'col_1_package_name_pattern',
-      label: s__('PackageRegistry|Name pattern'),
-      tdClass: '!gl-align-middle',
-    },
-    {
-      key: 'col_2_package_type',
-      label: s__('PackageRegistry|Type'),
-      tdClass: '!gl-align-middle',
-    },
-    {
-      key: 'col_3_push_protected_up_to_access_level',
-      label: I18N_PUSH_PROTECTED_UP_TO_ACCESS_LEVEL,
-      tdClass: '!gl-align-middle',
-    },
-    {
-      key: 'col_4_actions',
-      label: __('Actions'),
-      thClass: 'gl-text-right',
-      tdClass: '!gl-align-middle gl-text-right',
-    },
-  ],
-  modal: { id: 'delete-package-protection-rule-confirmation-modal' },
 };
 </script>
 
@@ -311,7 +311,7 @@ export default {
             show-empty
             stacked="md"
             :aria-label="$options.i18n.settingBlockTitle"
-            :busy="isLoadingPackageProtectionRules"
+            :busy="isProtectionRulesQueryPayloadLoading"
           >
             <template #table-busy>
               <gl-loading-icon size="sm" class="gl-my-5" />
@@ -325,7 +325,7 @@ export default {
                 :aria-label="$options.i18n.pushProtectedUpToAccessLevel"
                 :options="pushProtectedUpToAccessLevelOptions"
                 :disabled="isProtectionRulePushProtectedUpToAccessLevelFormSelectDisabled(item)"
-                @change="updatePackageProtectionRule(item)"
+                @change="updateProtectionRule(item)"
               />
             </template>
 
@@ -345,7 +345,7 @@ export default {
 
           <div class="gl-display-flex gl-justify-content-center">
             <gl-keyset-pagination
-              v-bind="packageProtectionRulesQueryPageInfo"
+              v-bind="protectionRulesQueryPageInfo"
               class="gl-mb-3"
               @prev="onPrevPage"
               @next="onNextPage"

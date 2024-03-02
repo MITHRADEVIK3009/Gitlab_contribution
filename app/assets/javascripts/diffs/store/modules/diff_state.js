@@ -38,4 +38,6 @@ export default () => ({
   latestDiff: true,
   disableVirtualScroller: false,
   pinnedFileHash: null,
+  suggestedReviewOrder: [],
+  useSuggestedReviewOrder: true,
 });

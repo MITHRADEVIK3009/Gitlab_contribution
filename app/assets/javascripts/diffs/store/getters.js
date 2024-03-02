@@ -225,3 +225,6 @@ export const pinnedFile = (state) => {
   if (!state.pinnedFileHash) return null;
   return state.diffFiles.find((file) => file.file_hash === state.pinnedFileHash);
 };
+
+export const useSuggestedReviewOrder = (state) => state.useSuggestedReviewOrder;
+export const suggestedReviewOrder = (state) => state.suggestedReviewOrder;

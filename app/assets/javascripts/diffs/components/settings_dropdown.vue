@@ -5,10 +5,12 @@ import {
   GlDisclosureDropdown,
   GlFormCheckbox,
   GlTooltip,
+  GlModalDirective,
 } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapGetters, mapState } from 'vuex';
 import { SETTINGS_DROPDOWN } from '../i18n';
+import SuggestReviewOrderModal from './suggest_review_order_modal.vue';
 
 export default {
   i18n: SETTINGS_DROPDOWN,
@@ -19,6 +21,10 @@ export default {
     GlDisclosureDropdown,
     GlFormCheckbox,
     GlTooltip,
+    SuggestReviewOrderModal,
+  },
+  directives: {
+    GlModalDirective,
   },
   computed: {
     ...mapGetters('diffs', ['isInlineView', 'isParallelView']),
@@ -120,10 +126,19 @@ export default {
       >
         {{ $options.i18n.fileByFile }}
       </gl-form-checkbox>
+      <div class="gl-mt-3 gl-px-3">
+        <span class="gl-font-weight-bold gl-display-block gl-mb-2">{{ __('File Ordering') }}</span>
+
+        <gl-button v-gl-modal-directive="'suggest-review-order-modal'" class="gl-w-full gl-my-1">
+          {{ __('Change File Ordering') }}
+        </gl-button>
+      </div>
     </gl-disclosure-dropdown>
 
     <gl-tooltip :target="$options.toggleId" triggers="hover">{{
       $options.i18n.preferences
     }}</gl-tooltip>
+
+    <suggest-review-order-modal />
   </div>
 </template>

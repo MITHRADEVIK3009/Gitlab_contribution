@@ -244,17 +244,33 @@ export default {
       'isBatchLoadingError',
       'flatBlobsList',
       'diffFiles',
+      'suggestedReviewOrder',
+      'useSuggestedReviewOrder',
     ]),
     ...mapGetters(['isNotesFetched', 'getNoteableData']),
     ...mapGetters('findingsDrawer', ['activeDrawer']),
     diffs() {
-      if (!this.viewDiffsFileByFile) {
-        return this.diffFiles;
+      if (this.viewDiffsFileByFile) {
+        return this.diffFiles.filter((file, i) => {
+          return file.file_hash === this.currentDiffFileId || (i === 0 && !this.currentDiffFileId);
+        });
       }
 
-      return this.diffFiles.filter((file, i) => {
-        return file.file_hash === this.currentDiffFileId || (i === 0 && !this.currentDiffFileId);
-      });
+      if (this.useSuggestedReviewOrder) {
+        const diffIds = new Set();
+        const diffIdToDiff = new Map();
+        this.diffFiles.forEach((file) => {
+          diffIds.add(file.new_path);
+          diffIdToDiff.set(file.new_path, file);
+        });
+
+        const orderedDiffs = this.suggestedReviewOrder.filter((fileId) => diffIdToDiff.has(fileId));
+        const remainingDiffs = diffIds.difference(orderedDiffs);
+
+        return [...orderedDiffs, ...remainingDiffs].map((fileId) => diffIdToDiff.get(fileId));
+      }
+
+      return this.diffFiles;
     },
     canCurrentUserFork() {
       return this.currentUser.can_fork === true && this.currentUser.can_create_merge_request;

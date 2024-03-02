@@ -1101,3 +1101,7 @@ export const unpinFile = ({ getters, commit }) => {
 export const toggleAllDiffDiscussions = ({ commit, getters }) => {
   commit(types.SET_EXPAND_ALL_DIFF_DISCUSSIONS, !getters.allDiffDiscussionsExpanded);
 };
+
+export const setSuggestedReviewOrder = ({ commit }, suggestedReviewOrder) => {
+  commit(types.SET_SUGGESTED_REVIEW_ORDER, suggestedReviewOrder);
+};

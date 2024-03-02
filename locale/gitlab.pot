@@ -9896,6 +9896,9 @@ msgstr ""
 msgid "Certificate Subject"
 msgstr ""
 
+msgid "Change File Ordering"
+msgstr ""
+
 msgid "Change action"
 msgstr ""
 
@@ -21273,6 +21276,9 @@ msgid "File %{current} of %{total}"
 msgstr ""
 
 msgid "File Hooks"
+msgstr ""
+
+msgid "File Ordering"
 msgstr ""
 
 msgid "File Tree"

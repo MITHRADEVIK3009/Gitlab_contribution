@@ -420,4 +420,7 @@ export default {
   [types.SET_PINNED_FILE_HASH](state, fileHash) {
     state.pinnedFileHash = fileHash;
   },
+  [types.SET_SUGGESTED_REVIEW_ORDER](state, suggestedReviewOrder) {
+    state.suggestedReviewOrder = suggestedReviewOrder;
+  },
 };

@@ -82,6 +82,10 @@ module TimeTrackable
     self.time_estimate ||= self.class.column_defaults['time_estimate']
   end
 
+  def set_last_timelog(timelog)
+    @timelog = timelog # rubocop:disable Gitlab/ModuleWithInstanceVariables
+  end
+
   private
 
   def reset_spent_time

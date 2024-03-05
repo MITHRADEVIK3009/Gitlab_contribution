@@ -27,6 +27,8 @@ module Timelogs
       issue = issuable if issuable.is_a?(Issue)
       merge_request = issuable if issuable.is_a?(MergeRequest)
 
+      old_associations = { total_time_spent: issuable.total_time_spent, time_change: 0 }
+
       timelog = Timelog.new(
         time_spent: time_spent,
         spent_at: spent_at,
@@ -37,13 +39,11 @@ module Timelogs
         note: nil
       )
 
-      old_associations = { total_time_spent: issuable.total_time_spent }
-
       if !timelog.save
         error_in_save(timelog)
       else
         SystemNoteService.created_timelog(issuable, issuable.project, current_user, timelog)
-
+        issuable.set_last_timelog(timelog)
         issuable_base_service.execute_hooks(issuable, 'update', old_associations: old_associations)
 
         success(timelog)

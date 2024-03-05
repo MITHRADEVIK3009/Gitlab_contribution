@@ -30,6 +30,10 @@ module Auth
         return error('DENIED', status: 403, message: 'Pushing to protected repository path forbidden')
       end
 
+      if repository_path_delete_protected?
+        return error('DENIED', status: 403, message: 'Deleting protected repository path forbidden')
+      end
+
       { token: authorized_token(*scopes).encoded }
     end
 
@@ -365,21 +369,42 @@ module Auth
     def repository_path_push_protected?
       return false if current_user&.can_admin_all_resources?
 
-      push_scopes = scopes.select { |scope| scope[:actions].include?('push') || scope[:actions].include?('*') }
+      scopes
+        .select { |scope| scope[:actions].include?('push') || scope[:actions].include?('*') }
+        .any? do |scope|
+          scope_container_registry_path = ContainerRegistry::Path.new(scope[:name])
 
-      push_scopes.any? do |push_scope|
-        push_scope_container_registry_path = ContainerRegistry::Path.new(push_scope[:name])
+          next unless scope_container_registry_path.valid?
 
-        next unless push_scope_container_registry_path.valid?
+          repository_project = scope_container_registry_path.repository_project
+          current_user_project_authorization_access_level = current_user&.max_member_access_for_project(repository_project.id)
 
-        repository_project = push_scope_container_registry_path.repository_project
-        current_user_project_authorization_access_level = current_user&.max_member_access_for_project(repository_project.id)
+          repository_project.container_registry_protection_rules.for_push_exists?(
+            access_level: current_user_project_authorization_access_level,
+            repository_path: scope_container_registry_path.to_s
+          )
+        end
+    end
 
-        repository_project.container_registry_protection_rules.for_push_exists?(
-          access_level: current_user_project_authorization_access_level,
-          repository_path: push_scope_container_registry_path.to_s
-        )
-      end
+    def repository_path_delete_protected?
+      return false if Feature.disabled?(:container_registry_protected_containers_delete, project&.root_ancestor)
+      return false if current_user&.can_admin_all_resources?
+
+      scopes
+        .select { |scope| scope[:actions].include?('delete') }
+        .any? do |scope|
+          scope_container_registry_path = ContainerRegistry::Path.new(scope[:name])
+
+          next unless scope_container_registry_path.valid?
+
+          repository_project = scope_container_registry_path.repository_project
+          current_user_project_authorization_access_level = current_user&.max_member_access_for_project(repository_project.id)
+
+          repository_project.container_registry_protection_rules.for_delete_exists?(
+            access_level: current_user_project_authorization_access_level,
+            repository_path: scope_container_registry_path.to_s
+          )
+        end
     end
 
     # Overridden in EE

@@ -105,6 +105,12 @@ RSpec.shared_examples 'an inaccessible' do
   it { expect(payload).to include('access' => []) }
 end
 
+RSpec.shared_examples 'an accessible by asterisk' do
+  it_behaves_like 'an accessible' do
+    let(:actions) { ['*'] }
+  end
+end
+
 RSpec.shared_examples 'a deletable' do
   it_behaves_like 'an accessible' do
     let(:actions) { ['*'] }
@@ -132,6 +138,24 @@ end
 RSpec.shared_examples 'a pullable and pushable' do
   it_behaves_like 'an accessible' do
     let(:actions) { %w[pull push] }
+  end
+end
+
+RSpec.shared_examples 'a pullable and deletable' do
+  it_behaves_like 'an accessible' do
+    let(:actions) { %w[pull delete] }
+  end
+end
+
+RSpec.shared_examples 'a pushable and deletable' do
+  it_behaves_like 'an accessible' do
+    let(:actions) { %w[push delete] }
+  end
+end
+
+RSpec.shared_examples 'a pullable, pushable and deletable' do
+  it_behaves_like 'an accessible' do
+    let(:actions) { %w[pull push delete] }
   end
 end
 
@@ -1419,82 +1443,134 @@ RSpec.shared_examples 'a container registry auth service' do
     end
   end
 
-  context 'with container registry protection rules' do
+  context 'with container registry protection rules', :enable_admin_mode do
     using RSpec::Parameterized::TableSyntax
 
     let_it_be(:current_project) { create(:project) }
     let_it_be(:project) { current_project }
 
-    let_it_be(:container_repository_path) { current_project.full_path }
-    let_it_be(:container_repository_path_pattern_no_match) { "#{container_repository_path}_no_match" }
-
-    let_it_be_with_reload(:container_registry_protection_rule) do
-      create(:container_registry_protection_rule, project: current_project,
-        repository_path_pattern: container_repository_path)
-    end
-
     let_it_be(:project_developer) { create(:user, developer_of: current_project) }
     let_it_be(:project_maintainer) { create(:user, maintainer_of: current_project) }
     let_it_be(:project_owner) { current_project.owner }
+    let_it_be(:project_no_member) { create(:user) }
     let_it_be(:instance_admin) { create(:admin) }
 
-    let(:current_params) { { scopes: ["repository:#{container_repository_path}:push"] } }
+    let_it_be(:container_repository_path) { current_project.full_path }
+
+    let_it_be_with_reload(:container_registry_protection_rule) do
+      create(:container_registry_protection_rule,
+        project: current_project,
+        repository_path_pattern: container_repository_path,
+        minimum_access_level_for_push: :maintainer,
+        minimum_access_level_for_delete: :maintainer)
+    end
+
+    before do
+      container_registry_protection_rule.update!(
+        minimum_access_level_for_push: minimum_access_level_for_push,
+        minimum_access_level_for_delete: minimum_access_level_for_delete
+      )
+    end
 
     shared_examples 'a protected container repository' do
       it_behaves_like 'a forbidden'
 
       it do
-        is_expected.to include errors: [include(code: "DENIED",
+        is_expected.to include errors: [include(code: 'DENIED',
           message: 'Pushing to protected repository path forbidden')]
       end
     end
 
-    context 'for different repository_path_patterns and current user roles', :enable_admin_mode do
-      # rubocop:disable Layout/LineLength -- Avoid formatting to keep one-line table layout
-      where(:repository_path_pattern, :minimum_access_level_for_push, :current_user, :shared_examples_name) do
-        ref(:container_repository_path)                  | :maintainer | ref(:project_developer)  | 'a protected container repository'
-        ref(:container_repository_path)                  | :maintainer | ref(:project_owner)      | 'a pushable'
-        ref(:container_repository_path)                  | :owner      | ref(:project_maintainer) | 'a protected container repository'
-        ref(:container_repository_path)                  | :owner      | ref(:project_owner)      | 'a pushable'
-        ref(:container_repository_path)                  | :owner      | ref(:instance_admin)     | 'a pushable'
-        ref(:container_repository_path)                  | :admin      | ref(:project_owner)      | 'a protected container repository'
-        ref(:container_repository_path)                  | :admin      | ref(:instance_admin)     | 'a pushable'
-        ref(:container_repository_path_pattern_no_match) | :maintainer | ref(:project_developer)  | 'a pushable'
-        ref(:container_repository_path_pattern_no_match) | :admin      | ref(:project_owner)      | 'a pushable'
-      end
-      # rubocop:enable Layout/LineLength
+    shared_examples 'a delete protected container repository' do
+      it_behaves_like 'a forbidden'
 
-      with_them do
+      it do
+        is_expected.to include errors: [include(code: 'DENIED',
+          message: 'Deleting protected repository path forbidden')]
+      end
+
+      context 'when feature flag :container_registry_protected_containers_delete is disabled' do
         before do
-          container_registry_protection_rule.update!(
-            repository_path_pattern: repository_path_pattern,
-            minimum_access_level_for_push: minimum_access_level_for_push
-          )
+          stub_feature_flags(container_registry_protected_containers_delete: false)
         end
 
-        it_behaves_like params[:shared_examples_name]
+        it_behaves_like 'an accessible' do
+          let(:actions) { scope_actions }
+        end
       end
     end
 
-    context 'with different scopes and actions' do
-      let_it_be(:current_user) { project_maintainer }
+    # rubocop:disable Layout/LineLength -- Avoid formatting to keep one-line table layout
+    where(:minimum_access_level_for_push, :minimum_access_level_for_delete, :current_user, :scope_actions, :shared_examples_name) do
+      :maintainer | :maintainer | ref(:project_developer)  | ['pull']             | 'a pullable'
+      :maintainer | :maintainer | ref(:project_developer)  | ['push']             | 'a protected container repository'
+      :maintainer | :maintainer | ref(:project_developer)  | ['delete']           | 'an inaccessible'
+      :maintainer | :maintainer | ref(:project_developer)  | %w[pull push]        | 'a protected container repository'
+      :maintainer | :maintainer | ref(:project_developer)  | %w[pull delete]      | 'a pullable'
+      :maintainer | :maintainer | ref(:project_developer)  | %w[push delete]      | 'a protected container repository'
+      :maintainer | :maintainer | ref(:project_developer)  | %w[pull push delete] | 'a protected container repository'
+      :maintainer | :maintainer | ref(:project_developer)  | ['*']                | 'an inaccessible'
+      :maintainer | :maintainer | ref(:project_developer)  | %w[push push]        | 'a protected container repository'
+      :maintainer | :maintainer | ref(:project_developer)  | %w[push foo]         | 'a protected container repository'
+      :maintainer | :maintainer | ref(:project_developer)  | ['invalid_action']   | 'an inaccessible'
 
-      before do
-        container_registry_protection_rule.update!(minimum_access_level_for_push: :owner)
-      end
+      :maintainer | :maintainer | ref(:project_maintainer) | ['push']             | 'a pushable'
+      :maintainer | :maintainer | ref(:project_maintainer) | ['delete']           | 'a deletable since registry 2.7'
+      :maintainer | :maintainer | ref(:project_maintainer) | %w[pull push]        | 'a pullable and pushable'
+      :maintainer | :maintainer | ref(:project_maintainer) | %w[pull delete]      | 'a pullable and deletable'
+      :maintainer | :maintainer | ref(:project_maintainer) | %w[push delete]      | 'a pushable and deletable'
+      :maintainer | :maintainer | ref(:project_maintainer) | %w[pull push delete] | 'a pullable, pushable and deletable'
+      :maintainer | :maintainer | ref(:project_maintainer) | ['*']                | 'an accessible by asterisk'
 
-      where(:current_params_scopes, :shared_examples_name) do
-        lazy { ["repository:#{container_repository_path}:*"] }         | 'a protected container repository'
-        lazy { ["repository:#{container_repository_path}:push"] }      | 'a protected container repository'
-        lazy { ["repository:#{container_repository_path}:push,pull"] } | 'a protected container repository'
-        lazy { ["repository:#{container_repository_path}:pull"] }      | 'a pullable'
-      end
+      :maintainer | :maintainer | ref(:project_owner)      | ['push']             | 'a pushable'
+      :maintainer | :maintainer | ref(:project_owner)      | ['delete']           | 'a deletable since registry 2.7'
 
-      with_them do
-        let(:current_params) { { scopes: current_params_scopes } }
+      :owner      | :owner      | ref(:project_maintainer) | ['push']             | 'a protected container repository'
+      :owner      | :owner      | ref(:project_maintainer) | ['delete']           | 'a delete protected container repository'
+      :owner      | :owner      | ref(:project_maintainer) | %w[pull push]        | 'a protected container repository'
+      :owner      | :owner      | ref(:project_maintainer) | %w[pull delete]      | 'a delete protected container repository'
+      :owner      | :owner      | ref(:project_maintainer) | %w[push delete]      | 'a protected container repository'
+      :owner      | :owner      | ref(:project_maintainer) | %w[pull push delete] | 'a protected container repository'
+      :owner      | :owner      | ref(:project_maintainer) | ['*']                | 'a protected container repository'
 
-        it_behaves_like params[:shared_examples_name]
-      end
+      :owner      | :owner      | ref(:project_owner)      | ['pull']             | 'a pullable'
+      :owner      | :owner      | ref(:project_owner)      | ['push']             | 'a pushable'
+      :owner      | :owner      | ref(:project_owner)      | ['delete']           | 'a deletable since registry 2.7'
+      :owner      | :owner      | ref(:project_owner)      | %w[pull push]        | 'a pullable and pushable'
+      :owner      | :owner      | ref(:project_owner)      | %w[pull delete]      | 'a pullable and deletable'
+      :owner      | :owner      | ref(:project_owner)      | %w[push delete]      | 'a pushable and deletable'
+      :owner      | :owner      | ref(:project_owner)      | %w[pull push delete] | 'a pullable, pushable and deletable'
+      :owner      | :owner      | ref(:project_owner)      | ['*']                | 'an accessible by asterisk'
+
+      :owner      | :owner      | ref(:instance_admin)     | ['push']             | 'a pushable'
+      :owner      | :owner      | ref(:instance_admin)     | ['delete']           | 'a deletable since registry 2.7'
+
+      :admin      | nil         | ref(:project_owner)      | ['push']             | 'a protected container repository'
+      :admin      | nil         | ref(:project_owner)      | ['delete']           | 'a deletable since registry 2.7'
+      :admin      | nil         | ref(:project_owner)      | %w[push delete]      | 'a protected container repository'
+      :admin      | nil         | ref(:project_owner)      | %w[pull push delete] | 'a protected container repository'
+      nil         | :admin      | ref(:project_owner)      | ['push']             | 'a pushable'
+      nil         | :admin      | ref(:project_owner)      | ['delete']           | 'a delete protected container repository'
+      nil         | :admin      | ref(:project_owner)      | %w[push delete]      | 'a delete protected container repository'
+      nil         | :admin      | ref(:project_owner)      | %w[pull push delete] | 'a delete protected container repository'
+
+      :admin      | :admin      | ref(:instance_admin)     | ['pull']             | 'a pullable'
+      :admin      | :admin      | ref(:instance_admin)     | ['push']             | 'a pushable'
+      :admin      | :admin      | ref(:instance_admin)     | ['delete']           | 'a deletable since registry 2.7'
+      :admin      | :admin      | ref(:instance_admin)     | %w[pull push]        | 'a pullable and pushable'
+      :admin      | :admin      | ref(:instance_admin)     | %w[pull delete]      | 'a pullable and deletable'
+      :admin      | :admin      | ref(:instance_admin)     | %w[push delete]      | 'a pushable and deletable'
+      :admin      | :admin      | ref(:instance_admin)     | %w[pull push delete] | 'a pullable, pushable and deletable'
+      :admin      | :admin      | ref(:instance_admin)     | ['*']                | 'an accessible by asterisk'
+
+      :admin      | :admin      | ref(:project_no_member)  | ['*']                | 'an inaccessible'
+    end
+    # rubocop:enable Layout/LineLength
+
+    with_them do
+      let(:current_params) { { scopes: ["repository:#{container_repository_path}:#{scope_actions.join(',')}"] } }
+
+      it_behaves_like params[:shared_examples_name]
     end
   end
 

@@ -62,6 +62,22 @@ module API
       end
       delete ':id/registry/repositories/:repository_id', requirements: REPOSITORY_ENDPOINT_REQUIREMENTS do
         authorize_admin_container_image!
+
+        if Feature.enabled?(:container_registry_protected_containers_delete, user_project&.root_ancestor) &&
+            !current_user.can_admin_all_resources?
+
+          repository_project = repository.project
+          current_user_project_authorization_access_level =
+            current_user&.max_member_access_for_project(repository_project.id)
+
+          if repository_project.container_registry_protection_rules.for_delete_exists?(
+            access_level: current_user_project_authorization_access_level,
+            repository_path: repository.path.to_s
+          )
+            forbidden!('Container repository is delete protected')
+          end
+        end
+
         repository.delete_scheduled!
 
         track_package_event('delete_repository', :container, project: user_project, namespace: user_project.namespace)

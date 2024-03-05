@@ -137,6 +137,65 @@ RSpec.describe API::ProjectContainerRepositories, feature_category: :container_r
     end
 
     include_examples 'rejected job token scopes'
+
+    context 'with delete protection rule', :enable_admin_mode do
+      using RSpec::Parameterized::TableSyntax
+
+      include_context 'using API user'
+
+      let_it_be(:owner) { create(:user, owner_of: [project, project2]) }
+      let_it_be(:instance_admin) { create(:admin) }
+
+      let_it_be_with_reload(:container_registry_protection_rule) do
+        create(:container_registry_protection_rule, project: project)
+      end
+
+      let(:params) { { admin_mode: admin_mode } }
+
+      before do
+        container_registry_protection_rule.update!(
+          repository_path_pattern: root_repository.path,
+          minimum_access_level_for_delete: minimum_access_level_for_delete
+        )
+      end
+
+      where(:minimum_access_level_for_delete, :api_user, :admin_mode, :http_status) do
+        nil         | ref(:maintainer)     | false | :accepted
+        nil         | ref(:owner)          | false | :accepted
+
+        :maintainer | ref(:maintainer)     | false | :accepted
+        :maintainer | ref(:owner)          | false | :accepted
+        :maintainer | ref(:instance_admin) | true  | :accepted
+
+        :owner      | ref(:maintainer)     | false | :forbidden
+        :owner      | ref(:owner)          | false | :accepted
+        :owner      | ref(:instance_admin) | true  | :accepted
+
+        :admin      | ref(:maintainer)     | false | :forbidden
+        :admin      | ref(:owner)          | false | :forbidden
+        :admin      | ref(:instance_admin) | true  | :accepted
+      end
+
+      with_them do
+        it 'returns the expected status' do
+          subject
+
+          expect(response).to have_gitlab_http_status(http_status)
+        end
+
+        context 'when feature flag :container_registry_protected_containers_delete is disabled' do
+          before do
+            stub_feature_flags(container_registry_protected_containers_delete: false)
+          end
+
+          it 'returns the expected status' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:accepted)
+          end
+        end
+      end
+    end
   end
 
   describe 'GET /projects/:id/registry/repositories/:repository_id/tags' do

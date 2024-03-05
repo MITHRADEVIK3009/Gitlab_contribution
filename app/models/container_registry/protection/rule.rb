@@ -34,6 +34,14 @@ module ContainerRegistry
         )
       end
 
+      def self.for_delete_exists?(access_level:, repository_path:)
+        return false if access_level.blank? || repository_path.blank?
+
+        where(':access_level < minimum_access_level_for_delete', access_level: access_level)
+          .for_repository_path(repository_path)
+          .exists?
+      end
+
       def self.for_push_exists?(access_level:, repository_path:)
         return false if access_level.blank? || repository_path.blank?
 

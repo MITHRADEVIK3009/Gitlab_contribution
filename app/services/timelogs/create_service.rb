@@ -49,21 +49,5 @@ module Timelogs
         success(timelog)
       end
     end
-
-    private
-
-    def issuable_base_service
-      if issuable.is_a?(Issue)
-        Issues::BaseService.new(
-          container: issuable.project,
-          current_user: current_user
-        )
-      else
-        MergeRequests::BaseService.new(
-          project: issuable.project,
-          current_user: current_user
-        )
-      end
-    end
   end
 end

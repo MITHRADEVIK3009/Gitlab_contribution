@@ -29,7 +29,7 @@ module Timelogs
 
     private
 
-    def issuable_base_service
+    def issuable_base_service(issuable)
       if issuable.is_a?(Issue)
         Issues::BaseService.new(
           container: issuable.project,

@@ -23,7 +23,7 @@ module Timelogs
         if issuable
           # Add a system note for the timelog removal
           SystemNoteService.remove_timelog(issuable, issuable.project, current_user, timelog)
-          issuable_base_service.execute_hooks(issuable, 'update', old_associations: old_associations)
+          issuable_base_service(issuable).execute_hooks(issuable, 'update', old_associations: old_associations)
 
         end
 

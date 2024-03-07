@@ -44,7 +44,7 @@ module Timelogs
       else
         SystemNoteService.created_timelog(issuable, issuable.project, current_user, timelog)
 
-        issuable_base_service.execute_hooks(issuable, 'update', old_associations: old_associations)
+        issuable_base_service(issuable).execute_hooks(issuable, 'update', old_associations: old_associations)
 
         success(timelog)
       end

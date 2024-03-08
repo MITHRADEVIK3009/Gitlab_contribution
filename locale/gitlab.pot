@@ -46460,6 +46460,9 @@ msgstr ""
 msgid "Select a project"
 msgstr ""
 
+msgid "Select a project to create %{type}"
+msgstr ""
+
 msgid "Select a reason"
 msgstr ""
 
@@ -46542,9 +46545,6 @@ msgid "Select private project"
 msgstr ""
 
 msgid "Select project"
-msgstr ""
-
-msgid "Select project to create %{type}"
 msgstr ""
 
 msgid "Select projects"

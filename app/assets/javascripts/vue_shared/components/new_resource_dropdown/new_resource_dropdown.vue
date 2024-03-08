@@ -104,7 +104,7 @@ export default {
       return RESOURCE_OPTIONS[this.resourceType];
     },
     defaultDropdownText() {
-      return sprintf(__('Select project to create %{type}'), { type: this.resourceOptions.label });
+      return sprintf(__('Select a project to create %{type}'), { type: this.resourceOptions.label });
     },
     dropdownHref() {
       return this.hasSelectedProject

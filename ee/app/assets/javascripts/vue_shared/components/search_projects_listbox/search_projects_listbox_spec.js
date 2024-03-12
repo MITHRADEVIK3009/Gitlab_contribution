@@ -1,3 +1,5 @@
+/* eslint-disable @gitlab/require-i18n-strings */
+/* eslint-disable no-undef */
 import Vue from 'vue';
 import { cloneDeep } from 'lodash';
 import { GlCollapsibleListbox, GlIcon, GlListboxItem } from '@gitlab/ui';

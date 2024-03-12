@@ -1,5 +1,3 @@
-/* eslint-env jest */
-
 import Vue from 'vue';
 import { cloneDeep } from 'lodash';
 import { GlCollapsibleListbox, GlIcon, GlListboxItem } from '@gitlab/ui';

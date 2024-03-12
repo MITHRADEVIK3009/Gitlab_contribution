@@ -4,8 +4,8 @@ import { GlCollapsibleListbox, GlIcon } from '@gitlab/ui';
 import { __, sprintf } from '~/locale';
 import { logError } from '~/lib/logger';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
-import { PROJECT_VISIBILITY } from '../../constants';
-import searchProjectsQuery from '../../graphql/queries/search_projects.query.graphql';
+import { PROJECT_VISIBILITY } from '../../../remote_development/constants';
+import searchProjectsQuery from './graphql/search_projects.query.graphql';
 
 export const i18n = {
   searchPlaceholder: __('Search%{visibility}projects'),
@@ -18,9 +18,6 @@ export const i18n = {
 
 export const PROJECTS_MAX_LIMIT = 20;
 
-/* TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/407360
-         Convert this into a vue_shared reusable component.
- */
 export default {
   components: {
     GlCollapsibleListbox,

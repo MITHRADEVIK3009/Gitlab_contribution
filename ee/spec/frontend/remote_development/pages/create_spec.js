@@ -12,7 +12,7 @@ import {
   GlPopover,
 } from '@gitlab/ui';
 import RefSelector from '~/ref/components/ref_selector.vue';
-import SearchProjectsListbox from 'ee/remote_development/components/create/search_projects_listbox.vue';
+import SearchProjectsListbox from 'ee/vue_shared/components/search_projects_listbox/search_projects_listbox.vue';
 import GetProjectDetailsQuery from 'ee/remote_development/components/common/get_project_details_query.vue';
 import WorkspaceCreate, { devfileHelpPath, i18n } from 'ee/remote_development/pages/create.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';

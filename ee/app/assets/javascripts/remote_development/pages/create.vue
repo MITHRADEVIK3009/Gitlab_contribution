@@ -21,7 +21,7 @@ import { logError } from '~/lib/logger';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import RefSelector from '~/ref/components/ref_selector.vue';
 import GetProjectDetailsQuery from '../components/common/get_project_details_query.vue';
-import SearchProjectsListbox from '../components/create/search_projects_listbox.vue';
+import SearchProjectsListbox from '~/vue_shared/components/search_projects_listbox/search_projects_listbox.vue';
 import workspaceCreateMutation from '../graphql/mutations/workspace_create.mutation.graphql';
 import { addWorkspace } from '../services/apollo_cache_mutators';
 import {

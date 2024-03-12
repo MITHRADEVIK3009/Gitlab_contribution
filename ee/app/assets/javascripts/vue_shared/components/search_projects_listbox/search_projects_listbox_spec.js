@@ -1,14 +1,12 @@
+/* eslint-disable import/order */
 import VueApollo from 'vue-apollo';
 import Vue from 'vue';
 import { cloneDeep } from 'lodash';
 import { GlCollapsibleListbox, GlIcon, GlListboxItem } from '@gitlab/ui';
 import { logError } from '~/lib/logger';
-import SelectProjectListbox, {
-  i18n,
-  PROJECTS_MAX_LIMIT,
-} from 'ee/remote_development/components/create/search_projects_listbox.vue';
-import searchProjectsQuery from 'ee/remote_development/graphql/queries/search_projects.query.graphql';
-import { PROJECT_VISIBILITY } from 'ee/remote_development/constants';
+import SelectProjectListbox, { i18n, PROJECTS_MAX_LIMIT } from './search_projects_listbox.vue';
+import searchProjectsQuery from './graphql/search_projects.query.graphql';
+import { PROJECT_VISIBILITY } from '../../../remote_development/constants';
 import {
   shallowMountExtended,
   mountExtended,
@@ -16,13 +14,13 @@ import {
 } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import { SEARCH_PROJECTS_QUERY_RESULT } from '../../mock_data';
+import { SEARCH_PROJECTS_QUERY_RESULT } from '../../../../../../spec/frontend/remote_development/mock_data';
 
 Vue.use(VueApollo);
 
 jest.mock('~/lib/logger');
 
-describe('remote_development/components/create/search_projects_listbox', () => {
+describe('vue_shared/components/search_projects_listbox/search_projects_listbox.vue', () => {
   let wrapper;
   let mockApollo;
   let searchProjectsQueryHandler;

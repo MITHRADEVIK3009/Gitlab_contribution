@@ -81,6 +81,7 @@ module Gitlab
       user_allowlist
     end
 
+    # rubocop:disable Metrics/AbcSize
     ThrottleDefinition = Struct.new(:options, :request_identifier)
     def self.throttle_definitions
       {
@@ -126,9 +127,14 @@ module Gitlab
         'throttle_authenticated_git_lfs' => ThrottleDefinition.new(
           Gitlab::Throttle.throttle_authenticated_git_lfs_options,
           ->(req) { req.throttled_identifer([:api]) if req.throttle_authenticated_git_lfs? }
+        ),
+        'throttle_unauthenticated_git_http' => ThrottleDefinition.new(
+          Gitlab::Throttle.throttle_unauthenticated_git_http_options,
+          ->(req) { req.ip if req.throttle_unauthenticated_git_http? }
         )
       }
     end
+    # rubocop:enable Metrics/AbcSize
 
     def self.configure_throttles(rack_attack)
       # Each of these settings follows the same pattern of specifying separate

@@ -13456,6 +13456,9 @@ msgstr ""
 msgid "Configure specific limits for Files API requests that supersede the general user and IP rate limits."
 msgstr ""
 
+msgid "Configure specific limits for Git HTTP requests that supersede the general user and IP rate limits."
+msgstr ""
+
 msgid "Configure specific limits for Git LFS requests that supersede the general user and IP rate limits."
 msgstr ""
 
@@ -19332,6 +19335,9 @@ msgstr ""
 msgid "Enable unauthenticated API request rate limit"
 msgstr ""
 
+msgid "Enable unauthenticated Git HTTP request rate limit"
+msgstr ""
+
 msgid "Enable unauthenticated web request rate limit"
 msgstr ""
 
@@ -22676,6 +22682,9 @@ msgid "GiB"
 msgstr ""
 
 msgid "Git"
+msgstr ""
+
+msgid "Git HTTP rate limits"
 msgstr ""
 
 msgid "Git LFS is not enabled on this GitLab server, contact your admin."
@@ -30613,6 +30622,9 @@ msgid "Max seats used"
 msgstr ""
 
 msgid "Max session time"
+msgstr ""
+
+msgid "Max unauthenticated Git http requests per period per user"
 msgstr ""
 
 msgid "Maximum 20 characters"
@@ -54006,6 +54018,12 @@ msgid "Unassigned"
 msgstr ""
 
 msgid "Unauthenticated API rate limit period in seconds"
+msgstr ""
+
+msgid "Unauthenticated Git http rate limit period in seconds"
+msgstr ""
+
+msgid "Unauthenticated Git http request rate limit"
 msgstr ""
 
 msgid "Unauthenticated requests"

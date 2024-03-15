@@ -1,0 +1,12 @@
+---
+table_name: beta_program_features
+classes:
+- BetaProgram::Feature
+- BetaProgramFeature
+feature_categories:
+- user_profile
+- groups_and_projects
+description: Stores beta program features status - Enabled/Disabled
+introduced_by_url:
+milestone: '16.11'
+gitlab_schema: gitlab_main

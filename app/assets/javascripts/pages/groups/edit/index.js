@@ -10,6 +10,7 @@ import initSearchSettings from '~/search_settings';
 import initSettingsPanels from '~/settings_panels';
 import initConfirmDanger from '~/init_confirm_danger';
 import { initGroupSettingsReadme } from '~/groups/settings/init_group_settings_readme';
+import { initGroupSettingsBetaFeatures } from '~/groups/settings/init_group_settings_beta_features';
 
 initFilePickers();
 initConfirmDanger();
@@ -30,3 +31,4 @@ initSearchSettings();
 initCascadingSettingsLockPopovers();
 
 initGroupSettingsReadme();
+initGroupSettingsBetaFeatures();

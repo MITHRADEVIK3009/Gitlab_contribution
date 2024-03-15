@@ -1,0 +1,8 @@
+:ruby
+  page_title _('Experimental features')
+  data_attributes = {
+    profile_beta_program_path:,
+    beta_program: ::Profile::BetaProgramSerializer.new.represent(current_user).to_json
+  }
+
+#js-profile-beta-program-app{ data: data_attributes }

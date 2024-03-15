@@ -41,6 +41,12 @@ resource :profile, only: [] do
     end
 
     resource :preferences, only: [:show, :update]
+    resource :beta_program, only: [:create, :show, :destroy] do
+      resources :features, only: [], controller: 'beta_program/features' do
+        post :enable
+        post :disable
+      end
+    end
 
     resources :comment_templates, only: [:index, :show], action: :index
 

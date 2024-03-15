@@ -1,0 +1,7 @@
+:ruby
+  data_attributes = {
+    group_settings_beta_program_path: group_settings_beta_program_path(group),
+    beta_program: ::Groups::BetaProgram::Serializer.new.represent(group).to_json
+  }
+
+#js-beta-features-settings{ data: data_attributes }

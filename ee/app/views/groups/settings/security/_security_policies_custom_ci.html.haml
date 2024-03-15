@@ -14,7 +14,7 @@
         help_text: safe_format(s_('Create and enforce custom CI jobs and scripts using this new policy action. %{link_start}Learn more%{link_end}.'), tag_pair(link, :link_start, :link_end)) do
       %div
         = s_('Settings|Security policy pipeline execution action')
-        = render 'shared/experimental_badge_tag'
+        = render 'shared/experimental_badge_tag' # here we go...
     = render 'shared/namespaces/cascading_settings/enforcement_checkbox',
         attribute: :toggle_security_policy_custom_ci,
         group: @group,

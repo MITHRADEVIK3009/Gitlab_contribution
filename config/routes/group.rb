@@ -69,6 +69,13 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       end
 
       resource :packages_and_registries, only: [:show]
+
+      resource :beta_program, only: [:create, :update, :destroy] do
+        resources :features, only: [], controller: 'beta_program/features' do
+          post :enable
+          post :disable
+        end
+      end
     end
 
     resources :usage_quotas, only: [:index]

@@ -11,6 +11,7 @@ class User < MainClusterwide::ApplicationRecord
   include Avatarable
   include Referable
   include Sortable
+  include BetaProgram::Featurable
   include CaseSensitivity
   include TokenAuthenticatable
   include FeatureGate

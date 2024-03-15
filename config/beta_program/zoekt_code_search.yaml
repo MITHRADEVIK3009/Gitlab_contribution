@@ -1,0 +1,6 @@
+feature_name: Zoekt code search
+toggles_for: [user]
+stage: beta
+description: Turns on or off the preference to search with Zoekt instead of Elasticsearch.
+documentation_link: https://docs.gitlab.com/ee/user/profile/index.html#advanced-code-search-with-zoekt
+leave_feedback_link: https://gitlab.com/gitlab-org/gitlab/-/issues/420920

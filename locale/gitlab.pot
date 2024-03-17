@@ -18674,6 +18674,21 @@ msgstr ""
 msgid "Due to inactivity, this project is scheduled to be deleted on %{deletion_date}. %{link_start}Why is this scheduled?%{link_end}"
 msgstr ""
 
+msgid "DuoChat|Ask a question about GitLab"
+msgstr ""
+
+msgid "DuoChat|For example, %{linkStart}what is a fork%{linkEnd}?"
+msgstr ""
+
+msgid "DuoChat|GitLab Duo Chat"
+msgstr ""
+
+msgid "DuoChat|Give feedback"
+msgstr ""
+
+msgid "DuoChat|What is a fork?"
+msgstr ""
+
 msgid "DuoProTrial|Activate my trial"
 msgstr ""
 

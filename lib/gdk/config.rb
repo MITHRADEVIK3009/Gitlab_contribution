@@ -573,6 +573,8 @@ module GDK
 
     settings :cells do
       bool(:enabled) { false }
+
+      # postgresql_clusterwide setting is now deprecated
       settings :postgresql_clusterwide do
         string(:host) { config.postgresql.host }
         # This deliberately shares a port for postgresql

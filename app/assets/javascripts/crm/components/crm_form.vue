@@ -16,6 +16,7 @@ import { logError } from '~/lib/logger';
 import { getFirstPropertyValue } from '~/lib/utils/common_utils';
 import { DRAWER_Z_INDEX } from '~/lib/utils/constants';
 import { getContentWrapperHeight } from '~/lib/utils/dom_utils';
+import { getPayload } from '~/helpers/payload_helper';
 import { INDEX_ROUTE_NAME } from '../constants';
 
 const MSG_SAVE_CHANGES = __('Save changes');
@@ -220,7 +221,7 @@ export default {
       const sourceData = store.readQuery(getQuery);
 
       const newData = produce(sourceData, (draftState) => {
-        getPropValueByPath(draftState, getQueryNodePath).nodes.push(this.getPayload(result));
+        getPropValueByPath(draftState, getQueryNodePath).nodes.push(getPayload(result));
       });
 
       store.writeQuery({
@@ -233,14 +234,6 @@ export default {
 
       const optionalSuffix = field.required ? '' : ` ${MSG_OPTIONAL}`;
       return field.label + optionalSuffix;
-    },
-    getPayload(data) {
-      if (!data) return null;
-
-      const keys = Object.keys(data);
-      if (keys[0] === '__typename') return data[keys[1]];
-
-      return data[keys[0]];
     },
     getDrawerHeaderHeight() {
       return getContentWrapperHeight();

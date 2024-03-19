@@ -11,6 +11,7 @@ import { TYPENAME_GROUP } from '~/graphql_shared/constants';
 import { logError } from '~/lib/logger';
 import { getFirstPropertyValue } from '~/lib/utils/common_utils';
 import { DRAWER_Z_INDEX } from '~/lib/utils/constants';
+import { getPayload } from '~/helpers/payload_helper';
 import { INDEX_ROUTE_NAME } from '../constants';
 import createAchievementMutation from './graphql/create_achievement.mutation.graphql';
 
@@ -71,14 +72,6 @@ export default {
 
       this.$router.replace({ name: this.$options.INDEX_ROUTE_NAME });
     },
-    getPayload(data) {
-      if (!data) return null;
-
-      const keys = Object.keys(data);
-      if (keys[0] === '__typename') return data[keys[1]];
-
-      return data[keys[0]];
-    },
     save() {
       const { mutation, close } = this;
 
@@ -121,7 +114,7 @@ export default {
       const sourceData = store.readQuery(storeQuery);
 
       const newData = produce(sourceData, (draftState) => {
-        getPropValueByPath(draftState, 'group.achievements').nodes.push(this.getPayload(result));
+        getPropValueByPath(draftState, 'group.achievements').nodes.push(getPayload(result));
       });
 
       store.writeQuery({

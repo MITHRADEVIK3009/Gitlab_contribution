@@ -10,7 +10,7 @@ DETAILS:
 **Tier:** Free, Premium, Ultimate
 **Offering:** Self-managed
 
-When working with Gitlab with Kerberos integration, you might encounter the following issues.
+When working with GitLab with Kerberos integration, you might encounter the following issues.
 
 ## Using Google Chrome with Kerberos authentication against Windows AD
 

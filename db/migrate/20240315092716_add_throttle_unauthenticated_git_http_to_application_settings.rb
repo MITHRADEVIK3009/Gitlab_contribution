@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddThrottleUnauthenticatedGitHttpToApplicationSettings < Gitlab::Database::Migration[2.2]
-  milestone '16.10'
+  milestone '16.11'
 
   def change
     add_column :application_settings, :throttle_unauthenticated_git_http_enabled, :boolean, null: false,

@@ -18686,6 +18686,23 @@ msgstr ""
 msgid "DuoChat|Give feedback"
 msgstr ""
 
+msgid "DuoChat|How to use GitLab"
+msgstr ""
+
+msgid "DuoChat|Source"
+msgid_plural "DuoChat|Sources"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "DuoChat|The issue, epic, or code you're viewing"
+msgstr ""
+
+msgid "DuoChat|There was an error communicating with GitLab Duo Chat. Please try again later."
+msgstr ""
+
+msgid "DuoChat|Use AI to answer questions about things like:"
+msgstr ""
+
 msgid "DuoChat|What is a fork?"
 msgstr ""
 
@@ -49992,38 +50009,6 @@ msgid "TagsPage|protected"
 msgstr ""
 
 msgid "Take a look at the documentation to discover all of GitLab’s capabilities."
-msgstr ""
-
-msgid "TanukiBot|Ask a question about GitLab"
-msgstr ""
-
-msgid "TanukiBot|For example, %{linkStart}what is a fork%{linkEnd}?"
-msgstr ""
-
-msgid "TanukiBot|GitLab Duo Chat"
-msgstr ""
-
-msgid "TanukiBot|Give feedback"
-msgstr ""
-
-msgid "TanukiBot|How to use GitLab"
-msgstr ""
-
-msgid "TanukiBot|Source"
-msgid_plural "TanukiBot|Sources"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "TanukiBot|The issue, epic, or code you're viewing"
-msgstr ""
-
-msgid "TanukiBot|There was an error communicating with GitLab Duo Chat. Please try again later."
-msgstr ""
-
-msgid "TanukiBot|Use AI to answer questions about things like:"
-msgstr ""
-
-msgid "TanukiBot|What is a fork?"
 msgstr ""
 
 msgid "Target"

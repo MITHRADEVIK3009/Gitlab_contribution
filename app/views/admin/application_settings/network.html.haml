@@ -79,7 +79,7 @@
     = render Pajamas::ButtonComponent.new(button_options: { class: 'js-settings-toggle' }) do
       = expanded_by_default? ? _('Collapse') : _('Expand')
     %p.gl-text-secondary
-      = _('Configure specific limits for Git HTTP requests that supersede the general user and IP rate limits.')
+      = _('Configure specific limits for Git HTTP requests.')
       = link_to _('Learn more.'), help_page_path('administration/settings/git_http_rate_limits'), target: '_blank', rel: 'noopener noreferrer'
   .settings-content
     = render 'git_http_limits'

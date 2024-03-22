@@ -13456,7 +13456,7 @@ msgstr ""
 msgid "Configure specific limits for Files API requests that supersede the general user and IP rate limits."
 msgstr ""
 
-msgid "Configure specific limits for Git HTTP requests that supersede the general user and IP rate limits."
+msgid "Configure specific limits for Git HTTP requests."
 msgstr ""
 
 msgid "Configure specific limits for Git LFS requests that supersede the general user and IP rate limits."
@@ -30624,9 +30624,6 @@ msgstr ""
 msgid "Max session time"
 msgstr ""
 
-msgid "Max unauthenticated Git http requests per period per user"
-msgstr ""
-
 msgid "Maximum 20 characters"
 msgstr ""
 
@@ -30874,6 +30871,9 @@ msgid "Maximum time, in seconds, for a web terminal websocket connection. 0 for 
 msgstr ""
 
 msgid "Maximum unauthenticated API requests per rate limit period per IP"
+msgstr ""
+
+msgid "Maximum unauthenticated Git HTTP requests per period per user"
 msgstr ""
 
 msgid "Maximum unauthenticated web requests per rate limit period per IP"
@@ -54020,10 +54020,10 @@ msgstr ""
 msgid "Unauthenticated API rate limit period in seconds"
 msgstr ""
 
-msgid "Unauthenticated Git http rate limit period in seconds"
+msgid "Unauthenticated Git HTTP rate limit period in seconds"
 msgstr ""
 
-msgid "Unauthenticated Git http request rate limit"
+msgid "Unauthenticated Git HTTP request rate limit"
 msgstr ""
 
 msgid "Unauthenticated requests"

@@ -8,7 +8,7 @@ import { MESSAGE_TYPES, SOURCE_TYPES, TANUKI_BOT_FEEDBACK_ISSUE_URL } from '../c
 export default {
   name: 'TanukiBotChatMessage',
   i18n: {
-    giveFeedback: s__('TanukiBot|Give feedback'),
+    giveFeedback: s__('DuoChat|Give feedback'),
     source: __('Source'),
   },
   components: {
@@ -35,7 +35,7 @@ export default {
       return this.message.extras?.sources?.length > 0;
     },
     sourceLabel() {
-      return n__('TanukiBot|Source', 'TanukiBot|Sources', this.message.extras?.sources?.length);
+      return n__('DuoChat|Source', 'DuoChat|Sources', this.message.extras?.sources?.length);
     },
   },
   mounted() {

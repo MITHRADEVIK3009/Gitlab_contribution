@@ -7,9 +7,9 @@ import { __, s__ } from '~/locale';
 export default {
   name: 'TanukiBotChatInput',
   i18n: {
-    askAQuestion: s__('TanukiBot|Ask a question about GitLab'),
-    exampleQuestion: s__('TanukiBot|For example, %{linkStart}what is a fork%{linkEnd}?'),
-    whatIsAForkQuestion: s__('TanukiBot|What is a fork?'),
+    askAQuestion: s__('DuoChat|Ask a question about GitLab'),
+    exampleQuestion: s__('DuoChat|For example, %{linkStart}what is a fork%{linkEnd}?'),
+    whatIsAForkQuestion: s__('DuoChat|What is a fork?'),
     send: __('Send'),
   },
   components: {

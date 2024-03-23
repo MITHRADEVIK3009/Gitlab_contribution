@@ -191,6 +191,135 @@ module API
         end
       end
 
+      resource :groups, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
+        before { authenticate! }
+        before { authorize_admin_group }
+
+        desc 'List all active integrations' do
+          detail 'Get a list of all active group integrations.'
+          success Entities::ProjectIntegrationBasic
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 404, message: 'Not found' }
+          ]
+          is_array true
+          tags INTEGRATIONS_TAGS
+        end
+        get path do
+          integrations = user_group.integrations.active
+
+          present integrations, with: Entities::ProjectIntegrationBasic
+        end
+
+        INTEGRATIONS.each do |slug, settings|
+          desc "Create/Edit #{slug.titleize} integration" do
+            detail "Set #{slug.titleize} integration for a group."
+            success Entities::ProjectIntegrationBasic
+            failure [
+              { code: 400, message: 'Bad request' },
+              { code: 401, message: 'Unauthorized' },
+              { code: 404, message: 'Not found' }
+            ]
+            tags INTEGRATIONS_TAGS
+          end
+          params do
+            settings.each do |setting|
+              if setting[:required]
+                requires setting[:name], type: setting[:type], desc: setting[:desc]
+              else
+                optional setting[:name], type: setting[:type], desc: setting[:desc]
+              end
+            end
+          end
+          put "#{path}/#{slug}" do
+            if slug == "git-guardian" && Feature.disabled?(:git_guardian_integration)
+              render_api_error!('GitGuardian feature is disabled', 400)
+            end
+
+            integration = user_group.find_or_initialize_non_project_specific_integration(slug.underscore)
+
+            params = declared_params(include_missing: false).merge(active: true)
+
+            if integration.is_a?(::Integrations::GitlabSlackApplication)
+              if integration.new_record?
+                render_api_error!('You cannot create the GitLab for Slack app from the API', 422)
+              end
+
+              params.delete(:active)
+            end
+
+            if integration&.update(params)
+              present integration, with: Entities::ProjectIntegration
+            else
+              render_api_error!('400 Bad Request', 400)
+            end
+          end
+        end
+
+        desc "Disable an integration" do
+          detail "Disable the integration for a group. Integration settings are preserved."
+          success code: 204
+          failure [
+            { code: 400, message: 'Bad request' },
+            { code: 401, message: 'Unauthorized' },
+            { code: 404, message: 'Not found' }
+          ]
+          tags INTEGRATIONS_TAGS
+        end
+        params do
+          requires :slug, type: String, values: INTEGRATIONS.keys, desc: 'The name of the integration'
+        end
+        delete "#{path}/:slug" do
+          if params[:slug] == "git-guardian" && Feature.disabled?(:git_guardian_integration)
+            render_api_error!('GitGuardian feature is disabled', 400)
+          end
+
+          integration = user_group.find_or_initialize_non_project_specific_integration(params[:slug].underscore)
+
+          not_found!('Integration') unless integration&.persisted?
+
+          destroy_conditionally!(integration) do
+            attrs = integration_attributes(integration).index_with do |attr|
+              column = if integration.attribute_present?(attr)
+                         integration.column_for_attribute(attr)
+                       elsif integration.data_fields_present?
+                         integration.data_fields.column_for_attribute(attr)
+                       end
+
+              case column
+              when nil, ActiveRecord::ConnectionAdapters::NullColumn
+                nil
+              else
+                column.default
+              end
+            end.merge(active: false)
+
+            render_api_error!('400 Bad Request', 400) unless integration.update(attrs)
+          end
+        end
+
+        desc "Get an integration settings" do
+          detail "Get the integration settings for a group."
+          success Entities::ProjectIntegration
+          failure [
+            { code: 400, message: 'Bad request' },
+            { code: 401, message: 'Unauthorized' },
+            { code: 404, message: 'Not found' }
+          ]
+          tags INTEGRATIONS_TAGS
+        end
+        params do
+          requires :slug, type: String, values: INTEGRATIONS.keys, desc: 'The name of the integration'
+        end
+        get "#{path}/:slug" do
+          integration = user_group.find_or_initialize_non_project_specific_integration(params[:slug].underscore)
+
+          not_found!('Integration') unless integration&.persisted?
+
+          present integration, with: Entities::ProjectIntegration
+        end
+      end
+
       SLASH_COMMAND_INTEGRATIONS.each do |integration_slug, settings|
         helpers do
           def slash_command_integration(project, integration_slug, params)

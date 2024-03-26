@@ -208,6 +208,23 @@ module Ci
       joins(:pipeline).where(Ci::Pipeline.arel_table[:merge_request_id].eq(merge_request_id))
     end
 
+    scope :action, -> { where(when: ["manual", "delayed"]) }
+    scope :archived, -> { where(created_at: ...Gitlab::CurrentSettings.current_application_settings.archive_builds_older_than).or(Ci::Build.where(options:nil)) }
+    scope :retried, -> { where(retried: [false, nil]) }
+    scope :retryable, -> { where(status: ['success', 'failed', 'canceled']).where.not(retried: [false, nil], created_at: ...Gitlab::CurrentSettings.current_application_settings.archive_builds_older_than, options:nil, failure_reason: 22) }
+    
+    # scope :playable, -> { where(when: ["manual", "delayed"]).where.not(created_at: ...Gitlab::CurrentSettings.current_application_settings.archive_builds_older_than).or(Ci::Build.where(options:nil)) }
+
+    # scope :playable, -> {
+    #   action
+    #     .where.not(id: archived.select(:id))
+    #     .merge(
+    #       Ci::Build.where(status: ['manual', 'scheduled']).or(retryable)
+    #     )
+    # }
+
+
+
     acts_as_taggable
 
     add_authentication_token_field :token,

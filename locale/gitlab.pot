@@ -18732,36 +18732,19 @@ msgstr ""
 msgid "Due to inactivity, this project is scheduled to be deleted on %{deletion_date}. %{link_start}Why is this scheduled?%{link_end}"
 msgstr ""
 
-msgid "DuoChat|Ask a question about GitLab"
+msgid "DuoProTrialAlert|Dismiss Code Suggestions banner"
 msgstr ""
 
-msgid "DuoChat|For example, %{linkStart}what is a fork%{linkEnd}?"
+msgid "DuoProTrialAlert|Learn more about GitLab Duo Pro"
 msgstr ""
 
-msgid "DuoChat|GitLab Duo Chat"
+msgid "DuoProTrialAlert|Start trial now"
 msgstr ""
 
-msgid "DuoChat|Give feedback"
+msgid "DuoProTrialAlert|Try GitLab Duo Pro for free"
 msgstr ""
 
-msgid "DuoChat|How to use GitLab"
-msgstr ""
-
-msgid "DuoChat|Source"
-msgid_plural "DuoChat|Sources"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "DuoChat|The issue, epic, or code you're viewing"
-msgstr ""
-
-msgid "DuoChat|There was an error communicating with GitLab Duo Chat. Please try again later."
-msgstr ""
-
-msgid "DuoChat|Use AI to answer questions about things like:"
-msgstr ""
-
-msgid "DuoChat|What is a fork?"
+msgid "DuoProTrialAlert|You can now try GitLab Duo Pro for free for 30 days, no credit card required. Code Suggestions, GitLab Duo Chat (Beta), and other AI features are part of the GitLab Duo Pro add-on, which is designed to help give you a productivity boost across the software development life cycle."
 msgstr ""
 
 msgid "DuoProTrial|Activate my trial"

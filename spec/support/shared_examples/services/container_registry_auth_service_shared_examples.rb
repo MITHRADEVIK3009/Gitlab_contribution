@@ -33,6 +33,8 @@ RSpec.shared_examples 'an authenticated' do
 end
 
 RSpec.shared_examples 'a valid token' do
+  it_behaves_like 'returning a success service response'
+
   it { is_expected.to include(:token) }
   it { expect(payload).to include('access') }
 
@@ -1447,6 +1449,11 @@ RSpec.shared_examples 'a container registry auth service' do
       it_behaves_like 'a forbidden'
 
       it { is_expected.to include errors: [include(message: 'Pushing to protected repository path forbidden')] }
+
+      it_behaves_like 'returning an error service response',
+        message: 'Pushing to protected repository path forbidden' do
+        it { is_expected.to have_attributes(reason: :protected) }
+      end
     end
 
     context 'for different repository_path_patterns and current user roles' do

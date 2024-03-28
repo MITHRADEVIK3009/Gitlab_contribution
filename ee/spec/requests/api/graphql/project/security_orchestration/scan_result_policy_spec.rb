@@ -3,87 +3,60 @@
 require 'spec_helper'
 
 RSpec.describe 'Query.project(fullPath).scanResultPolicies', feature_category: :security_policy_management do
-  let_it_be(:project) { create(:project) }
-  let_it_be(:policy_management_project) { create(:project, :repository) }
-  let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group, :public) }
-  let_it_be(:action) do
-    {
-      type: 'require_approval',
-      approvals_required: 1,
-      user_approvers_ids: [user.id],
-      group_approvers_ids: [group.id],
-      role_approvers: %w[maintainer developer]
-    }
-  end
+  include GraphqlHelpers
+  include_context 'with project level approval policies'
 
-  let_it_be(:policy) { build(:scan_result_policy, actions: [action]) }
-  let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_result_policy: [policy]) }
-  let_it_be(:policy_configuration) do
-    create(:security_orchestration_policy_configuration,
-      security_policy_management_project: policy_management_project,
-      project: project)
-  end
+  subject(:query_result) { graphql_data_at(:project, :scanResultPolicies, :nodes) }
 
-  let_it_be(:query) do
-    %(
-      query {
-        project(fullPath: "#{project.full_path}") {
-          scanResultPolicies {
-            nodes{
-              userApprovers{
-                id
-                webUrl
-              }
-              groupApprovers{
-                id
-                webUrl
-              }
-              roleApprovers
-            }
-          }
-        }
-      }
-    )
-  end
+  context 'when policy_configuration is assigned to the project' do
+    let_it_be(:policy_configuration) do
+      create(:security_orchestration_policy_configuration,
+        security_policy_management_project: policy_management_project,
+        project: project)
+    end
 
-  let_it_be(:expected_data) do
-    [
-      {
-        "userApprovers" => [
-          {
-            "id" => "gid://gitlab/User/#{user.id}",
-            "webUrl" => "http://localhost/#{user.full_path}"
-          }
-        ],
-        "groupApprovers" => [
-          {
-            "id" => "gid://gitlab/Group/#{group.id}",
-            "webUrl" => "http://localhost/groups/#{group.full_path}"
-          }
-        ],
-        "roleApprovers" => %w[
-          MAINTAINER
-          DEVELOPER
-        ]
-      }
-    ]
-  end
+    it 'returns the policy' do
+      expect(query_result).to match_array([
+        expected_approval_policy_response(policy)
+          .merge(expected_project_source_response)
+          .merge(expected_edit_path_response(project, 'approval_policy'))
+      ])
+    end
 
-  before do
-    stub_licensed_features(security_orchestration_policies: true)
-    project.add_maintainer(user)
-    project.invited_groups = [group]
-    allow_next_instance_of(Repository) do |repository|
-      allow(repository).to receive(:blob_data_at).and_return(policy_yaml)
+    context 'when policy_scope is present in policy' do
+      include_context 'with approval policy and policy_scope'
+
+      it 'returns the policy' do
+        expect(query_result).to match_array([
+          expected_approval_policy_response(policy)
+            .merge(expected_project_source_response)
+            .merge(expected_policy_scope_response)
+            .merge(expected_edit_path_response(project, 'approval_policy'))
+        ])
+      end
     end
   end
 
-  subject { GitlabSchema.execute(query, context: { current_user: user }).as_json }
+  context 'when policy_configuration is assigned to the group' do
+    let_it_be(:project_variables) do
+      {
+        fullPath: project.full_path,
+        relationship: Types::SecurityOrchestration::SecurityPolicyRelationTypeEnum.values['INHERITED'].graphql_name
+      }
+    end
 
-  it "returns both user and group approvers" do
-    result = subject.dig('data', 'project', 'scanResultPolicies', 'nodes')
+    let_it_be(:policy_configuration) do
+      create(:security_orchestration_policy_configuration,
+        security_policy_management_project: policy_management_project,
+        project: nil, namespace: group)
+    end
 
-    expect(result).to eq(expected_data)
+    it 'returns the policy' do
+      expect(query_result).to match_array([
+        expected_approval_policy_response(policy)
+          .merge(expected_group_source_response(true))
+          .merge(expected_edit_path_response(group, 'approval_policy'))
+      ])
+    end
   end
 end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.shared_context 'container registry auth service context' do
+RSpec.shared_context 'with container registry auth service context' do
   let_it_be(:rsa_key) { OpenSSL::PKey::RSA.generate(3072) }
 
   let(:current_project) { nil }
@@ -36,7 +36,7 @@ RSpec.shared_examples 'a valid token' do
   it { is_expected.to include(:token) }
   it { expect(payload).to include('access') }
 
-  context 'a expirable' do
+  context 'with expiration' do
     let(:expires_at) { Time.zone.at(payload['exp']) }
     let(:expire_delay) { 10 }
 
@@ -179,7 +179,7 @@ RSpec.shared_examples 'allowed to delete container repository images' do
 
   it_behaves_like 'a valid token'
 
-  context 'allow to delete images' do
+  describe 'allow to delete images' do
     let(:current_params) do
       { scopes: ["repository:#{project.full_path}:*"] }
     end
@@ -187,7 +187,7 @@ RSpec.shared_examples 'allowed to delete container repository images' do
     it_behaves_like 'a deletable'
   end
 
-  context 'allow to delete images since registry 2.7' do
+  describe 'allow to delete images since registry 2.7' do
     let(:current_params) do
       { scopes: ["repository:#{project.full_path}:delete"] }
     end
@@ -197,7 +197,7 @@ RSpec.shared_examples 'allowed to delete container repository images' do
 end
 
 RSpec.shared_examples 'a container registry auth service' do
-  include_context 'container registry auth service context'
+  include_context 'with container registry auth service context'
 
   let(:push_delete_patterns_meta) { {} }
 
@@ -381,7 +381,7 @@ RSpec.shared_examples 'a container registry auth service' do
     it_behaves_like 'returning tag name patterns when tag rules exist'
   end
 
-  context 'user authorization' do
+  describe 'user authorization' do
     let_it_be(:current_user) { create(:user) }
 
     context 'for registry catalog' do
@@ -389,20 +389,20 @@ RSpec.shared_examples 'a container registry auth service' do
         { scopes: ["registry:catalog:*"] }
       end
 
-      context 'disallow browsing for users without GitLab admin rights' do
+      describe 'disallow browsing for users without GitLab admin rights' do
         it_behaves_like 'an inaccessible'
         it_behaves_like 'not a container repository factory'
       end
     end
 
     shared_examples 'private project' do
-      context 'allow to use scope-less authentication' do
+      describe 'allow to use scope-less authentication' do
         it_behaves_like 'a valid token'
         it_behaves_like 'with auth_type'
       end
 
-      context 'allow developer to push images' do
-        before_all do
+      describe 'allow developer to push images' do
+        before(:suite) do
           project.add_developer(current_user)
         end
 
@@ -415,7 +415,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'with auth_type'
       end
 
-      context 'disallow developer to delete images' do
+      describe 'disallow developer to delete images' do
         before_all do
           project.add_developer(current_user)
         end
@@ -430,7 +430,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'logs an auth warning', ['*']
       end
 
-      context 'disallow developer to delete images since registry 2.7' do
+      describe 'disallow developer to delete images since registry 2.7' do
         before_all do
           project.add_developer(current_user)
         end
@@ -443,7 +443,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'not a container repository factory'
       end
 
-      context 'allow reporter to pull images' do
+      describe 'allow reporter to pull images' do
         before_all do
           project.add_reporter(current_user)
         end
@@ -459,7 +459,7 @@ RSpec.shared_examples 'a container registry auth service' do
         end
       end
 
-      context 'disallow reporter to delete images' do
+      describe 'disallow reporter to delete images' do
         before_all do
           project.add_reporter(current_user)
         end
@@ -472,7 +472,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'not a container repository factory'
       end
 
-      context 'disallow reporter to delete images since registry 2.7' do
+      describe 'disallow reporter to delete images since registry 2.7' do
         before_all do
           project.add_reporter(current_user)
         end
@@ -485,7 +485,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'not a container repository factory'
       end
 
-      context 'return a least of privileges' do
+      describe 'return a least of privileges' do
         before_all do
           project.add_reporter(current_user)
         end
@@ -499,7 +499,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'with auth_type'
       end
 
-      context 'disallow guest to pull or push images' do
+      describe 'disallow guest to pull or push images' do
         before_all do
           project.add_guest(current_user)
         end
@@ -512,7 +512,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'not a container repository factory'
       end
 
-      context 'disallow guest to delete images' do
+      describe 'disallow guest to delete images' do
         before_all do
           project.add_guest(current_user)
         end
@@ -525,7 +525,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'not a container repository factory'
       end
 
-      context 'disallow guest to delete images since registry 2.7' do
+      describe 'disallow guest to delete images since registry 2.7' do
         before_all do
           project.add_guest(current_user)
         end
@@ -554,7 +554,7 @@ RSpec.shared_examples 'a container registry auth service' do
     context 'for public project with container_registry `enabled`' do
       let_it_be(:project) { create(:project, :public, :container_registry_enabled) }
 
-      context 'allow anyone to pull images' do
+      describe 'allow anyone to pull images' do
         let(:current_params) do
           { scopes: ["repository:#{project.full_path}:pull"] }
         end
@@ -564,7 +564,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'with auth_type'
       end
 
-      context 'disallow anyone to push images' do
+      describe 'disallow anyone to push images' do
         let(:current_params) do
           { scopes: ["repository:#{project.full_path}:push"] }
         end
@@ -573,7 +573,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'not a container repository factory'
       end
 
-      context 'disallow anyone to delete images' do
+      describe 'disallow anyone to delete images' do
         let(:current_params) do
           { scopes: ["repository:#{project.full_path}:*"] }
         end
@@ -582,7 +582,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'not a container repository factory'
       end
 
-      context 'disallow anyone to delete images since registry 2.7' do
+      describe 'disallow anyone to delete images since registry 2.7' do
         let(:current_params) do
           { scopes: ["repository:#{project.full_path}:delete"] }
         end
@@ -591,7 +591,7 @@ RSpec.shared_examples 'a container registry auth service' do
         it_behaves_like 'not a container repository factory'
       end
 
-      context 'when repository name is invalid' do
+      describe 'when repository name is invalid' do
         let(:current_params) do
           { scopes: ['repository:invalid:push'] }
         end
@@ -605,7 +605,7 @@ RSpec.shared_examples 'a container registry auth service' do
       let_it_be(:project) { create(:project, :internal, :container_registry_enabled) }
 
       context 'for internal user' do
-        context 'allow anyone to pull images' do
+        context 'with allow anyone to pull images' do
           let(:current_params) do
             { scopes: ["repository:#{project.full_path}:pull"] }
           end
@@ -615,7 +615,7 @@ RSpec.shared_examples 'a container registry auth service' do
           it_behaves_like 'with auth_type'
         end
 
-        context 'disallow anyone to push images' do
+        context 'with disallow anyone to push images' do
           let(:current_params) do
             { scopes: ["repository:#{project.full_path}:push"] }
           end
@@ -624,7 +624,7 @@ RSpec.shared_examples 'a container registry auth service' do
           it_behaves_like 'not a container repository factory'
         end
 
-        context 'disallow anyone to delete images' do
+        context 'with disallow anyone to delete images' do
           let(:current_params) do
             { scopes: ["repository:#{project.full_path}:*"] }
           end
@@ -633,7 +633,7 @@ RSpec.shared_examples 'a container registry auth service' do
           it_behaves_like 'not a container repository factory'
         end
 
-        context 'disallow anyone to delete images since registry 2.7' do
+        context 'with disallow anyone to delete images since registry 2.7' do
           let(:current_params) do
             { scopes: ["repository:#{project.full_path}:delete"] }
           end
@@ -644,7 +644,7 @@ RSpec.shared_examples 'a container registry auth service' do
       end
 
       context 'for external user' do
-        context 'disallow anyone to pull or push images' do
+        describe 'disallow anyone to pull or push images' do
           let_it_be(:current_user) { create(:user, external: true) }
 
           let(:current_params) do
@@ -655,7 +655,7 @@ RSpec.shared_examples 'a container registry auth service' do
           it_behaves_like 'not a container repository factory'
         end
 
-        context 'disallow anyone to delete images' do
+        describe 'disallow anyone to delete images' do
           let_it_be(:current_user) { create(:user, external: true) }
 
           let(:current_params) do
@@ -666,7 +666,7 @@ RSpec.shared_examples 'a container registry auth service' do
           it_behaves_like 'not a container repository factory'
         end
 
-        context 'disallow anyone to delete images since registry 2.7' do
+        describe 'disallow anyone to delete images since registry 2.7' do
           let_it_be(:current_user) { create(:user, external: true) }
 
           let(:current_params) do
@@ -686,7 +686,7 @@ RSpec.shared_examples 'a container registry auth service' do
     end
   end
 
-  context 'delete authorized as maintainer' do
+  describe 'delete authorized as maintainer' do
     let_it_be(:project) { create(:project) }
     let_it_be(:current_user) { create(:user) }
 
@@ -697,7 +697,7 @@ RSpec.shared_examples 'a container registry auth service' do
     it_behaves_like 'allowed to delete container repository images'
   end
 
-  context 'build authorized as user' do
+  describe 'build authorized as user' do
     let_it_be(:current_project) { create(:project) }
     let_it_be(:current_user) { create(:user) }
 
@@ -709,7 +709,7 @@ RSpec.shared_examples 'a container registry auth service' do
       current_project.add_developer(current_user)
     end
 
-    context 'allow to use offline_token' do
+    describe 'allow to use offline_token' do
       let(:current_params) do
         { offline_token: true }
       end
@@ -720,7 +720,7 @@ RSpec.shared_examples 'a container registry auth service' do
     it_behaves_like 'a valid token'
     it_behaves_like 'with auth_type'
 
-    context 'allow to pull and push images' do
+    describe 'allow to pull and push images' do
       let(:current_params) do
         { scopes: ["repository:#{current_project.full_path}:pull,push"] }
       end
@@ -734,7 +734,7 @@ RSpec.shared_examples 'a container registry auth service' do
       end
     end
 
-    context 'allow to delete images since registry 2.7' do
+    describe 'allow to delete images since registry 2.7' do
       let(:current_params) do
         { scopes: ["repository:#{current_project.full_path}:delete"] }
       end
@@ -744,7 +744,7 @@ RSpec.shared_examples 'a container registry auth service' do
       end
     end
 
-    context 'disallow to delete images' do
+    describe 'disallow to delete images' do
       let(:current_params) do
         { scopes: ["repository:#{current_project.full_path}:*"] }
       end
@@ -760,7 +760,7 @@ RSpec.shared_examples 'a container registry auth service' do
           { scopes: ["repository:#{project.full_path}:pull"] }
         end
 
-        context 'allow for public' do
+        describe 'allow for public' do
           let_it_be(:project) { create(:project, :public) }
 
           it_behaves_like 'a pullable'
@@ -839,7 +839,7 @@ RSpec.shared_examples 'a container registry auth service' do
           { scopes: ["repository:#{project.full_path}:push"] }
         end
 
-        context 'disallow for all' do
+        describe 'disallow for all' do
           context 'when you are member' do
             let_it_be(:project) { create(:project, :public) }
 
@@ -864,7 +864,7 @@ RSpec.shared_examples 'a container registry auth service' do
     context 'for project without container registry' do
       let_it_be_with_reload(:project) { create(:project, :public, :container_registry_disabled) }
 
-      context 'disallow when pulling' do
+      describe 'disallow when pulling' do
         let(:current_params) do
           { scopes: ["repository:#{project.full_path}:pull"] }
         end
@@ -877,7 +877,7 @@ RSpec.shared_examples 'a container registry auth service' do
     context 'for project that disables repository' do
       let_it_be(:project) { create(:project, :public, :repository_disabled) }
 
-      context 'allow when pulling' do
+      describe 'allow when pulling' do
         let(:current_params) do
           { scopes: ["repository:#{project.full_path}:pull"] }
         end
@@ -888,7 +888,7 @@ RSpec.shared_examples 'a container registry auth service' do
     end
   end
 
-  context 'registry catalog browsing authorized as admin' do
+  describe 'registry catalog browsing authorized as admin' do
     let_it_be(:current_user) { create(:user, :admin) }
     let_it_be(:project) { create(:project, :public) }
 
@@ -899,7 +899,7 @@ RSpec.shared_examples 'a container registry auth service' do
     it_behaves_like 'a browsable'
   end
 
-  context 'support for multiple scopes' do
+  describe 'support for multiple scopes' do
     let_it_be(:internal_project) { create(:project, :internal) }
     let_it_be(:private_project) { create(:project, :private) }
     let_it_be(:public_project) { create(:project, :public) }
@@ -916,7 +916,7 @@ RSpec.shared_examples 'a container registry auth service' do
       }
     end
 
-    context 'user has access to all projects' do
+    describe 'user has access to all projects' do
       let_it_be(:current_user) { create(:user, :admin) }
 
       before do
@@ -963,7 +963,7 @@ RSpec.shared_examples 'a container registry auth service' do
       end
     end
 
-    context 'user only has access to internal and public projects' do
+    describe 'user only has access to internal and public projects' do
       let_it_be(:current_user) { create(:user) }
 
       it_behaves_like 'a browsable' do
@@ -990,7 +990,7 @@ RSpec.shared_examples 'a container registry auth service' do
       end
     end
 
-    context 'anonymous user has access only to public project' do
+    describe 'anonymous user has access only to public project' do
       let(:current_user) { nil }
 
       it_behaves_like 'a browsable' do
@@ -1018,8 +1018,8 @@ RSpec.shared_examples 'a container registry auth service' do
     end
   end
 
-  context 'unauthorized' do
-    context 'disallow to use scope-less authentication' do
+  describe 'unauthorized' do
+    describe 'disallow to use scope-less authentication' do
       it_behaves_like 'a forbidden'
       it_behaves_like 'not a container repository factory'
     end
@@ -1097,7 +1097,7 @@ RSpec.shared_examples 'a container registry auth service' do
       let(:deploy_token) { create(:deploy_token, write_registry: true, projects: [project]) }
 
       shared_examples 'able to login' do
-        context 'registry provides read_container_image authentication_abilities' do
+        describe 'registry provides read_container_image authentication_abilities' do
           let(:current_params) { { deploy_token: deploy_token, auth_type: :deploy_token } }
           let(:authentication_abilities) { [:read_container_image] }
 
@@ -1214,13 +1214,13 @@ RSpec.shared_examples 'a container registry auth service' do
       end
 
       shared_examples 'unable to login' do
-        context 'registry provides no container authentication_abilities' do
+        describe 'registry provides no container authentication_abilities' do
           let(:authentication_abilities) { [] }
 
           it_behaves_like 'a forbidden'
         end
 
-        context 'registry provides inapplicable container authentication_abilities' do
+        describe 'registry provides inapplicable container authentication_abilities' do
           let(:authentication_abilities) { [:download_code] }
 
           it_behaves_like 'a forbidden'
@@ -1303,7 +1303,7 @@ RSpec.shared_examples 'a container registry auth service' do
       end
 
       context 'for private project' do
-        let_it_be(:project) { create(:project, :internal) }
+        let_it_be(:project) { create(:project, :private) }
 
         context 'when pulling' do
           it_behaves_like 'an inaccessible'
@@ -1333,7 +1333,7 @@ RSpec.shared_examples 'a container registry auth service' do
       end
 
       context 'for private project' do
-        let_it_be(:project) { create(:project, :internal) }
+        let_it_be(:project) { create(:project, :private) }
 
         it_behaves_like 'an inaccessible'
       end
@@ -1349,9 +1349,12 @@ RSpec.shared_examples 'a container registry auth service' do
 
       let_it_be(:project) { create(:project, :private, :container_registry_enabled) }
 
+      before_all do
+        project.add_developer(current_user)
+      end
+
       before do
         allow(Gitlab::ExternalAuthorization).to receive(:allow_deploy_tokens_and_deploy_keys?).and_return(false)
-        project.add_developer(current_user)
       end
 
       it_behaves_like 'an accessible' do
@@ -1360,13 +1363,13 @@ RSpec.shared_examples 'a container registry auth service' do
     end
   end
 
-  context 'user authorization' do
+  context 'with user authorization' do
     let_it_be(:current_user) { create(:user) }
 
     context 'with multiple scopes' do
       let_it_be(:project) { create(:project) }
 
-      context 'allow developer to push images' do
+      context 'with allow developer to push images' do
         before_all do
           project.add_developer(current_user)
         end

@@ -21,7 +21,6 @@ Performance/MapCompact:
     - 'app/models/web_ide_terminal.rb'
     - 'app/presenters/packages/conan/package_presenter.rb'
     - 'app/serializers/analytics/cycle_analytics/event_entity.rb'
-    - 'app/services/auth/container_registry_authentication_service.rb'
     - 'app/services/cloud_seed/google_cloud/fetch_google_ip_list_service.rb'
     - 'app/services/events/render_service.rb'
     - 'app/services/feature_flags/update_service.rb'

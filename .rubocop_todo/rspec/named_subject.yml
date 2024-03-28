@@ -836,7 +836,6 @@ RSpec/NamedSubject:
     - 'ee/spec/services/ee/admin/set_feature_flag_service_spec.rb'
     - 'ee/spec/services/ee/alert_management/alerts/update_service_spec.rb'
     - 'ee/spec/services/ee/allowed_email_domains/update_service_spec.rb'
-    - 'ee/spec/services/ee/auth/container_registry_authentication_service_spec.rb'
     - 'ee/spec/services/ee/ci/job_artifacts/create_service_spec.rb'
     - 'ee/spec/services/ee/ci/job_artifacts/destroy_all_expired_service_spec.rb'
     - 'ee/spec/services/ee/ci/job_artifacts/destroy_batch_service_spec.rb'

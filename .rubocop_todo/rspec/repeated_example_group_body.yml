@@ -46,4 +46,3 @@ RSpec/RepeatedExampleGroupBody:
     - 'spec/services/projects/group_links/destroy_service_spec.rb'
     - 'spec/support/shared_examples/requests/api/repository_storage_moves_shared_examples.rb'
     - 'spec/support/shared_examples/services/boards/lists_create_service_shared_examples.rb'
-    - 'spec/support/shared_examples/services/container_registry_auth_service_shared_examples.rb'

@@ -92,7 +92,8 @@ module Auth
           type: type,
           name: name,
           actions: actions,
-          meta: access_metadata(path: name, use_key_as_project_path: use_key_as_project_path, actions: actions, project: project)
+          meta: access_metadata(path: name, use_key_as_project_path: use_key_as_project_path, actions: actions,
+            project: project)
         }.compact
       end
 
@@ -157,8 +158,8 @@ module Auth
 
       patterns = actions_to_check.index_with { [] }
 
-      # Admins get unrestricted access with protected tags, but the registry expects to always see an array for each granted actions, so we
-      # can return early here, but not any earlier.
+      # Admins get unrestricted access with protected tags, but the registry expects to always see an array
+      # for each granted actions, so we can return early here, but not any earlier.
       return patterns if user.can_admin_all_resources?
 
       user_access_level = project.team.max_member_access(user.id)
@@ -221,9 +222,7 @@ module Auth
     def scopes
       return [] unless params[:scopes]
 
-      @scopes ||= params[:scopes].map do |scope|
-        process_scope(scope)
-      end.compact
+      @scopes ||= params[:scopes].filter_map { |scope| process_scope(scope) }
     end
 
     def process_scope(scope)
@@ -270,7 +269,8 @@ module Auth
         type: type,
         name: path.to_s,
         actions: authorized_actions,
-        meta: self.class.access_metadata(project: requested_project, path: path, actions: authorized_actions, user: current_user)
+        meta: self.class.access_metadata(project: requested_project, path: path, actions: authorized_actions,
+          user: current_user)
       }
     end
 
@@ -297,11 +297,16 @@ module Auth
 
       case requested_action
       when 'pull'
-        build_can_pull?(requested_project) || user_can_pull?(requested_project) || deploy_token_can_pull?(requested_project)
+        build_can_pull?(requested_project) ||
+          user_can_pull?(requested_project) ||
+          deploy_token_can_pull?(requested_project)
       when 'push'
-        build_can_push?(requested_project) || user_can_push?(requested_project) || deploy_token_can_push?(requested_project)
+        build_can_push?(requested_project) ||
+          user_can_push?(requested_project) ||
+          deploy_token_can_push?(requested_project)
       when 'delete'
-        build_can_delete?(requested_project) || user_can_admin?(requested_project)
+        build_can_delete?(requested_project) ||
+          user_can_admin?(requested_project)
       when '*'
         user_can_admin?(requested_project)
       else

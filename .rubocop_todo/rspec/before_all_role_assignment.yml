@@ -1273,7 +1273,6 @@ RSpec/BeforeAllRoleAssignment:
     - 'spec/support/shared_examples/models/chat_integration_shared_examples.rb'
     - 'spec/support/shared_examples/quick_actions/issue/issue_links_quick_actions_shared_examples.rb'
     - 'spec/support/shared_examples/requests/api/graphql/projects/branch_protections/access_level_request_examples.rb'
-    - 'spec/support/shared_examples/services/container_registry_auth_service_shared_examples.rb'
     - 'spec/support/shared_examples/services/issuable/issuable_import_csv_service_shared_examples.rb'
     - 'spec/support/shared_examples/services/security/ci_configuration/create_service_shared_examples.rb'
     - 'spec/views/groups/group_members/index.html.haml_spec.rb'

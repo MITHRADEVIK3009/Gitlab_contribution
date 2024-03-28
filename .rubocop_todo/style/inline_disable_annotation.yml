@@ -1220,7 +1220,6 @@ Style/InlineDisableAnnotation:
     - 'ee/app/services/deployments/approval_service.rb'
     - 'ee/app/services/ee/audit_event_service.rb'
     - 'ee/app/services/ee/audit_events/build_service.rb'
-    - 'ee/app/services/ee/auth/container_registry_authentication_service.rb'
     - 'ee/app/services/ee/boards/base_service.rb'
     - 'ee/app/services/ee/boards/issues/list_service.rb'
     - 'ee/app/services/ee/boards/lists/create_service.rb'

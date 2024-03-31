@@ -843,7 +843,17 @@ class Group < Namespace
     # TODO: group hooks https://gitlab.com/gitlab-org/gitlab/-/issues/216904
   end
 
+  # Returns a list of integration names that should be disabled at the group-level.
+  # Globally disabled integrations should go in Integration.disabled_integration_names.
+  def disabled_integrations
+    return [] if Rails.env.development?
+
+    %w[zentao]
+  end
+
   def find_or_initialize_non_project_specific_integration(integration)
+    return if disabled_integrations.include?(integration)
+
     Integration.find_or_initialize_non_project_specific_integration(integration, group_id: id)
   end
 

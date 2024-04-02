@@ -1042,18 +1042,20 @@ export default {
     </div>
 
     <project-setting-row v-if="canDisableEmails" ref="email-settings" class="mb-3">
-      <h5>{{ $options.i18n.emailsLabel }}</h5>
-      <input
-        :value="emailsEnabled"
-        type="hidden"
-        name="project[project_setting_attributes][emails_enabled]"
-      />
-      <gl-form-checkbox v-model="emailsEnabled">
-        {{ s__('ProjectSettings|Enable email notifications') }}
-        <template #help>{{
-          s__('ProjectSettings|Enable sending email notifications for this project')
-        }}</template>
-      </gl-form-checkbox>
+      <label class="js-emails-enabled">
+        <h5>{{ $options.i18n.emailsLabel }}</h5>
+        <input
+          :value="emailsEnabled"
+          type="hidden"
+          name="project[project_setting_attributes][emails_enabled]"
+        />
+        <gl-form-checkbox v-model="emailsEnabled">
+          {{ s__('ProjectSettings|Enable email notifications') }}
+          <template #help>{{
+            s__('ProjectSettings|Enable sending email notifications for this project')
+          }}</template>
+        </gl-form-checkbox>
+      </label>
       <project-setting-row
         v-if="canEnableDiffPreview"
         ref="enable-diff-preview-settings"

@@ -1,0 +1,10 @@
+---
+table_name: build_prerequisite_states
+classes:
+- Ci::BuildPrerequisiteState
+feature_categories:
+- continuous_integration
+description: Represents a build prerequisite state
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/135151
+milestone: '17.8'
+gitlab_schema: gitlab_ci

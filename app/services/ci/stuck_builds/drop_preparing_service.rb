@@ -24,7 +24,7 @@ module Ci
 
       private
 
-      # rubocop: disable CodeReuse/ActiveRecord
+      # rubocop: disable CodeReuse/ActiveRecord -- Does not need to be part of model
       # We're adding the ordering clause by `created_at` and `project_id`
       # because we want to force the query planner to use the
       # `ci_builds_gitlab_monitor_metrics` index all the time.

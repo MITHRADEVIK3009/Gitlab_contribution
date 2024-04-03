@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 module Ci
-  class BuildPrerequisiteWorker # rubocop:disable Scalability/IdempotentWorker
+  class BuildPrerequisiteWorker # rubocop:disable Scalability/IdempotentWorker -- Worker is expected non idempotent
     include ApplicationWorker
 
-    data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency
+    data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency -- Should not sync stale
 
     sidekiq_options retry: 3
     include PipelineQueue
@@ -12,13 +12,11 @@ module Ci
     queue_namespace :pipeline_processing
     feature_category :continuous_integration
 
-    def perform(build_id, prereq_id)
-      Ci::Build.find_by_id(build_id).try do |build|
-        build.fetch_prereq(prereq_id).complete!
-      rescue StandardError => e
-        Gitlab::ErrorTracking.track_exception(e, build_id: build_id)
-        # TODO (john.parent): Do we need to handle race conditions here
-        # if another prereq fails? Probably
+    def perform(prereq)
+      prereq.complete!
+    rescue StandardError => e
+      Gitlab::ErrorTracking.track_exception(e, build_id: prereq.build_id)
+      retry_optimistic_lock(self, name: "build_prerequisite_#{build.name}") do
         build.drop(:unmet_prerequisites)
       end
     end

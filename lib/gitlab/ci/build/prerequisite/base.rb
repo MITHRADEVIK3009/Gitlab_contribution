@@ -7,7 +7,8 @@ module Gitlab
         class Base
           include Utils::StrongMemoize
 
-          attr_reader :build, :name
+          attr_reader :build
+          delegate :name, to: :class
 
           def initialize(build)
             @build = build
@@ -20,10 +21,6 @@ module Gitlab
 
           def complete!
             satisfy_prerequisite
-            # Non exceptional transition attempt
-            # Do we want this to raise an exception at some point
-            # if prereqs are not met?
-            build.enqueue_preparing
           end
 
           def satisfy_prerequisite

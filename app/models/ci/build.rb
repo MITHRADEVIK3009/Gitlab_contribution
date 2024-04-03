@@ -55,7 +55,12 @@ module Ci
     has_one :pending_state, class_name: 'Ci::BuildPendingState', foreign_key: :build_id, inverse_of: :build
     has_one :queuing_entry, class_name: 'Ci::PendingBuild', foreign_key: :build_id, inverse_of: :build
     has_one :runtime_metadata, class_name: 'Ci::RunningBuild', foreign_key: :build_id, inverse_of: :build
-    has_one :validating_state, class_name: 'Ci::BuildValidatingState', foreign_key: :build_id, inverse_of: :build
+    has_one :validating_state,
+      ->(build) { in_partition(build) },
+      class_name: 'Ci::BuildPreqrequisiteState',
+      foreign_key: :build_id,
+      inverse_of: :build,
+      partition_foreign_key: :partition_id
 
     has_many :trace_chunks,
       ->(build) { in_partition(build) },
@@ -563,7 +568,7 @@ module Ci
       # TODO (john.parent): bool below should be check for
       # configured admission controller webhook when that
       # change is introduced
-      Feature.enabled?(:admission_controller_hook) && false
+      Feature.enabled?(:admission_controller_hook, project) && false
     end
 
     def triggered_by?(current_user)

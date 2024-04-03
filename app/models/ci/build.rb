@@ -492,37 +492,6 @@ module Ci
       Feature.enabled?(:admission_controller_hook) && false
     end
 
-    def admission_failed!(reason: :unknown_admission_failure)
-      unless reason == :unknown_admission_failure
-        update_admission_reason(reason, :rejection)
-      end
-      # TODO (john.parent@kitware.com): Find better exit code
-      drop_with_exit_code!(:admission_rejected, 1)
-    end
-
-    def admission_accepted!(params: :no_context, reason: :no_reason)
-      unless params == :no_context
-        accepted = params.fetch(:accepted, nil)
-        if accepted
-          tags = accepted.fetch(:tags, nil)
-          runners = accepted.fetch(:runners, nil)
-          unless tags.nil?
-            update_tag_list(tags)
-          end
-
-          unless runners.nil?
-            update_runner_matching_criteria(runners)
-          end
-        end
-      end
-
-      unless reason == :no_reason
-        update_admission_reason(reason, :acceptance)
-      end
-
-      enqueue_preparing!
-    end
-
     def triggered_by?(current_user)
       user == current_user
     end

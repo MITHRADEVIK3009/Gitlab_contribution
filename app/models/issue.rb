@@ -121,7 +121,7 @@ class Issue < ApplicationRecord
 
   alias_attribute :external_author, :service_desk_reply_to
 
-  pg_full_text_searchable columns: [{ name: 'title', weight: 'A' }, { name: 'description', weight: 'B' }]
+  pg_full_text_searchable columns: [{ name: 'title', weight: 'A' }, { name: 'description', weight: 'B' }, { name: 'notes_content', weight: 'C' }]
 
   scope :in_namespaces, ->(namespaces) { where(namespace: namespaces) }
   scope :in_projects, ->(project_ids) { where(project_id: project_ids) }
@@ -169,7 +169,6 @@ class Issue < ApplicationRecord
   scope :with_web_entity_associations, -> do
     preload(:author, :namespace, :labels, project: [:project_feature, :route, namespace: :route])
   end
-
   scope :preload_awardable, -> { preload(:award_emoji) }
   scope :with_alert_management_alerts, -> { joins(:alert_management_alert) }
   scope :with_prometheus_alert_events, -> { joins(:issues_prometheus_alert_events) }
@@ -301,6 +300,10 @@ class Issue < ApplicationRecord
     def related_link_class
       IssueLink
     end
+  end
+
+  def notes_content
+    Note.where(Note.arel_table[:noteable_id].eq(id)).pluck("note").join(" ")
   end
 
   def self.participant_includes

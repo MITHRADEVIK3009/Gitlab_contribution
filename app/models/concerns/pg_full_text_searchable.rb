@@ -54,9 +54,12 @@ module PgFullTextSearchable
   end
 
   def tsvector_arel_node(column, weight)
-    return if self[column].blank?
+    return unless self.class.method_defined? column
 
-    column_text = self[column].gsub(LONG_WORDS_REGEX, ' ')
+    column_text = self.send(column) # rubocop:disable GitlabSecurity/PublicSend -- User cannot change input columns
+    return if column_text.blank?
+
+    column_text = column_text.gsub(LONG_WORDS_REGEX, ' ')
     column_text = column_text[0..(TSVECTOR_MAX_LENGTH - 1)]
     column_text = Gitlab::I18n.with_default_locale { ActiveSupport::Inflector.transliterate(column_text) }
     column_text = column_text.gsub(XML_TAG_REGEX, ' \1 ')

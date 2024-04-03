@@ -2122,6 +2122,45 @@ RSpec.describe Issue, feature_category: :team_planning do
 
       expect(issue.search_data.namespace_id).to eq(issue.namespace_id)
     end
+
+    it 'contains information from comments on issues' do
+      project = create(:project)
+      issue = create(:issue, project: project, title: 'title', description: "So long and thanks for all the fish!")
+
+      expect(issue.search_data.search_vector).to match(/'fish':9B/)
+      expect(issue.search_data.search_vector).to match(/'long':3B/)
+      expect(issue.search_data.search_vector).to match(/'thank':5B/)
+      expect(issue.search_data.search_vector).to match(/'titl':1A/)
+
+      create(
+        :discussion_note_on_issue,
+        :system,
+        noteable: issue,
+        project: issue.project,
+        note: "The Ultimate Answer to Life, The Universe and Everything is...42!"
+      )
+      issue.update_search_data!
+      issue.reload
+
+      expect(issue.search_data.search_vector).to match(/'answer':12C/)
+      expect(issue.search_data.search_vector).to match(/'univers':16C/)
+      expect(issue.search_data.search_vector).to match(/'ultim':11C/)
+
+      create(
+        :note_on_issue,
+        :system,
+        noteable: issue,
+        project: issue.project,
+        note: "I wonder if it wants to be my friend!"
+      )
+
+      issue.update_search_data!
+      issue.reload
+
+      expect(issue.search_data.search_vector).to match(/'wonder':22C/)
+      expect(issue.search_data.search_vector).to match(/'want':25C/)
+      expect(issue.search_data.search_vector).to match(/'friend':29C/)
+    end
   end
 
   describe '#linked_items_count' do

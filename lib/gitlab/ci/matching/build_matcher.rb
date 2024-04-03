@@ -9,7 +9,6 @@ module Gitlab
           tag_list
           build_ids
           project
-          runner_allowlist
           runner_denylist
         ].freeze
 

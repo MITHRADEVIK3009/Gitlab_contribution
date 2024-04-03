@@ -41,7 +41,7 @@ module API
                   end
                 end
               end
-              post do
+              post ':project_id/:job_id' do
                 Ci::AdmissionResponseService.new(params[id], declared_params).execute
               end
             end

@@ -130,7 +130,7 @@ export default {
       required: false,
       default: false,
     },
-    canEnableDiffPreview: {
+    canSetDiffPreviewInEmail: {
       type: Boolean,
       required: false,
       default: false,
@@ -1057,7 +1057,7 @@ export default {
         </gl-form-checkbox>
       </label>
       <project-setting-row
-        v-if="canEnableDiffPreview"
+        v-if="canSetDiffPreviewInEmail"
         ref="enable-diff-preview-settings"
         class="gl-px-7"
       >

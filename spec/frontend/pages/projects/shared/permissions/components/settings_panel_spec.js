@@ -690,18 +690,18 @@ describe('Settings Panel', () => {
 
   describe('Show Diff Preview in Email', () => {
     it('should show the diff preview toggle if diff previews can be disabled', () => {
-      wrapper = mountComponent({ canDisableEmails: true, canEnableDiffPreview: true });
+      wrapper = mountComponent({ canDisableEmails: true, canSetDiffPreviewInEmail: true });
 
       expect(findShowDiffPreviewSetting().exists()).toBe(true);
     });
 
     it('should hide the diff preview toggle if diff previews cannot be disabled', () => {
-      wrapper = mountComponent({ canDisableEmails: true, canEnableDiffPreview: false });
+      wrapper = mountComponent({ canDisableEmails: true, canSetDiffPreviewInEmail: false });
 
       expect(findShowDiffPreviewSetting().exists()).toBe(false);
     });
     it('should hide the diff preview toggle if emails cannot be disabled', () => {
-      wrapper = mountComponent({ canDisableEmails: true, canEnableDiffPreview: false });
+      wrapper = mountComponent({ canDisableEmails: true, canSetDiffPreviewInEmail: false });
 
       expect(findShowDiffPreviewSetting().exists()).toBe(false);
     });
@@ -710,7 +710,7 @@ describe('Settings Panel', () => {
       wrapper = mountComponent(
         {
           canDisableEmails: true,
-          canEnableDiffPreview: true,
+          canSetDiffPreviewInEmail: true,
         },
         mount,
       );
@@ -730,7 +730,7 @@ describe('Settings Panel', () => {
       wrapper = mountComponent(
         {
           canDisableEmails: true,
-          canEnableDiffPreview: true,
+          canSetDiffPreviewInEmail: true,
           emailsEnabled: true,
         },
         mount,

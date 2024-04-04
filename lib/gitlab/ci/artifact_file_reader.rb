@@ -8,7 +8,6 @@ module Gitlab
     class ArtifactFileReader
       Error = Class.new(StandardError)
 
-      MAX_ARCHIVE_SIZE = 5.megabytes
       TMP_ARTIFACT_EXTRACTION_DIR = "extracted_artifacts_job_%{id}"
 
       def initialize(job)
@@ -25,7 +24,7 @@ module Gitlab
 
         metadata_entry = job.artifacts_metadata_entry(path)
 
-        if metadata_entry.total_size > MAX_ARCHIVE_SIZE
+        if metadata_entry.total_size > max_archive_size_bytes
           raise Error, "Artifacts archive for job `#{job.name}` is too large: max #{max_archive_size_in_mb}"
         end
 
@@ -37,7 +36,7 @@ module Gitlab
       attr_reader :job
 
       def validate!
-        if job.job_artifacts_archive.size > MAX_ARCHIVE_SIZE
+        if job.job_artifacts_archive.size > max_archive_size_bytes
           raise Error, "Artifacts archive for job `#{job.name}` is too large: max #{max_archive_size_in_mb}"
         end
 
@@ -63,8 +62,12 @@ module Gitlab
         raise Error, "Path `#{file_path}` was expected to be a file but it was a directory!"
       end
 
+      def max_archive_size_bytes
+        Gitlab::CurrentSettings.current_application_settings.max_artifact_archive_size_bytes
+      end
+
       def max_archive_size_in_mb
-        ActiveSupport::NumberHelper.number_to_human_size(MAX_ARCHIVE_SIZE)
+        ActiveSupport::NumberHelper.number_to_human_size(max_archive_size_bytes)
       end
     end
   end

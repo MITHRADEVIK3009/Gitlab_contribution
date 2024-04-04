@@ -53,7 +53,7 @@ RSpec.describe Gitlab::Ci::ArtifactFileReader, feature_category: :pipeline_compo
           end
 
           before do
-            stub_const("#{described_class}::MAX_ARCHIVE_SIZE", 1.kilobyte)
+            stub_application_setting(max_artifact_archive_size_bytes: 1.kilobyte)
           end
 
           it 'raises an error' do

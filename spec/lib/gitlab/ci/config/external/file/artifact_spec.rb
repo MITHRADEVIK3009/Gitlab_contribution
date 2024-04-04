@@ -110,7 +110,7 @@ RSpec.describe Gitlab::Ci::Config::External::File::Artifact, feature_category: :
               end
 
               before do
-                stub_const("#{Gitlab::Ci::ArtifactFileReader}::MAX_ARCHIVE_SIZE", 1.kilobyte)
+                stub_application_setting(max_artifact_archive_size_bytes: 1.kilobyte)
               end
 
               it_behaves_like 'is invalid'

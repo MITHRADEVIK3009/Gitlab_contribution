@@ -295,6 +295,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       where(:attribute) do
         %i[
           max_attachment_size
+          max_artifact_archive_size_bytes
           max_artifacts_size
           container_registry_token_expire_delay
           housekeeping_optimize_repository_period

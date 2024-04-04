@@ -9,6 +9,11 @@ class SetupWorkspace
   GDK_SETUP_FLAG_FILE = "#{ROOT_DIR}/.cache/.gdk_setup_complete".freeze
 
   def run
+    unless gitlab_workspace_context?
+      GDK::Output.info(%(Nothing to do as we're not a GitLab Workspace.\n\n))
+      return
+    end
+
     if bootstrap_needed?
       success, duration = execute_bootstrap
 
@@ -23,6 +28,10 @@ class SetupWorkspace
   end
 
   private
+
+  def gitlab_workspace_context?
+    ENV.key?('GL_WORKSPACE_DOMAIN_TEMPLATE') && Dir.exist?(ROOT_DIR)
+  end
 
   def bootstrap_needed?
     !File.exist?(GDK_SETUP_FLAG_FILE)

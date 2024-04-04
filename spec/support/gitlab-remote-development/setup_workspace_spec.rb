@@ -26,64 +26,88 @@ describe SetupWorkspace do
   end
 
   describe '#run', :hide_output do
-    context 'when GDK setup flag file does not exist' do
-      before do
-        allow(File).to receive(:exist?).and_call_original
-        allow(File).to receive(:exist?).with(SetupWorkspace::GDK_SETUP_FLAG_FILE).and_return(false)
-        allow(FileUtils).to receive(:mkdir_p)
-        allow(FileUtils).to receive(:touch)
-      end
+    context "when we're not in a GitLab Workspace context" do
+      it "doesn't run" do
+        stub_gitlab_workspace_context(false)
 
-      it 'executes the bootstrap script and creates GDK setup flag file' do
-        expect(workspace).to receive(:execute_bootstrap)
-        expect(FileUtils).to receive(:touch).with(SetupWorkspace::GDK_SETUP_FLAG_FILE)
+        expect(GDK::Output).to receive(:info).with(%(Nothing to do as we're not a GitLab Workspace.\n\n))
 
         workspace.run
       end
+    end
 
-      context 'when the bootstrap script fails' do
-        let(:success) { false }
-
-        it 'does not create GDK setup flag file' do
-          expect(workspace).to receive(:execute_bootstrap)
-          expect(FileUtils).not_to receive(:touch).with(SetupWorkspace::GDK_SETUP_FLAG_FILE)
-
-          workspace.run
-        end
+    context 'when we are in a GitLab Workspace context' do
+      before do
+        stub_gitlab_workspace_context(true)
       end
 
-      context 'when telemetry is allowed' do
-        it 'sends telemetry' do
-          expect(workspace).to receive(:send_telemetry).with(success, duration)
-
-          workspace.run
-        end
-      end
-
-      context 'when telemetry is not allowed' do
+      context 'when GDK setup flag file does not exist' do
         before do
-          stub_prompt('n', prompt_message)
+          allow(File).to receive(:exist?).and_call_original
+          allow(File).to receive(:exist?).with(SetupWorkspace::GDK_SETUP_FLAG_FILE).and_return(false)
+          allow(FileUtils).to receive(:mkdir_p)
+          allow(FileUtils).to receive(:touch)
         end
 
-        it 'does not send telemetry' do
-          expect(workspace).not_to receive(:send_telemetry)
+        it 'executes the bootstrap script and creates GDK setup flag file' do
+          expect(workspace).to receive(:execute_bootstrap)
+          expect(FileUtils).to receive(:touch).with(SetupWorkspace::GDK_SETUP_FLAG_FILE)
+
+          workspace.run
+        end
+
+        context 'when the bootstrap script fails' do
+          let(:success) { false }
+
+          it 'does not create GDK setup flag file' do
+            expect(workspace).to receive(:execute_bootstrap)
+            expect(FileUtils).not_to receive(:touch).with(SetupWorkspace::GDK_SETUP_FLAG_FILE)
+
+            workspace.run
+          end
+        end
+
+        context 'when telemetry is allowed' do
+          it 'sends telemetry' do
+            expect(workspace).to receive(:send_telemetry).with(success, duration)
+
+            workspace.run
+          end
+        end
+
+        context 'when telemetry is not allowed' do
+          before do
+            stub_prompt('n', prompt_message)
+          end
+
+          it 'does not send telemetry' do
+            expect(workspace).not_to receive(:send_telemetry)
+
+            workspace.run
+          end
+        end
+      end
+
+      context 'when GDK setup flag file exists' do
+        before do
+          allow(File).to receive(:exist?).with(SetupWorkspace::GDK_SETUP_FLAG_FILE).and_return(true)
+        end
+
+        it 'does not execute the bootstrap script and outputs information about GDK is already being bootstrapped' do
+          expect(workspace).not_to receive(:execute_bootstrap)
+          expect(GDK::Output).to receive(:info).with("#{SetupWorkspace::GDK_SETUP_FLAG_FILE} exists, GDK has already been bootstrapped.\n\nRemove the #{SetupWorkspace::GDK_SETUP_FLAG_FILE} to re-bootstrap.")
 
           workspace.run
         end
       end
     end
+  end
 
-    context 'when GDK setup flag file exists' do
-      before do
-        allow(File).to receive(:exist?).with(SetupWorkspace::GDK_SETUP_FLAG_FILE).and_return(true)
-      end
+  def stub_gitlab_workspace_context(is_a_gitlab_workspace)
+    allow(ENV).to receive(:key?).and_call_original
+    allow(ENV).to receive(:key?).with('GL_WORKSPACE_DOMAIN_TEMPLATE').and_return(is_a_gitlab_workspace)
 
-      it 'does not execute the bootstrap script and outputs information about GDK is already being bootstrapped' do
-        expect(workspace).not_to receive(:execute_bootstrap)
-        expect(GDK::Output).to receive(:info).with("#{SetupWorkspace::GDK_SETUP_FLAG_FILE} exists, GDK has already been bootstrapped.\n\nRemove the #{SetupWorkspace::GDK_SETUP_FLAG_FILE} to re-bootstrap.")
-
-        workspace.run
-      end
-    end
+    allow(Dir).to receive(:exist?).and_call_original
+    allow(Dir).to receive(:exist?).with(described_class::ROOT_DIR).and_return(is_a_gitlab_workspace)
   end
 end

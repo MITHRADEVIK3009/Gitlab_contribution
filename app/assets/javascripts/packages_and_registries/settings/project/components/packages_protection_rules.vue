@@ -3,6 +3,7 @@ import {
   GlAlert,
   GlButton,
   GlCard,
+  GlIcon,
   GlTable,
   GlLoadingIcon,
   GlKeysetPagination,
@@ -29,6 +30,7 @@ export default {
     SettingsBlock,
     GlButton,
     GlCard,
+    GlIcon,
     GlAlert,
     GlTable,
     GlLoadingIcon,
@@ -81,6 +83,9 @@ export default {
     },
     packageProtectionRulesQueryResult() {
       return this.packageProtectionRulesQueryPayload.nodes;
+    },
+    packageProtectionRulesQueryResultCount() {
+      return this.packageProtectionRulesQueryResult.length;
     },
     isLoadingPackageProtectionRules() {
       return this.$apollo.queries.packageProtectionRulesQueryPayload.loading;
@@ -269,7 +274,13 @@ export default {
       >
         <template #header>
           <div class="gl-new-card-title-wrapper gl-justify-content-space-between">
-            <h3 class="gl-new-card-title">{{ $options.i18n.settingBlockTitle }}</h3>
+            <h3 class="gl-new-card-title">
+              {{ $options.i18n.settingBlockTitle }}
+              <span class="gl-new-card-count">
+                <gl-icon name="package" class="gl-mr-2" />
+                {{ packageProtectionRulesQueryResultCount }}
+              </span>
+            </h3>
             <div class="gl-new-card-actions">
               <gl-button
                 size="small"

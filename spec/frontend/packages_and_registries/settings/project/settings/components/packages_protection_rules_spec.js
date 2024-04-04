@@ -84,13 +84,23 @@ describe('Packages protection rules project settings', () => {
     });
   };
 
-  it('renders the setting block with table', async () => {
-    createComponent();
+  describe('setting block "protected containers"', () => {
+    it('renders the setting block with table', async () => {
+      createComponent();
 
-    await waitForPromises();
+      await waitForPromises();
 
-    expect(findSettingsBlock().exists()).toBe(true);
-    expect(findTable().exists()).toBe(true);
+      expect(findSettingsBlock().exists()).toBe(true);
+      expect(findTable().exists()).toBe(true);
+    });
+
+    it('renders the setting block with icon and correct number', async () => {
+      createComponent();
+
+      await waitForPromises();
+
+      expect(extendedWrapper(wrapper.findByRole('heading')).text()).toContain('10');
+    });
   });
 
   describe('table "package protection rules"', () => {

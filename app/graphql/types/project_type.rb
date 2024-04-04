@@ -508,6 +508,13 @@ module Types
       alpha: { milestone: '16.10' },
       resolver: Resolvers::ProjectContainerRegistryProtectionRulesResolver
 
+    field :container_registry_protection_rules_count,
+      Types::ContainerRegistry::Protection::RuleType.connection_type,
+      null: true,
+      description: 'Number of container protection rules in the project.',
+      alpha: { milestone: '16.11' },
+      resolver: Resolvers::ProjectContainerRegistryProtectionRulesCountResolver
+
     field :container_repositories, Types::ContainerRepositoryType.connection_type,
       null: true,
       description: 'Container repositories of the project.',

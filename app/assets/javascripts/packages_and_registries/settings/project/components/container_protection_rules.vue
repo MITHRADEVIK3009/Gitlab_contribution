@@ -2,6 +2,7 @@
 import {
   GlAlert,
   GlCard,
+  GlIcon,
   GlTable,
   GlLoadingIcon,
   GlKeysetPagination,
@@ -30,6 +31,7 @@ export default {
   components: {
     GlAlert,
     GlCard,
+    GlIcon,
     GlKeysetPagination,
     GlLoadingIcon,
     GlTable,
@@ -90,6 +92,9 @@ export default {
     },
     protectionRulesQueryResult() {
       return this.protectionRulesQueryPayload.nodes;
+    },
+    protectionRulesQueryResultCount() {
+      return this.protectionRulesQueryResult.length;
     },
     isLoadingprotectionRules() {
       return this.$apollo.queries.protectionRulesQueryPayload.loading;
@@ -180,7 +185,13 @@ export default {
       >
         <template #header>
           <div class="gl-new-card-title-wrapper gl-justify-content-space-between">
-            <h3 class="gl-new-card-title">{{ $options.i18n.settingBlockTitle }}</h3>
+            <h3 class="gl-new-card-title">
+              {{ $options.i18n.settingBlockTitle }}
+              <span class="gl-new-card-count">
+                <gl-icon name="container-image" class="gl-mr-2" />
+                {{ protectionRulesQueryResultCount }}
+              </span>
+            </h3>
           </div>
         </template>
 

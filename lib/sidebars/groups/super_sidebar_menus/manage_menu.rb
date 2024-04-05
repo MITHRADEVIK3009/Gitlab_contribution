@@ -18,6 +18,7 @@ module Sidebars
         def configure_menu_items
           [
             :activity,
+            :achievements,
             :members,
             :labels
           ].each { |id| add_item(::Sidebars::NilMenuItem.new(item_id: id)) }

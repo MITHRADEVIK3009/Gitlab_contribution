@@ -67,6 +67,20 @@ RSpec.describe Sidebars::Groups::Menus::GroupInformationMenu, feature_category: 
       it_behaves_like 'menu access rights'
     end
 
+    describe 'Achievements' do
+      let(:item_id) { :achievements }
+
+      it_behaves_like 'menu access rights'
+
+      context 'when the achievements feature flag is disabled' do
+        before do
+          stub_feature_flags(achievements: false)
+        end
+
+        specify { is_expected.to be_nil }
+      end
+    end
+
     describe 'Labels' do
       let(:item_id) { :labels }
 

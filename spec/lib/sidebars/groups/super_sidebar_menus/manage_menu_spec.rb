@@ -16,6 +16,7 @@ RSpec.describe Sidebars::Groups::SuperSidebarMenus::ManageMenu, feature_category
     expect(items.map(&:class).uniq).to eq([Sidebars::NilMenuItem])
     expect(items.map(&:item_id)).to eq([
       :activity,
+      :achievements,
       :members,
       :labels
     ])

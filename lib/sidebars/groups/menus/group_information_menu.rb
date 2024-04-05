@@ -7,6 +7,7 @@ module Sidebars
         override :configure_menu_items
         def configure_menu_items
           add_item(activity_menu_item)
+          add_item(achievements_menu_item)
           add_item(labels_menu_item)
           add_item(members_menu_item)
 
@@ -46,6 +47,22 @@ module Sidebars
             super_sidebar_parent: ::Sidebars::Groups::SuperSidebarMenus::ManageMenu,
             active_routes: { path: 'groups#activity' },
             item_id: :activity
+          )
+        end
+
+        def achievements_menu_item
+          # TODO: Remove `can?(context.current_user, :read_group, context.group) &&` once !147319 is merged
+          unless can?(context.current_user, :read_group, context.group) &&
+              can?(context.current_user, :read_achievement, context.group)
+            return ::Sidebars::NilMenuItem.new(item_id: :achievements)
+          end
+
+          ::Sidebars::MenuItem.new(
+            title: _('Achievements'),
+            link: group_achievements_path(context.group),
+            super_sidebar_parent: ::Sidebars::Groups::SuperSidebarMenus::ManageMenu,
+            active_routes: { controller: :achievements },
+            item_id: :achievements
           )
         end
 

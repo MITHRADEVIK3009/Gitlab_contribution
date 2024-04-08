@@ -81,8 +81,6 @@ http {
     location ~ (<%= config.nginx.__request_buffering_off_routes.join('|') %>) {
     <%- if config.https? -%>
       proxy_pass https://gitlab-workhorse;
-      proxy_ssl_certificate <%= config.gdk_root.join(config.nginx.ssl.certificate) %>;
-      proxy_ssl_certificate_key <%= config.gdk_root.join(config.nginx.ssl.key) %>;
     <%- else -%>
       proxy_pass http://gitlab-workhorse;
     <%- end -%>
@@ -105,8 +103,6 @@ http {
     location / {
     <%- if config.https? -%>
       proxy_pass https://gitlab-workhorse;
-      proxy_ssl_certificate <%= config.gdk_root.join(config.nginx.ssl.certificate) %>;
-      proxy_ssl_certificate_key <%= config.gdk_root.join(config.nginx.ssl.key) %>;
     <%- else -%>
       proxy_pass http://gitlab-workhorse;
     <%- end -%>
@@ -154,8 +150,6 @@ http {
           proxy_read_timeout 300;
 
           proxy_pass https://gitlab-workhorse;
-          proxy_ssl_certificate <%= config.gdk_root.join(config.nginx.ssl.certificate) %>;
-          proxy_ssl_certificate_key <%= config.gdk_root.join(config.nginx.ssl.key) %>;
       }
   }
 <%- end -%>

@@ -1,7 +1,10 @@
 # Dependency Proxy
 
 This document describes how to enable the [dependency proxy](https://docs.gitlab.com/ee/user/packages/dependency_proxy/)
-in your GDK environment.
+in your GDK environment. 
+
+Some dependency proxy operations require token scopes that are only available when the container registry is enabled. You should
+[enable the registry](registry.md#set-up-pushing-and-pulling-of-images-over-http) when developing or testing features related to the dependency proxy.
 
 ## Configuration
 

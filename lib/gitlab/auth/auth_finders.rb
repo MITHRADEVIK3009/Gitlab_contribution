@@ -28,6 +28,7 @@ module Gitlab
       JOB_TOKEN_HEADER = 'HTTP_JOB_TOKEN'
       JOB_TOKEN_PARAM = :job_token
       DEPLOY_TOKEN_HEADER = 'HTTP_DEPLOY_TOKEN'
+      DEPLOY_TOKEN_PARAM = :deploy_token
       RUNNER_TOKEN_PARAM = :token
       RUNNER_JOB_TOKEN_PARAM = :token
       PATH_DEPENDENT_FEED_TOKEN_REGEX = /\A#{User::FEED_TOKEN_PREFIX}(\h{64})-(\d+)\z/
@@ -35,6 +36,7 @@ module Gitlab
       PARAM_TOKEN_KEYS = [
         PRIVATE_TOKEN_PARAM,
         JOB_TOKEN_PARAM,
+        DEPLOY_TOKEN_PARAM,
         RUNNER_JOB_TOKEN_PARAM
       ].map(&:to_s).freeze
       HEADER_TOKEN_KEYS = [
@@ -162,7 +164,9 @@ module Gitlab
         return unless route_authentication_setting[:deploy_token_allowed]
         return unless Gitlab::ExternalAuthorization.allow_deploy_tokens_and_deploy_keys?
 
-        token = current_request.env[DEPLOY_TOKEN_HEADER].presence || parsed_oauth_token
+        token = current_request.params[DEPLOY_TOKEN_PARAM].presence ||
+          current_request.env[DEPLOY_TOKEN_HEADER].presence ||
+          parsed_oauth_token
 
         if has_basic_credentials?(current_request)
           _, token = user_name_and_password(current_request)

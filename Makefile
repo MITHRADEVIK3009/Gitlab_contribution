@@ -128,7 +128,6 @@ install: start-task all post-install-task start
 .PHONY: update
 update: start-task \
 gdk_bundle_install \
-gitlab/.git/pull \
 gitlab-update \
 platform-update \
 preflight-checks \

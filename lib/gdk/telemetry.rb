@@ -9,7 +9,7 @@ autoload :SnowplowTracker, 'snowplow-tracker'
 
 module GDK
   module Telemetry
-    ANALYTICS_APP_ID = '35SLpKmD0ZB-K34dBAz9Tg'
+    ANALYTICS_APP_ID = 'e2e967c0-785f-40ae-9b45-5a05f729a27f'
     ANALYTICS_BASE_URL = 'https://collector.prod-1.gl-product-analytics.com'
     SENTRY_DSN = 'https://glet_1a56990d202783685f3708b129fde6c0@observe.gitlab.com:443/errortracking/api/v1/projects/48924931'
 

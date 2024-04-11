@@ -1,5 +1,4 @@
-/* eslint-disable @gitlab/require-i18n-strings */
-/* eslint-disable no-undef */
+import VueApollo from 'vue-apollo';
 import Vue from 'vue';
 import { cloneDeep } from 'lodash';
 import { GlCollapsibleListbox, GlIcon, GlListboxItem } from '@gitlab/ui';
@@ -11,10 +10,10 @@ import {
 } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import { PROJECT_VISIBILITY } from '../../../remote_development/constants';
-import { SEARCH_PROJECTS_QUERY_RESULT } from '../../../../../../spec/frontend/remote_development/mock_data';
-import SelectProjectListbox, { i18n, PROJECTS_MAX_LIMIT } from './search_projects_listbox.vue';
-import searchProjectsQuery from './graphql/search_projects.query.graphql';
+import { PROJECT_VISIBILITY } from '../../../../../app/assets/javascripts/remote_development/constants';
+import SelectProjectListbox from '../../../../../app/assets/javascripts/vue_shared/components/search_projects_listbox/search_projects_listbox.vue';
+import searchProjectsQuery from '../../../../../app/assets/javascripts/vue_shared/components/search_projects_listbox/graphql/search_projects.query.graphql';
+import { SEARCH_PROJECTS_QUERY_RESULT } from './mock_data';
 
 Vue.use(VueApollo);
 

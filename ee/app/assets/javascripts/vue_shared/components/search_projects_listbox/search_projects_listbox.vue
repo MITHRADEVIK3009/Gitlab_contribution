@@ -4,7 +4,7 @@ import { GlCollapsibleListbox, GlIcon } from '@gitlab/ui';
 import { __, sprintf } from '~/locale';
 import { logError } from '~/lib/logger';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
-import { PROJECT_VISIBILITY } from '../../../remote_development/constants';
+import { PROJECT_VISIBILITY } from './constants';
 import searchProjectsQuery from './graphql/search_projects.query.graphql';
 
 export const i18n = {

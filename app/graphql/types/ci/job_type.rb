@@ -41,6 +41,8 @@ module Types
             description: "Status of the job."
       field :tags, [GraphQL::Types::String], null: true,
                                              description: 'Tags for the current job.'
+      field :trigger_short_token, GraphQL::Types::String, null: true,
+                                                          description: 'Short Trigger Token of the current job.'
 
       # Life-cycle timestamps:
       field :created_at, Types::TimeType, null: false,

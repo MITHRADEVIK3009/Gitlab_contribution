@@ -16,8 +16,10 @@ RSpec.describe 'Query.project(fullPath).pipelines.job(id)', feature_category: :c
   let_it_be(:prepare_stage) { create(:ci_stage, pipeline: pipeline, project: project, name: 'prepare') }
   let_it_be(:test_stage) { create(:ci_stage, pipeline: pipeline, project: project, name: 'test') }
 
+  let_it_be(:trigger_request) { create(:ci_trigger_request) }
+
   let_it_be(:job_1) { create(:ci_build, pipeline: pipeline, stage: 'prepare', name: 'Job 1') }
-  let_it_be(:job_2) { create(:ci_build, pipeline: pipeline, stage: 'test', name: 'Job 2') }
+  let_it_be(:job_2) { create(:ci_build, pipeline: pipeline, trigger_request: trigger_request, stage: 'test', name: 'Job 2') }
   let_it_be(:job_3) { create(:ci_build, pipeline: pipeline, stage: 'test', name: 'Job 3') }
 
   let(:path_to_job) do
@@ -53,7 +55,8 @@ RSpec.describe 'Query.project(fullPath).pipelines.job(id)', feature_category: :c
         'kind' => 'BUILD',
         'queuedDuration' => 2.0,
         'status' => job_2.status.upcase,
-        'failureMessage' => job_2.present.failure_message
+        'failureMessage' => job_2.present.failure_message,
+        'triggerShortToken' => job_2.trigger_short_token
       )
     end
 

@@ -59,6 +59,7 @@ RSpec.describe Types::Ci::JobType, feature_category: :continuous_integration do
       scheduled
       trace
       failure_message
+      trigger_short_token
     ]
 
     if Gitlab.ee?

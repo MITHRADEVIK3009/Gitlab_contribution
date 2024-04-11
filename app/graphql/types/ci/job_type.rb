@@ -264,6 +264,10 @@ module Types
         object.try(:trigger_request)
       end
 
+      def trigger_short_token
+        object.try(:trigger_short_token)
+      end
+
       def manual_variables
         if object.action? && object.respond_to?(:job_variables)
           object.job_variables

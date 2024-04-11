@@ -69,14 +69,14 @@ https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/gdk_in_a_bo
 1. In the VS Code terminal, run a `curl` command to run a script to configure Git in the GDK:
 
    ```shell
-   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/gdk-in-a-box/setup-git" | bash
+   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/gdk-in-a-box/first_time_setup" | bash
    ```
 
    - Enter your name and email address when prompted.
    - Add the displayed [SSH key to your profile](https://gitlab.com/-/profile/keys).
 
    To learn more about the script, you can examine the
-   [`setup-git` code](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/support/gdk-in-a-box/setup-git).
+   [`first_time_setup` code](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/support/gdk-in-a-box/first_time_setup).
 
 1. In VS Code, select **File > Open folder**, and go to: `/home/debian/gitlab-development-kit/gitlab/`.
 1. Open GitLab in your browser: `http://gdk.local:3000`.

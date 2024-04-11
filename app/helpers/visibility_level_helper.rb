@@ -84,8 +84,8 @@ module VisibilityLevelHelper
     restricted_visibility_levels.many? # rubocop: disable CodeReuse/ActiveRecord
   end
 
-  def all_visibility_levels_restricted?
-    Gitlab::VisibilityLevel.values == restricted_visibility_levels
+  def any_visibility_levels_restricted?
+    restricted_visibility_levels.any?
   end
 
   private
@@ -148,6 +148,17 @@ module VisibilityLevelHelper
         group_billings_link_start: "<a href='#{group_billings_path(group)}' target='_blank' rel='noopener noreferrer'>".html_safe,
         link_end: "</a>".html_safe
       ).html_safe
+    end
+  end
+
+  def group_visibility_level_name(level)
+    case level
+    when Gitlab::VisibilityLevel::PRIVATE
+      s_("VisibilityLevel|Private")
+    when Gitlab::VisibilityLevel::INTERNAL
+      s_("VisibilityLevel|Internal")
+    when Gitlab::VisibilityLevel::PUBLIC
+      s_('VisibilityLevel|Public')
     end
   end
 

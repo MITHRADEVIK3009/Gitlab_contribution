@@ -301,23 +301,24 @@ RSpec.describe VisibilityLevelHelper, feature_category: :system_access do
     end
   end
 
-  describe 'all_visibility_levels_restricted?' do
+  describe 'any_visibility_levels_restricted?' do
     using RSpec::Parameterized::TableSyntax
 
     let(:user) { create(:user) }
 
-    subject { helper.all_visibility_levels_restricted? }
+    subject { helper.any_visibility_levels_restricted? }
 
     where(:restricted_visibility_levels, :expected) do
-      [Gitlab::VisibilityLevel::PUBLIC] | false
-      [Gitlab::VisibilityLevel::PUBLIC, Gitlab::VisibilityLevel::INTERNAL] | false
-      Gitlab::VisibilityLevel.values | true
+      [Gitlab::VisibilityLevel::PUBLIC]                                                                      | true
+      [Gitlab::VisibilityLevel::INTERNAL]                                                                    | true
+      [Gitlab::VisibilityLevel::PUBLIC, Gitlab::VisibilityLevel::INTERNAL, Gitlab::VisibilityLevel::PRIVATE] | true
+      []                                                                                                     | false
     end
 
     with_them do
       before do
         allow(helper).to receive(:current_user) { user }
-        allow(Gitlab::CurrentSettings.current_application_settings).to receive(:restricted_visibility_levels) { restricted_visibility_levels }
+        stub_application_setting(restricted_visibility_levels: restricted_visibility_levels)
       end
 
       it { is_expected.to eq(expected) }

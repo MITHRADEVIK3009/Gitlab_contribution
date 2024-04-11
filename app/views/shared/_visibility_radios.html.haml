@@ -9,9 +9,8 @@
      radio_options: { checked: (selected_level == level), data: { track_label: "blank_project", track_action: "activate_form_input", track_property: "#{model_method}_#{level}", track_value: "" } },
      label_options: { class: 'js-visibility-level-radio' }
 
-
-.text-muted
-  - if all_visibility_levels_restricted?
-    = _('Visibility settings have been disabled by the administrator.')
-  - elsif multiple_visibility_levels_restricted?
-    = _('Other visibility settings have been disabled by the administrator.')
+- if any_visibility_levels_restricted?
+  = render Pajamas::AlertComponent.new(variant: :warning, dismissible: false, alert_options: { class: 'gl-my-5' }) do |c|
+    - c.with_body do
+      = n_('The following visibility level have been restricted by the administrator:', 'The following visibility levels have been restricted by the administrator:', restricted_visibility_levels.length)
+      = restricted_visibility_levels.map { |level| group_visibility_level_name(level) }.join(', ')

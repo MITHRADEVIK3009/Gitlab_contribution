@@ -42,29 +42,29 @@ Once set up you can follow the [instructions](#view-product-analytics-dashboards
 
 Product analytics features are behind feature flags and must be enabled to use them in GDK.
 
-- To make the product analytics checkbox visible in the root group settings, run:
+NOTE:
+The one-line setup command enables all product analytics related feature flags.
 
-  ```shell
-  echo "Feature.enable(:product_analytics_beta_optin)" | gdk rails c
-  ```
+| Feature flag                         | Default enabled | Introduced by                                                |
+|--------------------------------------|-----------------|--------------------------------------------------------------|
+| `product_analytics_beta_optin`       | `true`          | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/138469` |
+| `product_analytics_dashboards`       | `true`          | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/115177` |
+| `product_analytics_admin_settings`   | `true`          | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/106847` |
+| `combined_analytics_dashboards`      | `true`          | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/109650` |
+| `product_analytics_billing`          | `true`         | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/141624` |
+| `product_analytics_billing_override` | `false`         | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148991` |
 
-- To enable product analytics and make the dashboards available, run:
+To enable a feature flag, run:
 
-  ```shell
-  echo "Feature.enable(:product_analytics_dashboards)" | gdk rails c
-  ```
+```shell
+echo "Feature.enable(:FEATURE_FLAG_NAME)" | gdk rails c
+```
 
-- To enable product analytics settings and make them visible, run:
+To disable a feature flag, run:
 
-  ```shell
-  echo "Feature.enable(:product_analytics_admin_settings)" | gdk rails c
-  ```
-
-- To enable the project menu item and make it visible, run:
-
-  ```shell
-  echo "Feature.enable(:combined_analytics_dashboards)" | gdk rails c
-  ```
+```shell
+echo "Feature.disable(:FEATURE_FLAG_NAME)" | gdk rails c
+```
 
 ### Set up the Product Analytics DevKit
 

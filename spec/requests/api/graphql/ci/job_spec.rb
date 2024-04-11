@@ -19,7 +19,11 @@ RSpec.describe 'Query.project(fullPath).pipelines.job(id)', feature_category: :c
   let_it_be(:trigger_request) { create(:ci_trigger_request) }
 
   let_it_be(:job_1) { create(:ci_build, pipeline: pipeline, stage: 'prepare', name: 'Job 1') }
-  let_it_be(:job_2) { create(:ci_build, pipeline: pipeline, trigger_request: trigger_request, stage: 'test', name: 'Job 2') }
+
+  let_it_be(:job_2) do
+    create(:ci_build, pipeline: pipeline, trigger_request: trigger_request, stage: 'test', name: 'Job 2')
+  end
+
   let_it_be(:job_3) { create(:ci_build, pipeline: pipeline, stage: 'test', name: 'Job 3') }
 
   let(:path_to_job) do

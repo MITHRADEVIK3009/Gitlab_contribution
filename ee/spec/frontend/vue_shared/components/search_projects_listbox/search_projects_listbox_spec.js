@@ -10,6 +10,7 @@ import {
 } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import { __ } from '~/locale';
 import { PROJECT_VISIBILITY } from '../../../../../app/assets/javascripts/remote_development/constants';
 import SelectProjectListbox from '../../../../../app/assets/javascripts/vue_shared/components/search_projects_listbox/search_projects_listbox.vue';
 import searchProjectsQuery from '../../../../../app/assets/javascripts/vue_shared/components/search_projects_listbox/graphql/search_projects.query.graphql';
@@ -18,6 +19,17 @@ import { SEARCH_PROJECTS_QUERY_RESULT } from './mock_data';
 Vue.use(VueApollo);
 
 jest.mock('~/lib/logger');
+
+const i18n = {
+  searchPlaceholder: __('Search%{visibility}projects'),
+  searchPlaceholderWithMembership: __('Search your%{visibility}projects'),
+  noResultsMessage: __('No results'),
+  emptyFieldPlaceholder: __('Select a project'),
+  searchFailedMessage: __('Something went wrong while fetching projects.'),
+  dropdownHeader: __('Select a project'),
+};
+
+const PROJECTS_MAX_LIMIT = 20;
 
 describe('vue_shared/components/search_projects_listbox/search_projects_listbox.vue', () => {
   let wrapper;

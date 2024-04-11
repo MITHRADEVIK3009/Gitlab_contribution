@@ -638,6 +638,19 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
       end
     end
 
+    context 'when job is triggered by a trigger token' do
+      let(:trigger_request) { create(:ci_trigger_request) }
+      let(:job) do
+        create(:ci_build, pipeline: pipeline, trigger_request: trigger_request)
+      end
+
+      it 'returns specific job data' do
+        get api("/projects/#{project.id}/jobs/#{job.id}", api_user)
+
+        expect(json_response['trigger_short_token']).to eq(job.trigger_short_token)
+      end
+    end
+
     context 'when trace artifact record exists with no stored file', :skip_before_request do
       before do
         create(:ci_job_artifact, :unarchived_trace_artifact, job: job, project: job.project)

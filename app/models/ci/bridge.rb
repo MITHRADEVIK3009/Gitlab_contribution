@@ -21,6 +21,8 @@ module Ci
     belongs_to :project
     belongs_to :trigger_request
 
+    delegate :trigger_short_token, to: :trigger_request, allow_nil: true
+
     has_one :downstream_pipeline, through: :sourced_pipeline, source: :pipeline
 
     validates :ref, presence: true

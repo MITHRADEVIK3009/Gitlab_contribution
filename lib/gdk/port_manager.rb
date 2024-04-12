@@ -25,6 +25,7 @@ module GDK
       3907 => 'sidekiq_health_check',
       4000 => 'grafana',
       5000 => 'registry',
+      5052 => 'gitlab_ai_gateway',
       5431 => 'postgresql_geo',
       5432 => 'postgresql',
       6000 => 'redis_cluster_dev_1',

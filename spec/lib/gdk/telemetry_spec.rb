@@ -139,6 +139,22 @@ RSpec.describe GDK::Telemetry do
         described_class.update_settings(username)
       end
     end
+
+    context 'when username is empty' do
+      let(:username) { '' }
+      let(:set_username) { SecureRandom.hex }
+
+      before do
+        allow(SecureRandom).to receive(:hex).and_return(set_username)
+      end
+
+      it 'updates the settings with an generated username and enables telemetry' do
+        expect(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
+        expect(GDK.config).to receive(:bury!).with('telemetry.username', set_username)
+
+        described_class.update_settings(username)
+      end
+    end
   end
 
   describe '.capture_exception' do

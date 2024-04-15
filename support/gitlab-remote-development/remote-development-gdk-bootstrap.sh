@@ -33,6 +33,7 @@ configure_gdk() {
   gdk config set webpack.host "${MY_IP}"
   gdk config set webpack.live_reload false
   gdk config set webpack.static false
+  gdk config set telemetry.platform 'remote-development'
 }
 
 check_inotify() {

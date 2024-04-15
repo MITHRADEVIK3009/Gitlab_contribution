@@ -90,11 +90,14 @@ RSpec.describe GDK::Telemetry do
 
     it 'initializes the sentry client with expected values' do
       allow(Sentry).to receive(:init).and_yield(config)
+      allow(Sentry).to receive(:set_user)
+      allow(GDK).to receive_message_chain(:config, :telemetry, :username).and_return('testuser')
 
       expect(config).to receive(:dsn=).with('https://glet_1a56990d202783685f3708b129fde6c0@observe.gitlab.com:443/errortracking/api/v1/projects/48924931')
       expect(config).to receive(:breadcrumbs_logger=).with([:sentry_logger])
       expect(config).to receive(:traces_sample_rate=).with(1.0)
       expect(config).to receive_message_chain(:logger, :level=).with(Logger::WARN)
+      expect(Sentry).to receive(:set_user).with({ username: 'testuser' })
 
       described_class.init_sentry
     end

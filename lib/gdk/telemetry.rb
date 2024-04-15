@@ -67,6 +67,8 @@ module GDK
         config.traces_sample_rate = 1.0
         config.logger.level = Logger::WARN
       end
+
+      Sentry.set_user(username: GDK.config.telemetry.username)
     end
 
     def self.capture_exception(message)

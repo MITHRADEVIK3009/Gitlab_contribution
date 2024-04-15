@@ -89,6 +89,7 @@ module GDK
 
     def self.update_settings(username)
       enabled = true
+      username = username.to_s
 
       if username.blank?
         username = SecureRandom.hex

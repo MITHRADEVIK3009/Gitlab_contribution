@@ -277,11 +277,20 @@ export const receiveJobLogError = ({ dispatch }) => {
   });
 };
 
-export const receiveJobLogUnauthorizedError = ({ dispatch }) => {
+export const receiveJobLogUnauthorizedError = ({ dispatch, state }) => {
   dispatch('stopPollingJobLog');
-  createAlert({
-    message: __('The current user is not authorized to access the job log.'),
-  });
+
+  if (state.job.debug_mode) {
+    createAlert({
+      message: __(
+        "You must have developer or higher permissions in the associated project to view job logs when debug trace is enabled. To disable debug trace, set the 'CI_DEBUG_TRACE' and 'CI_DEBUG_SERVICES' variables to 'false' in your pipeline configuration or CI/CD settings. If you must view this job log, a project maintainer or owner must add you to the project with developer permissions or higher.",
+      ),
+    });
+  } else {
+    createAlert({
+      message: __('The current user is not authorized to access the job log.'),
+    });
+  }
 };
 /**
  * When the user clicks a collapsible line in the job

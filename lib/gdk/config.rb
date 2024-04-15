@@ -588,7 +588,7 @@ module GDK
     settings :zoekt do
       bool(:enabled) { false }
       bool(:auto_update) { true }
-      string(:version) { 'fcb279ae404c0aa102121b28257143ad16e77482' }
+      string(:version) { '52a28e3f9e9ef94a44d6d58deccf49e00c8fa59f' }
       port(:web_port_test, 'zoekt-webserver-test')
       port(:web_port_dev, 'zoekt-webserver-development')
       port(:index_port_test, 'gitlab-zoekt-indexer-test')

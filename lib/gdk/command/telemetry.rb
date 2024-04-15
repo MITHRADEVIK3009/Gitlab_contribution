@@ -4,13 +4,7 @@ module GDK
   module Command
     class Telemetry < BaseCommand
       def run(_ = [])
-        puts <<~TEXT
-          To improve GDK, GitLab would like to collect basic error and usage data. Please choose one of the following options:
-
-          - To send data to GitLab, enter your GitLab username.
-          - To send data to GitLab anonymously, leave blank.
-          - To avoid sending data to GitLab, enter a period ('.').
-        TEXT
+        puts GDK::Telemetry::PROMPT_TEXT
 
         username = $stdin.gets&.chomp
         GDK::Telemetry.update_settings(username)

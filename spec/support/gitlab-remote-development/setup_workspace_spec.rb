@@ -5,22 +5,24 @@ require_relative '../../../support/gitlab-remote-development/setup_workspace'
 describe SetupWorkspace do
   let(:duration) { 10 }
   let(:success) { true }
-  let(:username) { 'remote' }
-  let(:prompt_message) { 'Would you like to send the duration data? [y/N]' }
+  let(:username) { SecureRandom.hex }
+  let(:prompt_message) { GDK::Telemetry::PROMPT_TEXT }
 
   let(:workspace) { described_class.new }
   let(:shellout_double) { instance_double(Shellout, success?: success) }
 
   before do
+    allow(SecureRandom).to receive(:hex).and_return(username)
     allow(Process).to receive(:clock_gettime).and_return(0, duration)
     allow(Shellout).to receive(:new).with('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh').and_return(success)
     allow(shellout_double).to receive(:execute).and_return(shellout_double)
 
-    allow(workspace).to receive(:execute_bootstrap).and_return([success, duration])
-    stub_prompt('y', prompt_message)
+    allow(workspace).to receive_messages(execute_bootstrap: [success, duration], allow_sending_telemetry?: true)
+    stub_prompt(username, prompt_message)
 
     allow(GDK.config).to receive(:bury!).with('telemetry.username', username)
     allow(GDK.config).to receive(:bury!).with('telemetry.platform', 'remote-development')
+    allow(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
     allow(GDK.config).to receive(:save_yaml!)
     allow(GDK::Telemetry).to receive(:send_telemetry)
   end
@@ -69,6 +71,9 @@ describe SetupWorkspace do
 
         context 'when telemetry is allowed' do
           it 'sends telemetry' do
+            expect(GDK.config).to receive(:bury!).with('telemetry.username', username)
+            expect(GDK.config).to receive(:bury!).with('telemetry.platform', 'remote-development')
+            expect(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
             expect(workspace).to receive(:send_telemetry).with(success, duration)
 
             workspace.run
@@ -77,10 +82,15 @@ describe SetupWorkspace do
 
         context 'when telemetry is not allowed' do
           before do
-            stub_prompt('n', prompt_message)
+            allow(workspace).to receive(:allow_sending_telemetry?).and_call_original
+            stub_prompt('.', prompt_message)
           end
 
           it 'does not send telemetry' do
+            expect(GDK.config).to receive(:bury!).with('telemetry.username', '')
+            expect(GDK.config).to receive(:bury!).with('telemetry.platform', 'remote-development')
+            expect(GDK.config).to receive(:bury!).with('telemetry.enabled', false)
+
             expect(workspace).not_to receive(:send_telemetry)
 
             workspace.run

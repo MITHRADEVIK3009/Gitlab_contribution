@@ -18,6 +18,7 @@ class SetupWorkspace
       success, duration = execute_bootstrap
 
       create_flag_file if success
+      configure_telemetry
 
       return unless allow_sending_telemetry?
 
@@ -46,13 +47,17 @@ class SetupWorkspace
   end
 
   def allow_sending_telemetry?
-    GDK::Output.prompt('Would you like to send the duration data? [y/N]').match?(/\Ay(?:es)*\z/i)
+    GDK.config.telemetry.enabled
+  end
+
+  def configure_telemetry
+    GDK.config.bury!('telemetry.platform', 'remote-development')
+
+    username = GDK::Output.prompt(GDK::Telemetry::PROMPT_TEXT)
+    GDK::Telemetry.update_settings(username)
   end
 
   def send_telemetry(success, duration)
-    GDK.config.bury!('telemetry.username', 'remote')
-    GDK.config.bury!('telemetry.platform', 'remote-development')
-    GDK.config.save_yaml!
     GDK::Telemetry.send_telemetry(success, 'setup-workspace', { duration: duration, platform: 'remote-development' })
     GDK::Telemetry.flush_events
   end

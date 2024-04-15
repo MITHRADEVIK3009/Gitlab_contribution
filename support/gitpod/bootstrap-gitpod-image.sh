@@ -31,7 +31,7 @@ configure_gdk() {
 
   configure_rails
   configure_webpack
-  configure_telemetry
+  configure_telemetry_platform
   cat gdk.yml
 }
 
@@ -51,9 +51,14 @@ configure_webpack() {
   gdk config set webpack.sourcemaps false
 }
 
+configure_telemetry_platform() {
+  gdk config set telemetry.platform 'gitpod'
+}
+
 configure_telemetry() {
   echo "# --- Configure Telemetry settings ---"
-  gdk config set telemetry.platform 'gitpod'
+  cd "$HOME/gitlab-development-kit"
+  gdk telemetry
 }
 
 install_gdk() {
@@ -97,3 +102,4 @@ clone_gdk
 configure_gdk
 install_gdk
 cleanup
+configure_telemetry

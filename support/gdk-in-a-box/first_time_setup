@@ -9,6 +9,8 @@ read -r name </dev/tty
 echo "What is your e-mail address?"
 read -r email </dev/tty
 git remote set-url --push origin git@gitlab.com:gitlab-community/gitlab.git
+gdk telemetry
+gdk config set telemetry.platform 'gdk-in-a-box'
 git config --global user.email "$email"
 git config --global user.name "$name"
 git config --global core.editor "code --wait"

@@ -12,6 +12,13 @@ module GDK
     ANALYTICS_APP_ID = 'e2e967c0-785f-40ae-9b45-5a05f729a27f'
     ANALYTICS_BASE_URL = 'https://collector.prod-1.gl-product-analytics.com'
     SENTRY_DSN = 'https://glet_1a56990d202783685f3708b129fde6c0@observe.gitlab.com:443/errortracking/api/v1/projects/48924931'
+    PROMPT_TEXT = <<-TEXT
+      To improve GDK, GitLab would like to collect basic error and usage data. Please choose one of the following options:
+
+      - To send data to GitLab, enter your GitLab username.
+      - To send data to GitLab anonymously, leave blank.
+      - To avoid sending data to GitLab, enter a period ('.').
+    TEXT
 
     def self.with_telemetry(command)
       return yield unless telemetry_enabled?
@@ -83,7 +90,9 @@ module GDK
     def self.update_settings(username)
       enabled = true
 
-      if username == '.'
+      if username.blank?
+        username = SecureRandom.hex
+      elsif username == '.'
         username = ''
         enabled = false
       end

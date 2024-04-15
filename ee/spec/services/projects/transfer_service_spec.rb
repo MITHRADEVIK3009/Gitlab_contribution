@@ -69,7 +69,7 @@ RSpec.describe Projects::TransferService, feature_category: :groups_and_projects
     context 'when project has policy project' do
       let!(:configuration) { create(:security_orchestration_policy_configuration, project: project) }
 
-      it 'unassigns the policy project' do
+      it 'unassigns the policy project', :sidekiq_inline do
         subject.execute(group)
 
         expect { configuration.reload }.to raise_exception(ActiveRecord::RecordNotFound)
@@ -167,6 +167,22 @@ RSpec.describe Projects::TransferService, feature_category: :groups_and_projects
 
         it 'does not delete the compliance framework setting' do
           subject.execute(sub_group)
+
+          expect(project.reload.compliance_framework_setting).to eq(compliance_framework_setting)
+        end
+      end
+
+      context 'when the project is transferring under a nested sub group' do
+        let_it_be(:sub_group) { create(:group, parent: create(:group, :public)) }
+        let_it_be(:project) { create(:project, group: sub_group) }
+        let_it_be(:nested_sub_group) { create(:group, parent: sub_group) }
+
+        before do
+          sub_group.add_owner(user)
+        end
+
+        it 'does not delete the compliance framework setting' do
+          subject.execute(nested_sub_group)
 
           expect(project.reload.compliance_framework_setting).to eq(compliance_framework_setting)
         end

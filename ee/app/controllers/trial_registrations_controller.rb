@@ -5,6 +5,7 @@
 class TrialRegistrationsController < RegistrationsController
   extend ::Gitlab::Utils::Override
 
+  include ::Onboarding::SetRedirect
   include OneTrustCSP
   include BizibleCSP
   include GoogleAnalyticsCSP
@@ -20,6 +21,12 @@ class TrialRegistrationsController < RegistrationsController
   override :new
   def new
     @resource = Users::AuthorizedBuildService.new(nil, {}).execute
+
+    ::Gitlab::Tracking.event(
+      self.class.name,
+      'render_registration_page',
+      label: ::Onboarding::Status::TRACKING_LABEL[:trial]
+    )
   end
 
   private
@@ -38,6 +45,11 @@ class TrialRegistrationsController < RegistrationsController
     ::Gitlab::Utils.add_url_parameters(super, { trial: true })
   end
 
+  override :onboarding_status_params
+  def onboarding_status_params
+    super.merge(trial: true)
+  end
+
   override :sign_up_params_attributes
   def sign_up_params_attributes
     [:first_name, :last_name, :username, :email, :password]
@@ -46,6 +58,16 @@ class TrialRegistrationsController < RegistrationsController
   override :resource
   def resource
     @resource ||= Users::AuthorizedBuildService.new(current_user, sign_up_params).execute
+  end
+
+  override :after_successful_create_hook
+  def after_successful_create_hook(user)
+    super
+
+    return unless params[:signup_intent].present?
+
+    experiment(:signup_intent_step_one, actor: user).track(:submitted_intent, label: :signup_intent,
+      property: params[:signup_intent])
   end
 end
 

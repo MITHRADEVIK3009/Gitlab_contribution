@@ -8,7 +8,8 @@ module EE
     def issuable_sidebar_options(sidebar_data)
       super.merge(
         weightOptions: ::Issue.weight_options,
-        weightNoneValue: ::Issue::WEIGHT_NONE
+        weightNoneValue: ::Issue::WEIGHT_NONE,
+        multipleApprovalRulesAvailable: sidebar_data[:multiple_approval_rules_available]
       )
     end
 
@@ -33,6 +34,17 @@ module EE
       end
 
       data
+    end
+
+    override :new_comment_template_paths
+    def new_comment_template_paths(group)
+      return super unless group
+      return super unless can?(current_user, :create_saved_replies, group)
+
+      super(group) + [{
+        text: _('Manage group comment templates'),
+        path: group_comment_templates_path(group)
+      }]
     end
 
     private

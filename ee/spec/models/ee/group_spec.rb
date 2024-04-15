@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe Group, feature_category: :groups_and_projects do
   include LoginHelpers
   using RSpec::Parameterized::TableSyntax
+  include ReactiveCachingHelpers
 
   let(:group) { create(:group) }
 
@@ -36,6 +37,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:approval_rules).class_name('ApprovalRules::ApprovalGroupRule').inverse_of(:group) }
     it { is_expected.to have_many(:epic_board_recent_visits).inverse_of(:group) }
     it { is_expected.to have_many(:external_audit_event_destinations) }
+    it { is_expected.to have_many(:external_audit_event_streaming_destinations) }
     it { is_expected.to have_many(:google_cloud_logging_configurations) }
     it { is_expected.to have_many(:amazon_s3_configurations) }
     it { is_expected.to have_one(:analytics_dashboards_pointer) }
@@ -322,7 +324,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:wiki_access_level).to(:group_feature) }
     it { is_expected.to delegate_method(:wiki_access_level=).to(:group_feature).with_arguments(:args) }
     it { is_expected.to delegate_method(:experiment_settings_allowed?).to(:namespace_settings) }
-    it { is_expected.to delegate_method(:product_analytics_settings_allowed?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:user_cap_enabled?).to(:namespace_settings) }
   end
 
@@ -580,8 +581,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         private_subgroup_1.add_reporter(user)
       end
 
-      it 'returns an empty list' do
-        expect(subject).to be_empty
+      it 'returns groups without using filter optimization' do
+        expect(described_class).not_to receive(:filter_groups_user_can)
+
+        expect(subject).to match_array([public_group, internal_subgroup, private_subgroup_1, private_subgroup_2])
       end
     end
 
@@ -681,29 +684,39 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '#vulnerability_reads' do
-    subject { group.vulnerability_reads }
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:subgroup) { create(:group, parent: root_group) }
+    let_it_be(:group_project) { create(:project, namespace: root_group) }
+    let_it_be(:subgroup_project) { create(:project, namespace: subgroup) }
+    let_it_be(:archived_project) { create(:project, :archived, namespace: root_group) }
+    let_it_be(:group_vulnerability_read) { create(:vulnerability_read, project: group_project) }
+    let_it_be(:subgroup_vulnerability_read) { create(:vulnerability_read, project: subgroup_project) }
+    let_it_be(:archived_vulnerability_read) { create(:vulnerability_read, project: archived_project) }
 
-    let(:subgroup) { create(:group, parent: group) }
-    let(:group_project) { create(:project, namespace: group) }
-    let(:subgroup_project) { create(:project, namespace: subgroup) }
-    let(:archived_project) { create(:project, :archived, namespace: group) }
-    let(:deleted_project) { create(:project, pending_delete: true, namespace: group) }
-    let(:group_vulnerability) { create(:vulnerability, :with_findings, project: group_project) }
-    let(:subgroup_vulnerability) { create(:vulnerability, :with_findings, project: subgroup_project) }
-    let(:archived_vulnerability) { create(:vulnerability, :with_findings, project: archived_project) }
-    let(:deleted_vulnerability) { create(:vulnerability, :with_findings, project: deleted_project) }
-    let!(:expected_vulnerabilities) do
-      [
-        group_vulnerability.vulnerability_read,
-        subgroup_vulnerability.vulnerability_read,
-        archived_vulnerability.vulnerability_read,
-        deleted_vulnerability.vulnerability_read
-      ]
+    let(:use_traversal_ids) { false }
+    let(:expected_vulnerability_reads) do
+      [group_vulnerability_read, subgroup_vulnerability_read, archived_vulnerability_read]
     end
+
+    subject { root_group.vulnerability_reads(use_traversal_ids: use_traversal_ids) }
 
     it 'returns vulnerabilities for projects in the group and its subgroups' do
-      is_expected.to match_array(expected_vulnerabilities)
+      is_expected.to match_array(expected_vulnerability_reads)
     end
+
+    context 'when `use_traversal_ids` kwarg is true' do
+      let(:use_traversal_ids) { true }
+
+      it { is_expected.to match_array(expected_vulnerability_reads) }
+    end
+  end
+
+  describe '#next_traversal_ids' do
+    subject { group.next_traversal_ids }
+
+    let(:group) { build(:group, traversal_ids: [1, 2, 3]) }
+
+    it { is_expected.to eq([1, 2, 4]) }
   end
 
   describe '#vulnerability_scanners' do
@@ -1335,11 +1348,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
 
     context 'with member roles' do
-      let_it_be(:member_role_elevating) { create(:member_role, :guest, namespace: group) }
-      let_it_be(:guest_with_role) { (create :group_member, :guest, source: group, member_role: member_role_elevating).user }
+      let_it_be(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
+      let_it_be(:guest_with_role) { create(:group_member, :guest, source: group, member_role: member_role_elevating).user }
 
       it 'includes guests with elevating role assigned' do
-        expect(MemberRole).to receive(:elevating).at_least(:once).and_return(MemberRole.where(id: member_role_elevating.id))
         expect(group.billed_group_users(exclude_guests: true)).to match_array([developer, sub_developer, guest_with_role])
       end
     end
@@ -1400,10 +1412,8 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
 
     context 'with member roles' do
-      let_it_be(:guest_with_role) do
-        member_role = create(:member_role, :guest, namespace: group, read_dependency: true)
-        create(:group_member, :guest, source: group, member_role: member_role)
-      end
+      let_it_be(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
+      let_it_be(:guest_with_role) { create(:group_member, :guest, source: group, member_role: member_role_elevating) }
 
       it 'includes guests with elevating role assigned' do
         expect(group.billed_group_members(exclude_guests: true))
@@ -1476,11 +1486,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
 
     context 'with member roles' do
-      let_it_be(:member_role_elevating) { create(:member_role, :guest, namespace: group) }
-      let_it_be(:guest_with_role) { (create :project_member, :guest, source: project, member_role: member_role_elevating).user }
+      let_it_be(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
+      let_it_be(:guest_with_role) { create(:project_member, :guest, source: project, member_role: member_role_elevating).user }
 
       it 'includes guests with elevating role assigned' do
-        expect(MemberRole).to receive(:elevating).at_least(:once).and_return(MemberRole.where(id: member_role_elevating.id))
         expect(group.billed_project_users(exclude_guests: true)).to match_array([developer, sub_developer, guest_with_role])
       end
     end
@@ -1524,10 +1533,8 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
 
     context 'with member roles' do
-      let_it_be(:guest_with_role) do
-        member_role = create(:member_role, :guest, namespace: group, read_dependency: true)
-        create(:project_member, :guest, source: project, member_role: member_role)
-      end
+      let_it_be(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
+      let_it_be(:guest_with_role) { create(:project_member, :guest, source: project, member_role: member_role_elevating) }
 
       it 'includes guests with elevating role assigned' do
         expect(group.billed_project_members(exclude_guests: true))
@@ -2779,6 +2786,21 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#permanent_deletion_date' do
+    let(:group) { create(:group) }
+    let(:date) { 2.days.from_now }
+
+    before do
+      stub_application_setting(deletion_adjourned_period: 5)
+    end
+
+    it 'returns the sum of the date passed as argument and the deletion_adjourned_period set in application setting' do
+      expected_date = date + 5.days
+
+      expect(group.permanent_deletion_date(date)).to eq(expected_date)
+    end
+  end
+
   describe '#personal_access_token_expiration_policy_available?' do
     subject { group.personal_access_token_expiration_policy_available? }
 
@@ -3557,14 +3579,28 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#epic_synced_with_work_item_enabled?' do
-    subject { group.epic_synced_with_work_item_enabled? }
+  describe '#epic_sync_to_work_item_enabled?' do
+    subject { group.epic_sync_to_work_item_enabled? }
 
     it { is_expected.to be true }
 
     context 'when feature flag is disabled' do
       before do
-        stub_feature_flags(epic_creation_with_synced_work_item: false)
+        stub_feature_flags(sync_epic_to_work_item: false)
+      end
+
+      it { is_expected.to be false }
+    end
+  end
+
+  describe '#work_item_sync_to_epic_enabled?' do
+    subject { group.work_item_sync_to_epic_enabled? }
+
+    it { is_expected.to be true }
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(sync_work_item_to_epic: false)
       end
 
       it { is_expected.to be false }
@@ -3619,6 +3655,63 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         stub_feature_flags(block_seat_overages: false)
 
         expect(group.block_seat_overages?).to eq(false)
+      end
+    end
+  end
+
+  describe 'seat_overage?' do
+    let_it_be_with_refind(:group) { create(:group) }
+
+    context 'without a gitlab subscription' do
+      it 'returns false' do
+        expect(group.seat_overage?).to eq(false)
+      end
+    end
+
+    context 'with a gitlab subscription', :saas do
+      let_it_be(:subscription) { create(:gitlab_subscription, :ultimate, namespace: group, seats: 1) }
+
+      context 'with a reactive cache hit' do
+        before do
+          synchronous_reactive_cache(group)
+        end
+
+        it 'returns false when there are available seats' do
+          expect(group.seat_overage?).to eq(false)
+        end
+
+        it 'returns false when all seats are taken, but there is no overage' do
+          group.add_developer(create(:user))
+
+          expect(group.seat_overage?).to eq(false)
+        end
+
+        it 'returns true when the number of users exceeds the number of seats' do
+          group.add_developer(create(:user))
+          group.add_developer(create(:user))
+
+          expect(group.seat_overage?).to eq(true)
+        end
+
+        it 'does not count non-billable members as consuming a seat' do
+          group.add_developer(create(:user))
+          group.add_guest(create(:user))
+
+          expect(group.seat_overage?).to eq(false)
+        end
+      end
+
+      context 'with a reactive cache miss' do
+        before do
+          stub_reactive_cache(group, nil)
+        end
+
+        it 'returns false' do
+          group.add_developer(create(:user))
+          group.add_developer(create(:user))
+
+          expect(group.seat_overage?).to eq(false)
+        end
       end
     end
   end
@@ -3702,6 +3795,30 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to be(licensed_ai_features_available) }
+    end
+  end
+
+  describe '#code_suggestions_purchased?' do
+    let(:group) { create(:group) }
+
+    context 'when code suggestions purchase exists' do
+      let!(:active_addon) do
+        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :active, namespace: group)
+      end
+
+      it 'returns true' do
+        expect(group.code_suggestions_purchased?).to eq(true)
+      end
+    end
+
+    context 'when code suggestions purchase does not exists' do
+      let!(:expired_addon) do
+        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :expired, namespace: group)
+      end
+
+      it 'returns false' do
+        expect(group.code_suggestions_purchased?).to eq(false)
+      end
     end
   end
 end

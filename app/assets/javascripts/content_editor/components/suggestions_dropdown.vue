@@ -1,11 +1,13 @@
 <script>
-import { GlAvatar, GlLoadingIcon } from '@gitlab/ui';
+import { GlAvatar, GlLoadingIcon, GlIcon } from '@gitlab/ui';
+import { escape } from 'lodash';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 
 export default {
   components: {
     GlAvatar,
     GlLoadingIcon,
+    GlIcon,
   },
 
   directives: {
@@ -98,6 +100,10 @@ export default {
       return this.isReference && this.nodeProps.referenceType === 'milestone';
     },
 
+    isWiki() {
+      return this.nodeProps.referenceType === 'wiki';
+    },
+
     isEmoji() {
       return this.nodeType === 'emoji';
     },
@@ -146,6 +152,8 @@ export default {
           return item.reference;
         case 'vulnerability':
           return `[vulnerability:${item.id}]`;
+        case 'wiki':
+          return item.title;
         default:
           return '';
       }
@@ -175,6 +183,16 @@ export default {
         Object.assign(props, {
           text: item.title,
           color: item.color,
+        });
+      }
+
+      if (this.isWiki) {
+        Object.assign(props, {
+          text: item.title,
+          href: item.path,
+          isGollumLink: true,
+          isWikiPage: true,
+          canonicalSrc: item.slug,
         });
       }
 
@@ -237,11 +255,11 @@ export default {
 
     highlight(text) {
       return this.query
-        ? String(text).replace(
+        ? String(escape(text)).replace(
             new RegExp(this.query, 'i'),
             (match) => `<strong class="gl-text-body!">${match}</strong>`,
           )
-        : text;
+        : escape(text);
     },
   },
   safeHtmlConfig: { ALLOWED_TAGS: ['strong'] },
@@ -271,46 +289,54 @@ export default {
               @click="selectItem(index)"
             >
               <div class="gl-new-dropdown-item-text-wrapper">
-                <span v-if="isUser" class="gl-flex">
+                <span v-if="isUser" class="gl-display-flex gl-align-items-center gl-gap-3">
                   <gl-avatar
                     :src="item.avatar_url"
                     :entity-name="item.username"
                     :size="24"
                     :shape="item.type === 'Group' ? 'rect' : 'circle'"
-                    class="gl-vertical-align-middle gl-mx-2"
                   />
-                  <span class="gl-vertical-align-middle">
-                    <span v-safe-html:safeHtmlConfig="highlight(item.username)"></span>
+                  <span>
+                    <span v-safe-html:[$options.safeHtmlConfig]="highlight(item.username)"></span>
                     <small
-                      v-safe-html:safeHtmlConfig="highlight(avatarSubLabel(item))"
+                      v-safe-html:[$options.safeHtmlConfig]="highlight(avatarSubLabel(item))"
                       class="gl-text-gray-500"
                     ></small>
                   </span>
                 </span>
                 <span v-if="isIssue || isMergeRequest">
                   <small
-                    v-safe-html:safeHtmlConfig="highlight(item.iid)"
+                    v-safe-html:[$options.safeHtmlConfig]="highlight(item.iid)"
                     class="gl-text-gray-500"
                   ></small>
-                  <span v-safe-html:safeHtmlConfig="highlight(item.title)"></span>
+                  <span v-safe-html:[$options.safeHtmlConfig]="highlight(item.title)"></span>
                 </span>
                 <span v-if="isVulnerability || isSnippet">
                   <small
-                    v-safe-html:safeHtmlConfig="highlight(item.id)"
+                    v-safe-html:[$options.safeHtmlConfig]="highlight(item.id)"
                     class="gl-text-gray-500"
                   ></small>
-                  <span v-safe-html:safeHtmlConfig="highlight(item.title)"></span>
+                  <span v-safe-html:[$options.safeHtmlConfig]="highlight(item.title)"></span>
                 </span>
                 <span v-if="isEpic">
                   <small
-                    v-safe-html:safeHtmlConfig="highlight(item.reference)"
+                    v-safe-html:[$options.safeHtmlConfig]="highlight(item.reference)"
                     class="gl-text-gray-500"
                   ></small>
-                  <span v-safe-html:safeHtmlConfig="highlight(item.title)"></span>
+                  <span v-safe-html:[$options.safeHtmlConfig]="highlight(item.title)"></span>
                 </span>
                 <span v-if="isMilestone">
-                  <span v-safe-html:safeHtmlConfig="highlight(item.title)"></span>
+                  <span v-safe-html:[$options.safeHtmlConfig]="highlight(item.title)"></span>
                   <span v-if="item.expired">{{ __('(expired)') }}</span>
+                </span>
+                <span v-if="isWiki">
+                  <gl-icon class="gl-mr-2" name="document" />
+                  <span v-safe-html:[$options.safeHtmlConfig]="highlight(item.title)"></span>
+                  <small
+                    v-if="item.title.toLowerCase() !== item.slug.toLowerCase()"
+                    v-safe-html:[$options.safeHtmlConfig]="highlight(`(${item.slug})`)"
+                    class="gl-text-gray-500"
+                  ></small>
                 </span>
                 <span v-if="isLabel" class="gl-display-flex">
                   <span
@@ -318,15 +344,15 @@ export default {
                     class="dropdown-label-box gl-flex-shrink-0 gl-top-0 gl-mr-3"
                     :style="{ backgroundColor: item.color }"
                   ></span>
-                  <span v-safe-html:safeHtmlConfig="highlight(item.title)"></span>
+                  <span v-safe-html:[$options.safeHtmlConfig]="highlight(item.title)"></span>
                 </span>
                 <div v-if="isCommand">
                   <div class="gl-mb-1">
-                    /<span v-safe-html:safeHtmlConfig="highlight(item.name)"></span>
+                    /<span v-safe-html:[$options.safeHtmlConfig]="highlight(item.name)"></span>
                     <span class="gl-text-gray-500 gl-font-sm">{{ item.params[0] }}</span>
                   </div>
                   <em
-                    v-safe-html:safeHtmlConfig="highlight(item.description)"
+                    v-safe-html:[$options.safeHtmlConfig]="highlight(item.description)"
                     class="gl-text-gray-500 gl-font-sm"
                   ></em>
                 </div>
@@ -342,7 +368,7 @@ export default {
                     >
                   </div>
                   <div class="gl-flex-grow-1">
-                    <span v-safe-html:safeHtmlConfig="highlight(item.fieldValue)"></span>
+                    <span v-safe-html:[$options.safeHtmlConfig]="highlight(item.fieldValue)"></span>
                   </div>
                 </div>
               </div>

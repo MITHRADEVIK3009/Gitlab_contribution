@@ -55,7 +55,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
       "response" => "Completion Response",
       "metadata" => {
         "provider" => "anthropic",
-        "model" => "claude-2.0",
+        "model" => model,
         "timestamp" => 1000000000 # The number of seconds passed since epoch
       }
     }
@@ -68,7 +68,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
   let(:response_headers) { { 'Content-Type' => 'application/json' } }
 
   before do
-    stub_feature_flags(ai_claude_2_1: false)
+    stub_feature_flags(ai_claude_3_sonnet: false)
+
     stub_request(:post, request_url)
       .with(
         body: expected_request_body,
@@ -131,6 +132,21 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
       expect(complete.parsed_response).to eq(expected_response)
     end
 
+    context 'when ai_claude_3_sonnet feature flag is enabled' do
+      let(:model) { described_class::CLAUDE_3_SONNET }
+
+      before do
+        stub_feature_flags(ai_claude_3_sonnet: true)
+      end
+
+      it 'returns expected response' do
+        expect(Gitlab::HTTP).to receive(:post)
+          .with(anything, hash_including(timeout: described_class::DEFAULT_TIMEOUT))
+          .and_call_original
+        expect(complete.parsed_response).to eq(expected_response)
+      end
+    end
+
     context 'when AI_GATEWAY_URL is not set' do
       let(:request_url) { "https://cloud.gitlab.com/ai/v1/chat/agent" }
 
@@ -149,27 +165,23 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
       end
     end
 
-    context 'when claude 2.1 feature flag is on' do
-      let(:request_url) { "https://cloud.gitlab.com/ai/v1/chat/agent" }
-      let(:model) { 'claude-2.1' }
-
-      before do
-        stub_feature_flags(ai_claude_2_1: true)
-      end
-
-      it 'returns response' do
-        expect(Gitlab::HTTP).to receive(:post)
-                                  .with(anything, hash_including(timeout: described_class::DEFAULT_TIMEOUT))
-                                  .and_call_original
-        expect(complete.parsed_response).to eq(expected_response)
-      end
-    end
-
     context 'when passing stream: true' do
       let(:options) { { stream: true } }
       let(:expected_request_body) { default_body_params }
 
       it 'does not pass stream: true as we do not want to retrieve SSE events' do
+        expect(complete.parsed_response).to eq(expected_response)
+      end
+    end
+
+    context 'with specified url' do
+      let(:request_url) { "#{Gitlab::AiGateway.url}/dynamic_url" }
+      let(:options) { { endpoint_url: '/dynamic_url' } }
+
+      it 'returns response' do
+        expect(Gitlab::HTTP).to receive(:post)
+                                  .with(anything, hash_including(timeout: described_class::DEFAULT_TIMEOUT))
+                                  .and_call_original
         expect(complete.parsed_response).to eq(expected_response)
       end
     end
@@ -215,9 +227,19 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
 
       context 'when response contains multiple events' do
         let(:expected_response) { "Hello World" }
+        let(:success) do
+          instance_double(HTTParty::Response,
+            code: 200,
+            success?: true,
+            parsed_response: response_body,
+            headers: response_headers,
+            body: response_body
+          )
+        end
 
         before do
-          allow(Gitlab::HTTP).to receive(:post).and_yield("Hello").and_yield(" ").and_yield("World")
+          allow(Gitlab::HTTP).to receive(:post).and_return(success)
+            .and_yield("Hello").and_yield(" ").and_yield("World")
         end
 
         it 'provides parsed streamed response' do
@@ -227,6 +249,67 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
 
         it 'returns response' do
           expect(described_class.new(user).stream(prompt: 'anything', **options)).to eq(expected_response)
+        end
+
+        context 'when additional params are passed in as options' do
+          let(:options) do
+            { temperature: 1, stop_sequences: %W[\n\nHuman Observation:], max_tokens_to_sample: 1024,
+              disallowed_param: 1 }
+          end
+
+          let(:expected_response) { "Hello World" }
+
+          before do
+            allow(Gitlab::HTTP).to receive(:post).and_return(success)
+              .and_yield("Hello").and_yield(" ").and_yield("World")
+          end
+
+          it 'passes the allowed options as params' do
+            expect(described_class.new(user).stream(prompt: 'anything', **options)).to eq(expected_response)
+
+            expect(Gitlab::HTTP).to have_received(:post).with(
+              anything,
+              hash_including(
+                body: including(
+                  '"temperature":1',
+                  '"stop_sequences":["\n\nHuman","Observation:"]',
+                  '"max_tokens_to_sample":1024'
+                )
+              )
+            )
+          end
+
+          it 'does not pass the disallowed options as params' do
+            expect(described_class.new(user).stream(prompt: 'anything', **options)).to eq(expected_response)
+
+            expect(Gitlab::HTTP).to have_received(:post).with(
+              anything,
+              hash_excluding(
+                body: include('disallowed_param')
+              )
+            )
+          end
+        end
+      end
+
+      context 'when response is not successful' do
+        let(:response_body) { expected_response.to_json }
+        let(:failure) do
+          instance_double(HTTParty::Response,
+            code: 400,
+            success?: false,
+            parsed_response: response_body,
+            headers: response_headers
+          )
+        end
+
+        before do
+          allow(Gitlab::HTTP).to receive(:post).and_return(failure)
+        end
+
+        it 'raises error' do
+          expect { described_class.new(user).stream(prompt: 'anything', **options) }
+            .to raise_error(Gitlab::Llm::AiGateway::Client::ConnectionError)
         end
       end
     end

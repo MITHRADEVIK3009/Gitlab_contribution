@@ -1,5 +1,5 @@
 <script>
-import { GlPopover, GlLink, GlBadge } from '@gitlab/ui';
+import { GlPopover, GlLink } from '@gitlab/ui';
 import { s__, __ } from '~/locale';
 import UserCalloutDismisser from '~/vue_shared/components/user_callout_dismisser.vue';
 import DUO_CHAT_ILLUSTRATION from './callout_illustration.svg?url';
@@ -7,11 +7,11 @@ import DUO_CHAT_ILLUSTRATION from './callout_illustration.svg?url';
 export const DUO_CHAT_GLOBAL_BUTTON_CSS_CLASS = 'js-tanuki-bot-chat-toggle';
 
 const i18n = {
-  POPOVER_LABEL: s__('TanukiBot|GitLab Duo Chat'),
-  POPOVER_DESCRIPTION: s__('TanukiBot|Use AI to answer questions about things like:'),
+  POPOVER_LABEL: s__('DuoChat|GitLab Duo Chat'),
+  POPOVER_DESCRIPTION: s__('DuoChat|Use AI to answer questions about things like:'),
   POPOVER_LIST_ITEMS: [
-    s__("TanukiBot|The issue, epic, or code you're viewing"),
-    s__('TanukiBot|How to use GitLab'),
+    s__("DuoChat|The issue, epic, or code you're viewing"),
+    s__('DuoChat|How to use GitLab'),
   ],
   POPOVER_BUTTON: __('Ask GitLab Duo'),
 };
@@ -21,7 +21,6 @@ export default {
   components: {
     GlPopover,
     GlLink,
-    GlBadge,
     UserCalloutDismisser,
   },
   beforeMount() {
@@ -87,9 +86,6 @@ export default {
         />
         <h5 class="gl-my-3 gl-mr-3">
           {{ $options.i18n.POPOVER_LABEL }}
-          <gl-badge size="sm" variant="muted" href="" icon-size="sm">
-            {{ __('Beta') }}
-          </gl-badge>
         </h5>
         <p class="gl-m-0 gl-w-70p" data-testid="duo-chat-callout-description">
           {{ $options.i18n.POPOVER_DESCRIPTION }}

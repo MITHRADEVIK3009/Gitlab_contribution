@@ -3,7 +3,6 @@
 module Gitlab
   module CloudConnector
     class SelfIssuedToken
-      JWT_AUDIENCE = 'gitlab-ai-gateway'
       NOT_BEFORE_TIME = 5.seconds.to_i.freeze
       EXPIRES_IN = 1.hour.to_i.freeze
 
@@ -11,16 +10,16 @@ module Gitlab
 
       attr_reader :issued_at
 
-      def initialize(user, scopes:, extra_claims: {})
+      def initialize(audience:, subject:, scopes:, extra_claims: {})
         @id = SecureRandom.uuid
-        @audience = JWT_AUDIENCE
+        @audience = audience
+        @subject = subject
         @issuer = Doorkeeper::OpenidConnect.configuration.issuer
         @issued_at = Time.now.to_i
         @not_before = @issued_at - NOT_BEFORE_TIME
         @expire_time = @issued_at + EXPIRES_IN
         @scopes = scopes
         @extra_claims = extra_claims
-        @user = user
       end
 
       def encoded
@@ -33,6 +32,7 @@ module Gitlab
         {
           jti: @id,
           aud: @audience,
+          sub: @subject,
           iss: @issuer,
           iat: @issued_at,
           nbf: @not_before,

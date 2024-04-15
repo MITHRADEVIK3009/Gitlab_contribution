@@ -17,7 +17,11 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
 
     it { is_expected.to validate_presence_of(:name) }
     it { is_expected.to validate_presence_of(:base_access_level) }
-    it { is_expected.to validate_inclusion_of(:base_access_level).in_array(described_class::LEVELS) }
+
+    it do
+      is_expected.to validate_inclusion_of(:base_access_level)
+        .in_array(::Gitlab::Access.options_with_minimal_access.values.freeze)
+    end
 
     describe 'name uniqueness validation' do
       let_it_be(:group) { create(:group) }
@@ -50,8 +54,26 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
           member_role = create(:member_role, name: 'foo 2', namespace: group)
           member_role.name = 'foo'
 
-          expect(member_role).to be_valid
+          expect(member_role).not_to be_valid
         end
+      end
+    end
+
+    context 'for json schema' do
+      let(:permissions) { { read_code: true } }
+
+      it { is_expected.to allow_value(permissions).for(:permissions) }
+
+      context 'when trying to store an unsupported key' do
+        let(:permissions) { { unsupported_key: true } }
+
+        it { is_expected.not_to allow_value(permissions).for(:permissions) }
+      end
+
+      context 'when trying to store an unsupported value' do
+        let(:permissions) { { read_code: 'some_value' } }
+
+        it { is_expected.not_to allow_value(permissions).for(:permissions) }
       end
     end
 
@@ -228,9 +250,9 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
 
   describe 'scopes' do
     let_it_be(:group) { create(:group) }
-    let_it_be(:member_role_1) { create(:member_role, name: 'Tester', namespace: group) }
-    let_it_be(:member_role_2) { create(:member_role, name: 'Manager', namespace: group) }
-    let_it_be(:group_2_member_role) { create(:member_role, name: 'Actor') }
+    let_it_be(:member_role_1) { create(:member_role, :guest, name: 'Tester', namespace: group) }
+    let_it_be(:member_role_2) { create(:member_role, :guest, name: 'Manager', namespace: group) }
+    let_it_be(:group_2_member_role) { create(:member_role, :guest, name: 'Actor') }
 
     describe '.elevating' do
       it 'creates proper query' do
@@ -239,7 +261,8 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
           see_code: { description: 'Test permission' }
         )
 
-        expect(described_class.elevating.to_sql).to include('WHERE (see_code = true)')
+        expect(described_class.elevating.to_sql)
+          .to include("member_roles.permissions @> ('{\"see_code\":true}')::jsonb")
       end
 
       it 'creates proper query with multiple permissions' do
@@ -249,13 +272,24 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
           remove_code: { description: 'Test second permission' }
         )
 
-        expect(described_class.elevating.to_sql).to include('WHERE (see_code = true OR remove_code = true)')
+        expect(described_class.elevating.to_sql)
+          .to include("member_roles.permissions @> ('{\"see_code\":true}')::jsonb " \
+                      "OR member_roles.permissions @> ('{\"remove_code\":true}')::jsonb")
       end
 
       it 'returns nothing when there are no elevating permissions' do
         create(:member_role)
 
         expect(described_class.elevating).to be_empty
+      end
+    end
+
+    describe 'occupies_seat' do
+      let_it_be(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability) }
+      let_it_be(:member_role_guest) { create(:member_role, :guest, :read_code) }
+
+      it 'returns member roles for a group' do
+        expect(described_class.occupies_seat).to contain_exactly(member_role_elevating)
       end
     end
 
@@ -301,19 +335,25 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
   describe 'before_save' do
     describe '#set_occupies_seat' do
       it 'sets to false when skip_seat_consumption for custom ability is true' do
-        member_role = create(:member_role, :read_code)
+        member_role = create(:member_role, :guest, :read_code)
 
         expect(member_role.occupies_seat).to be(false)
       end
 
       it 'sets to true when skip_seat_consumption for custom ability is false or nil' do
-        member_role = create(:member_role, :admin_terraform_state)
+        member_role = create(:member_role, :guest, :admin_terraform_state)
 
         expect(member_role.occupies_seat).to be(true)
       end
 
       it 'sets to true when at least one custom ability has skip_seat_consumption set to false or nil' do
-        member_role = create(:member_role, :read_code, :admin_terraform_state)
+        member_role = create(:member_role, :guest, :read_code, :admin_terraform_state)
+
+        expect(member_role.occupies_seat).to be(true)
+      end
+
+      it 'sets to true when base role is not guest' do
+        member_role = create(:member_role, :reporter, :read_code)
 
         expect(member_role.occupies_seat).to be(true)
       end
@@ -351,14 +391,6 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
     end
   end
 
-  describe 'covering all permissions columns' do
-    it 'has all attributes listed in the member_roles table' do
-      expect(described_class.attribute_names.map(&:to_sym))
-        .to contain_exactly(*described_class.all_customizable_permissions.keys,
-          *described_class::NON_PERMISSION_COLUMNS)
-    end
-  end
-
   describe '#enabled_permissions' do
     let(:member_role) { build_stubbed(:member_role, read_code: true, read_vulnerability: true, read_dependency: false) }
 
@@ -384,17 +416,19 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
     with_them do
       before do
         stub_member_access_level(object, role => user)
-        stub_licensed_features(security_dashboard: true)
+        stub_licensed_features(security_dashboard: true, security_orchestration_policies: true)
       end
 
       let(:policy) { policy_class.new(user, object) }
 
       it 'gives access from the specified access level' do
         abilities.each do |ability|
+          granted_permission = exceptions[ability[:name].to_sym] || ability[:name]
+
           if ability[:available_from_access_level] > level
-            expect(policy).to be_disallowed(ability[:name])
+            expect(policy).to be_disallowed(granted_permission)
           else
-            expect(policy).to be_allowed(ability[:name])
+            expect(policy).to be_allowed(granted_permission)
           end
         end
       end
@@ -403,6 +437,11 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
 
   describe 'available_from_access_level for abilities' do
     let_it_be(:user) { build_stubbed(:user) }
+    let_it_be(:exceptions) do
+      {
+        manage_security_policy_link: :update_security_orchestration_policy_project
+      }
+    end
 
     context 'for group abilities' do
       let_it_be(:object) { build_stubbed(:group) }

@@ -7,6 +7,7 @@ import {
   GlModal,
   GlTable,
   GlLoadingIcon,
+  GlTooltipDirective,
 } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import { sprintf, s__, __ } from '~/locale';
@@ -18,16 +19,28 @@ import deleteMemberRoleMutation from '../graphql/delete_member_role.mutation.gra
 import CreateMemberRole from './create_member_role.vue';
 
 export const FIELDS = [
-  { key: 'name', label: s__('MemberRole|Name'), sortable: true },
   { key: 'id', label: s__('MemberRole|ID'), sortable: true },
+  { key: 'name', label: s__('MemberRole|Name'), sortable: true },
+  { key: 'description', label: s__('MemberRole|Description') },
   { key: 'baseAccessLevel', label: s__('MemberRole|Base role'), sortable: true },
   { key: 'permissions', label: s__('MemberRole|Permissions') },
-  { key: 'actions', label: s__('MemberRole|Actions') },
+  {
+    key: 'membersCount',
+    label: s__('MemberRole|Member count'),
+    thClass: 'gl-w-12 gl-white-space-nowrap',
+    tdClass: 'gl-text-right',
+  },
+  {
+    key: 'actions',
+    label: s__('MemberRole|Actions'),
+    thClass: 'gl-w-12',
+    tdClass: 'gl-text-right',
+  },
 ];
 
 export default {
   i18n: {
-    addNewRole: s__('MemberRole|Add new role'),
+    newRole: s__('MemberRole|New role'),
     cardTitle: s__('MemberRole|Custom roles'),
     deleteRole: s__('MemberRole|Delete role'),
     cancel: __('Cancel'),
@@ -36,12 +49,16 @@ export default {
       'MemberRole|To delete the custom role make sure no group member has this custom role',
     ),
     emptyTitle: s__('MemberRole|No custom roles found'),
-    emptyDescription: s__(`MemberRole|To add a new role select 'Add new role'.`),
+    emptyDescription: s__(`MemberRole|To create a role select 'New role'.`),
     fetchRolesError: s__('MemberRole|Failed to fetch roles.'),
     deleteSuccess: s__('MemberRole|Role successfully deleted.'),
     deleteError: s__('MemberRole|Failed to delete role.'),
     deleteErrorWithReason: s__('MemberRole|Failed to delete role. %{error}'),
+    deleteDisabledTooltip: s__(
+      'MemberRole|To delete custom role, remove role from all group members.',
+    ),
     createSuccess: s__('MemberRole|Role successfully created.'),
+    noDescription: s__('MemberRole|No description'),
   },
   components: {
     CreateMemberRole,
@@ -52,6 +69,9 @@ export default {
     GlModal,
     GlTable,
     GlLoadingIcon,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
   },
   props: {
     groupFullPath: {
@@ -86,9 +106,8 @@ export default {
 
         const memberRoles = nodes || [];
 
-        return memberRoles.map(({ id, name, baseAccessLevel, enabledPermissions }) => ({
-          id,
-          name,
+        return memberRoles.map(({ baseAccessLevel, enabledPermissions, ...member }) => ({
+          ...member,
           baseAccessLevel: ACCESS_LEVEL_LABELS[baseAccessLevel.integerValue],
           permissions: enabledPermissions.nodes,
         }));
@@ -157,6 +176,9 @@ export default {
       this.memberRoleToDelete = id;
       this.isDeleteRoleModalVisible = true;
     },
+    getDeleteDisabledTooltip({ membersCount }) {
+      return membersCount ? this.$options.i18n.deleteDisabledTooltip : '';
+    },
   },
   FIELDS,
   getIdFromGraphQLId,
@@ -183,7 +205,7 @@ export default {
           data-testid="add-role"
           @click="showCreateMemberForm = true"
         >
-          {{ $options.i18n.addNewRole }}
+          {{ $options.i18n.newRole }}
         </gl-button>
       </div>
     </template>
@@ -192,6 +214,7 @@ export default {
       <create-member-role
         :group-full-path="groupFullPath"
         :available-permissions="availablePermissions"
+        embedded
         @cancel="showCreateMemberForm = false"
         @success="onCreatedMemberRole"
       />
@@ -216,6 +239,10 @@ export default {
       <template #cell(id)="{ item }">
         {{ $options.getIdFromGraphQLId(item.id) }}
       </template>
+      <template #cell(description)="{ item: { description } }">
+        <template v-if="description">{{ description }}</template>
+        <span v-else class="gl-text-gray-400">{{ $options.i18n.noDescription }}</span>
+      </template>
       <template #cell(baseAccessLevel)="{ item: { baseAccessLevel } }">
         <gl-badge class="gl-my-n4">{{ baseAccessLevel }}</gl-badge>
       </template>
@@ -235,15 +262,18 @@ export default {
         </div>
       </template>
 
-      <template #cell(actions)="{ item: { id } }">
-        <gl-button
-          class="gl-my-n4"
-          category="tertiary"
-          :aria-label="$options.i18n.deleteRole"
-          icon="remove"
-          data-testid="delete-role-button"
-          @click="showDeleteModal(id)"
-        />
+      <template #cell(actions)="{ item }">
+        <span v-gl-tooltip.left.d0="getDeleteDisabledTooltip(item)">
+          <gl-button
+            class="gl-my-n4"
+            category="tertiary"
+            :aria-label="$options.i18n.deleteRole"
+            :disabled="item.membersCount > 0"
+            icon="remove"
+            data-testid="delete-role-button"
+            @click="showDeleteModal(item.id)"
+          />
+        </span>
       </template>
     </gl-table>
 

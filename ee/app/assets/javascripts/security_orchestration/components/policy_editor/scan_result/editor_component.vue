@@ -4,8 +4,7 @@ import { isEmpty } from 'lodash';
 import { GlAlert, GlEmptyState, GlButton } from '@gitlab/ui';
 import { joinPaths, visitUrl, setUrlFragment } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
+import { isGroup, isProject } from 'ee/security_orchestration/components/utils';
 import {
   ADD_ACTION_LABEL,
   BRANCHES_KEY,
@@ -28,11 +27,10 @@ import RuleSection from './rule/rule_section.vue';
 
 import {
   ANY_MERGE_REQUEST,
-  BLOCK_BRANCH_MODIFICATION,
   buildSettingsList,
   createPolicyObject,
-  DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE,
   DEFAULT_SCAN_RESULT_POLICY,
+  DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE,
   getInvalidBranches,
   fromYaml,
   policyToYaml,
@@ -85,7 +83,6 @@ export default {
     RuleSection,
     SettingsSection,
   },
-  mixins: [glFeatureFlagsMixin()],
   inject: [
     'disableScanPolicyUpdate',
     'policyEditorEmptyStateSvgPath',
@@ -112,20 +109,11 @@ export default {
     },
   },
   data() {
-    const manifest = this.glFeatures.securityPoliciesPolicyScope
+    const newPolicyYaml = isGroup(this.namespaceType)
       ? DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE
       : DEFAULT_SCAN_RESULT_POLICY;
 
-    const defaultPolicyObject = fromYaml({ manifest });
-
-    if (this.glFeatures.scanResultPoliciesBlockUnprotectingBranches) {
-      defaultPolicyObject.approval_settings = {
-        [BLOCK_BRANCH_MODIFICATION]: true,
-        ...defaultPolicyObject.approval_settings,
-      };
-    }
-
-    const yamlEditorValue = policyToYaml(this.existingPolicy || defaultPolicyObject);
+    const yamlEditorValue = this.existingPolicy ? policyToYaml(this.existingPolicy) : newPolicyYaml;
 
     const { policy, hasParsingError } = createPolicyObject(yamlEditorValue);
 
@@ -352,11 +340,7 @@ export default {
       if (this.isActiveRuleMode) {
         this.hasParsingError = this.invalidForRuleMode();
 
-        if (
-          !this.hasEmptyRules &&
-          this.namespaceType === NAMESPACE_TYPES.PROJECT &&
-          this.rulesHaveBranches
-        ) {
+        if (!this.hasEmptyRules && isProject(this.namespaceType) && this.rulesHaveBranches) {
           this.invalidBranches = await getInvalidBranches({
             branches: this.allBranches,
             projectId: this.namespaceId,

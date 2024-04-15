@@ -27,7 +27,8 @@ RSpec.describe ::Search::Zoekt::Index, feature_category: :global_search do
   end
 
   describe 'callbacks' do
-    let_it_be(:another_enabled_namespace) { create(:zoekt_enabled_namespace) }
+    let_it_be(:namespace_2) { create(:group) }
+    let_it_be(:another_enabled_namespace) { create(:zoekt_enabled_namespace, namespace: namespace_2) }
 
     describe '#create!' do
       it 'triggers indexing for the namespace' do
@@ -48,6 +49,16 @@ RSpec.describe ::Search::Zoekt::Index, feature_category: :global_search do
           .with(another_enabled_namespace.root_namespace_id, :delete, another_zoekt_index.zoekt_node_id)
 
         another_zoekt_index.destroy!
+      end
+
+      it 'removes index when the enabled namespace record is destroyed' do
+        another_zoekt_index = create(:zoekt_index, zoekt_enabled_namespace: another_enabled_namespace,
+          namespace_id: another_enabled_namespace.root_namespace_id)
+
+        expect(::Search::Zoekt::NamespaceIndexerWorker).to receive(:perform_async)
+          .with(namespace_2.id, :delete, another_zoekt_index.zoekt_node_id)
+
+        another_enabled_namespace.destroy!
       end
     end
   end
@@ -70,6 +81,14 @@ RSpec.describe ::Search::Zoekt::Index, feature_category: :global_search do
       subject { described_class.for_root_namespace_id(namespace_2) }
 
       it { is_expected.to contain_exactly(zoekt_index_2) }
+
+      context 'when there are orphaned indices' do
+        before do
+          zoekt_index_2.update!(zoekt_enabled_namespace: nil)
+        end
+
+        it { is_expected.to be_empty }
+      end
     end
 
     describe '#for_root_namespace_id_with_search_enabled' do
@@ -81,6 +100,35 @@ RSpec.describe ::Search::Zoekt::Index, feature_category: :global_search do
 
         expect(described_class.for_root_namespace_id_with_search_enabled(namespace_2))
           .to be_empty
+      end
+    end
+
+    describe '#with_all_repositories_ready' do
+      let_it_be(:idx) { create(:zoekt_index) } # It has some pending zoekt_repositories
+      let_it_be(:idx2) { create(:zoekt_index) } # It has all ready zoekt_repositories
+      let_it_be(:idx3) { create(:zoekt_index) } # It does not have zoekt_repositories
+      let_it_be(:idx_project) { create(:project, namespace_id: idx.namespace_id) }
+      let_it_be(:idx_project2) { create(:project, namespace_id: idx.namespace_id) }
+      let_it_be(:idx2_project2) { create(:project, namespace_id: idx2.namespace_id) }
+
+      before do
+        idx.zoekt_repositories.create!(zoekt_index: idx, project: idx_project, state: :pending)
+        idx.zoekt_repositories.create!(zoekt_index: idx, project: idx_project2, state: :ready)
+        idx2.zoekt_repositories.create!(zoekt_index: idx2, project: idx2_project2, state: :ready)
+      end
+
+      it 'returns all the indices whose all zoekt_repositories are ready' do
+        expect(described_class.with_all_repositories_ready).to contain_exactly(idx2)
+      end
+    end
+
+    describe '#searchable' do
+      let_it_be(:zoekt_index_ready) do
+        create(:zoekt_index, node: zoekt_node, zoekt_enabled_namespace: zoekt_enabled_namespace_2, state: :ready)
+      end
+
+      it 'returns correct indices' do
+        expect(described_class.searchable).to contain_exactly(zoekt_index_ready)
       end
     end
   end

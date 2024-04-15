@@ -2,6 +2,7 @@ import {
   USAGE_OVERVIEW_METADATA,
   USAGE_OVERVIEW_IDENTIFIER_GROUPS,
   USAGE_OVERVIEW_IDENTIFIER_PROJECTS,
+  USAGE_OVERVIEW_IDENTIFIER_USERS,
   USAGE_OVERVIEW_IDENTIFIER_ISSUES,
   USAGE_OVERVIEW_IDENTIFIER_MERGE_REQUESTS,
   USAGE_OVERVIEW_IDENTIFIER_PIPELINES,
@@ -10,12 +11,15 @@ import {
   fetch,
   prepareQuery,
   extractUsageMetrics,
+  extractUsageNamespaceData,
 } from 'ee/analytics/analytics_dashboards/data_sources/usage_overview';
 import { defaultClient } from 'ee/analytics/analytics_dashboards/graphql/client';
 import {
   mockUsageMetricsQueryResponse,
+  mockUsageNamespaceData,
   mockUsageMetrics,
   mockUsageMetricsNoData,
+  mockUsageOverviewData,
 } from '../../mock_data';
 
 describe('Usage overview Data Source', () => {
@@ -23,11 +27,12 @@ describe('Usage overview Data Source', () => {
 
   const rootNamespace = { name: 'cool namespace', requestPath: 'some-group-path' };
   const queryKeys = [USAGE_OVERVIEW_IDENTIFIER_GROUPS, USAGE_OVERVIEW_IDENTIFIER_MERGE_REQUESTS];
-  const mockQuery = { include: queryKeys };
+  const mockQuery = { filters: { include: queryKeys } };
   const { group: mockGroupUsageMetricsQueryResponse } = mockUsageMetricsQueryResponse;
   const identifiers = [
     USAGE_OVERVIEW_IDENTIFIER_GROUPS,
     USAGE_OVERVIEW_IDENTIFIER_PROJECTS,
+    USAGE_OVERVIEW_IDENTIFIER_USERS,
     USAGE_OVERVIEW_IDENTIFIER_ISSUES,
     USAGE_OVERVIEW_IDENTIFIER_MERGE_REQUESTS,
     USAGE_OVERVIEW_IDENTIFIER_PIPELINES,
@@ -50,10 +55,19 @@ describe('Usage overview Data Source', () => {
     });
   });
 
+  describe('extractUsageNamespaceData', () => {
+    it('returns the namespace data as expected', () => {
+      expect(extractUsageNamespaceData(mockGroupUsageMetricsQueryResponse)).toEqual(
+        mockUsageNamespaceData,
+      );
+    });
+  });
+
   describe('prepareQuery', () => {
     const queryIncludeKeys = [
       'includeGroups',
       'includeProjects',
+      'includeUsers',
       'includeIssues',
       'includeMergeRequests',
       'includePipelines',
@@ -76,6 +90,7 @@ describe('Usage overview Data Source', () => {
         includeGroups: true,
         includeIssues: false,
         includeProjects: false,
+        includeUsers: false,
         includeMergeRequests: true,
         includePipelines: false,
       });
@@ -91,7 +106,7 @@ describe('Usage overview Data Source', () => {
     `('$label queries the top level group', async ({ namespace }) => {
       jest.spyOn(defaultClient, 'query').mockResolvedValue({ data: {} });
 
-      obj = await fetch({ rootNamespace, namespace, query: mockQuery });
+      obj = await fetch({ rootNamespace, namespace, queryOverrides: mockQuery });
 
       expect(defaultClient.query).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -104,6 +119,7 @@ describe('Usage overview Data Source', () => {
             includeIssues: false,
             includeProjects: false,
             includePipelines: false,
+            includeUsers: false,
           },
         }),
       );
@@ -114,7 +130,7 @@ describe('Usage overview Data Source', () => {
 
       obj = await fetch({
         rootNamespace,
-        query: { include: [USAGE_OVERVIEW_IDENTIFIER_MERGE_REQUESTS] },
+        queryOverrides: { filters: { include: [USAGE_OVERVIEW_IDENTIFIER_MERGE_REQUESTS] } },
       });
 
       expect(defaultClient.query).toHaveBeenCalledWith(
@@ -128,6 +144,7 @@ describe('Usage overview Data Source', () => {
             includeIssues: false,
             includeProjects: false,
             includePipelines: false,
+            includeUsers: false,
           },
         }),
       );
@@ -135,21 +152,21 @@ describe('Usage overview Data Source', () => {
 
     it.each`
       label                              | data                             | params
-      ${'with no data'}                  | ${{}}                            | ${{ rootNamespace, query: mockQuery }}
-      ${'with no namespace.requestPath'} | ${mockUsageMetricsQueryResponse} | ${{ rootNamespace: {}, query: mockQuery }}
+      ${'with no data'}                  | ${{}}                            | ${{ rootNamespace, queryOverrides: mockQuery }}
+      ${'with no namespace.requestPath'} | ${mockUsageMetricsQueryResponse} | ${{ rootNamespace: {}, queryOverrides: mockQuery }}
     `('$label returns the no data object', async ({ params }) => {
       jest.spyOn(defaultClient, 'query').mockResolvedValue({ data: {} });
 
       obj = await fetch(params);
 
-      expect(obj).toMatchObject(mockUsageMetricsNoData);
+      expect(obj).toMatchObject({ metrics: mockUsageMetricsNoData });
     });
 
     describe('with an error', () => {
       beforeEach(() => {
         jest.spyOn(defaultClient, 'query').mockRejectedValue();
 
-        obj = fetch({ rootNamespace, query: mockQuery });
+        obj = fetch({ rootNamespace, queryOverrides: mockQuery });
       });
 
       it('returns the no data object', async () => {
@@ -163,11 +180,11 @@ describe('Usage overview Data Source', () => {
           .spyOn(defaultClient, 'query')
           .mockResolvedValue({ data: mockUsageMetricsQueryResponse });
 
-        obj = await fetch({ rootNamespace, query: mockQuery });
+        obj = await fetch({ rootNamespace, queryOverrides: mockQuery });
       });
 
-      it('will fetch the usage metrics', () => {
-        expect(obj).toMatchObject(mockUsageMetrics);
+      it('will fetch the usage overview data', () => {
+        expect(obj).toMatchObject(mockUsageOverviewData);
       });
     });
   });

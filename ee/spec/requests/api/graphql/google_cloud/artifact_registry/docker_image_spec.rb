@@ -27,7 +27,7 @@ RSpec.describe 'getting the google cloud docker image linked to a project', :fre
   let(:repository) { artifact_registry_integration.artifact_registry_repository }
   let(:image) { 'ruby' }
   let(:digest) { 'sha256:4ca5c21b' }
-  let(:client_double) { instance_double('::GoogleCloudPlatform::ArtifactRegistry::Client') }
+  let(:client_double) { instance_double('::GoogleCloud::ArtifactRegistry::Client') }
 
   let(:uri) do
     "#{location}-docker.pkg.dev/#{google_cloud_project_id}/" \
@@ -85,7 +85,7 @@ RSpec.describe 'getting the google cloud docker image linked to a project', :fre
   before do
     stub_saas_features(google_cloud_support: true)
 
-    allow(::GoogleCloudPlatform::ArtifactRegistry::Client).to receive(:new)
+    allow(::GoogleCloud::ArtifactRegistry::Client).to receive(:new)
       .with(wlif_integration: wlif_integration, user: user)
       .and_return(client_double)
 
@@ -138,7 +138,7 @@ RSpec.describe 'getting the google cloud docker image linked to a project', :fre
   it_behaves_like 'returning the expected response'
 
   context 'when an user does not have required permissions' do
-    let(:user) { create(:user).tap { |user| project.add_guest(user) } }
+    let(:user) { create(:user, guest_of: project) }
 
     it_behaves_like 'returning a blank response'
   end
@@ -196,9 +196,9 @@ RSpec.describe 'getting the google cloud docker image linked to a project', :fre
 
     # rubocop:disable Layout/LineLength -- The table rows are more readable without line breaks
     where(:argument, :error_message) do
-      :location | "`location` doesn't match Repository location of Google Artifact Registry"
-      :repository | "`repository` doesn't match Repository name of Google Artifact Registry"
-      :google_cloud_project_id | "`googleCloudProjectId` doesn't match Google Cloud project ID of Google Artifact Registry"
+      :location | "`location` doesn't match Repository location of Google Artifact Management integration"
+      :repository | "`repository` doesn't match Repository name of Google Artifact Management integration"
+      :google_cloud_project_id | "`googleCloudProjectId` doesn't match Google Cloud project ID of Google Artifact Management integration"
     end
     # rubocop:enable Layout/LineLength
 

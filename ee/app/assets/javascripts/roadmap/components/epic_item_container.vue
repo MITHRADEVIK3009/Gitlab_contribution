@@ -2,6 +2,10 @@
 import { generateKey } from '../utils/epic_utils';
 
 export default {
+  name: 'EpicItemContainer',
+  components: {
+    EpicItem: () => import('./epic_item.vue'),
+  },
   props: {
     presetType: {
       type: String,
@@ -9,10 +13,6 @@ export default {
     },
     timeframe: {
       type: Array,
-      required: true,
-    },
-    currentGroupId: {
-      type: Number,
       required: true,
     },
     clientWidth: {
@@ -26,14 +26,6 @@ export default {
     },
     childLevel: {
       type: Number,
-      required: true,
-    },
-    childrenEpics: {
-      type: Object,
-      required: true,
-    },
-    childrenFlags: {
-      type: Object,
       required: true,
     },
     hasFiltersApplied: {
@@ -55,11 +47,8 @@ export default {
       :preset-type="presetType"
       :epic="child"
       :timeframe="timeframe"
-      :current-group-id="currentGroupId"
       :client-width="clientWidth"
       :child-level="childLevel"
-      :children-epics="childrenEpics"
-      :children-flags="childrenFlags"
       :has-filters-applied="hasFiltersApplied"
     />
   </div>

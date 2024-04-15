@@ -121,6 +121,12 @@ module EE
         end
       end
 
+      def vulnerability_findings
+        return super unless ::Feature.enabled?(:deprecate_vulnerability_occurrence_pipelines, project)
+
+        raise NotImplementedError, 'Use pipeline.project.vulnerability_findings instead'
+      end
+
       def needs_touch?
         updated_at < 5.minutes.ago
       end
@@ -128,6 +134,17 @@ module EE
       def triggers_subscriptions?
         # Currently we trigger subscriptions only for tags.
         tag? && project_has_subscriptions?
+      end
+
+      def security_reports(report_types: [])
+        reports_scope = report_types.empty? ? ::Ci::JobArtifact.security_reports : ::Ci::JobArtifact.security_reports(file_types: report_types)
+        types_to_collect = report_types.empty? ? ::EE::Enums::Ci::JobArtifact.security_report_file_types : report_types
+
+        ::Gitlab::Ci::Reports::Security::Reports.new(self).tap do |security_reports|
+          latest_report_builds_in_self_and_project_descendants(reports_scope).includes(pipeline: { project: :route }).find_each do |build|
+            build.collect_security_reports!(security_reports, report_types: types_to_collect)
+          end
+        end
       end
 
       def batch_lookup_report_artifact_for_file_types(file_types)
@@ -224,6 +241,10 @@ module EE
         security_findings.exists?
       end
 
+      def has_security_findings_in_self_and_descendants?
+        Security::Finding.by_project_id_and_pipeline_ids(project_id, self_and_project_descendants.pluck(:id)).exists?
+      end
+
       def triggered_for_ondemand_dast_scan?
         ondemand_dast_scan? && parameter_source?
       end
@@ -260,6 +281,11 @@ module EE
 
       def has_all_security_policies_reports?
         can_store_security_reports? && can_ingest_sbom_reports?
+      end
+
+      # All opened merge requests for which the current pipeline that runs/ran for the head commit
+      def opened_merge_requests_with_head_sha
+        all_merge_requests.opened.select { |merge_request| merge_request.diff_head_pipeline?(self) }
       end
 
       private

@@ -580,84 +580,6 @@ RSpec.describe GroupsController, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when `toggle_security_policies_policy_scope` is specified' do
-      let(:params) { { toggle_security_policies_policy_scope: true } }
-      let(:submitted_group) { group }
-
-      subject(:put_update) do
-        put :update, params: { id: submitted_group.to_param, group: params }
-      end
-
-      before_all do
-        group.add_owner(user)
-      end
-
-      before do
-        sign_in(user)
-      end
-
-      it 'allows the parameter' do
-        expect(group.namespace_settings.toggle_security_policies_policy_scope?).to eq(false)
-
-        put_update
-
-        expect(group.reload.namespace_settings.toggle_security_policies_policy_scope?).to eq(true)
-      end
-
-      context 'when the security_policies_policy_scope feature is disabled' do
-        before do
-          stub_feature_flags(security_policies_policy_scope: false)
-        end
-
-        it 'does not allow the parameter' do
-          expect(group.namespace_settings.toggle_security_policies_policy_scope?).to eq(false)
-
-          put_update
-
-          expect(group.reload.namespace_settings.toggle_security_policies_policy_scope?).to eq(false)
-        end
-      end
-    end
-
-    context 'when `lock_toggle_security_policies_policy_scope` is specified' do
-      let(:params) { { lock_toggle_security_policies_policy_scope: true } }
-      let(:submitted_group) { group }
-
-      subject(:put_update) do
-        put :update, params: { id: submitted_group.to_param, group: params }
-      end
-
-      before_all do
-        group.add_owner(user)
-      end
-
-      before do
-        sign_in(user)
-      end
-
-      it 'allows the parameter' do
-        expect(group.namespace_settings.lock_toggle_security_policies_policy_scope?).to eq(false)
-
-        put_update
-
-        expect(group.reload.namespace_settings.lock_toggle_security_policies_policy_scope?).to eq(true)
-      end
-
-      context 'when the security_policies_policy_scope feature is disabled' do
-        before do
-          stub_feature_flags(security_policies_policy_scope: false)
-        end
-
-        it 'does not allow the parameter' do
-          expect(group.namespace_settings.lock_toggle_security_policies_policy_scope?).to eq(false)
-
-          put_update
-
-          expect(group.reload.namespace_settings.lock_toggle_security_policies_policy_scope?).to eq(false)
-        end
-      end
-    end
-
     context 'when `default_branch_protection` is specified' do
       let(:params) do
         { id: group.to_param, group: { default_branch_protection: Gitlab::Access::PROTECTION_NONE } }
@@ -915,18 +837,6 @@ RSpec.describe GroupsController, feature_category: :groups_and_projects do
       expect do
         put :update, params: { id: group.to_param, group: { experiment_features_enabled: true } }
       end.to change { group.reload.experiment_features_enabled }.from(false).to(true)
-    end
-
-    context 'when ai license features are not available for the group' do
-      before do
-        stub_licensed_features(ai_features: false)
-      end
-
-      it 'does not update attributes' do
-        expect do
-          put :update, params: { id: group.to_param, group: { experiment_features_enabled: true } }
-        end.to not_change { group.reload.experiment_features_enabled }
-      end
     end
   end
 end

@@ -56,7 +56,11 @@ module EE
       delegate :provisioned_by_group, :provisioned_by_group=,
         :provisioned_by_group_id, :provisioned_by_group_id=,
         :onboarding_status_step_url, :onboarding_status_step_url=,
-        :onboarding_status_email_opt_in, :onboarding_status_email_opt_in=, :onboarding_status,
+        :onboarding_status_registration_type, :onboarding_status_registration_type=,
+        :onboarding_status_email_opt_in, :onboarding_status_email_opt_in=, :onboarding_status, :onboarding_status=,
+        :onboarding_status_initial_registration_type, :onboarding_status_initial_registration_type=,
+        :enterprise_group, :enterprise_group=,
+        :enterprise_group_id, :enterprise_group_id=,
         to: :user_detail, allow_nil: true
 
       delegate :enabled_zoekt?, :enabled_zoekt, :enabled_zoekt=,
@@ -115,6 +119,10 @@ module EE
       has_many :dependency_list_exports, class_name: 'Dependencies::DependencyListExport', inverse_of: :author
 
       has_many :assigned_add_ons, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :user
+
+      has_many :created_remote_development_namespace_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+        inverse_of: :user
 
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
@@ -254,6 +262,18 @@ module EE
           Rails.cache.delete_multi(cache_keys)
         end
       end
+    end
+
+    def static_avatar_path?
+      security_policy_bot?
+    end
+
+    def static_avatar_path(size = nil)
+      if Avatarable::USER_AVATAR_SIZES.include?(size)
+        return ::Gitlab::Utils.append_path(Settings.gitlab.base_url, "assets/bot_avatars/security-bot_#{size}.png")
+      end
+
+      ::Gitlab::Utils.append_path(Settings.gitlab.base_url, 'assets/bot_avatars/security-bot.png')
     end
 
     override :toggle_star
@@ -421,17 +441,12 @@ module EE
     end
 
     def manageable_namespaces_eligible_for_trial
-      owned_groups.eligible_for_trial.order(:name)
+      owned_groups.eligible_for_trial.ordered_by_name
     end
 
     override :has_current_license?
     def has_current_license?
       License.current.present?
-    end
-
-    def update_onboarding_status(field, value)
-      onboarding_status[field] = value
-      save
     end
 
     def using_license_seat?
@@ -512,11 +527,13 @@ module EE
     end
 
     def enterprise_user_of_group?(group)
-      user_detail.enterprise_group_id == group.id
+      enterprise_group_id == group.id
     end
 
     def enterprise_user?
-      user_detail.enterprise_group.present?
+      # NOTE: Double check is added since enterprise_group_id is a lose foreign key and this is a high traffic method
+      # This would make sure that we don't fire a query in most cases on gitlab.com, as we have more normal users than enterprise users.
+      enterprise_group_id.present? && enterprise_group.present?
     end
 
     def gitlab_employee?
@@ -649,7 +666,9 @@ module EE
 
     def any_group_with_ai_chat_available?
       Rails.cache.fetch(['users', id, GROUP_WITH_AI_CHAT_ENABLED_CACHE_KEY], expires_in: GROUP_WITH_AI_CHAT_ENABLED_CACHE_PERIOD) do
-        member_namespaces.namespace_settings_with_ai_features_enabled.with_ai_supported_plan(:ai_chat).any?
+        groups = member_namespaces.with_ai_supported_plan(:ai_chat)
+        groups = ::Feature.enabled?(:duo_chat_ga) ? groups : groups.namespace_settings_with_ai_features_enabled
+        groups.any?
       end
     end
 

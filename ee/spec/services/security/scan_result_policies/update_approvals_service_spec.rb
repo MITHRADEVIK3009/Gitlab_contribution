@@ -46,7 +46,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
       end
     end
 
-    let_it_be(:scan_result_policy_read) { create(:scan_result_policy_read, project: project) }
+    let_it_be(:scan_result_policy_read, reload: true) { create(:scan_result_policy_read, project: project) }
     let(:last_violation) { merge_request.scan_result_policy_violations.last }
 
     let!(:report_approver_rule) do
@@ -233,12 +233,28 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
             scan_result_policy_read: scan_result_policy_read_other_scan_finding)
         end
 
-        let_it_be(:other_violation) do
+        let_it_be_with_reload(:other_violation) do
           create(:scan_result_policy_violation, scan_result_policy_read: scan_result_policy_read_other_scan_finding,
             merge_request: merge_request)
         end
 
         it_behaves_like 'triggers policy bot comment', :scan_finding, true
+
+        context 'when other violation has not been evaluated yet and has no data' do
+          before do
+            other_violation.update!(violation_data: nil)
+          end
+
+          it_behaves_like 'does not trigger policy bot comment'
+
+          context 'when feature flag "save_policy_violation_data" is disabled' do
+            before do
+              stub_feature_flags(save_policy_violation_data: false)
+            end
+
+            it_behaves_like 'triggers policy bot comment', :scan_finding, true
+          end
+        end
       end
     end
 
@@ -274,7 +290,8 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
 
     context 'when target pipeline is nil' do
       let_it_be(:merge_request) do
-        create(:merge_request, source_branch: 'feature', target_branch: 'target-branch')
+        create(:merge_request, source_project: project, target_project: project,
+          source_branch: 'feature', target_branch: 'target-branch')
       end
 
       it_behaves_like 'does not update approvals_required'
@@ -611,7 +628,8 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
 
       context 'when target pipeline is nil' do
         let_it_be(:merge_request) do
-          create(:merge_request, source_branch: 'feature', target_branch: 'target-branch')
+          create(:merge_request, source_project: project, target_project: project,
+            source_branch: 'feature', target_branch: 'target-branch')
         end
 
         it_behaves_like 'does not update approvals_required'

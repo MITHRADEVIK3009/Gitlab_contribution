@@ -7,7 +7,11 @@ RSpec.describe Gitlab::Checks::IntegrationsCheck, feature_category: :source_code
     include_context 'changes access checks context'
     subject(:integration_check) { described_class.new(changes_access) }
 
-    it 'calls gitguardian integration push check validate method' do
+    it 'calls integration push checks validate method' do
+      expect_next_instance_of(::Gitlab::Checks::Integrations::BeyondIdentityCheck) do |instance|
+        expect(instance).to receive(:validate!)
+      end
+
       expect_next_instance_of(::Gitlab::Checks::Integrations::GitGuardianCheck) do |instance|
         expect(instance).to receive(:validate!)
       end

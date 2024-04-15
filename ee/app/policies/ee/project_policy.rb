@@ -12,9 +12,6 @@ module EE
       condition(:security_policy_bot) { user&.security_policy_bot? && team_member? }
 
       with_scope :subject
-      condition(:auto_fix_enabled) { @subject.security_setting&.auto_fix_enabled? }
-
-      with_scope :subject
       condition(:repository_mirrors_enabled) { @subject.feature_available?(:repository_mirrors) }
 
       with_scope :subject
@@ -307,6 +304,15 @@ module EE
         ).has_ability?
       end
 
+      desc 'Custom role on project that enables admin push rules for repositories'
+      condition(:role_enables_admin_push_rules) do
+        ::Auth::MemberRoleAbilityLoader.new(
+          user: @user,
+          resource: @subject,
+          ability: :admin_push_rules
+        ).has_ability?
+      end
+
       condition(:developer_access_to_admin_vulnerability) do
         ::Feature.disabled?(:disable_developer_access_to_admin_vulnerability, subject&.root_namespace) &&
           can?(:developer_access)
@@ -322,7 +328,6 @@ module EE
         ::Feature.enabled?(:fill_in_mr_template, subject) &&
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: subject,
-            current_user: user,
             feature_name: :fill_in_merge_request_template
           ).allowed?
       end
@@ -332,7 +337,6 @@ module EE
         ::Feature.enabled?(:add_ai_summary_for_new_mr, subject) &&
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: subject,
-            current_user: user,
             feature_name: :summarize_new_merge_request
           ).allowed?
       end
@@ -341,7 +345,6 @@ module EE
       condition(:generate_description_enabled) do
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: subject,
-          current_user: user,
           feature_name: :generate_description
         ).allowed?
       end
@@ -387,6 +390,10 @@ module EE
         enable :admin_cicd_variables
       end
 
+      rule { custom_roles_allowed & role_enables_admin_push_rules }.policy do
+        enable :admin_push_rules
+      end
+
       condition(:ci_cancellation_maintainers_only, scope: :subject) do
         project.ci_cancellation_restriction.maintainers_only_allowed?
       end
@@ -403,14 +410,6 @@ module EE
 
       condition(:chat_available_for_user, scope: :global) do
         Ability.allowed?(@user, :access_duo_chat)
-      end
-
-      condition(:membership_for_chat, scope: :global) do
-        unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-          next Ability.allowed?(@user, :read_project, @subject)
-        end
-
-        team_member?
       end
 
       condition(:duo_features_enabled, scope: :subject) { @subject.duo_features_enabled }
@@ -467,6 +466,10 @@ module EE
         enable :admin_iteration
       end
 
+      rule { custom_roles_allowed & can?(:admin_project_member) }.policy do
+        enable :read_member_role
+      end
+
       rule { can?(:read_project) & iterations_available }.enable :read_iteration
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -491,6 +494,13 @@ module EE
 
       rule { security_orchestration_policies_enabled & security_policy_project_available & can_commit_to_security_policy_project }.policy do
         enable :modify_security_policy
+      end
+
+      rule { custom_roles_allowed & security_orchestration_policies_enabled & custom_roles_enables_manage_security_policy_link }.policy do
+        enable :read_security_orchestration_policies
+        enable :read_security_orchestration_policy_project
+        enable :update_security_orchestration_policy_project
+        enable :access_security_and_compliance
       end
 
       rule { security_dashboard_enabled & can?(:developer_access) }.policy do
@@ -558,7 +568,7 @@ module EE
         prevent :read_vulnerability
       end
 
-      rule { security_bot & auto_fix_enabled }.policy do
+      rule { security_bot }.policy do
         enable :push_code
         enable :create_merge_request_from
         enable :create_vulnerability_feedback
@@ -591,7 +601,6 @@ module EE
         enable :read_approvers
         enable :update_approvers
         enable :modify_approvers_rules
-        enable :modify_auto_fix_setting
         enable :modify_merge_request_author_setting
         enable :modify_merge_request_committer_setting
         enable :modify_product_analytics_settings
@@ -738,6 +747,15 @@ module EE
         ).has_ability?
       end
 
+      desc "Custom role on project that enables managing security policy links"
+      condition(:custom_roles_enables_manage_security_policy_link) do
+        ::Auth::MemberRoleAbilityLoader.new(
+          user: @user,
+          resource: @subject,
+          ability: :manage_security_policy_link
+        ).has_ability?
+      end
+
       rule { custom_roles_allowed & custom_role_enables_remove_projects }.policy do
         enable :remove_project
       end
@@ -775,6 +793,8 @@ module EE
 
       rule { (admin | reporter) & project_merge_request_analytics_available }
         .enable :read_project_merge_request_analytics
+
+      rule { admin | reporter }.enable :read_ai_analytics
 
       rule { combined_project_analytics_dashboards_enabled }.enable :read_combined_project_analytics_dashboards
 
@@ -935,16 +955,38 @@ module EE
         enable :write_ai_agents
       end
 
-      rule { membership_for_chat & chat_allowed_for_parent_group & chat_available_for_user }.enable :access_duo_chat
+      rule { can?(:read_project) & chat_allowed_for_parent_group & chat_available_for_user }.policy do
+        enable :access_duo_chat
+      end
 
       rule { can?(:read_project) & duo_features_enabled }.enable :access_duo_features
+
+      desc "Group has saved replies support"
+      condition(:supports_saved_replies) do
+        @subject.supports_saved_replies?
+      end
+
+      rule { supports_saved_replies & developer }.policy do
+        enable :read_saved_replies
+        enable :create_saved_replies
+        enable :destroy_saved_replies
+        enable :update_saved_replies
+      end
+
+      condition(:pre_receive_secret_detection_available) do
+        ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
+      end
+
+      rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
+        enable :enable_pre_receive_secret_detection
+      end
     end
 
     override :lookup_access_level!
     def lookup_access_level!
       return ::Gitlab::Access::NO_ACCESS if needs_new_sso_session?
       return ::Gitlab::Access::NO_ACCESS if visual_review_bot?
-      return ::Gitlab::Access::REPORTER if security_bot? && auto_fix_enabled?
+      return ::Gitlab::Access::REPORTER if security_bot?
 
       super
     end

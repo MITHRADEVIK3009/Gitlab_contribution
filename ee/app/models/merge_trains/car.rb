@@ -5,6 +5,9 @@ module MergeTrains
   class Car < ApplicationRecord
     include Gitlab::Utils::StrongMemoize
     include AfterCommitQueue
+    include IgnorableColumns
+
+    ignore_columns :pipeline_id_convert_to_bigint, remove_with: '17.1', remove_after: '2024-06-14'
 
     # For legacy reasons, each row is a merge train in the database
     self.table_name = 'merge_trains'
@@ -170,14 +173,10 @@ module MergeTrains
     end
 
     def on_ff_train?
-      if ::Feature.enabled?(:fast_forward_merge_trains_support, target_project)
-        commit_sha = merge_request.merge_params.dig('train_ref', 'commit_sha')
-        return false unless commit_sha.present?
+      commit_sha = merge_request.merge_params.dig('train_ref', 'commit_sha')
+      return false unless commit_sha.present?
 
-        active? && pipeline&.sha == commit_sha
-      else
-        false
-      end
+      active? && pipeline&.sha == commit_sha
     end
 
     def train

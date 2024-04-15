@@ -67,7 +67,6 @@ module Gitlab
 
           ::Feature.enable(:ai_global_switch)
           ::Feature.enable(:ai_duo_chat_switch)
-          ::Feature.enable(:summarize_diff_automatically)
           ::Feature.enable(:summarize_my_code_review)
           ::Feature.enable(:automatically_summarize_mr_review)
           ::Feature.enable(:fill_in_mr_template)
@@ -100,9 +99,10 @@ module Gitlab
             path: args[:root_group_path],
             visibility_level: ::Featurable::ENABLED
           }
-          group = Groups::CreateService.new(current_user, group_params).execute
+          response = Groups::CreateService.new(current_user, group_params).execute
+          group = response[:group]
 
-          raise "Failed to create a group: #{group.errors.full_messages}" unless group.persisted?
+          raise "Failed to create a group: #{group.errors.full_messages}" if response.error?
 
           group
         end

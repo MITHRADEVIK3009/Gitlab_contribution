@@ -115,6 +115,14 @@ describe('EE Approvals RuleForm', () => {
       store.state.settings.allowMultiRule = true;
     });
 
+    describe('isBranchRulesEdit set to `true`', () => {
+      it('hides the branch selector', () => {
+        createComponent({ isBranchRulesEdit: true, isMrEdit: false });
+
+        expect(findBranchesValidation().isVisible()).toBe(false);
+      });
+    });
+
     describe('when has protected branch feature', () => {
       describe('with initial rule', () => {
         it('on load, it populates initial protected branch ids', () => {

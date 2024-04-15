@@ -220,6 +220,25 @@ export const TEST_CUSTOM_GROUP_VSD_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE = {
   },
 };
 
+export const TEST_AI_IMPACT_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE = {
+  data: {
+    project: {
+      id: 'gid://gitlab/Project/1',
+      customizableDashboards: {
+        nodes: [
+          getGraphQLDashboard({
+            slug: 'ai_impact',
+            title: 'AI impact analytics',
+            userDefined: false,
+          }),
+        ],
+        __typename: 'CustomizableDashboardConnection',
+      },
+      __typename: 'Project',
+    },
+  },
+};
+
 export const TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE = {
   data: {
     project: {
@@ -572,6 +591,10 @@ export const mockMetaData = {
 
 export const mockUsageMetricsQueryResponse = {
   group: {
+    id: 'gid://gitlab/Group/225',
+    fullName: 'GitLab Org',
+    avatarUrl: '/avatar.png',
+    visibility: 'public',
     __typename: 'Group',
     groups: {
       __typename: 'ValueStreamDashboardCount',
@@ -583,6 +606,12 @@ export const mockUsageMetricsQueryResponse = {
       __typename: 'ValueStreamDashboardCount',
       identifier: 'PROJECTS',
       count: 97,
+      recordedAt: '2023-11-27T21:59:59Z',
+    },
+    users: {
+      __typename: 'ValueStreamDashboardCount',
+      identifier: 'USERS',
+      count: 90,
       recordedAt: '2023-11-27T21:59:59Z',
     },
     issues: {
@@ -606,6 +635,16 @@ export const mockUsageMetricsQueryResponse = {
   },
 };
 
+export const mockUsageNamespaceData = {
+  id: 225,
+  avatarUrl: '/avatar.png',
+  fullName: 'GitLab Org',
+  namespaceType: 'Group',
+  visibilityLevelIcon: 'earth',
+  visibilityLevelTooltip:
+    'Public - The group and any public projects can be viewed without any authentication.',
+};
+
 export const mockUsageMetrics = [
   {
     identifier: 'groups',
@@ -623,6 +662,15 @@ export const mockUsageMetrics = [
     options: {
       title: 'Projects',
       titleIcon: 'project',
+    },
+  },
+  {
+    identifier: 'users',
+    value: 90,
+    recordedAt: '2023-11-27T21:59:59Z',
+    options: {
+      title: 'Users',
+      titleIcon: 'user',
     },
   },
   {
@@ -668,6 +716,12 @@ export const mockUsageMetricsNoData = [
     options: { title: 'Projects', titleIcon: 'project' },
   },
   {
+    identifier: 'users',
+    value: 0,
+    recordedAt: undefined,
+    options: { title: 'Users', titleIcon: 'user' },
+  },
+  {
     identifier: 'issues',
     value: 0,
     recordedAt: undefined,
@@ -686,3 +740,8 @@ export const mockUsageMetricsNoData = [
     options: { title: 'Pipelines', titleIcon: 'pipeline' },
   },
 ];
+
+export const mockUsageOverviewData = {
+  namespace: mockUsageNamespaceData,
+  metrics: mockUsageMetrics,
+};

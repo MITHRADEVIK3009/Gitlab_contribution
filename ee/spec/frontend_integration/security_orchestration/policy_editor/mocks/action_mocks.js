@@ -29,6 +29,7 @@ actions:
     role_approvers:
       - developer
 approval_settings:
+  block_branch_modification: true
   prevent_pushing_and_force_pushing: true
 `;
 
@@ -44,6 +45,7 @@ actions:
     user_approvers_ids:
       - ${USER.id}
 approval_settings:
+  block_branch_modification: true
   prevent_pushing_and_force_pushing: true
 `;
 
@@ -51,6 +53,9 @@ export const mockGroupApproversApprovalManifest = `type: approval_policy
 name: ''
 description: ''
 enabled: true
+policy_scope:
+  projects:
+    excluding: []
 rules:
   - type: ''
 actions:
@@ -59,6 +64,7 @@ actions:
     group_approvers_ids:
       - ${GROUP.id}
 approval_settings:
+  block_branch_modification: true
   prevent_pushing_and_force_pushing: true
 `;
 
@@ -92,6 +98,23 @@ export const mockDastActionScanExecutionManifest = `type: scan_execution_policy
 name: ''
 description: ''
 enabled: true
+rules:
+  - type: pipeline
+    branches:
+      - '*'
+actions:
+  - scan: dast
+    site_profile: ''
+    scanner_profile: ''
+`;
+
+export const mockGroupDastActionScanExecutionManifest = `type: scan_execution_policy
+name: ''
+description: ''
+enabled: true
+policy_scope:
+  projects:
+    excluding: []
 rules:
   - type: pipeline
     branches:

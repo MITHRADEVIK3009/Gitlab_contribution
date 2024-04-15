@@ -62,6 +62,10 @@ module EE
 
       has_one :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace',
         foreign_key: :root_namespace_id, inverse_of: :namespace
+      has_many :remote_development_namespace_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+        foreign_key: 'namespace_id',
+        inverse_of: :namespace
 
       scope :include_gitlab_subscription, -> { includes(:gitlab_subscription) }
       scope :include_gitlab_subscription_with_hosted_plan, -> { includes(gitlab_subscription: :hosted_plan) }
@@ -74,10 +78,22 @@ module EE
            .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
-      scope :in_default_plan, -> do
+      scope :not_in_default_plan, -> do
         left_joins(gitlab_subscription: :hosted_plan)
-          .where(plans: { name: [nil, *::Plan.default_plans] })
+          .where.not(plans: { name: [nil, *::Plan.default_plans] })
           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
+      end
+
+      scope :not_duo_pro_or_no_add_on, -> do
+        # We return any namespace that does not have a duo pro add on.
+        # We get all namespaces that do not have an add on from the left_joins and the
+        # or nil condition preserves the unmatched data what would be removed due to the not eq
+        # condition without it.
+        left_joins(:subscription_add_on_purchases)
+          .where(
+            GitlabSubscriptions::AddOnPurchase.arel_table[:subscription_add_on_id].not_eq(
+              GitlabSubscriptions::AddOn.code_suggestions.pick(:id)
+            ).or(GitlabSubscriptions::AddOnPurchase.arel_table[:subscription_add_on_id].eq(nil)))
       end
 
       scope :eligible_for_trial, -> do
@@ -255,7 +271,9 @@ module EE
     end
 
     def read_only?
-      over_storage_limit? || ::Namespaces::FreeUserCap::Enforcement.new(root_ancestor).over_limit?
+      over_storage_limit? ||
+        ::Namespaces::FreeUserCap::Enforcement.new(root_ancestor).over_limit? ||
+        (block_seat_overages? && seat_overage?)
     end
 
     def total_repository_size_excess
@@ -511,8 +529,13 @@ module EE
     def user_cap_available?
       return false unless group_namespace?
       return false unless ::Gitlab.com?
+      return false if ramon?
 
       ::Feature.enabled?(:saas_user_caps, root_ancestor)
+    end
+
+    def ramon?
+      ::Feature.enabled?(:ramon, self, type: :wip)
     end
 
     def block_seat_overages?
@@ -527,10 +550,21 @@ module EE
       false
     end
 
-    def all_security_orchestration_policy_configurations
+    def delete_redundant_policy_projects?
+      ::Feature.enabled?(:security_policies_unassign_redundant_policy_projects, self)
+    end
+    strong_memoize_attr :delete_redundant_policy_projects?
+
+    def all_security_orchestration_policy_configurations(include_invalid: false)
       return Array.wrap(security_orchestration_policy_configuration) if self_and_ancestor_ids.blank?
 
-      security_orchestration_policies_for_namespaces(self_and_ancestor_ids)
+      security_orchestration_policies_for_namespaces(self_and_ancestor_ids, include_invalid: include_invalid)
+    end
+
+    def all_descendant_security_orchestration_policy_configurations
+      return [] if self_and_descendant_ids.blank?
+
+      security_orchestration_policies_for_namespaces(self_and_descendant_ids)
     end
 
     def all_inherited_security_orchestration_policy_configurations
@@ -576,11 +610,14 @@ module EE
 
     private
 
-    def security_orchestration_policies_for_namespaces(namespace_ids)
-      ::Security::OrchestrationPolicyConfiguration
+    def security_orchestration_policies_for_namespaces(namespace_ids, include_invalid: false)
+      configurations = ::Security::OrchestrationPolicyConfiguration
         .for_namespace(namespace_ids)
         .with_project_and_namespace
-        .select { |configuration| configuration&.policy_configuration_valid? }
+
+      return configurations if include_invalid
+
+      configurations.select { |configuration| configuration&.policy_configuration_valid? }
     end
 
     def any_project_with_shared_runners_enabled_with_cte?

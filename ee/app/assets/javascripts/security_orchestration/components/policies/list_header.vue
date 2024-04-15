@@ -53,9 +53,7 @@ export default {
       return this.approvalPolicyNameBannerVisible || !this.breakingChangesBannerEnabled;
     },
     feedbackBannerEnabled() {
-      return (
-        this.glFeatures.securityPoliciesPolicyScope || this.glFeatures.compliancePipelineInPolicies
-      );
+      return this.glFeatures.compliancePipelineInPolicies;
     },
     breakingChangesBannerEnabled() {
       return this.glFeatures.securityPoliciesBreakingChanges;

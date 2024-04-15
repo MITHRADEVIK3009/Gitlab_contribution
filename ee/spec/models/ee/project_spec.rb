@@ -1907,7 +1907,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       context 'when rules are not scoped' do
-        it 'returns empty array' do
+        it 'returns empty array', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444703' do
           expect(project.visible_user_defined_inapplicable_rules('stable-1')).to be_empty
         end
       end
@@ -3371,6 +3371,21 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#permanent_deletion_date' do
+    let(:project) { create(:project) }
+    let(:date) { 2.days.from_now }
+
+    before do
+      stub_application_setting(deletion_adjourned_period: 5)
+    end
+
+    it 'returns the sum of the date passed as argument and the deletion_adjourned_period set in application setting' do
+      expected_date = date + 5.days
+
+      expect(project.permanent_deletion_date(date)).to eq(expected_date)
+    end
+  end
+
   describe 'calculate template repositories' do
     let(:group1) { create(:group) }
     let(:group2) { create(:group) }
@@ -3659,6 +3674,12 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         end
 
         it { is_expected.to be_empty }
+
+        context 'when including invalid configurations' do
+          subject { project.all_security_orchestration_policy_configurations(include_invalid: true) }
+
+          it { is_expected.to contain_exactly(project_security_orchestration_policy_configuration) }
+        end
       end
 
       context 'when configuration is valid' do
@@ -4470,6 +4491,35 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#supports_saved_replies?' do
+    subject(:supported) { project.supports_saved_replies? }
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(project_saved_replies_flag: false)
+        stub_licensed_features(project_saved_replies: true)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when license is invalid' do
+      before do
+        stub_licensed_features(project_saved_replies: false)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when license is valid' do
+      before do
+        stub_licensed_features(project_saved_replies: true)
+      end
+
+      it { is_expected.to eq(true) }
     end
   end
 end

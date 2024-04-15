@@ -8,12 +8,12 @@ module Subscriptions
       include GoogleAnalyticsCSP
       include RegistrationsTracking
       include ::Gitlab::Utils::StrongMemoize
+      include SafeFormatHelper
 
       layout 'minimal'
 
       skip_before_action :set_confirm_warning
       before_action :check_feature_available!
-      before_action :authenticate_user!
 
       feature_category :purchase
       urgency :low
@@ -37,10 +37,9 @@ module Subscriptions
 
         if @result.success?
           # lead and trial created
+          flash[:success] = success_flash_message
 
-          track_event('duo_pro_trial_registration_success')
-
-          redirect_to group_path(@result.payload[:namespace])
+          redirect_to group_usage_quotas_path(@result.payload[:namespace], anchor: 'code-suggestions-usage-tab')
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoProService::NO_SINGLE_NAMESPACE
           # lead created, but we now need to select namespace and then apply a trial
           redirect_to new_trials_duo_pro_path(@result.payload[:trial_selection_params])
@@ -56,8 +55,6 @@ module Subscriptions
           render :step_namespace_failed
         else
           # trial creation failed
-          track_event('duo_pro_trial_registration_failure')
-
           params[:namespace_id] = @result.payload[:namespace_id]
 
           render :trial_failed
@@ -66,15 +63,14 @@ module Subscriptions
 
       private
 
-      def authenticate_user!
-        return if current_user
-
-        redirect_to new_trial_registration_path(glm_tracking_params), alert: I18n.t('devise.failure.unauthenticated')
+      def eligible_namespaces
+        @eligible_namespaces = Users::DuoProTrialEligibleNamespacesFinder.new(current_user).execute
       end
 
       def check_feature_available!
         if Feature.enabled?(:duo_pro_trials, current_user, type: :wip) &&
-            ::Gitlab::Saas.feature_available?(:subscriptions_trials)
+            ::Gitlab::Saas.feature_available?(:subscriptions_trials) &&
+            eligible_namespaces.any?
           return
         end
 
@@ -99,6 +95,19 @@ module Subscriptions
 
       def trial_params
         params.permit(:new_group_name, :namespace_id, :trial_entity, :glm_source, :glm_content).to_h
+      end
+
+      def success_flash_message
+        safe_format(
+          s_(
+            'DuoProTrial|You have successfully created a trial subscription for GitLab Duo Pro. ' \
+            'It will expire on %{exp_date}.%{new_line}To get started, enable the GitLab Duo Pro ' \
+            'add-on for team members on this page by turning on the toggle for each team member. ' \
+            "The subscription may take a minute to sync, so refresh the page if it's not visible yet."
+          ),
+          exp_date: 30.days.from_now.strftime('%Y-%m-%d'),
+          new_line: helpers.tag.br
+        )
       end
     end
   end

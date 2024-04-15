@@ -37,7 +37,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
 
     let(:additional_maintainer_permissions) do
-      %i[push_code_to_protected_branches modify_auto_fix_setting]
+      %i[push_code_to_protected_branches]
     end
 
     let(:auditor_permissions) do
@@ -847,50 +847,18 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       ]
     end
 
-    context 'when auto_fix feature is enabled' do
-      context 'when licensed feature is enabled' do
-        before do
-          stub_licensed_features(vulnerability_auto_fix: true)
-        end
-
-        it { is_expected.to be_allowed(*permissions) }
-
-        context 'when feature flag is disabled' do
-          before do
-            stub_feature_flags(security_auto_fix: false)
-          end
-
-          it { is_expected.to be_disallowed(*permissions) }
-        end
-      end
-
-      context 'when licensed feature is disabled' do
-        before do
-          stub_licensed_features(vulnerability_auto_fix: false)
-        end
-
-        it { is_expected.to be_disallowed(*permissions) }
-      end
-    end
-
-    context 'when auto_fix feature is disabled' do
-      before do
-        stub_licensed_features(vulnerability_auto_fix: true)
-        project.security_setting.update!(auto_fix_dependency_scanning: false, auto_fix_container_scanning: false)
-      end
-
-      it { is_expected.to be_disallowed(*permissions) }
-    end
-
     context 'when project does not have a security_setting' do
       before do
-        stub_licensed_features(vulnerability_auto_fix: true)
         project.security_setting.delete
         project.reload
       end
 
-      it do
-        is_expected.to be_disallowed(*permissions)
+      it { is_expected.to be_allowed(*permissions) }
+
+      context 'with user other than security bot' do
+        let_it_be(:current_user) { create(:user) }
+
+        it { is_expected.to be_disallowed(*permissions) }
       end
     end
   end
@@ -1525,6 +1493,18 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
 
     it { is_expected.not_to be_allowed(:read_dora4_analytics) }
+  end
+
+  describe ':read_ai_analytics' do
+    let(:current_user) { reporter }
+
+    it { is_expected.to be_allowed(:read_ai_analytics) }
+
+    context 'when user is a guest' do
+      let(:current_user) { guest }
+
+      it { is_expected.not_to be_allowed(:read_ai_analytics) }
+    end
   end
 
   describe ':read_code_review_analytics' do
@@ -2568,6 +2548,57 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
   end
 
+  describe 'read_member_role' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be_with_reload(:project) { private_project_in_group }
+    let_it_be_with_reload(:current_user) { create(:user) }
+
+    let(:permission) { :read_member_role }
+
+    where(:role, :allowed) do
+      :guest      | false
+      :reporter   | false
+      :developer  | false
+      :maintainer | true
+      :auditor    | false
+      :owner      | true
+      :admin      | true
+    end
+
+    with_them do
+      before do
+        if role == :admin
+          current_user.update!(admin: true)
+        elsif role == :auditor
+          current_user.update!(auditor: true)
+        else
+          create(:project_member, role, source: project, user: current_user)
+        end
+
+        enable_admin_mode!(current_user) if role == :admin
+      end
+
+      context 'when custom_roles feature flag is enabled' do
+        before do
+          stub_licensed_features(custom_roles: true)
+        end
+
+        it do
+          is_expected.to(allowed ? be_allowed(permission) : be_disallowed(permission))
+        end
+      end
+
+      context 'when custom_roles feature flag is disabled' do
+        before do
+          stub_feature_flags(custom_roles: false)
+        end
+
+        it { is_expected.to be_disallowed(permission) }
+      end
+    end
+  end
+
   context 'hidden projects' do
     let(:project) { create(:project, :repository, hidden: true) }
     let(:current_user) { create(:user) }
@@ -2604,6 +2635,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     let(:member_role_abilities) { {} }
     let(:allowed_abilities) { [] }
+    let(:disallowed_abilities) { [] }
     let(:current_user) { guest }
     let(:licensed_features) { {} }
 
@@ -2618,11 +2650,11 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
 
     shared_examples 'custom roles abilities' do
-      context 'without custom_roles license enabled' do
+      context 'with custom_roles license disabled' do
         before do
           create_member_role(group_member_guest)
 
-          stub_licensed_features(custom_roles: false)
+          stub_licensed_features(licensed_features.merge(custom_roles: false))
         end
 
         it { is_expected.to be_disallowed(*allowed_abilities) }
@@ -2640,6 +2672,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             end
 
             it { is_expected.to be_allowed(*allowed_abilities) }
+            it { is_expected.to be_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
@@ -2654,6 +2687,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             end
 
             it { is_expected.to be_allowed(*allowed_abilities) }
+            it { is_expected.to be_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
@@ -2765,6 +2799,21 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       it_behaves_like 'custom roles abilities'
     end
 
+    context 'for a member role with `manage_security_policy_link` true' do
+      let(:member_role_abilities) { { manage_security_policy_link: true } }
+      let(:licensed_features) { { security_orchestration_policies: true } }
+      let(:allowed_abilities) do
+        [:read_security_orchestration_policies, :update_security_orchestration_policy_project,
+         :access_security_and_compliance]
+      end
+
+      let(:disallowed_abilities) do
+        [:modify_security_policy]
+      end
+
+      it_behaves_like 'custom roles abilities'
+    end
+
     context 'when a user is assigned to custom roles in both group and project' do
       before do
         stub_licensed_features(custom_roles: true, dependency_scanning: true)
@@ -2780,6 +2829,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     context 'for a custom role with the `admin_cicd_variables` ability' do
       let(:member_role_abilities) { { admin_cicd_variables: true } }
       let(:allowed_abilities) { [:admin_cicd_variables] }
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a custom role with the `admin_push_rules` ability' do
+      let(:member_role_abilities) { { admin_push_rules: true } }
+      let(:allowed_abilities) { [:admin_push_rules] }
 
       it_behaves_like 'custom roles abilities'
     end
@@ -3434,7 +3490,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
   describe 'access_duo_chat' do
     let_it_be(:current_user) { create(:user) }
-    let(:project) { create(:project, group: group) }
+    let(:project) { create(:project, :public, group: group) }
 
     subject { described_class.new(current_user, project) }
 
@@ -3460,10 +3516,24 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         context 'when user is not a member of the parent group' do
           context 'when the user has AI enabled via another group' do
-            it 'is disallowed' do
+            before do
               allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(true)
+            end
 
-              is_expected.to be_disallowed(:access_duo_chat)
+            context 'user can view project' do
+              it 'is allowed' do
+                is_expected.to be_allowed(:access_duo_chat)
+              end
+            end
+
+            context 'user cannot view project' do
+              before do
+                project.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
+              end
+
+              it 'is not allowed' do
+                is_expected.to be_disallowed(:access_duo_chat)
+              end
             end
           end
         end
@@ -3482,24 +3552,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           end
         end
       end
-
-      context 'when group has not AI enabled' do
-        context 'when user has AI enabled' do
-          before do
-            allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(true)
-          end
-
-          context 'when container is a group' do
-            include_context 'with experiment features disabled for group'
-
-            it 'returns false' do
-              allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(true)
-
-              is_expected.to be_disallowed(:access_duo_chat)
-            end
-          end
-        end
-      end
     end
 
     context 'for self-managed' do
@@ -3513,7 +3565,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
 
       context 'when not on .org or .com' do
-        where(:licensed, :instance_level_ai_beta_features_enabled, :cs_matcher) do
+        where(:licensed, :duo_features_enabled, :duo_chat_matcher) do
           true  | false | be_disallowed(policy)
           true  | true  | be_allowed(policy)
           false | false | be_disallowed(policy)
@@ -3523,11 +3575,11 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         with_them do
           before do
             allow(::Gitlab).to receive(:org_or_com?).and_return(false)
-            stub_ee_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+            stub_ee_application_setting(duo_features_enabled: duo_features_enabled)
             stub_licensed_features(ai_chat: licensed)
           end
 
-          it { is_expected.to cs_matcher }
+          it { is_expected.to duo_chat_matcher }
         end
       end
     end
@@ -3687,6 +3739,69 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     with_them do
       before do
         stub_saas_features(google_cloud_support: saas_feature_enabled)
+      end
+
+      it { is_expected.to match_expected_result }
+    end
+  end
+
+  context 'saved replies permissions' do
+    let(:current_user) { owner }
+
+    context 'when project_saved_replies_flag feature flag is disabled' do
+      before do
+        stub_feature_flags(project_saved_replies_flag: false)
+      end
+
+      it { is_expected.to be_disallowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+    end
+
+    context 'when no license is present' do
+      before do
+        stub_licensed_features(project_saved_replies: false)
+      end
+
+      it { is_expected.to be_disallowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+    end
+
+    context 'with correct license' do
+      before do
+        stub_licensed_features(project_saved_replies: true)
+      end
+
+      it { is_expected.to be_allowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+
+      context 'when the user is a developer' do
+        let(:current_user) { developer }
+
+        it { is_expected.to be_allowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+      end
+
+      context 'when the user is a guest member of the project' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_disallowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+      end
+    end
+  end
+
+  describe 'enable_pre_receive_secret_detection' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
+      project | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
+      project | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
+      project | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      project | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
+      false   | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
+      false   | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
+      false   | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      false   | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
+    end
+
+    with_them do
+      before do
+        stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
       end
 
       it { is_expected.to match_expected_result }

@@ -6,7 +6,11 @@ import Vuex from 'vuex';
 import VueApollo from 'vue-apollo';
 import TanukiBotChatApp from 'ee/ai/tanuki_bot/components/app.vue';
 import DuoChatCallout from 'ee/ai/components/global_callout/duo_chat_callout.vue';
-import { GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAN_MESSAGE } from 'ee/ai/constants';
+import {
+  GENIE_CHAT_RESET_MESSAGE,
+  GENIE_CHAT_CLEAN_MESSAGE,
+  GENIE_CHAT_CLEAR_MESSAGE,
+} from 'ee/ai/constants';
 import { TANUKI_BOT_TRACKING_EVENT_NAME } from 'ee/ai/tanuki_bot/constants';
 import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completion_response.subscription.graphql';
 import chatMutation from 'ee/ai/graphql/chat.mutation.graphql';
@@ -67,7 +71,6 @@ describe('GitLab Duo Chat', () => {
   const createComponent = ({
     initialState = {},
     propsData = { userId: MOCK_USER_ID, resourceId: MOCK_RESOURCE_ID },
-    glFeatures = { duoChatCallout: true },
   } = {}) => {
     const store = new Vuex.Store({
       actions: actionSpies,
@@ -87,9 +90,6 @@ describe('GitLab Duo Chat', () => {
       store,
       apolloProvider,
       propsData,
-      provide: {
-        glFeatures,
-      },
     });
   };
 
@@ -140,10 +140,9 @@ describe('GitLab Duo Chat', () => {
       expect(findGlDuoChat().exists()).toBe(true);
     });
 
-    it('sets correct `badge-type` and `badge-help-page-url` props on the chat compnent', () => {
+    it('sets correct `badge-type` and `badge-help-page-url` props on the chat component', () => {
       createComponent();
-      expect(findGlDuoChat().props('badgeType')).toBe('beta');
-      expect(findGlDuoChat().props('badgeHelpPageUrl')).toContain('#beta');
+      expect(findGlDuoChat().props('badgeType')).toBe(null);
     });
 
     it('renders the duo-chat-callout component', () => {
@@ -175,7 +174,7 @@ describe('GitLab Duo Chat', () => {
         findGlDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
         expect(actionSpies.setLoading).toHaveBeenCalled();
       });
-      it.each([GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAN_MESSAGE])(
+      it.each([GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAN_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE])(
         'does not set loading to `true` for "%s" message',
         async (msg) => {
           actionSpies.setLoading.mockReset();
@@ -235,21 +234,24 @@ describe('GitLab Duo Chat', () => {
         });
       });
 
-      it('refetches the `aiMessages` if the prompt is `/clean` and does not call addDuoChatMessage', async () => {
-        createComponent();
+      it.each([GENIE_CHAT_CLEAN_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE])(
+        'refetches the `aiMessages` if the prompt is "%s" and does not call addDuoChatMessage',
+        async (prompt) => {
+          createComponent();
 
-        await waitForPromises();
+          await waitForPromises();
 
-        queryHandlerMock.mockClear();
-        actionSpies.addDuoChatMessage.mockClear();
+          queryHandlerMock.mockClear();
+          actionSpies.addDuoChatMessage.mockClear();
 
-        findGlDuoChat().vm.$emit('send-chat-prompt', GENIE_CHAT_CLEAN_MESSAGE);
+          findGlDuoChat().vm.$emit('send-chat-prompt', prompt);
 
-        await waitForPromises();
+          await waitForPromises();
 
-        expect(queryHandlerMock).toHaveBeenCalled();
-        expect(actionSpies.addDuoChatMessage).not.toHaveBeenCalled();
-      });
+          expect(queryHandlerMock).toHaveBeenCalled();
+          expect(actionSpies.addDuoChatMessage).not.toHaveBeenCalled();
+        },
+      );
 
       describe('tracking on mutation', () => {
         let trackingSpy;
@@ -269,7 +271,7 @@ describe('GitLab Duo Chat', () => {
           await waitForPromises();
           expect(trackingSpy).toHaveBeenCalled();
         });
-        it.each([GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAN_MESSAGE])(
+        it.each([GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAN_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE])(
           'does not track if the sent message is "%s"',
           async (msg) => {
             createComponent();

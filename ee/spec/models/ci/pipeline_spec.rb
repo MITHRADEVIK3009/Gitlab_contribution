@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
+  include Ci::SourcePipelineHelpers
   using RSpec::Parameterized::TableSyntax
 
   let(:user) { create(:user) }
@@ -972,6 +973,43 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     end
   end
 
+  describe '#opened_merge_requests_with_head_sha' do
+    let_it_be(:non_head_sha) { OpenSSL::Digest.hexdigest('SHA256', 'foo') }
+    let_it_be(:merge_request) do
+      create(:merge_request, :opened, source_project: project, source_branch: 'feature', target_branch: 'master')
+    end
+
+    let!(:other_merge_request) do
+      create(:merge_request, :opened, source_project: project, source_branch: 'feature', target_branch: 'merge-test')
+    end
+
+    let!(:closed_merge_request) do
+      create(:merge_request, :closed, source_project: project, source_branch: 'feature', target_branch: 'merged-target')
+    end
+
+    before do
+      create(:merge_request_diff_commit,
+        merge_request_diff: merge_request.merge_request_diff,
+        sha: non_head_sha,
+        relative_order: 5
+      )
+    end
+
+    subject(:opened_merge_requests_with_head_sha) { pipeline.opened_merge_requests_with_head_sha }
+
+    context 'when the pipeline ran for head_sha' do
+      let(:pipeline) { create(:ci_pipeline, project: project, ref: 'feature', sha: merge_request.diff_head_sha) }
+
+      it { is_expected.to contain_exactly(merge_request, other_merge_request) }
+    end
+
+    context 'when the pipeline did not run for head_sha' do
+      let(:pipeline) { create(:ci_pipeline, project: project, ref: 'feature', sha: non_head_sha) }
+
+      it { is_expected.to be_empty }
+    end
+  end
+
   describe '#has_all_security_policies_reports?', feature_category: :security_policy_management do
     subject { pipeline.has_all_security_policies_reports? }
 
@@ -1037,6 +1075,30 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     end
   end
 
+  describe '#has_security_findings_in_self_and_descendants?' do
+    subject { pipeline.has_security_findings_in_self_and_descendants? }
+
+    let_it_be(:child_pipeline) { create(:ci_pipeline, project: project, source: :parent_pipeline) }
+
+    before do
+      create_source_pipeline(pipeline, child_pipeline)
+    end
+
+    context 'when a child_pipeline has security_findings' do
+      before do
+        create(:security_finding,
+          scan: create(:security_scan, status: :succeeded, project: project, pipeline: child_pipeline)
+        )
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when a child_pipeline does not have security_findings' do
+      it { is_expected.to be_falsey }
+    end
+  end
+
   describe '#triggered_for_ondemand_dast_scan?' do
     let(:pipeline_params) { { source: :ondemand_dast_scan, config_source: :parameter_source } }
     let(:pipeline) { build(:ci_pipeline, pipeline_params) }
@@ -1077,6 +1139,43 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
       end
 
       it { is_expected.to eq(true) }
+    end
+  end
+
+  describe '#vulnerability_findings' do
+    subject(:vulnerability_findings) { pipeline.vulnerability_findings }
+
+    let_it_be(:other_pipeline) { create(:ci_pipeline) }
+    let_it_be(:initial_pipeline_finding) do
+      create(
+        :vulnerabilities_finding,
+        pipeline: pipeline,
+        latest_pipeline_id: other_pipeline.id
+      ).tap { |finding| create(:vulnerabilities_finding_pipeline, finding: finding, pipeline: other_pipeline) }
+    end
+
+    let_it_be(:latest_pipeline_finding) do
+      create(
+        :vulnerabilities_finding,
+        pipeline: other_pipeline,
+        latest_pipeline_id: pipeline.id
+      ).tap { |finding| create(:vulnerabilities_finding_pipeline, finding: finding, pipeline: pipeline) }
+    end
+
+    # When the FF is on, we simulate having dropped the table by
+    # raising an exception
+    it 'raises an exception when the FF is on' do
+      expect { vulnerability_findings }.to raise_error NotImplementedError
+    end
+
+    context 'with deprecate_vulnerability_occurrence_pipelines FF disabled' do
+      let(:expected_findings) { [initial_pipeline_finding, latest_pipeline_finding] }
+
+      before do
+        stub_feature_flags(deprecate_vulnerability_occurrence_pipelines: false)
+      end
+
+      it { is_expected.to match_array expected_findings }
     end
   end
 

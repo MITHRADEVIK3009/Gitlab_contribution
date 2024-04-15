@@ -48,6 +48,7 @@ module EE
       has_one :index_status, class_name: 'Elastic::GroupIndexStatus', foreign_key: :namespace_id, dependent: :destroy
       has_one :google_cloud_platform_workload_identity_federation_integration, class_name: 'Integrations::GoogleCloudPlatform::WorkloadIdentityFederation'
       has_many :external_audit_event_destinations, class_name: "AuditEvents::ExternalAuditEventDestination", foreign_key: 'namespace_id'
+      has_many :external_audit_event_streaming_destinations, class_name: "AuditEvents::Group::ExternalStreamingDestination", foreign_key: 'group_id'
       has_many :google_cloud_logging_configurations, class_name: "AuditEvents::GoogleCloudLoggingConfiguration",
         foreign_key: 'namespace_id',
         inverse_of: :group
@@ -94,8 +95,9 @@ module EE
         to: :namespace_settings, allow_nil: true
 
       delegate :experiment_settings_allowed?, to: :namespace_settings
-      delegate :product_analytics_settings_allowed?, to: :namespace_settings
       delegate :user_cap_enabled?, to: :namespace_settings
+
+      delegate :disable_personal_access_tokens=, to: :namespace_settings
 
       delegate :wiki_access_level, :wiki_access_level=, to: :group_feature, allow_nil: true
 
@@ -248,8 +250,12 @@ module EE
         provisioned_users.service_account
       end
 
-      def epic_synced_with_work_item_enabled?
-        ::Feature.enabled?(:epic_creation_with_synced_work_item, self, type: :wip)
+      def epic_sync_to_work_item_enabled?
+        ::Feature.enabled?(:sync_epic_to_work_item, self, type: :wip)
+      end
+
+      def work_item_sync_to_epic_enabled?
+        ::Feature.enabled?(:sync_work_item_to_epic, self, type: :wip)
       end
     end
 
@@ -263,7 +269,7 @@ module EE
 
     override :supports_saved_replies?
     def supports_saved_replies?
-      ::Feature.enabled?(:group_saved_replies_flag, self, type: :wip) && licensed_feature_available?(:group_saved_replies)
+      ::Feature.enabled?(:group_saved_replies_flag, self, type: :beta) && licensed_feature_available?(:group_saved_replies)
     end
 
     def licensed_ai_features_available?
@@ -274,7 +280,7 @@ module EE
       def groups_user_can(groups, user, action, same_root: false)
         # If :use_traversal_ids is enabled we can use filter optmization
         # to skip some permission check queries in group descendants.
-        if same_root && can_use_epics_filtering_optimization?(groups)
+        if same_root && can_use_epics_filtering_optimization?(groups, action)
           filter_groups_user_can(groups: groups, user: user, action: action)
         else
           groups = ::Gitlab::GroupPlansPreloader.new.preload(groups)
@@ -285,13 +291,12 @@ module EE
           # https://gitlab.com/gitlab-org/gitlab/issues/11539
           preset_root_ancestor_for(groups) if same_root
 
-          DeclarativePolicy.user_scope do
-            groups.select { |group| Ability.allowed?(user, action, group) }
-          end
+          super
         end
       end
 
-      def can_use_epics_filtering_optimization?(groups)
+      def can_use_epics_filtering_optimization?(groups, action)
+        return false unless ALLOWED_ACTIONS_TO_USE_FILTERING_OPTIMIZATION.include?(action)
         return false unless groups.any?
 
         groups.first.use_traversal_ids?
@@ -335,8 +340,6 @@ module EE
       #
       # More information at https://gitlab.com/gitlab-org/gitlab/-/issues/367868#note_1027151497
       def filter_groups_user_can(groups:, user:, action:)
-        return ::Group.none unless ALLOWED_ACTIONS_TO_USE_FILTERING_OPTIMIZATION.include?(action)
-
         top_level_group = groups.first&.root_ancestor
 
         return ::Group.none unless top_level_group
@@ -560,6 +563,16 @@ module EE
       gitlab_subscription.seats >= (billable_ids.count + new_invites.count)
     end
 
+    def seat_overage?
+      return false unless gitlab_subscription
+
+      members_count = billable_members_count_with_reactive_cache
+
+      return false unless members_count
+
+      gitlab_subscription.seats < members_count
+    end
+
     def calculate_reactive_cache
       billable_members_count
     end
@@ -619,14 +632,24 @@ module EE
         ::Gitlab::CurrentSettings.deletion_adjourned_period > 0
     end
 
+    def permanent_deletion_date(date)
+      date + ::Gitlab::CurrentSettings.deletion_adjourned_period.days
+    end
+
     def vulnerabilities
       ::Vulnerability.where(
         project: ::Project.for_group_and_its_subgroups(self).without_deleted
       )
     end
 
-    def vulnerability_reads
+    def vulnerability_reads(use_traversal_ids: false)
+      return ::Vulnerabilities::Read.by_group(self) if use_traversal_ids
+
       ::Vulnerabilities::Read.where(namespace_id: self_and_descendants.select(:id))
+    end
+
+    def next_traversal_ids
+      traversal_ids.dup.tap { |ids| ids[-1] += 1 }
     end
 
     def vulnerability_scanners
@@ -982,6 +1005,18 @@ module EE
       current_user_role = max_member_access(current_user)
 
       access_level > current_user_role
+    end
+
+    def code_suggestions_purchased?
+      ::GitlabSubscriptions::AddOnPurchase.active.for_gitlab_duo_pro.exists?(namespace_id: id)
+    end
+
+    # Disable personal access tokens for enterprise users of this group
+    def disable_personal_access_tokens?
+      ::Feature.enabled?(:enterprise_disable_personal_access_tokens, self) &&
+        root? &&
+        licensed_feature_available?(:disable_personal_access_tokens) &&
+        namespace_settings.disable_personal_access_tokens?
     end
 
     private

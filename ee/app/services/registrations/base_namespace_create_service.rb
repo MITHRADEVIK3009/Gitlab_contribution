@@ -15,13 +15,22 @@ module Registrations
     attr_reader :user, :params, :project, :group
 
     def after_successful_group_creation(group_track_action:)
+      ::Groups::CreateEventWorker.perform_async(group.id, user.id, :created)
       Gitlab::Tracking.event(self.class.name, group_track_action, namespace: group, user: user)
       ::Onboarding::Progress.onboard(group)
 
       experiment(:phone_verification_for_low_risk_users, user: user).track(:assignment, namespace: group)
+      experiment(:signup_intent_step_one, actor: user).track(:assignment, namespace: group)
 
-      experiment(:trial_discover_page, actor: user).track(:assignment, namespace: group) if onboarding_status.trial?
+      # TODO: As the next step in https://gitlab.com/gitlab-org/gitlab/-/issues/435745, we can merely call
+      # a variation of the user.onboarding_status_initial_registration_type == REGISTRATION_TYPE[:trial]
+      # (initial_trial?) here.
+      if onboarding_status.trial_from_the_beginning?
+        experiment(:trial_discover_page, actor: user).track(:assignment, namespace: group)
+      end
 
+      # TODO: As the next step in https://gitlab.com/gitlab-org/gitlab/-/issues/435745, we can merely call
+      # a variation of the user.onboarding_status_registration_type == REGISTRATION_TYPE[:trial] (trial?) here.
       apply_trial if onboarding_status.trial_onboarding_flow?
     end
 
@@ -59,14 +68,11 @@ module Registrations
         :name,
         :path,
         :visibility_level
-      ).merge(
-        create_event: true,
-        setup_for_company: user.setup_for_company
-      )
+      ).merge(setup_for_company: user.setup_for_company)
     end
 
     def onboarding_status
-      @onboarding_status ||= ::Onboarding::Status.new(params, nil, nil)
+      @onboarding_status ||= ::Onboarding::Status.new(params, nil, user)
     end
   end
 end

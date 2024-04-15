@@ -4,12 +4,16 @@ query getUsageOverview(
   $endDate: Date!
   $includeGroups: Boolean = true
   $includeProjects: Boolean = true
+  $includeUsers: Boolean = true
   $includeIssues: Boolean = true
   $includeMergeRequests: Boolean = true
   $includePipelines: Boolean = true
 ) {
   group(fullPath: $fullPath) {
     id
+    avatarUrl
+    fullName
+    visibility
     groups: valueStreamDashboardUsageOverview(
       identifier: GROUPS
       timeframe: { start: $startDate, end: $endDate }
@@ -22,6 +26,14 @@ query getUsageOverview(
       identifier: PROJECTS
       timeframe: { start: $startDate, end: $endDate }
     ) @include(if: $includeProjects) {
+      identifier
+      count
+      recordedAt
+    }
+    users: valueStreamDashboardUsageOverview(
+      identifier: USERS
+      timeframe: { start: $startDate, end: $endDate }
+    ) @include(if: $includeUsers) {
       identifier
       count
       recordedAt

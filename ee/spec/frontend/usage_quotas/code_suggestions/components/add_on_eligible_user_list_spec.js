@@ -7,7 +7,9 @@ import {
   GlFormCheckbox,
 } from '@gitlab/ui';
 import { mount, shallowMount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import CodeSuggestionsAddOnAssignment from 'ee/usage_quotas/code_suggestions/components/code_suggestions_addon_assignment.vue';
 import AddOnEligibleUserList from 'ee/usage_quotas/code_suggestions/components/add_on_eligible_user_list.vue';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -16,28 +18,168 @@ import {
   pageInfoWithNoPages,
   pageInfoWithMorePages,
   eligibleUsersWithMaxRole,
+  mockAddOnEligibleUsers,
 } from 'ee_jest/usage_quotas/code_suggestions/mock_data';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import { ADD_ON_ERROR_DICTIONARY } from 'ee/usage_quotas/error_constants';
 import { scrollToElement } from '~/lib/utils/common_utils';
 import AddOnBulkActionConfirmationModal from 'ee/usage_quotas/code_suggestions/components/add_on_bulk_action_confirmation_modal.vue';
+import { ADD_ON_CODE_SUGGESTIONS } from 'ee/usage_quotas/code_suggestions/constants';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import getAddOnEligibleUsers from 'ee/usage_quotas/add_on/graphql/saas_add_on_eligible_users.query.graphql';
+import userAddOnAssignmentBulkCreateMutation from 'ee/usage_quotas/add_on/graphql/user_add_on_assignment_bulk_create.mutation.graphql';
+import userAddOnAssignmentBulkRemoveMutation from 'ee/usage_quotas/add_on/graphql/user_add_on_assignment_bulk_remove.mutation.graphql';
+
+Vue.use(VueApollo);
 
 jest.mock('~/lib/utils/common_utils');
+jest.mock('~/sentry/sentry_browser_wrapper');
+jest.mock('~/lib/utils/common_utils', () => ({
+  convertObjectPropsToLowerCase: jest.requireActual('~/lib/utils/common_utils')
+    .convertObjectPropsToLowerCase,
+  scrollToElement: jest.fn(),
+}));
 
 describe('Add On Eligible User List', () => {
   let wrapper;
 
   const addOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/1';
 
+  const codeSuggestionsAddOn = { addOnPurchase: { name: ADD_ON_CODE_SUGGESTIONS } };
+
+  const addOnPurchase = {
+    id: addOnPurchaseId,
+    name: ADD_ON_CODE_SUGGESTIONS,
+    purchasedQuantity: 3,
+    assignedQuantity: 2,
+    __typename: 'AddOnPurchase',
+  };
+
+  const addOnEligibleUsersQueryVariables = {
+    fullPath: 'namespace/full-path',
+    addOnType: 'CODE_SUGGESTIONS',
+    addOnPurchaseIds: [addOnPurchaseId],
+  };
+
+  const bulkAddOnAssignmentSuccess = {
+    clientMutationId: '1',
+    errors: [],
+    addOnPurchase,
+    users: {
+      nodes: [
+        {
+          id: eligibleUsers[1].id,
+          addOnAssignments: {
+            nodes: codeSuggestionsAddOn,
+            __typename: 'UserAddOnAssignmentConnection',
+          },
+          __typename: 'AddOnUser',
+        },
+        {
+          id: eligibleUsers[2].id,
+          addOnAssignments: {
+            nodes: codeSuggestionsAddOn,
+            __typename: 'UserAddOnAssignmentConnection',
+          },
+          __typename: 'AddOnUser',
+        },
+      ],
+    },
+  };
+
+  const bulkAddOnUnassignmentSuccess = {
+    clientMutationId: '1',
+    errors: [],
+    addOnPurchase,
+    users: {
+      nodes: [
+        {
+          id: eligibleUsers[0].id,
+          addOnAssignments: {
+            nodes: [],
+            __typename: 'UserAddOnAssignmentConnection',
+          },
+          __typename: 'AddOnUser',
+        },
+        {
+          id: eligibleUsers[1].id,
+          addOnAssignments: {
+            nodes: [],
+            __typename: 'UserAddOnAssignmentConnection',
+          },
+          __typename: 'AddOnUser',
+        },
+      ],
+    },
+  };
+
+  const knownAddOnBulkAssignmentError = {
+    clientMutationId: '1',
+    errors: ['NOT_ENOUGH_SEATS'],
+    addOnPurchase: null,
+    users: null,
+  };
+
+  const noAssignmentsFoundError = {
+    clientMutationId: '1',
+    errors: ['NO_ASSIGNMENTS_FOUND'],
+    addOnPurchase: null,
+    users: null,
+  };
+
+  const unknownErrorCodeError = {
+    clientMutationId: '1',
+    errors: ['UNKNOWN_ERROR_CODE'],
+    addOnPurchase: null,
+    users: null,
+  };
+
+  const bulkAssignAddOnHandler = jest.fn().mockResolvedValue({
+    data: { userAddOnAssignmentBulkCreate: bulkAddOnAssignmentSuccess },
+  });
+
+  const bulkUnassignAddOnHandler = jest.fn().mockResolvedValue({
+    data: { userAddOnAssignmentBulkRemove: bulkAddOnUnassignmentSuccess },
+  });
+
+  const createMockApolloProvider = (
+    addonAssignmentBulkCreateHandler,
+    addonAssignmentBulkRemoveHandler,
+  ) => {
+    const mockApollo = createMockApollo([
+      [userAddOnAssignmentBulkCreateMutation, addonAssignmentBulkCreateHandler],
+      [userAddOnAssignmentBulkRemoveMutation, addonAssignmentBulkRemoveHandler],
+    ]);
+
+    // Needed to check if cache update is successful on successful mutation
+    mockApollo.clients.defaultClient.cache.writeQuery({
+      query: getAddOnEligibleUsers,
+      variables: addOnEligibleUsersQueryVariables,
+      data: mockAddOnEligibleUsers.data,
+    });
+
+    return mockApollo;
+  };
+
+  let mockApolloClient;
+
   const createComponent = ({
     enableAddOnUsersFiltering = false,
     isBulkAddOnAssignmentEnabled = false,
+    addonAssignmentBulkCreateHandler = bulkAssignAddOnHandler,
+    addonAssignmentBulkRemoveHandler = bulkUnassignAddOnHandler,
     mountFn = shallowMount,
     props = {},
     slots = {},
   } = {}) => {
+    mockApolloClient = createMockApolloProvider(
+      addonAssignmentBulkCreateHandler,
+      addonAssignmentBulkRemoveHandler,
+    );
+
     wrapper = extendedWrapper(
       mountFn(AddOnEligibleUserList, {
+        apolloProvider: mockApolloClient,
         propsData: {
           addOnPurchaseId,
           users: eligibleUsers,
@@ -56,6 +198,12 @@ describe('Add On Eligible User List', () => {
     );
 
     return waitForPromises();
+  };
+
+  const getAddOnAssignmentStatusForUserFromCache = (userId) => {
+    return mockApolloClient.clients.defaultClient.cache
+      .readQuery({ query: getAddOnEligibleUsers, variables: addOnEligibleUsersQueryVariables })
+      .namespace.addOnEligibleUsers.nodes.find((node) => node.id === userId).addOnAssignments.nodes;
   };
 
   const findTable = () => wrapper.findComponent(GlTable);
@@ -109,6 +257,30 @@ describe('Add On Eligible User List', () => {
   const findAssignSeatsButton = () => wrapper.findByTestId('assign-seats-button');
   const findUnassignSeatsButton = () => wrapper.findByTestId('unassign-seats-button');
   const findConfirmationModal = () => wrapper.findComponent(AddOnBulkActionConfirmationModal);
+  const findBulkActionSuccessAlert = () => wrapper.findByTestId('bulk-action-success-alert');
+  const findBulkActionErrorAlert = () => wrapper.findByTestId('bulk-action-error-alert');
+
+  const confirmSeatAssignment = async () => {
+    await findSelectUserCheckboxAt(1).find('input').setChecked(true);
+    await findSelectUserCheckboxAt(2).find('input').setChecked(true);
+
+    findAssignSeatsButton().vm.$emit('click');
+    await nextTick();
+
+    findConfirmationModal().vm.$emit('confirm-seat-assignment');
+    await nextTick();
+  };
+
+  const confirmSeatUnassignment = async () => {
+    await findSelectUserCheckboxAt(0).find('input').setChecked(true);
+    await findSelectUserCheckboxAt(1).find('input').setChecked(true);
+
+    findUnassignSeatsButton().vm.$emit('click');
+    await nextTick();
+
+    findConfirmationModal().vm.$emit('confirm-seat-unassignment');
+    await nextTick();
+  };
 
   describe('renders table', () => {
     beforeEach(() => {
@@ -518,13 +690,12 @@ describe('Add On Eligible User List', () => {
     });
   });
 
-  describe('bulk assignment', () => {
+  describe('bulk action', () => {
     describe('when using select all option', () => {
       beforeEach(async () => {
         await createComponent({ mountFn: mount, isBulkAddOnAssignmentEnabled: true });
 
-        findSelectAllUsersCheckbox().find('input').setChecked(true);
-        await nextTick();
+        await findSelectAllUsersCheckbox().find('input').setChecked(true);
       });
 
       it('shows a summary of all users selected when select all users checkbox is clicked', () => {
@@ -534,8 +705,7 @@ describe('Add On Eligible User List', () => {
       });
 
       it('does not show a summary of users when unselect all users checkbox is clicked', async () => {
-        findSelectAllUsersCheckbox().find('input').setChecked(false);
-        await nextTick();
+        await findSelectAllUsersCheckbox().find('input').setChecked(false);
 
         expect(findSelectedUsersSummary().exists()).toBe(false);
       });
@@ -546,6 +716,7 @@ describe('Add On Eligible User List', () => {
 
         expect(findConfirmationModal().props()).toEqual({
           bulkAction: 'ASSIGN_BULK_ACTION',
+          isBulkActionInProgress: false,
           userCount: eligibleUsers.length,
         });
       });
@@ -556,6 +727,7 @@ describe('Add On Eligible User List', () => {
 
         expect(findConfirmationModal().props()).toEqual({
           bulkAction: 'UNASSIGN_BULK_ACTION',
+          isBulkActionInProgress: false,
           userCount: eligibleUsers.length,
         });
       });
@@ -565,9 +737,8 @@ describe('Add On Eligible User List', () => {
       beforeEach(async () => {
         await createComponent({ mountFn: mount, isBulkAddOnAssignmentEnabled: true });
 
-        findSelectUserCheckboxAt(1).find('input').setChecked(true);
-        findSelectUserCheckboxAt(2).find('input').setChecked(true);
-        await nextTick();
+        await findSelectUserCheckboxAt(1).find('input').setChecked(true);
+        await findSelectUserCheckboxAt(2).find('input').setChecked(true);
       });
 
       it('shows a summary of only the selected users', () => {
@@ -577,8 +748,7 @@ describe('Add On Eligible User List', () => {
       it('pluralises user count appropriately', async () => {
         await createComponent({ mountFn: mount, isBulkAddOnAssignmentEnabled: true });
 
-        findSelectUserCheckboxAt(1).find('input').setChecked(true);
-        await nextTick();
+        await findSelectUserCheckboxAt(1).find('input').setChecked(true);
 
         expect(findSelectedUsersSummary().text()).toMatchInterpolatedText('1 user selected');
       });
@@ -589,6 +759,7 @@ describe('Add On Eligible User List', () => {
 
         expect(findConfirmationModal().props()).toEqual({
           bulkAction: 'ASSIGN_BULK_ACTION',
+          isBulkActionInProgress: false,
           userCount: 2,
         });
       });
@@ -599,6 +770,7 @@ describe('Add On Eligible User List', () => {
 
         expect(findConfirmationModal().props()).toEqual({
           bulkAction: 'UNASSIGN_BULK_ACTION',
+          isBulkActionInProgress: false,
           userCount: 2,
         });
       });
@@ -614,8 +786,7 @@ describe('Add On Eligible User List', () => {
       });
 
       it('hides the confirmation modal when cancelled', async () => {
-        findSelectAllUsersCheckbox().find('input').setChecked(true);
-        await nextTick();
+        await findSelectAllUsersCheckbox().find('input').setChecked(true);
 
         findAssignSeatsButton().vm.$emit('click');
         await nextTick();
@@ -627,6 +798,261 @@ describe('Add On Eligible User List', () => {
       });
     });
 
+    describe('bulk assignment confirmation', () => {
+      describe('successful assignment', () => {
+        beforeEach(async () => {
+          await createComponent({ mountFn: mount, isBulkAddOnAssignmentEnabled: true });
+
+          await confirmSeatAssignment();
+        });
+
+        it('calls bulk addon assignment mutation with appropriate params', () => {
+          expect(bulkAssignAddOnHandler).toHaveBeenCalledWith({
+            addOnPurchaseId,
+            userIds: [eligibleUsers[1].id, eligibleUsers[2].id],
+          });
+        });
+
+        it('shows a loading state', () => {
+          expect(findConfirmationModal().props().isBulkActionInProgress).toBe(true);
+        });
+
+        it('updates the cache with latest add-on assignment status', async () => {
+          await waitForPromises();
+
+          expect(getAddOnAssignmentStatusForUserFromCache(eligibleUsers[1].id)).toEqual(
+            codeSuggestionsAddOn,
+          );
+          expect(getAddOnAssignmentStatusForUserFromCache(eligibleUsers[2].id)).toEqual(
+            codeSuggestionsAddOn,
+          );
+        });
+
+        it('does not show the confirmation modal on successful API call', async () => {
+          await waitForPromises();
+
+          expect(findConfirmationModal().exists()).toBe(false);
+        });
+
+        it('unselects users on successful API call', async () => {
+          expect(findSelectedUsersSummary().exists()).toBe(true);
+
+          await waitForPromises();
+
+          expect(findSelectedUsersSummary().exists()).toBe(false);
+        });
+
+        it('shows a success alert', async () => {
+          await waitForPromises();
+
+          expect(findBulkActionSuccessAlert().text()).toBe(
+            '2 users have been successfully assigned a seat.',
+          );
+        });
+      });
+
+      describe('unsuccessful assignment', () => {
+        const error = new Error('An error');
+
+        beforeEach(async () => {
+          await createComponent({
+            mountFn: mount,
+            isBulkAddOnAssignmentEnabled: true,
+            addonAssignmentBulkCreateHandler: jest.fn().mockRejectedValue(error),
+          });
+
+          await confirmSeatAssignment();
+        });
+
+        it('captures error on Sentry for generic errors', async () => {
+          await waitForPromises();
+
+          expect(Sentry.captureException).toHaveBeenCalledWith(error);
+        });
+
+        it('does not show the confirmation modal on unsuccessful API call', async () => {
+          await waitForPromises();
+
+          expect(findConfirmationModal().exists()).toBe(false);
+        });
+
+        it('retains user selection on unsuccessful API call', async () => {
+          await waitForPromises();
+
+          expect(findSelectedUsersSummary().text()).toMatchInterpolatedText('2 users selected');
+        });
+
+        it('shows a generic error alert', async () => {
+          await waitForPromises();
+
+          expect(findBulkActionErrorAlert().props()).toMatchObject({
+            dismissible: true,
+            error: 'CANNOT_BULK_ASSIGN_ADDON',
+            errorDictionary: ADD_ON_ERROR_DICTIONARY,
+          });
+        });
+      });
+
+      describe('known error code', () => {
+        beforeEach(async () => {
+          await createComponent({
+            mountFn: mount,
+            isBulkAddOnAssignmentEnabled: true,
+            addonAssignmentBulkCreateHandler: jest.fn().mockResolvedValue({
+              data: { userAddOnAssignmentBulkCreate: knownAddOnBulkAssignmentError },
+            }),
+          });
+
+          await confirmSeatAssignment();
+        });
+
+        it('shows not enough seats error', async () => {
+          await waitForPromises();
+
+          expect(findBulkActionErrorAlert().props()).toMatchObject({
+            dismissible: true,
+            error: 'NOT_ENOUGH_SEATS',
+            errorDictionary: ADD_ON_ERROR_DICTIONARY,
+          });
+        });
+      });
+    });
+
+    describe('bulk unassignment confirmation', () => {
+      describe('successful unassignment', () => {
+        beforeEach(async () => {
+          await createComponent({ mountFn: mount, isBulkAddOnAssignmentEnabled: true });
+
+          await confirmSeatUnassignment();
+        });
+
+        it('calls bulk addon unassignment mutation with appropriate params', () => {
+          expect(bulkUnassignAddOnHandler).toHaveBeenCalledWith({
+            addOnPurchaseId,
+            userIds: [eligibleUsers[0].id, eligibleUsers[1].id],
+          });
+        });
+
+        it('shows a loading state', () => {
+          expect(findConfirmationModal().props().isBulkActionInProgress).toBe(true);
+        });
+
+        it('updates the cache with latest add-on assignment status', async () => {
+          await waitForPromises();
+
+          expect(getAddOnAssignmentStatusForUserFromCache(eligibleUsers[0].id)).toEqual([]);
+          expect(getAddOnAssignmentStatusForUserFromCache(eligibleUsers[1].id)).toEqual([]);
+        });
+
+        it('does not show the confirmation modal on successful API call', async () => {
+          await waitForPromises();
+
+          expect(findConfirmationModal().exists()).toBe(false);
+        });
+
+        it('unselects users on successful API call', async () => {
+          expect(findSelectedUsersSummary().exists()).toBe(true);
+
+          await waitForPromises();
+
+          expect(findSelectedUsersSummary().exists()).toBe(false);
+        });
+
+        it('shows a success alert', async () => {
+          await waitForPromises();
+
+          expect(findBulkActionSuccessAlert().text()).toBe(
+            '2 users have been successfully unassigned a seat.',
+          );
+        });
+      });
+
+      describe('unsuccessful unassignment', () => {
+        const error = new Error('An error');
+
+        beforeEach(async () => {
+          await createComponent({
+            mountFn: mount,
+            isBulkAddOnAssignmentEnabled: true,
+            addonAssignmentBulkRemoveHandler: jest.fn().mockRejectedValue(error),
+          });
+
+          await confirmSeatUnassignment();
+
+          await waitForPromises();
+        });
+
+        it('captures error on Sentry for generic errors', () => {
+          expect(Sentry.captureException).toHaveBeenCalledWith(error);
+        });
+
+        it('does not show the confirmation modal on unsuccessful API call', () => {
+          expect(findConfirmationModal().exists()).toBe(false);
+        });
+
+        it('retains user selection on unsuccessful API call', () => {
+          expect(findSelectedUsersSummary().text()).toMatchInterpolatedText('2 users selected');
+        });
+
+        it('shows a generic error alert', async () => {
+          await waitForPromises();
+
+          expect(findBulkActionErrorAlert().props()).toMatchObject({
+            dismissible: true,
+            error: 'CANNOT_BULK_UNASSIGN_ADDON',
+            errorDictionary: ADD_ON_ERROR_DICTIONARY,
+          });
+        });
+      });
+
+      describe('known error code', () => {
+        beforeEach(async () => {
+          await createComponent({
+            mountFn: mount,
+            isBulkAddOnAssignmentEnabled: true,
+            addonAssignmentBulkRemoveHandler: jest.fn().mockResolvedValue({
+              data: { userAddOnAssignmentBulkRemove: noAssignmentsFoundError },
+            }),
+          });
+
+          await confirmSeatUnassignment();
+        });
+
+        it('treats no assignments found error as success', async () => {
+          await waitForPromises();
+
+          expect(findBulkActionErrorAlert().exists()).toBe(false);
+          expect(findBulkActionSuccessAlert().text()).toBe(
+            '2 users have been successfully unassigned a seat.',
+          );
+        });
+      });
+
+      describe('unknown error code', () => {
+        beforeEach(async () => {
+          await createComponent({
+            mountFn: mount,
+            isBulkAddOnAssignmentEnabled: true,
+            addonAssignmentBulkRemoveHandler: jest.fn().mockResolvedValue({
+              data: { userAddOnAssignmentBulkRemove: unknownErrorCodeError },
+            }),
+          });
+
+          await confirmSeatUnassignment();
+        });
+
+        it('shows a generic error alert', async () => {
+          await waitForPromises();
+
+          expect(findBulkActionErrorAlert().props()).toMatchObject({
+            dismissible: true,
+            error: 'CANNOT_BULK_UNASSIGN_ADDON',
+            errorDictionary: ADD_ON_ERROR_DICTIONARY,
+          });
+        });
+      });
+    });
+
     describe('when paginating', () => {
       beforeEach(async () => {
         createComponent({
@@ -635,8 +1061,7 @@ describe('Add On Eligible User List', () => {
           props: { pageInfo: pageInfoWithMorePages },
         });
 
-        findSelectAllUsersCheckbox().find('input').setChecked(true);
-        await nextTick();
+        await findSelectAllUsersCheckbox().find('input').setChecked(true);
       });
 
       it('resets user selection on navigating to next page', async () => {

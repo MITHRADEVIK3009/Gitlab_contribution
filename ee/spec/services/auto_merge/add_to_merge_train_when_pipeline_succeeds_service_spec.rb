@@ -30,7 +30,7 @@ RSpec.describe AutoMerge::AddToMergeTrainWhenPipelineSucceedsService do
     it 'enables auto merge' do
       expect(SystemNoteService)
         .to receive(:add_to_merge_train_when_pipeline_succeeds)
-        .with(merge_request, project, user, merge_request.actual_head_pipeline.sha)
+        .with(merge_request, project, user, merge_request.diff_head_pipeline.sha)
 
       subject
 
@@ -137,7 +137,7 @@ RSpec.describe AutoMerge::AddToMergeTrainWhenPipelineSucceedsService do
       it { is_expected.to eq(false) }
     end
 
-    context 'when the latest pipeline in the merge request is not active' do
+    context 'when the latest pipeline in the merge request is completed' do
       before do
         pipeline.succeed!
       end

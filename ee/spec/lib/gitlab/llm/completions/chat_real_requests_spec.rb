@@ -39,8 +39,9 @@ RSpec.describe Gitlab::Llm::Completions::Chat, :clean_gitlab_redis_chat, feature
     before do
       # TODO: We can't run this QA spec with AI Gateway because the service is not available in test jobs.
       # See https://gitlab.com/gitlab-org/gitlab/-/issues/434445 for more information.
-      stub_feature_flags(gitlab_duo_chat_requests_to_ai_gateway: false, ai_claude_2_1: true)
-      stub_licensed_features(ai_chat: true)
+      stub_feature_flags(gitlab_duo_chat_requests_to_ai_gateway: false)
+      stub_licensed_features(ai_chat: true, epics: true)
+
       stub_ee_application_setting(should_check_namespace_plan: true)
       group.namespace_settings.update!(experiment_features_enabled: true)
       allow(response_service_double).to receive(:execute).at_least(:once)
@@ -139,18 +140,18 @@ RSpec.describe Gitlab::Llm::Completions::Chat, :clean_gitlab_redis_chat, feature
           end
         end
 
-        context 'with `this issue`' do
+        context 'with `this issue`, direct answer using current resource' do
           let(:resource) { issue }
           let(:input) { format(input_template, issue_identifier: "this issue") }
 
           # rubocop: disable Layout/LineLength -- keep table structure readable
           where(:input_template, :tools) do
-            'Please summarize %<issue_identifier>s' | %w[IssueReader]
-            'Can you list all the labels on %<issue_identifier>s?' | %w[IssueReader]
-            'How old is %<issue_identifier>s?' | %w[IssueReader]
-            'How many days ago %<issue_identifier>s was created?' | %w[IssueReader]
-            'For which milestone is %<issue_identifier>s? And how long until then' | %w[IssueReader]
-            'What should be the final solution for %<issue_identifier>s?' | %w[IssueReader]
+            'Please summarize %<issue_identifier>s' | %w[]
+            'Can you list all the labels on %<issue_identifier>s?' | %w[]
+            'How old is %<issue_identifier>s?' | %w[]
+            'How many days ago %<issue_identifier>s was created?' | %w[]
+            'For which milestone is %<issue_identifier>s? And how long until then' | %w[]
+            'What should be the final solution for %<issue_identifier>s?' | %w[]
           end
           # rubocop: enable Layout/LineLength
 
@@ -194,10 +195,8 @@ RSpec.describe Gitlab::Llm::Completions::Chat, :clean_gitlab_redis_chat, feature
         # rubocop: disable Layout/LineLength -- keep table structure readable
         where(:input_template, :tools) do
           # evaluation of questions which involve processing of other resources is not reliable yet
-          # because both IssueIdentifier and JsonReader tools assume we work with single resource:
+          # because the IssueIdentifier tool assumes we work with single resource:
           # IssueIdentifier overrides context.resource
-          # JsonReader takes resource from context
-          # So JsonReader twice with different action input
           'Can you provide more details about that issue?' | %w[IssueReader]
           'Can you reword your answer?' | []
           'Can you simplify your answer?' | []
@@ -335,7 +334,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, :clean_gitlab_redis_chat, feature
       end
 
       before do
-        stub_licensed_features(ai_chat: true)
+        stub_licensed_features(ai_chat: true, epics: true)
       end
 
       context 'with predefined tools' do
@@ -356,12 +355,12 @@ RSpec.describe Gitlab::Llm::Completions::Chat, :clean_gitlab_redis_chat, feature
           end
         end
 
-        context 'with `this epic`' do
+        context 'with `this epic, direct answer using current resource`' do
           let(:resource) { epic }
 
           where(:input_template, :tools) do
-            'Can you list all labels on this epic?'       | %w[EpicReader]
-            'How many days ago was current epic created?' | %w[EpicReader]
+            'Can you list all labels on this epic?'       | %w[]
+            'How many days ago was current epic created?' | %w[]
           end
 
           with_them do
@@ -396,10 +395,8 @@ RSpec.describe Gitlab::Llm::Completions::Chat, :clean_gitlab_redis_chat, feature
         # rubocop: disable Layout/LineLength -- keep table structure readable
         where(:input_template, :tools) do
           # evaluation of questions which involve processing of other resources is not reliable yet
-          # because both EpicIdentifier and JsonReader tools assume we work with single resource:
+          # because the EpicIdentifier tool assumes we work with single resource:
           # EpicIdentifier overrides context.resource
-          # JsonReader takes resource from context
-          # So JsonReader twice with different action input
           'Can you provide more details about that epic?' | %w[EpicReader]
           # Translation would have to be explicitly allowed in prompt rules first
           'Can you reword your answer?' | []

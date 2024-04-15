@@ -14,7 +14,7 @@ import { helpPagePath } from '~/helpers/help_page_helper';
 import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_PROJECT } from '~/graphql_shared/constants';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
+import { isProject, isGroup } from 'ee/security_orchestration/components/utils';
 import PolicyPopover from 'ee/security_orchestration/components/policy_popover.vue';
 import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
 import LoaderWithMessage from '../../loader_with_message.vue';
@@ -138,9 +138,8 @@ export default {
 
     const { projects = [] } = this.policyScope || {};
 
-    if (projects?.excluding) {
-      selectedExceptionType =
-        projects?.excluding?.length > 0 ? EXCEPT_PROJECTS : WITHOUT_EXCEPTIONS;
+    if (projects?.excluding && projects.excluding.length > 0) {
+      selectedExceptionType = EXCEPT_PROJECTS;
     }
 
     if (this.policyScope?.compliance_frameworks) {
@@ -169,10 +168,10 @@ export default {
       return Boolean(this.existingPolicy);
     },
     isGroupLevel() {
-      return this.namespaceType === NAMESPACE_TYPES.GROUP;
+      return isGroup(this.namespaceType);
     },
     isProjectLevel() {
-      return this.namespaceType === NAMESPACE_TYPES.PROJECT;
+      return isProject(this.namespaceType);
     },
     shouldSkipDependenciesCheck() {
       return this.isGroupLevel || !this.glFeatures.securityPoliciesPolicyScopeProject;
@@ -306,9 +305,15 @@ export default {
     setDefaultScope() {
       this.triggerChanged({ projects: { excluding: [] } });
     },
+    setDefaultSelectorValues() {
+      this.selectedProjectScopeType = ALL_PROJECTS_IN_GROUP;
+      this.selectedExceptionType = WITHOUT_EXCEPTIONS;
+      this.projectsPayloadKey = EXCLUDING;
+    },
     updateScopeSelection(value) {
       if (value) {
         this.$emit('remove');
+        this.setDefaultSelectorValues();
       } else {
         this.setDefaultScope();
       }

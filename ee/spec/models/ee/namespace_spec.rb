@@ -343,8 +343,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.in_default_plan', :saas do
-      subject { described_class.in_default_plan.ids }
+    describe '.not_in_default_plan', :saas do
+      subject { described_class.not_in_default_plan.ids }
 
       where(:plan_name, :expect_in_default_plan) do
         ::Plan::FREE     | true
@@ -360,14 +360,31 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         it 'returns expected result' do
           namespace = create(:namespace_with_plan, plan: "#{plan_name}_plan")
 
-          is_expected.to eq(expect_in_default_plan ? [namespace.id] : [])
+          is_expected.to eq(expect_in_default_plan ? [] : [namespace.id])
         end
       end
 
-      it 'includes namespace with no subscription' do
-        namespace = create(:namespace)
+      it 'does not include namespace without subscription' do
+        create(:namespace)
 
-        is_expected.to eq([namespace.id])
+        is_expected.to eq([])
+      end
+    end
+
+    describe '.not_duo_pro_or_no_add_on', :saas do
+      let_it_be(:namespace_with_paid_plan) { create(:group_with_plan, plan: :ultimate_plan) }
+      let_it_be(:namespace_with_duo_pro) { create(:group_with_plan, plan: :ultimate_plan) }
+      let_it_be(:namespace_with_other_addon) { create(:group_with_plan, plan: :ultimate_plan) }
+      let_it_be(:regular_namespace) { create(:group) }
+
+      before_all do
+        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: namespace_with_duo_pro)
+        create(:gitlab_subscription_add_on_purchase, :product_analytics, namespace: namespace_with_other_addon)
+      end
+
+      it 'includes correct namespaces' do
+        expect(described_class.not_duo_pro_or_no_add_on)
+          .to match_array([namespace_with_paid_plan, namespace_with_other_addon, regular_namespace])
       end
     end
 
@@ -1232,11 +1249,23 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   describe '#read_only?' do
     let(:namespace) { build(:namespace) }
 
-    where(:over_storage_limit, :over_free_user_limit, :result) do
-      false           | false              | false
-      false           | true               | true
-      true            | false              | true
-      true            | true               | true
+    where(:over_storage_limit, :over_free_user_limit, :block_seat_overages, :seat_overage, :result) do
+      false           | false              | false | false | false
+      true            | false              | false | false | true
+      false           | true               | false | false | true
+      false           | false              | true  | false | false
+      false           | false              | false | true  | false
+      true            | true               | false | false | true
+      true            | false              | true  | false | true
+      true            | false              | false | true  | true
+      false           | true               | true  | false | true
+      false           | true               | false | true  | true
+      false           | false              | true  | true  | true
+      true            | true               | true  | false | true
+      true            | true               | false | true  | true
+      true            | false              | true  | true  | true
+      false           | true               | true  | true  | true
+      true            | true               | true  | true  | true
     end
 
     subject { namespace.read_only? }
@@ -1247,6 +1276,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         allow_next_instance_of(::Namespaces::FreeUserCap::Enforcement, namespace) do |instance|
           allow(instance).to receive(:over_limit?).and_return(over_free_user_limit)
         end
+        allow(namespace).to receive(:block_seat_overages?).and_return(block_seat_overages)
+        allow(namespace).to receive(:seat_overage?).and_return(seat_overage)
       end
 
       it { is_expected.to eq(result) }
@@ -1761,6 +1792,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     context 'when :saas_user_caps is enabled' do
       before do
         stub_feature_flags(saas_user_caps: true)
+        stub_feature_flags(ramon: false)
       end
 
       it { is_expected.to be true }
@@ -1768,6 +1800,14 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       context 'when the namespace is not a group' do
         let(:user) { create(:user) }
         let(:namespace) { user.namespace }
+
+        it { is_expected.to be false }
+      end
+
+      context 'when Ramon is available' do
+        before do
+          stub_feature_flags(ramon: true)
+        end
 
         it { is_expected.to be false }
       end
@@ -1809,6 +1849,12 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it 'returns empty list' do
         expect(subject).to be_empty
+      end
+
+      context 'when including invalid configurations' do
+        subject { child_group_2.all_security_orchestration_policy_configurations(include_invalid: true) }
+
+        it { is_expected.to contain_exactly(parent_security_orchestration_policy_configuration, child_security_orchestration_policy_configuration) }
       end
     end
 
@@ -1872,6 +1918,43 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
           [
             parent_security_orchestration_policy_configuration
           ]
+        )
+      end
+    end
+  end
+
+  describe '#all_descendant_security_orchestration_policy_configurations' do
+    let_it_be(:parent_group) { create(:group) }
+    let_it_be(:child_group) { create(:group, parent: parent_group) }
+    let_it_be(:child_group_2) { create(:group, parent: child_group) }
+
+    let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
+    let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
+
+    subject { parent_group.all_descendant_security_orchestration_policy_configurations }
+
+    context 'when configuration is invalid' do
+      before do
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+          allow(configuration).to receive(:policy_configuration_valid?).and_return(false)
+        end
+      end
+
+      it 'returns empty list' do
+        expect(subject).to be_empty
+      end
+    end
+
+    context 'when configuration is valid' do
+      before do
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+          allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
+        end
+      end
+
+      it 'returns valid security policy configurations for all parent groups' do
+        expect(subject).to match_array(
+          [parent_security_orchestration_policy_configuration, child_security_orchestration_policy_configuration]
         )
       end
     end
@@ -2098,6 +2181,22 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   describe '#reached_project_access_token_limit?' do
     it 'returns false' do
       expect(namespace.reached_project_access_token_limit?).to eq(false)
+    end
+  end
+
+  describe '#ramon?' do
+    it 'returns true' do
+      expect(namespace.ramon?).to eq(true)
+    end
+
+    context 'when :ramon feature flag is disabled' do
+      before do
+        stub_feature_flags(ramon: false)
+      end
+
+      it 'returns false' do
+        expect(namespace.ramon?).to eq(false)
+      end
     end
   end
 

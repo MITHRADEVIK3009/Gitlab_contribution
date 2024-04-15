@@ -31,7 +31,7 @@ RSpec.describe ::Gitlab::Zoekt::SearchResults, :zoekt, feature_category: :global
 
     it 'instantiates zoekt cache with correct arguments' do
       query = 'use.*egex'
-      results = described_class.new(user, query, limit_projects, node_id: node_id)
+      results = described_class.new(user, query, limit_projects, node_id: node_id, filters: { include_archived: true })
 
       expect(Search::Zoekt::Cache).to receive(:new).with(
         query,
@@ -89,12 +89,6 @@ RSpec.describe ::Gitlab::Zoekt::SearchResults, :zoekt, feature_category: :global
       result_project_ids = results.objects('blobs').map(&:project_id)
       expect(result_project_ids.uniq).to match_array([project_1.id, project_3.id])
       expect(results.blobs_count).to eq 2
-    end
-
-    it 'raises an exception when limit_project_ids is passed as :any' do
-      expect do
-        described_class.new(user, 'project_name_regex', :any, node_id: node_id).objects('blobs')
-      end.to raise_error('Global search is not supported')
     end
 
     it 'returns zero when blobs are not found' do
@@ -302,14 +296,6 @@ RSpec.describe ::Gitlab::Zoekt::SearchResults, :zoekt, feature_category: :global
 
           search
         end
-
-        context 'when search_add_archived_filter_to_zoekt flag is disabled' do
-          before do
-            stub_feature_flags(search_add_archived_filter_to_zoekt: false)
-          end
-
-          it_behaves_like 'a non-filtered search'
-        end
       end
 
       describe 'archive filters' do
@@ -317,14 +303,6 @@ RSpec.describe ::Gitlab::Zoekt::SearchResults, :zoekt, feature_category: :global
           let(:filters) { { include_archived: true } }
 
           it_behaves_like 'a non-filtered search'
-
-          context 'when search_add_archived_filter_to_zoekt flag is disabled' do
-            before do
-              stub_feature_flags(search_add_archived_filter_to_zoekt: false)
-            end
-
-            it_behaves_like 'a non-filtered search'
-          end
         end
 
         context 'when include_archived filter is set to false' do
@@ -351,10 +329,52 @@ RSpec.describe ::Gitlab::Zoekt::SearchResults, :zoekt, feature_category: :global
               expect(search).to be_empty
             end
           end
+        end
+      end
 
-          context 'when search_add_archived_filter_to_zoekt flag is disabled' do
+      describe 'fork filters' do
+        context 'when include_forked filter is set to true' do
+          let(:filters) { { include_forked: true } }
+
+          it_behaves_like 'a non-filtered search'
+
+          context 'when search_add_fork_filter_to_zoekt flag is disabled' do
             before do
-              stub_feature_flags(search_add_archived_filter_to_zoekt: false)
+              stub_feature_flags(search_add_fork_filter_to_zoekt: false)
+            end
+
+            it_behaves_like 'a non-filtered search'
+          end
+        end
+
+        context 'when include_forked filter is set to false' do
+          let(:filters) { { include_forked: false } }
+
+          it 'calls search on Gitlab::Search::Zoekt::Client with non archived project ids' do
+            expect(Gitlab::Search::Zoekt::Client).to receive(:search).with(
+              query,
+              num: described_class::ZOEKT_COUNT_LIMIT,
+              project_ids: non_forked_project_ids,
+              node_id: node_id,
+              search_mode: :exact
+            ).and_call_original
+
+            search
+          end
+
+          context 'and all projects are forked' do
+            let(:limit_projects) { ::Project.id_in(forked_project.id) }
+
+            it 'returns an empty result set' do
+              expect(Gitlab::Search::Zoekt::Client).not_to receive(:search)
+
+              expect(search).to be_empty
+            end
+          end
+
+          context 'when search_add_fork_filter_to_zoekt flag is disabled' do
+            before do
+              stub_feature_flags(search_add_fork_filter_to_zoekt: false)
             end
 
             it_behaves_like 'a non-filtered search'

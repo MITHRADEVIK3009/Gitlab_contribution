@@ -8,8 +8,8 @@ RSpec.describe Autocomplete::GroupSubgroupsFinder, feature_category: :groups_and
     let_it_be(:subgroup_1) { create(:group, :private, parent: group) }
     let_it_be(:subgroup_2) { create(:group, :private, parent: group) }
     let_it_be(:grandchild_1) { create(:group, :private, parent: subgroup_1) }
-    let_it_be(:member_in_group) { create(:user).tap { |u| group.add_reporter(u) } }
-    let_it_be(:member_in_subgroup) { create(:user).tap { |u| subgroup_1.add_reporter(u) } }
+    let_it_be(:member_in_group) { create(:user, reporter_of: group) }
+    let_it_be(:member_in_subgroup) { create(:user, reporter_of: subgroup_1) }
     let_it_be(:invited_to_group) { create(:group, :public) }
     let_it_be(:invited_to_subgroup) { create(:group, :public) }
 
@@ -52,6 +52,17 @@ RSpec.describe Autocomplete::GroupSubgroupsFinder, feature_category: :groups_and
       it 'returns subgroups and their descendants', :aggregate_failures do
         expect(subject.count).to eq(3)
         expect(subject).to contain_exactly(subgroup_1, subgroup_2, grandchild_1)
+      end
+    end
+
+    context 'when a search param is added' do
+      before do
+        params[:search] = subgroup_1.name
+      end
+
+      it 'returns only the searched for subgroups' do
+        expect(subject.count).to eq(1)
+        expect(subject).to contain_exactly(subgroup_1)
       end
     end
 

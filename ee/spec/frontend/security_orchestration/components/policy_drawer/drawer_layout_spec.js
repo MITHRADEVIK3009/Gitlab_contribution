@@ -136,33 +136,27 @@ describe('DrawerLayout component', () => {
   });
 
   describe('policy scope', () => {
-    describe.each`
-      providerSource      | provideFn
-      ${'glFeatures'}     | ${(value) => ({ glFeatures: { securityPoliciesPolicyScope: value } })}
-      ${'direct provide'} | ${(value) => ({ securityPoliciesPolicyScopeToggleEnabled: value })}
-    `('when providing scope configuration via $providerSource', ({ provideFn }) => {
-      it.each`
-        namespaceType              | securityPoliciesPolicyScope | expectedResult
-        ${NAMESPACE_TYPES.PROJECT} | ${true}                     | ${false}
-        ${NAMESPACE_TYPES.GROUP}   | ${true}                     | ${true}
-        ${NAMESPACE_TYPES.PROJECT} | ${false}                    | ${false}
-        ${NAMESPACE_TYPES.GROUP}   | ${false}                    | ${false}
-      `(
-        `renders policy scope for $namespaceType $expectedResult`,
-        ({ namespaceType, securityPoliciesPolicyScope, expectedResult }) => {
-          factory({
-            propsData: {
-              policy: mockProjectScanExecutionPolicy,
-            },
-            provide: {
-              ...provideFn(securityPoliciesPolicyScope),
-              namespaceType,
-            },
-          });
+    it.each`
+      namespaceType              | securityPoliciesPolicyScopeProject | expectedResult
+      ${NAMESPACE_TYPES.PROJECT} | ${true}                            | ${true}
+      ${NAMESPACE_TYPES.PROJECT} | ${false}                           | ${false}
+      ${NAMESPACE_TYPES.GROUP}   | ${true}                            | ${true}
+      ${NAMESPACE_TYPES.GROUP}   | ${false}                           | ${true}
+    `(
+      `renders policy scope for $namespaceType $expectedResult`,
+      ({ namespaceType, securityPoliciesPolicyScopeProject, expectedResult }) => {
+        factory({
+          propsData: {
+            policy: mockProjectScanExecutionPolicy,
+          },
+          provide: {
+            glFeatures: { securityPoliciesPolicyScopeProject },
+            namespaceType,
+          },
+        });
 
-          expect(findScopeInfoRow().exists()).toBe(expectedResult);
-        },
-      );
-    });
+        expect(findScopeInfoRow().exists()).toBe(expectedResult);
+      },
+    );
   });
 });

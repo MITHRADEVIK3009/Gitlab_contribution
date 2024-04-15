@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Registrations::CompanyController, feature_category: :onboarding do
-  let_it_be(:user) { create(:user) }
+  let_it_be(:user, reload: true) { create(:user, onboarding_in_progress: true) }
 
   let(:logged_in) { true }
   let(:onboarding_enabled?) { true }
@@ -90,7 +90,7 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
         company_size: '1-99',
         phone_number: '+1 23 456-78-90',
         country: 'US',
-        state: 'CA',
+        state: 'California',
         website_url: 'gitlab.com',
         trial: trial_registration
       }.merge(glm_params)
@@ -127,7 +127,7 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
       context 'when it is a trial registration' do
         let(:trial_registration) { 'true' }
 
-        it 'creates trial and redirects to the correct path' do
+        it 'creates trial lead and redirects to the correct path' do
           expect_next_instance_of(
             GitlabSubscriptions::CreateCompanyLeadService,
             user: user,
@@ -141,6 +141,29 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
 
           post :create, params: params
         end
+
+        context 'when driving from the onboarding_status.initial_registration_type' do
+          let(:trial_registration) { 'false' }
+
+          before do
+            user.update!(onboarding_status_initial_registration_type: 'trial')
+          end
+
+          it 'creates trial lead and redirects to the correct path' do
+            expect_next_instance_of(
+              GitlabSubscriptions::CreateCompanyLeadService,
+              user: user,
+              params: ActionController::Parameters.new(params.merge(
+                trial_onboarding_flow: true,
+                trial: true
+              )).permit!
+            ) do |service|
+              expect(service).to receive(:execute).and_return(ServiceResponse.success)
+            end
+
+            post :create, params: params
+          end
+        end
       end
 
       context 'when saving onboarding_step_url' do
@@ -152,17 +175,7 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
           end
         end
 
-        context 'when current user onboarding is disabled' do
-          it 'does not store onboarding url' do
-            post_create
-
-            expect(user.onboarding_status_step_url).to be_nil
-          end
-        end
-
         context 'when user is onboarding' do
-          let_it_be(:user, reload: true) { create(:user, onboarding_in_progress: true) }
-
           context 'when onboarding feature is available' do
             it 'stores onboarding url' do
               post_create

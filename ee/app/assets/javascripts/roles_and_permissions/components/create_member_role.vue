@@ -2,53 +2,63 @@
 import {
   GlButton,
   GlForm,
-  GlFormCheckbox,
-  GlFormCheckboxGroup,
   GlFormGroup,
   GlFormInput,
   GlFormSelect,
-  GlFormTextarea,
-  GlSkeletonLoader,
+  GlSprintf,
+  GlLink,
 } from '@gitlab/ui';
-import { difference, pull } from 'lodash';
 import { createAlert } from '~/alert';
 import { sprintf, s__, __ } from '~/locale';
-import { BASE_ROLES } from '~/access_level/constants';
-import memberRolePermissionsQuery from 'ee/roles_and_permissions/graphql/member_role_permissions.query.graphql';
+import { BASE_ROLES_INC_MINIMAL_ACCESS } from '~/access_level/constants';
+import { visitUrl } from '~/lib/utils/url_utility';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import createMemberRoleMutation from '../graphql/create_member_role.mutation.graphql';
+import PermissionsSelector from './permissions_selector.vue';
 
 export default {
   i18n: {
     createError: s__('MemberRole|Failed to create role.'),
     createErrorWithReason: s__('MemberRole|Failed to create role: %{error}'),
-    permissionsFetchError: s__('MemberRole|Could not fetch available permissions.'),
-    createNewRole: s__('MemberRole|Create new role'),
+    createRole: s__('MemberRole|Create role'),
     cancel: __('Cancel'),
-    baseRoleLabel: s__('MemberRole|Base role to use as template'),
-    baseRoleDescription: s__('MemberRole|Select a standard role to add permissions.'),
-    nameLabel: s__('MemberRole|Role name'),
-    nameDescription: s__('MemberRole|Enter a short name.'),
-    namePlaceholder: s__('MemberRole|Incident manager'),
+    baseRoleLabel: s__('MemberRole|Base role'),
+    baseRoleDescription: s__(
+      'MemberRole|Select a %{linkStart}pre-existing static role%{linkEnd} to predefine a set of permissions.',
+    ),
+    nameLabel: s__('MemberRole|Name'),
     descriptionLabel: s__('MemberRole|Description'),
-    permissionsLabel: s__('MemberRole|Permissions'),
+    descriptionDescription: s__(
+      'MemberRole|Example: "Developer with admin and read access to vulnerability"',
+    ),
     invalidFeedback: __('This field is required.'),
+    validationError: s__('MemberRole|You must fill out all required fields.'),
   },
   components: {
     GlButton,
     GlForm,
-    GlFormCheckboxGroup,
-    GlFormCheckbox,
     GlFormGroup,
     GlFormInput,
     GlFormSelect,
-    GlFormTextarea,
-    GlSkeletonLoader,
+    GlSprintf,
+    GlLink,
+    PermissionsSelector,
   },
   props: {
     groupFullPath: {
       type: String,
       required: false,
       default: null,
+    },
+    listPagePath: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    embedded: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -57,96 +67,33 @@ export default {
       baseRole: null,
       baseRoleValid: true,
       description: '',
+      descriptionValid: true,
       name: '',
       nameValid: true,
       permissions: [],
       permissionsValid: true,
       isSubmitting: false,
-      availablePermissions: [],
     };
   },
-  apollo: {
-    availablePermissions: {
-      query: memberRolePermissionsQuery,
-      update(data) {
-        return data.memberRolePermissions?.nodes || [];
-      },
-      error() {
-        this.alert = createAlert({ message: this.$options.i18n.permissionsFetchError });
-      },
-    },
-  },
   computed: {
-    isLoadingPermissions() {
-      return this.$apollo.queries.availablePermissions.loading;
-    },
-    permissionsState() {
-      return this.permissionsValid ? null : false;
-    },
-    parentPermissionsLookup() {
-      return this.availablePermissions.reduce((acc, { value, requirements }) => {
-        if (requirements) {
-          acc[value] = requirements;
-        }
-
-        return acc;
-      }, {});
-    },
-    childPermissionsLookup() {
-      return this.availablePermissions.reduce((acc, { value, requirements }) => {
-        requirements?.forEach((requirement) => {
-          // Create the array if it doesn't exist, then add the requirement to it.
-          acc[requirement] = acc[requirement] || [];
-          acc[requirement].push(value);
-        });
-
-        return acc;
-      }, {});
-    },
-  },
-  watch: {
-    permissions(newPermissions, oldPermissions) {
-      const added = difference(newPermissions, oldPermissions);
-      const removed = difference(oldPermissions, newPermissions);
-
-      added.forEach((permission) => this.selectParentPermissions(permission));
-      removed.forEach((permission) => this.deselectChildPermissions(permission));
+    staticRolesHelpPagePath() {
+      return helpPagePath('user/permissions', { anchor: 'roles' });
     },
   },
   methods: {
-    selectParentPermissions(permission) {
-      const parentPermissions = this.parentPermissionsLookup[permission];
-
-      parentPermissions?.forEach((parentPermission) => {
-        // Only select the parent permission if it's not already selected.
-        if (!this.permissions.includes(parentPermission)) {
-          this.permissions.push(parentPermission);
-          this.selectParentPermissions(parentPermission);
-        }
-      });
-    },
-    deselectChildPermissions(permission) {
-      const childPermissions = this.childPermissionsLookup[permission];
-
-      childPermissions?.forEach((childPermission) => {
-        // Only remove the child permission if it's selected.
-        if (this.permissions.includes(childPermission)) {
-          pull(this.permissions, childPermission);
-          this.deselectChildPermissions(childPermission);
-        }
-      });
-    },
     validateFields() {
+      this.nameValid = this.name.length > 0;
+      this.descriptionValid = this.description.length > 0;
       this.baseRoleValid = this.baseRole !== null;
-      this.nameValid = Boolean(this.name);
       this.permissionsValid = this.permissions.length > 0;
 
-      return this.baseRoleValid && this.nameValid && this.permissionsValid;
+      return this.nameValid && this.descriptionValid && this.baseRoleValid && this.permissionsValid;
     },
     async createMemberRole() {
       this.alert?.dismiss();
 
       if (!this.validateFields()) {
+        this.alert = createAlert({ message: this.$options.i18n.validationError });
         return;
       }
 
@@ -170,75 +117,92 @@ export default {
           this.alert = createAlert({
             message: sprintf(this.$options.i18n.createErrorWithReason, { error }, false),
           });
-        } else {
+        } else if (this.embedded) {
           this.$emit('success');
+        } else {
+          visitUrl(this.listPagePath);
         }
       } catch {
-        this.alert = createAlert({ message: sprintf(this.$options.i18n.createError) });
+        this.alert = createAlert({ message: this.$options.i18n.createError });
       } finally {
         this.isSubmitting = false;
       }
     },
+    handleCancelClick() {
+      if (this.embedded) {
+        this.$emit('cancel');
+      } else {
+        visitUrl(this.listPagePath);
+      }
+    },
   },
-  BASE_ROLES,
+  BASE_ROLES_INC_MINIMAL_ACCESS,
 };
 </script>
 
 <template>
   <gl-form @submit.prevent="createMemberRole">
-    <h4 class="gl-mt-0">{{ $options.i18n.createNewRole }}</h4>
-    <div class="row">
-      <gl-form-group
-        class="col-md-4"
-        :label="$options.i18n.baseRoleLabel"
-        :description="$options.i18n.baseRoleDescription"
-        :invalid-feedback="$options.i18n.invalidFeedback"
-        label-for="base-role-select"
-      >
-        <gl-form-select
-          id="base-role-select"
-          v-model.number="baseRole"
-          :options="$options.BASE_ROLES"
-          :state="baseRoleValid"
-        />
-      </gl-form-group>
+    <h4 v-if="embedded" class="gl-mt-0">{{ $options.i18n.createRole }}</h4>
+    <h2 v-else class="gl-mb-6">{{ $options.i18n.createRole }}</h2>
 
-      <gl-form-group
-        class="col-md-4"
-        :label="$options.i18n.nameLabel"
-        :description="$options.i18n.nameDescription"
-        :invalid-feedback="$options.i18n.invalidFeedback"
-        label-for="role-name"
-      >
-        <gl-form-input
-          id="role-name"
-          v-model.trim="name"
-          :placeholder="$options.i18n.namePlaceholder"
-          :state="nameValid"
-        />
-      </gl-form-group>
-
-      <gl-form-group class="col-lg-8" :label="$options.i18n.descriptionLabel">
-        <gl-form-textarea v-model="description" />
-      </gl-form-group>
-    </div>
-
-    <gl-form-group :label="$options.i18n.permissionsLabel">
-      <gl-skeleton-loader v-if="isLoadingPermissions" />
-      <gl-form-checkbox-group v-model="permissions" :state="permissionsState">
-        <gl-form-checkbox
-          v-for="permission in availablePermissions"
-          :key="permission.value"
-          :value="permission.value"
-          :data-testid="permission.value"
-        >
-          {{ permission.name }}
-          <template v-if="permission.description" #help>
-            {{ permission.description }}
-          </template>
-        </gl-form-checkbox>
-      </gl-form-checkbox-group>
+    <gl-form-group
+      :label="$options.i18n.nameLabel"
+      label-for="role-name"
+      :invalid-feedback="$options.i18n.invalidFeedback"
+    >
+      <gl-form-input
+        id="role-name"
+        v-model.trim="name"
+        :state="nameValid"
+        width="xl"
+        maxlength="255"
+      />
     </gl-form-group>
+
+    <gl-form-group
+      :label="$options.i18n.descriptionLabel"
+      :invalid-feedback="$options.i18n.invalidFeedback"
+      :description="$options.i18n.descriptionDescription"
+      label-for="description"
+    >
+      <gl-form-input
+        id="description"
+        v-model.trim="description"
+        :state="descriptionValid"
+        width="xl"
+        maxlength="255"
+      />
+    </gl-form-group>
+
+    <h4 v-if="embedded" class="gl-mt-7">{{ $options.i18n.permissionsLabel }}</h4>
+    <h3 v-else class="gl-mt-8 gl-mb-6">{{ $options.i18n.permissionsLabel }}</h3>
+
+    <gl-form-group
+      :label="$options.i18n.baseRoleLabel"
+      :invalid-feedback="$options.i18n.invalidFeedback"
+      label-for="base-role-select"
+      label-class="gl-pb-1!"
+      class="gl-mb-6"
+    >
+      <template #label-description>
+        <div class="gl-mb-3">
+          <gl-sprintf :message="$options.i18n.baseRoleDescription">
+            <template #link="{ content }">
+              <gl-link :href="staticRolesHelpPagePath">{{ content }}</gl-link>
+            </template>
+          </gl-sprintf>
+        </div>
+      </template>
+      <gl-form-select
+        id="base-role-select"
+        v-model="baseRole"
+        width="md"
+        :options="$options.BASE_ROLES_INC_MINIMAL_ACCESS"
+        :state="baseRoleValid"
+      />
+    </gl-form-group>
+
+    <permissions-selector :permissions.sync="permissions" :state="permissionsValid" />
 
     <div class="gl-display-flex gl-flex-wrap gl-gap-3">
       <gl-button
@@ -248,13 +212,13 @@ export default {
         variant="confirm"
         class="js-no-auto-disable"
       >
-        {{ $options.i18n.createNewRole }}
+        {{ $options.i18n.createRole }}
       </gl-button>
       <gl-button
         type="reset"
         data-testid="cancel-button"
         :disabled="isSubmitting"
-        @click="$emit('cancel')"
+        @click="handleCancelClick"
       >
         {{ $options.i18n.cancel }}
       </gl-button>

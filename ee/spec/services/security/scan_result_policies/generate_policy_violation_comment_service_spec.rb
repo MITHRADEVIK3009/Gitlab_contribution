@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentService, feature_category: :security_policy_management do
   let_it_be(:project) { create(:project) }
-  let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+  let_it_be(:merge_request, reload: true) { create(:merge_request, source_project: project) }
   let(:report_type) { 'scan_finding' }
   let(:requires_approval) { true }
 
@@ -18,9 +18,11 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
       { 'report_type' => report_type, 'violated_policy' => violated_policy, 'requires_approval' => requires_approval }
     end
 
-    let(:expected_violation_note) { 'Policy violation(s) detected' }
+    let(:expected_violation_note_simplified) { 'Policy violation(s) detected' }
     let(:expected_optional_approvals_note) { 'Consider including optional reviewers' }
+    let(:expected_violation_note_detailed) { 'ask eligible approvers of each policy to approve this merge request' }
     let(:expected_fixed_note) { 'Security policy violations have been resolved' }
+    let_it_be(:policy) { create(:scan_result_policy_read, project: project) }
 
     shared_examples 'successful service response' do
       it 'returns a successful service response' do
@@ -29,6 +31,17 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
         expect(result).to be_kind_of(ServiceResponse)
         expect(result.success?).to eq(true)
       end
+    end
+
+    def create_violation(requires_approval: true, report_type: :scan_finding, policy_read: policy)
+      create(:report_approver_rule, report_type, merge_request: merge_request, scan_result_policy_read: policy_read,
+        approvals_required: requires_approval ? 1 : 0)
+      create(:scan_result_policy_violation, merge_request: merge_request, project: project,
+        scan_result_policy_read: policy_read)
+    end
+
+    before do
+      create_violation(requires_approval: requires_approval) if violated_policy
     end
 
     context 'when error occurs while saving the note' do
@@ -66,19 +79,34 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
     end
 
     context 'when there is no bot comment yet' do
-      before do
-        execute
-      end
+      let(:last_note) { merge_request.notes.last }
 
       context 'when policy has been violated' do
         let(:violated_policy) { true }
 
+        before do
+          execute
+        end
+
         it_behaves_like 'successful service response'
 
         it 'creates a comment' do
-          note = merge_request.notes.last
-          expect(note.note).to include(expected_violation_note, report_type)
-          expect(note.author).to eq(bot_user)
+          expect(last_note.note).to include(expected_violation_note_detailed, report_type)
+          expect(last_note.author).to eq(bot_user)
+        end
+      end
+
+      context 'with multiple violations' do
+        let(:violated_policy) { true }
+        let_it_be(:policy2) { create(:scan_result_policy_read, project: project) }
+
+        before do
+          create_violation(report_type: :license_scanning, policy_read: policy2)
+          execute
+        end
+
+        it 'creates a comment and includes all relevant report types' do
+          expect(last_note.note).to include('license_scanning,scan_finding')
         end
       end
 
@@ -86,17 +114,24 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
         let(:violated_policy) { true }
         let(:requires_approval) { false }
 
+        before do
+          execute
+        end
+
         it_behaves_like 'successful service response'
 
         it 'creates a comment' do
-          note = merge_request.notes.last
-          expect(note.note).to include(expected_optional_approvals_note, report_type)
-          expect(note.author).to eq(bot_user)
+          expect(last_note.note).to include(expected_optional_approvals_note, report_type)
+          expect(last_note.author).to eq(bot_user)
         end
       end
 
       context 'when there was no policy violation' do
         let(:violated_policy) { false }
+
+        before do
+          execute
+        end
 
         it_behaves_like 'successful service response'
 
@@ -117,7 +152,10 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
           ].join("\n"))
       end
 
+      let(:save_policy_violation_data_enabled) { true }
+
       before do
+        stub_feature_flags(save_policy_violation_data: save_policy_violation_data_enabled)
         execute
         bot_comment.reload
       end
@@ -128,16 +166,25 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
         it_behaves_like 'successful service response'
 
         it 'updates the comment with a violated note' do
-          expect(bot_comment.note).to include(expected_violation_note)
+          expect(bot_comment.note).to include(expected_violation_note_detailed)
         end
 
         context 'when the existing violation was from another report_type' do
           let(:violated_reports) { 'license_scanning' }
           let(:report_type) { 'scan_finding' }
 
-          it 'updates the comment with a violated note and extends existing violated reports' do
-            expect(bot_comment.note).to include(expected_violation_note)
-            expect(bot_comment.note).to include('license_scanning,scan_finding')
+          it 'updates the comment with a violated note and overwrites existing violated reports' do
+            expect(bot_comment.note).to include(expected_violation_note_detailed)
+            expect(bot_comment.note).to include('scan_finding')
+          end
+
+          context 'when feature flag "save_policy_violation_data" is disabled' do
+            let(:save_policy_violation_data_enabled) { false }
+
+            it 'updates the comment with a violated note and extends existing violated reports' do
+              expect(bot_comment.note).to include(expected_violation_note_simplified)
+              expect(bot_comment.note).to include('license_scanning,scan_finding')
+            end
           end
         end
 
@@ -153,8 +200,17 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
           end
 
           it 'updates the comment and removes the optional approvals section' do
-            expect(bot_comment.note).to include(expected_violation_note)
+            expect(bot_comment.note).to include(expected_violation_note_detailed)
             expect(bot_comment.note).not_to include('<!-- optional_approvals')
+          end
+
+          context 'when feature flag "save_policy_violation_data" is disabled' do
+            let(:save_policy_violation_data_enabled) { false }
+
+            it 'updates the comment with a violated note and extends existing violated reports' do
+              expect(bot_comment.note).to include(expected_violation_note_simplified)
+              expect(bot_comment.note).not_to include('<!-- optional_approvals')
+            end
           end
         end
       end
@@ -173,9 +229,18 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
           let(:violated_reports) { 'license_scanning' }
           let(:report_type) { 'scan_finding' }
 
-          it 'updates the comment with a violated note and extends existing violated reports' do
-            expect(bot_comment.note).to include(expected_violation_note)
-            expect(bot_comment.note).to include('license_scanning,scan_finding')
+          it 'updates the comment with a violated note and overwrites existing violated reports' do
+            expect(bot_comment.note).to include(expected_optional_approvals_note)
+            expect(bot_comment.note).to include('scan_finding')
+          end
+
+          context 'when feature flag "save_policy_violation_data" is disabled' do
+            let(:save_policy_violation_data_enabled) { false }
+
+            it 'updates the comment with a violated note and extends existing violated reports' do
+              expect(bot_comment.note).to include(expected_violation_note_simplified)
+              expect(bot_comment.note).to include('license_scanning,scan_finding')
+            end
           end
         end
       end
@@ -185,7 +250,7 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
 
         it_behaves_like 'successful service response'
 
-        it 'updates the comment with fixes note' do
+        it 'updates the comment with fixed note' do
           expect(bot_comment.note).to include(expected_fixed_note)
         end
 
@@ -193,9 +258,17 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
           let(:violated_reports) { 'license_scanning' }
           let(:report_type) { 'scan_finding' }
 
-          it 'updates the comment with an expected violation note and keeps existing violated reports' do
-            expect(bot_comment.note).to include(expected_violation_note)
-            expect(bot_comment.note).to include('license_scanning')
+          it 'updates the comment with an fixed note and overwrites violated reports' do
+            expect(bot_comment.note).to include(expected_fixed_note)
+          end
+
+          context 'when feature flag "save_policy_violation_data" is disabled' do
+            let(:save_policy_violation_data_enabled) { false }
+
+            it 'updates the comment with an expected violation note and keeps existing violated reports' do
+              expect(bot_comment.note).to include(expected_violation_note_simplified)
+              expect(bot_comment.note).to include('license_scanning')
+            end
           end
         end
       end
@@ -215,7 +288,7 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
         bot_comment = merge_request.notes.last
 
         expect(other_bot_comment.note).to eq('Previous comment')
-        expect(bot_comment.note).to include(expected_violation_note)
+        expect(bot_comment.note).to include(expected_violation_note_detailed)
       end
     end
 
@@ -234,7 +307,21 @@ RSpec.describe Security::ScanResultPolicies::GeneratePolicyViolationCommentServi
         bot_comment = merge_request.notes.last
 
         expect(merge_request.notes.count).to eq(2)
-        expect(bot_comment.note).to include(expected_violation_note)
+        expect(bot_comment.note).to include(expected_violation_note_detailed)
+      end
+    end
+
+    context 'when feature flag "save_policy_violation_data" is disabled' do
+      let(:violated_policy) { true }
+
+      before do
+        stub_feature_flags(save_policy_violation_data: false)
+      end
+
+      it 'uses simplified model to generate body' do
+        expect(Security::ScanResultPolicies::PolicyViolationComment).to receive(:new).and_call_original
+        execute
+        expect(merge_request.notes.last.note).to include(expected_violation_note_simplified)
       end
     end
   end

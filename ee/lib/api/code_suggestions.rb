@@ -19,7 +19,7 @@ module API
     before do
       authenticate!
 
-      not_found! unless Feature.enabled?(:code_suggestions_tokens_api, type: :ops)
+      not_found! unless Feature.enabled?(:ai_duo_code_suggestions_switch, type: :ops)
       unauthorized! unless current_user.can?(:access_code_suggestions)
     end
 
@@ -63,12 +63,14 @@ module API
               ::CodeSuggestions::InstructionsExtractor::INTENT_GENERATION
             ],
             desc: 'The intent of the completion request, current options are "completion" or "generation"'
+          optional :generation_type, type: String, values: ::CodeSuggestions::Instruction::GENERATION_TRIGGER_TYPES,
+            desc: 'The type of generation request'
           optional :stream, type: Boolean, default: false, desc: 'The option to stream code completion response'
           optional :project_path, type: String, desc: 'The path of the project',
             documentation: { example: 'namespace/project' }
         end
         post do
-          token = ::CloudConnector::AccessService.new.access_token(scopes: [:code_suggestions])
+          token = Gitlab::Llm::AiGateway::Client.access_token(scopes: [:code_suggestions])
 
           unauthorized! if token.nil?
 
@@ -94,6 +96,7 @@ module API
             'code_suggestions_requested',
             user: current_user
           )
+          Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', user_id: current_user.id)
 
           workhorse_headers =
             Gitlab::Workhorse.send_url(

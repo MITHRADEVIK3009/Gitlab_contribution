@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Registrations::WelcomeController, feature_category: :system_access do
-  let_it_be(:user) { create(:user) }
+  let_it_be(:user) { create(:user, onboarding_in_progress: true) }
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project) }
 
@@ -28,6 +28,22 @@ RSpec.describe Registrations::WelcomeController, feature_category: :system_acces
       end
 
       it { is_expected.to render_template(:show) }
+
+      context 'for signup_intent_step_one experiment' do
+        let(:experiment) { instance_double(ApplicationExperiment) }
+
+        it 'tracks experiment events' do
+          allow(controller)
+            .to receive(:experiment)
+                  .with(:signup_intent_step_one, actor: user)
+                  .and_return(experiment)
+
+          expect(experiment).to receive(:run)
+          expect(experiment).to receive(:track).with(:show, label: :welcome)
+
+          get_show
+        end
+      end
 
       it 'tracks render event' do
         get_show
@@ -418,21 +434,24 @@ RSpec.describe Registrations::WelcomeController, feature_category: :system_acces
               }.merge(trial_concerns)
             end
 
-            before do
-              patch_update
-            end
-
             it 'redirects to the company path and stores the url' do
+              patch_update
               user.reload
 
               expect(user.onboarding_in_progress).to be(true)
               expect(user.onboarding_status_step_url).to eq(redirect_path)
               expect(user.onboarding_status_email_opt_in).to eq(true)
+              expect(user.onboarding_status_registration_type)
+                .to eq(::Onboarding::StatusCreateService::REGISTRATION_TYPE[:trial])
               expect(response).to redirect_to redirect_path
             end
 
             context 'with trial param sent with update' do
               let(:trial_concerns) { extra_params }
+
+              before do
+                patch_update
+              end
 
               context 'with trial as true' do
                 let(:extra_params) { { trial: 'true' } }
@@ -450,6 +469,20 @@ RSpec.describe Registrations::WelcomeController, feature_category: :system_acces
                 end
               end
             end
+
+            context 'when user is an invite flow eligible registration' do
+              before do
+                create(:group_member, source: group, user: user)
+              end
+
+              it 'does not convert to a trial' do
+                patch_update
+                user.reload
+
+                expect(user.onboarding_status_registration_type)
+                  .not_to eq(::Onboarding::Status::REGISTRATION_TYPE[:invite])
+              end
+            end
           end
 
           context 'when setup_for_company is "false"' do
@@ -462,6 +495,8 @@ RSpec.describe Registrations::WelcomeController, feature_category: :system_acces
 
               expect(user.onboarding_in_progress).to be(true)
               expect(user.onboarding_status_step_url).to eq(path)
+              expect(user.onboarding_status_registration_type)
+                .not_to eq(::Onboarding::StatusCreateService::REGISTRATION_TYPE[:trial])
               expect(response).to redirect_to path
             end
 

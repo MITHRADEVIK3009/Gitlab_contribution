@@ -33,7 +33,7 @@ RSpec.describe 'ArkoseLabs content security policy', feature_category: :system_a
   end
 
   context 'when in identity verification page' do
-    let(:page_path) { arkose_labs_challenge_identity_verification_path }
+    let(:page_path) { arkose_labs_challenge_signup_identity_verification_path }
 
     before do
       Warden.on_next_request do |proxy|
@@ -41,6 +41,7 @@ RSpec.describe 'ArkoseLabs content security policy', feature_category: :system_a
       end
     end
 
-    it_behaves_like 'configures Content Security Policy headers correctly', Users::IdentityVerificationController
+    it_behaves_like 'configures Content Security Policy headers correctly',
+      Users::RegistrationsIdentityVerificationController
   end
 end

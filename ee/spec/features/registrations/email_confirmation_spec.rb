@@ -19,10 +19,9 @@ RSpec.describe 'Email Confirmation', feature_category: :instance_resiliency do
 
   with_them do
     before do
-      stub_feature_flags(arkose_labs_signup_challenge: false)
       stub_feature_flags(identity_verification_credit_card: false)
 
-      stub_feature_flags(identity_verification: identity_verification)
+      stub_saas_features(identity_verification: identity_verification)
       stub_application_setting(require_admin_approval_after_user_signup: require_admin_approval_after_user_signup)
       stub_application_setting_enum('email_confirmation_setting', email_confirmation_setting)
 
@@ -65,7 +64,7 @@ RSpec.describe 'Email Confirmation', feature_category: :instance_resiliency do
 
     before do
       stub_application_setting_enum('email_confirmation_setting', 'soft')
-      stub_feature_flags(identity_verification: true)
+      stub_saas_features(identity_verification: true)
       stub_omniauth_saml_config(enabled: true, auto_link_saml_user: true)
       gitlab_sign_in_via('saml', user, external_uid)
     end
@@ -170,7 +169,7 @@ RSpec.describe 'Email Confirmation', feature_category: :instance_resiliency do
   end
 
   def expect_successful_custom_confirmation
-    expect(page).to have_current_path(identity_verification_path)
+    expect(page).to have_current_path(signup_identity_verification_path)
     expect(page).to have_content(format(s_("IdentityVerification|For added security, you'll need to verify your "\
       "identity. We've sent a verification code to %{email}"), email: obfuscated_email(user.email)))
 

@@ -11,9 +11,7 @@ module EE
         override :counters
         def counters
           super + [
-            ::Gitlab::StatusPage::UsageDataCounters::IncidentCounter,
-            ::Gitlab::UsageDataCounters::LicenseTestingCounter,
-            ::Gitlab::UsageDataCounters::ValueStreamsDashboardCounter
+            ::Gitlab::UsageDataCounters::LicenseTestingCounter
           ]
         end
       end

@@ -58,7 +58,9 @@ RSpec.describe Projects::Settings::AnalyticsController, feature_category: :produ
 
       context 'with existing product_analytics_instrumentation_key' do
         before do
-          project.project_setting.update!(product_analytics_instrumentation_key: "key")
+          project.project_setting.update!(product_analytics_instrumentation_key: "key",
+            product_analytics_configurator_connection_string: "http://test:test@old_configurator.example.com")
+          project.reload
         end
 
         it 'updates product analytics settings' do
@@ -114,7 +116,7 @@ RSpec.describe Projects::Settings::AnalyticsController, feature_category: :produ
           }.to(nil)
         end
 
-        it 'does not clean up instrumentation key when params does not have configurator connection string' do
+        it 'cleans up instrumentation key when params have empty configurator connection string' do
           params = {
             project: {
               project_setting_attributes: {
@@ -130,20 +132,30 @@ RSpec.describe Projects::Settings::AnalyticsController, feature_category: :produ
             project.reload.project_setting.cube_api_key
           }.to(
             params.dig(:project, :project_setting_attributes, :cube_api_key)
-          ).and not_change {
+          ).and change {
+            project.reload.project_setting.product_analytics_instrumentation_key
+          }.to(nil)
+        end
+
+        it 'does not clean up instrumentation key when params does not have project_setting_attributes' do
+          params = {
+            project: {
+              analytics_dashboards_pointer_attributes: {
+                target_project_id: project.id,
+                id: project.id
+              }
+            }
+          }
+
+          expect do
+            patch project_settings_analytics_path(project, params)
+          end.to not_change {
             project.reload.project_setting.product_analytics_instrumentation_key
           }
         end
 
         it 'updates dashboard pointer project reference and does not clean up instrumentation key' do
-          params = {
-            project: {
-              analytics_dashboards_pointer_attributes: {
-                target_project_id: pointer_project.id
-              }
-            }
-          }
-
+          params = settings_params(pointer_project.id)
           expect do
             patch project_settings_analytics_path(project, params)
           end.to change {
@@ -154,14 +166,7 @@ RSpec.describe Projects::Settings::AnalyticsController, feature_category: :produ
       end
 
       it 'updates dashboard pointer project reference' do
-        params = {
-          project: {
-            analytics_dashboards_pointer_attributes: {
-              target_project_id: pointer_project.id
-            }
-          }
-        }
-
+        params = settings_params(pointer_project.id)
         expect do
           patch project_settings_analytics_path(project, params)
         end.to change {
@@ -189,6 +194,29 @@ RSpec.describe Projects::Settings::AnalyticsController, feature_category: :produ
           expect(response).to have_gitlab_http_status(:found)
           expect(response).to redirect_to(project_settings_analytics_path(project))
           expect(flash[:alert]).to eq('failed')
+        end
+      end
+
+      context 'with existing dashboard pointer reference' do
+        before do
+          params = settings_params(project.id)
+          patch project_settings_analytics_path(project, params)
+        end
+
+        it 'updates dashboard pointer reference' do
+          params = {
+            project: {
+              analytics_dashboards_pointer_attributes: {
+                target_project_id: pointer_project.id,
+                id: project.analytics_dashboards_pointer.id
+              }
+            }
+          }
+          expect do
+            patch project_settings_analytics_path(project, params)
+          end.to change {
+            project.reload.analytics_dashboards_configuration_project
+          }.to(pointer_project)
         end
       end
     end
@@ -277,5 +305,15 @@ RSpec.describe Projects::Settings::AnalyticsController, feature_category: :produ
       }
     }
     patch project_settings_analytics_path(project, params)
+  end
+
+  def settings_params(target_project_id)
+    {
+      project: {
+        analytics_dashboards_pointer_attributes: {
+          target_project_id: target_project_id
+        }
+      }
+    }
   end
 end

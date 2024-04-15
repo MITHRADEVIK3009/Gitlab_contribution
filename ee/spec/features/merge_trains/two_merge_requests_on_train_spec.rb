@@ -14,14 +14,14 @@ RSpec.describe 'Two merge requests on a merge train', feature_category: :merge_t
     create(:merge_request,
       source_branch: 'feature', source_project: project,
       target_branch: 'master', target_project: project,
-      merge_status: 'unchecked')
+      merge_status: 'can_be_merged')
   end
 
   let(:merge_request_2) do
     create(:merge_request,
       source_branch: 'signed-commits', source_project: project,
       target_branch: 'master', target_project: project,
-      merge_status: 'unchecked')
+      merge_status: 'can_be_merged')
   end
 
   let(:ci_yaml) do
@@ -37,8 +37,8 @@ RSpec.describe 'Two merge requests on a merge train', feature_category: :merge_t
 
     head_pipeline = double('Ci::Pipeline')
     allow(head_pipeline).to receive(:complete?).and_return(true)
-    allow(merge_request_1).to receive(:actual_head_pipeline) { head_pipeline }
-    allow(merge_request_2).to receive(:actual_head_pipeline) { head_pipeline }
+    allow(merge_request_1).to receive(:diff_head_pipeline) { head_pipeline }
+    allow(merge_request_2).to receive(:diff_head_pipeline) { head_pipeline }
 
     AutoMergeService.new(project, maintainer_1, { sha: merge_request_1.diff_head_sha })
       .execute(merge_request_1, AutoMergeService::STRATEGY_MERGE_TRAIN)

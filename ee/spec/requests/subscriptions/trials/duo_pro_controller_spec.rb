@@ -2,15 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe Subscriptions::Trials::DuoProController, feature_category: :purchase do
+RSpec.describe Subscriptions::Trials::DuoProController, :saas, feature_category: :purchase do
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group) }
-  let_it_be(:another_group) { create(:group) }
+  let_it_be(:user_without_eligible_groups) { create(:user) }
+  let_it_be(:group) { create(:group_with_plan, plan: :ultimate_plan) }
+  let_it_be(:another_group) { create(:group_with_plan, plan: :ultimate_plan) }
 
   let(:duo_pro_trials_feature_flag) { true }
   let(:subscriptions_trials_saas_feature) { true }
 
   before_all do
+    create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro)
     group.add_owner(user)
   end
 
@@ -32,10 +34,10 @@ RSpec.describe Subscriptions::Trials::DuoProController, feature_category: :purch
     end
 
     context 'when not authenticated' do
-      it { is_expected.to redirect_to_trial_registration }
+      it { is_expected.to redirect_to_sign_in }
     end
 
-    context 'when authenticated' do
+    context 'when authenticated as a user with eligible namespaces' do
       before do
         login_as(user)
       end
@@ -81,6 +83,14 @@ RSpec.describe Subscriptions::Trials::DuoProController, feature_category: :purch
         end
       end
     end
+
+    context 'when authenticated as a user with no eligible namespaces' do
+      before do
+        login_as(user_without_eligible_groups)
+      end
+
+      it { is_expected.to have_gitlab_http_status(:not_found) }
+    end
   end
 
   describe 'POST create' do
@@ -114,22 +124,11 @@ RSpec.describe Subscriptions::Trials::DuoProController, feature_category: :purch
 
     context 'when not authenticated' do
       it 'redirects to trial registration' do
-        expect(post_create).to redirect_to_trial_registration
+        expect(post_create).to redirect_to_sign_in
       end
     end
 
-    context 'when authenticated' do
-      shared_examples 'with tracking trial registration' do |event|
-        it_behaves_like 'internal event tracking' do
-          let(:event) { event }
-          let(:namespace) { group }
-
-          subject(:track_event) do
-            post trials_duo_pro_path, params: base_params
-          end
-        end
-      end
-
+    context 'when authenticated as a user with eligible namespaces' do
       before do
         login_as(user)
       end
@@ -139,11 +138,22 @@ RSpec.describe Subscriptions::Trials::DuoProController, feature_category: :purch
           expect_create_success(group)
         end
 
-        it 'redirects to group path' do
-          expect(post_create).to redirect_to(group_path(group))
+        it 'redirects to the group usage quotas page with code suggestions usage tab anchor' do
+          expect(post_create).to redirect_to(group_usage_quotas_path(group, anchor: 'code-suggestions-usage-tab'))
         end
 
-        it_behaves_like 'with tracking trial registration', 'duo_pro_trial_registration_success'
+        it 'shows valid flash message' do
+          post_create
+
+          expect(flash[:success]).to include(
+            'You have successfully created a trial subscription for GitLab Duo Pro. It will expire on'
+          )
+
+          expect(flash[:success]).to include(
+            'To get started, enable the GitLab Duo Pro add-on for team members on this page by ' \
+            'turning on the toggle for each team member. The subscription may take a minute to sync'
+          )
+        end
       end
 
       context 'with create service failures' do
@@ -207,8 +217,6 @@ RSpec.describe Subscriptions::Trials::DuoProController, feature_category: :purch
 
             expect(response.body).to include(_('We have found the following errors:'))
           end
-
-          it_behaves_like 'with tracking trial registration', 'duo_pro_trial_registration_failure'
         end
 
         context 'with random failure' do
@@ -217,8 +225,6 @@ RSpec.describe Subscriptions::Trials::DuoProController, feature_category: :purch
           let(:payload) { { namespace_id: namespace.id } }
 
           it { is_expected.to render_select_namespace }
-
-          it_behaves_like 'with tracking trial registration', 'duo_pro_trial_registration_failure'
         end
       end
 
@@ -233,6 +239,14 @@ RSpec.describe Subscriptions::Trials::DuoProController, feature_category: :purch
 
         it { is_expected.to have_gitlab_http_status(:not_found) }
       end
+    end
+
+    context 'when authenticated as a user with no eligible namespaces' do
+      before do
+        login_as(user_without_eligible_groups)
+      end
+
+      it { is_expected.to have_gitlab_http_status(:not_found) }
     end
   end
 
@@ -272,13 +286,13 @@ RSpec.describe Subscriptions::Trials::DuoProController, feature_category: :purch
     match do |response|
       expect(response).to have_gitlab_http_status(:ok)
 
-      expect(response.body).to include(s_('DuoProTrial|Apply your GitLab Duo Pro trial to a new or existing group'))
+      expect(response.body).to include(s_('DuoProTrial|Apply your GitLab Duo Pro trial to an existing group'))
     end
   end
 
-  RSpec::Matchers.define :redirect_to_trial_registration do
+  RSpec::Matchers.define :redirect_to_sign_in do
     match do |response|
-      expect(response).to redirect_to(new_trial_registration_path)
+      expect(response).to redirect_to(new_user_session_path)
       expect(flash[:alert]).to include('You need to sign in or sign up before continuing')
     end
   end

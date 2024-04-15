@@ -1,10 +1,13 @@
 import {
   addIdsToPolicy,
   assignSecurityPolicyProject,
+  getPolicyLimitDetails,
   modifyPolicy,
   createHumanizedScanners,
+  findBranchesWithErrors,
   isValidPolicy,
   hasInvalidCron,
+  hasDuplicates,
   slugify,
   slugifyToArray,
   renderMultiSelectText,
@@ -12,6 +15,7 @@ import {
   parseCustomFileConfiguration,
   mapExceptionsListBoxItem,
   mapBranchesToString,
+  mapBranchesToExceptions,
   removeIdsFromPolicy,
   validateBranchProjectFormat,
 } from 'ee/security_orchestration/components/policy_editor/utils';
@@ -286,9 +290,9 @@ describe('renderMultiSelectText', () => {
       item                                        | expectedResult
       ${'test'}                                   | ${{ value: 'test_1', name: 'test', fullPath: '' }}
       ${''}                                       | ${undefined}
-      ${{ name: 'test', full_path: 'full-path' }} | ${{ value: 'test@full-path_1', name: 'test', fullPath: 'full-path' }}
-      ${{ name: 'test', fullPath: 'full-path' }}  | ${{ value: 'test@full-path_1', name: 'test', fullPath: 'full-path' }}
-      ${{ name: 'test', fullPath: undefined }}    | ${{ value: 'test@_1', name: 'test', fullPath: '' }}
+      ${{ name: 'test', full_path: 'full-path' }} | ${{ value: 'test@full-path', name: 'test', fullPath: 'full-path' }}
+      ${{ name: 'test', fullPath: 'full-path' }}  | ${{ value: 'test@full-path', name: 'test', fullPath: 'full-path' }}
+      ${{ name: 'test', fullPath: undefined }}    | ${{ value: 'test@', name: 'test', fullPath: '' }}
     `('should map exception to list box item', ({ item, expectedResult }) => {
       expect(mapExceptionsListBoxItem(item, index)).toEqual(expectedResult);
     });
@@ -319,5 +323,106 @@ describe('renderMultiSelectText', () => {
     `('should validate branch@full_path format', ({ value, valid }) => {
       expect(validateBranchProjectFormat(value)).toBe(valid);
     });
+  });
+});
+
+describe('getPolicyLimitDetails', () => {
+  const defaultValues = {
+    type: 'scan',
+    policyLimitReached: true,
+    policyLimit: 5,
+    hasPropertyChanged: false,
+    initialValue: false,
+  };
+  describe('radio button details', () => {
+    it('returns the radio button text', () => {
+      expect(getPolicyLimitDetails(defaultValues).radioButton.text).toBe(
+        "You've reached the maximum limit of 5 scan policies allowed. Policies are disabled when added.",
+      );
+    });
+
+    it.each`
+      policyLimitReached | initialValue | expectedOutput
+      ${true}            | ${true}      | ${false}
+      ${false}           | ${true}      | ${false}
+      ${true}            | ${false}     | ${true}
+      ${false}           | ${false}     | ${false}
+    `(
+      'returns $expectedOutput for the radio button disabled status when policyLimitReached is $policyLimitReached and initialValue is $initialValue',
+      ({ policyLimitReached, initialValue, expectedOutput }) => {
+        expect(
+          getPolicyLimitDetails({ ...defaultValues, policyLimitReached, initialValue }).radioButton
+            .disabled,
+        ).toBe(expectedOutput);
+      },
+    );
+  });
+  describe('save button details', () => {
+    it('returns the save button text', () => {
+      expect(getPolicyLimitDetails(defaultValues).saveButton.text).toBe(
+        "You've reached the maximum limit of 5 scan policies allowed. To save this policy, set enabled: false.",
+      );
+    });
+
+    it.each`
+      policyLimitReached | hasPropertyChanged | expectedOutput
+      ${true}            | ${true}            | ${true}
+      ${true}            | ${false}           | ${false}
+      ${false}           | ${true}            | ${false}
+      ${false}           | ${false}           | ${false}
+    `(
+      'returns $expectedOutput for the save button disabled status when policyLimitReached is $policyLimitReached and hasPropertyChanged is $hasPropertyChanged',
+      ({ policyLimitReached, hasPropertyChanged, expectedOutput }) => {
+        expect(
+          getPolicyLimitDetails({ ...defaultValues, policyLimitReached, hasPropertyChanged })
+            .saveButton.disabled,
+        ).toBe(expectedOutput);
+      },
+    );
+  });
+});
+
+describe('hasDuplicates', () => {
+  it.each`
+    branches                                                                    | output
+    ${[]}                                                                       | ${false}
+    ${undefined}                                                                | ${false}
+    ${null}                                                                     | ${false}
+    ${{}}                                                                       | ${true}
+    ${[{ name: 'name', value: 'values' }, { name: 'name1', value: 'values1' }]} | ${false}
+    ${[{ name: 'name', value: 'values' }, { name: 'name1', value: 'values' }]}  | ${true}
+  `('should check if branches has duplicates', ({ branches, output }) => {
+    expect(hasDuplicates(branches)).toBe(output);
+  });
+});
+
+describe('findBranchesWithErrors', () => {
+  it.each`
+    branches                                                                              | output
+    ${[]}                                                                                 | ${[]}
+    ${undefined}                                                                          | ${[]}
+    ${null}                                                                               | ${[]}
+    ${[{ name: 'name', value: 'values' }, { name: 'name1', value: 'values1' }]}           | ${['name', 'name1']}
+    ${[{ name: 'name', value: 'values' }, { name: 'name1', value: 'values1' }]}           | ${['name', 'name1']}
+    ${[{ name: 'name', value: 'name@values' }, { name: 'name1', value: 'name@values1' }]} | ${[]}
+  `('should check if branches has duplicates', ({ branches, output }) => {
+    expect(findBranchesWithErrors(branches)).toEqual(output);
+  });
+});
+
+describe('mapBranchesToExceptions', () => {
+  const mockBranches = [
+    { name: 'name', value: 'values', fullPath: 'fullPath' },
+    { name: 'name1', value: 'values1', fullPath: 'fullPath1' },
+  ];
+
+  it.each`
+    branches        | output
+    ${[]}           | ${[]}
+    ${undefined}    | ${[]}
+    ${null}         | ${[]}
+    ${mockBranches} | ${mockBranches.map(mapExceptionsListBoxItem)}
+  `('should check if branches has duplicates', ({ branches, output }) => {
+    expect(mapBranchesToExceptions(branches)).toEqual(output);
   });
 });

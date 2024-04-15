@@ -19,8 +19,7 @@ module Gitlab
 
             PROVIDER_PROMPT_CLASSES = {
               ai_gateway: ::Gitlab::Llm::Chain::Agents::ZeroShot::Prompts::Anthropic,
-              anthropic: ::Gitlab::Llm::Chain::Agents::ZeroShot::Prompts::Anthropic,
-              vertex_ai: ::Gitlab::Llm::Chain::Agents::ZeroShot::Prompts::VertexAi
+              anthropic: ::Gitlab::Llm::Chain::Agents::ZeroShot::Prompts::Anthropic
             }.freeze
 
             # @param [String] user_input - a question from a user
@@ -76,10 +75,20 @@ module Gitlab
                 context: context,
                 content: _("GitLab Duo didn't respond. Try again? If it fails again, your request might be too large.")
               )
+            rescue Gitlab::Llm::AiGateway::Client::ConnectionError => error
+              Gitlab::ErrorTracking.track_exception(error)
+              Answer.error_answer(
+                context: context,
+                content: _("GitLab Duo could not connect to the AI provider.")
+              )
             end
             traceable :execute, name: 'Run ReAct'
 
             private
+
+            def claude_3_enabled?
+              Feature.enabled?(:ai_claude_3_sonnet, context.current_user)
+            end
 
             def execute_streamed_request
               request(&streamed_request_handler(StreamedZeroShotAnswer.new))
@@ -96,16 +105,18 @@ module Gitlab
               @options ||= {
                 tool_names: tools.map { |tool_class| tool_class::Executor::NAME }.join(', '),
                 tools_definitions: tools.map do |tool_class|
-                  tool_class::Executor.full_definition
+                  tool_class::Executor.full_definition(claude_3_enabled: claude_3_enabled?)
                 end.join("\n"),
                 user_input: user_input,
                 agent_scratchpad: +"",
                 conversation: conversation,
                 prompt_version: prompt_version,
-                agent_version_prompt: context.agent_version&.prompt,
+                zero_shot_prompt: zero_shot_prompt,
+                system_prompt: context.agent_version&.prompt,
                 current_resource: current_resource,
                 current_code: current_code,
-                resources: available_resources_names
+                resources: available_resources_names,
+                current_user: context.current_user
               }
             end
 
@@ -140,7 +151,13 @@ module Gitlab
             strong_memoize_attr :available_resources_names
 
             def prompt_version
+              return CUSTOM_AGENT_PROMPT_TEMPLATE if context.agent_version
+
               PROMPT_TEMPLATE
+            end
+
+            def zero_shot_prompt
+              claude_3_enabled? ? CLAUDE_3_ZERO_SHOT_PROMPT : ZERO_SHOT_PROMPT
             end
 
             def last_conversation
@@ -187,7 +204,6 @@ module Gitlab
               # slow down every request. This also reduces the possibility that the complete prompt exceeds the maximum.
               <<~CONTEXT
                 #{context.current_page_sentence}
-                Here is additional data in <resource></resource> tags about the resource the user is working with:
                 <resource>
                 #{context.resource_serialized(content_limit: provider_prompt_class::MAX_CHARACTERS / 10)}
                 </resource>
@@ -197,9 +213,7 @@ module Gitlab
               ""
             end
 
-            PROMPT_TEMPLATE = [
-              Utils::Prompt.as_system(
-                <<~PROMPT
+            ZERO_SHOT_PROMPT = <<~PROMPT.freeze
                   Answer the question as accurate as you can.
 
                   You have access only to the following tools:
@@ -234,13 +248,82 @@ module Gitlab
 
                   %<current_resource>s
                   Begin!
-                PROMPT
-              ),
+            PROMPT
+
+            CLAUDE_3_ZERO_SHOT_PROMPT = <<~PROMPT.freeze
+                  Answer the question as accurate as you can.
+
+                  You have access only to the following tools:
+                  <tool_list>
+                  %<tools_definitions>s
+                  </tool_list>
+                  Consider every tool before making a decision.
+                  Ensure that your answer is accurate and contain only information directly supported by the information retrieved using provided tools.
+
+                  When you can answer the question directly you must use this response format:
+                  Thought: you should always think about how to answer the question
+                  Action: DirectAnswer
+                  Final Answer: the final answer to the original input question if you have a direct answer to the user's question.
+
+                  You must always use the following format when using a tool:
+                  Question: the input question you must answer
+                  Thought: you should always think about what to do
+                  Action: the action to take, should be one tool from this list: [%<tool_names>s]
+                  Action Input: the input to the action needs to be provided for every action that uses a tool.
+                  Observation: the result of the tool actions. But remember that you're still #{AGENT_NAME}.
+
+
+                  ... (this Thought/Action/Action Input/Observation sequence can repeat N times)
+
+                  Thought: I know the final answer.
+                  Final Answer: the final answer to the original input question.
+
+                  When concluding your response, provide the final answer as "Final Answer:" as soon as the answer is recognized.
+                  %<current_code>s
+
+                  You have access to the following GitLab resources: %<resources>s.
+                  You also have access to all information that can be helpful to someone working in software development of any kind.
+                  At the moment, you do not have access to the following GitLab resources: Merge Requests, Pipelines, Vulnerabilities.
+
+                  Avoid asking for more details if you cannot provide an answer anyway.
+                  Ask user to leave feedback.
+
+                  %<current_resource>s
+
+                  Begin!
+            PROMPT
+
+            PROMPT_TEMPLATE = [
+              Utils::Prompt.as_system(ZERO_SHOT_PROMPT),
               Utils::Prompt.as_user("Question: %<user_input>s"),
               # We're explicitly adding "\n" before the `Assistant:` in order to avoid the Anthropic API error
               # `prompt must end with "\n\nAssistant:" turn`.
               # See https://gitlab.com/gitlab-org/gitlab/-/issues/435911 for more information.
               Utils::Prompt.as_assistant("\nAssistant: %<agent_scratchpad>s"),
+              Utils::Prompt.as_assistant("Thought: ")
+            ].freeze
+
+            CUSTOM_AGENT_PROMPT_TEMPLATE = [
+              Utils::Prompt.as_system(
+                <<~PROMPT
+                    You must always use the following format:
+                    Question: the input question you must answer
+                    Thought: you should always think about what to do
+                    Action: the action to take, should be one tool from this list or a direct answer (then use DirectAnswer as action): [%<tool_names>s]
+                    Action Input: the input to the action needs to be provided for every action that uses a tool
+                    Observation: the result of the actions. If the Action is DirectAnswer never write an Observation, but remember that you're still #{AGENT_NAME}.
+
+                    ... (this Thought/Action/Action Input/Observation sequence can repeat N times)
+
+                    Thought: I know the final answer.
+                    Final Answer: the final answer to the original input question.
+
+                    When concluding your response, provide the final answer as "Final Answer:" as soon as the answer is recognized.
+
+                    Begin!
+                PROMPT
+              ),
+              Utils::Prompt.as_user("Question: %<user_input>s"),
               Utils::Prompt.as_assistant("Thought: ")
             ].freeze
           end

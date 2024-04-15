@@ -7,14 +7,15 @@ module CodeSuggestions
         include Gitlab::Utils::StrongMemoize
 
         GATEWAY_PROMPT_VERSION = 2
-        # claude-2 max_input_tokens is 100K tokens, token =~ 4 characters, 1000 tokens are left for prompt itself
-        MAX_INPUT_CHARS = 99000 * 4
+        # although claude-2's prompt limit is much bigger, response time grows with prompt size,
+        # so we don't attempt to use the whole size of prompt window
+        MAX_INPUT_CHARS = 50000
         MAX_LIBS_COUNT = 50 # this is arbitrary number to keep prompt reasonably concise
 
         def request_params
           {
             model_provider: ::CodeSuggestions::TaskFactory::ANTHROPIC,
-            prompt_version: GATEWAY_PROMPT_VERSION,
+            prompt_version: self.class::GATEWAY_PROMPT_VERSION,
             prompt: prompt
           }.tap do |opts|
             opts[:model_name] = params[:model_name] if params[:model_name].present?
@@ -25,7 +26,17 @@ module CodeSuggestions
 
         def prompt
           <<~PROMPT.strip
-            Human: You are a tremendously accurate and skilled coding autocomplete agent. We want to generate new #{language.name} code inside the
+            Human: #{system_prompt}
+
+            #{instructions}
+
+            Assistant: #{assistant_prompt}
+          PROMPT
+        end
+
+        def system_prompt
+          <<~PROMPT.strip
+            You are a tremendously accurate and skilled coding autocomplete agent. We want to generate new #{language.name} code inside the
             file '#{file_path_info}' based on instructions from the user.
             #{examples_section}
             #{existing_code_block}
@@ -48,11 +59,11 @@ module CodeSuggestions
 
             Return new code enclosed in <new_code></new_code> tags. We will then insert this at the {{cursor}} position.
             If you are not able to write code based on the given instructions return an empty result like <new_code></new_code>.
-
-            #{instructions}
-
-            Assistant: <new_code>
           PROMPT
+        end
+
+        def assistant_prompt
+          "<new_code>"
         end
 
         def existing_code_instruction
@@ -62,15 +73,14 @@ module CodeSuggestions
         end
 
         def instructions
-          params[:instruction].presence || 'Generate the best possible code based on instructions.'
+          params[:instruction]&.instruction.presence || 'Generate the best possible code based on instructions.'
         end
 
         def existing_code_block
           return unless params[:prefix].present?
 
-          limit = params[:prompt_limit] || MAX_INPUT_CHARS
-          trimmed_prefix = prefix.to_s.last(limit)
-          trimmed_suffix = suffix.to_s.first(limit - trimmed_prefix.size)
+          trimmed_prefix = prefix.to_s.last(MAX_INPUT_CHARS)
+          trimmed_suffix = suffix.to_s.first(MAX_INPUT_CHARS - trimmed_prefix.size)
 
           <<~CODE
             <existing_code>
@@ -127,7 +137,7 @@ module CodeSuggestions
           </examples>
           EXAMPLES
 
-          examples_array = language.generation_examples
+          examples_array = language.generation_examples(type: params[:instruction]&.trigger_type)
           return if examples_array.empty?
 
           ERB.new(examples_template).result(binding)

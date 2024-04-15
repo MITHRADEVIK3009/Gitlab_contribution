@@ -19,6 +19,7 @@ RSpec.describe API::Analytics::ProductAnalytics, feature_category: :product_anal
       before do
         project.add_guest(current_user)
         stub_cube_data_service_unauthorized if options[:stub_service]
+        stub_feature_flags(product_analytics_billing: false)
       end
 
       it 'returns an unauthorized error' do
@@ -34,6 +35,7 @@ RSpec.describe API::Analytics::ProductAnalytics, feature_category: :product_anal
       before do
         project.add_developer(current_user)
         stub_cube_data_service_success if options[:stub_service]
+        stub_feature_flags(product_analytics_billing: false)
       end
 
       it 'returns a 200' do
@@ -100,10 +102,6 @@ RSpec.describe API::Analytics::ProductAnalytics, feature_category: :product_anal
     stub_ee_application_setting(cube_api_key: 'testtest')
     stub_ee_application_setting(cube_api_base_url: 'http://cube.dev')
     allow(project.group.root_ancestor.namespace_settings).to receive(:experiment_settings_allowed?).and_return(true)
-    project.group.root_ancestor.namespace_settings.update!(
-      experiment_features_enabled: true,
-      product_analytics_enabled: true
-    )
   end
 
   def stub_cube_product_analytics_enabled

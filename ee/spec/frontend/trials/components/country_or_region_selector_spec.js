@@ -122,5 +122,11 @@ describe('CountryOrRegionSelector', () => {
         { country: 'US', state: 'CA', stateRequired: true },
       ]);
     });
+
+    it('has the proper value field populated with name', () => {
+      wrapper = createComponent();
+
+      expect(findFormInput('state').attributes('value-field')).toBe('name');
+    });
   });
 });

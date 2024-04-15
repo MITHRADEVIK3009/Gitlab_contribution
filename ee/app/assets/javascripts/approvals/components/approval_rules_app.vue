@@ -27,11 +27,17 @@ export default {
       default: true,
       required: false,
     },
+    isBranchRulesEdit: {
+      type: Boolean,
+      default: false,
+      required: false,
+    },
   },
   computed: {
     ...mapState({
       settings: 'settings',
       rules: (state) => state.approvals.rules,
+      pagination: (state) => state.approvals.rulesPagination,
       isLoading: (state) => state.approvals.isLoading,
       drawerOpen: (state) => state.approvals.drawerOpen,
       hasLoaded: (state) => state.approvals.hasLoaded,
@@ -47,11 +53,13 @@ export default {
       return this.targetBranch && this.settings.canEdit && this.settings.allowMultiRule;
     },
     rulesLength() {
-      return this.rules?.length || 0;
+      return this.isMrEdit ? this.rules.length : this.pagination.total;
     },
   },
   mounted() {
-    return this.fetchRules({ targetBranch: this.targetBranch });
+    if (!this.isBranchRulesEdit) {
+      this.fetchRules({ targetBranch: this.targetBranch });
+    }
   },
   methods: {
     ...mapActions(['fetchRules', 'undoRulesChange']),
@@ -139,10 +147,18 @@ export default {
     <drawer-rule-create
       v-if="glFeatures.approvalRulesDrawer"
       :is-mr-edit="isMrEdit"
+      :is-branch-rules-edit="isBranchRulesEdit"
       :is-open="drawerOpen"
+      v-on="$listeners"
       @close="closeCreateDrawer"
     />
-    <modal-rule-create v-else :modal-id="createModalId" :is-mr-edit="isMrEdit" />
+    <modal-rule-create
+      v-else
+      :modal-id="createModalId"
+      :is-mr-edit="isMrEdit"
+      :is-branch-rules-edit="isBranchRulesEdit"
+      v-on="$listeners"
+    />
     <modal-rule-remove :modal-id="removeModalId" />
   </gl-card>
 </template>

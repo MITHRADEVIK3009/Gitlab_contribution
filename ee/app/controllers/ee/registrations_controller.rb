@@ -5,21 +5,30 @@ module EE
     extend ActiveSupport::Concern
     extend ::Gitlab::Utils::Override
     include ::Gitlab::Utils::StrongMemoize
+    include ::Users::IdentityVerificationHelper
 
     prepended do
       include Arkose::ContentSecurityPolicy
       include Arkose::TokenVerifiable
       include RegistrationsTracking
-      include ::Onboarding::SetRedirect
       include GoogleAnalyticsCSP
       include GoogleSyndicationCSP
 
       skip_before_action :check_captcha, if: -> { arkose_labs_enabled? }
-      before_action only: [:new, :create] do
-        push_frontend_feature_flag(:arkose_labs_signup_challenge)
-      end
+      before_action :restrict_registration, only: [:new, :create]
       before_action :ensure_can_remove_self, only: [:destroy]
       before_action :verify_arkose_labs_challenge!, only: :create
+    end
+
+    override :new
+    def new
+      super
+
+      ::Gitlab::Tracking.event(
+        self.class.name,
+        'render_registration_page',
+        label: registration_tracking_label
+      )
     end
 
     override :destroy
@@ -43,6 +52,32 @@ module EE
       render action: 'new'
     end
 
+    def restrict_registration
+      return unless restricted_country?(request.env['HTTP_CF_IPCOUNTRY'], invite_root_namespace)
+      return if allow_invited_user?
+
+      member&.destroy
+      redirect_to restricted_signup_identity_verification_path
+    end
+
+    def allow_invited_user?
+      return false unless invite_root_namespace
+
+      invite_root_namespace.paid? || invite_root_namespace.trial?
+    end
+
+    def invite_root_namespace
+      member&.source&.root_ancestor
+    end
+
+    def member
+      member_id = session[:originating_member_id]
+      return unless member_id
+
+      ::Member.find_by_id(member_id)
+    end
+    strong_memoize_attr :member
+
     override :after_successful_create_hook
     def after_successful_create_hook(user)
       # The order matters here as the arkose call needs to come before the devise action happens.
@@ -50,7 +85,7 @@ module EE
       # RegistrationsController#after_inactive_sign_up_path_for is correctly called with the custom_attributes
       # that are added by this action so that the IdentityVerifiable module observation of them is correct.
       # Identity Verification feature specs cover this ordering.
-      record_arkose_data
+      record_arkose_data(user)
 
       super
 
@@ -58,6 +93,9 @@ module EE
 
       service = PhoneVerification::Users::RateLimitService
       service.assume_user_high_risk_if_daily_limit_exceeded!(user)
+
+      ::Onboarding::StatusCreateService
+        .new(onboarding_status_params, session, resource, onboarding_first_step_path).execute
 
       log_audit_event(user)
     end
@@ -67,8 +105,6 @@ module EE
       super
 
       custom_confirmation_instructions_service.set_token(save: false)
-
-      start_onboarding(onboarding_first_step_path, resource)
     end
 
     override :identity_verification_enabled?
@@ -78,7 +114,7 @@ module EE
 
     override :identity_verification_redirect_path
     def identity_verification_redirect_path
-      identity_verification_path
+      signup_identity_verification_path
     end
 
     def send_custom_confirmation_instructions
@@ -119,20 +155,36 @@ module EE
       glm_tracking_params.to_h
     end
 
-    def record_arkose_data
-      return unless arkose_labs_enabled?
+    override :track_successful_user_creation
+    def track_successful_user_creation(user)
+      ::Gitlab::Tracking.event(
+        self.class.name,
+        'successfully_submitted_form',
+        label: registration_tracking_label,
+        user: user
+      )
+    end
+
+    def record_arkose_data(user)
+      return unless arkose_labs_enabled?(user: user)
       return unless arkose_labs_verify_response
 
       Arkose::RecordUserDataService.new(
         response: arkose_labs_verify_response,
-        user: resource
+        user: user
       ).execute
     end
 
     override :arkose_labs_enabled?
-    def arkose_labs_enabled?
-      ::Feature.enabled?(:arkose_labs_signup_challenge) &&
-        ::Arkose::Settings.enabled?(user: resource, user_agent: request.user_agent)
+    def arkose_labs_enabled?(user: nil)
+      ::Arkose::Settings.enabled?(user: user, user_agent: request.user_agent)
+    end
+
+    def registration_tracking_label
+      return ::Onboarding::Status::TRACKING_LABEL[:trial] if onboarding_status.trial?
+      return ::Onboarding::Status::TRACKING_LABEL[:invite] if params[:invite_email].present?
+
+      onboarding_status.tracking_label
     end
 
     def allow_account_deletion?

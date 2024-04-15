@@ -17,9 +17,7 @@ module Security
     def execute
       return unless scanner.results_available?
 
-      merge_requests = pipeline.merge_requests_as_head_pipeline.not_merged
-
-      sync_license_finding_rules(merge_requests)
+      sync_license_finding_rules
     end
 
     private
@@ -28,8 +26,8 @@ module Security
 
     delegate :project, to: :pipeline
 
-    def sync_license_finding_rules(merge_requests)
-      merge_requests.each do |merge_request|
+    def sync_license_finding_rules
+      pipeline.opened_merge_requests_with_head_sha.each do |merge_request|
         remove_required_license_finding_approval(merge_request)
       end
     end
@@ -75,33 +73,34 @@ module Security
       target_branch_report = target_branch_report(merge_request)
 
       license_policies = license_policies(scan_result_policy_read)
-      license_ids_from_policy, license_names_from_policy = license_policy_ids_and_names(license_policies)
-      licenses_from_policy = join_ids_and_names(license_ids_from_policy, license_names_from_policy)
+      licenses_from_policy = extend_from_report(license_policies)
 
       license_ids, license_names = licenses_to_check(target_branch_report, scan_result_policy_read)
 
       if scan_result_policy_read.match_on_inclusion_license
         all_denied_licenses = licenses_from_policy
-        policy_denied_license_names = (all_denied_licenses & licenses_from_report) - license_ids_from_policy
+        policy_denied_license_names = all_denied_licenses & licenses_from_report
         violates_license_policy = report.violates_for_licenses?(license_policies, license_ids, license_names)
       else
         # when match_on_inclusion_license is false, only the licenses mentioned in the policy are allowed
         all_denied_licenses = (licenses_from_report - licenses_from_policy).uniq
         comparison_licenses = join_ids_and_names(license_ids, license_names)
-        policy_denied_license_names = (comparison_licenses - licenses_from_policy).uniq - license_ids
+        policy_denied_license_names = (comparison_licenses - licenses_from_policy).uniq
         violates_license_policy = policy_denied_license_names.present?
       end
+
+      denied_licenses_with_dependencies = licenses_with_dependencies_from_report(policy_denied_license_names)
 
       # when there are no license violations, but new dependency with policy licenses is added, require approval
       if scan_result_policy_read.newly_detected?
         new_license_dependency_map = new_dependencies_with_denied_licenses(target_branch_report, all_denied_licenses)
         if new_license_dependency_map.present?
           violates_license_policy = true
-          policy_denied_license_names = new_license_dependency_map.keys.uniq
+          denied_licenses_with_dependencies = new_license_dependency_map
         end
       end
 
-      save_violation_data(violations, rule, policy_denied_license_names) if violates_license_policy
+      save_violation_data(violations, rule, denied_licenses_with_dependencies) if violates_license_policy
       violates_license_policy
     end
 
@@ -144,10 +143,29 @@ module Security
     def new_dependencies_with_denied_licenses(target_branch_report, denied_licenses)
       new_dependency_names_in_report = new_dependency_names(target_branch_report)
 
+      licenses_with_dependencies_from_report(denied_licenses)
+        .transform_values { |dependency_names| dependency_names & new_dependency_names_in_report }
+        .select { |_license, dependency_names| dependency_names.present? }
+    end
+
+    def licenses_with_dependencies_from_report(licenses)
+      report_licenses_matching_name_or_id(licenses)
+        .to_h { |license| [license.name, license.dependencies.map(&:name)] }
+    end
+
+    # Licenses from policies may match either spdx or name.
+    # If we find either in the report, we take also the other value into comparison
+    def extend_from_report(license_policies)
+      license_ids_from_policy, license_names_from_policy = license_policy_ids_and_names(license_policies)
+
+      licenses = join_ids_and_names(license_ids_from_policy, license_names_from_policy)
+      licenses += report_licenses_matching_name_or_id(licenses).flat_map { |license| [license.id, license.name] }
+      licenses.compact.uniq
+    end
+
+    def report_licenses_matching_name_or_id(licenses)
       report.licenses
-            .select { |license| denied_licenses.include?(license.name) || denied_licenses.include?(license.id) }
-            .to_h { |license| [license.name, license.dependencies.map(&:name)] }
-            .select { |_license, dependency_names| (dependency_names & new_dependency_names_in_report).present? }
+            .select { |license| licenses.include?(license.name) || licenses.include?(license.id) }
     end
 
     def target_branch_report(merge_request)
@@ -195,10 +213,16 @@ module Security
       Gitlab::AppJsonLogger.info(message: 'Updating MR approval rule', **default_attributes.merge(attributes))
     end
 
-    def save_violation_data(violations, rule, policy_denied_licenses)
-      return if policy_denied_licenses.blank?
+    def save_violation_data(violations, rule, denied_licenses_with_dependencies)
+      return if denied_licenses_with_dependencies.blank?
 
-      violations.add_violation(rule.scan_result_policy_id, policy_denied_licenses)
+      trimmed_license_list = denied_licenses_with_dependencies
+                                            .first(Security::ScanResultPolicyViolation::MAX_VIOLATIONS)
+                                            .to_h
+                                            .transform_values do |dependencies|
+        Security::ScanResultPolicyViolation.trim_violations(dependencies)
+      end
+      violations.add_violation(rule.scan_result_policy_id, trimmed_license_list)
     end
   end
 end

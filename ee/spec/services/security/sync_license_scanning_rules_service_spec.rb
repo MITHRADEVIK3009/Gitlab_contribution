@@ -17,9 +17,18 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
       :with_cyclonedx_report,
       project: project,
       merge_requests_as_head_pipeline: [merge_request],
+      ref: merge_request.source_branch,
+      sha: merge_request.diff_head_sha)
+  end
+
+  let_it_be_with_reload(:target_pipeline) do
+    create(
+      :ee_ci_pipeline,
+      :success,
+      :with_cyclonedx_report,
+      project: project,
       ref: merge_request.target_branch,
-      sha: merge_request.diff_base_sha,
-      target_sha: merge_request.target_branch_sha)
+      sha: merge_request.diff_base_sha)
   end
 
   let(:license_report) { ::Gitlab::LicenseScanning.scanner_for_pipeline(project, pipeline).report }
@@ -69,7 +78,7 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
       end
 
       let(:scan_result_policy_read) do
-        create(:scan_result_policy_read, license_states: license_states,
+        create(:scan_result_policy_read, project: project, license_states: license_states,
           match_on_inclusion_license: match_on_inclusion_license)
       end
 
@@ -85,7 +94,15 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
           approvals_required: approvals_required, scan_result_policy_read: scan_result_policy_read)
       end
 
-      let(:sbom_scanner) { instance_double('Gitlab::LicenseScanning::SbomScanner', report: target_branch_report) }
+      let(:source_branch_sbom_scanner) do
+        instance_double('Gitlab::LicenseScanning::SbomScanner', report: pipeline_report, results_available?: true)
+      end
+
+      let(:target_branch_sbom_scanner) do
+        instance_double('Gitlab::LicenseScanning::SbomScanner', report: target_branch_report, results_available?: true)
+      end
+
+      let(:pipeline_report) { create(:ci_reports_license_scanning_report) }
       let(:target_branch_report) { create(:ci_reports_license_scanning_report) }
 
       let(:case5) do
@@ -101,6 +118,21 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
       let(:case3) { [['GPL v3', 'GNU 3', 'A'], ['MIT', 'MIT License', 'B']] }
       let(:case2) { [['GPL v3', 'GNU 3', 'A']] }
       let(:case1) { [] }
+
+      context 'when merge request has multiple pipelines for diff_head_sha' do
+        let_it_be(:pipeline) do
+          create(:ee_ci_pipeline,
+            :success,
+            :with_cyclonedx_report,
+            project: project,
+            ref: merge_request.source_branch,
+            sha: project.commit(merge_request.source_branch).sha
+          )
+        end
+
+        it_behaves_like 'triggers policy bot comment', :license_scanning, false
+        it_behaves_like 'merge request without scan result violations'
+      end
 
       context 'when target branch pipeline is empty' do
         it 'does not require approval' do
@@ -124,7 +156,10 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
           allow(service).to receive(:report).and_return(pipeline_report)
 
           allow(::Gitlab::LicenseScanning).to receive(:scanner_for_pipeline).with(project,
-            pipeline).and_return(sbom_scanner)
+            pipeline).and_return(source_branch_sbom_scanner)
+
+          allow(::Gitlab::LicenseScanning).to receive(:scanner_for_pipeline).with(project,
+            target_pipeline).and_return(target_branch_sbom_scanner)
         end
 
         it_behaves_like 'triggers policy bot comment', :license_scanning, true
@@ -139,7 +174,7 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
         context 'when targeting an unprotected branch' do
           before do
             merge_request.update!(target_branch: 'non-protected')
-            pipeline.update!(ref: 'non-protected')
+            target_pipeline.update!(ref: 'non-protected')
           end
 
           it_behaves_like 'triggers policy bot comment', :license_scanning, false, requires_approval: false
@@ -160,31 +195,9 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
         end
 
         context 'with merge base pipeline and SBOM report present' do
-          let_it_be(:pipeline) do
-            create(
-              :ee_ci_pipeline,
-              :success,
-              :with_cyclonedx_report,
-              project: project,
-              merge_requests_as_head_pipeline: [merge_request],
-              ref: merge_request.target_branch,
-              sha: merge_request.diff_head_sha,
-              target_sha: merge_request.target_branch_sha)
-          end
-
-          let_it_be(:merge_base_pipeline) do
-            create(
-              :ee_ci_pipeline,
-              :success,
-              :with_cyclonedx_report,
-              project: project,
-              ref: merge_request.target_branch,
-              sha: merge_request.target_branch_sha)
-          end
-
           it 'uses the merge base pipeline for comparison' do
             expect(::Gitlab::LicenseScanning).to receive(:scanner_for_pipeline)
-              .with(project, merge_base_pipeline).and_return(sbom_scanner).ordered
+              .with(project, target_pipeline).and_return(target_branch_sbom_scanner).ordered
 
             service.execute
           end
@@ -192,10 +205,26 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
           describe 'policy bot comment' do
             before do
               allow(::Gitlab::LicenseScanning).to receive(:scanner_for_pipeline)
-                                                    .with(project, merge_base_pipeline).and_return(sbom_scanner)
+                .with(project, target_pipeline).and_return(target_branch_sbom_scanner)
             end
 
             it_behaves_like 'triggers policy bot comment', :license_scanning, true, requires_approval: true
+          end
+        end
+
+        describe 'violation data' do
+          let(:dependencies) { ('A'..'Z').to_a }
+
+          before do
+            dependencies.each { |name| pipeline_report.add_license(id: nil, name: 'GPL v3').add_dependency(name: name) }
+          end
+
+          it 'saves a trimmed list of violated dependencies' do
+            service.execute
+
+            expect(scan_result_policy_read.violations.last.violation_data)
+              .to eq({ 'violations' => { 'license_scanning' =>
+                { 'GPL v3' => dependencies.first(Security::ScanResultPolicyViolation::MAX_VIOLATIONS + 1) } } })
           end
         end
 
@@ -216,47 +245,50 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
         end
       end
 
+      # rubocop:disable RSpec/MultipleMemoizedHelpers -- let variables used to improve readability of table syntax
       describe 'possible combinations' do
         using RSpec::Parameterized::TableSyntax
 
-        where(:target_branch, :pipeline_branch, :states, :policy_license, :policy_state, :violated_license, :result) do
-          ref(:case1) | ref(:case2) | ['newly_detected'] | ['GPL v3', 'GNU 3'] | :denied | 'GNU 3' | true
-          ref(:case1) | ref(:case2) | ['newly_detected'] | [nil, 'GNU 3'] | :denied | 'GNU 3' | true
-          ref(:case2) | ref(:case3) | ['newly_detected'] | ['GPL v3', 'GNU 3'] | :denied | 'GNU 3' | false
-          ref(:case2) | ref(:case3) | ['newly_detected'] | [nil, 'GNU 3'] | :denied | 'GNU 3' | false
-          ref(:case3) | ref(:case4) | ['newly_detected'] | ['GPL v3', 'GNU 3'] | :denied | 'GNU 3' | true
-          ref(:case3) | ref(:case4) | ['newly_detected'] | [nil, 'GNU 3'] | :denied | 'GNU 3' | true
-          ref(:case4) | ref(:case5) | ['newly_detected'] | ['GPL v3', 'GNU 3'] | :denied | 'GNU 3' | false
-          ref(:case4) | ref(:case5) | ['newly_detected'] | [nil, 'GNU 3'] | :denied | 'GNU 3' | false
-          ref(:case1) | ref(:case2) | ['detected'] | ['GPL v3', 'GNU 3'] | :denied | 'GNU 3' | false
-          ref(:case1) | ref(:case2) | ['detected'] | [nil, 'GNU 3'] | :denied | 'GNU 3' | false
-          ref(:case2) | ref(:case3) | ['detected'] | ['GPL v3', 'GNU 3'] | :denied | 'GNU 3' | true
-          ref(:case2) | ref(:case3) | ['detected'] | [nil, 'GNU 3'] | :denied | 'GNU 3' | true
-          ref(:case3) | ref(:case4) | ['detected'] | ['GPL v3', 'GNU 3'] | :denied | 'GNU 3' | true
-          ref(:case3) | ref(:case4) | ['detected'] | [nil, 'GNU 3'] | :denied | 'GNU 3' | true
-          ref(:case4) | ref(:case5) | ['detected'] | ['GPL v3', 'GNU 3'] | :denied | 'GNU 3' | true
-          ref(:case4) | ref(:case5) | ['detected'] | [nil, 'GNU 3'] | :denied | 'GNU 3' | true
+        let(:violation1) { { 'GNU 3' => %w[A] } }
+        let(:violation2) { { 'GNU 3' => %w[A C] } }
+        let(:violation3) { { 'GNU 3' => %w[C] } }
+        let(:violation4) { { 'Apache License 2' => %w[D] } }
 
-          ref(:case1) | ref(:case2) | ['newly_detected'] | ['MIT', 'MIT License'] | :allowed | 'GNU 3' | true
-          ref(:case1) | ref(:case2) | ['newly_detected'] | [nil, 'MIT License'] | :allowed | 'GNU 3' | true
+        where(:target_branch, :pipeline_branch, :states, :policy_license, :policy_state, :violated_licenses, :result) do
+          ref(:case1) | ref(:case2) | ['newly_detected'] | ['GPL v3', 'GNU 3'] | :denied | ref(:violation1) | true
+          ref(:case1) | ref(:case2) | ['newly_detected'] | [nil, 'GNU 3'] | :denied | ref(:violation1) | true
+          ref(:case2) | ref(:case3) | ['newly_detected'] | ['GPL v3', 'GNU 3'] | :denied | ref(:violation1) | false
+          ref(:case2) | ref(:case3) | ['newly_detected'] | [nil, 'GNU 3'] | :denied | ref(:violation1) | false
+          ref(:case3) | ref(:case4) | ['newly_detected'] | ['GPL v3', 'GNU 3'] | :denied | ref(:violation3) | true
+          ref(:case3) | ref(:case4) | ['newly_detected'] | [nil, 'GNU 3'] | :denied | ref(:violation3) | true
+          ref(:case4) | ref(:case5) | ['newly_detected'] | ['GPL v3', 'GNU 3'] | :denied | ref(:violation1) | false
+          ref(:case4) | ref(:case5) | ['newly_detected'] | [nil, 'GNU 3'] | :denied | ref(:violation1) | false
+          ref(:case1) | ref(:case2) | ['detected'] | ['GPL v3', 'GNU 3'] | :denied | ref(:violation1) | false
+          ref(:case1) | ref(:case2) | ['detected'] | [nil, 'GNU 3'] | :denied | ref(:violation1) | false
+          ref(:case2) | ref(:case3) | ['detected'] | ['GPL v3', 'GNU 3'] | :denied | ref(:violation1) | true
+          ref(:case2) | ref(:case3) | ['detected'] | [nil, 'GNU 3'] | :denied | ref(:violation1) | true
+          ref(:case3) | ref(:case4) | ['detected'] | ['GPL v3', 'GNU 3'] | :denied | ref(:violation2) | true
+          ref(:case3) | ref(:case4) | ['detected'] | [nil, 'GNU 3'] | :denied | ref(:violation2) | true
+          ref(:case4) | ref(:case5) | ['detected'] | ['GPL v3', 'GNU 3'] | :denied | ref(:violation2) | true
+          ref(:case4) | ref(:case5) | ['detected'] | [nil, 'GNU 3'] | :denied | ref(:violation2) | true
+
+          ref(:case1) | ref(:case2) | ['newly_detected'] | ['MIT', 'MIT License'] | :allowed | ref(:violation1) | true
+          ref(:case1) | ref(:case2) | ['newly_detected'] | [nil, 'MIT License'] | :allowed | ref(:violation1) | true
           ref(:case2) | ref(:case3) | ['newly_detected'] | ['MIT', 'MIT License'] | :allowed | nil | false
-          ref(:case3) | ref(:case4) | ['newly_detected'] | ['MIT', 'MIT License'] | :allowed | 'GNU 3' | true
-          ref(:case3) | ref(:case4) | ['newly_detected'] | [nil, 'MIT License'] | :allowed | 'GNU 3' | true
-          ref(:case4) | ref(:case5) | ['newly_detected'] | ['MIT', 'MIT License'] | :allowed | 'Apache License 2' | true
-          ref(:case4) | ref(:case5) | ['newly_detected'] | [nil, 'MIT License'] | :allowed | 'Apache License 2' | true
+          ref(:case3) | ref(:case4) | ['newly_detected'] | ['MIT', 'MIT License'] | :allowed | ref(:violation3) | true
+          ref(:case3) | ref(:case4) | ['newly_detected'] | [nil, 'MIT License'] | :allowed | ref(:violation3) | true
+          ref(:case4) | ref(:case5) | ['newly_detected'] | ['MIT', 'MIT License'] | :allowed | ref(:violation4) | true
+          ref(:case4) | ref(:case5) | ['newly_detected'] | [nil, 'MIT License'] | :allowed | ref(:violation4) | true
           ref(:case1) | ref(:case2) | ['detected'] | ['MIT', 'MIT License'] | :allowed | nil | false
           ref(:case1) | ref(:case2) | ['detected'] | [nil, 'MIT License'] | :allowed | nil | false
-          ref(:case2) | ref(:case3) | ['detected'] | ['MIT', 'MIT License'] | :allowed | 'GNU 3' | true
-          ref(:case2) | ref(:case3) | ['detected'] | [nil, 'MIT License'] | :allowed | 'GNU 3' | true
-          ref(:case3) | ref(:case4) | ['detected'] | ['MIT', 'MIT License'] | :allowed | 'GNU 3' | true
-          ref(:case3) | ref(:case4) | ['detected'] | [nil, 'MIT License'] | :allowed | 'GNU 3' | true
-          ref(:case4) | ref(:case5) | ['detected'] | ['MIT', 'MIT License'] | :allowed | 'GNU 3' | true
-          ref(:case4) | ref(:case5) | ['detected'] | [nil, 'MIT License'] | :allowed | 'GNU 3' | true
+          ref(:case2) | ref(:case3) | ['detected'] | ['MIT', 'MIT License'] | :allowed | ref(:violation1) | true
+          ref(:case2) | ref(:case3) | ['detected'] | [nil, 'MIT License'] | :allowed | ref(:violation1) | true
+          ref(:case3) | ref(:case4) | ['detected'] | ['MIT', 'MIT License'] | :allowed | ref(:violation2) | true
+          ref(:case3) | ref(:case4) | ['detected'] | [nil, 'MIT License'] | :allowed | ref(:violation2) | true
+          ref(:case4) | ref(:case5) | ['detected'] | ['MIT', 'MIT License'] | :allowed | ref(:violation2) | true
+          ref(:case4) | ref(:case5) | ['detected'] | [nil, 'MIT License'] | :allowed | ref(:violation2) | true
 
-          # TODO: These cases fail. Related to https://gitlab.com/gitlab-org/gitlab/-/issues/438584
-          # When spdx_identifier is used in policy instead of name, match_on_inclusion_license is evaluated incorrectly
-          # ref(:case2) | ref(:case3) | ['newly_detected'] | [nil, 'MIT'] | :allowed | nil | false
-          # ref(:case2) | ref(:case2) | ['detected'] | [nil, 'GPL v3'] | :allowed | nil | false
+          ref(:case2) | ref(:case2) | ['detected'] | [nil, 'GPL v3'] | :allowed | nil | false
         end
 
         with_them do
@@ -307,8 +339,11 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
             it 'persists violation data' do
               if result
                 expect { execute }.to change { scan_result_policy_read.violations.count }.by(1)
-                expect(scan_result_policy_read.violations.last.violation_data)
-                  .to eq({ 'violations' => { 'license_scanning' => [violated_license] } })
+                last_violation = scan_result_policy_read.violations.last
+
+                expect(last_violation.violation_data)
+                  .to eq({ 'violations' => { 'license_scanning' => violated_licenses } })
+                expect(last_violation).to be_valid
               else
                 expect { execute }.not_to change { scan_result_policy_read.violations.count }
               end
@@ -331,6 +366,7 @@ RSpec.describe Security::SyncLicenseScanningRulesService, feature_category: :sec
           end
         end
       end
+      # rubocop:enable RSpec/MultipleMemoizedHelpers
     end
   end
 end

@@ -491,7 +491,7 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
 
     context 'when the :saas_user_caps feature flag is enabled for the root group' do
       before do
-        stub_feature_flags(saas_user_caps: group)
+        stub_feature_flags(saas_user_caps: group, ramon: false)
       end
 
       context 'when the user cap has not been reached' do
@@ -656,6 +656,8 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
     let(:root_ancestor) { group }
 
     before do
+      stub_feature_flags(ramon: false)
+
       allow(root_ancestor).to receive(:user_cap_reached?).and_return(user_cap_reached)
     end
 
@@ -887,14 +889,15 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
 
   describe '.elevated_guests scope' do
     let(:group) { create(:group) }
-    let(:member_role_elevating) { create(:member_role, :guest, namespace: group) }
-    let(:member_role_basic) { create(:member_role, :guest, namespace: group) }
+    let(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
+    let(:member_role_basic) { create(:member_role, :guest, :read_code, namespace: group) }
+
     let!(:member1) { create(:group_member, :developer, source: group) }
     let!(:member2) { create(:group_member, :guest, source: group, member_role: member_role_elevating) }
     let!(:member3) { create(:group_member, :guest, source: group, member_role: member_role_basic) }
 
     it 'returns only guests with elevated role' do
-      expect(MemberRole).to receive(:elevating).at_least(:once).and_return(MemberRole.where(id: member_role_elevating.id))
+      expect(MemberRole).to receive(:occupies_seat).at_least(:once).and_return(MemberRole.where(id: member_role_elevating.id))
 
       expect(described_class.elevated_guests).to contain_exactly(member2)
     end
@@ -902,8 +905,9 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
 
   describe '.with_elevated_guests scope' do
     let(:group) { create(:group) }
-    let(:member_role_elevating) { create(:member_role, :guest, namespace: group, read_vulnerability: true) }
-    let(:member_role_basic) { create(:member_role, :guest, namespace: group) }
+    let(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
+    let(:member_role_basic) { create(:member_role, :guest, :read_code, namespace: group) }
+
     let!(:member1) { create(:group_member, :developer, source: group) }
     let!(:member2) { create(:group_member, :guest, source: group, member_role: member_role_elevating) }
     let!(:member3) { create(:group_member, :guest, source: group, member_role: member_role_basic) }

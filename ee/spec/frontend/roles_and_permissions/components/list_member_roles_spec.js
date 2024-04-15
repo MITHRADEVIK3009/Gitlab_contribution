@@ -67,7 +67,8 @@ describe('ListMemberRoles', () => {
   const findModal = () => wrapper.findComponent(GlModal);
   const findTable = () => wrapper.findComponent(GlTable);
   const findCellByText = (text) => wrapper.findByRole('cell', { name: text });
-  const findCells = () => wrapper.findAllByRole('cell');
+  const findRowCell = ({ row = 0, cell }) =>
+    wrapper.findAll('tbody tr').at(row).findAll('td').at(cell);
 
   const expectSortableColumn = (fieldKey) => {
     const fields = findTable().props('fields');
@@ -225,8 +226,19 @@ describe('ListMemberRoles', () => {
       expectSortableColumn('baseAccessLevel');
     });
 
+    it.each`
+      row  | expectedDescription
+      ${0} | ${'Test description'}
+      ${1} | ${'No description'}
+    `(
+      'renders the description "$expectedDescription" for row $row',
+      ({ row, expectedDescription }) => {
+        expect(findRowCell({ row, cell: 2 }).text()).toBe(expectedDescription);
+      },
+    );
+
     it('shows list of permissions', () => {
-      const permissionsText = findCells().at(3).text();
+      const permissionsText = findRowCell({ cell: 4 }).text();
 
       expect(permissionsText).toContain('Read code');
       expect(permissionsText).toContain('Read vulnerability');
@@ -245,6 +257,14 @@ describe('ListMemberRoles', () => {
       findModal().vm.$emit('change', false);
       return waitForPromises();
     };
+
+    it('disables delete button when the role has been assigned to a user', async () => {
+      await createComponent({ mountFn: mountExtended });
+
+      const deleteButton = wrapper.findAllByTestId('delete-role-button').at(-1);
+
+      expect(deleteButton.props('disabled')).toBe(true);
+    });
 
     it('shows confirm modal when the delete icon is clicked', async () => {
       await createComponent({ mountFn: mountExtended });

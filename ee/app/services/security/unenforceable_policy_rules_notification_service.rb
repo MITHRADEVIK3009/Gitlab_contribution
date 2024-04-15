@@ -2,11 +2,12 @@
 
 module Security
   class UnenforceablePolicyRulesNotificationService
+    include Gitlab::Utils::StrongMemoize
     include ::Security::ScanResultPolicies::PolicyViolationCommentGenerator
 
     def initialize(merge_request)
       @merge_request = merge_request
-      @pipeline = merge_request.actual_head_pipeline
+      @pipeline = merge_request.diff_head_pipeline
     end
 
     def execute
@@ -25,6 +26,12 @@ module Security
 
       applicable_rules = approval_rules.applicable_to_branch(merge_request.target_branch)
 
+      violations = Security::SecurityOrchestrationPolicies::UpdateViolationsService.new(merge_request, report_type)
+      applicable_rules.each do |rule|
+        violations.add_error(rule.scan_result_policy_id, :artifacts_missing)
+      end
+      violations.execute
+
       generate_policy_bot_comment(merge_request, applicable_rules, report_type)
     end
 
@@ -34,11 +41,20 @@ module Security
       case report_type
       when :scan_finding
         # Pipelines which can store security reports are handled via SyncFindingsToApprovalRulesService
-        !pipeline.can_store_security_reports?
+        related_pipelines.none?(&:can_store_security_reports?)
       when :license_scanning
         # Pipelines which have scanning results available are handled via SyncLicenseScanningRulesService
-        !pipeline.can_ingest_sbom_reports?
+        related_pipelines.none?(&:can_ingest_sbom_reports?)
       end
     end
+
+    def related_pipelines
+      related_pipelines_id = Security::RelatedPipelinesFinder.new(pipeline, {
+        sources: Enums::Ci::Pipeline.ci_and_security_orchestration_sources.values
+      }).execute
+
+      project.all_pipelines.id_in(related_pipelines_id)
+    end
+    strong_memoize_attr :related_pipelines
   end
 end

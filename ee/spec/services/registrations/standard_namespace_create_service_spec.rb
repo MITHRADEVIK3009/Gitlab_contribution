@@ -45,8 +45,8 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
                 .by(1).and change { Project.count }.by(1).and change { ::Onboarding::Progress.count }.by(1)
       end
 
-      it 'passes create_event: true to the Groups::CreateService' do
-        added_params = { create_event: true, setup_for_company: nil }
+      it 'passes setup_for_company to the Groups::CreateService' do
+        added_params = { setup_for_company: nil }
 
         expect(Groups::CreateService).to receive(:new)
                                            .with(user, ActionController::Parameters
@@ -86,6 +86,12 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
         )
       end
 
+      it 'enqueues a create event worker' do
+        expect(Groups::CreateEventWorker).to receive(:perform_async).with(anything, user.id, :created)
+
+        execute
+      end
+
       it 'tracks phone_verification_for_low_risk_users assignment event with group information', :experiment do
         expect(experiment(:phone_verification_for_low_risk_users))
           .to track(:assignment, namespace: an_instance_of(Group))
@@ -93,6 +99,17 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
           .with_context(user: user)
 
         expect(execute).to be_success
+      end
+
+      context 'for signup_intent_step_one experiment' do
+        subject(:service) { described_class.new(user, params) }
+
+        it 'tracks experiment assignment event' do
+          allow(service).to receive(:experiment).and_call_original
+          expect(service).to receive(:experiment).with(:signup_intent_step_one, actor: user)
+
+          expect(service.execute).to be_success
+        end
       end
 
       it 'does not attempt to create a trial' do
@@ -138,6 +155,12 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
         expect(execute).to be_error
 
         expect(execute.payload[:project].name).to eq('New project')
+      end
+
+      it 'does not enqueue a create event worker' do
+        expect(Groups::CreateEventWorker).not_to receive(:perform_async)
+
+        execute
       end
 
       context 'with trial concerns' do
@@ -222,7 +245,7 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
 
       before do
         allow_next_instance_of(::Groups::CreateService) do |service|
-          allow(service).to receive(:execute).and_return(group)
+          allow(service).to receive(:execute).and_return(ServiceResponse.success(payload: { group: group }))
         end
       end
 

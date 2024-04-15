@@ -100,8 +100,8 @@ export const mockGraphqlContributorCountResponse = (
     },
   });
 
-export const mockFilterLabelsResponse = (mockLabels) => ({
-  namespace: mockLabels.reduce(
+export const mockFilterLabelsResponse = (mockLabels = []) => ({
+  namespace: mockLabels?.reduce(
     (acc, label, index) =>
       Object.assign(acc, {
         [`label_${index}`]: { nodes: [{ id: label, title: label, color: '#FFFFFF' }] },
@@ -127,7 +127,7 @@ export const mockGraphqlDoraPerformanceScoreCountsResponse = ({
 } = {}) =>
   jest.fn().mockResolvedValue({
     data: {
-      namespace: {
+      group: {
         id: 'fake-dora-performance-score-counts-request',
         doraPerformanceScoreCounts: {
           totalProjectsCount,

@@ -138,7 +138,7 @@ export default {
         v-autofocusonshow
         name="state"
         :options="stateOptionsWithDefault"
-        value-field="id"
+        value-field="name"
         text-field="name"
         data-testid="state"
         :required="required"

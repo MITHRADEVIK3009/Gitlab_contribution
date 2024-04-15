@@ -16,7 +16,8 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
           file_name: file_name,
           content_above_cursor: prefix,
           content_below_cursor: suffix
-        }
+        },
+        generation_type: 'empty_function'
       }
     end
 
@@ -33,7 +34,7 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
     it 'calls instructions extractor with expected params' do
       expect(CodeSuggestions::InstructionsExtractor)
         .to receive(:new)
-        .with(an_instance_of(CodeSuggestions::FileContent), nil)
+        .with(an_instance_of(CodeSuggestions::FileContent), nil, 'empty_function')
         .and_call_original
 
       get_task
@@ -51,7 +52,7 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
 
       before do
         allow_next_instance_of(CodeSuggestions::InstructionsExtractor) do |instance|
-          allow(instance).to receive(:extract).and_return({})
+          allow(instance).to receive(:extract).and_return(nil)
         end
       end
 
@@ -61,40 +62,34 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
     context 'when code generation' do
       let(:expected_class) { ::CodeSuggestions::Tasks::CodeGeneration }
       let(:expected_project) { nil }
-      let(:expected_limit) { described_class::SHORT_PROMPT_INPUT_CHARS }
       let(:expected_params) do
         {
           params: params.merge(
-            instruction: 'instruction',
-            prefix: 'trimmed prefix',
+            instruction: instruction,
+            prefix: prefix,
             project: expected_project,
             model_name: described_class::ANTHROPIC_MODEL,
-            current_user: current_user,
-            prompt_limit: expected_limit
+            current_user: current_user
           ),
           unsafe_passthrough_params: {}
         }
       end
 
+      let(:instruction) do
+        instance_double(CodeSuggestions::Instruction, instruction: 'instruction', trigger_type: 'comment')
+      end
+
       before do
         allow_next_instance_of(CodeSuggestions::InstructionsExtractor) do |instance|
-          allow(instance)
-            .to receive(:extract)
-            .and_return({ instruction: 'instruction', prefix: 'trimmed prefix' })
+          allow(instance).to receive(:extract).and_return(instruction)
         end
+
+        stub_feature_flags(claude_3_code_generation_opus: false)
+        stub_feature_flags(claude_3_code_generation_sonnet: false)
+        stub_feature_flags(claude_3_code_generation_haiku: false)
       end
 
       it_behaves_like 'correct task initializer'
-
-      context 'when code_suggestions_short_prompt flag is disabled' do
-        let(:expected_limit) { nil }
-
-        before do
-          stub_feature_flags(code_suggestions_short_prompt: false)
-        end
-
-        it_behaves_like 'correct task initializer'
-      end
 
       context 'with project' do
         let_it_be(:expected_project) { create(:project) }
@@ -123,6 +118,27 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
                                           current_user: current_user,
                                           params: { full_paths: [expected_project.full_path] }
                                         )
+        end
+      end
+    end
+
+    describe '#anthropic_model' do
+      subject(:anthropic_model) { described_class.new(current_user, params: params).anthropic_model }
+
+      where(:opus, :sonnet, :haiku, :model) do
+        false | false | false | 'claude-2.1'
+        true  | false | false | 'claude-3-opus-20240229'
+        false | true  | false | 'claude-3-sonnet-20240229'
+        false | false | true  | 'claude-3-haiku-20240307'
+      end
+
+      with_them do
+        it 'will return the appropriate model' do
+          stub_feature_flags(claude_3_code_generation_opus: opus)
+          stub_feature_flags(claude_3_code_generation_sonnet: sonnet)
+          stub_feature_flags(claude_3_code_generation_haiku: haiku)
+
+          expect(anthropic_model).to eq(model)
         end
       end
     end

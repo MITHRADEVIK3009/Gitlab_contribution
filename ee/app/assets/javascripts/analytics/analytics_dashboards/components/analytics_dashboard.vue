@@ -13,12 +13,14 @@ import {
   buildDefaultDashboardFilters,
   getDashboardConfig,
   updateApolloCache,
+  getUniquePanelId,
 } from 'ee/vue_shared/components/customizable_dashboard/utils';
 import { saveCustomDashboard } from 'ee/analytics/analytics_dashboards/api/dashboards_api';
 import {
   BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS,
   BUILT_IN_VALUE_STREAM_DASHBOARD,
   CUSTOM_VALUE_STREAM_DASHBOARD,
+  AI_IMPACT_DASHBOARD,
 } from 'ee/analytics/dashboards/constants';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
@@ -35,7 +37,13 @@ import {
 import getCustomizableDashboardQuery from '../graphql/queries/get_customizable_dashboard.query.graphql';
 import getAvailableVisualizations from '../graphql/queries/get_all_customizable_visualizations.query.graphql';
 
-const HIDE_DASHBOARD_FILTERS = [BUILT_IN_VALUE_STREAM_DASHBOARD, CUSTOM_VALUE_STREAM_DASHBOARD];
+// Avoid adding new values here, as this will eventually be migrated to the dashboard YAML config.
+// See: https://gitlab.com/gitlab-org/gitlab/-/issues/452228
+const HIDE_DASHBOARD_FILTERS = [
+  BUILT_IN_VALUE_STREAM_DASHBOARD,
+  CUSTOM_VALUE_STREAM_DASHBOARD,
+  AI_IMPACT_DASHBOARD,
+];
 
 export default {
   name: 'AnalyticsDashboard',
@@ -101,6 +109,7 @@ export default {
       changesSaved: false,
       alert: null,
       hasDashboardError: false,
+      savedPanels: null,
     };
   },
   computed: {
@@ -170,7 +179,16 @@ export default {
 
         return {
           ...dashboard,
-          panels: dashboard.panels?.nodes || [],
+          panels:
+            // Panel ids need to remain consistent and they are unique to the
+            // frontend. Thus they don't get saved with GraphQL and we need to
+            // reference the saved panels array to persist the ids.
+            this.savedPanels ||
+            dashboard.panels?.nodes?.map((panel) => ({
+              ...panel,
+              id: getUniquePanelId(),
+            })) ||
+            [],
         };
       },
       result() {
@@ -268,6 +286,8 @@ export default {
             isProject: this.isProject,
             isGroup: this.isGroup,
           });
+
+          this.savedPanels = dashboard.panels;
 
           if (this.isNewDashboard) {
             // We redirect now to the new route

@@ -187,6 +187,7 @@ module EE
       override :mergeable_state_checks
       def mergeable_state_checks
         [
+          ::MergeRequests::Mergeability::CheckRequestedChangesService,
           ::MergeRequests::Mergeability::CheckApprovedService,
           ::MergeRequests::Mergeability::CheckBlockedByOtherMrsService,
           ::MergeRequests::Mergeability::CheckJiraStatusService,
@@ -198,20 +199,6 @@ module EE
     override :predefined_variables
     def predefined_variables
       super.concat(merge_request_approval_variables)
-    end
-
-    override :skipped_mergeable_checks
-    def skipped_mergeable_checks(options = {})
-      skip_additional_checks = options[:auto_merge_strategy] == AutoMergeService::STRATEGY_MERGE_WHEN_CHECKS_PASS &&
-        ::Feature.enabled?(:additional_merge_when_checks_ready, project)
-
-      super.merge(
-        skip_approved_check: options[:auto_merge_strategy] == AutoMergeService::STRATEGY_MERGE_WHEN_CHECKS_PASS,
-        skip_draft_check: skip_additional_checks,
-        skip_blocked_check: skip_additional_checks,
-        skip_external_status_check: skip_additional_checks,
-        skip_discussions_check: skip_additional_checks
-      )
     end
 
     override :merge_blocked_by_other_mrs?
@@ -255,10 +242,10 @@ module EE
     def has_denied_policies?
       return false unless license_scanning_feature_available?
 
-      return false unless actual_head_pipeline
+      return false unless diff_head_pipeline
 
       return false unless ::Gitlab::LicenseScanning
-        .scanner_for_pipeline(project, actual_head_pipeline)
+        .scanner_for_pipeline(project, diff_head_pipeline)
         .results_available?
 
       return false if has_approved_license_check?
@@ -289,11 +276,11 @@ module EE
     end
 
     def has_security_reports?
-      !!actual_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.security_reports)
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.security_reports)
     end
 
     def has_dependency_scanning_reports?
-      !!actual_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:dependency_list))
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:dependency_list))
     end
 
     def compare_dependency_scanning_reports(current_user)
@@ -303,7 +290,7 @@ module EE
     end
 
     def has_container_scanning_reports?
-      !!actual_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))
     end
 
     def compare_container_scanning_reports(current_user)
@@ -313,7 +300,7 @@ module EE
     end
 
     def has_dast_reports?
-      !!actual_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:dast))
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:dast))
     end
 
     def compare_dast_reports(current_user)
@@ -323,7 +310,7 @@ module EE
     end
 
     def compare_license_scanning_reports(current_user)
-      unless ::Gitlab::LicenseScanning.scanner_for_pipeline(project, actual_head_pipeline).results_available?
+      unless ::Gitlab::LicenseScanning.scanner_for_pipeline(project, diff_head_pipeline).results_available?
         return missing_report_error("license scanning")
       end
 
@@ -331,7 +318,7 @@ module EE
     end
 
     def compare_license_scanning_reports_collapsed(current_user)
-      unless ::Gitlab::LicenseScanning.scanner_for_pipeline(project, actual_head_pipeline).results_available?
+      unless ::Gitlab::LicenseScanning.scanner_for_pipeline(project, diff_head_pipeline).results_available?
         return missing_report_error("license scanning")
       end
 
@@ -344,7 +331,7 @@ module EE
     end
 
     def has_metrics_reports?
-      !!actual_head_pipeline&.complete_and_has_reports?(::Ci::JobArtifact.of_report_type(:metrics))
+      !!diff_head_pipeline&.complete_and_has_reports?(::Ci::JobArtifact.of_report_type(:metrics))
     end
 
     def compare_metrics_reports
@@ -354,7 +341,7 @@ module EE
     end
 
     def has_coverage_fuzzing_reports?
-      !!actual_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:coverage_fuzzing))
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:coverage_fuzzing))
     end
 
     def compare_coverage_fuzzing_reports(current_user)
@@ -364,7 +351,7 @@ module EE
     end
 
     def has_api_fuzzing_reports?
-      !!actual_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:api_fuzzing))
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:api_fuzzing))
     end
 
     def compare_api_fuzzing_reports(current_user)
@@ -443,7 +430,7 @@ module EE
       find_common_ancestor_pipeline_with_security_reports
     end
 
-    def head_sha_pipeline?(pipeline)
+    def diff_head_pipeline?(pipeline)
       pipeline.source_sha == diff_head_sha || pipeline.sha == diff_head_sha
     end
 
@@ -476,21 +463,12 @@ module EE
       rebase_commit_sha != newrev
     end
 
-    def diff_llm_summaries
-      ::MergeRequest::DiffLlmSummary
-        .includes(:user, merge_request_diff: [:merge_request])
-        .where(merge_request_diff_id: merge_request_diffs.recent)
-        .order(created_at: :desc)
-    end
-
     def merge_train
       target_project.merge_train_for(target_branch)
     end
 
     override :should_be_rebased?
     def should_be_rebased?
-      return super if ::Feature.disabled?(:fast_forward_merge_trains_support)
-
       return false if MergeTrains::Train.project_using_ff?(target_project)
       return false if merge_train_car&.on_ff_train?
 
@@ -516,6 +494,11 @@ module EE
       approvers = wrapped_approval_rules.flat_map(&:approvers).uniq
 
       ::NotificationService.new.added_as_approver(approvers, self)
+    end
+
+    def reviewer_requests_changes_feature
+      ::Feature.enabled?(:mr_reviewer_requests_changes, project) &&
+        project.feature_available?(:requested_changes_block_merge_request)
     end
 
     private

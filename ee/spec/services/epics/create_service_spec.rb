@@ -12,7 +12,6 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
   let_it_be(:label2) { create(:group_label, group: group, title: 'priority::4', color: '#CC1111') }
   let_it_be(:synced_parent_work_item) { create(:work_item, :epic, namespace: group) }
   let_it_be(:parent_epic) { create(:epic, group: group, issue_id: synced_parent_work_item.id) }
-  let(:should_publish_event) { true }
   let(:base_attrs) do
     %i[
       title description confidential updated_by_id last_edited_by_id last_edited_at closed_by_id closed_at
@@ -45,7 +44,7 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
   end
 
   subject do
-    described_class.new(group: group, current_user: user, params: params, publish_event: should_publish_event).execute
+    described_class.new(group: group, current_user: user, params: params).execute
   end
 
   before do
@@ -80,20 +79,6 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
       expect(NewEpicWorker).to have_received(:perform_async).with(epic.id, user.id)
     end
 
-    it 'publishes an EpicCreated event' do
-      expect { subject }
-        .to publish_event(Epics::EpicCreatedEvent)
-        .with({ id: an_instance_of(Integer), group_id: group.id })
-    end
-
-    context 'when publish_event: false' do
-      let(:should_publish_event) { false }
-
-      it 'publishes an EpicCreated event' do
-        expect { subject }.to not_publish_event(Epics::EpicCreatedEvent)
-      end
-    end
-
     context 'when syncing work item' do
       subject do
         described_class.new(group: group, current_user: user, params: params.merge(external_key: "test-external-key"))
@@ -106,6 +91,22 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
 
       it_behaves_like 'syncs all data from an epic to a work item' do
         let(:epic) { Epic.last }
+      end
+
+      context 'when date params are not set and is_fixed is false' do
+        let!(:params) do
+          {
+            title: 'new epic',
+            start_date_fixed: nil,
+            due_date_fixed: nil,
+            due_date_is_fixed: false,
+            start_date_is_fixed: false
+          }
+        end
+
+        it_behaves_like 'syncs all data from an epic to a work item' do
+          let(:epic) { Epic.last }
+        end
       end
 
       it 'does not create work item metrics' do
@@ -149,7 +150,7 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
               message: "Not able to create epic work item",
               error_message: error_message,
               group_id: group.id,
-              epic_id: an_instance_of(Integer)
+              epic_id: nil
             })
 
           expect { subject }.to raise_error(Epics::SyncAsWorkItem::SyncAsWorkItemError)
@@ -167,9 +168,9 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
         end
       end
 
-      context 'when epic_creation_with_synced_work_item feature flag is disabled' do
+      context 'when sync_epic_to_work_item feature flag is disabled' do
         before do
-          stub_feature_flags(epic_creation_with_synced_work_item: false)
+          stub_feature_flags(sync_epic_to_work_item: false)
         end
 
         it 'does not create epic work item' do

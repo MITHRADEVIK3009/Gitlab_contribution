@@ -17,6 +17,7 @@ RSpec.describe Sbom::Ingestion::OccurrenceMap, feature_category: :dependency_man
       source: report_source.data,
       source_id: nil,
       source_type: report_source.source_type,
+      uuid: nil,
       source_package_id: nil,
       source_package_name: report_component.source_package_name,
       version: report_component.version
@@ -66,6 +67,7 @@ RSpec.describe Sbom::Ingestion::OccurrenceMap, feature_category: :dependency_man
             source: nil,
             source_id: nil,
             source_type: nil,
+            uuid: nil,
             source_package_id: nil,
             source_package_name: report_component.source_package_name,
             version: report_component.version
@@ -88,6 +90,7 @@ RSpec.describe Sbom::Ingestion::OccurrenceMap, feature_category: :dependency_man
             source: report_source.data,
             source_id: nil,
             source_type: report_source.source_type,
+            uuid: nil,
             source_package_id: nil,
             source_package_name: report_component.source_package_name,
             version: report_component.version
@@ -113,6 +116,7 @@ RSpec.describe Sbom::Ingestion::OccurrenceMap, feature_category: :dependency_man
             source: report_source.data,
             source_id: nil,
             source_type: report_source.source_type,
+            uuid: nil,
             source_package_id: nil,
             source_package_name: report_component.source_package_name,
             version: report_component.version
@@ -297,7 +301,7 @@ RSpec.describe Sbom::Ingestion::OccurrenceMap, feature_category: :dependency_man
           :with_dependency_scanning_metadata,
           project: pipeline.project,
           file: occurrence_map.input_file_path,
-          package: report_component.name_without_namespace,
+          package: report_component.purl.name,
           version: occurrence_map.version,
           pipeline: pipeline
         )

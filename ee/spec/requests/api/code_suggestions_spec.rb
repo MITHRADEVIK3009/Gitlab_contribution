@@ -30,6 +30,11 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                                         .and_return(false)
 
     allow(Gitlab::InternalEvents).to receive(:track_event)
+    allow(Gitlab::Tracking::AiTracking).to receive(:track_event)
+
+    stub_feature_flags(claude_3_code_generation_opus: false)
+    stub_feature_flags(claude_3_code_generation_sonnet: false)
+    stub_feature_flags(claude_3_code_generation_haiku: false)
   end
 
   shared_examples 'a response' do |case_name|
@@ -93,7 +98,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     let(:access_token) { tokens[:api] }
 
     before do
-      stub_feature_flags(code_suggestions_tokens_api: true)
+      stub_feature_flags(ai_duo_code_suggestions_switch: true)
       headers["Authorization"] = "Bearer #{access_token.token}"
 
       post_api
@@ -239,6 +244,14 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           )
         end
 
+        it 'tracks code_suggestions_requested ai event' do
+          post_api
+
+          expect(Gitlab::Tracking::AiTracking)
+            .to have_received(:track_event)
+                  .with('code_suggestions_requested', user_id: current_user.id)
+        end
+
         context 'with telemetry headers' do
           let(:headers) do
             {
@@ -322,6 +335,21 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           end
         end
 
+        context 'when passing generation_type parameter' do
+          let(:additional_params) { { generation_type: :small_file } }
+
+          it 'passes generation_type into TaskFactory.new' do
+            expect(::CodeSuggestions::TaskFactory).to receive(:new)
+              .with(
+                current_user,
+                params: hash_including(generation_type: 'small_file'),
+                unsafe_passthrough_params: kind_of(Hash)
+              ).and_call_original
+
+            post_api
+          end
+        end
+
         context 'when passing project_path parameter' do
           let(:additional_params) { { project_path: 'group/test-project' } }
 
@@ -354,9 +382,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       end
 
       before do
-        allow_next_instance_of(Gitlab::CloudConnector::SelfIssuedToken) do |instance|
-          allow(instance).to receive(:encoded).and_return(token)
-        end
+        allow(Gitlab::Llm::AiGateway::Client).to receive(:access_token).and_return(token)
       end
 
       context 'when user belongs to a namespace with an active code suggestions purchase' do
@@ -381,8 +407,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             let(:current_user) { authorized_user }
             let(:prefix) do
               <<~PREFIX
-              def is_even(n: int) ->
-              # A function that outputs the first 20 fibonacci numbers
+                def is_even(n: int) ->
+                # A function that outputs the first 20 fibonacci numbers
               PREFIX
             end
 
@@ -413,8 +439,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
                   <example>
                   H: <existing_code>
-                       # get the current user's name from the session data
-                def get_user(session):
+                       def get_user(session):
+                  # get the current user's name from the session data
                 {{cursor}}
 
                 # is the current user an admin
@@ -537,8 +563,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             let(:current_user) { authorized_user }
             let(:prefix) do
               <<~PREFIX
-              def is_even(n: int) ->
-              # A function that outputs the first 20 fibonacci numbers
+                def is_even(n: int) ->
+                # A function that outputs the first 20 fibonacci numbers
               PREFIX
             end
 
@@ -569,8 +595,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
                   <example>
                   H: <existing_code>
-                       # get the current user's name from the session data
-                def get_user(session):
+                       def get_user(session):
+                  # get the current user's name from the session data
                 {{cursor}}
 
                 # is the current user an admin

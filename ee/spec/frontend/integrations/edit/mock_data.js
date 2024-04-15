@@ -4,9 +4,9 @@ export const mockIntegrationProps = {
   operating: true,
   personalAccessTokensPath: '/path/to/personal/access/tokens',
   editable: true,
-  googleCloudArtifactRegistryProps: {
+  googleArtifactManagementProps: {
     artifactRegistryPath: '/path/to/artifact/registry',
   },
   sections: [],
-  fields: [],
+  fields: [{ name: 'artifact_registry_project_id', value: null }],
 };

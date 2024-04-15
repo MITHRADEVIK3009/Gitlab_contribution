@@ -4,25 +4,31 @@ module Sbom
   module Ingestion
     module Tasks
       class IngestOccurrences < Base
-        include Gitlab::Ingestion::BulkInsertableTask
         include Gitlab::Utils::StrongMemoize
 
         self.model = Sbom::Occurrence
-        self.unique_by = :uuid
-        self.uses = :id
+        self.unique_by = %i[uuid].freeze
+        self.uses = %i[id uuid].freeze
 
         private
 
         def after_ingest
-          return_data.each_with_index do |occurrence_id, index|
-            occurrence_maps[index].occurrence_id = occurrence_id
+          each_pair do |occurrence_map, row|
+            occurrence_map.occurrence_id = row.first
+          end
+
+          existing_occurrences_by_uuid.each_pair do |uuid, occurrence|
+            indexed_occurrence_maps[[uuid]].each { |map| map.occurrence_id = occurrence.id }
           end
         end
 
         def attributes
-          occurrence_maps.uniq! { |occurrence_map| uuid(occurrence_map) }
-          occurrence_maps.map do |occurrence_map|
-            {
+          ensure_uuids
+          occurrence_maps.uniq!(&:uuid)
+          occurrence_maps.filter_map do |occurrence_map|
+            uuid = occurrence_map.uuid
+
+            new_attributes = {
               project_id: project.id,
               pipeline_id: pipeline.id,
               component_id: occurrence_map.component_id,
@@ -30,7 +36,7 @@ module Sbom
               source_id: occurrence_map.source_id,
               source_package_id: occurrence_map.source_package_id,
               commit_sha: pipeline.sha,
-              uuid: uuid(occurrence_map),
+              uuid: uuid,
               package_manager: occurrence_map.packager,
               input_file_path: occurrence_map.input_file_path,
               licenses: licenses.fetch(occurrence_map.report_component, []),
@@ -40,13 +46,36 @@ module Sbom
               traversal_ids: project.namespace.traversal_ids,
               archived: project.archived,
               ancestors: occurrence_map.ancestors
-            }.tap do |attrs|
-              if Feature.disabled?(:sbom_occurrences_vulnerabilities, project)
-                attrs.except!(:vulnerability_count, :highest_severity)
-              end
+            }
+
+            existing_occurrence = existing_occurrences_by_uuid[uuid]
+            existing_attributes = existing_occurrence&.attributes&.symbolize_keys&.slice(*new_attributes.keys)
+
+            if new_attributes != existing_attributes
+              # Remove updated items from the list so that we don't have to iterate over them
+              # twice when setting the ids in `after_ingest`.
+              existing_occurrences_by_uuid.delete(uuid)
+
+              new_attributes
             end
           end
         end
+
+        def uuids
+          occurrence_maps.map do |map|
+            map.uuid = uuid(map)
+          end
+        end
+        strong_memoize_attr :uuids
+
+        alias_method :ensure_uuids, :uuids
+
+        def existing_occurrences_by_uuid
+          return {} unless uuids.present?
+
+          Sbom::Occurrence.by_uuids(uuids).index_by(&:uuid)
+        end
+        strong_memoize_attr :existing_occurrences_by_uuid
 
         def uuid(occurrence_map)
           uuid_attributes = occurrence_map.to_h.slice(

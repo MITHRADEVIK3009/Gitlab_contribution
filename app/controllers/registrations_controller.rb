@@ -144,9 +144,15 @@ class RegistrationsController < Devise::RegistrationsController
   private
 
   def onboarding_status
-    Onboarding::Status.new(params.to_unsafe_h.deep_symbolize_keys, session, resource)
+    Onboarding::Status.new(onboarding_status_params, session, resource)
   end
   strong_memoize_attr :onboarding_status
+
+  def onboarding_status_params
+    # We'll override this in the trial registrations controller so we can add on trial param
+    # and make it so we can figure out the registration_type with the same code.
+    params.to_unsafe_h.deep_symbolize_keys
+  end
 
   def allow_flash_content?(user)
     user.blocked_pending_approval? || onboarding_status.single_invite?
@@ -157,11 +163,10 @@ class RegistrationsController < Devise::RegistrationsController
     {}
   end
 
+  # overridden in EE
   def track_successful_user_creation(user)
     label = user_invited? ? 'invited' : 'signup'
     Gitlab::Tracking.event(self.class.name, 'create_user', label: label, user: user)
-
-    Gitlab::Tracking.event(self.class.name, 'successfully_submitted_form', user: user)
   end
 
   def ensure_destroy_prerequisites_met
@@ -199,9 +204,6 @@ class RegistrationsController < Devise::RegistrationsController
   end
 
   def ensure_first_name_and_last_name_not_empty
-    # The key here will be affected by feature flag 'arkose_labs_signup_challenge'
-    # When flag is disabled, the key will be 'user' because #check_captcha will remove 'new_' prefix
-    # When flag is enabled, #check_captcha will be skipped, so the key will have 'new_' prefix
     first_name = params.dig(resource_name, :first_name) || params.dig("new_#{resource_name}", :first_name)
     last_name = params.dig(resource_name, :last_name) || params.dig("new_#{resource_name}", :last_name)
 
@@ -270,9 +272,7 @@ class RegistrationsController < Devise::RegistrationsController
   end
 
   def set_invite_params
-    if resource.email.blank? && params[:invite_email].present?
-      resource.email = invite_email
-    end
+    resource.email = invite_email if resource.email.blank? && params[:invite_email].present?
   end
 
   def invite_email
@@ -313,7 +313,7 @@ class RegistrationsController < Devise::RegistrationsController
     # overridden by EE module
   end
 
-  def arkose_labs_enabled?
+  def arkose_labs_enabled?(user: nil) # rubocop:disable Lint/UnusedMethodArgument -- Param is unused here but used in EE override
     false
   end
 end

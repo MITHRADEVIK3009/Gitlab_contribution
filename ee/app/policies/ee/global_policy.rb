@@ -72,7 +72,7 @@ module EE
         if duo_chat_free_access_was_cut_off?
           @user.duo_pro_add_on_available?
         else # Before service start date
-          ::Gitlab::CurrentSettings.instance_level_ai_beta_features_enabled?
+          ::Gitlab::CurrentSettings.duo_features_enabled?
         end
       end
 
@@ -118,25 +118,25 @@ module EE
         enable :read_all_geo
         enable :read_all_workspaces
         enable :manage_subscription
+        enable :read_jobs_statistics
+        enable :read_runner_usage
       end
 
       rule { admin & custom_roles_allowed }.policy do
         enable :admin_member_role
+        enable :read_member_role
       end
 
       rule { admin & pages_size_limit_available }.enable :update_max_pages_size
 
-      rule { admin & runner_performance_insights_available }.enable :read_jobs_statistics
-
-      rule { admin & runner_performance_insights_available & clickhouse_main_database_available }.policy do
-        enable :read_runner_usage
+      rule { ~runner_performance_insights_available }.policy do
+        prevent :read_jobs_statistics
+        prevent :read_runner_usage
       end
+
+      rule { ~clickhouse_main_database_available }.prevent :read_runner_usage
 
       rule { admin & service_accounts_available }.enable :admin_service_accounts
-
-      rule { admin & custom_roles_allowed }.policy do
-        enable :admin_member_role
-      end
 
       rule { ~anonymous }.policy do
         enable :view_productivity_analytics

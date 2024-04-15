@@ -67,6 +67,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     it { is_expected.to belong_to(:security_policy_management_project).class_name('Project') }
     it { is_expected.to have_many(:rule_schedules).class_name('Security::OrchestrationPolicyRuleSchedule').inverse_of(:security_orchestration_policy_configuration) }
     it { is_expected.to have_many(:compliance_framework_security_policies).class_name('ComplianceManagement::ComplianceFramework::SecurityPolicy') }
+    it { is_expected.to have_many(:security_policies).class_name('Security::Policy') }
   end
 
   describe 'validations' do
@@ -135,6 +136,57 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     it 'returns configuration with outdated configurations' do
       is_expected.to contain_exactly(security_orchestration_policy_configuration_1, security_orchestration_policy_configuration_2)
     end
+  end
+
+  describe '.for_management_project_within_descendants' do
+    let_it_be(:top_level_group) { create(:group) }
+    let_it_be(:subgroup_a) { create(:group, parent: top_level_group) }
+    let_it_be(:subgroup_b) { create(:group, parent: subgroup_a) }
+
+    let_it_be(:top_level_group_project) { create(:project, group: top_level_group) }
+    let_it_be(:subgroup_project) { create(:project, group: subgroup_a) }
+
+    let!(:policy_configuration_a) do
+      create(
+        :security_orchestration_policy_configuration,
+        :namespace,
+        namespace_id: top_level_group.id)
+    end
+
+    let!(:policy_configuration_b) do
+      create(
+        :security_orchestration_policy_configuration,
+        :namespace,
+        namespace_id: subgroup_b.id,
+        security_policy_management_project_id: policy_project_id)
+    end
+
+    let!(:policy_configuration_c) do
+      create(
+        :security_orchestration_policy_configuration,
+        project: top_level_group_project,
+        security_policy_management_project_id: policy_project_id)
+    end
+
+    let!(:policy_configuration_d) do
+      create(
+        :security_orchestration_policy_configuration,
+        project: subgroup_project,
+        security_policy_management_project_id: policy_project_id)
+    end
+
+    let!(:other_policy_configuration) do
+      create(
+        :security_orchestration_policy_configuration,
+        :namespace,
+        namespace_id: subgroup_a.id)
+    end
+
+    let(:policy_project_id) { policy_configuration_a.security_policy_management_project_id }
+
+    subject { described_class.for_management_project_within_descendants(policy_project_id, top_level_group) }
+
+    it { is_expected.to contain_exactly(policy_configuration_b, policy_configuration_c, policy_configuration_d) }
   end
 
   describe '.policy_management_project?' do
@@ -910,124 +962,155 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
         describe "actions" do
           let(:approvals_required) { 1 }
-          let(:action) do
+          let(:require_approval_action) do
             {
               type: "require_approval",
               approvals_required: approvals_required
             }
           end
 
-          context "with invalid required approvals" do
-            let(:approvals_required) { 101 }
+          describe 'require_approval' do
+            let(:action) { require_approval_action }
 
-            specify do
-              expect(errors).to include(
-                "property '/#{type}/0/actions/0/approvals_required' is invalid: error_type=maximum")
-            end
-          end
-
-          context "without approvers" do
-            specify do
-              expect(errors).not_to be_empty
-            end
-          end
-
-          context "with user_approvers" do
-            before do
-              action[:user_approvers] = %w[foobar]
-            end
-
-            specify { expect(errors).to be_empty }
-
-            context "when empty" do
-              before do
-                action[:user_approvers] = []
-              end
+            context "with invalid required approvals" do
+              let(:approvals_required) { 101 }
 
               specify do
-                expect(errors).to contain_exactly(
-                  "property '/#{type}/0/actions/0/user_approvers' is invalid: error_type=minItems")
+                expect(errors).to include(
+                  "property '/#{type}/0/actions/0/approvals_required' is invalid: error_type=maximum")
               end
             end
-          end
 
-          context "with user_approvers_ids" do
-            before do
-              action[:user_approvers_ids] = [42]
-            end
-
-            specify { expect(errors).to be_empty }
-
-            context "when empty" do
-              before do
-                action[:user_approvers_ids] = []
-              end
-
+            context "without approvers" do
               specify do
-                expect(errors).to contain_exactly(
-                  "property '/#{type}/0/actions/0/user_approvers_ids' is invalid: error_type=minItems")
+                expect(errors).not_to be_empty
               end
             end
-          end
 
-          context "with group_approvers" do
-            before do
-              action[:group_approvers] = %w[foobar]
-            end
-
-            specify { expect(errors).to be_empty }
-
-            context "when empty" do
+            context "with user_approvers" do
               before do
-                action[:group_approvers] = []
+                action[:user_approvers] = %w[foobar]
               end
 
-              specify do
-                expect(errors).to contain_exactly(
-                  "property '/#{type}/0/actions/0/group_approvers' is invalid: error_type=minItems")
+              specify { expect(errors).to be_empty }
+
+              context "when empty" do
+                before do
+                  action[:user_approvers] = []
+                end
+
+                specify do
+                  expect(errors).to contain_exactly(
+                    "property '/#{type}/0/actions/0/user_approvers' is invalid: error_type=minItems")
+                end
               end
             end
-          end
 
-          context "with group_approvers_ids" do
-            before do
-              action[:group_approvers_ids] = [42]
-            end
-
-            specify { expect(errors).to be_empty }
-
-            context "when empty" do
+            context "with user_approvers_ids" do
               before do
-                action[:group_approvers_ids] = []
+                action[:user_approvers_ids] = [42]
               end
 
-              specify do
-                expect(errors).to contain_exactly(
-                  "property '/#{type}/0/actions/0/group_approvers_ids' is invalid: error_type=minItems")
+              specify { expect(errors).to be_empty }
+
+              context "when empty" do
+                before do
+                  action[:user_approvers_ids] = []
+                end
+
+                specify do
+                  expect(errors).to contain_exactly(
+                    "property '/#{type}/0/actions/0/user_approvers_ids' is invalid: error_type=minItems")
+                end
               end
             end
-          end
 
-          context "with role_approvers" do
-            before do
-              action[:role_approvers] = %w[guest reporter]
-            end
-
-            specify { expect(errors).to be_empty }
-
-            context "with invalid role" do
+            context "with group_approvers" do
               before do
-                action[:role_approvers] = %w[foobar]
+                action[:group_approvers] = %w[foobar]
               end
 
-              specify do
-                expect(errors.count).to be(1)
-                expect(errors.first).to match("property '/#{type}/0/actions/0/role_approvers/0' is not one of")
+              specify { expect(errors).to be_empty }
+
+              context "when empty" do
+                before do
+                  action[:group_approvers] = []
+                end
+
+                specify do
+                  expect(errors).to contain_exactly(
+                    "property '/#{type}/0/actions/0/group_approvers' is invalid: error_type=minItems")
+                end
               end
             end
+
+            context "with group_approvers_ids" do
+              before do
+                action[:group_approvers_ids] = [42]
+              end
+
+              specify { expect(errors).to be_empty }
+
+              context "when empty" do
+                before do
+                  action[:group_approvers_ids] = []
+                end
+
+                specify do
+                  expect(errors).to contain_exactly(
+                    "property '/#{type}/0/actions/0/group_approvers_ids' is invalid: error_type=minItems")
+                end
+              end
+            end
+
+            context "with role_approvers" do
+              before do
+                action[:role_approvers] = %w[guest reporter]
+              end
+
+              specify { expect(errors).to be_empty }
+
+              context "with invalid role" do
+                before do
+                  action[:role_approvers] = %w[foobar]
+                end
+
+                specify do
+                  expect(errors.count).to be(1)
+                  expect(errors.first).to match("property '/#{type}/0/actions/0/role_approvers/0' is not one of")
+                end
+              end
+            end
+
+            it_behaves_like "branch_exceptions"
           end
 
-          it_behaves_like "branch_exceptions"
+          describe 'send_bot_message' do
+            let(:actions) do
+              [
+                require_approval_action.tap { |action| action[:user_approvers] = %w[foobar] },
+                action
+              ]
+            end
+
+            let(:action) do
+              {
+                type: "send_bot_message",
+                enabled: true
+              }
+            end
+
+            it { expect(errors).to be_empty }
+
+            context 'when `enabled` property is missing' do
+              before do
+                action.delete(:enabled)
+              end
+
+              it { expect(errors).to be_present }
+              it { expect(errors.first).to match("property '/#{type}/0/actions/1' is missing required keys: enabled") }
+            end
+          end
         end
 
         context "without actions or approval_settings" do
@@ -1186,6 +1269,30 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             expect(errors.count).to be(1)
             expect(errors.first).to match(
               "property '/#{type}/0/rules/0/vulnerability_states/0' is not one of")
+          end
+        end
+
+        describe "vulnerabilities_allowed" do
+          context "when value is below the minimum" do
+            before do
+              rule[:vulnerabilities_allowed] = -1
+            end
+
+            specify do
+              expect(errors).to contain_exactly(
+                "property '/#{type}/0/rules/0/vulnerabilities_allowed' is invalid: error_type=minimum")
+            end
+          end
+
+          context "when value is above the maximum" do
+            before do
+              rule[:vulnerabilities_allowed] = 32768
+            end
+
+            specify do
+              expect(errors).to contain_exactly(
+                "property '/#{type}/0/rules/0/vulnerabilities_allowed' is invalid: error_type=maximum")
+            end
           end
         end
 
@@ -1625,11 +1732,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
   end
 
   describe '#applicable_scan_result_policies_for_project' do
-    let_it_be(:namespace_settings) do
-      create(:namespace_settings, toggle_security_policies_policy_scope: true)
-    end
-
-    let_it_be(:group) { create(:group, namespace_settings: namespace_settings) }
+    let_it_be(:group) { create(:group) }
     let_it_be(:project) { create(:project, :repository, group: group) }
     let(:policy_yaml) do
       build(:orchestration_policy_yaml, scan_result_policy: [
@@ -1738,92 +1841,6 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
   end
 
-  describe '#deprecated_properties' do
-    subject { security_orchestration_policy_configuration.deprecated_properties }
-
-    context 'when the policy is a scan_execution_policy' do
-      let(:policy_yaml) do
-        build(:orchestration_policy_yaml, scan_execution_policy: [build(:scan_execution_policy)])
-
-        it { is_expected.to be_empty }
-      end
-    end
-
-    context 'when the policy is a scan_result_policy' do
-      let(:policy_yaml) do
-        build(:orchestration_policy_yaml, scan_result_policy: [build(:scan_result_policy, rules: rules)])
-      end
-
-      context 'when the policy has no rules' do
-        let(:rules) { nil }
-
-        it { is_expected.to be_empty }
-      end
-
-      context 'when the policy has rules' do
-        let(:rule) do
-          {
-            type: 'license_finding',
-            branches: %w[master],
-            match_on_inclusion_license: true,
-            license_types: %w[BSD MIT],
-            license_states: %w[detected]
-          }
-        end
-
-        let(:rules) { [rule] }
-
-        context 'when the policy does not contains deprecated properties' do
-          it { is_expected.to be_empty }
-        end
-
-        context 'when the policy contains deprecated properties' do
-          let(:rule) do
-            {
-              type: 'license_finding',
-              branches: %w[master],
-              match_on_inclusion: true,
-              license_types: %w[BSD MIT],
-              license_states: %w[newly_detected]
-            }
-          end
-
-          context 'when the policy contains multiple deprecated properties' do
-            it { is_expected.to match_array(%w[match_on_inclusion newly_detected]) }
-          end
-
-          context 'when the policy contains the match_on_inclusion property' do
-            let(:rule) do
-              {
-                type: 'license_finding',
-                branches: %w[master],
-                match_on_inclusion: true,
-                license_types: %w[BSD MIT],
-                license_states: %w[detected]
-              }
-            end
-
-            it { is_expected.to match_array(['match_on_inclusion']) }
-          end
-
-          context 'when the policy contains the license_state newly_detected' do
-            let(:rule) do
-              {
-                type: 'license_finding',
-                branches: %w[master],
-                match_on_inclusion_license: true,
-                license_types: %w[BSD MIT],
-                license_states: %w[newly_detected]
-              }
-            end
-
-            it { is_expected.to match_array(['newly_detected']) }
-          end
-        end
-      end
-    end
-  end
-
   describe '#delete_scan_finding_rules' do
     subject(:delete_scan_finding_rules) { security_orchestration_policy_configuration.delete_scan_finding_rules }
 
@@ -1922,6 +1939,27 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
   end
 
   describe '#delete_software_license_policies' do
+    let_it_be(:configuration) { create(:security_orchestration_policy_configuration) }
+    let_it_be(:other_configuration) { create(:security_orchestration_policy_configuration) }
+
+    let_it_be(:read) { create(:scan_result_policy_read, security_orchestration_policy_configuration: configuration) }
+    let_it_be(:other_read) { create(:scan_result_policy_read, security_orchestration_policy_configuration: other_configuration) }
+
+    let_it_be(:policy) { create(:software_license_policy, scan_result_policy_read: read) }
+    let_it_be(:other_policy) { create(:software_license_policy, scan_result_policy_read: other_read) }
+
+    subject(:delete) { configuration.delete_software_license_policies }
+
+    it "deletes software license policies" do
+      expect { delete }.to change { SoftwareLicensePolicy.exists?(policy.id) }.to(false)
+    end
+
+    it "does not delete other software license policies" do
+      expect { delete }.not_to change { SoftwareLicensePolicy.exists?(other_policy.id) }.from(true)
+    end
+  end
+
+  describe '#delete_software_license_policies_for_project' do
     let_it_be(:namespace) { create(:namespace) }
     let_it_be(:project) { create(:project, namespace: namespace) }
     let_it_be(:other_project) { create(:project, namespace: namespace) }
@@ -1960,7 +1998,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
 
     it 'deletes project scan_result_policy_reads' do
-      configuration.delete_software_license_policies(project)
+      configuration.delete_software_license_policies_for_project(project)
 
       software_license_policies = SoftwareLicensePolicy.where(project_id: project.id)
       other_project_software_license_policies = SoftwareLicensePolicy.where(project_id: other_project.id)
@@ -1971,6 +2009,27 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
   end
 
   describe '#delete_policy_violations' do
+    let_it_be(:configuration) { create(:security_orchestration_policy_configuration) }
+    let_it_be(:other_configuration) { create(:security_orchestration_policy_configuration) }
+
+    let_it_be(:read) { create(:scan_result_policy_read, security_orchestration_policy_configuration: configuration) }
+    let_it_be(:other_read) { create(:scan_result_policy_read, security_orchestration_policy_configuration: other_configuration) }
+
+    let_it_be(:violation) { create(:scan_result_policy_violation, scan_result_policy_read: read) }
+    let_it_be(:other_violation) { create(:scan_result_policy_violation, scan_result_policy_read: other_read) }
+
+    subject(:delete) { configuration.delete_policy_violations }
+
+    it "deletes configuration's scan result policy violations" do
+      expect { delete }.to change { Security::ScanResultPolicyViolation.exists?(violation.id) }.to(false)
+    end
+
+    it "does not delete other scan result policy violations" do
+      expect { delete }.not_to change { Security::ScanResultPolicyViolation.exists?(other_violation.id) }.from(true)
+    end
+  end
+
+  describe '#delete_policy_violations_for_project' do
     let_it_be(:configuration) { create(:security_orchestration_policy_configuration) }
     let_it_be(:inherited_configuration) { create(:security_orchestration_policy_configuration, namespace: configuration.project.group) }
     let_it_be(:other_configuration) { create(:security_orchestration_policy_configuration) }
@@ -2027,7 +2086,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
 
     it 'deletes scan_result_policy_violations related to the project and configuration' do
-      configuration.delete_policy_violations(project)
+      configuration.delete_policy_violations_for_project(project)
 
       project_violations = project.scan_result_policy_violations.where(scan_result_policy_id: scan_result_policy_read.id)
       inherited_violations = project.scan_result_policy_violations.where(scan_result_policy_id: inherited_scan_result_policy_read.id)
@@ -2038,11 +2097,29 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
 
     it 'changes policy violation count only for the configuration' do
-      expect { configuration.delete_policy_violations(project) }.to change { project.scan_result_policy_violations.count }.by(-1)
+      expect { configuration.delete_policy_violations_for_project(project) }.to change { project.scan_result_policy_violations.count }.by(-1)
     end
   end
 
   describe '#delete_scan_result_policy_reads' do
+    let_it_be(:configuration) { create(:security_orchestration_policy_configuration) }
+    let_it_be(:other_configuration) { create(:security_orchestration_policy_configuration) }
+
+    let_it_be(:read) { create(:scan_result_policy_read, security_orchestration_policy_configuration: configuration) }
+    let_it_be(:other_read) { create(:scan_result_policy_read, security_orchestration_policy_configuration: other_configuration) }
+
+    subject(:delete) { configuration.delete_scan_result_policy_reads }
+
+    it "deletes scan_result_policy_reads" do
+      expect { delete }.to change { Security::ScanResultPolicyRead.exists?(read.id) }.to(false)
+    end
+
+    it "does not delete other scan_result_policy_reads" do
+      expect { delete }.not_to change { Security::ScanResultPolicyRead.exists?(other_read.id) }.from(true)
+    end
+  end
+
+  describe '#delete_scan_result_policy_reads_for_project' do
     let_it_be(:project) { create(:project) }
     let_it_be(:other_project) { create(:project) }
 
@@ -2052,7 +2129,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     let!(:read) { create(:scan_result_policy_read, security_orchestration_policy_configuration: configuration, project: project) }
     let_it_be(:other_read) { create(:scan_result_policy_read, security_orchestration_policy_configuration: configuration, project: other_project) }
 
-    subject(:delete) { configuration.delete_scan_result_policy_reads(project) }
+    subject(:delete) { configuration.delete_scan_result_policy_reads_for_project(project) }
 
     it "deletes a project's scan_result_policy_reads" do
       expect { delete }.to change { project.scan_result_policy_reads.count }.by(-1)

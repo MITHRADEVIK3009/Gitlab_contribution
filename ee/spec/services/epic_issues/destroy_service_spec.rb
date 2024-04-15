@@ -6,9 +6,9 @@ RSpec.describe EpicIssues::DestroyService, feature_category: :portfolio_manageme
   describe '#execute' do
     let_it_be(:guest) { create(:user) }
     let_it_be(:non_member) { create(:user) }
-    let_it_be(:group, refind: true) { create(:group, :public).tap { |g| g.add_guest(guest) } }
+    let_it_be(:group, refind: true) { create(:group, :public, guests: guest) }
     let_it_be(:project, refind: true) do
-      create(:project, :public, group: create(:group, :public)).tap { |p| p.add_guest(guest) }
+      create(:project, :public, group: create(:group, :public), guests: guest)
     end
 
     let_it_be(:epic, reload: true) { create(:epic, group: group) }
@@ -117,12 +117,12 @@ RSpec.describe EpicIssues::DestroyService, feature_category: :portfolio_manageme
 
           context 'when feature flag is disabled' do
             before do
-              stub_feature_flags(epic_creation_with_synced_work_item: false)
+              stub_feature_flags(sync_epic_to_work_item: false)
             end
 
-            it 'only removes the epic link' do
+            it 'removes the epic and work item link' do
               expect { subject }.to change { EpicIssue.count }.by(-1)
-                .and not_change { WorkItems::ParentLink.count }
+                .and(change { WorkItems::ParentLink.count }.by(-1))
             end
           end
 

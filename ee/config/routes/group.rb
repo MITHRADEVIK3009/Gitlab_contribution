@@ -19,7 +19,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         end
       end
       resource :merge_requests, only: [:update]
-      resources :roles_and_permissions, path: 'roles_and_permissions(/*vueroute)', action: :index
+      resources :roles_and_permissions, only: [:index, :new, :edit]
     end
 
     resources :group_members, only: [], concerns: :access_requestable do
@@ -39,11 +39,16 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     namespace :analytics do
       resource :ci_cd_analytics, only: :show, path: 'ci_cd'
-      resources :dashboards, only: :index do
+
+      resources :dashboards, only: [:index], path: 'dashboards(/*vueroute)', format: false do
         collection do
+          # Need to preserve this route to support group legacy Value Streams Dashboard
+          # including query parameters.
+          # Can be removed with group_analytics_dashboard_dynamic_vsd feature flag.
           get :value_streams_dashboard
         end
       end
+
       resource :devops_adoption, controller: :devops_adoption, only: :show
       resource :productivity_analytics, only: :show
       resources :coverage_reports, only: :index
@@ -118,6 +123,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         get 'epics'
         get 'iterations'
         get 'vulnerabilities'
+        get 'wikis'
       end
     end
 
@@ -196,6 +202,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       resources :compliance_project_framework_reports, only: [:index], constraints: { format: :csv }
       resources :compliance_violation_reports, only: [:index], constraints: { format: :csv }
       resources :compliance_standards_adherence_reports, only: [:index], constraints: { format: :csv }
+      resources :compliance_framework_reports, only: [:index], constraints: { format: :csv }
     end
 
     resources :dependencies, only: [:index] do

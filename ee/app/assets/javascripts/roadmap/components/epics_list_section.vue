@@ -12,7 +12,6 @@ import CurrentDayIndicator from './current_day_indicator.vue';
 import EpicItem from './epic_item.vue';
 
 export default {
-  EpicItem,
   epicItemHeight: EPIC_ITEM_HEIGHT,
   components: {
     GlIntersectionObserver,
@@ -21,6 +20,11 @@ export default {
     CurrentDayIndicator,
   },
   mixins: [glFeatureFlagsMixin()],
+  inject: {
+    epicIid: {
+      default: null,
+    },
+  },
   props: {
     presetType: {
       type: String,
@@ -32,10 +36,6 @@ export default {
     },
     timeframe: {
       type: Array,
-      required: true,
-    },
-    currentGroupId: {
-      type: Number,
       required: true,
     },
     hasFiltersApplied: {
@@ -52,15 +52,7 @@ export default {
     };
   },
   computed: {
-    ...mapState([
-      'bufferSize',
-      'epicIid',
-      'childrenEpics',
-      'childrenFlags',
-      'epicIds',
-      'pageInfo',
-      'epicsFetchForNextPageInProgress',
-    ]),
+    ...mapState(['bufferSize', 'epicIds', 'pageInfo', 'epicsFetchForNextPageInProgress']),
     ...mapGetters(['isScopedRoadmap']),
     hasNextPage() {
       return this.pageInfo?.hasNextPage;
@@ -106,13 +98,11 @@ export default {
   },
   mounted() {
     eventHub.$on('epicsListScrolled', this.handleEpicsListScroll);
-    eventHub.$on('toggleIsEpicExpanded', this.toggleIsEpicExpanded);
     window.addEventListener('resize', this.syncClientWidth);
     this.initMounted();
   },
   beforeDestroy() {
     eventHub.$off('epicsListScrolled', this.handleEpicsListScroll);
-    eventHub.$off('toggleIsEpicExpanded', this.toggleIsEpicExpanded);
     window.removeEventListener('resize', this.syncClientWidth);
   },
   methods: {
@@ -167,9 +157,6 @@ export default {
         this.fetchEpics({ endCursor });
       }
     },
-    toggleIsEpicExpanded(epic) {
-      this.toggleEpic({ parentItem: epic });
-    },
     generateKey,
   },
 };
@@ -184,11 +171,8 @@ export default {
       :preset-type="presetType"
       :epic="epic"
       :timeframe="timeframe"
-      :current-group-id="currentGroupId"
       :client-width="clientWidth"
       :child-level="0"
-      :children-epics="childrenEpics"
-      :children-flags="childrenFlags"
       :has-filters-applied="hasFiltersApplied"
     />
     <div v-if="emptyRowContainerVisible" class="epic-item-container">

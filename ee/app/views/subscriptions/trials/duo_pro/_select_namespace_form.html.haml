@@ -11,15 +11,12 @@
       = sprite_icon('tanuki-ai', size: 32, css_class: 'gl-pb-3')
 
       %h2.gl-pb-5.gl-my-0
-        - if any_trial_eligible_namespaces?
-          = s_('DuoProTrial|Apply your GitLab Duo Pro trial to a new or existing group')
-        - else
-          = s_('DuoProTrial|Create a group to start your GitLab Duo Pro trial')
+        = s_('DuoProTrial|Apply your GitLab Duo Pro trial to an existing group')
 
       = yield :before_form
 
-      = gitlab_ui_form_for '', url: trials_duo_pro_path(step: GitlabSubscriptions::Trials::CreateDuoProService::TRIAL), class: 'js-saas-duo-pro-trial-group' do |f|
-        .js-namespace-selector{ data: namespace_selector_data(local_assigns[:namespace_create_errors]) }
+      = gitlab_ui_form_for '', url: trials_duo_pro_path(step: GitlabSubscriptions::Trials::CreateDuoProService::TRIAL), class: 'js-saas-duo-pro-trial-group', data: { testid: 'trial-form' } do |f|
+        .js-namespace-selector{ data: duo_pro_trial_namespace_selector_data(@eligible_namespaces, local_assigns[:namespace_create_errors]) }
         - if should_ask_company_question?
           .form-group
             = f.label :trial_entity, _('Who will be using GitLab?')

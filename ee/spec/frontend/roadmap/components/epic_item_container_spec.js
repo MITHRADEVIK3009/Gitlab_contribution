@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
 
 import EpicItem from 'ee/roadmap/components/epic_item.vue';
 import EpicItemContainer from 'ee/roadmap/components/epic_item_container.vue';
@@ -27,15 +27,15 @@ const createComponent = ({
   currentGroupId = mockGroupId,
   children = [],
   childLevel = 0,
-  childrenEpics = {},
-  childrenFlags = { 1: { itemExpanded: false } },
   hasFiltersApplied = false,
 } = {}) => {
-  return mount(EpicItemContainer, {
+  return shallowMount(EpicItemContainer, {
     store,
     stubs: {
-      EpicItemContainer,
-      EpicItem,
+      EpicItem: true,
+    },
+    provide: {
+      currentGroupId,
     },
     propsData: {
       presetType,
@@ -43,8 +43,6 @@ const createComponent = ({
       currentGroupId,
       children,
       childLevel,
-      childrenEpics,
-      childrenFlags,
       hasFiltersApplied,
     },
   });
@@ -66,13 +64,10 @@ describe('EpicItemContainer', () => {
     it('renders one Epic item element per child', () => {
       wrapper = createComponent({
         children: [mockFormattedChildEpic1],
-        childrenFlags: {
-          1: { itemExpanded: true },
-          50: { itemExpanded: false },
-        },
       });
+
       expect(wrapper.findComponent(EpicItem).exists()).toBe(true);
-      expect(wrapper.findAllComponents(EpicItem).length).toBe(wrapper.vm.children.length);
+      expect(wrapper.findAllComponents(EpicItem).length).toBe(1);
     });
   });
 });

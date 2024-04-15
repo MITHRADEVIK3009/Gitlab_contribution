@@ -42,6 +42,15 @@ module EE
           description: 'Find iteration cadences.',
           resolver: ::Resolvers::Iterations::CadencesResolver
 
+        field :ci_queueing_history,
+          ::Types::Ci::QueueingHistoryType,
+          null: true,
+          alpha: { milestone: '16.11' },
+          description: "Time taken for CI jobs to be picked up by this group's runners by percentile. " \
+                       "Available to users with Maintainer role for the group.",
+          resolver: ::Resolvers::Ci::GroupQueueingHistoryResolver,
+          extras: [:lookahead]
+
         field :runner_cloud_provisioning,
           ::Types::Ci::RunnerCloudProvisioningType,
           null: true,
@@ -118,6 +127,13 @@ module EE
           description: 'External locations that receive audit events belonging to the group.',
           authorize: :admin_external_audit_events
 
+        field :external_audit_event_streaming_destinations,
+          ::Types::AuditEvents::Group::StreamingDestinationType.connection_type,
+          null: true,
+          description: 'External destinations that receive audit events belonging to the group.',
+          authorize: :admin_external_audit_events,
+          alpha: { milestone: '16.11' }
+
         field :google_cloud_logging_configurations,
           ::Types::AuditEvents::GoogleCloudLoggingConfigurationType.connection_type,
           null: true,
@@ -173,6 +189,13 @@ module EE
           method: :itself,
           authorize: :read_cycle_analytics,
           alpha: { milestone: '15.10' }
+
+        field :ai_metrics,
+          ::Types::Analytics::AiMetrics,
+          null: true,
+          description: 'AI-related metrics.',
+          resolver: ::Resolvers::Analytics::AiMetricsResolver,
+          alpha: { milestone: '16.11' }
 
         field :project_compliance_standards_adherence,
           ::Types::Projects::ComplianceStandards::AdherenceType.connection_type,
@@ -263,6 +286,22 @@ module EE
           alpha: { milestone: '16.10' },
           description: 'Indicates if the GitLab Duo features enabled setting is enforced for all subgroups.'
 
+        field :marked_for_deletion_on, ::Types::TimeType,
+          null: true,
+          description: 'Date when group was scheduled to be deleted.',
+          alpha: { milestone: '16.11' }
+
+        field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
+          null: false,
+          description: 'Indicates if delayed group deletion is enabled.',
+          method: :adjourned_deletion?,
+          alpha: { milestone: '16.11' }
+
+        field :permanent_deletion_date, GraphQL::Types::String,
+          null: true,
+          description: 'Date when group will be deleted if delayed group deletion is enabled.',
+          alpha: { milestone: '16.11' }
+
         def billable_members_count(requested_hosted_plan: nil)
           object.billable_members_count(requested_hosted_plan)
         end
@@ -275,6 +314,18 @@ module EE
             provider: provider,
             cloud_project_id: cloud_project_id
           }
+        end
+
+        def marked_for_deletion_on
+          return unless group.adjourned_deletion?
+
+          group.marked_for_deletion_on
+        end
+
+        def permanent_deletion_date
+          return unless group.adjourned_deletion?
+
+          group.permanent_deletion_date(Time.now.utc).strftime('%F')
         end
       end
     end

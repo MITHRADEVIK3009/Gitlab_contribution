@@ -13,20 +13,24 @@ import getAiMessages from 'ee/ai/graphql/get_ai_messages.query.graphql';
 import chatMutation from 'ee/ai/graphql/chat.mutation.graphql';
 import duoUserFeedbackMutation from 'ee/ai/graphql/duo_user_feedback.mutation.graphql';
 import Tracking from '~/tracking';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { i18n, GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAN_MESSAGE } from 'ee/ai/constants';
+import {
+  i18n,
+  GENIE_CHAT_RESET_MESSAGE,
+  GENIE_CHAT_CLEAN_MESSAGE,
+  GENIE_CHAT_CLEAR_MESSAGE,
+} from 'ee/ai/constants';
 import { TANUKI_BOT_TRACKING_EVENT_NAME } from '../constants';
 
 export default {
   name: 'TanukiBotChatApp',
   i18n: {
-    gitlabChat: s__('TanukiBot|GitLab Duo Chat'),
-    giveFeedback: s__('TanukiBot|Give feedback'),
+    gitlabChat: s__('DuoChat|GitLab Duo Chat'),
+    giveFeedback: s__('DuoChat|Give feedback'),
     source: __('Source'),
     experiment: __('Experiment'),
-    askAQuestion: s__('TanukiBot|Ask a question about GitLab'),
-    exampleQuestion: s__('TanukiBot|For example, %{linkStart}what is a fork%{linkEnd}?'),
-    whatIsAForkQuestion: s__('TanukiBot|What is a fork?'),
+    askAQuestion: s__('DuoChat|Ask a question about GitLab'),
+    exampleQuestion: s__('DuoChat|For example, %{linkStart}what is a fork%{linkEnd}?'),
+    whatIsAForkQuestion: s__('DuoChat|What is a fork?'),
     GENIE_CHAT_LEGAL_GENERATED_BY_AI: i18n.GENIE_CHAT_LEGAL_GENERATED_BY_AI,
     predefinedPrompts: [
       __('How do I change my password in GitLab?'),
@@ -40,7 +44,7 @@ export default {
     GlDuoChat,
     DuoChatCallout,
   },
-  mixins: [Tracking.mixin(), glFeatureFlagsMixin()],
+  mixins: [Tracking.mixin()],
   provide() {
     return {
       renderGFM,
@@ -115,14 +119,18 @@ export default {
   },
   computed: {
     ...mapState(['loading', 'messages']),
-    shouldRenderCallout() {
-      return this.glFeatures.duoChatCallout;
-    },
   },
   methods: {
     ...mapActions(['addDuoChatMessage', 'setMessages', 'setLoading']),
+    isClearOrResetMessage(question) {
+      return [
+        GENIE_CHAT_CLEAN_MESSAGE,
+        GENIE_CHAT_CLEAR_MESSAGE,
+        GENIE_CHAT_RESET_MESSAGE,
+      ].includes(question);
+    },
     onSendChatPrompt(question) {
-      if (![GENIE_CHAT_CLEAN_MESSAGE, GENIE_CHAT_RESET_MESSAGE].includes(question)) {
+      if (!this.isClearOrResetMessage(question)) {
         this.setLoading();
       }
       this.$apollo
@@ -135,12 +143,12 @@ export default {
           },
         })
         .then(({ data: { aiAction = {} } = {} }) => {
-          if (![GENIE_CHAT_CLEAN_MESSAGE, GENIE_CHAT_RESET_MESSAGE].includes(question)) {
+          if (!this.isClearOrResetMessage(question)) {
             this.track('submit_gitlab_duo_question', {
               property: aiAction.requestId,
             });
           }
-          if (question === GENIE_CHAT_CLEAN_MESSAGE) {
+          if ([GENIE_CHAT_CLEAN_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE].includes(question)) {
             this.$apollo.queries.aiMessages.refetch();
           } else {
             this.addDuoChatMessage({
@@ -212,14 +220,13 @@ export default {
       :error="error"
       :is-loading="loading"
       :predefined-prompts="$options.i18n.predefinedPrompts"
-      badge-type="beta"
-      :badge-help-page-url="$options.helpPagePath"
+      :badge-type="null"
       :tool-name="toolName"
-      class="gl-drawer-default"
+      class="duo-chat-container"
       @send-chat-prompt="onSendChatPrompt"
       @chat-hidden="onChatClose"
       @track-feedback="onTrackFeedback"
     />
-    <duo-chat-callout v-if="shouldRenderCallout" @callout-dismissed="onCalloutDismissed" />
+    <duo-chat-callout @callout-dismissed="onCalloutDismissed" />
   </div>
 </template>

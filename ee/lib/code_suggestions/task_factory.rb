@@ -7,7 +7,6 @@ module CodeSuggestions
     VERTEX_AI = :vertex_ai
     ANTHROPIC = :anthropic
     ANTHROPIC_MODEL = 'claude-2.1'
-    SHORT_PROMPT_INPUT_CHARS = 50000
 
     def initialize(current_user, params:, unsafe_passthrough_params: {})
       @current_user = current_user
@@ -21,10 +20,10 @@ module CodeSuggestions
 
     def task
       file_content = CodeSuggestions::FileContent.new(language, prefix, suffix)
-      instructions = CodeSuggestions::InstructionsExtractor
-        .new(file_content, intent).extract
+      instruction = CodeSuggestions::InstructionsExtractor
+        .new(file_content, intent, params[:generation_type]).extract
 
-      if instructions.empty?
+      unless instruction
         return CodeSuggestions::Tasks::CodeCompletion.new(
           params: params,
           unsafe_passthrough_params: unsafe_passthrough_params
@@ -32,9 +31,21 @@ module CodeSuggestions
       end
 
       CodeSuggestions::Tasks::CodeGeneration.new(
-        params: code_generation_params(instructions),
+        params: code_generation_params(instruction),
         unsafe_passthrough_params: unsafe_passthrough_params
       )
+    end
+
+    def anthropic_model
+      if Feature.enabled?(:claude_3_code_generation_opus, @current_user)
+        'claude-3-opus-20240229'
+      elsif Feature.enabled?(:claude_3_code_generation_sonnet, @current_user)
+        'claude-3-sonnet-20240229'
+      elsif Feature.enabled?(:claude_3_code_generation_haiku, @current_user)
+        'claude-3-haiku-20240307'
+      else
+        'claude-2.1'
+      end
     end
 
     private
@@ -46,14 +57,13 @@ module CodeSuggestions
     end
     strong_memoize_attr(:language)
 
-    def code_generation_params(instructions)
+    def code_generation_params(instruction)
       params.merge(
-        prefix: instructions[:prefix],
-        instruction: instructions[:instruction],
+        prefix: prefix,
+        instruction: instruction,
         project: project,
-        model_name: ANTHROPIC_MODEL,
-        current_user: current_user,
-        prompt_limit: Feature.enabled?(:code_suggestions_short_prompt, current_user) ? SHORT_PROMPT_INPUT_CHARS : nil
+        model_name: anthropic_model,
+        current_user: current_user
       )
     end
 

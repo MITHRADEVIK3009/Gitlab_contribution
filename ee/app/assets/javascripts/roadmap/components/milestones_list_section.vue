@@ -42,10 +42,6 @@ export default {
       type: Array,
       required: true,
     },
-    currentGroupId: {
-      type: Number,
-      required: true,
-    },
   },
   data() {
     return {
@@ -57,9 +53,6 @@ export default {
   },
   computed: {
     ...mapState(['bufferSize']),
-    emptyRowContainerVisible() {
-      return this.milestones.length < this.bufferSize;
-    },
     sectionContainerStyles() {
       return {
         width: `${EPIC_DETAILS_CELL_WIDTH + TIMELINE_CELL_MIN_WIDTH * this.timeframe.length}px`,
@@ -115,7 +108,11 @@ export default {
 </script>
 
 <template>
-  <div :style="sectionContainerStyles" class="milestones-list-section gl-display-table clearfix">
+  <div
+    :style="sectionContainerStyles"
+    class="milestones-list-section gl-display-table clearfix"
+    data-testid="milestones-list-wrapper"
+  >
     <div
       class="milestones-list-title gl-display-table-cell border-bottom gl-vertical-align-top position-sticky gl-pl-2 gl-pr-3 gl-pt-2"
     >
@@ -144,7 +141,7 @@ export default {
           class="gl-display-flex gl-align-items-center gl-justify-content-center text-secondary gl-white-space-nowrap"
           data-testid="count"
         >
-          <gl-icon name="clock" class="gl-mr-2" />
+          <gl-icon name="milestone" class="gl-mr-2" />
           <span :aria-label="milestonesCountText">{{ milestonesCount }}</span>
         </div>
       </div>
@@ -154,10 +151,14 @@ export default {
         :preset-type="presetType"
         :timeframe="timeframe"
         :milestones="milestones"
-        :current-group-id="currentGroupId"
         :milestones-expanded="milestonesExpanded"
       />
     </div>
-    <div v-show="showBottomShadow" :style="shadowCellStyles" class="scroll-bottom-shadow"></div>
+    <div
+      v-show="showBottomShadow"
+      :style="shadowCellStyles"
+      class="scroll-bottom-shadow"
+      data-testid="scroll-bottom-shadow"
+    ></div>
   </div>
 </template>

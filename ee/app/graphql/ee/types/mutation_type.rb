@@ -27,6 +27,7 @@ module EE
         mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Create, alpha: { milestone: '16.3' }
         mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Remove, alpha: { milestone: '16.3' }
         mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkCreate, alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkRemove, alpha: { milestone: '16.11' }
         mount_mutation ::Mutations::Projects::SetLocked
         mount_mutation ::Mutations::Iterations::Create
         mount_mutation ::Mutations::Iterations::Update
@@ -64,6 +65,7 @@ module EE
         mount_mutation ::Mutations::Boards::EpicLists::Update
         mount_mutation ::Mutations::Boards::Epics::Create
         mount_mutation ::Mutations::Boards::Lists::UpdateLimitMetrics
+        mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Create, alpha: { milestone: '16.11' }
         mount_mutation ::Mutations::InstanceSecurityDashboard::AddProject
         mount_mutation ::Mutations::InstanceSecurityDashboard::RemoveProject
         mount_mutation ::Mutations::DastOnDemandScans::Create
@@ -115,6 +117,8 @@ module EE
         mount_mutation ::Mutations::Ci::Runners::ExportUsage, alpha: { milestone: '16.7' }
         mount_mutation ::Mutations::RemoteDevelopment::Workspaces::Create
         mount_mutation ::Mutations::RemoteDevelopment::Workspaces::Update
+        mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappings::Create
+        mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappings::Delete
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Destroy
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Create
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Update
@@ -144,6 +148,7 @@ module EE
         mount_mutation ::Mutations::AuditEvents::Streaming::InstanceEventTypeFilters::Create
         mount_mutation ::Mutations::AuditEvents::Streaming::InstanceEventTypeFilters::Destroy
         mount_mutation ::Mutations::Security::CiConfiguration::ProjectSetContinuousVulnerabilityScanning
+        mount_mutation ::Mutations::Security::CiConfiguration::SetPreReceiveSecretDetection
         mount_mutation ::Mutations::AuditEvents::Instance::GoogleCloudLoggingConfigurations::Destroy
         mount_mutation ::Mutations::AuditEvents::Instance::GoogleCloudLoggingConfigurations::Update
         mount_mutation ::Mutations::DependencyProxy::Packages::Settings::Update
@@ -158,8 +163,24 @@ module EE
         mount_mutation ::Mutations::Groups::SavedReplies::Create, alpha: { milestone: '16.10' }
         mount_mutation ::Mutations::Groups::SavedReplies::Update, alpha: { milestone: '16.10' }
         mount_mutation ::Mutations::Groups::SavedReplies::Destroy, alpha: { milestone: '16.10' }
+        mount_mutation ::Mutations::Projects::SavedReplies::Create, alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::Projects::SavedReplies::Update, alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::Projects::SavedReplies::Destroy, alpha: { milestone: '16.11' }
         mount_mutation ::Mutations::BranchRules::ApprovalProjectRules::Create, alpha: { milestone: '16.10' }
         mount_mutation ::Mutations::ApprovalProjectRules::Update, alpha: { milestone: '16.10' }
+        mount_mutation ::Mutations::ApprovalProjectRules::Delete, alpha: { milestone: '16.10' }
+        mount_mutation ::Mutations::AuditEvents::Group::AuditEventStreamingDestinations::Create,
+          alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::AuditEvents::Group::AuditEventStreamingDestinations::Delete,
+          alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::AuditEvents::Group::AuditEventStreamingDestinations::Update,
+          alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::AuditEvents::Instance::AuditEventStreamingDestinations::Create,
+          alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::AuditEvents::Instance::AuditEventStreamingDestinations::Delete,
+          alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::AuditEvents::Instance::AuditEventStreamingDestinations::Update,
+          alpha: { milestone: '16.11' }
 
         prepend(Types::DeprecatedMutations)
       end

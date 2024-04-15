@@ -167,7 +167,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
 
       it 'sets the correct attributes' do
         expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(an_instance_of(User))
-        expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(an_instance_of(Project))
+        expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(an_instance_of(Project)).twice
         expect(created_project).to be_persisted
         expect(created_project.mirror).to be true
         expect(created_project.mirror_user_id).to eq(user.id)
@@ -179,6 +179,31 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
         it 'sets the mirror trigger builds' do
           expect(created_project).to be_persisted
           expect(created_project.mirror_trigger_builds).to be true
+        end
+      end
+
+      context 'when importing project into a group' do
+        let(:group) { create(:group) }
+        let(:more_params) { { namespace_id: group.id } }
+
+        context 'without permissions' do
+          it 'fails' do
+            expect(created_project).not_to be_persisted
+            expect(created_project.errors.full_messages).to include('User is not allowed to import projects')
+          end
+        end
+
+        context 'with sufficient permissions' do
+          before do
+            group.add_maintainer(user)
+          end
+
+          it 'creates a project with a pull mirroring' do
+            expect(created_project).to be_persisted
+            expect(created_project.mirror).to be true
+            expect(created_project.mirror_user_id).to eq(user.id)
+            expect(created_project.errors.to_a).to eq([])
+          end
         end
       end
 

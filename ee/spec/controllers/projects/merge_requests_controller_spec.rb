@@ -30,7 +30,7 @@ RSpec.shared_examples 'a security resource' do
   context 'public project with public builds' do
     let_it_be(:project) { create(:project, :public, :builds_enabled) }
     let_it_be(:non_member) { create(:user) }
-    let_it_be(:guest) { create(:user).tap { |user| project.add_guest(user) } }
+    let_it_be(:guest) { create(:user, guest_of: project) }
 
     let(:comparison_status) { {} }
 
@@ -425,7 +425,7 @@ RSpec.describe Projects::MergeRequestsController do
     context 'with STRATEGY_MERGE_WHEN_CHECKS_PASS requested' do
       def merge_when_pipeline_succeeds
         post :merge, params: base_params.merge(sha: merge_request.diff_head_sha, merge_when_pipeline_succeeds: '1',
-          auto_merge_strategy: AutoMergeService::STRATEGY_MERGE_WHEN_CHECKS_PASS)
+          auto_merge_strategy: ::AutoMergeService::STRATEGY_MERGE_WHEN_CHECKS_PASS)
       end
 
       shared_examples_for 'merge MR when checks pass' do

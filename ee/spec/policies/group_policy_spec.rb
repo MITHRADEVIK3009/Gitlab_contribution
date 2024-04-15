@@ -6,6 +6,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   include AdminModeHelper
   include LoginHelpers
 
+  using RSpec::Parameterized::TableSyntax
+
   def stub_group_saml_config(enabled)
     allow(::Gitlab::Auth::GroupSaml::Config).to receive_messages(enabled?: enabled)
   end
@@ -325,6 +327,18 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     it { is_expected.not_to be_allowed(:read_dora4_analytics) }
+  end
+
+  describe ':read_ai_analytics' do
+    let(:current_user) { reporter }
+
+    it { is_expected.to be_allowed(:read_ai_analytics) }
+
+    context 'when user is a guest' do
+      let(:current_user) { guest }
+
+      it { is_expected.not_to be_allowed(:read_ai_analytics) }
+    end
   end
 
   describe 'analytics value streams' do
@@ -747,8 +761,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     context 'reading a group' do
       context 'when SAML SSO is enabled for resource' do
-        using RSpec::Parameterized::TableSyntax
-
         let(:saml_provider) { create(:saml_provider, enabled: true, enforced_sso: false) }
         let(:identity) { create(:group_saml_identity, saml_provider: saml_provider) }
         let(:root_group) { saml_provider.group }
@@ -1752,7 +1764,43 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
-  context 'commit_committer_check is not enabled by the current license' do
+  context 'when push_rules is not enabled by the current license' do
+    before do
+      stub_licensed_features(push_rules: false)
+    end
+
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:change_push_rules) }
+  end
+
+  context 'when push_rules is enabled by the current license' do
+    before do
+      stub_licensed_features(push_rules: true)
+    end
+
+    let(:current_user) { maintainer }
+
+    context 'when the user is an admin', :enable_admin_mode do
+      let(:current_user) { admin }
+
+      it { is_expected.to be_allowed(:change_push_rules) }
+    end
+
+    context 'when the user is a maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:change_push_rules) }
+    end
+
+    context 'when the user is a developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.to be_disallowed(:change_push_rules) }
+    end
+  end
+
+  context 'when commit_committer_check is not enabled by the current license' do
     before do
       stub_licensed_features(commit_committer_check: false)
     end
@@ -1760,10 +1808,9 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     let(:current_user) { maintainer }
 
     it { is_expected.not_to be_allowed(:change_commit_committer_check) }
-    it { is_expected.not_to be_allowed(:read_commit_committer_check) }
   end
 
-  context 'commit_committer_check is enabled by the current license' do
+  context 'when commit_committer_check is enabled by the current license' do
     before do
       stub_licensed_features(commit_committer_check: true)
     end
@@ -1772,25 +1819,56 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:current_user) { admin }
 
       it { is_expected.to be_allowed(:change_commit_committer_check) }
-      it { is_expected.to be_allowed(:read_commit_committer_check) }
     end
 
-    context 'the user is a maintainer' do
+    context 'when the user is a maintainer' do
       let(:current_user) { maintainer }
 
       it { is_expected.to be_allowed(:change_commit_committer_check) }
-      it { is_expected.to be_allowed(:read_commit_committer_check) }
+    end
+
+    context 'when the user is a developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.not_to be_allowed(:change_commit_committer_check) }
+    end
+  end
+
+  context 'when commit_committer_name_check is not enabled by the current license' do
+    before do
+      stub_licensed_features(commit_committer_name_check: false)
+    end
+
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:change_commit_committer_name_check) }
+  end
+
+  context 'when commit_committer_name_check is enabled by the current license' do
+    before do
+      stub_licensed_features(commit_committer_name_check: true)
+    end
+
+    context 'when the user is an admin', :enable_admin_mode do
+      let(:current_user) { admin }
+
+      it { is_expected.to be_allowed(:change_commit_committer_name_check) }
+    end
+
+    context 'when the user is a maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:change_commit_committer_name_check) }
     end
 
     context 'the user is a developer' do
       let(:current_user) { developer }
 
-      it { is_expected.not_to be_allowed(:change_commit_committer_check) }
-      it { is_expected.to be_allowed(:read_commit_committer_check) }
+      it { is_expected.to be_disallowed(:change_commit_committer_name_check) }
     end
   end
 
-  context 'reject_unsigned_commits is not enabled by the current license' do
+  context 'when reject_unsigned_commits is not enabled by the current license' do
     before do
       stub_licensed_features(reject_unsigned_commits: false)
     end
@@ -1798,10 +1876,9 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     let(:current_user) { maintainer }
 
     it { is_expected.not_to be_allowed(:change_reject_unsigned_commits) }
-    it { is_expected.not_to be_allowed(:read_reject_unsigned_commits) }
   end
 
-  context 'reject_unsigned_commits is enabled by the current license' do
+  context 'when reject_unsigned_commits is enabled by the current license' do
     before do
       stub_licensed_features(reject_unsigned_commits: true)
     end
@@ -1810,21 +1887,52 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:current_user) { admin }
 
       it { is_expected.to be_allowed(:change_reject_unsigned_commits) }
-      it { is_expected.to be_allowed(:read_reject_unsigned_commits) }
     end
 
-    context 'the user is a maintainer' do
+    context 'when the user is a maintainer' do
       let(:current_user) { maintainer }
 
       it { is_expected.to be_allowed(:change_reject_unsigned_commits) }
-      it { is_expected.to be_allowed(:read_reject_unsigned_commits) }
     end
 
-    context 'the user is a developer' do
+    context 'when the user is a developer' do
       let(:current_user) { developer }
 
       it { is_expected.not_to be_allowed(:change_reject_unsigned_commits) }
-      it { is_expected.to be_allowed(:read_reject_unsigned_commits) }
+    end
+  end
+
+  context 'when reject_non_dco_commits is not enabled by the current license' do
+    before do
+      stub_licensed_features(reject_non_dco_commits: false)
+    end
+
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:change_reject_non_dco_commits) }
+  end
+
+  context 'when reject_non_dco_commits is enabled by the current license' do
+    before do
+      stub_licensed_features(reject_non_dco_commits: true)
+    end
+
+    context 'when the user is an admin', :enable_admin_mode do
+      let(:current_user) { admin }
+
+      it { is_expected.to be_allowed(:change_reject_non_dco_commits) }
+    end
+
+    context 'when the user is a maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:change_reject_non_dco_commits) }
+    end
+
+    context 'when the user is a developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.to be_disallowed(:change_reject_non_dco_commits) }
     end
   end
 
@@ -2021,8 +2129,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe ':admin_ci_minutes' do
-    using RSpec::Parameterized::TableSyntax
-
     let(:policy) { :admin_ci_minutes }
 
     where(:role, :admin_mode, :allowed) do
@@ -2047,8 +2153,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe ':read_group_audit_events' do
-    using RSpec::Parameterized::TableSyntax
-
     let(:policy) { :read_group_audit_events }
 
     where(:role, :admin_mode, :allowed) do
@@ -2252,8 +2356,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     describe ':admin_merge_request_approval_settings' do
-      using RSpec::Parameterized::TableSyntax
-
       let(:policy) { :admin_merge_request_approval_settings }
 
       where(:role, :licensed, :admin_mode, :root_group, :allowed) do
@@ -2288,9 +2390,47 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
     end
 
-    describe ':start_trial' do
+    describe 'custom roles administration' do
       using RSpec::Parameterized::TableSyntax
 
+      let(:permissions) { [:read_member_role, :admin_member_role] }
+
+      where(:role, :allowed) do
+        :guest      | false
+        :reporter   | false
+        :developer  | false
+        :maintainer | false
+        :auditor    | false
+        :owner      | true
+        :admin      | true
+      end
+
+      with_them do
+        let(:current_user) { public_send(role) }
+
+        before do
+          enable_admin_mode!(current_user) if role == :admin
+        end
+
+        context 'when custom_roles feature flag is enabled' do
+          before do
+            stub_licensed_features(custom_roles: true)
+          end
+
+          it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
+        end
+
+        context 'when custom_roles feature flag is disabled' do
+          before do
+            stub_feature_flags(custom_roles: false)
+          end
+
+          it { is_expected.to be_disallowed(*permissions) }
+        end
+      end
+    end
+
+    describe ':start_trial' do
       let(:policy) { :start_trial }
 
       where(:role, :eligible_for_trial, :admin_mode, :allowed) do
@@ -2325,8 +2465,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
   describe 'compliance framework permissions' do
     shared_examples 'compliance framework permissions' do
-      using RSpec::Parameterized::TableSyntax
-
       where(:role, :licensed, :admin_mode, :allowed) do
         :owner      | true  | nil   | true
         :owner      | false | nil   | false
@@ -2382,8 +2520,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     context 'when license includes the feature' do
-      using RSpec::Parameterized::TableSyntax
-
       where(:role, :allowed) do
         :admin            | true
         :owner            | true
@@ -2424,8 +2560,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     context 'when license includes the feature' do
-      using RSpec::Parameterized::TableSyntax
-
       where(:role, :allowed) do
         :admin            | true
         :owner            | true
@@ -2449,8 +2583,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     context 'when license plan does not include the feature' do
-      using RSpec::Parameterized::TableSyntax
-
       where(:role, :allowed) do
         :admin            | true
         :owner            | false
@@ -2502,8 +2634,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe 'a pending membership' do
-    using RSpec::Parameterized::TableSyntax
-
     let_it_be(:user) { create(:user) }
 
     context 'with a private group' do
@@ -2692,8 +2822,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
   describe 'read_usage_quotas policy' do
     context 'reading usage quotas' do
-      using RSpec::Parameterized::TableSyntax
-
       let(:policy) { :read_usage_quotas }
 
       where(:role, :admin_mode, :allowed) do
@@ -2856,8 +2984,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe 'ban_group_member' do
-    using RSpec::Parameterized::TableSyntax
-
     let_it_be(:user) { create(:user) }
 
     let(:group) { create(:group) }
@@ -2976,27 +3102,23 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
         end
 
-        context 'when the user has AI enabled via another group' do
-          it 'is disallowed' do
-            allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
-
-            is_expected.to be_disallowed(:access_duo_chat)
-          end
-        end
-      end
-
-      context 'when group has not AI enabled' do
-        context 'when user has AI enabled' do
+        context 'when the user is not a member but has AI enabled via another group' do
           before do
-            allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
+            allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(true)
           end
 
-          context 'when container is a group' do
-            include_context 'with ai features disabled and licensed chat for group on SaaS'
+          context 'user can view group' do
+            it 'is allowed' do
+              is_expected.to be_allowed(:access_duo_chat)
+            end
+          end
 
-            it 'returns false' do
-              allow(current_user).to receive(:any_group_with_ai_available?).and_return(true)
+          context 'user cannot view group' do
+            before do
+              group.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
+            end
 
+            it 'is not allowed' do
               is_expected.to be_disallowed(:access_duo_chat)
             end
           end
@@ -3005,13 +3127,11 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     context 'for self-managed' do
-      using RSpec::Parameterized::TableSyntax
-
       let_it_be_with_reload(:group) { create(:group) }
       let(:policy) { :access_duo_chat }
 
       context 'when not on .org or .com' do
-        where(:licensed, :instance_level_ai_beta_features_enabled, :cs_matcher) do
+        where(:licensed, :duo_features_enabled, :cs_matcher) do
           true  | false | be_disallowed(policy)
           true  | true  | be_allowed(policy)
           false | false | be_disallowed(policy)
@@ -3021,7 +3141,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         with_them do
           before do
             allow(::Gitlab).to receive(:org_or_com?).and_return(false)
-            stub_ee_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+            stub_ee_application_setting(duo_features_enabled: duo_features_enabled)
             stub_licensed_features(ai_chat: licensed)
           end
 
@@ -3032,8 +3152,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   context 'access_duo_features' do
-    using RSpec::Parameterized::TableSyntax
-
     where(:current_user, :duo_features_enabled, :cs_matcher) do
       ref(:guest) | true | be_allowed(:access_duo_features)
       ref(:guest) | false | be_disallowed(:access_duo_features)
@@ -3079,9 +3197,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       before_all do
         create(:saml_provider, group: group)
       end
-
-      using RSpec::Parameterized::TableSyntax
-
       where(:the_group, :licensed, :saml_enabled, :sso_enforced, :role, :allowed) do
         ref(:group)     | false | false | false | Gitlab::Access::OWNER      | false
         ref(:group)     | false | false | false | Gitlab::Access::MAINTAINER | false
@@ -3146,6 +3261,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     let(:member_role_abilities) { {} }
     let(:allowed_abilities) { [] }
+    let(:disallowed_abilities) { [] }
+    let(:licensed_features) { {} }
     let(:current_user) { guest }
 
     def create_member_role(member, abilities = member_role_abilities)
@@ -3163,7 +3280,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         before do
           create_member_role(group_member_guest)
 
-          stub_licensed_features(custom_roles: false)
+          stub_licensed_features(licensed_features.merge(custom_roles: false))
         end
 
         it { is_expected.to be_disallowed(*allowed_abilities) }
@@ -3171,7 +3288,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       context 'with custom_roles license enabled' do
         before do
-          stub_licensed_features(custom_roles: true)
+          stub_licensed_features(licensed_features.merge(custom_roles: true))
         end
 
         context 'custom role for parent group membership' do
@@ -3181,6 +3298,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             end
 
             it { is_expected.to be_allowed(*allowed_abilities) }
+            it { is_expected.to be_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
@@ -3195,6 +3313,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             end
 
             it { is_expected.to be_allowed(*allowed_abilities) }
+            it { is_expected.to be_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
@@ -3329,6 +3448,54 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to be_disallowed(*allowed_abilities) }
       end
     end
+
+    context 'for a custom role with the `admin_push_rules` ability' do
+      let(:member_role_abilities) { { admin_push_rules: true } }
+      let(:allowed_abilities) { [:admin_push_rules] }
+
+      it_behaves_like 'custom roles abilities'
+
+      context 'when push rules feature is enabled' do
+        before do
+          stub_licensed_features(
+            custom_roles: true,
+            push_rules: true,
+            commit_committer_check: true,
+            commit_committer_name_check: true,
+            reject_unsigned_commits: true,
+            reject_non_dco_commits: true
+          )
+
+          create_member_role(group_member_guest)
+        end
+
+        it do
+          is_expected.to be_allowed(
+            :change_push_rules,
+            :change_commit_committer_check,
+            :change_commit_committer_name_check,
+            :change_reject_unsigned_commits,
+            :change_reject_non_dco_commits
+          )
+        end
+      end
+    end
+
+    context 'for a custom role with the `manage_security_policy_link` ability' do
+      let(:member_role_abilities) { { manage_security_policy_link: true } }
+      let(:licensed_features) { { security_orchestration_policies: true } }
+
+      let(:allowed_abilities) do
+        [:read_security_orchestration_policies, :read_security_orchestration_policy_project,
+         :update_security_orchestration_policy_project]
+      end
+
+      let(:disallowed_abilities) do
+        [:modify_security_policy]
+      end
+
+      it_behaves_like 'custom roles abilities'
+    end
   end
 
   context 'for :read_limit_alert' do
@@ -3395,7 +3562,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         stub_saas_features(google_cloud_support: true)
       end
 
-      context 'the user is a maintainer' do
+      context 'when the user is a maintainer' do
         let(:current_user) { maintainer }
 
         it { is_expected.to be_allowed(:read_runner_cloud_provisioning_info) }
@@ -3430,6 +3597,47 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
         it { is_expected.to be_disallowed(:provision_cloud_runner) }
       end
+    end
+  end
+
+  describe 'read_jobs_statistics' do
+    let(:current_user) { developer }
+
+    it { is_expected.to be_disallowed(:read_jobs_statistics) }
+
+    context 'when runner performance insights feature is available' do
+      before do
+        stub_licensed_features(runner_performance_insights: true)
+      end
+
+      it { is_expected.to be_disallowed(:read_jobs_statistics) }
+
+      context 'when user is a maintainer' do
+        let(:current_user) { maintainer }
+
+        it { is_expected.to be_allowed(:read_jobs_statistics) }
+      end
+    end
+  end
+
+  describe 'enable_pre_receive_secret_detection' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
+      group | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
+      group | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
+      group | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      false | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
+      false | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
+      false | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+    end
+
+    with_them do
+      before do
+        stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
+      end
+
+      it { is_expected.to match_expected_result }
     end
   end
 end

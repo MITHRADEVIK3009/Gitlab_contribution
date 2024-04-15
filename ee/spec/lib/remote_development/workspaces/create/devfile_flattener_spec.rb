@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-require_relative "../../fast_spec_helper"
+require_relative "../../rd_fast_spec_helper"
 
-RSpec.describe RemoteDevelopment::Workspaces::Create::DevfileFlattener, feature_category: :remote_development do
+RSpec.describe RemoteDevelopment::Workspaces::Create::DevfileFlattener, :rd_fast, feature_category: :remote_development do
   include_context 'with remote development shared fixtures'
 
   let(:devfile_yaml) { example_devfile }
@@ -48,7 +48,7 @@ RSpec.describe RemoteDevelopment::Workspaces::Create::DevfileFlattener, feature_
 
     it "returns the error message from the CLI" do
       expected_error_message =
-        "failed to populateAndParseDevfile: invalid devfile schema. errors :\n" \
+        "error parsing devfile because of non-compliant data due to invalid devfile schema. errors :\n" \
         "- (root): Additional property random is not allowed\n"
       message = result.unwrap_err
       expect(message).to be_a(RemoteDevelopment::Messages::WorkspaceCreateDevfileFlattenFailed)

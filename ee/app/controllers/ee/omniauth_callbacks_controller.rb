@@ -6,7 +6,6 @@ module EE
     extend ::Gitlab::Utils::Override
 
     prepended do
-      include ::Onboarding::SetRedirect
       include ::Gitlab::RackLoadBalancingHelpers
     end
 
@@ -43,15 +42,18 @@ module EE
     def perform_registration_tasks(user, provider)
       # We need to do this here since the subscription flow relies on what was set in the stored_location_for(:user)
       # that was set on initial redirect from the SubscriptionsController#new and super will wipe that out.
-      # Then the IdentityVerificationController#success will get whatever is set in super instead of the subscription
-      # path we desire.
+      # Then the RegistrationsIdentityVerificationController#success will get
+      # whatever is set in super instead of the subscription path we desire.
       super unless onboarding_status.subscription?
 
       # This also protects the sub classes group saml and ldap from staring onboarding
       # as we don't want those to onboard.
       return unless provider.to_sym.in?(::AuthHelper.providers_for_base_controller)
 
-      start_onboarding!(onboarding_first_step_path, user)
+      ::Onboarding::StatusCreateService
+        .new(
+          request.env.fetch('omniauth.params', {}).deep_symbolize_keys, session, user, onboarding_first_step_path
+        ).execute
     end
 
     def onboarding_params
@@ -71,7 +73,7 @@ module EE
       session[:verification_user_id] = user.id
       load_balancer_stick_request(::User, :user, user.id)
 
-      redirect_to identity_verification_path
+      redirect_to signup_identity_verification_path
     end
 
     override :set_session_active_since

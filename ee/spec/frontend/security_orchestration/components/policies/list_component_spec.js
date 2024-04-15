@@ -3,8 +3,10 @@ import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import * as urlUtils from '~/lib/utils/url_utility';
 import ListComponent from 'ee/security_orchestration/components/policies/list_component.vue';
+import ListComponentScope from 'ee/security_orchestration/components/policies/list_component_scope.vue';
 import DrawerWrapper from 'ee/security_orchestration/components/policy_drawer/drawer_wrapper.vue';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
+import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
 import projectScanExecutionPoliciesQuery from 'ee/security_orchestration/graphql/queries/project_scan_execution_policies.query.graphql';
 import groupScanExecutionPoliciesQuery from 'ee/security_orchestration/graphql/queries/group_scan_execution_policies.query.graphql';
 import projectScanResultPoliciesQuery from 'ee/security_orchestration/graphql/queries/project_scan_result_policies.query.graphql';
@@ -13,6 +15,7 @@ import groupScanResultPoliciesQuery from 'ee/security_orchestration/graphql/quer
 import {
   POLICY_SOURCE_OPTIONS,
   POLICY_TYPE_FILTER_OPTIONS,
+  PIPELINE_EXECUTION_FILTER_OPTION,
 } from 'ee/security_orchestration/components/policies/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { stubComponent } from 'helpers/stub_component';
@@ -24,6 +27,7 @@ import {
   groupScanExecutionPolicies,
   projectScanResultPolicies,
   groupScanResultPolicies,
+  mockLinkedSppItemsResponse,
 } from '../../mocks/mock_apollo';
 import {
   mockGroupScanExecutionPolicy,
@@ -44,11 +48,13 @@ const projectScanExecutionPoliciesSpy = projectScanExecutionPolicies(
 const groupScanExecutionPoliciesSpy = groupScanExecutionPolicies(mockScanExecutionPoliciesResponse);
 const projectScanResultPoliciesSpy = projectScanResultPolicies(mockScanResultPoliciesResponse);
 const groupScanResultPoliciesSpy = groupScanResultPolicies(mockScanResultPoliciesResponse);
+const linkedSppItemsResponseSpy = mockLinkedSppItemsResponse();
 const defaultRequestHandlers = {
   projectScanExecutionPolicies: projectScanExecutionPoliciesSpy,
   groupScanExecutionPolicies: groupScanExecutionPoliciesSpy,
   projectScanResultPolicies: projectScanResultPoliciesSpy,
   groupScanResultPolicies: groupScanResultPoliciesSpy,
+  linkedSppItemsResponse: linkedSppItemsResponseSpy,
 };
 
 describe('List component', () => {
@@ -66,6 +72,7 @@ describe('List component', () => {
         documentationPath: 'documentation_path',
       },
       provide: {
+        customCiToggleEnabled: false,
         documentationPath: 'path/to/docs',
         namespacePath,
         namespaceType: NAMESPACE_TYPES.PROJECT,
@@ -78,6 +85,7 @@ describe('List component', () => {
         [groupScanExecutionPoliciesQuery, requestHandlers.groupScanExecutionPolicies],
         [projectScanResultPoliciesQuery, requestHandlers.projectScanResultPolicies],
         [groupScanResultPoliciesQuery, requestHandlers.groupScanResultPolicies],
+        [getSppLinkedProjectsNamespaces, requestHandlers.linkedSppItemsResponse],
       ]),
       stubs: {
         DrawerWrapper: stubComponent(DrawerWrapper, {
@@ -99,14 +107,20 @@ describe('List component', () => {
   const findPolicySourceFilter = () => wrapper.findByTestId('policy-source-filter');
   const findPolicyTypeFilter = () => wrapper.findByTestId('policy-type-filter');
   const findPoliciesTable = () => wrapper.findComponent(GlTable);
+  const findListComponentScope = () => wrapper.findComponent(ListComponentScope);
   const findPolicyStatusCells = () => wrapper.findAllByTestId('policy-status-cell');
   const findPolicySourceCells = () => wrapper.findAllByTestId('policy-source-cell');
   const findPolicyTypeCells = () => wrapper.findAllByTestId('policy-type-cell');
   const findPolicyDrawer = () => wrapper.findByTestId('policyDrawer');
+  const findPolicyScopeCells = () => wrapper.findAllByTestId('policy-scope-cell');
+
+  beforeEach(() => {
+    window.gon.features = { pipelineExecutionPolicyType: false };
+  });
 
   describe('initial state', () => {
     it('renders closed editor drawer', () => {
-      mountShallowWrapper({});
+      mountShallowWrapper();
 
       const editorDrawer = findPolicyDrawer();
       expect(editorDrawer.exists()).toBe(true);
@@ -114,7 +128,7 @@ describe('List component', () => {
     });
 
     it('fetches policies', () => {
-      mountShallowWrapper({});
+      mountShallowWrapper();
 
       expect(requestHandlers.projectScanExecutionPolicies).toHaveBeenCalledWith({
         fullPath: namespacePath,
@@ -406,7 +420,167 @@ describe('List component', () => {
 
         expect(findPolicySourceFilter().props('value')).toBe(expectedSource);
         expect(findPolicyTypeFilter().props('value')).toBe(expectedType);
+        expect(findPolicyScopeCells()).toHaveLength(0);
       },
     );
+  });
+
+  describe('scope column', () => {
+    const SCOPE_HEADER_FIELD = {
+      key: 'scope',
+      label: 'Scope',
+      sortable: true,
+      tdAttr: { 'data-testid': 'policy-scope-cell' },
+    };
+
+    it('renders scope column on group level', async () => {
+      mountShallowWrapper({
+        provide: {
+          namespaceType: NAMESPACE_TYPES.GROUP,
+          glFeatures: {
+            securityPoliciesPolicyScope: true,
+          },
+        },
+      });
+
+      await waitForPromises();
+
+      expect(findPoliciesTable().props('fields')[4]).toEqual(SCOPE_HEADER_FIELD);
+    });
+
+    it('renders scope column on project level', async () => {
+      mountShallowWrapper({
+        provide: {
+          namespaceType: NAMESPACE_TYPES.PROJECT,
+          glFeatures: {
+            securityPoliciesPolicyScopeProject: true,
+          },
+        },
+      });
+
+      await waitForPromises();
+
+      expect(findPoliciesTable().props('fields')[4]).toEqual(SCOPE_HEADER_FIELD);
+    });
+
+    it('renders policy scope column inside table on group level', async () => {
+      mountWrapper({
+        provide: {
+          namespaceType: NAMESPACE_TYPES.GROUP,
+          glFeatures: {
+            securityPoliciesPolicyScope: true,
+          },
+        },
+      });
+
+      await waitForPromises();
+
+      expect(findPolicyScopeCells()).toHaveLength(4);
+      expect(findListComponentScope().exists()).toBe(true);
+    });
+
+    it.each`
+      securityPoliciesPolicyScopeProject | expectedLength
+      ${true}                            | ${4}
+      ${false}                           | ${0}
+    `(
+      'renders policy scope column inside table on project level when ff enabled',
+      async ({ securityPoliciesPolicyScopeProject, expectedLength }) => {
+        mountWrapper({
+          provide: {
+            namespaceType: NAMESPACE_TYPES.PROJECT,
+            glFeatures: {
+              securityPoliciesPolicyScopeProject,
+            },
+          },
+        });
+
+        await waitForPromises();
+
+        expect(findPolicyScopeCells()).toHaveLength(expectedLength);
+        expect(findListComponentScope().exists()).toBe(securityPoliciesPolicyScopeProject);
+      },
+    );
+  });
+
+  describe('breaking changes icon', () => {
+    it('does not render breaking changes icon when flag is disabled', async () => {
+      mountWrapper();
+      await waitForPromises();
+
+      const icons = findPolicyStatusCells().at(0).findAll('svg');
+
+      expect(icons.length).toBe(1);
+      expect(icons.at(0).props('name')).toBe('check-circle-filled');
+    });
+
+    it('does not render breaking changes icon when flag is enabled but there are no deprecated properties', async () => {
+      mountWrapper({
+        provide: {
+          glFeatures: {
+            securityPoliciesBreakingChanges: true,
+          },
+        },
+      });
+
+      await waitForPromises();
+
+      const icons = findPolicyStatusCells().at(0).findAll('svg');
+
+      expect(icons.length).toBe(1);
+      expect(icons.at(0).props('name')).toBe('check-circle-filled');
+    });
+
+    it('renders breaking changes icon when flag is enabled but there are deprecated properties', async () => {
+      mountWrapper({
+        provide: {
+          glFeatures: {
+            securityPoliciesBreakingChanges: true,
+          },
+        },
+        handlers: {
+          projectScanResultPolicies: projectScanResultPolicies([
+            {
+              ...mockProjectScanResultPolicy,
+              deprecatedProperties: ['test', 'test1'],
+            },
+          ]),
+        },
+      });
+
+      await waitForPromises();
+
+      const icon = findPolicyStatusCells().at(2).find('svg');
+
+      expect(icon.props('name')).toBe('warning');
+    });
+  });
+
+  describe('pipeline execution filter option', () => {
+    beforeEach(() => {
+      window.gon.features = { pipelineExecutionPolicyType: true };
+    });
+
+    it('updates url when type filter is selected', () => {
+      mountShallowWrapper({
+        provide: {
+          customCiToggleEnabled: true,
+          glFeatures: {
+            pipelineExecutionPolicyType: true,
+          },
+        },
+      });
+
+      findPolicyTypeFilter().vm.$emit(
+        'input',
+        PIPELINE_EXECUTION_FILTER_OPTION.PIPELINE_EXECUTION.value,
+      );
+
+      expect(urlUtils.updateHistory).toHaveBeenCalledWith({
+        title: 'Test title',
+        url: `http://test.host/?type=${PIPELINE_EXECUTION_FILTER_OPTION.PIPELINE_EXECUTION.value.toLowerCase()}`,
+        replace: true,
+      });
+    });
   });
 });

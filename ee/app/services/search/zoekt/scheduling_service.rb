@@ -7,14 +7,17 @@ module Search
 
       TASKS = %i[
         dot_com_rollout
+        reallocation
         remove_expired_subscriptions
         node_assignment
+        mark_indices_as_ready
       ].freeze
 
       BUFFER_FACTOR = 3
-      WATERMARK_LIMIT = 0.8
+      WATERMARK_LIMIT_LOW = 0.7
+      WATERMARK_LIMIT_HIGH = 0.8
 
-      DOT_COM_ROLLOUT_TARGET_BYTES = 100.gigabytes
+      DOT_COM_ROLLOUT_TARGET_BYTES = 200.gigabytes
       DOT_COM_ROLLOUT_LIMIT = 2000
       DOT_COM_ROLLOUT_SEARCH_LIMIT = 100
       DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER = 72.hours
@@ -43,13 +46,58 @@ module Search
       end
 
       def execute_every(period, cache_key:)
-        cache_key = [self.class.name.underscore, :execute_every, cache_key].join(':')
+        cache_key = [self.class.name.underscore, :execute_every, cache_key].flatten.join(':')
 
         Gitlab::Redis::SharedState.with do |redis|
           key_set = redis.set(cache_key, 1, ex: period, nx: true)
           break false unless key_set
 
           yield
+        end
+      end
+
+      # An initial implementation of reallocation logic. For now, it's a .com-only task
+      def reallocation
+        return false unless ::Gitlab::Saas.feature_available?(:exact_code_search)
+        return false if Feature.disabled?(:zoekt_reallocation_task)
+
+        execute_every 1.hour, cache_key: [:reallocation, :v2] do
+          nodes = ::Search::Zoekt::Node.online.find_each.to_a
+          over_watermark_nodes = nodes.select { |n| (n.used_bytes / n.total_bytes.to_f) >= WATERMARK_LIMIT_HIGH }
+
+          over_watermark_nodes.each do |node|
+            sizes = {}
+
+            node.indices.each_batch do |batch|
+              scope = Namespace.includes(:root_storage_statistics) # rubocop:disable CodeReuse/ActiveRecord -- this is a temporary incident mitigation task
+                                .by_parent(nil)
+                                .id_in(batch.select(:namespace_id))
+
+              scope.each do |group|
+                sizes[group.id] = group.root_storage_statistics&.repository_size || 0
+              end
+            end
+
+            sorted = sizes.to_a.sort_by { |_k, v| v }
+
+            namespaces_to_move = []
+            sorted.each do |namespace_id, repository_size|
+              node.used_bytes -= repository_size
+
+              break if (node.used_bytes / node.total_bytes.to_f) < WATERMARK_LIMIT_HIGH
+
+              namespaces_to_move << namespace_id
+            end
+
+            namespaces_to_move.each_slice(100) do |namespace_ids|
+              scope = node.indices.for_root_namespace_id(namespace_ids)
+
+              # Mark namespaces as not searchable so that it has enough time to re-index these
+              Search::Zoekt::EnabledNamespace.id_in(scope.select(:zoekt_enabled_namespace_id))
+                                             .update_all(search: false, updated_at: Time.zone.now)
+              scope.destroy_all # rubocop:disable Cop/DestroyAll -- we need to execute the on_destroy callbacks
+            end
+          end
         end
       end
 
@@ -68,24 +116,25 @@ module Search
             .limit(DOT_COM_ROLLOUT_SEARCH_LIMIT)
             .update_all(search: true, updated_at: Time.zone.now)
 
-          size = 0
-          sizes = {}
-
           indexed_namespaces_ids = Search::Zoekt::EnabledNamespace.find_each.map(&:root_namespace_id).to_set
-          namespaces_to_add = GitlabSubscription.with_a_paid_hosted_plan
-                                                .where('end_date > ? OR end_date IS NULL', Date.today)
-          scope = Group.includes(:root_storage_statistics)
-                        .where(parent_id: nil)
-                        .where(id: namespaces_to_add.select(:namespace_id))
-          scope.find_each do |n|
-            next if indexed_namespaces_ids.include?(n.id)
 
-            sizes[n.id] = n.root_storage_statistics.repository_size if n.root_storage_statistics
+          sizes = {}
+          GitlabSubscription.with_a_paid_hosted_plan.not_expired.each_batch(of: 100) do |batch|
+            namespace_ids = batch.pluck(:namespace_id) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- each_batch limits the query
+            filtered_namespace_ids = namespace_ids.reject { |id| indexed_namespaces_ids.include?(id) }
+
+            scope = Group.includes(:root_storage_statistics).where(parent_id: nil).where(id: filtered_namespace_ids)
+
+            scope.find_each do |n|
+              sizes[n.id] = n.root_storage_statistics.repository_size if n.root_storage_statistics
+            end
           end
 
           sorted = sizes.to_a.sort_by { |_k, v| v }
 
           count = 0
+          size = 0
+
           sorted.take(DOT_COM_ROLLOUT_LIMIT).each do |id, s|
             size += s
             break count if size > DOT_COM_ROLLOUT_TARGET_BYTES
@@ -130,7 +179,7 @@ module Search
 
           node = nodes.max_by { |n| n.total_bytes - n.used_bytes }
 
-          if (node.used_bytes + space_required) <= node.total_bytes * WATERMARK_LIMIT
+          if (node.used_bytes + space_required) <= node.total_bytes * WATERMARK_LIMIT_LOW
             # TODO: Once we have the task which moves pending to ready then remove the state attribute from here
             # https://gitlab.com/gitlab-org/gitlab/-/issues/439042
             zoekt_index = Search::Zoekt::Index.new(namespace_id: zoekt_enabled_namespace.root_namespace_id,
@@ -152,6 +201,23 @@ module Search
               message: 'Could not save Search::Zoekt::Index', zoekt_index: zoekt_index.attributes.compact))
           end
         end
+      end
+
+      def mark_indices_as_ready
+        initializing_indices = Search::Zoekt::Index.initializing
+        if initializing_indices.empty?
+          logger.info(build_structured_payload(task: :mark_indices_as_ready, message: 'Set indices ready', count: 0))
+          return
+        end
+
+        count = 0
+        initializing_indices.each_batch do |batch|
+          records = batch.with_all_repositories_ready
+          next if records.empty?
+
+          count += records.update_all(state: :ready)
+        end
+        logger.info(build_structured_payload(task: :mark_indices_as_ready, message: 'Set indices ready', count: count))
       end
     end
   end

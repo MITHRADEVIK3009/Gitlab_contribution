@@ -39,14 +39,18 @@ module TrialsHelper
     end
   end
 
-  def namespace_selector_data(namespace_create_errors)
-    {
+  def trial_namespace_selector_data(namespace_create_errors)
+    namespace_selector_data(namespace_create_errors).merge(
       any_trial_eligible_namespaces: any_trial_eligible_namespaces?.to_s,
-      new_group_name: params[:new_group_name],
-      items: namespace_options_for_listbox.to_json,
-      initial_value: params[:namespace_id],
-      namespace_create_errors: namespace_create_errors
-    }
+      items: namespace_options_for_listbox(trial_eligible_namespaces).to_json
+    )
+  end
+
+  def duo_pro_trial_namespace_selector_data(namespaces, namespace_create_errors)
+    namespace_selector_data(namespace_create_errors).merge(
+      any_trial_eligible_namespaces: namespaces.any?.to_s,
+      items: current_namespaces_for_selector(namespaces).to_json
+    )
   end
 
   def glm_source
@@ -69,8 +73,8 @@ module TrialsHelper
       can?(user, :read_billing, namespace)
   end
 
-  def namespace_options_for_listbox
-    group_options = trial_eligible_namespaces.map { |n| { text: n.name, value: n.id.to_s } }
+  def namespace_options_for_listbox(namespaces)
+    group_options = current_namespaces_for_selector(namespaces)
     options = [
       {
         text: _('New'),
@@ -89,6 +93,10 @@ module TrialsHelper
   end
 
   private
+
+  def current_namespaces_for_selector(namespaces)
+    namespaces.map { |n| { text: n.name, value: n.id.to_s } }
+  end
 
   def passed_through_params
     params.slice(
@@ -118,5 +126,16 @@ module TrialsHelper
         :first_name, :last_name, :company_name, :company_size, :phone_number, :country, :state
       ).to_h.symbolize_keys
     )
+  end
+
+  def namespace_selector_data(namespace_create_errors)
+    {
+      new_group_name: params[:new_group_name],
+      # This may allow through an unprivileged submission of trial since we don't validate access on the passed in
+      # namespace_id.
+      # That is ok since we validate this on submission.
+      initial_value: params[:namespace_id],
+      namespace_create_errors: namespace_create_errors
+    }
   end
 end

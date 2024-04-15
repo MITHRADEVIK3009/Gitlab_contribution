@@ -11,7 +11,7 @@ module Vulnerabilities
     self.table_name = "vulnerability_reads"
     self.primary_key = :vulnerability_id
 
-    belongs_to :vulnerability
+    belongs_to :vulnerability, inverse_of: :vulnerability_read
     belongs_to :project
     belongs_to :scanner, class_name: 'Vulnerabilities::Scanner'
 
@@ -42,6 +42,24 @@ module Vulnerabilities
     scope :order_detected_at_asc, -> { reorder(vulnerability_id: :asc) }
     scope :order_detected_at_desc, -> { reorder(vulnerability_id: :desc) }
 
+    scope :by_group, -> (group) { traversal_ids_gteq(group.traversal_ids).traversal_ids_lt(group.next_traversal_ids) }
+    scope :traversal_ids_gteq, -> (traversal_ids) { where(arel_table[:traversal_ids].gteq(traversal_ids)) }
+    scope :traversal_ids_lt, -> (traversal_ids) { where(arel_table[:traversal_ids].lt(traversal_ids)) }
+    scope :unarchived, -> { where(archived: false) }
+    scope :order_traversal_ids_asc, -> do
+      reorder(Gitlab::Pagination::Keyset::Order.build([
+        Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
+          attribute_name: 'traversal_ids',
+          order_expression: arel_table[:traversal_ids].asc,
+          distinct: false,
+          nullable: :not_nullable
+        ),
+        Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
+          attribute_name: 'vulnerability_id',
+          order_expression: arel_table[:vulnerability_id].asc
+        )
+      ]))
+    end
     scope :by_projects, -> (values) { where(project_id: values) }
     scope :by_scanner, -> (scanner) { where(scanner: scanner) }
     scope :by_scanner_ids, -> (scanner_ids) { where(scanner_id: scanner_ids) }
@@ -61,6 +79,16 @@ module Vulnerabilities
     scope :with_findings_scanner_and_identifiers, -> { includes(vulnerability: { findings: [:scanner, :identifiers, finding_identifiers: :identifier] }) }
     scope :resolved_on_default_branch, -> { where('resolved_on_default_branch IS TRUE') }
     scope :with_dismissal_reason, -> (dismissal_reason) { where(dismissal_reason: dismissal_reason) }
+    scope :with_export_entities, -> do
+      preload(
+        vulnerability: [
+          :group,
+          project: [:route],
+          notes: [:updated_by, :author],
+          findings: [:scanner, :identifiers]
+        ]
+      )
+    end
 
     scope :as_vulnerabilities, -> do
       preload(vulnerability: { project: [:route] }).current_scope.tap do |relation|

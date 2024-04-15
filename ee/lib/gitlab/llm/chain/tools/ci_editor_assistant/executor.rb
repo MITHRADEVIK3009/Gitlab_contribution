@@ -17,13 +17,18 @@ module Gitlab
                 Useful tool when you need to provide suggestions regarding anything related to ".gitlab-ci.yml" file.
                 It helps with questions related to deploying code, configuring CI/CD pipelines, defining CI jobs, or environments.
               DESC
+            CLAUDE_3_DESCRIPTION = <<~DESC
+                Useful tool when you need to provide suggestions regarding anything related to ".gitlab-ci.yml" file.
+                It helps with questions related to deployments, configuring CI/CD pipelines, defining CI jobs, or environments.
+                It can not help with writing code in general or questions about software development.
+            DESC
             EXAMPLE =
               <<~PROMPT
                 Question: Please create a deployment configuration for a node.js application.
                 Thought: You have asked a question related to deployment of an application or CI/CD pipelines.
                   "CiEditorAssistant" tool can assist with this kind of questions.
                 Action: CiEditorAssistant
-                ActionInput: Please create a deployment configuration for a node.js application.
+                Action Input: Please create a deployment configuration for a node.js application.
               PROMPT
 
             PROVIDER_PROMPT_CLASSES = {
@@ -59,7 +64,7 @@ module Gitlab
             private
 
             def authorize
-              Utils::ChatAuthorizer.context_allowed?(context: context)
+              Utils::ChatAuthorizer.context(context: context).allowed?
             end
 
             def resource_name

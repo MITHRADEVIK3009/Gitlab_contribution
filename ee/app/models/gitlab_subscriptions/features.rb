@@ -168,6 +168,8 @@ module GitlabSubscriptions
       disable_deleting_account_for_users
       disable_private_profiles
       group_saved_replies
+      requested_changes_block_merge_request
+      project_saved_replies
     ].freeze
 
     ULTIMATE_FEATURES = %i[
@@ -254,7 +256,6 @@ module GitlabSubscriptions
       subepics
       tracing
       unique_project_download_limit
-      vulnerability_auto_fix
       vulnerability_finding_signatures
     ].freeze
 

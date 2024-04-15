@@ -12,7 +12,6 @@ module Epics
 
       super(@issue, @parent_group)
 
-      publish_event
       track_event
       new_entity
     end
@@ -42,18 +41,8 @@ module Epics
       )
     end
 
-    def publish_event
-      return unless new_entity
-
-      ::Gitlab::EventStore.publish(
-        ::Epics::EpicUpdatedEvent.new(data: { id: new_entity.id, group_id: new_entity.group_id })
-      )
-    end
-
     def create_new_entity
-      @new_entity = Epics::CreateService.new(
-        group: parent_group, current_user: current_user, params: params, publish_event: false
-      ).execute
+      @new_entity = Epics::CreateService.new(group: parent_group, current_user: current_user, params: params).execute
     end
 
     def update_old_entity
@@ -65,7 +54,7 @@ module Epics
     def update_new_entity_description
       super
 
-      return unless ::Feature.enabled?(:epic_creation_with_synced_work_item, parent_group, type: :wip)
+      return unless parent_group.epic_sync_to_work_item_enabled?
       return unless new_entity.work_item
 
       new_entity.work_item.update!(description: new_entity.description, description_html: new_entity.description_html)

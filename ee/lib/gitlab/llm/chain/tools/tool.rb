@@ -16,12 +16,12 @@ module Gitlab
 
           delegate :resource, :resource=, to: :context
 
-          def self.full_definition
+          def self.full_definition(claude_3_enabled: false)
             [
               "<tool>",
               "<tool_name>#{self::NAME}</tool_name>",
               "<description>",
-              self::DESCRIPTION,
+              description(claude_3_enabled),
               "</description>",
               "<example>",
               self::EXAMPLE,
@@ -85,6 +85,14 @@ module Gitlab
 
           attr_reader :logger, :stream_response_handler
 
+          def self.description(claude_3_enabled)
+            if const_defined?(:CLAUDE_3_DESCRIPTION) && claude_3_enabled
+              self::CLAUDE_3_DESCRIPTION
+            else
+              self::DESCRIPTION
+            end
+          end
+
           def not_found
             content = "I am sorry, I am unable to find what you are looking for."
 
@@ -92,12 +100,6 @@ module Gitlab
           end
 
           def error_with_message(content)
-            Answer.error_answer(context: context, content: content)
-          end
-
-          def wrong_resource
-            content = "I am sorry, I cannot proceed with this resource, it is #{resource_name}."
-
             Answer.error_answer(context: context, content: content)
           end
 

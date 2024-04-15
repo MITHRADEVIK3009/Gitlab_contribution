@@ -30,6 +30,7 @@ RSpec.describe 'AI Agents', :js, feature_category: :mlops do
 
     it 'shows the view screen when clicking on an agent name' do
       agent1 = create(:ai_agent, name: "my-agent", project: project)
+      create(:ai_agent_version, agent: agent1, project: project)
       create(:ai_agent, name: "my-agent-2", project: project)
 
       visit project_ml_agents_path(project)
@@ -40,7 +41,7 @@ RSpec.describe 'AI Agents', :js, feature_category: :mlops do
 
       click_on('my-agent')
 
-      expect(page).to have_content("AI Agent: #{agent1.id}")
+      expect(page).to have_content(agent1.name)
     end
 
     it 'shows the create screen when the button is clicked' do
@@ -50,23 +51,25 @@ RSpec.describe 'AI Agents', :js, feature_category: :mlops do
       click_on('Create agent')
 
       expect(page).to have_content('Agent name')
-      expect(page).to have_content('Prompt (optional)')
+      expect(page).to have_content('Prompt')
     end
 
     it 'creates an AI agent when the data is supplied and the button clicked' do
       visit new_project_ml_agent_path(project)
       expect(page).to have_content('New agent')
       expect(page).to have_content('Agent name')
-      expect(page).to have_content('Prompt (optional)')
+      expect(page).to have_content('Prompt')
 
       find('input[data-testid="agent-name"]').set('my-agent-name')
+      find('textarea[data-testid="agent-prompt"]').set('my-agent-prompt')
 
       click_on('Create agent')
 
-      expect(page).to have_content("AI Agent:")
+      expect(page).to have_content("my-agent-name")
+      expect(page).to have_content("Try out your agent")
       expect(page).not_to have_content('New agent')
       expect(page).not_to have_content('Agent name')
-      expect(page).not_to have_content('Prompt (optional)')
+      expect(page).not_to have_content('Prompt')
     end
   end
 end

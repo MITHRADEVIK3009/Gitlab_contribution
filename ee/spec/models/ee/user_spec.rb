@@ -20,6 +20,20 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to delegate_method(:onboarding_status_step_url).to(:user_detail).allow_nil }
 
     it do
+      is_expected
+        .to delegate_method(:onboarding_status_registration_type=).to(:user_detail).with_arguments('_type_').allow_nil
+    end
+
+    it { is_expected.to delegate_method(:onboarding_status_registration_type).to(:user_detail).allow_nil }
+    it { is_expected.to delegate_method(:onboarding_status_initial_registration_type).to(:user_detail).allow_nil }
+
+    it do
+      is_expected
+        .to delegate_method(:onboarding_status_initial_registration_type=)
+              .to(:user_detail).with_arguments('_type_').allow_nil
+    end
+
+    it do
       is_expected.to delegate_method(:onboarding_status_email_opt_in=).to(:user_detail).with_arguments(true).allow_nil
     end
 
@@ -211,8 +225,8 @@ RSpec.describe User, feature_category: :system_access do
 
     describe '.guests_with_elevating_role' do
       let(:group) { create(:group) }
-      let(:member_role_elevating) { create(:member_role, :guest, namespace: group) }
-      let(:member_role_basic) { create(:member_role, :guest, namespace: group) }
+      let(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
+      let(:member_role_basic) { create(:member_role, :guest, :read_code, namespace: group) }
       let(:expected_user) { create(:group_member, :guest, source: group, member_role: member_role_elevating).user }
 
       before do
@@ -229,7 +243,7 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       it 'returns only guests with elevated role' do
-        expect(MemberRole).to receive(:elevating).at_least(:once).and_return(MemberRole.where(id: member_role_elevating.id))
+        expect(MemberRole).to receive(:occupies_seat).at_least(:once).and_return(MemberRole.where(id: member_role_elevating.id))
 
         expect(described_class.guests_with_elevating_role).to contain_exactly(expected_user)
       end
@@ -710,43 +724,6 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
-  describe '#update_onboarding_status' do
-    let_it_be(:user, reload: true) { create(:user) }
-
-    context 'with adding attribute' do
-      it 'sets the attribute' do
-        expect(user.onboarding_status_step_url).to eq(nil)
-        expect(user.update_onboarding_status(:step_url, '_step_url_')).to be_truthy
-        expect(user.reload.onboarding_status_step_url).to eq('_step_url_')
-      end
-    end
-
-    context 'with overriding existing attribute' do
-      before do
-        user.update!(onboarding_status_step_url: '_foo_')
-      end
-
-      it 'sets the attribute' do
-        expect(user.update_onboarding_status(:step_url, '_step_url_')).to be_truthy
-        expect(user.reload.onboarding_status_step_url).to eq('_step_url_')
-      end
-
-      context 'when overriding with string field value' do
-        it 'sets the attribute' do
-          expect(user.update_onboarding_status('step_url', '_step_url_')).to be_truthy
-          expect(user.reload.onboarding_status_step_url).to eq('_step_url_')
-        end
-      end
-    end
-
-    context 'with an unknown attribute' do
-      it 'does not set the attribute' do
-        expect(user.update_onboarding_status(:foo, '_foo_')).to be(false)
-        expect(user).to be_invalid
-      end
-    end
-  end
-
   describe '#can_read_all_resources?' do
     it 'returns true for auditor user' do
       user = build(:user, :auditor)
@@ -1208,8 +1185,8 @@ RSpec.describe User, feature_category: :system_access do
     let_it_be(:project_reporter_user) { create(:project_member, :reporter).user }
     let_it_be(:project_guest_user) { create(:project_member, :guest).user }
     let_it_be(:group) { create(:group) }
-    let_it_be(:member_role_elevating) { create(:member_role, :guest, namespace: group) }
-    let_it_be(:member_role_basic) { create(:member_role, :guest, namespace: group) }
+    let_it_be(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
+    let_it_be(:member_role_basic) { create(:member_role, :guest, :read_code, namespace: group) }
     let_it_be(:guest_with_elevated_role) { create(:group_member, :guest, source: group, member_role: member_role_elevating).user }
     let_it_be(:guest_without_elevated_role) { create(:group_member, :guest, source: group, member_role: member_role_basic).user }
     let_it_be(:users_select) { 'SELECT "users".* FROM "users"' }
@@ -1262,18 +1239,7 @@ RSpec.describe User, feature_category: :system_access do
            WHERE "members"."user_id" = "users"."id"
              AND \(members.access_level > 10
              OR "members"."access_level" = 10
-             AND \(admin_cicd_variables = true
-             OR admin_group_member = true
-             OR admin_merge_request = true
-             OR admin_terraform_state = true
-             OR admin_vulnerability = true
-             OR archive_project = true
-             OR manage_group_access_tokens = true
-             OR manage_project_access_tokens = true
-             OR read_dependency = true
-             OR read_vulnerability = true
-             OR remove_group = true
-             OR remove_project = true\)\)\)\)'.squish # allow_cross_joins_across_databases
+             AND "member_roles"."occupies_seat" = TRUE\)\)\)'.squish # allow_cross_joins_across_databases
       end
 
       before do
@@ -1288,7 +1254,7 @@ RSpec.describe User, feature_category: :system_access do
 
       context 'with elevating role' do
         it 'returns users with elevated roles' do
-          expect(MemberRole).to receive(:elevating).at_least(:once).and_return(MemberRole.where(id: member_role_elevating.id))
+          expect(MemberRole).to receive(:occupies_seat).at_least(:once).and_return(MemberRole.where(id: member_role_elevating.id))
 
           expect(users).to include(guest_with_elevated_role)
           expect(users).not_to include(guest_without_elevated_role)
@@ -3682,6 +3648,247 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
+  describe '#any_group_with_ai_chat_available?', :saas, :use_clean_rails_redis_caching do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:user) { create(:user) }
+    let_it_be_with_reload(:ultimate_group) { create(:group_with_plan, plan: :ultimate_plan) }
+    let_it_be_with_reload(:premium_group) { create(:group_with_plan, plan: :premium_plan) }
+    let_it_be_with_reload(:free_group) { create(:group_with_plan, plan: :free_plan) }
+    let_it_be_with_reload(:group_without_plan) { create(:group) }
+    let_it_be_with_reload(:trial_group) { create(:group_with_plan, plan: :ultimate_plan, trial_ends_on: 1.day.from_now) }
+    let_it_be_with_reload(:ultimate_sub_group) { create(:group, parent: ultimate_group) }
+    let_it_be_with_reload(:premium_sub_group) { create(:group, parent: premium_group) }
+    let_it_be_with_reload(:free_sub_group) { create(:group, parent: free_group) }
+
+    subject(:group_with_ai_chat_enabled) { user.any_group_with_ai_chat_available? }
+
+    where(:group, :result) do
+      ref(:premium_group)      | true
+      ref(:free_group)         | false
+      ref(:group_without_plan) | false
+      ref(:ultimate_group)     | true
+      ref(:trial_group)        | true
+    end
+
+    with_them do
+      context 'when member of the root group' do
+        before do
+          group.add_guest(user)
+        end
+
+        context 'when GA feature flag is disabled' do
+          before do
+            stub_feature_flags(duo_chat_ga: false)
+          end
+
+          context 'when ai features are enabled' do
+            include_context 'with ai features enabled for group'
+
+            it { is_expected.to eq(result) }
+
+            it 'caches the result' do
+              group_with_ai_chat_enabled
+
+              expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_chat_enabled'])).to eq(result)
+            end
+          end
+
+          context 'when ai features are not enabled' do
+            it { is_expected.to eq(false) }
+          end
+        end
+
+        context 'when ga feature flag is enabled' do
+          before do
+            stub_feature_flags(duo_chat_ga: true)
+          end
+
+          it { is_expected.to eq(result) }
+
+          it 'caches the result' do
+            group_with_ai_chat_enabled
+
+            expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_chat_enabled'])).to eq(result)
+          end
+        end
+      end
+    end
+
+    context 'when member of a sub-group only' do
+      context 'when ga feature flag is disabled' do
+        before do
+          stub_feature_flags(duo_chat_ga: false)
+        end
+
+        context 'with eligible group' do
+          include_context 'with ai features enabled for group'
+
+          context 'with eligible ultimate group' do
+            let(:group) { ultimate_group }
+
+            before do
+              ultimate_sub_group.add_guest(user)
+            end
+
+            it { is_expected.to eq(true) }
+          end
+
+          context 'with eligible group on premium' do
+            let(:group) { premium_group }
+
+            before do
+              premium_sub_group.add_guest(user)
+            end
+
+            it { is_expected.to eq(true) }
+          end
+        end
+
+        context 'with not eligible group' do
+          let(:group) { free_group }
+
+          before do
+            free_sub_group.add_guest(user)
+          end
+
+          it { is_expected.to eq(false) }
+        end
+
+        context 'with not eligible group on premium' do
+          let(:group) { premium_group }
+
+          before do
+            premium_sub_group.add_guest(user)
+          end
+
+          it { is_expected.to eq(false) }
+        end
+      end
+
+      context 'when ga feature flag is enabled' do
+        before do
+          stub_feature_flags(duo_chat_ga: true)
+        end
+
+        context 'with eligible group' do
+          let(:group) { ultimate_group }
+
+          before do
+            ultimate_sub_group.add_guest(user)
+          end
+
+          it { is_expected.to eq(true) }
+        end
+
+        context 'with not eligible group' do
+          let(:group) { free_group }
+
+          before do
+            free_sub_group.add_guest(user)
+          end
+
+          it { is_expected.to eq(false) }
+        end
+      end
+    end
+
+    context 'when member of a project only' do
+      context 'when ga feature flag is disabled' do
+        before do
+          stub_feature_flags(duo_chat_ga: false)
+        end
+
+        context 'with eligible group' do
+          include_context 'with ai features enabled for group'
+
+          let(:group) { ultimate_group }
+          let_it_be(:project) { create(:project, group: ultimate_group) }
+
+          before do
+            project.add_guest(user)
+          end
+
+          it { is_expected.to eq(true) }
+        end
+
+        context 'with eligible premium group' do
+          include_context 'with ai features enabled for group'
+
+          let(:group) { premium_group }
+          let_it_be(:project) { create(:project, group: premium_group) }
+
+          before do
+            project.add_guest(user)
+          end
+
+          it { is_expected.to eq(true) }
+        end
+
+        context 'with non-eligible premium group' do
+          let(:group) { premium_group }
+          let_it_be(:project) { create(:project, group: premium_group) }
+
+          before do
+            project.add_guest(user)
+          end
+
+          it { is_expected.to eq(false) }
+        end
+
+        context 'with not eligible group' do
+          let(:group) { free_group }
+          let_it_be(:project) { create(:project, group: free_group) }
+
+          before do
+            project.add_guest(user)
+          end
+
+          it { is_expected.to eq(false) }
+        end
+      end
+
+      context 'when ga feature flag is enabled' do
+        before do
+          stub_feature_flags(duo_chat_ga: true)
+        end
+
+        context 'with eligible group' do
+          let(:group) { ultimate_group }
+          let_it_be(:project) { create(:project, group: ultimate_group) }
+
+          before do
+            project.add_guest(user)
+          end
+
+          it { is_expected.to eq(true) }
+        end
+
+        context 'with eligible premium group' do
+          let(:group) { premium_group }
+          let_it_be(:project) { create(:project, group: premium_group) }
+
+          before do
+            project.add_guest(user)
+          end
+
+          it { is_expected.to eq(true) }
+        end
+
+        context 'with not eligible group' do
+          let(:group) { free_group }
+          let_it_be(:project) { create(:project, group: free_group) }
+
+          before do
+            project.add_guest(user)
+          end
+
+          it { is_expected.to eq(false) }
+        end
+      end
+    end
+  end
+
   describe '.clear_group_with_ai_available_cache', :use_clean_rails_redis_caching do
     let_it_be(:user) { create(:user) }
     let_it_be(:other_user) { create(:user) }
@@ -3711,6 +3918,57 @@ RSpec.describe User, feature_category: :system_access do
       described_class.clear_group_with_ai_available_cache(user.id)
 
       expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_enabled'])).to be_nil
+    end
+  end
+
+  describe 'static_avatar_path?' do
+    subject { user.static_avatar_path? }
+
+    context 'when user is not a security policy bot' do
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when user is a security policy bot' do
+      let(:user) { build(:user, :security_policy_bot) }
+
+      it { is_expected.to eq(true) }
+    end
+  end
+
+  describe 'static_avatar_path' do
+    subject { user.static_avatar_path }
+
+    shared_examples 'returns the default image' do
+      it 'returns the default image' do
+        expect(subject).to eq('http://localhost/assets/bot_avatars/security-bot.png')
+      end
+    end
+
+    context 'when size parameter is provided' do
+      subject { user.static_avatar_path(size) }
+
+      context 'when the size is a valid avatar size' do
+        using RSpec::Parameterized::TableSyntax
+        where(:size) { Avatarable::USER_AVATAR_SIZES }
+
+        with_them do
+          let(:options) { { size: size } }
+
+          it 'returns a image of the given size' do
+            expect(subject).to eq("http://localhost/assets/bot_avatars/security-bot_#{size}.png")
+          end
+        end
+      end
+
+      context 'when the size is not a valid avatar size' do
+        let(:size) { 1999 }
+
+        it_behaves_like 'returns the default image'
+      end
+    end
+
+    context 'when size parameter is not provided' do
+      it_behaves_like 'returns the default image'
     end
   end
 

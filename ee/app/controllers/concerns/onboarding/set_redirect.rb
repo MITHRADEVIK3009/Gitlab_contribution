@@ -9,29 +9,5 @@ module Onboarding
     def verify_onboarding_enabled!
       render_404 unless ::Onboarding::Status.enabled?
     end
-
-    def save_onboarding_step_url(onboarding_step_url, user)
-      return unless Onboarding.user_onboarding_in_progress?(user)
-
-      user.update_onboarding_status(:step_url, onboarding_step_url)
-    end
-
-    def start_onboarding(onboarding_step_url, user)
-      return unless ::Onboarding::Status.enabled?
-
-      user.onboarding_in_progress = true
-      user.onboarding_status_step_url = onboarding_step_url
-      user
-    end
-
-    def start_onboarding!(...)
-      start_onboarding(...)&.save
-    end
-
-    def finish_onboarding(user)
-      return unless Onboarding.user_onboarding_in_progress?(user)
-
-      user.update(onboarding_in_progress: false)
-    end
   end
 end

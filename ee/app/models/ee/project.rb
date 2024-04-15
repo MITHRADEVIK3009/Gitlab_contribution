@@ -182,6 +182,8 @@ module EE
       has_many :dora_performance_scores, class_name: 'Dora::PerformanceScore'
       has_many :xray_reports, class_name: 'Projects::XrayReport', foreign_key: :project_id
 
+      has_many :saved_replies, class_name: 'Projects::SavedReply'
+
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived, depends_on_finished_migration: :add_archived_to_issues
       elastic_index_dependant_association :work_items, on_change: :archived, depends_on_finished_migration: :add_archived_to_issues
@@ -1019,6 +1021,10 @@ module EE
         .joins(:deletion_schedule).first
     end
 
+    def permanent_deletion_date(date)
+      date + ::Gitlab::CurrentSettings.deletion_adjourned_period.days
+    end
+
     def disable_overriding_approvers_per_merge_request
       strong_memoize(:disable_overriding_approvers_per_merge_request) do
         super unless feature_available?(:admin_merge_request_approvers_rules)
@@ -1146,16 +1152,16 @@ module EE
       ci_cd_settings.auto_rollback_enabled?
     end
 
-    def all_security_orchestration_policy_configurations
+    def all_security_orchestration_policy_configurations(include_invalid: false)
       all_parent_groups = group&.self_and_ancestor_ids
-      return [] if all_parent_groups.blank? && !security_orchestration_policy_configuration&.policy_configuration_valid?
+      return [] if all_parent_groups.blank? && !security_orchestration_policy_configuration&.policy_configuration_valid? && !include_invalid
       return Array.wrap(security_orchestration_policy_configuration) if all_parent_groups.blank?
 
       security_policies = ::Security::OrchestrationPolicyConfiguration
         .for_project(id)
         .or(::Security::OrchestrationPolicyConfiguration.for_namespace(all_parent_groups))
 
-      security_orchestration_policies_for_scope(security_policies)
+      security_orchestration_policies_for_scope(security_policies, include_invalid: include_invalid)
     end
 
     def all_security_orchestration_policy_configuration_ids
@@ -1250,6 +1256,11 @@ module EE
       ::Gitlab::FIPS.enabled? ? ::Feature.enabled?(:dast_ods_browser_based_scanner, self) : true
     end
 
+    override :supports_saved_replies?
+    def supports_saved_replies?
+      ::Feature.enabled?(:project_saved_replies_flag, self, type: :wip) && licensed_feature_available?(:project_saved_replies)
+    end
+
     def google_cloud_support_enabled?
       ::Feature.enabled?(:google_cloud_support_feature_flag, self.root_ancestor) && ::Gitlab::Saas.feature_available?(:google_cloud_support)
     end
@@ -1269,10 +1280,12 @@ module EE
       project_setting.legacy_open_source_license_available = false
     end
 
-    def security_orchestration_policies_for_scope(scope)
-      scope
-        .with_project_and_namespace
-        .select { |configuration| configuration&.policy_configuration_valid? }
+    def security_orchestration_policies_for_scope(scope, include_invalid: false)
+      configurations = scope.with_project_and_namespace
+
+      return configurations if include_invalid
+
+      configurations.select { |configuration| configuration&.policy_configuration_valid? }
     end
 
     def ci_minutes_project_usage

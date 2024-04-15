@@ -26,9 +26,10 @@ module Registrations
       if result.success?
         track_event('successfully_submitted_form')
 
-        path = new_users_sign_up_group_path(redirect_params)
-        save_onboarding_step_url(path, current_user)
-        redirect_to path
+        response = Onboarding::StatusStepUpdateService
+                     .new(current_user, new_users_sign_up_group_path(redirect_params)).execute
+
+        redirect_to response[:step_url]
       else
         flash.now[:alert] = result.errors.to_sentence
         render :new, status: :unprocessable_entity
@@ -55,10 +56,17 @@ module Registrations
     end
 
     def service_params
-      permitted_params.merge(trial_onboarding_flow: true, trial: onboarding_status.trial?)
+      # TODO: As the next step in https://gitlab.com/gitlab-org/gitlab/-/issues/435745, we can remove this
+      # passing of trial once we cut over to fully use db solution as this is merely tracking initial
+      # trial and so we can merely call that off the user record in the service layer.
+      permitted_params.merge(trial_onboarding_flow: true, trial: onboarding_status.trial_from_the_beginning?)
     end
 
     def redirect_params
+      # TODO: As the next step in https://gitlab.com/gitlab-org/gitlab/-/issues/435745, we can remove this
+      # passing of trial and trial_onboarding_flow once we cut over to fully use db solution as this is
+      # merely tracking initial and current states of trial which we are recording in user.onboarding_status now
+      # and so we can merely call that in the places that consume this.
       glm_tracking_params.merge(trial_onboarding_flow: true, trial: params[:trial])
     end
 

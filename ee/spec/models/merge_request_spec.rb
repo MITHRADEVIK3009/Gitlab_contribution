@@ -687,7 +687,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       context 'when head pipeline is blocked by manual jobs' do
         before do
-          merge_request.actual_head_pipeline.block!
+          merge_request.diff_head_pipeline.block!
         end
 
         it { is_expected.to be_truthy }
@@ -715,7 +715,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       context 'when head pipeline is blocked by manual jobs' do
         before do
-          merge_request.actual_head_pipeline.block!
+          merge_request.diff_head_pipeline.block!
         end
 
         it { is_expected.to be_truthy }
@@ -743,7 +743,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       context 'when head pipeline is blocked by manual jobs' do
         before do
-          merge_request.actual_head_pipeline.block!
+          merge_request.diff_head_pipeline.block!
         end
 
         it { is_expected.to be_truthy }
@@ -771,7 +771,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       context 'when head pipeline is blocked by manual jobs' do
         before do
-          merge_request.actual_head_pipeline.block!
+          merge_request.diff_head_pipeline.block!
         end
 
         it { is_expected.to be_truthy }
@@ -826,7 +826,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       context 'when head pipeline is blocked by manual jobs' do
         before do
-          merge_request.actual_head_pipeline.block!
+          merge_request.diff_head_pipeline.block!
         end
 
         it { is_expected.to be_truthy }
@@ -854,7 +854,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       context 'when head pipeline is blocked by manual jobs' do
         before do
-          merge_request.actual_head_pipeline.block!
+          merge_request.diff_head_pipeline.block!
         end
 
         it { is_expected.to be_truthy }
@@ -2081,21 +2081,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     end
   end
 
-  describe '#diff_llm_summaries' do
-    let(:merge_request) { create(:merge_request) }
-    let!(:mr_diff_1) { create(:merge_request_diff, merge_request: merge_request) }
-    let!(:mr_diff_2) { create(:merge_request_diff, merge_request: merge_request) }
-    let!(:mr_diff_3) { create(:merge_request_diff, merge_request: merge_request) }
-    let!(:other_mr_diff) { create(:merge_request_diff) }
-    let!(:mr_diff_summary_1) { create(:merge_request_diff_llm_summary, merge_request_diff: mr_diff_1) }
-    let!(:mr_diff_summary_3) { create(:merge_request_diff_llm_summary, merge_request_diff: mr_diff_3) }
-    let!(:other_mr_diff_summary) { create(:merge_request_diff_llm_summary, merge_request_diff: other_mr_diff) }
-
-    it 'returns recent MergeRequest::DiffLlmSummary records associated to merge request diffs' do
-      expect(merge_request.diff_llm_summaries).to eq([mr_diff_summary_3, mr_diff_summary_1])
-    end
-  end
-
   describe '#merge_train' do
     subject { merge_request.merge_train }
 
@@ -2158,18 +2143,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         it { is_expected.to eq true }
 
         it_behaves_like 'ff car on train'
-      end
-
-      context 'when the ff merge train feature is disabled' do
-        before do
-          stub_feature_flags(fast_forward_merge_trains_support: false)
-        end
-
-        it { is_expected.to eq true }
-
-        it 'will not run ff related code' do
-          expect(MergeTrains::Train).not_to receive(:project_using_ff?)
-        end
       end
     end
 
@@ -2422,12 +2395,12 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     end
   end
 
-  describe '#head_sha_pipeline?' do
+  describe '#diff_head_pipeline?' do
     let_it_be_with_refind(:merge_request) do
       create(:merge_request, :with_merge_request_pipeline, source_project: project)
     end
 
-    subject(:head_sha_pipeline) { merge_request.head_sha_pipeline?(pipeline) }
+    subject(:diff_head_pipeline) { merge_request.diff_head_pipeline?(pipeline) }
 
     context 'when the pipeline is the head pipeline' do
       let_it_be(:pipeline) do

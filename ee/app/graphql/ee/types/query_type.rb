@@ -112,8 +112,8 @@ module EE
           ::Types::Ci::QueueingHistoryType,
           null: true,
           alpha: { milestone: '16.4' },
-          description: 'Time it took for ci job to be picked up by runner in percentiles.',
-          resolver: ::Resolvers::Ci::QueueingHistoryResolver,
+          description: 'Time taken for CI jobs to be picked up by runner by percentile.',
+          resolver: ::Resolvers::Ci::InstanceQueueingHistoryResolver,
           extras: [:lookahead]
         field :runner_usage_by_project,
           [::Types::Ci::RunnerUsageByProjectType],
@@ -163,6 +163,12 @@ module EE
           description: 'Details about an artifact in the Google Artifact Registry.',
           resolver: ::Resolvers::GoogleCloud::ArtifactRegistry::ArtifactResolver,
           alpha: { milestone: '16.10' }
+        field :audit_events_instance_streaming_destinations,
+          ::Types::AuditEvents::Instance::StreamingDestinationType.connection_type,
+          null: true,
+          description: 'Instance-level external audit event streaming destinations.',
+          resolver: ::Resolvers::AuditEvents::Instance::StreamingDestinationsResolver,
+          alpha: { milestone: '16.11' }
       end
 
       def vulnerability(id:)

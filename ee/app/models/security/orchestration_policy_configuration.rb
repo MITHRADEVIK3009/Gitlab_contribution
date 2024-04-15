@@ -8,6 +8,7 @@ module Security
     include EachBatch
     include Gitlab::Utils::StrongMemoize
     include IgnorableColumns
+    include FromUnion
 
     self.table_name = 'security_orchestration_policy_configurations'
 
@@ -26,6 +27,7 @@ module Security
     belongs_to :project, inverse_of: :security_orchestration_policy_configuration, optional: true
     belongs_to :namespace, inverse_of: :security_orchestration_policy_configuration, optional: true
     belongs_to :security_policy_management_project, class_name: 'Project', foreign_key: 'security_policy_management_project_id'
+    has_many :security_policies, class_name: 'Security::Policy', foreign_key: 'security_orchestration_policy_configuration_id'
 
     has_many :compliance_framework_security_policies,
       class_name: 'ComplianceManagement::ComplianceFramework::SecurityPolicy',
@@ -44,6 +46,13 @@ module Security
     scope :with_outdated_configuration, -> do
       joins(:security_policy_management_project)
         .where(arel_table[:configured_at].lt(Project.arel_table[:last_repository_updated_at]).or(arel_table[:configured_at].eq(nil)))
+    end
+    scope :for_management_project_within_descendants, -> (management_project_id, group) do
+      groups = group.descendants
+      projects = group.all_projects
+
+      from_union([for_namespace(groups.select(:id)), for_project(projects.select(:id))])
+        .merge(for_management_project(management_project_id))
     end
 
     delegate :actual_limits, :actual_plan_name, :actual_plan, to: :source
@@ -123,24 +132,6 @@ module Security
         framework_ids = policy.dig(:policy_scope, :compliance_frameworks)&.pluck(:id)
         { framework_ids: framework_ids, policy_index: index } if framework_ids
       end.compact
-    end
-
-    def deprecated_properties
-      deprecated_properties = Set.new
-      scan_result_policies = policy_yaml&.[](:scan_result_policy)
-
-      return deprecated_properties.to_a unless scan_result_policies.present?
-
-      scan_result_policies.each do |policy|
-        rules = policy[:rules] || []
-
-        rules.each do |rule|
-          deprecated_properties.add('match_on_inclusion') if rule.key?(:match_on_inclusion)
-          deprecated_properties.add('newly_detected') if rule[:license_states]&.include?('newly_detected')
-        end
-      end
-
-      deprecated_properties.to_a
     end
 
     private

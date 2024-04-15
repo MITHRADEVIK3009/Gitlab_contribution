@@ -1,5 +1,6 @@
 <script>
 import {
+  GlAlert,
   GlAvatarLabeled,
   GlAvatarLink,
   GlBadge,
@@ -13,8 +14,14 @@ import {
 import { pick, escape } from 'lodash';
 import { s__, n__, sprintf } from '~/locale';
 import SafeHtml from '~/vue_shared/directives/safe_html';
-import { ADD_ON_ERROR_DICTIONARY } from 'ee/usage_quotas/error_constants';
+import {
+  ADD_ON_ERROR_DICTIONARY,
+  CANNOT_BULK_ASSIGN_ADDON_ERROR_CODE,
+  CANNOT_BULK_UNASSIGN_ADDON_ERROR_CODE,
+  NO_ASSIGNMENTS_FOUND_ERROR_CODE,
+} from 'ee/usage_quotas/error_constants';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import {
   addOnEligibleUserListTableFields,
   ASSIGN_SEATS_BULK_ACTION,
@@ -22,8 +29,11 @@ import {
 } from 'ee/usage_quotas/code_suggestions/constants';
 import ErrorAlert from 'ee/vue_shared/components/error_alert/error_alert.vue';
 import { scrollToElement } from '~/lib/utils/common_utils';
+import { isKnownErrorCode } from '~/lib/utils/error_utils';
 import CodeSuggestionsAddonAssignment from 'ee/usage_quotas/code_suggestions/components/code_suggestions_addon_assignment.vue';
 import AddOnBulkActionConfirmationModal from 'ee/usage_quotas/code_suggestions/components/add_on_bulk_action_confirmation_modal.vue';
+import userAddOnAssignmentBulkCreateMutation from 'ee/usage_quotas/add_on/graphql/user_add_on_assignment_bulk_create.mutation.graphql';
+import userAddOnAssignmentBulkRemoveMutation from 'ee/usage_quotas/add_on/graphql/user_add_on_assignment_bulk_remove.mutation.graphql';
 
 export default {
   name: 'AddOnEligibleUserList',
@@ -35,6 +45,7 @@ export default {
     AddOnBulkActionConfirmationModal,
     CodeSuggestionsAddonAssignment,
     ErrorAlert,
+    GlAlert,
     GlAvatarLabeled,
     GlAvatarLink,
     GlBadge,
@@ -77,6 +88,9 @@ export default {
       addOnAssignmentError: undefined,
       selectedUsers: [],
       bulkAction: undefined,
+      bulkActionSuccessMessage: undefined,
+      bulkActionError: undefined,
+      isBulkActionInProgress: false,
       isConfirmationModalVisible: false,
     };
   },
@@ -147,6 +161,9 @@ export default {
         false,
       );
     },
+    isBulkActionToAssignSeats() {
+      return this.bulkAction === ASSIGN_SEATS_BULK_ACTION;
+    },
   },
   methods: {
     nextPage() {
@@ -165,25 +182,22 @@ export default {
       this.addOnAssignmentError = errorCode;
       this.scrollToTop();
     },
-    clearAddOnAssignmentError() {
-      this.addOnAssignmentError = undefined;
-    },
     scrollToTop() {
       scrollToElement(this.$el);
     },
     isUserSelected(item) {
-      return this.selectedUsers.includes(item.username);
+      return this.selectedUsers.includes(item.id);
     },
     handleUserSelection(user, value) {
       if (value) {
-        this.selectedUsers.push(user.username);
+        this.selectedUsers.push(user.id);
       } else {
-        this.selectedUsers = this.selectedUsers.filter((username) => username !== user.username);
+        this.selectedUsers = this.selectedUsers.filter((id) => id !== user.id);
       }
     },
     handleSelectAllUsers(value) {
       if (value) {
-        this.selectedUsers = this.users.map((user) => user.username);
+        this.selectedUsers = this.users.map((user) => user.id);
       } else {
         this.unselectAllUsers();
       }
@@ -199,6 +213,108 @@ export default {
       this.isConfirmationModalVisible = false;
       this.bulkAction = undefined;
     },
+    clearAlerts() {
+      this.addOnAssignmentError = undefined;
+      this.bulkActionError = undefined;
+      this.bulkActionSuccessMessage = undefined;
+    },
+    async assignSeats() {
+      this.clearAlerts();
+      this.isBulkActionInProgress = true;
+
+      try {
+        const {
+          data: { userAddOnAssignmentBulkCreate },
+        } = await this.$apollo.mutate({
+          mutation: userAddOnAssignmentBulkCreateMutation,
+          variables: {
+            userIds: this.selectedUsers,
+            addOnPurchaseId: this.addOnPurchaseId,
+          },
+        });
+
+        const errors = userAddOnAssignmentBulkCreate?.errors || [];
+
+        if (errors.length) {
+          this.handleBulkActionError(errors[0]);
+        } else {
+          this.handleBulkActionSuccess();
+        }
+      } catch (e) {
+        this.handleBulkActionError(e);
+        Sentry.captureException(e);
+      } finally {
+        this.resetBulkAction();
+      }
+    },
+    async unassignSeats() {
+      this.clearAlerts();
+      this.isBulkActionInProgress = true;
+
+      try {
+        const {
+          data: { userAddOnAssignmentBulkRemove },
+        } = await this.$apollo.mutate({
+          mutation: userAddOnAssignmentBulkRemoveMutation,
+          variables: {
+            userIds: this.selectedUsers,
+            addOnPurchaseId: this.addOnPurchaseId,
+          },
+        });
+
+        const errors = userAddOnAssignmentBulkRemove?.errors || [];
+
+        if (errors.length) {
+          const error = errors[0];
+          if (error === NO_ASSIGNMENTS_FOUND_ERROR_CODE) {
+            // NO_ASSIGNMENTS_FOUND is returned when none of the users provided
+            // have add-on assignment - we consider this a success on the UI
+            // as customer is trying to unassign add-on to users who already have
+            // no assignment therefore not raising an error for this scenario
+            this.handleBulkActionSuccess();
+            return;
+          }
+          this.handleBulkActionError(error);
+        } else {
+          this.handleBulkActionSuccess();
+        }
+      } catch (e) {
+        this.handleBulkActionError(e);
+        Sentry.captureException(e);
+      } finally {
+        this.resetBulkAction();
+      }
+    },
+    handleBulkActionSuccess() {
+      if (this.isBulkActionToAssignSeats) {
+        this.bulkActionSuccessMessage = n__(
+          'Billing|%d user has been successfully assigned a seat.',
+          'Billing|%d users have been successfully assigned a seat.',
+          this.selectedUsers.length,
+        );
+      } else {
+        this.bulkActionSuccessMessage = n__(
+          'Billing|%d user has been successfully unassigned a seat.',
+          'Billing|%d users have been successfully unassigned a seat.',
+          this.selectedUsers.length,
+        );
+      }
+      this.unselectAllUsers();
+    },
+    handleBulkActionError(error) {
+      let bulkActionError = error;
+      if (!isKnownErrorCode(error, ADD_ON_ERROR_DICTIONARY)) {
+        bulkActionError = this.isBulkActionToAssignSeats
+          ? CANNOT_BULK_ASSIGN_ADDON_ERROR_CODE
+          : CANNOT_BULK_UNASSIGN_ADDON_ERROR_CODE;
+      }
+      this.bulkActionError = bulkActionError;
+    },
+    resetBulkAction() {
+      this.bulkAction = undefined;
+      this.isBulkActionInProgress = false;
+      this.isConfirmationModalVisible = false;
+    },
   },
 };
 </script>
@@ -213,11 +329,28 @@ export default {
       :error="addOnAssignmentError"
       :error-dictionary="$options.addOnErrorDictionary"
       :dismissible="true"
-      @dismiss="clearAddOnAssignmentError"
+      @dismiss="addOnAssignmentError = undefined"
+    />
+    <gl-alert
+      v-if="bulkActionSuccessMessage"
+      data-testid="bulk-action-success-alert"
+      variant="success"
+      :dismissible="true"
+      @dismiss="bulkActionSuccessMessage = undefined"
+    >
+      {{ bulkActionSuccessMessage }}
+    </gl-alert>
+    <error-alert
+      v-if="bulkActionError"
+      data-testid="bulk-action-error-alert"
+      :error="bulkActionError"
+      :error-dictionary="$options.addOnErrorDictionary"
+      :dismissible="true"
+      @dismiss="bulkActionError = undefined"
     />
     <div
       v-if="isAnyUserSelected"
-      class="gl-display-flex gl-bg-gray-10 gl-p-5 gl-mt-5 gl-align-items-center gl-justify-content-space-between"
+      class="gl-display-flex gl-mt-5 gl-bg-gray-10 gl-p-5 gl-align-items-center gl-justify-content-space-between"
     >
       <span v-safe-html="pluralisedSelectedUsers" data-testid="selected-users-summary"></span>
       <div class="gl-display-flex gl-gap-3">
@@ -307,7 +440,7 @@ export default {
           :add-on-assignments="item.addOnAssignments"
           :add-on-purchase-id="addOnPurchaseId"
           @handleAddOnAssignmentError="handleAddOnAssignmentError"
-          @clearAddOnAssignmentError="clearAddOnAssignmentError"
+          @clearAddOnAssignmentError="clearAlerts"
         />
       </template>
       <template #cell(maxRole)="{ item }">
@@ -327,6 +460,9 @@ export default {
       v-if="isConfirmationModalVisible"
       :bulk-action="bulkAction"
       :user-count="selectedUsers.length"
+      :is-bulk-action-in-progress="isBulkActionInProgress"
+      @confirm-seat-assignment="assignSeats"
+      @confirm-seat-unassignment="unassignSeats"
       @cancel="handleCancelBulkAction"
     />
   </section>

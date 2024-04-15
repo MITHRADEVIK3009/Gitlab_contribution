@@ -42,6 +42,37 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     end
   end
 
+  describe '#reallocation' do
+    let(:task) { :reallocation }
+
+    it 'returns false unless saas' do
+      expect(execute_task).to eq(false)
+    end
+
+    context 'when on .com', :saas do
+      let_it_be(:namespace) { create(:group) }
+      let_it_be(:namespace_statistics) { create(:namespace_root_storage_statistics, repository_size: 1000) }
+      let_it_be(:namespace_with_statistics) { create(:group, root_storage_statistics: namespace_statistics) }
+      let_it_be(:zoekt_index) { create(:zoekt_index) }
+
+      context 'when nodes have enough storage' do
+        it 'returns false' do
+          expect { execute_task }.not_to change { Search::Zoekt::Index.count }.from(1)
+        end
+      end
+
+      context 'when nodes are over the watermark high limit' do
+        let_it_be(:node_out_of_storage) { create(:zoekt_node, :not_enough_free_space) }
+        let_it_be(:zoekt_index2) { create(:zoekt_index, node: node_out_of_storage) }
+
+        it 'removes extra indices' do
+          expect { execute_task }.to change { Search::Zoekt::Index.count }.from(2).to(1)
+          expect(zoekt_index2.zoekt_enabled_namespace.reload.search).to eq(false)
+        end
+      end
+    end
+  end
+
   describe '#dot_com_rollout' do
     let(:task) { :dot_com_rollout }
 
@@ -190,7 +221,7 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
           expect(zkt_enabled_namespace2.indices).to be_empty
         end
 
-        context 'when there is space for the repository but not for the WATERMARK_LIMIT' do
+        context 'when there is space for the repository but not for the WATERMARK_LIMIT_LOW' do
           before do
             node.update_column(:total_bytes,
               (namespace_statistics.repository_size * described_class::BUFFER_FACTOR) + node.used_bytes)
@@ -255,6 +286,51 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
           expect(index.namespace_id).to eq zkt_enabled_namespace2.root_namespace_id
           expect(index).to be_ready
         end
+      end
+    end
+  end
+
+  describe '#mark_indices_as_ready' do
+    let(:logger) { instance_double(::Zoekt::Logger) }
+    let(:task) { :mark_indices_as_ready }
+    let_it_be(:idx) { create(:zoekt_index, state: :initializing) } # It has some pending zoekt_repositories
+    let_it_be(:idx2) { create(:zoekt_index, state: :initializing) } # It has all ready zoekt_repositories
+    let_it_be(:idx3) { create(:zoekt_index, state: :initializing) } # It does not have zoekt_repositories
+    let_it_be(:idx4) { create(:zoekt_index) } # It has all ready zoekt_repositories but zoekt_index is pending
+    let_it_be(:idx_project) { create(:project, namespace_id: idx.namespace_id) }
+    let_it_be(:idx_project2) { create(:project, namespace_id: idx.namespace_id) }
+    let_it_be(:idx2_project2) { create(:project, namespace_id: idx2.namespace_id) }
+    let_it_be(:idx4_project) { create(:project, namespace_id: idx4.namespace_id) }
+
+    before do
+      allow(::Zoekt::Logger).to receive(:build).and_return(logger)
+    end
+
+    context 'when indices can not be moved to ready' do
+      it 'does not change any state' do
+        initial_indices_state = [idx, idx2, idx3, idx4].map { |i| i.reload.state }
+        expect(logger).to receive(:info).with({ 'class' => described_class.to_s, 'task' => task, 'count' => 0,
+                                                'message' => 'Set indices ready' }
+        )
+        execute_task
+        expect([idx, idx2, idx3, idx4].map { |i| i.reload.state }).to eq(initial_indices_state)
+      end
+    end
+
+    context 'when indices can be moved to ready' do
+      before do
+        idx.zoekt_repositories.create!(zoekt_index: idx, project: idx_project, state: :pending)
+        idx.zoekt_repositories.create!(zoekt_index: idx, project: idx_project2, state: :ready)
+        idx2.zoekt_repositories.create!(zoekt_index: idx2, project: idx2_project2, state: :ready)
+        idx4.zoekt_repositories.create!(zoekt_index: idx4, project: idx4_project, state: :ready)
+      end
+
+      it 'moves to ready only those initializing indices that have all ready zoekt_repositories' do
+        expect(logger).to receive(:info).with({ 'class' => described_class.to_s, 'task' => task, 'count' => 1,
+                                                'message' => 'Set indices ready' }
+        )
+        execute_task
+        expect([idx, idx2, idx3, idx4].map { |i| i.reload.state }).to eq(%w[initializing ready initializing pending])
       end
     end
   end

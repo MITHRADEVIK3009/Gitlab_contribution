@@ -201,18 +201,15 @@ describe('List Header Component', () => {
 
   describe('experiments promotion banner', () => {
     it.each`
-      securityPoliciesPolicyScope | compliancePipelineInPolicies | expectedResult
-      ${true}                     | ${true}                      | ${true}
-      ${true}                     | ${false}                     | ${true}
-      ${false}                    | ${true}                      | ${true}
-      ${false}                    | ${false}                     | ${false}
+      compliancePipelineInPolicies | expectedResult
+      ${true}                      | ${true}
+      ${false}                     | ${false}
     `(
       'renders experiments promotion banner',
-      ({ securityPoliciesPolicyScope, compliancePipelineInPolicies, expectedResult }) => {
+      ({ compliancePipelineInPolicies, expectedResult }) => {
         createWrapper({
           provide: {
             glFeatures: {
-              securityPoliciesPolicyScope,
               compliancePipelineInPolicies,
             },
           },

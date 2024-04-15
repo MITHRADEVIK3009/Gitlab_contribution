@@ -49,7 +49,7 @@ module EE
       if result[:status] == :success
         redirect_to group_path(group),
           status: :found,
-          notice: "'#{group.name}' has been scheduled for removal on #{permanent_deletion_date(Time.current.utc)}."
+          notice: "'#{group.name}' has been scheduled for removal on #{permanent_deletion_date_formatted(group, Time.current.utc)}."
       else
         redirect_to edit_group_path(group), status: :found, alert: result[:message]
       end
@@ -96,12 +96,13 @@ module EE
         params_ee << :enforce_ssh_certificates if current_group&.ssh_certificates_available?
         params_ee << { value_stream_dashboard_aggregation_attributes: [:enabled] } if can?(current_user, :modify_value_stream_dashboard_settings, current_group)
         params_ee << :experiment_features_enabled if experiment_settings_allowed?
-        params_ee << :product_analytics_enabled if product_analytics_settings_allowed?
+        params_ee.push(%i[duo_features_enabled lock_duo_features_enabled]) if licensed_ai_features_available?
+        params_ee << :disable_personal_access_tokens
       end + security_policies_toggle_params
     end
 
     def security_policies_toggle_params
-      security_policy_custom_ci_toggle_params + security_policies_policy_scope_toggle_params
+      security_policy_custom_ci_toggle_params
     end
 
     def security_policy_custom_ci_toggle_params
@@ -113,18 +114,12 @@ module EE
       ]
     end
 
-    def security_policies_policy_scope_toggle_params
-      return [] if ::Feature.disabled?(:security_policies_policy_scope, current_group)
-
-      %w[toggle_security_policies_policy_scope lock_toggle_security_policies_policy_scope]
-    end
-
     def experiment_settings_allowed?
       current_group&.experiment_settings_allowed?
     end
 
-    def product_analytics_settings_allowed?
-      current_group&.product_analytics_settings_allowed?
+    def licensed_ai_features_available?
+      current_group&.licensed_ai_features_available?
     end
 
     def current_group

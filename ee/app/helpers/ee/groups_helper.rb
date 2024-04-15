@@ -11,6 +11,11 @@ module EE
       "Max size for repositories within this group #{show_lfs}. Can be overridden inside each project. For no limit, enter 0. To inherit the global value, leave blank."
     end
 
+    override :show_prevent_inviting_groups_outside_hierarchy_setting?
+    def show_prevent_inviting_groups_outside_hierarchy_setting?(group)
+      super && !group.block_seat_overages?
+    end
+
     override :can_admin_service_accounts?
     def can_admin_service_accounts?(group)
       Ability.allowed?(current_user, :admin_service_accounts, group)
@@ -22,7 +27,7 @@ module EE
       return super if group.marked_for_deletion?
       return super unless group.adjourned_deletion?
 
-      date = permanent_deletion_date(Time.now.utc)
+      date = permanent_deletion_date_formatted(group, Time.now.utc)
 
       _("The contents of this group, its subgroups and projects will be permanently removed after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered.") %
         { date: date, deletion_adjourned_period: deletion_adjourned_period }
@@ -40,8 +45,8 @@ module EE
       }
     end
 
-    def permanent_deletion_date(date)
-      (date + deletion_adjourned_period.days).strftime('%F')
+    def permanent_deletion_date_formatted(group, date)
+      group.permanent_deletion_date(date).strftime('%F')
     end
 
     def deletion_adjourned_period
@@ -133,7 +138,14 @@ module EE
         glm_content: 'code-suggestions',
         product_interaction: 'Requested Contact-Duo Pro Add-On')
         .merge(track_action: 'click_button', track_label: 'code_suggestions_hand_raise_lead_form')
-        .merge(button_attributes: { 'data-testid': 'code_suggestions_hand_raise_lead_button', category: 'tertiary', variant: 'confirm' }.to_json)
+        .merge(
+          button_attributes: {
+            'data-testid': 'code_suggestions_hand_raise_lead_button',
+            category: 'tertiary',
+            variant: 'confirm',
+            class: 'gl-w-full'
+          }.to_json
+        )
     end
 
     def show_code_suggestions_tab?(group)

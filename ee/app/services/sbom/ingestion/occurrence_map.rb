@@ -6,7 +6,7 @@ module Sbom
       include Gitlab::Utils::StrongMemoize
 
       attr_reader :report_component, :report_source, :vulnerabilities
-      attr_accessor :component_id, :component_version_id, :source_id, :occurrence_id, :source_package_id
+      attr_accessor :component_id, :component_version_id, :source_id, :occurrence_id, :source_package_id, :uuid
 
       def initialize(report_component, report_source, vulnerabilities)
         @report_component = report_component
@@ -25,6 +25,7 @@ module Sbom
           source: report_source&.data,
           source_package_id: source_package_id,
           source_package_name: report_component.source_package_name,
+          uuid: uuid,
           version: version
         }
       end
@@ -66,13 +67,7 @@ module Sbom
       private
 
       def vulnerabilities_info
-        package_name = if container_scanning_component?
-                         report_component.name_without_namespace
-                       else
-                         name
-                       end
-
-        @vulnerabilities.fetch(package_name, version, input_file_path)
+        @vulnerabilities.fetch(name, version, input_file_path)
       end
       strong_memoize_attr :vulnerabilities_info
 

@@ -27,6 +27,8 @@ export default () => {
   const {
     dashboardProject: analyticsDashboardPointerJSON = '',
     canConfigureDashboardsProject,
+    canSelectGitlabManagedProvider,
+    managedClusterPurchased,
     trackingKey,
     namespaceId,
     namespaceName,
@@ -44,6 +46,8 @@ export default () => {
     rootNamespaceFullPath,
     dataSourceClickhouse,
     aiGenerateCubeQueryEnabled,
+    topicsExploreProjectsPath,
+    projectLevelAnalyticsProviderSettings,
   } = el.dataset;
 
   const analyticsDashboardPointer = buildAnalyticsDashboardPointer(analyticsDashboardPointerJSON);
@@ -105,6 +109,8 @@ export default () => {
       breadcrumbState,
       customDashboardsProject: analyticsDashboardPointer,
       canConfigureDashboardsProject: parseBoolean(canConfigureDashboardsProject),
+      canSelectGitlabManagedProvider: parseBoolean(canSelectGitlabManagedProvider),
+      managedClusterPurchased: parseBoolean(managedClusterPurchased),
       trackingKey,
       namespaceFullPath,
       namespaceId,
@@ -122,6 +128,10 @@ export default () => {
       rootNamespaceFullPath,
       dataSourceClickhouse: parseBoolean(dataSourceClickhouse),
       currentUserId: window.gon?.current_user_id,
+      topicsExploreProjectsPath,
+      projectLevelAnalyticsProviderSettings: convertObjectPropsToCamelCase(
+        JSON.parse(projectLevelAnalyticsProviderSettings || '{}'),
+      ),
     },
     render(h) {
       return h(DashboardsApp);

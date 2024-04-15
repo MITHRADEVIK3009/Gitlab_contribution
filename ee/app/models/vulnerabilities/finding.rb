@@ -22,6 +22,8 @@ module Vulnerabilities
     sha_attribute :project_fingerprint
     sha_attribute :location_fingerprint
 
+    attr_readonly :initial_pipeline_id
+
     belongs_to :project, inverse_of: :vulnerability_findings
     belongs_to :scanner, class_name: 'Vulnerabilities::Scanner'
     belongs_to :primary_identifier, class_name: 'Vulnerabilities::Identifier', inverse_of: :primary_findings, foreign_key: 'primary_identifier_id'
@@ -453,11 +455,19 @@ module Vulnerabilities
     end
 
     def first_finding_pipeline
-      finding_pipelines.first&.pipeline
+      if Feature.enabled?(:deprecate_vulnerability_occurrence_pipelines, project)
+        initial_finding_pipeline
+      else
+        finding_pipelines.first&.pipeline
+      end
     end
 
     def last_finding_pipeline
-      finding_pipelines.last&.pipeline
+      if Feature.enabled?(:deprecate_vulnerability_occurrence_pipelines, project)
+        latest_finding_pipeline
+      else
+        finding_pipelines.last&.pipeline
+      end
     end
 
     def vulnerable_lines

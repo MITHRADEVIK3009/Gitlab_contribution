@@ -1,17 +1,24 @@
 import { GlDisclosureDropdown, GlDisclosureDropdownItem } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import CustomRolesActions from 'ee/roles_and_permissions/components/custom_roles_actions.vue';
 
 describe('CustomRolesActions', () => {
   let wrapper;
 
-  const createComponent = () => {
-    wrapper = shallowMount(CustomRolesActions);
+  const mockCustomRole = { membersCount: 0 };
+
+  const createComponent = ({ customRole = mockCustomRole } = {}) => {
+    wrapper = mountExtended(CustomRolesActions, {
+      propsData: { customRole },
+    });
   };
 
   const findDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
   const findDropdownItem = (index) =>
     findDropdown().findAllComponents(GlDisclosureDropdownItem).at(index);
+
+  const findEditRole = () => findDropdownItem(0);
+  const findDeleteRole = () => findDropdownItem(1);
 
   beforeEach(() => {
     createComponent();
@@ -27,14 +34,34 @@ describe('CustomRolesActions', () => {
     });
   });
 
-  it('renders the edit role action item', () => {
-    expect(findDropdownItem(0).props('item')).toMatchObject({ text: 'Edit role' });
+  describe('edit role', () => {
+    it('renders the edit role action item', () => {
+      expect(findEditRole().props('item')).toMatchObject({ text: 'Edit role' });
+    });
   });
 
-  it('renders the delete role action item', () => {
-    expect(findDropdownItem(1).props('item')).toMatchObject({
-      text: 'Delete role',
-      extraAttrs: { class: 'gl-text-red-500!' },
+  describe('delete role', () => {
+    it('renders the delete role action item', () => {
+      expect(findDeleteRole().props('item')).toMatchObject({
+        text: 'Delete role',
+        extraAttrs: { class: 'gl-text-red-500!' },
+      });
+    });
+
+    it('emits `delete` event when delete role is clicked', async () => {
+      await findDeleteRole().find('button').trigger('click');
+
+      expect(wrapper.emitted('delete')).toHaveLength(1);
+    });
+
+    describe('when `membersCount` of a custom role is greater than 0', () => {
+      beforeEach(() => {
+        createComponent({ customRole: { membersCount: 1 } });
+      });
+
+      it('disables the delete role action item', () => {
+        expect(findDeleteRole().props('item').extraAttrs.disabled).toBe(true);
+      });
     });
   });
 });

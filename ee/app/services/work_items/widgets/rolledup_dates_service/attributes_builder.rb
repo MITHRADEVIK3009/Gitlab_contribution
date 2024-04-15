@@ -14,53 +14,41 @@ module WorkItems
         end
 
         def build
-          start_date_attributes.merge(due_date_attributes)
+          %i[start_date due_date].each_with_object({}) do |field, attributes|
+            attributes.merge!(date_values_for(field))
+            attributes.merge!(date_is_fixed_for(field))
+            attributes.merge!(date_rolledup_values_for(field))
+          end
         end
 
         private
 
         attr_reader :work_item, :params
 
-        def start_date_attributes
-          if params.key?(:start_date_fixed)
-            {
-              start_date_is_fixed: true,
-              start_date: params[:start_date_fixed],
-              start_date_fixed: params[:start_date_fixed]
-            }
-          elsif params[:start_date_is_fixed]
-            { start_date_is_fixed: true }
-          else
-            finder.minimum_start_date.first.then do |result|
-              {
-                start_date: result&.start_date,
-                start_date_is_fixed: false,
-                start_date_sourcing_milestone_id: result&.start_date_sourcing_milestone_id,
-                start_date_sourcing_work_item_id: result&.start_date_sourcing_work_item_id
-              }
-            end
-          end
+        def date_values_for(field)
+          return {} unless params.key?(:"#{field}_fixed")
+
+          values = params.slice(:"#{field}_fixed")
+          values[field] = params[:"#{field}_fixed"] if params[:"#{field}_is_fixed"]
+
+          values
         end
 
-        def due_date_attributes
-          if params.key?(:due_date_fixed)
-            {
-              due_date: params[:due_date_fixed],
-              due_date_fixed: params[:due_date_fixed],
-              due_date_is_fixed: true
-            }
-          elsif params[:due_date_is_fixed]
-            { due_date_is_fixed: true }
-          else
-            finder.maximum_due_date.first.then do |result|
-              {
-                due_date: result&.due_date,
-                due_date_is_fixed: false,
-                due_date_sourcing_milestone_id: result&.due_date_sourcing_milestone_id,
-                due_date_sourcing_work_item_id: result&.due_date_sourcing_work_item_id
-              }
-            end
-          end
+        def date_is_fixed_for(field)
+          return {} unless params.key?(:"#{field}_is_fixed")
+
+          { "#{field}_is_fixed": Gitlab::Utils.to_boolean(params[:"#{field}_is_fixed"], default: false) }
+        end
+
+        def date_rolledup_values_for(field)
+          return {} unless params.key?(:"#{field}_is_fixed")
+          return {} if params[:"#{field}_is_fixed"]
+
+          finder.attributes_for(field).slice(
+            field,
+            :"#{field}_sourcing_milestone_id",
+            :"#{field}_sourcing_work_item_id"
+          )
         end
 
         def finder

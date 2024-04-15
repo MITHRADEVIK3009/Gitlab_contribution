@@ -15,7 +15,6 @@ module ProductAnalyticsHelpers
     root_group = group&.root_ancestor
     return false unless root_group.present?
     return false unless Feature.enabled?(:product_analytics_beta_optin, root_group)
-    return false unless root_group.product_analytics_enabled
 
     true
   end
@@ -47,6 +46,10 @@ module ProductAnalyticsHelpers
       end
 
     licensed_feature_available?(licensed_feature) && project_value_streams_dashboards_enabled?
+  end
+
+  def ai_impact_dashboard_available?
+    Feature.enabled?(:ai_impact_analytics_dashboard, is_a?(Project) ? group : self)
   end
 
   def product_analytics_dashboards(user)
@@ -95,6 +98,30 @@ module ProductAnalyticsHelpers
   end
 
   def product_analytics_billing_enabled?
-    root_ancestor.present? && ::Feature.enabled?(:product_analytics_billing, root_ancestor, type: :wip)
+    root_ancestor.present? &&
+      ::Feature.enabled?(:product_analytics_billing, root_ancestor, type: :development) &&
+      ::Feature.disabled?(:product_analytics_billing_override, root_ancestor, type: :wip)
+  end
+
+  def connected_to_cluster?
+    return false unless is_a?(Project)
+
+    return true unless product_analytics_billing_enabled?
+
+    self_managed_product_analytics_cluster? || product_analytics_add_on_purchased?
+  end
+
+  private
+
+  def product_analytics_add_on_purchased?
+    ::GitlabSubscriptions::AddOnPurchase.active.for_product_analytics.by_namespace_id(root_ancestor.id).any?
+  end
+
+  def self_managed_product_analytics_cluster?
+    collector_host.present? && collector_host.exclude?('gl-product-analytics.com')
+  end
+
+  def collector_host
+    ::ProductAnalytics::Settings.for_project(self).product_analytics_data_collector_host
   end
 end

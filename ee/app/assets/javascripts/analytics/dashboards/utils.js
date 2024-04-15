@@ -8,7 +8,6 @@ import {
   nSecondsBefore,
   nDaysBefore,
 } from '~/lib/utils/datetime_utility';
-import { thWidthPercent } from '~/lib/utils/table_utility';
 import { days, percentHundred } from '~/lib/utils/unit_format';
 import {
   TABLE_METRICS,
@@ -169,7 +168,7 @@ const buildMetricComparisonTableRow = ({ identifier, units, timePeriods, valueLi
  * @param {Array} timePeriods - Array of the DORA metrics for different time periods
  * @returns {Boolean} true if the dataset contains the metric, false otherwise
  */
-const isMetricInTimePeriods = (identifier, timePeriods) =>
+export const isMetricInTimePeriods = (identifier, timePeriods) =>
   timePeriods.some((timePeriod) => timePeriod[identifier] !== undefined);
 
 /**
@@ -238,39 +237,48 @@ export const generateSparklineCharts = (timePeriods) =>
  * @returns {Array} Tuple of time periods
  */
 export const generateDateRanges = (now) => {
-  const currentMonthStart = getStartOfDay(dateAtFirstDayOfMonth(now));
-  const previousMonthStart = nMonthsBefore(currentMonthStart, 1);
-  const previousMonthEnd = nSecondsBefore(currentMonthStart, 1);
+  const dateRanges = [];
 
-  return [
-    {
-      key: 'thisMonth',
-      label: s__('DORA4Metrics|Month to date'),
-      start: getStartOfDay(dateAtFirstDayOfMonth(now)),
-      end: now,
-      thClass: thWidthPercent(20),
-    },
-    {
-      key: 'lastMonth',
-      label: monthInWords(nMonthsBefore(now, 1)),
-      start: previousMonthStart,
-      end: previousMonthEnd,
-      thClass: thWidthPercent(20),
-    },
-    {
-      key: 'twoMonthsAgo',
-      label: monthInWords(nMonthsBefore(now, 2)),
-      start: nMonthsBefore(previousMonthStart, 1),
-      end: nSecondsBefore(previousMonthStart, 1),
-      thClass: thWidthPercent(20),
-    },
-    {
-      key: 'threeMonthsAgo',
-      label: monthInWords(nMonthsBefore(now, 3)),
-      start: nMonthsBefore(previousMonthStart, 2),
-      end: nSecondsBefore(nMonthsBefore(previousMonthStart, 1), 1),
-    },
-  ];
+  const startOfDay = getStartOfDay(now);
+  const thisMonthStart = dateAtFirstDayOfMonth(startOfDay);
+  dateRanges.push({
+    key: 'thisMonth',
+    label: s__('DORA4Metrics|Month to date'),
+    start: thisMonthStart,
+    end: now,
+    thClass: 'gl-w-20p',
+  });
+
+  const lastMonthStart = nMonthsBefore(thisMonthStart, 1);
+  const lastMonthEnd = nSecondsBefore(thisMonthStart, 1);
+  dateRanges.push({
+    key: 'lastMonth',
+    label: monthInWords(lastMonthStart),
+    start: lastMonthStart,
+    end: lastMonthEnd,
+    thClass: 'gl-w-20p',
+  });
+
+  const twoMonthsAgoStart = nMonthsBefore(lastMonthStart, 1);
+  const twoMonthsAgoEnd = nSecondsBefore(lastMonthStart, 1);
+  dateRanges.push({
+    key: 'twoMonthsAgo',
+    label: monthInWords(twoMonthsAgoStart),
+    start: twoMonthsAgoStart,
+    end: twoMonthsAgoEnd,
+    thClass: 'gl-w-20p',
+  });
+
+  const threeMonthsAgoStart = nMonthsBefore(twoMonthsAgoStart, 1);
+  const threeMonthsAgoEnd = nSecondsBefore(twoMonthsAgoStart, 1);
+  dateRanges.push({
+    key: 'threeMonthsAgo',
+    label: monthInWords(threeMonthsAgoStart),
+    start: threeMonthsAgoStart,
+    end: threeMonthsAgoEnd,
+  });
+
+  return dateRanges;
 };
 
 /**
@@ -297,7 +305,7 @@ export const generateDashboardTableFields = (now) => {
     {
       key: 'metric',
       label: __('Metric'),
-      thClass: thWidthPercent(25),
+      thClass: 'gl-w-25p',
     },
     ...generateDateRanges(now).slice(0, -1),
     {
@@ -305,7 +313,7 @@ export const generateDashboardTableFields = (now) => {
       label: s__('DORA4Metrics|Past 6 Months'),
       start: nMonthsBefore(now, 6),
       end: now,
-      thClass: thWidthPercent(15),
+      thClass: 'gl-w-15p',
       tdClass: 'gl-py-2!',
     },
   ];

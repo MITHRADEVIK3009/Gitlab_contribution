@@ -2,8 +2,7 @@
 import { GlIcon, GlLink, GlSprintf } from '@gitlab/ui';
 import { getSecurityPolicyListUrl } from '~/editor/extensions/source_editor_security_policy_schema_ext';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
-import { isPolicyInherited, policyHasNamespace } from '../utils';
+import { isPolicyInherited, policyHasNamespace, isGroup } from '../utils';
 import {
   DEFAULT_DESCRIPTION_LABEL,
   DESCRIPTION_TITLE,
@@ -40,12 +39,7 @@ export default {
     projectTypeLabel: PROJECT_TYPE_LABEL,
   },
   mixins: [glFeatureFlagsMixin()],
-  inject: {
-    namespaceType: {},
-    securityPoliciesPolicyScopeToggleEnabled: {
-      default: false,
-    },
-  },
+  inject: { namespaceType: {} },
   props: {
     description: {
       type: String,
@@ -68,16 +62,8 @@ export default {
     },
   },
   computed: {
-    isGroup() {
-      return this.namespaceType === NAMESPACE_TYPES.GROUP;
-    },
-
     showScopeInfoBox() {
-      return (
-        (this.securityPoliciesPolicyScopeToggleEnabled ||
-          this.glFeatures.securityPoliciesPolicyScope) &&
-        this.isGroup
-      );
+      return isGroup(this.namespaceType) || this.glFeatures.securityPoliciesPolicyScopeProject;
     },
     isInherited() {
       return isPolicyInherited(this.policy.source);
@@ -92,7 +78,7 @@ export default {
       return this.policy?.enabled ? ENABLED_LABEL : NOT_ENABLED_LABEL;
     },
     typeLabel() {
-      if (this.isGroup) {
+      if (isGroup(this.namespaceType)) {
         return this.$options.i18n.groupTypeLabel;
       }
       return this.$options.i18n.projectTypeLabel;

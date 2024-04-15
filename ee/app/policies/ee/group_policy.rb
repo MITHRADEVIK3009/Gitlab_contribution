@@ -7,6 +7,7 @@ module EE
 
     prepended do
       include CrudPolicyHelpers
+      include RemoteDevelopment::GroupPolicy
 
       condition(:ldap_synced, scope: :subject) { @subject.ldap_synced? }
       condition(:saml_group_links_exists, scope: :subject) do
@@ -265,6 +266,24 @@ module EE
         ).has_ability?
       end
 
+      desc 'Custom role on group that enables admin push rules for repositories'
+      condition(:role_enables_admin_push_rules) do
+        ::Auth::MemberRoleAbilityLoader.new(
+          user: @user,
+          resource: @subject,
+          ability: :admin_push_rules
+        ).has_ability?
+      end
+
+      desc "Custom role on group that enables managing security policy links"
+      condition(:custom_roles_enables_manage_security_policy_link) do
+        ::Auth::MemberRoleAbilityLoader.new(
+          user: @user,
+          resource: @subject,
+          ability: :manage_security_policy_link
+        ).has_ability?
+      end
+
       rule { owner & unique_project_download_limit_enabled }.policy do
         enable :ban_group_member
       end
@@ -296,13 +315,11 @@ module EE
         Ability.allowed?(@user, :access_duo_chat)
       end
 
-      condition(:membership_for_chat) do
-        next Ability.allowed?(@user, :read_group, @subject) unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-
-        @subject.member?(@user)
-      end
-
       condition(:duo_features_enabled, scope: :subject) { @subject.namespace_settings&.duo_features_enabled }
+
+      condition(:runner_performance_insights_available, scope: :global) do
+        License.feature_available?(:runner_performance_insights)
+      end
 
       rule { user_banned_from_namespace }.prevent_all
 
@@ -331,6 +348,8 @@ module EE
         enable :maintainer_access
         enable :admin_wiki
         enable :modify_product_analytics_settings
+        enable :read_jobs_statistics
+        enable :admin_push_rules
       end
 
       rule { (admin | maintainer) & group_analytics_dashboards_available & ~has_parent }.policy do
@@ -380,6 +399,8 @@ module EE
 
       rule { (admin | reporter | auditor) & dora4_analytics_available }
         .enable :read_dora4_analytics
+
+      rule { admin | reporter }.enable :read_ai_analytics
 
       rule { reporter & group_repository_analytics_available }
         .enable :read_group_repository_analytics
@@ -526,6 +547,12 @@ module EE
         enable :modify_security_policy
       end
 
+      rule { custom_roles_allowed & security_orchestration_policies_enabled & custom_roles_enables_manage_security_policy_link }.policy do
+        enable :read_security_orchestration_policies
+        enable :read_security_orchestration_policy_project
+        enable :update_security_orchestration_policy_project
+      end
+
       rule { security_dashboard_enabled & developer }.policy do
         enable :read_group_security_dashboard
       end
@@ -572,12 +599,20 @@ module EE
         enable :admin_member_role
       end
 
+      rule { custom_roles_allowed & can?(:admin_group_member) }.policy do
+        enable :read_member_role
+      end
+
       rule { custom_roles_allowed & role_enables_admin_cicd_variables }.policy do
         enable :admin_cicd_variables
       end
 
       rule { custom_roles_allowed & role_enables_remove_group & has_parent }.policy do
         enable :remove_group
+      end
+
+      rule { custom_roles_allowed & role_enables_admin_push_rules }.policy do
+        enable :admin_push_rules
       end
 
       rule { can?(:read_group_security_dashboard) }.policy do
@@ -636,39 +671,33 @@ module EE
         prevent(:download_wiki_code)
       end
 
-      rule { admin | maintainer }.enable :change_commit_committer_check
+      rule { can?(:admin_push_rules) }.policy do
+        enable :change_push_rules
+        enable :change_commit_committer_check
+        enable :change_commit_committer_name_check
+        enable :change_reject_unsigned_commits
+        enable :change_reject_non_dco_commits
+      end
 
-      rule { admin | maintainer }.enable :change_commit_committer_name_check
-
-      rule { commit_committer_check_available }.policy do
-        enable :read_commit_committer_check
+      rule { ~push_rules_available }.policy do
+        prevent :change_push_rules
       end
 
       rule { ~commit_committer_check_available }.policy do
         prevent :change_commit_committer_check
       end
 
-      rule { commit_committer_name_check_available }.policy do
-        enable :read_commit_committer_name_check
-      end
-
       rule { ~commit_committer_name_check_available }.policy do
         prevent :change_commit_committer_name_check
       end
 
-      rule { admin | maintainer }.enable :change_reject_unsigned_commits
+      rule { ~reject_unsigned_commits_available }.policy do
+        prevent :change_reject_unsigned_commits
+      end
 
-      rule { reject_unsigned_commits_available }.enable :read_reject_unsigned_commits
-
-      rule { ~reject_unsigned_commits_available }.prevent :change_reject_unsigned_commits
-
-      rule { admin | maintainer }.enable :change_reject_non_dco_commits
-
-      rule { reject_non_dco_commits_available }.enable :read_reject_non_dco_commits
-
-      rule { ~reject_non_dco_commits_available }.prevent :change_reject_non_dco_commits
-
-      rule { can?(:maintainer_access) & push_rules_available }.enable :change_push_rules
+      rule { ~reject_non_dco_commits_available }.policy do
+        prevent :change_reject_non_dco_commits
+      end
 
       rule { admin & is_gitlab_com }.enable :update_subscription_limit
 
@@ -706,7 +735,7 @@ module EE
 
       rule { guest }.enable :read_limit_alert
 
-      rule { membership_for_chat & chat_allowed_for_group & chat_available_for_user }.enable :access_duo_chat
+      rule { can?(:read_group) & chat_allowed_for_group & chat_available_for_user }.enable :access_duo_chat
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
@@ -724,6 +753,21 @@ module EE
       rule { google_cloud_support_available & can?(:maintainer_access) }.policy do
         enable :read_runner_cloud_provisioning_info
         enable :provision_cloud_runner
+      end
+
+      rule { ~runner_performance_insights_available }.policy do
+        prevent :read_jobs_statistics
+      end
+
+      condition(:pre_receive_secret_detection_available) do
+        ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
+      end
+
+      # At present, the security_setting feature is exclusively accessible for projects.
+      # Following the implementation of https://gitlab.com/gitlab-org/gitlab/-/issues/451357,
+      # this feature will also be available at the group level.
+      rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
+        enable :enable_pre_receive_secret_detection
       end
     end
 

@@ -15,29 +15,25 @@ module CodeSuggestions
 
     EMPTY_LINES_LIMIT = 1
 
-    def initialize(file_content, intent)
+    def initialize(file_content, intent, generation_type = nil)
       @file_content = file_content
       @language = file_content.language
       @intent = intent
+      @generation_type = generation_type
     end
 
     def extract
-      return {} if intent == INTENT_COMPLETION
+      return if intent == INTENT_COMPLETION
 
-      comment_block = comment(file_content.lines_above_cursor)
-      generation, instruction = get_instruction(comment_block)
+      type = instruction_type
+      return unless type
 
-      return {} if !generation && intent != INTENT_GENERATION
-
-      {
-        prefix: file_content.content_above_cursor,
-        instruction: instruction
-      }
+      Instruction.new(trigger_type: type)
     end
 
     private
 
-    attr_reader :language, :file_content, :intent
+    attr_reader :language, :file_content, :intent, :generation_type
 
     def comment(lines)
       comment_block = []
@@ -53,31 +49,22 @@ module CodeSuggestions
       comment_block
     end
 
-    def get_instruction(comment_block)
+    def instruction_type
+      return generation_type if generation_type.present?
+
+      # although new client versions will send "generation_type" parameter if intent is detected, current behavior is
+      # that client sends only "intent" parameter and only when "comment" parameter is used
+      return Instruction::COMMENT_TRIGGER if intent == INTENT_GENERATION
+
+      comment_block = comment(file_content.lines_above_cursor)
       if comment_block.first&.match(first_line_regex)
-        instruction = comment_block
-        .map { |line| line.gsub(language.single_line_comment_format, '').strip }
-        .join("\n")
-        .gsub(/GitLab Duo Generate:\s?/, '')
-
-        return true, '' if instruction
+        Instruction::COMMENT_TRIGGER
+      elsif file_content.small?
+        Instruction::SMALL_FILE_TRIGGER
+      elsif language.cursor_inside_empty_function?(
+        file_content.content_above_cursor, file_content.content_below_cursor)
+        Instruction::EMPTY_FUNCTION_TRIGGER
       end
-
-      if file_content.small?
-        return true, <<~PROMPT
-          Create more new code for this file. If the cursor is inside an empty function,
-          generate its most likely contents based on the function name and signature.
-        PROMPT
-      end
-
-      if language.cursor_inside_empty_function?(file_content.content_above_cursor, file_content.content_below_cursor)
-        return true, <<~PROMPT
-          Complete the empty function and generate contents based on the function name and signature.
-          Do not repeat the code. Only return the method contents.
-        PROMPT
-      end
-
-      [false, nil]
     end
 
     def first_line_regex

@@ -6,7 +6,7 @@ RSpec.describe "Converts a work item to a new type", feature_category: :team_pla
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project) }
-  let_it_be(:developer) { create(:user).tap { |user| project.add_developer(user) } }
+  let_it_be(:developer) { create(:user, developer_of: project) }
   let_it_be(:new_type) { create(:work_item_type, :objective, :default) }
   let_it_be(:work_item, refind: true) do
     create(:work_item, :key_result, project: project, start_date: Time.current, due_date: Time.current + 1.day)
@@ -65,7 +65,7 @@ RSpec.describe "Converts a work item to a new type", feature_category: :team_pla
 
   context 'when converting epic work item' do
     let(:current_user) { developer }
-    let_it_be(:group) { create(:group).tap { |group| group.add_developer(developer) } }
+    let_it_be(:group) { create(:group, developers: developer) }
 
     before do
       stub_licensed_features(okrs: true)

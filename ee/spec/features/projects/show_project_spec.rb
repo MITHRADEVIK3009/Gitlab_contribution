@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe 'Project show page', :feature, feature_category: :groups_and_projects do
+  include BillableMembersHelpers
+
   let_it_be(:user) { create(:user) }
 
   describe 'stat button existence' do
@@ -34,10 +36,6 @@ RSpec.describe 'Project show page', :feature, feature_category: :groups_and_proj
   describe 'pull mirroring information' do
     let_it_be(:project) do
       create(:project, :repository, mirror: true, mirror_user: user, import_url: 'http://user:pass@test.com')
-    end
-
-    before do
-      stub_feature_flags(project_overview_reorg: false)
     end
 
     context 'for maintainer' do
@@ -99,31 +97,50 @@ RSpec.describe 'Project show page', :feature, feature_category: :groups_and_proj
     end
   end
 
-  context 'with FF project_overview_reorg enabled' do
-    let_it_be(:project) { create(:project, :public, :repository) }
+  context 'when there is a seat overage', :saas, :use_clean_rails_memory_store_caching do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:subscription) { create(:gitlab_subscription, :premium, namespace: group, seats: 1) }
+    let_it_be(:project) { create(:project, namespace: group) }
 
-    before do
-      stub_feature_flags(project_overview_reorg: true)
+    before_all do
+      group.add_owner(user)
+      group.add_developer(create(:user))
     end
 
-    context "when user has no permissions" do
-      it 'does not render settings button if user has no permissions', :js do
-        visit project_path(project)
+    before do
+      stub_feature_flags(block_seat_overages: true)
 
-        find_by_testid('groups-projects-more-actions-dropdown').click
+      stub_billable_members_reactive_cache(group)
 
-        expect(page).not_to have_selector('[data-testid="settings-project-link"]')
-      end
+      sign_in(user)
+    end
 
-      it 'renders settings button if user has permissions', :js do
-        project.add_maintainer(user)
-        sign_in(user)
-        visit project_path(project)
+    it 'displays an overage banner' do
+      visit project_path(project)
 
-        find_by_testid('groups-projects-more-actions-dropdown').click
+      expect(page).to have_text "Your top-level group #{group.name} is now read-only."
+    end
+  end
 
-        expect(page).to have_selector('[data-testid="settings-project-link"]')
-      end
+  context "when user has no permissions" do
+    let_it_be(:project) { create(:project, :public, :repository) }
+
+    it 'does not render settings button if user has no permissions', :js do
+      visit project_path(project)
+
+      find_by_testid('groups-projects-more-actions-dropdown').click
+
+      expect(page).not_to have_selector('[data-testid="project-settings-link"]')
+    end
+
+    it 'renders settings button if user has permissions', :js do
+      project.add_maintainer(user)
+      sign_in(user)
+      visit project_path(project)
+
+      find_by_testid('groups-projects-more-actions-dropdown').click
+
+      expect(page).to have_selector('[data-testid="settings-project-link"]')
     end
   end
 end

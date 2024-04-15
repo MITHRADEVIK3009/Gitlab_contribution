@@ -39,15 +39,6 @@
   :weight: 1
   :idempotent: false
   :tags: []
-- :name: cronjob:ai_sync_service_token
-  :worker_name: Ai::SyncServiceTokenWorker
-  :feature_category: :cloud_connector
-  :has_external_dependencies: true
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
 - :name: cronjob:analytics_cycle_analytics_consistency
   :worker_name: Analytics::CycleAnalytics::ConsistencyWorker
   :feature_category: :value_stream_management
@@ -124,6 +115,51 @@
   :worker_name: ClickHouse::CiFinishedBuildsSyncCronWorker
   :feature_category: :fleet_visibility
   :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:click_house_code_suggestion_events_cron
+  :worker_name: ClickHouse::CodeSuggestionEventsCronWorker
+  :feature_category: :value_stream_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:click_house_event_authors_consistency_cron
+  :worker_name: ClickHouse::EventAuthorsConsistencyCronWorker
+  :feature_category: :value_stream_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:click_house_event_paths_consistency_cron
+  :worker_name: ClickHouse::EventPathsConsistencyCronWorker
+  :feature_category: :value_stream_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:click_house_events_sync
+  :worker_name: ClickHouse::EventsSyncWorker
+  :feature_category: :value_stream_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:click_house_rebuild_materialized_view_cron
+  :worker_name: ClickHouse::RebuildMaterializedViewCronWorker
+  :feature_category: :value_stream_management
+  :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
@@ -1065,6 +1101,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: compliance_management_framework_export_mailer
+  :worker_name: ComplianceManagement::FrameworkExportMailerWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: compliance_management_merge_requests_compliance_violations
   :worker_name: ComplianceManagement::MergeRequests::ComplianceViolationsWorker
   :feature_category: :compliance_management
@@ -1740,6 +1785,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: product_analytics_sync_funnels
+  :worker_name: ProductAnalytics::SyncFunnelsWorker
+  :feature_category: :product_analytics_data_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: project_import_schedule
   :worker_name: ProjectImportScheduleWorker
   :feature_category: :source_code_management
@@ -1947,6 +2001,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: security_delete_orchestration_configuration
+  :worker_name: Security::DeleteOrchestrationConfigurationWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: security_generate_policy_violation_comment
   :worker_name: Security::GeneratePolicyViolationCommentWorker
   :feature_category: :security_policy_management
@@ -1983,6 +2046,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: security_persist_security_policies
+  :worker_name: Security::PersistSecurityPoliciesWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: security_process_scan_result_policy
   :worker_name: Security::ProcessScanResultPolicyWorker
   :feature_category: :security_policy_management
@@ -2009,6 +2081,15 @@
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
+  :tags: []
+- :name: security_scan_execution_policies_create_pipeline
+  :worker_name: Security::ScanExecutionPolicies::CreatePipelineWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: false
   :tags: []
 - :name: security_scan_execution_policies_rule_schedule
   :worker_name: Security::ScanExecutionPolicies::RuleScheduleWorker
@@ -2075,6 +2156,15 @@
   :tags: []
 - :name: security_sync_scan_policies
   :worker_name: Security::SyncScanPoliciesWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: security_unassign_redundant_policy_configurations
+  :worker_name: Security::UnassignRedundantPolicyConfigurationsWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low
@@ -2190,6 +2280,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: vulnerabilities_update_archived_attribute_of_vulnerability_reads
+  :worker_name: Vulnerabilities::UpdateArchivedAttributeOfVulnerabilityReadsWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :memory
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: vulnerabilities_update_namespace_ids_of_vulnerability_reads
   :worker_name: Vulnerabilities::UpdateNamespaceIdsOfVulnerabilityReadsWorker
   :feature_category: :vulnerability_management
@@ -2237,6 +2336,15 @@
   :tags: []
 - :name: work_items_rolledup_dates_update_rolledup_dates
   :worker_name: WorkItems::RolledupDates::UpdateRolledupDatesWorker
+  :feature_category: :portfolio_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: work_items_rolledup_dates_update_rolledup_dates_event_handler
+  :worker_name: WorkItems::RolledupDates::UpdateRolledupDatesEventHandler
   :feature_category: :portfolio_management
   :has_external_dependencies: false
   :urgency: :low

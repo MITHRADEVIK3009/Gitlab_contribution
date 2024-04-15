@@ -58,13 +58,13 @@ RSpec.describe Epics::RelatedEpicLinks::CreateService, feature_category: :portfo
       end
 
       context 'when user is not a guest in source group' do
-        let_it_be(:current_user) { create(:user).tap { |user| another_group.add_guest(user) } }
+        let_it_be(:current_user) { create(:user, guest_of: another_group) }
 
         it_behaves_like 'fails to create link'
       end
 
       context 'when user is not a guest in target group' do
-        let_it_be(:current_user) { create(:user).tap { |user| group.add_guest(user) } }
+        let_it_be(:current_user) { create(:user, guest_of: group) }
 
         it_behaves_like 'creates link'
       end
@@ -97,8 +97,8 @@ RSpec.describe Epics::RelatedEpicLinks::CreateService, feature_category: :portfo
     context 'for synced epic work items' do
       let(:current_user) { user }
       let(:params) { { issuable_references: [epic_b.to_reference(full: true)] } }
-      let_it_be_with_reload(:epic_a) { create(:epic, group: group) }
-      let_it_be_with_reload(:epic_b) { create(:epic, group: group) }
+      let_it_be_with_reload(:epic_a) { create(:epic, :without_synced_work_item, group: group) }
+      let_it_be_with_reload(:epic_b) { create(:epic, :without_synced_work_item, group: group) }
 
       subject(:execute) { described_class.new(epic_a, current_user, params).execute }
 
@@ -131,7 +131,7 @@ RSpec.describe Epics::RelatedEpicLinks::CreateService, feature_category: :portfo
 
         context 'when feature flag is disabled' do
           before do
-            stub_feature_flags(epic_creation_with_synced_work_item: false)
+            stub_feature_flags(sync_epic_to_work_item: false)
           end
 
           it_behaves_like 'only creates an epic link'
@@ -139,7 +139,7 @@ RSpec.describe Epics::RelatedEpicLinks::CreateService, feature_category: :portfo
 
         context 'when feature flag is enabled' do
           before do
-            stub_feature_flags(epic_creation_with_synced_work_item: group)
+            stub_feature_flags(sync_epic_to_work_item: group)
           end
 
           it_behaves_like 'syncs all data from an epic to a work item' do
@@ -192,7 +192,7 @@ RSpec.describe Epics::RelatedEpicLinks::CreateService, feature_category: :portfo
             end
 
             context 'when epic does not have a synced work item' do
-              let_it_be(:epic_c) { create(:epic, group: group) }
+              let_it_be(:epic_c) { create(:epic, :without_synced_work_item, group: group) }
 
               it 'does create related work item links for the rest' do
                 expect { execute }.to change { Epic::RelatedEpicLink.count }.by(2)

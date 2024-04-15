@@ -28,7 +28,7 @@ export default {
     },
   },
   i18n: {
-    createValueStream: FORM_TITLE,
+    newValueStream: FORM_TITLE,
     editValueStreamTitle: EDIT_FORM_TITLE,
     saveValueStreamAction: EDIT_FORM_ACTION,
     viewValueStreamAction: s__('ValueStreamAnalytics|View value stream'),
@@ -37,12 +37,12 @@ export default {
     primaryButtonText() {
       return this.isEditing
         ? this.$options.i18n.saveValueStreamAction
-        : this.$options.i18n.createValueStream;
+        : this.$options.i18n.newValueStream;
     },
     formTitle() {
       return this.isEditing
         ? this.$options.i18n.editValueStreamTitle
-        : this.$options.i18n.createValueStream;
+        : this.$options.i18n.newValueStream;
     },
   },
 };
@@ -50,12 +50,14 @@ export default {
 
 <template>
   <header
-    class="page-title gl-display-flex gl-gap-5 gl-flex-wrap gl-align-items-center gl-justify-content-space-between"
+    class="page-title gl-display-flex gl-flex-wrap gl-gap-5 gl-align-items-center gl-justify-content-space-between"
   >
     <h1 data-testid="value-stream-form-title" class="gl-font-size-h-display gl-my-0">
       {{ formTitle }}
     </h1>
-    <div class="gl-display-flex gl-gap-5">
+    <div
+      class="gl-display-flex gl-w-full gl-sm-w-auto gl-sm-flex-direction-row gl-flex-direction-column gl-gap-3"
+    >
       <gl-button
         v-if="isEditing"
         category="secondary"

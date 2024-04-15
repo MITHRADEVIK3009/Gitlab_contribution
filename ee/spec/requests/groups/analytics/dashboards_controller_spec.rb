@@ -91,6 +91,14 @@ RSpec.describe Groups::Analytics::DashboardsController, feature_category: :group
       expect(js_list_app_attributes).to include('data-data-source-clickhouse')
     end
 
+    it 'passes topics-explore-projects-path to data attributes' do
+      request
+
+      expect(response).to be_successful
+
+      expect(js_list_app_attributes).to include('data-topics-explore-projects-path')
+    end
+
     context 'when project_id outside of the group hierarchy was set' do
       it 'does not pass the project pointer' do
         project_outside_the_hierarchy = create(:project)
@@ -192,19 +200,6 @@ RSpec.describe Groups::Analytics::DashboardsController, feature_category: :group
         end
 
         it_behaves_like 'sets data source instance variable correctly'
-
-        context 'when group_analytics_dashboards is disabled' do
-          before do
-            stub_feature_flags(group_analytics_dashboards: false)
-          end
-
-          it 'redirects to value stream dashboards' do
-            request
-
-            expect(response)
-              .to redirect_to(value_streams_dashboard_group_analytics_dashboards_path(group))
-          end
-        end
 
         context 'when group_analytics_dashboard_dynamic_vsd feature flag is disabled' do
           let_it_be(:subgroup) { create(:group, parent: group) }
@@ -349,20 +344,6 @@ RSpec.describe Groups::Analytics::DashboardsController, feature_category: :group
             expect(js_app_attributes).not_to include('data-pointer-project')
           end
         end
-
-        context 'when group_analytics_dashboards is disabled' do
-          before do
-            stub_feature_flags(group_analytics_dashboards: false)
-          end
-
-          it 'tracks page view on usage ping' do
-            expect(::Gitlab::UsageDataCounters::ValueStreamsDashboardCounter).to receive(:count).with(:views)
-
-            request
-
-            expect(response).to be_successful
-          end
-        end
       end
     end
   end
@@ -385,7 +366,6 @@ RSpec.describe Groups::Analytics::DashboardsController, type: :controller, featu
   end
 
   before do
-    stub_feature_flags(group_analytics_dashboards: false)
     stub_licensed_features(group_level_analytics_dashboard: true)
 
     sign_in(user)

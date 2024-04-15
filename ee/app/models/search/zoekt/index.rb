@@ -4,6 +4,9 @@ module Search
   module Zoekt
     class Index < ApplicationRecord
       self.table_name = 'zoekt_indices'
+      include EachBatch
+
+      SEARCHEABLE_STATES = %i[ready].freeze
 
       belongs_to :zoekt_enabled_namespace, inverse_of: :indices, class_name: '::Search::Zoekt::EnabledNamespace'
       belongs_to :node, foreign_key: :zoekt_node_id, inverse_of: :indices, class_name: '::Search::Zoekt::Node'
@@ -27,13 +30,24 @@ module Search
       end
 
       scope :for_root_namespace_id, ->(root_namespace_id) do
-        where(namespace_id: root_namespace_id)
+        where(namespace_id: root_namespace_id).where.not(zoekt_enabled_namespace_id: nil)
+      end
+
+      scope :searchable, -> do
+        where(state: SEARCHEABLE_STATES)
+          .joins(:zoekt_enabled_namespace)
+          .where(zoekt_enabled_namespace: { search: true })
       end
 
       scope :for_root_namespace_id_with_search_enabled, ->(root_namespace_id) do
         for_root_namespace_id(root_namespace_id)
           .joins(:zoekt_enabled_namespace)
           .where(zoekt_enabled_namespace: { search: true })
+      end
+
+      scope :with_all_repositories_ready, -> do
+        where_not_exists(Repository.non_ready.where(Repository.arel_table[:zoekt_index_id].eq(Index.arel_table[:id])))
+          .where_exists(Repository.where(Repository.arel_table[:zoekt_index_id].eq(Index.arel_table[:id])))
       end
 
       private
@@ -50,8 +64,7 @@ module Search
       end
 
       def delete_from_index
-        ::Search::Zoekt::NamespaceIndexerWorker.perform_async(zoekt_enabled_namespace.root_namespace_id,
-          :delete, zoekt_node_id)
+        ::Search::Zoekt::NamespaceIndexerWorker.perform_async(namespace_id, :delete, zoekt_node_id)
       end
     end
   end

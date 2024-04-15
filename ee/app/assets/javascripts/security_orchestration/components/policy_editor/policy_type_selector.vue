@@ -1,7 +1,9 @@
 <script>
 import shieldCheckIllustrationUrl from '@gitlab/svgs/dist/illustrations/secure-sm.svg?url';
 import magnifyingGlassIllustrationUrl from '@gitlab/svgs/dist/illustrations/search-sm.svg?url';
-import { GlButton, GlCard, GlIcon, GlPopover, GlSprintf } from '@gitlab/ui';
+import pipelineIllustrationUrl from '@gitlab/svgs/dist/illustrations/milestone-sm.svg';
+import { GlButton, GlCard, GlIcon, GlLink, GlPopover, GlSprintf } from '@gitlab/ui';
+import { PROMO_URL } from '~/lib/utils/url_utility';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import { s__, __ } from '~/locale';
@@ -9,12 +11,12 @@ import { POLICY_TYPE_COMPONENT_OPTIONS } from '../constants';
 
 const i18n = {
   cancel: __('Cancel'),
-  examples: __('Examples'),
+  examples: __('Example'),
   selectPolicy: s__('SecurityOrchestration|Select policy'),
   scanResultPolicyTitle: s__('SecurityOrchestration|Merge request approval policy'),
   scanResultPolicyTitlePopoverTitle: s__('SecurityOrchestration|Updated policy name'),
   scanResultPolicyTitlePopoverDesc: s__(
-    'SecurityOrchestration|The Scan result policy is now called the Merge request approval policy to better align with its purpose.',
+    'SecurityOrchestration|The Scan result policy is now called the Merge request approval policy to better align with its purpose. For more details, see %{linkStart}the release notes%{linkEnd}.',
   ),
   scanResultPolicySubTitle: s__('SecurityOrchestraation|(Formerly Scan result policy)'),
   scanResultPolicyDesc: s__(
@@ -33,6 +35,13 @@ const i18n = {
   maximumReachedWarning: s__(
     'SecurityOrchestration|You already have the maximum %{maximumAllowed} %{policyType} policies.',
   ),
+  pipelineExecutionPolicyTitle: s__('SecurityOrchestration|Pipeline execution policy'),
+  pipelineExecutionPolicyDesc: s__(
+    'SecurityOrchestration|Use a pipeline execution policy to enforce a custom CI/CD configuration to run in project pipelines.',
+  ),
+  pipelineExecutionPolicyExample: s__(
+    'SecurityOrchestration|Run customized Gitlab security templates across my projects.',
+  ),
 };
 
 export default {
@@ -40,6 +49,7 @@ export default {
     GlButton,
     GlCard,
     GlIcon,
+    GlLink,
     GlPopover,
     GlSprintf,
   },
@@ -48,6 +58,7 @@ export default {
   },
   mixins: [glFeatureFlagsMixin()],
   inject: [
+    'customCiToggleEnabled',
     'maxActiveScanExecutionPoliciesReached',
     'maxActiveScanResultPoliciesReached',
     'maxScanExecutionPoliciesAllowed',
@@ -55,14 +66,18 @@ export default {
     'policiesPath',
   ],
   computed: {
+    showPipelineExecutionPolicyType() {
+      return this.customCiToggleEnabled && this.glFeatures.pipelineExecutionPolicyType;
+    },
     policies() {
-      return [
+      const policies = [
         {
           text: POLICY_TYPE_COMPONENT_OPTIONS.scanResult.text.toLowerCase(),
           urlParameter: POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
           title: i18n.scanResultPolicyTitle,
           titlePopover: i18n.scanResultPolicyTitlePopoverTitle,
           titlePopoverDesc: i18n.scanResultPolicyTitlePopoverDesc,
+          titlePopoverLink: `${PROMO_URL}/releases/2024/03/21/gitlab-16-10-released/#scan-result-policies-are-now-merge-request-approval-policies`,
           description: i18n.scanResultPolicyDesc,
           example: i18n.scanResultPolicyExample,
           imageSrc: shieldCheckIllustrationUrl,
@@ -81,6 +96,24 @@ export default {
           maxPoliciesAllowed: this.maxScanExecutionPoliciesAllowed,
         },
       ];
+
+      if (this.showPipelineExecutionPolicyType) {
+        policies.push({
+          text: POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.text.toLowerCase(),
+          urlParameter: POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
+          title: i18n.pipelineExecutionPolicyTitle,
+          description: i18n.pipelineExecutionPolicyDesc,
+          example: i18n.pipelineExecutionPolicyExample,
+          imageSrc: pipelineIllustrationUrl,
+          /**
+           * TODO
+           * Add hasMax and maxPoliciesAllowed when new policy type
+           * added on backend
+           */
+        });
+      }
+
+      return policies;
     },
   },
   i18n,
@@ -120,10 +153,23 @@ export default {
               target="change-icon"
               :content="option.titlePopoverDesc"
               :show="false"
-            />
+            >
+              <slot>
+                <gl-sprintf :message="option.titlePopoverDesc">
+                  <template #link="{ content }">
+                    <gl-link
+                      v-if="option.titlePopoverLink"
+                      :href="option.titlePopoverLink"
+                      target="_blank"
+                      >{{ content }}</gl-link
+                    >
+                  </template>
+                </gl-sprintf>
+              </slot>
+            </gl-popover>
           </div>
-          <p v-if="option.subtitle" class="gl-text-gray-400">{{ option.subtitle }}</p>
-          <p>{{ option.description }}</p>
+          <p v-if="option.subtitle" class="gl-text-gray-400 gl-mb-0">{{ option.subtitle }}</p>
+          <p class="gl-mt-5">{{ option.description }}</p>
           <h5>{{ $options.i18n.examples }}</h5>
           <p class="gl-flex-grow-1">{{ option.example }}</p>
           <div>

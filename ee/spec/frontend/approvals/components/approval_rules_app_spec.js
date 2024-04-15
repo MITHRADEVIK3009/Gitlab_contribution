@@ -24,11 +24,12 @@ describe('EE Approvals App', () => {
   let slots;
 
   const targetBranchName = 'development';
-  const factory = (approvalRulesDrawer = false) => {
+  const factory = (approvalRulesDrawer = false, propsData = {}) => {
     wrapper = shallowMountExtended(ApprovalRulesApp, {
       slots,
       store: new Vuex.Store(store),
       provide: { glFeatures: { approvalRulesDrawer } },
+      propsData,
       stubs: {
         GlCard,
       },
@@ -188,10 +189,20 @@ describe('EE Approvals App', () => {
         store.modules.approvals.state.rules = [{ id: 1 }];
       });
 
-      it('shows the correct rules count', () => {
-        factory();
+      describe('shows the correct rules count', () => {
+        it('when renders on the merge request edit page', () => {
+          factory();
 
-        expect(findRulesCount().text()).toBe('1');
+          expect(findRulesCount().text()).toBe('1');
+        });
+
+        it('when renders on the `Merge requests` project settings page', () => {
+          store.modules.approvals.state.rulesPagination.total = 25;
+
+          factory(false, { isMrEdit: false });
+
+          expect(findRulesCount().text()).toBe('25');
+        });
       });
 
       it('shows rules', () => {
@@ -225,7 +236,11 @@ describe('EE Approvals App', () => {
       beforeEach(() => factory(true));
 
       it('renders a RuleCreateDrawer drawer component with correct props', () => {
-        expect(findRuleCreateDrawer().props()).toEqual({ isMrEdit: true, isOpen: false });
+        expect(findRuleCreateDrawer().props()).toEqual({
+          isBranchRulesEdit: false,
+          isMrEdit: true,
+          isOpen: false,
+        });
       });
 
       it('opens the drawer when a rule is added', () => {
@@ -281,6 +296,15 @@ describe('EE Approvals App', () => {
           onClick: expect.anything(),
         },
       });
+    });
+  });
+
+  describe('when isBranchRulesEdit is set to `true`', () => {
+    it('does not call fetchRules', async () => {
+      factory(false, { isBranchRulesEdit: true });
+
+      await nextTick();
+      expect(store.modules.approvals.actions.fetchRules).not.toHaveBeenCalled();
     });
   });
 });

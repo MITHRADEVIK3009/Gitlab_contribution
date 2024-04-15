@@ -4,6 +4,7 @@ import { GlIcon, GlLink, GlLoadingIcon, GlSprintf, GlTable, GlTooltipDirective }
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import { createAlert } from '~/alert';
 import { __, s__ } from '~/locale';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { getSecurityPolicyListUrl } from '~/editor/extensions/source_editor_security_policy_schema_ext';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import { DATE_ONLY_FORMAT } from '~/lib/utils/datetime_utility';
@@ -12,21 +13,25 @@ import {
   extractTypeParameter,
   extractSourceParameter,
 } from 'ee/security_orchestration/components/policies/utils';
+import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
 import projectScanExecutionPoliciesQuery from '../../graphql/queries/project_scan_execution_policies.query.graphql';
 import groupScanExecutionPoliciesQuery from '../../graphql/queries/group_scan_execution_policies.query.graphql';
 import projectScanResultPoliciesQuery from '../../graphql/queries/project_scan_result_policies.query.graphql';
 import groupScanResultPoliciesQuery from '../../graphql/queries/group_scan_result_policies.query.graphql';
 import { getPolicyType } from '../../utils';
 import DrawerWrapper from '../policy_drawer/drawer_wrapper.vue';
-import { isPolicyInherited, policyHasNamespace } from '../utils';
+import { isPolicyInherited, policyHasNamespace, isGroup, isProject } from '../utils';
 import {
   POLICY_SOURCE_OPTIONS,
   POLICY_TYPE_FILTER_OPTIONS,
+  PIPELINE_EXECUTION_FILTER_OPTION,
   POLICY_TYPES_WITH_INHERITANCE,
 } from './constants';
+import BreakingChangesIcon from './breaking_changes_icon.vue';
 import SourceFilter from './filters/source_filter.vue';
 import TypeFilter from './filters/type_filter.vue';
 import EmptyState from './empty_state.vue';
+import ListComponentScope from './list_component_scope.vue';
 
 const NAMESPACE_QUERY_DICT = {
   scanExecution: {
@@ -57,12 +62,14 @@ const getPoliciesWithType = (policies, policyType) =>
 
 export default {
   components: {
+    BreakingChangesIcon,
     GlIcon,
     GlLink,
     GlLoadingIcon,
     GlSprintf,
     GlTable,
     EmptyState,
+    ListComponentScope,
     SourceFilter,
     TypeFilter,
     DrawerWrapper,
@@ -71,7 +78,9 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  mixins: [glFeatureFlagsMixin()],
   inject: [
+    'customCiToggleEnabled',
     'documentationPath',
     'namespacePath',
     'namespaceType',
@@ -91,6 +100,25 @@ export default {
     },
   },
   apollo: {
+    linkedSppItems: {
+      query: getSppLinkedProjectsNamespaces,
+      variables() {
+        return {
+          fullPath: this.namespacePath,
+        };
+      },
+      update(data) {
+        const {
+          securityPolicyProjectLinkedProjects: { nodes: linkedProjects = [] } = {},
+          securityPolicyProjectLinkedNamespaces: { nodes: linkedNamespaces = [] } = {},
+        } = data?.project || {};
+
+        return [...linkedProjects, ...linkedNamespaces];
+      },
+      skip() {
+        return this.shouldSkipDependenciesCheck;
+      },
+    },
     scanExecutionPolicies: {
       query() {
         return NAMESPACE_QUERY_DICT.scanExecution[this.namespaceType];
@@ -124,21 +152,55 @@ export default {
   },
   data() {
     const selectedPolicySource = extractSourceParameter(getParameterByName('source'));
-    const selectedPolicyType = extractTypeParameter(getParameterByName('type'));
+    const selectedPolicyType = extractTypeParameter(
+      getParameterByName('type'),
+      this.customCiToggleEnabled,
+    );
 
     return {
       selectedPolicy: null,
+      pipelineExecutionPolicies: [],
       scanExecutionPolicies: [],
       scanResultPolicies: [],
       selectedPolicySource,
       selectedPolicyType,
+      linkedSppItems: [],
     };
   },
   computed: {
+    policyTypeFilterOptions() {
+      return this.pipelineExecutionPolicyEnabled
+        ? {
+            ...POLICY_TYPE_FILTER_OPTIONS,
+            ...PIPELINE_EXECUTION_FILTER_OPTION,
+          }
+        : POLICY_TYPE_FILTER_OPTIONS;
+    },
+    pipelineExecutionPolicyEnabled() {
+      return this.customCiToggleEnabled && this.glFeatures.pipelineExecutionPolicyType;
+    },
+    shouldSkipDependenciesCheck() {
+      return this.isGroup || !this.glFeatures.securityPoliciesPolicyScopeProject;
+    },
+    showLoader() {
+      return this.$apollo.queries.linkedSppItems?.loading && this.isProject;
+    },
+    isProject() {
+      return isProject(this.namespaceType);
+    },
+    isGroup() {
+      return isGroup(this.namespaceType);
+    },
     allPolicyTypes() {
       return {
         [POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value]: this.scanExecutionPolicies,
         [POLICY_TYPE_FILTER_OPTIONS.APPROVAL.value]: this.scanResultPolicies,
+        ...(this.pipelineExecutionPolicyEnabled
+          ? {
+              [PIPELINE_EXECUTION_FILTER_OPTION.PIPELINE_EXECUTION.value]: this
+                .pipelineExecutionPolicies,
+            }
+          : {}),
       };
     },
     policies() {
@@ -152,7 +214,7 @@ export default {
       }
 
       const policies = policyTypes.map((type) =>
-        getPoliciesWithType(this.allPolicyTypes[type], POLICY_TYPE_FILTER_OPTIONS[type].text),
+        getPoliciesWithType(this.allPolicyTypes[type], this.policyTypeFilterOptions[type].text),
       );
 
       return policies.flat();
@@ -166,8 +228,11 @@ export default {
     hasSelectedPolicy() {
       return Boolean(this.selectedPolicy);
     },
+    showPolicyScope() {
+      return this.isGroup || this.glFeatures.securityPoliciesPolicyScopeProject;
+    },
     typeLabel() {
-      if (this.namespaceType === NAMESPACE_TYPES.GROUP) {
+      if (this.isGroup) {
         return this.$options.i18n.groupTypeLabel;
       }
       return this.$options.i18n.projectTypeLabel;
@@ -184,7 +249,7 @@ export default {
       );
     },
     fields() {
-      return [
+      const fields = [
         {
           key: 'status',
           label: '',
@@ -194,7 +259,7 @@ export default {
         {
           key: 'name',
           label: __('Name'),
-          thClass: 'gl-w-half',
+          thClass: this.showPolicyScope ? 'gl-w-30p' : 'gl-w-half',
           sortable: true,
         },
         {
@@ -215,6 +280,19 @@ export default {
           sortable: true,
         },
       ];
+
+      if (this.showPolicyScope) {
+        const insertIndex = fields.length - 1;
+
+        fields.splice(insertIndex, 0, {
+          key: 'scope',
+          label: s__('SecurityOrchestration|Scope'),
+          sortable: true,
+          tdAttr: { 'data-testid': 'policy-scope-cell' },
+        });
+      }
+
+      return fields;
     },
   },
   watch: {
@@ -229,6 +307,9 @@ export default {
     },
   },
   methods: {
+    showBreakingChangesIcon(deprecatedProperties) {
+      return this.glFeatures.securityPoliciesBreakingChanges && deprecatedProperties?.length > 0;
+    },
     policyListUrlArgs(source) {
       return { namespacePath: source?.namespace?.fullPath || '' };
     },
@@ -334,32 +415,50 @@ export default {
       selected-variant="primary"
       @row-selected="presentPolicyDrawer"
     >
-      <template #cell(status)="{ item: { enabled } }">
-        <gl-icon
-          v-if="enabled"
-          v-gl-tooltip="$options.i18n.statusEnabled"
-          :aria-label="$options.i18n.statusEnabled"
-          name="check-circle-filled"
-          class="gl-text-green-700"
-        />
-        <span v-else class="gl-sr-only">{{ $options.i18n.statusDisabled }}</span>
+      <template #cell(status)="{ item: { enabled, name, deprecatedProperties } }">
+        <div class="gl-display-flex gl-gap-4">
+          <gl-icon
+            v-if="enabled"
+            v-gl-tooltip="$options.i18n.statusEnabled"
+            :aria-label="$options.i18n.statusEnabled"
+            name="check-circle-filled"
+            class="gl-text-green-700"
+          />
+          <span v-else class="gl-sr-only">{{ $options.i18n.statusDisabled }}</span>
+
+          <breaking-changes-icon
+            v-if="showBreakingChangesIcon(deprecatedProperties)"
+            :id="name"
+            :deprecated-properties="deprecatedProperties"
+          />
+        </div>
       </template>
 
       <template #cell(source)="{ value: source }">
-        <gl-sprintf
+        <span
           v-if="isPolicyInherited(source) && policyHasNamespace(source)"
-          :message="$options.i18n.inheritedLabel"
+          class="gl-white-space-nowrap"
         >
-          <template #namespace>
-            <gl-link :href="getSecurityPolicyListUrl(policyListUrlArgs(source))" target="_blank">
-              {{ getPolicyText(source) }}
-            </gl-link>
-          </template>
-        </gl-sprintf>
+          <gl-sprintf :message="$options.i18n.inheritedLabel">
+            <template #namespace>
+              <gl-link :href="getSecurityPolicyListUrl(policyListUrlArgs(source))" target="_blank">
+                {{ getPolicyText(source) }}
+              </gl-link>
+            </template>
+          </gl-sprintf>
+        </span>
         <span v-else-if="isPolicyInherited(source) && !policyHasNamespace(source)">{{
           $options.i18n.inheritedShortLabel
         }}</span>
-        <span v-else>{{ typeLabel }}</span>
+        <span v-else class="gl-white-space-nowrap">{{ typeLabel }}</span>
+      </template>
+
+      <template v-if="showPolicyScope" #cell(scope)="{ item: { policyScope } }">
+        <list-component-scope
+          :policy-scope="policyScope"
+          :linked-spp-items="linkedSppItems"
+          :loading="showLoader"
+        />
       </template>
 
       <template #cell(updatedAt)="{ value: updatedAt }">

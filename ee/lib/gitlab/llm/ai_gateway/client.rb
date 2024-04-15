@@ -10,13 +10,23 @@ module Gitlab
         include ::API::Helpers::CloudConnector
         include Langsmith::RunHelpers
 
+        CLAUDE_3_SONNET = 'claude-3-sonnet-20240229'
         DEFAULT_PROVIDER = 'anthropic'
-        DEFAULT_MODEL = 'claude-2.0'
+        DEFAULT_MODEL = 'claude-2.1'
         DEFAULT_TIMEOUT = 30.seconds
         DEFAULT_TYPE = 'prompt'
         DEFAULT_SOURCE = 'GitLab EE'
+        CHAT_ENDPOINT = '/v1/chat/agent'
+
+        JWT_AUDIENCE = 'gitlab-ai-gateway'
 
         ALLOWED_PAYLOAD_PARAM_KEYS = %i[temperature max_tokens_to_sample stop_sequences].freeze
+
+        ConnectionError = Class.new(StandardError)
+
+        def self.access_token(scopes:)
+          ::CloudConnector::AccessService.new.access_token(audience: JWT_AUDIENCE, scopes: scopes)
+        end
 
         def initialize(user, tracking_context: {})
           @user = user
@@ -33,6 +43,8 @@ module Gitlab
             perform_completion_request(prompt: prompt, options: options.except(:stream))
           end
 
+          logger.info_or_debug(user, message: "Received response from AI Gateway", response: response["response"])
+
           track_prompt_size(token_size(prompt))
           track_response_size(token_size(response["response"]))
 
@@ -44,16 +56,24 @@ module Gitlab
 
           response_body = ""
 
-          perform_completion_request(prompt: prompt, options: options.merge(stream: true)) do |chunk|
+          response = perform_completion_request(prompt: prompt, options: options.merge(stream: true)) do |chunk|
             response_body += chunk
 
             yield chunk if block_given?
           end
 
-          track_prompt_size(token_size(prompt))
-          track_response_size(token_size(response_body))
+          if response.success?
+            logger.info_or_debug(user, message: "Received response from AI Gateway", response: response_body)
 
-          response_body
+            track_prompt_size(token_size(prompt))
+            track_response_size(token_size(response_body))
+
+            response_body
+          else
+            logger.error(message: "Received error from AI gateway", response: response_body)
+
+            raise ConnectionError, 'AI gateway not reachable'
+          end
         end
         traceable :stream, name: 'Request to AI Gateway', run_type: 'llm'
 
@@ -65,8 +85,8 @@ module Gitlab
           logger.info(message: "Performing request to AI Gateway", options: options)
           timeout = options.delete(:timeout) || DEFAULT_TIMEOUT
 
-          response = Gitlab::HTTP.post(
-            "#{Gitlab::AiGateway.url}/v1/chat/agent",
+          Gitlab::HTTP.post(
+            "#{Gitlab::AiGateway.url}#{endpoint_url(options)}",
             headers: request_headers,
             body: request_body(prompt: prompt, options: options).to_json,
             timeout: timeout,
@@ -75,30 +95,26 @@ module Gitlab
           ) do |fragment|
             yield fragment if block_given?
           end
-
-          logger.info_or_debug(user, message: "Received response from AI Gateway", response: response)
-
-          response
         end
 
         def enabled?
-          access_token.present?
+          chat_access_token.present?
         end
 
         def request_headers
           {
             'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
             'X-Gitlab-Authentication-Type' => 'oidc',
-            'Authorization' => "Bearer #{access_token}",
+            'Authorization' => "Bearer #{chat_access_token}",
             'Content-Type' => 'application/json',
             'X-Request-ID' => Labkit::Correlation::CorrelationId.current_or_new_id
           }.merge(cloud_connector_headers(user))
         end
 
-        def access_token
-          ::CloudConnector::AccessService.new.access_token(scopes: [:duo_chat])
+        def chat_access_token
+          self.class.access_token(scopes: [:duo_chat])
         end
-        strong_memoize_attr :access_token
+        strong_memoize_attr :chat_access_token
 
         def request_body(prompt:, options: {})
           {
@@ -133,9 +149,13 @@ module Gitlab
           content.to_s.size / 4
         end
 
+        def endpoint_url(options)
+          options.fetch(:endpoint_url, CHAT_ENDPOINT)
+        end
+
         def model
-          if Feature.enabled?(:ai_claude_2_1, user)
-            'claude-2.1'
+          if Feature.enabled?(:ai_claude_3_sonnet, user)
+            CLAUDE_3_SONNET
           else
             DEFAULT_MODEL
           end

@@ -27,6 +27,7 @@ RSpec.describe 'Analytics Dashboard', :js, feature_category: :value_stream_manag
 
     context 'with group_level_analytics_dashboard license' do
       before do
+        stub_feature_flags(ai_impact_analytics_dashboard: false)
         stub_licensed_features(group_level_analytics_dashboard: true, dora4_analytics: true, security_dashboard: true,
           cycle_analytics_for_groups: true)
 
@@ -97,6 +98,14 @@ RSpec.describe 'Analytics Dashboard', :js, feature_category: :value_stream_manag
           end
           within find_by_testid('gridstack-grid') do |panel|
             expect(panel).to have_content _('Custom Panel 1')
+          end
+        end
+
+        it 'does not render 404 when refreshing the page' do
+          visit current_path
+
+          within find_by_testid('dashboard-description') do |panel|
+            expect(panel).to have_content _('VSD from fixture')
           end
         end
       end

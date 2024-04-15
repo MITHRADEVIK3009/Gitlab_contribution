@@ -134,18 +134,33 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
   end
 
-  describe '.with_component_source_version_project_and_pipeline scope' do
+  describe '.with_component_source_version_and_project scope' do
     let_it_be(:occurrence) { create(:sbom_occurrence, component: create(:sbom_component)) }
 
     it 'pre-loads relations to avoid executing additional queries' do
-      record = described_class.with_component_source_version_project_and_pipeline.first
+      record = described_class.with_component_source_version_and_project.first
 
       queries = ActiveRecord::QueryRecorder.new do
         record.component
         record.component_version
         record.source
-        record.pipeline
         record.project
+      end
+
+      expect(queries.count).to be_zero
+    end
+  end
+
+  describe '.with_pipeline_project_and_namespace' do
+    before do
+      create(:sbom_occurrence, component: create(:sbom_component))
+    end
+
+    it 'preloads the pipeline, project, and namespace associations' do
+      record = described_class.with_pipeline_project_and_namespace.first
+
+      queries = ActiveRecord::QueryRecorder.new do
+        record.pipeline.project.namespace
       end
 
       expect(queries.count).to be_zero
@@ -298,6 +313,12 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     it 'returns records filtered by project_id' do
       expect(described_class.by_project_ids(occurrence_1.project)).to eq([occurrence_1])
     end
+  end
+
+  describe '.by_uuids' do
+    let_it_be(:occurrences) { create_list(:sbom_occurrence, 2) }
+
+    specify { expect(described_class.by_uuids(occurrences.first.uuid)).to eq([occurrences.first]) }
   end
 
   describe '.filter_by_package_managers' do
@@ -468,6 +489,27 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
         end
 
         it { is_expected.to match_array(expected_occurrences) }
+      end
+    end
+
+    context "when a member of a custom role with :read_dependency enabled" do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:role) { create(:member_role, :read_dependency, namespace: group_a) }
+
+      context "on a project level" do
+        let_it_be(:membership) { create(:project_member, :guest, source: project_b, member_role: role, user: user) }
+
+        it { is_expected.to match_array([occurrence_b]) }
+      end
+
+      context "on a group level" do
+        let_it_be(:membership) { create(:group_member, :guest, source: group_a, member_role: role, user: user) }
+
+        it { is_expected.to match_array([occurrence_a]) }
+      end
+
+      context "when the role is not assigned" do
+        it { is_expected.to be_empty }
       end
     end
   end

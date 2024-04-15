@@ -21,6 +21,12 @@ module Registrations
     def show
       return redirect_to path_for_signed_in_user if completed_welcome_step?
 
+      # We need to perform cookie migration for variant assignment from logged out to log in
+      # calling this in the controller layer gives us access to request where the
+      # signed cookie exist with the info we need for migration.
+      experiment(:signup_intent_step_one, actor: current_user).run
+      experiment(:signup_intent_step_one, actor: current_user).track(:show, label: :welcome)
+
       track_event('render')
     end
 
@@ -51,15 +57,32 @@ module Registrations
     end
 
     def update_params
+      # TODO: this is getting hit 3 times at least due to calls to it.
+      # There likely isn't any perf impact, but should we look to memoize in a
+      # future step in https://gitlab.com/gitlab-org/gitlab/-/issues/435745?
       params.require(:user)
             .permit(:role, :setup_for_company, :registration_objective, :onboarding_status_email_opt_in)
-            .merge(onboarding_status_email_opt_in: parsed_opt_in)
+            .merge(onboarding_status_params)
+    end
+
+    def onboarding_status_params
+      status_params = { onboarding_status_email_opt_in: parsed_opt_in }
+
+      return status_params unless onboarding_status.convert_to_automatic_trial?
+
+      # Now we are in automatic trial and we'll update our status as such, initial_registration_type
+      # will be how we know if they weren't a trial originally from here on out.
+      status_params
+        .merge(onboarding_status_registration_type: ::Onboarding::StatusCreateService::REGISTRATION_TYPE[:trial])
     end
 
     def passed_through_params
       update_params.slice(:role, :registration_objective)
                    .merge(params.permit(:jobs_to_be_done_other))
                    .merge(glm_tracking_params)
+                   # TODO: As the next step in https://gitlab.com/gitlab-org/gitlab/-/issues/435745, we can remove this
+                   # passing of trial once we cut over to fully use db solution as this is merely tracking initial
+                   # trial and so we can merely call that in the places that consume this.
                    .merge(params.permit(:trial))
     end
 
@@ -90,7 +113,7 @@ module Registrations
     end
 
     def successful_update_hooks
-      finish_onboarding(current_user) unless onboarding_status.continue_full_onboarding?
+      ::Onboarding::FinishService.new(current_user).execute unless onboarding_status.continue_full_onboarding?
 
       return unless onboarding_status.eligible_for_iterable_trigger?
 
@@ -99,16 +122,13 @@ module Registrations
 
     def signup_onboarding_path
       if onboarding_status.joining_a_project?
-        finish_onboarding(current_user)
+        Onboarding::FinishService.new(current_user).execute
         path_for_signed_in_user
       elsif onboarding_status.redirect_to_company_form?
-        path = new_users_sign_up_company_path(passed_through_params)
-        save_onboarding_step_url(path, current_user)
-        path
+        Onboarding::StatusStepUpdateService
+          .new(current_user, new_users_sign_up_company_path(passed_through_params)).execute[:step_url]
       else
-        path = new_users_sign_up_group_path
-        save_onboarding_step_url(path, current_user)
-        path
+        Onboarding::StatusStepUpdateService.new(current_user, new_users_sign_up_group_path).execute[:step_url]
       end
     end
 

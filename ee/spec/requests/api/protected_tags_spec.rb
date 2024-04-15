@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe API::ProtectedTags, feature_category: :source_code_management do
   let_it_be(:project) { create(:project, :repository) }
-  let_it_be(:user) { create(:user, maintainer_projects: [project]) }
+  let_it_be(:user) { create(:user, maintainer_of: project) }
 
   let(:invited_group) { create(:project_group_link, project: project).group }
   let(:project_member) { create(:project_member, project: project).user }
@@ -74,6 +74,15 @@ RSpec.describe API::ProtectedTags, feature_category: :source_code_management do
         expect(json_response['create_access_levels'].count).to eq(1)
         expect(json_response['create_access_levels'][0]['user_id']).to eq(project_member.id)
         expect(json_response['create_access_levels'][0]['access_level']).to eq(Gitlab::Access::MAINTAINER)
+      end
+
+      context 'when allowed_to_create format is incorrect' do
+        it 'returns a bad request error' do
+          post post_endpoint, params: { name: tag_name, allowed_to_create: [''] }
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['error']).to eq('allowed_to_create is invalid')
+        end
       end
 
       context 'when protected_refs_for_users feature is not available' do

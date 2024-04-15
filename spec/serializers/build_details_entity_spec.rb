@@ -147,6 +147,32 @@ RSpec.describe BuildDetailsEntity do
         end
       end
 
+      context 'when job is in debug mode' do
+        let(:pipeline) { create(:ci_pipeline, project: project) }
+
+        before do
+          pipeline.variables.build(key: 'CI_DEBUG_TRACE', value: 'true')
+        end
+
+        let(:build) { create(:ci_build, :success, pipeline: pipeline) }
+
+        let(:entity) do
+          described_class.new(build, request: request, current_user: user, project: project)
+        end
+
+        subject { entity.as_json }
+
+        it 'does have debug_mode set to true' do
+          expect(subject[:debug_mode]).to eq true
+        end
+      end
+
+      context 'when job is not in debug mode' do
+        it 'does have debug_mode set to false' do
+          expect(subject[:debug_mode]).to eq false
+        end
+      end
+
       context 'when dependency is not found' do
         let!(:build) { create(:ci_build, :pending, pipeline: pipeline, stage_idx: 2, options: { dependencies: %w[test1 test2] }) }
 

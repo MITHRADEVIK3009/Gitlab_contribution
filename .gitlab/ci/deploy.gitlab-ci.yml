@@ -53,3 +53,16 @@ gitpod-workspace-image:
     - crane auth login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
     - crane tag $CI_REGISTRY_IMAGE/$GITPOD_WORKSPACE_IMAGE:stable old_stable
     - crane tag $CI_REGISTRY_IMAGE/$GITPOD_WORKSPACE_IMAGE:main stable
+
+trigger-rollout-update-daemonset:
+  extends:
+    - .deploy-job
+    - .rules:gitlab-remote-code-changes
+  needs:
+    - build-gitlab-remote-workspace-image
+  inherit:
+    variables: false  # Otherwise variables will be messed up
+  variables:
+    RUN_ROLLOUT_UPDATE_DAEMONSET: "true"
+  trigger:
+    project: 'gitlab-org/quality/engineering-productivity-infrastructure'

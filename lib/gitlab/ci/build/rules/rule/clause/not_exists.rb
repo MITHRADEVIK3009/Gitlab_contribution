@@ -81,7 +81,13 @@ module Gitlab
             pattern_globs.none? do |glob|
               paths.any? do |path|
                 comparisons += 1
-                comparisons > MAX_PATTERN_COMPARISONS || pattern_match?(glob, path)
+                if comparisons > MAX_PATTERN_COMPARISONS
+                  return true
+                else
+                  if pattern_match?(glob, path)
+                    return false
+                  end
+                end
               end
             end
           end

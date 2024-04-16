@@ -55,7 +55,7 @@ asdf install
 
 ## How GDK manages the `.tool-versions` file
 
-The GDK clones and updates a number of Git repositories, like [`gitlab`](https://gitlab.com/gitlab-org/gitlab), [`gitlab-workhorse`](https://gitlab.com/gitlab-org/gitlab/-/tree/master/workhorse), and [`gitaly`](https://gitlab.com/gitlab-org/gitaly). Each repository has their own software requirements that their `.tool-versions` files define.
+The GDK clones and updates many Git repositories, like [`gitlab`](https://gitlab.com/gitlab-org/gitlab), [`gitlab-workhorse`](https://gitlab.com/gitlab-org/gitlab/-/tree/master/workhorse), and [`gitaly`](https://gitlab.com/gitlab-org/gitaly). Each repository has their own software requirements that their `.tool-versions` files define.
 
 The GDK only requires Shell and Ruby, with Ruby being the only additional software required and defined in [`.tool-versions-gdk`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.tool-versions-gdk).
 

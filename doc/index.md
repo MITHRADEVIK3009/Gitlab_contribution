@@ -287,3 +287,18 @@ quickly again by:
 
 1. In the parent folder for GDK, run [`git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git`](#install-dependencies-manually).
 1. In the new directory, run [`gdk install`](#use-gdk-to-install-gitlab).
+
+## Removing GDK
+
+You can completely remove the GDK by shutting it down and deleting the parent directory.
+
+From the root of your GDK install:
+
+```shell
+gdk stop
+cd ..
+rm -rf gitlab-development-kit
+```
+
+You might want to use a tool like [`git-recon`](https://gitlab.com/leipert-projects/git-recon)
+to make sure you don't have uncommitted or unpushed work in any project inside the GDK folder.

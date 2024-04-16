@@ -22,6 +22,9 @@ module Gitlab
           entry :exists, Entry::Rules::Rule::Exists,
             description: 'File exists condition rule.'
 
+          entry :NotExists, Entry::Rules::Rule::NotExists,
+          description: 'File not exists condition rule.'
+
           entry :variables, Entry::Variables,
             description: 'Environment variables to define for rule conditions.'
 

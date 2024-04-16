@@ -2,7 +2,7 @@
 
 # This script is executed on every Gitpod workspace start.
 # https://www.gitpod.io/docs/config-start-tasks/
-
+#
 # This script can be controlled with the following env vars:
 # - GITLAB_UPDATE_GDK=true         update GDK on every workspace start
 # - GITLAB_RUN_DB_MIGRATIONS=true  run DB migrations on every workspace start

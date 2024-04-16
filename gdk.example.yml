@@ -496,6 +496,6 @@ zoekt:
   index_port_dev: 6080
   index_port_test: 6060
   indexer_version: main
-  version: fcb279ae404c0aa102121b28257143ad16e77482
+  version: 52a28e3f9e9ef94a44d6d58deccf49e00c8fa59f
   web_port_dev: 6090
   web_port_test: 6070

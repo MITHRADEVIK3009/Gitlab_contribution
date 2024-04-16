@@ -2141,9 +2141,6 @@ RSpec.describe Issue, feature_category: :team_planning do
           project: issue.project,
           note: "The Ultimate Answer to Life, The Universe and Everything is...42!"
         )
-        issue.update_search_data!
-        issue.reload
-
         expect(issue.search_data.search_vector).to match(/'answer':12C/)
         expect(issue.search_data.search_vector).to match(/'univers':16C/)
         expect(issue.search_data.search_vector).to match(/'ultim':11C/)
@@ -2157,12 +2154,8 @@ RSpec.describe Issue, feature_category: :team_planning do
           project: issue.project,
           note: "I've been talking to the ships computer"
         )
-
-        issue.update_search_data!
-        issue.reload
-
-        expect(issue.search_data.search_vector).not_to match(/'comput':17C/)
-        expect(issue.search_data.search_vector).not_to match(/'ship':16C/)
+        expect(issue.search_data.search_vector).not_to match(/'comput'/)
+        expect(issue.search_data.search_vector).not_to match(/'ship'/)
       end
 
       it "does not include text from internal notes" do
@@ -2173,13 +2166,9 @@ RSpec.describe Issue, feature_category: :team_planning do
           project: issue.project,
           note: "I wonder if it wants to be my friend!"
         )
-
-        issue.update_search_data!
-        issue.reload
-
-        expect(issue.search_data.search_vector).not_to match(/'wonder':11C/)
-        expect(issue.search_data.search_vector).not_to match(/'want':14C/)
-        expect(issue.search_data.search_vector).not_to match(/'friend':18C/)
+        expect(issue.search_data.search_vector).not_to match(/'wonder'/)
+        expect(issue.search_data.search_vector).not_to match(/'want'/)
+        expect(issue.search_data.search_vector).not_to match(/'friend'/)
       end
     end
   end

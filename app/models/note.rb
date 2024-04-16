@@ -196,6 +196,7 @@ class Note < ApplicationRecord
   before_create :set_internal_flag
   after_save :keep_around_commit, if: :for_project_noteable?, unless: -> { importing? || skip_keep_around_commits }
   after_save :touch_noteable, unless: :importing?
+  after_save :reload_issue_search_data, if: :for_issue?
   after_commit :notify_after_create, on: :create
   after_commit :notify_after_destroy, on: :destroy
 
@@ -922,6 +923,10 @@ class Note < ApplicationRecord
 
   def set_internal_flag
     self.internal = confidential if confidential
+  end
+
+  def reload_issue_search_data
+    noteable.update_search_data!
   end
 end
 

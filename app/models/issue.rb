@@ -303,7 +303,11 @@ class Issue < ApplicationRecord
   end
 
   def notes_content
-    Note.where(Note.arel_table[:noteable_id].eq(id)).pluck("note").join(" ")
+    note_table = Note.arel_table
+    Note.where(note_table[:noteable_id].eq(id))
+        .where(note_table[:system].eq(false))
+        .where(note_table[:internal].eq(false))
+        .pluck("note").join(" ")
   end
 
   def self.participant_includes

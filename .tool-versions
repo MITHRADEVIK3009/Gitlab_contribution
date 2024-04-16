@@ -16,10 +16,10 @@ golang 1.21.7
 minio 2022-07-15T03-44-22Z
 
 # nodejs:
-#   18.17.0:
+#   20.12.2:
 #     - .tool-versions-gdk
 #
-nodejs 18.17.0
+nodejs 20.12.2
 
 # postgres:
 #   14.9:

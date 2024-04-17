@@ -32,7 +32,7 @@ RSpec.describe 'General visibility level', feature_category: :groups_and_project
     it 'shows warning of restricted visibility levels' do
       visit edit_group_path(parent_group)
 
-      expect(page).to have_content('The following visibility level have been restricted by the administrator: Public')
+      expect(page).to have_content('The following visibility level has been restricted by the administrator: Public')
     end
   end
 

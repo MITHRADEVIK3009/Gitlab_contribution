@@ -51485,7 +51485,7 @@ msgstr[1] ""
 msgid "The following personal access tokens have expired:"
 msgstr ""
 
-msgid "The following visibility level have been restricted by the administrator:"
+msgid "The following visibility level has been restricted by the administrator:"
 msgid_plural "The following visibility levels have been restricted by the administrator:"
 msgstr[0] ""
 msgstr[1] ""

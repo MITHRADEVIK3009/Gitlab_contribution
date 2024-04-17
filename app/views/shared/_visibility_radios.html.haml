@@ -12,5 +12,5 @@
 - if any_visibility_levels_restricted?
   = render Pajamas::AlertComponent.new(variant: :warning, dismissible: false, alert_options: { class: 'gl-my-5' }) do |c|
     - c.with_body do
-      = n_('The following visibility level have been restricted by the administrator:', 'The following visibility levels have been restricted by the administrator:', restricted_visibility_levels.length)
+      = n_('The following visibility level has been restricted by the administrator:', 'The following visibility levels have been restricted by the administrator:', restricted_visibility_levels.length)
       = restricted_visibility_levels.map { |level| group_visibility_level_name(level) }.join(', ')

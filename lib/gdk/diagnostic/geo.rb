@@ -6,36 +6,23 @@ module GDK
       TITLE = 'Geo'
 
       def success?
-        @success ||= if geo_primary?
-                       geo_enabled?
-                     elsif geo_secondary?
-                       geo_enabled? && geo_database_exists?
+        @success ||= if geo_enabled?
+                       geo_secondary? ? geo_database_exists? : !geo_database_exists?
                      else
-                       (!geo_enabled? && !geo_database_exists?)
+                       !geo_database_exists?
                      end
       end
 
       def detail
         return if success?
 
-        if geo_primary?
-          <<~MESSAGE
-            GDK could be a Geo primary node. However, geo.enabled is not set to true in your gdk.yml.
-            Update your gdk.yml to set geo.enabled to true.
+        <<~MESSAGE
+          There is a mismatch in your Geo configuration.
 
-            #{geo_howto_url}
-          MESSAGE
-        elsif geo_secondary?
-          <<~MESSAGE
-            GDK is a Geo secondary node. #{database_yml_file} contains the geo database settings but
-            geo.enabled is not set to true in your gdk.yml.
-
-            Either update your gdk.yml to set geo.enabled to true or remove
-            the geo database settings from #{database_yml_file}
-
-            #{geo_howto_url}
-          MESSAGE
-        end
+          #{geo_mismatch_description}
+          Please run `gdk reconfigure` to apply settings in gdk.yml.
+          For more details, please refer to #{geo_howto_url}.
+        MESSAGE
       end
 
       private
@@ -46,10 +33,6 @@ module GDK
 
       def geo_secondary?
         config.geo.secondary
-      end
-
-      def geo_primary?
-        !geo_secondary?
       end
 
       def database_yml_file
@@ -77,6 +60,22 @@ module GDK
 
       def geo_howto_url
         'https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/geo.md'
+      end
+
+      def geo_mismatch_description
+        if !geo_enabled? && geo_database_exists?
+          <<~MESSAGE
+            Geo is disabled in GDK, but `#{database_yml_file}` contains geo database.
+          MESSAGE
+        elsif geo_enabled? && !geo_secondary? && geo_database_exists?
+          <<~MESSAGE
+            Geo is enabled in GDK, but not as a secondary node, so `#{database_yml_file}` should not contain geo database.
+          MESSAGE
+        elsif geo_enabled? && geo_secondary? && !geo_database_exists?
+          <<~MESSAGE
+            Geo is enabled in GDK as a secondary, but `#{database_yml_file}` does not contain geo database.
+          MESSAGE
+        end
       end
     end
   end

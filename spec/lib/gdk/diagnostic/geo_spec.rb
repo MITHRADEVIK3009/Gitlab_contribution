@@ -55,45 +55,65 @@ RSpec.describe GDK::Diagnostic::Geo do
   end
 
   describe '#success?' do
-    context 'with GDK primary' do
+    context 'when geo.enabled is false' do
       before do
-        stub_geo_primary
+        stub_geo_enabled(false)
       end
 
-      context 'when geo.enabled is set to true' do
-        include_examples 'with Geo diagnostic success', true, true
+      context 'and Geo database does not exist' do
+        include_examples 'with Geo diagnostic success', false, true
       end
 
-      context 'when geo.enabled is set to false' do
-        include_examples 'with Geo diagnostic success', false, false
+      context 'and Geo database exists' do
+        before do
+          stub_database_yml_content(geo_content)
+        end
+
+        it 'returns false' do
+          expect(geo_diagnostic.success?).to be(false)
+        end
       end
     end
 
-    context 'with GDK secondary' do
+    context 'when geo.enabled is true and geo.secondary is true' do
       before do
+        stub_geo_enabled(true)
         stub_geo_secondary
       end
 
-      context 'when geo.enabled is set to true' do
-        context 'with Geo database settings' do
-          it_behaves_like 'with Geo diagnostic success' do
-            let(:geo_enabled) { true }
-            let(:expected_result) { true }
-            let(:database_settings) { geo_content }
-          end
-        end
-
-        context 'without Geo database settings' do
-          it_behaves_like 'with Geo diagnostic success' do
-            let(:geo_enabled) { true }
-            let(:expected_result) { false }
-            let(:database_settings) { default_content }
-          end
-        end
+      context 'and Geo database does not exist' do
+        include_examples 'with Geo diagnostic success', true, false
       end
 
-      context 'when geo.enabled is set to false' do
-        include_examples 'with Geo diagnostic success', false, false
+      context 'and Geo database exists' do
+        before do
+          stub_database_yml_content(geo_content)
+        end
+
+        it 'returns true' do
+          expect(geo_diagnostic.success?).to be(true)
+        end
+      end
+    end
+
+    context 'when geo.enabled is true and geo.secondary is false' do
+      before do
+        stub_geo_enabled(true)
+        stub_geo_primary
+      end
+
+      context 'and Geo database does not exist' do
+        include_examples 'with Geo diagnostic success', true, true
+      end
+
+      context 'and Geo database exists' do
+        before do
+          stub_database_yml_content(geo_content)
+        end
+
+        it 'returns false' do
+          expect(geo_diagnostic.success?).to be(false)
+        end
       end
     end
   end
@@ -114,41 +134,68 @@ RSpec.describe GDK::Diagnostic::Geo do
     end
 
     context 'when #success? returns false' do
-      context 'with GDK primary' do
+      context 'when geo.enabled is false and Geo database exists' do
         let(:success) { false }
 
         before do
-          stub_geo_primary
+          stub_geo_enabled(false)
+          stub_database_yml_content(geo_content)
         end
 
         it 'returns a message advising how to detail with the situation' do
           expected_detail = <<~MESSAGE
-            GDK could be a Geo primary node. However, geo.enabled is not set to true in your gdk.yml.
-            Update your gdk.yml to set geo.enabled to true.
+            There is a mismatch in your Geo configuration.
 
-            https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/geo.md
+            Geo is disabled in GDK, but `/home/git/gdk/gitlab/config/database.yml` contains geo database.
+
+            Please run `gdk reconfigure` to apply settings in gdk.yml.
+            For more details, please refer to https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/geo.md.
           MESSAGE
 
           expect(geo_diagnostic.detail).to eq(expected_detail)
         end
       end
 
-      context 'with GDK secondary' do
+      context 'when geo.enabled is true and geo.secondary is true and Geo database does not exist' do
         let(:success) { false }
 
         before do
+          stub_geo_enabled(true)
           stub_geo_secondary
+          stub_database_yml_content(default_content)
         end
 
         it 'returns a message advising how to detail with the situation' do
           expected_detail = <<~MESSAGE
-            GDK is a Geo secondary node. #{database_yml_file} contains the geo database settings but
-            geo.enabled is not set to true in your gdk.yml.
+            There is a mismatch in your Geo configuration.
 
-            Either update your gdk.yml to set geo.enabled to true or remove
-            the geo database settings from #{database_yml_file}
+            Geo is enabled in GDK as a secondary, but `/home/git/gdk/gitlab/config/database.yml` does not contain geo database.
 
-            https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/geo.md
+            Please run `gdk reconfigure` to apply settings in gdk.yml.
+            For more details, please refer to https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/geo.md.
+          MESSAGE
+
+          expect(geo_diagnostic.detail).to eq(expected_detail)
+        end
+      end
+
+      context 'when geo.enabled is true and geo.secondary is false and Geo database exists' do
+        let(:success) { false }
+
+        before do
+          stub_geo_enabled(true)
+          stub_geo_primary
+          stub_database_yml_content(geo_content)
+        end
+
+        it 'returns a message advising how to detail with the situation' do
+          expected_detail = <<~MESSAGE
+            There is a mismatch in your Geo configuration.
+
+            Geo is enabled in GDK, but not as a secondary node, so `/home/git/gdk/gitlab/config/database.yml` should not contain geo database.
+
+            Please run `gdk reconfigure` to apply settings in gdk.yml.
+            For more details, please refer to https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/geo.md.
           MESSAGE
 
           expect(geo_diagnostic.detail).to eq(expected_detail)

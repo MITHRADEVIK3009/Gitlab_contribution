@@ -29,7 +29,7 @@ The following installation methods are supported, actively maintained, and teste
 
 #### Local
 
-Requires at least 16 GB RAM and 15 GB disk space.
+Requires at least 16 GB RAM and 30 GB disk space.
 Available for [supported platforms](#supported-platforms).
 
 - [One-line installation](doc/index.md#one-line-installation).

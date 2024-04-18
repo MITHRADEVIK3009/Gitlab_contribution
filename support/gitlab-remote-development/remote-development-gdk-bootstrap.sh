@@ -61,7 +61,7 @@ install_gems() {
 
 clone_gitlab() {
   echo "Cloning gitlab-org/gitlab"
-  git clone https://gitlab.com/gitlab-org/gitlab.git
+  make gitlab/.git
   cp "${WORKSPACE_DIR_NAME}/gitlab-development-kit/secrets.yml" gitlab/config
 }
 

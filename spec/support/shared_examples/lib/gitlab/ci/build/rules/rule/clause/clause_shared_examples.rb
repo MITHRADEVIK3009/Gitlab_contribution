@@ -29,7 +29,6 @@ RSpec.shared_examples 'a glob matching rule' do
   end
 end
 
-
 # frozen_string_literal: true
 
 RSpec.shared_examples 'a glob not matching rule' do

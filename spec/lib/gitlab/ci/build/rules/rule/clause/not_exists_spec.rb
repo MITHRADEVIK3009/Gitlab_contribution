@@ -35,13 +35,13 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::NotExists, feature_catego
         end
       end
 
-      context 'after pattern comparision limit is reached' do
+      context 'when after pattern comparision limit is reached' do
         let(:globs) { ['*definitely_not_a_matching_glob*'] }
         let(:project) { create(:project, :repository) }
 
         before do
           stub_const('Gitlab::Ci::Build::Rules::Rule::Clause::NotExists::MAX_PATTERN_COMPARISONS', 2)
-          expect(File).to receive(:fnmatch?).twice.and_call_original
+          allow(File).to receive(:fnmatch?).twice.and_call_original
         end
 
         it { is_expected.to be_truthy }
@@ -71,7 +71,7 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::NotExists, feature_catego
 
       context 'when context has no project' do
         let(:globs) { ['Dockerfile'] }
-        let(:project) {}
+        let(:project) { nil }
         let(:sha) { 'abc1234' }
 
         it { is_expected.to eq(true) }

@@ -51345,6 +51345,9 @@ msgstr ""
 msgid "The current user is not authorized to update the pipeline trigger token"
 msgstr ""
 
+msgid "The current user must have at least the Developer role to view this job log because %{debugLinkStart}debug logging%{debugLinkEnd} was enabled."
+msgstr ""
+
 msgid "The data in this pipeline is too old to be rendered as a graph. Please check the Jobs tab to access historical data."
 msgstr ""
 

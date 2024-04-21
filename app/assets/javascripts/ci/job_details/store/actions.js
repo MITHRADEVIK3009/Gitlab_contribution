@@ -283,8 +283,11 @@ export const receiveJobLogUnauthorizedError = ({ dispatch, state }) => {
   if (state.job.debug_mode) {
     createAlert({
       message: __(
-        "You must have developer or higher permissions in the associated project to view job logs when debug trace is enabled. To disable debug trace, set the 'CI_DEBUG_TRACE' and 'CI_DEBUG_SERVICES' variables to 'false' in your pipeline configuration or CI/CD settings. If you must view this job log, a project maintainer or owner must add you to the project with developer permissions or higher.",
+        'The current user must have at least the Developer role to view this job log because %{debugLinkStart}debug logging%{debugLinkEnd} was enabled.',
       ),
+      messageLinks: {
+        debugLink: '../../../../../help/ci/variables/index#enable-debug-logging',
+      },
     });
   } else {
     createAlert({

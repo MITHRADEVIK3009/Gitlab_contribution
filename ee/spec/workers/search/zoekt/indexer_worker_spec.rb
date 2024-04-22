@@ -6,7 +6,7 @@ RSpec.describe ::Search::Zoekt::IndexerWorker, feature_category: :global_search 
   let_it_be(:project) { create(:project, :repository) }
   let(:use_zoekt) { true }
 
-  indexer_worker(:worker) { described_class.new }
+  subject(:worker) { described_class.new }
 
   before do
     # Mocking Project.find simplifies the stubs on project.use_zoekt? and
@@ -91,7 +91,7 @@ RSpec.describe ::Search::Zoekt::IndexerWorker, feature_category: :global_search 
       let(:options) { { "force" => true } }
 
       it 'skips index and schedules a job' do
-        expect(indexer_worker).to receive(:in_lock)
+        expect(worker).to receive(:in_lock)
           .with(
             "Search::Zoekt::IndexerWorker/#{project.id}",
             ttl: (Search::Zoekt::IndexerWorker::TIMEOUT + 1.minute),

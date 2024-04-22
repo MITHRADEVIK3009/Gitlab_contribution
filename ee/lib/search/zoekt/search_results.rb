@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module Gitlab
+module Search
   module Zoekt
     class SearchResults
       include ActionView::Helpers::NumberHelper
@@ -136,7 +136,7 @@ module Gitlab
       # @param options [Hash] additional options
       # @param page_limit [Integer] maximum number of pages we parse
       # @return [Array<Hash, Integer>] the results and total count
-      def zoekt_search(query, per_page:, options:, page_limit:)
+      def zoekt_search(query, per_page:, options:, page_limit:) # rubocop:disable Lint/UnusedMethodArgument -- https://gitlab.com/gitlab-community/gitlab/-/commit/f4fa78e183dea282f7f6ff5b2d14842f093d7ca0#43af7915240dd044f21c0cc91390456ff4913638_128_133
         response = if node_id
                      ::Gitlab::Search::Zoekt::Client.search(
                        query,
@@ -190,7 +190,9 @@ module Gitlab
             results[current_page] ||= []
             results[current_page] << {
               project_id: project_id,
-              content: [match[:Before], match[:Line], match[:After]].compact.map { |l| Base64.decode64(l) }.join("\n"),
+              content: [match[:Before], match[:Line], match[:After]].compact.map do |l|
+                         Base64.decode64(l)
+                       end.join("\n"),
               line: match[:LineNumber],
               path: file[:FileName]
             }
@@ -233,9 +235,9 @@ module Gitlab
       def yield_each_zoekt_search_result(response, preload_method, total_count)
         return [[], total_count] if total_count == 0 || response.blank?
 
-        project_ids = response.pluck(:project_id).uniq # rubocop:disable CodeReuse/ActiveRecord
+        project_ids = response.pluck(:project_id).uniq # rubocop:disable CodeReuse/ActiveRecord -- Array#pluck
         projects = Project.with_route.id_in(project_ids)
-        projects = projects.public_send(preload_method) if preload_method # rubocop:disable GitlabSecurity/PublicSend
+        projects = projects.public_send(preload_method) if preload_method # rubocop:disable GitlabSecurity/PublicSend -- Method calls are forwarded
         projects = projects.index_by(&:id)
 
         items = response.map do |result|

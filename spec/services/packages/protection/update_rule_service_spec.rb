@@ -53,6 +53,32 @@ RSpec.describe Packages::Protection::UpdateRuleService, '#execute', feature_cate
 
   it_behaves_like 'a successful service response with side effect'
 
+  context 'with invalid params' do
+    using RSpec::Parameterized::TableSyntax
+
+    # rubocop:disable Layout/LineLength, Layout/ArrayAlignment -- Avoid formatting to keep one-line table syntax
+    where(:params_invalid, :message_expected) do
+      { repository_path_pattern: '' }                                                    | ["Repository path pattern can't be blank",
+                                                                                            "Repository path pattern should be a valid container repository path with optional wildcard characters.",
+                                                                                            "Repository path pattern should start with the project's full path"]
+      { repository_path_pattern: 'wrong-project-scope/repository-path' }                 | ["Repository path pattern should start with the project's full path"]
+      lazy { { repository_path_pattern: "#{project.full_path}/path-invalid-chars-#@" } } | ["Repository path pattern should be a valid container repository path with optional wildcard characters."]
+      { minimum_access_level_for_delete: 1000 }                                          | "'1000' is not a valid minimum_access_level_for_delete"
+      { minimum_access_level_for_push: 1000 }                                            | "'1000' is not a valid minimum_access_level_for_push"
+    end
+    # rubocop:enable Layout/LineLength, Layout/ArrayAlignment
+
+    with_them do
+      let(:params) do
+        super().merge(params_invalid)
+      end
+
+      it_behaves_like 'an erroneous service response with side effect', message: params[:message_expected]
+
+      it { is_expected.to have_attributes message: message_expected }
+    end
+  end
+
   context 'with disallowed params' do
     let(:params) { super().merge!(project_id: 1, unsupported_param: 'unsupported_param_value') }
 

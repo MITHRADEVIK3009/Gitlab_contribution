@@ -61,6 +61,23 @@ RSpec.describe Packages::Protection::CreateRuleService, '#execute', feature_cate
       it_behaves_like 'an erroneous service response with side effect',
         message: "'unknown_package_type' is not a valid package_type"
     end
+
+    context 'with multiple errors' do
+      let(:params) do
+        {
+          package_name_pattern: '',
+          package_type: nil,
+          push_protected_up_to_access_level: nil
+        }
+      end
+
+      it_behaves_like 'an erroneous service response with side effect',
+        message: [
+          "Package name pattern can't be blank",
+          "Package type can't be blank",
+          "Push protected up to access level can't be blank"
+        ]
+    end
   end
 
   context 'with existing PackageProtectionRule' do

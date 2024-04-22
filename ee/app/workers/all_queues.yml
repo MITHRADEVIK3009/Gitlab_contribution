@@ -1974,6 +1974,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_indexer
+  :worker_name: Search::Zoekt::IndexerWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: search_zoekt_namespace_indexer
   :worker_name: Search::Zoekt::NamespaceIndexerWorker
   :feature_category: :global_search
@@ -2366,15 +2375,6 @@
   :feature_category: :team_planning
   :has_external_dependencies: false
   :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-- :name: zoekt_indexer
-  :worker_name: Zoekt::IndexerWorker
-  :feature_category: :global_search
-  :has_external_dependencies: false
-  :urgency: :throttled
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true

@@ -18,7 +18,7 @@ module Pajamas
       @item = item
       @alt = alt
       @class = binding.local_variable_get(:class)
-      @size = filter_attribute(size.to_i, SIZE_OPTIONS, default: 64)
+      @size = filter_attribute(size.to_i, SIZE_OPTIONS, default: Groups::GroupMembersHelper::AVATAR_SIZE)
       @avatar_options = avatar_options
     end
 

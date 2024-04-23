@@ -28,7 +28,7 @@ module API
         mutually_exclusive :ref, :dry_run_ref
 
         optional :source, type: String, values: ::Ci::Pipeline.sources.keys, default: 'push', desc: 'Set what will be the source of the simulated pipeline. Can be one of: push, web, schedule, api, external, chat, webide, merge_request_event, external_pull_request_event, parent_pipeline, trigger, or pipeline. Defaults to push'
-        optional :variables, type: Array, desc: 'Array of variables available in the pipeline' do
+        optional :variables, type: Array, default: [], desc: 'Array of variables available in the pipeline' do
           optional :key, type: String, desc: 'The key of the variable', documentation: { example: 'UPLOAD_TO_S3' }
           optional :value, type: String, desc: 'The value of the variable', documentation: { example: 'true' }
           optional :variable_type, type: String, values: ::Ci::PipelineVariable.variable_types.keys, default: 'env_var', desc: 'The type of variable, must be one of env_var or file. Defaults to env_var'
@@ -67,6 +67,13 @@ module API
         optional :include_jobs, type: Boolean, desc: 'If the list of jobs that would exist in a static check or pipeline
         simulation should be included in the response. This is false by default'
         optional :ref, type: String, desc: 'When dry_run is true, sets the branch or tag to use. Defaults to the project’s default branch when not set'
+
+        optional :source, type: String, values: ::Ci::Pipeline.sources.keys, default: 'push', desc: 'Set what will be the source of the simulated pipeline. Can be one of: push, web, schedule, api, external, chat, webide, merge_request_event, external_pull_request_event, parent_pipeline, trigger, or pipeline. Defaults to push'
+        optional :variables, type: Array, default: [], desc: 'Array of variables available in the pipeline' do
+          optional :key, type: String, desc: 'The key of the variable', documentation: { example: 'UPLOAD_TO_S3' }
+          optional :value, type: String, desc: 'The value of the variable', documentation: { example: 'true' }
+          optional :variable_type, type: String, values: ::Ci::PipelineVariable.variable_types.keys, default: 'env_var', desc: 'The type of variable, must be one of env_var or file. Defaults to env_var'
+        end
       end
 
       post ':id/ci/lint', urgency: :low do
@@ -74,7 +81,7 @@ module API
 
         result = Gitlab::Ci::Lint
           .new(project: user_project, current_user: current_user)
-          .validate(params[:content], dry_run: params[:dry_run], ref: params[:ref] || user_project.default_branch)
+          .validate(params[:content], dry_run: params[:dry_run], ref: params[:ref] || user_project.default_branch, source: params[:source], variables_attributes: params[:variables])
 
         status 200
         present result, with: Entities::Ci::Lint::Result, current_user: current_user, include_jobs: params[:include_jobs]

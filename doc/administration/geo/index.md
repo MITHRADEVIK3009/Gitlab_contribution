@@ -10,72 +10,41 @@ DETAILS:
 **Tier:** Premium, Ultimate
 **Offering:** Self-managed
 
-Geo is the solution for widely distributed development teams and for providing
-a warm-standby as part of a disaster recovery strategy.
-
 WARNING:
-Geo undergoes significant changes from release to release. Upgrades are
-supported and [documented](#upgrading-geo), but you should ensure that you're
-using the right version of the documentation for your installation.
+Geo undergoes significant changes with each version. If you choose to upgrade Geo, you must follow version-specific upgrade steps. For more information, see [Upgrading Geo](#upgrading-geo). For more information, see [Geo](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/administration/geo/index.md) and choose the appropriate release from the **Switch branch/tag** dropdown list. For example, [`v13.7.6-ee`](https://gitlab.com/gitlab-org/gitlab/-/blob/v13.7.6-ee/doc/administration/geo/index.md).
 
-Fetching large repositories can take a long time for teams and runners located far from a single GitLab instance.
+Geo is the solution for widely distributed development teams and for providing a warm-standby as part of a disaster recovery strategy. Geo provides local caches that can be placed geographically close to remote teams to serve read requests. Developers can contribute ideas and work in parallel from any location. This might reduce the time it takes to clone and fetch large repositories and projects from minutes to seconds. 
 
-Geo provides local caches that can be placed geographically close to remote teams which can serve read requests. This can reduce the time it takes
-to clone and fetch large repositories, speeding up development and increasing the productivity of your remote teams.
+You can reference the Geo Glossary to better understand vocabularily related to Geo. For more information, see the [Geo Glossary](glossary.md).
 
-Geo secondary sites transparently proxy write requests to the primary site. All Geo sites can be configured to respond to a single GitLab URL, to deliver a consistent, seamless, and comprehensive experience whichever site the user lands on.
+Use Geo to:
 
-To make sure you're using the right version of the documentation, go to [the Geo page on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/administration/geo/index.md) and choose the appropriate release from the **Switch branch/tag** dropdown list. For example, [`v13.7.6-ee`](https://gitlab.com/gitlab-org/gitlab/-/blob/v13.7.6-ee/doc/administration/geo/index.md).
-
-Geo uses a set of defined terms that are described in the [Geo Glossary](glossary.md).
-Be sure to familiarize yourself with those terms.
-
-## Use cases
-
-Implementing Geo provides the following benefits:
-
-- Reduce from minutes to seconds the time taken for your distributed developers to clone and fetch large repositories and projects.
-- Enable all of your developers to contribute ideas and work in parallel, no matter where they are.
+- Clone and fetch projects and read data directly in the GitLab web interface. For more information, see [Known issues](#known-issues)).
+- Mitigate slow remote connections of distributed teams.
+- Reduce loading time for automated tasks, custom integrations, and internal workflows.
 - Balance the read-only load between your **primary** and **secondary** sites.
+- Quickly switch to a **secondary** site in a disaster recovery scenario. For more information on disaster recovery, see [Disaster recovery](disaster_recovery/index.md).
+- Perform planned failover to a **secondary** site. For more information, see [Planned failover](disaster_recovery/planned_failover.md).
 
-In addition, it:
+## Geo secondary and primary sites
 
-- Can be used for cloning and fetching projects, in addition to reading any data available in the GitLab web interface (see [limitations](#limitations)).
-- Overcomes slow connections between distant offices, saving time by improving speed for distributed teams.
-- Helps reducing the loading time for automated tasks, custom integrations, and internal workflows.
-- Can quickly fail over to a **secondary** site in a [disaster recovery](disaster_recovery/index.md) scenario.
-- Allows [planned failover](disaster_recovery/planned_failover.md) to a **secondary** site.
+Geo secondary sites transparently proxy write requests to the primary site. All Geo sites can be configured to respond to a single GitLab URL, to deliver a consistent, seamless, and comprehensive experience at any site the user accesses. When Geo is configured, the original instance is known as the **primary** site, and replicating sites are known as **secondary** sites.
 
-Geo provides:
+Geo secondary sites provide:
 
 - A complete GitLab experience on **Secondary** sites: Maintain one **primary** GitLab site while enabling **secondary** sites with full read and write and UI experience for each of your distributed teams.
 - Authentication system hooks: **Secondary** sites receive all authentication data (like user accounts and logins) from the **primary** instance.
 
+**Secondary** sites talk to the **primary** site to:
+
+- Get user data for logins (API).
+- Replicate repositories, LFS Objects, and Attachments (HTTPS + JWT).
+
+The primary site doesn't notify secondary sites of changes (API). You can push directly to a **secondary** site (for both HTTP and SSH.
+
 ### Gitaly Cluster
 
-Geo should not be confused with [Gitaly Cluster](../gitaly/praefect.md). For more information about
-the difference between Geo and Gitaly Cluster, see [Comparison to Geo](../gitaly/index.md#comparison-to-geo).
-
-## How it works
-
-Your Geo instance can be used for cloning and fetching projects, in addition to reading any data. This makes working with large repositories over large distances much faster.
-
-![Geo overview](replication/img/geo_overview.png)
-
-When Geo is enabled, the:
-
-- Original instance is known as the **primary** site.
-- Replicating sites are known as **secondary** sites.
-
-Keep in mind that:
-
-- **Secondary** sites talk to the **primary** site to:
-  - Get user data for logins (API).
-  - Replicate repositories, LFS Objects, and Attachments (HTTPS + JWT).
-- The **primary** site doesn't talk to **secondary** sites to notify for changes (API).
-- You can push directly to a **secondary** site (for both HTTP and SSH,
-  including Git LFS).
-- There are [limitations](#limitations) when using Geo.
+Geo and Gitaly CLuster are distinct features within GitLab. To view how Geo differs from Gitaly Cluster, see [Comparison to Geo](../gitaly/index.md#comparison-to-geo). For more information on Gitaly Cluster, see [Praefect](../gitaly/praefect.md).
 
 ### Architecture
 
@@ -192,12 +161,12 @@ When something is marked to be updated in the tracking database instance, asynch
 
 This new architecture allows GitLab to be resilient to connectivity issues between the sites. It doesn't matter how long the **secondary** site is disconnected from the **primary** site as it is able to replay all the events in the correct order and become synchronized with the **primary** site again.
 
-## Limitations
+## Known issues
 
 WARNING:
-This list of limitations only reflects the latest version of GitLab. If you are using an older version, extra limitations may be in place.
+Issues might vary by version. To search for other existing issues or create a new issue, see [Issues](https://gitlab.com/gitlab-org/gitlab/-/issues).
 
-- Pushing directly to a **secondary** site redirects (for HTTP) or proxies (for SSH) the request to the **primary** site instead of [handling it directly](https://gitlab.com/gitlab-org/gitlab/-/issues/1381). The limitation is that you cannot use Git over HTTP with credentials embedded in the URI, for example, `https://user:personal-access-token@secondary.tld`. For more information, see how to [use a Geo Site](replication/usage.md).
+- Pushing directly to a **secondary** site redirects HTTP requests or proxies SSH requests to the **primary** site instead of handling them directly. Git over HTTP with credentials embedded in the URI, for example, `https://user:personal-access-token@secondary.tld`, is not supported. To view progress on this issue, see [issue 1381](https://gitlab.com/gitlab-org/gitlab/-/issues/1381). For more information on how to use a Geo Site, see [using a Geo Site](replication/usage.md).
 - The **primary** site has to be online for OAuth login to happen. Existing sessions and Git are not affected. Support for the **secondary** site to use an OAuth provider independent from the primary is [being planned](https://gitlab.com/gitlab-org/gitlab/-/issues/208465).
 - The installation takes multiple manual steps that together can take about an hour depending on circumstances. Consider using the
   [GitLab Environment Toolkit](https://gitlab.com/gitlab-org/gitlab-environment-toolkit) Terraform and Ansible scripts to deploy and operate production
@@ -208,14 +177,14 @@ This list of limitations only reflects the latest version of GitLab. If you are 
 - [Selective synchronization](replication/configuration.md#selective-synchronization) only limits what repositories and files are replicated. The entire PostgreSQL data is still replicated. Selective synchronization is not built to accommodate compliance / export control use cases.
 - [Pages access control](../../user/project/pages/pages_access_control.md) doesn't work on secondaries. See [GitLab issue #9336](https://gitlab.com/gitlab-org/gitlab/-/issues/9336) for details.
 - [Disaster recovery](disaster_recovery/index.md) for deployments that have multiple secondary sites causes downtime due to the need to perform complete re-synchronization and re-configuration of all non-promoted secondaries to follow the new primary site.
-- For Git over SSH, to make the project clone URL display correctly regardless of which site you are browsing, secondary sites must use the same port as the primary. [GitLab issue #339262](https://gitlab.com/gitlab-org/gitlab/-/issues/339262) proposes to remove this limitation.
+- For Git over SSH, to make the project clone URL display correctly regardless of which site you are browsing, secondary sites must use the same port as the primary. For more information, see [issue 339262](https://gitlab.com/gitlab-org/gitlab/-/issues/339262).
 - Git push over SSH against a secondary site does not work for pushes over 1.86 GB. [GitLab issue #413109](https://gitlab.com/gitlab-org/gitlab/-/issues/413109) tracks this bug.
 - Backups [cannot be run on secondaries](replication/troubleshooting/replication.md#message-error-canceling-statement-due-to-conflict-with-recovery).
 - Git clone and fetch requests with option `--depth` over SSH against a secondary site does not work and hangs indefinitely if the secondary site is not up to date at the time the request is initiated. For more information, see [issue 391980](https://gitlab.com/gitlab-org/gitlab/-/issues/391980).
 - Git push with options over SSH against a secondary site does not work and terminates the connection. For more information, see [issue 417186](https://gitlab.com/gitlab-org/gitlab/-/issues/417186).
 - The Geo secondary site does not accelerate (serve) the clone request for the first stage of the pipeline in most cases. Later stages are not guaranteed to be served by the secondary site either, for example if the Git change is large, bandwidth is small, or pipeline stages are short. In general, it does serve the clone request for subsequent stages. [Issue 446176](https://gitlab.com/gitlab-org/gitlab/-/issues/446176) discusses the reasons for this and proposes an enhancement to increase the chance that Runner clone requests are served from the secondary site.
 
-### Limitations on replication/verification
+### Known issues with replication/verification
 
 There is a complete list of all GitLab [data types](replication/datatypes.md) and [existing support for replication and verification](replication/datatypes.md#limitations-on-replicationverification).
 

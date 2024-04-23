@@ -3,7 +3,7 @@
 - page_title @integration.title, _('Integrations')
 
 .gl-display-flex.gl-align-items-center.gl-gap-3.gl-mt-5
-  = render Pajamas::AvatarComponent.new(@integration, size: 64, alt: '')
+  = render Pajamas::AvatarComponent.new(@integration, size: Groups::GroupMembersHelper::AVATAR_SIZE, alt: '')
   %h2.gl-m-0
     = @integration.title
 

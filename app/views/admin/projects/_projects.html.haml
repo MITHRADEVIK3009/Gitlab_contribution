@@ -3,7 +3,7 @@
     %ul.content-list
       - @projects.each do |project|
         %li.project-row.gl-align-items-center{ class: 'gl-display-flex!' }
-          = render Pajamas::AvatarComponent.new(project, size: 32, alt: '')
+          = render Pajamas::AvatarComponent.new(project, size: Groups::GroupMembersHelper::AVATAR_SIZE, alt: '')
           .gl-min-w-0.gl-flex-grow-1.gl-ml-3
             .title
               = link_to(admin_project_path(project)) do

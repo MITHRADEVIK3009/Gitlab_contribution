@@ -9,7 +9,7 @@
             .template-options-icon-container.d-flex.justify-content-center.gl-align-items-center.gl-mr-3
               = sprite_icon('chevron-lg-down', css_class: 's16 options-expanded-icon')
               = sprite_icon('chevron-lg-right', css_class: 's16 options-collapsed-icon')
-            = render Pajamas::AvatarComponent.new(group, alt: group.name, class: 'btn-template-icon gl-flex-shrink-0 gl-mr-5', size: 48, avatar_options: { lazy: false })
+            = render Pajamas::AvatarComponent.new(group, alt: group.name, class: 'btn-template-icon gl-flex-shrink-0 gl-mr-5', size: Groups::GroupMembersHelper::AVATAR_SIZE, avatar_options: { lazy: false })
             .template-subgroup-name.gl-ml-2
               %strong= group.full_name
               - if group.description.present?
@@ -20,7 +20,7 @@
 
         - projects.each do |project|
           .template-option.gl-align-items-center{ data: { testid: 'template-option-container' } }
-            = render Pajamas::AvatarComponent.new(project, alt: project.name, size: 48, class: 'gl-flex-shrink-0 gl-mr-5 gl-ml-7', avatar_options: { lazy: false })
+            = render Pajamas::AvatarComponent.new(project, alt: project.name, size: Groups::GroupMembersHelper::AVATAR_SIZE, class: 'gl-flex-shrink-0 gl-mr-5 gl-ml-7', avatar_options: { lazy: false })
             .description.gl-ml-2
               %strong
                 = project.title

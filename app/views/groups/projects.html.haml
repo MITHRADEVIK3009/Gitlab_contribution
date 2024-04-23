@@ -19,7 +19,7 @@
     %ul.content-list{ class: 'gl-px-3!' }
       - @projects.each do |project|
         %li.project-row.gl-align-items-center{ class: 'gl-display-flex!' }
-          = render Pajamas::AvatarComponent.new(project, alt: project.name, size: 48, class: 'gl-flex-shrink-0 gl-mr-5')
+          = render Pajamas::AvatarComponent.new(project, alt: project.name, size: Groups::GroupMembersHelper::AVATAR_SIZE, class: 'gl-flex-shrink-0 gl-mr-5')
           .gl-min-w-0.gl-flex-grow-1
             .title
               = link_to project_path(project), class: 'js-prefetch-document' do

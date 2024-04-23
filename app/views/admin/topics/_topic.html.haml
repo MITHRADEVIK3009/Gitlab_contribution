@@ -2,7 +2,7 @@
 - title = topic.title || topic.name
 
 %li.topic-row.gl-py-3.gl-align-items-center{ class: 'gl-display-flex!' }
-  = render Pajamas::AvatarComponent.new(topic, size: 32, alt: '')
+  = render Pajamas::AvatarComponent.new(topic, size: Groups::GroupMembersHelper::AVATAR_SIZE, alt: '')
 
   .gl-min-w-0.gl-flex-grow-1.gl-ml-3
     .title

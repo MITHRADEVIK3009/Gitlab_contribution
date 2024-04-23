@@ -20,7 +20,7 @@
       - c.with_body do
         %ul.content-list.content-list-items-padding
           %li
-            = render Pajamas::AvatarComponent.new(@group, size: 64, alt: '')
+            = render Pajamas::AvatarComponent.new(@group, size: Groups::GroupMembersHelper::AVATAR_SIZE, alt: '')
           %li
             %span.light= _('Name:')
             %strong

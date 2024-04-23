@@ -1,7 +1,7 @@
 - group = local_assigns.fetch(:group)
 
 %li.group-row.gl-py-3.gl-align-items-center{ class: 'gl-display-flex!', data: { testid: 'group-row-content' } }
-  = render Pajamas::AvatarComponent.new(group, size: 32, alt: '')
+  = render Pajamas::AvatarComponent.new(group, size: Groups::GroupMembersHelper::AVATAR_SIZE, alt: '')
 
   .gl-min-w-0.gl-flex-grow-1.gl-ml-3
     .title

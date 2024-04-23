@@ -11,7 +11,7 @@
       - c.with_body do
         %ul.content-list
           %li
-            = render Pajamas::AvatarComponent.new(@user, size: 64, class: 'gl-mr-3')
+            = render Pajamas::AvatarComponent.new(@user, size: Groups::GroupMembersHelper::AVATAR_SIZE, class: 'gl-mr-3')
           %li
             %span.light= _('Profile page:')
             %strong

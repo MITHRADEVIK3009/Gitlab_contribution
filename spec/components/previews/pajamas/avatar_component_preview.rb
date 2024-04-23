@@ -10,17 +10,17 @@ module Pajamas
 
     # We show user avatars in a circle.
     # @param size select {{ Pajamas::AvatarComponent::SIZE_OPTIONS }}
-    def user(size: 64)
+    def user(size: Groups::GroupMembersHelper::AVATAR_SIZE)
       render(Pajamas::AvatarComponent.new(User.first, size: size))
     end
 
     # @param size select {{ Pajamas::AvatarComponent::SIZE_OPTIONS }}
-    def project(size: 64)
+    def project(size: Groups::GroupMembersHelper::AVATAR_SIZE)
       render(Pajamas::AvatarComponent.new(Project.first, size: size))
     end
 
     # @param size select {{ Pajamas::AvatarComponent::SIZE_OPTIONS }}
-    def group(size: 64)
+    def group(size: Groups::GroupMembersHelper::AVATAR_SIZE)
       render(Pajamas::AvatarComponent.new(Group.first, size: size))
     end
   end

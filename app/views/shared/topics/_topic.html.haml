@@ -6,7 +6,7 @@
                                       body_options: { class: 'gl-display-flex gl-align-items-center' }) do |c|
     - c.with_body do
       = link_to detail_page_link do
-        = render Pajamas::AvatarComponent.new(topic, size: 48, alt: '', class: 'gl-mr-3')
+        = render Pajamas::AvatarComponent.new(topic, size: Groups::GroupMembersHelper::AVATAR_SIZE, alt: '', class: 'gl-mr-3')
       = link_to detail_page_link do
         - if topic.title_or_name.length > max_topic_title_length
           %h5.gl-str-truncated.has-tooltip{ title: topic.title_or_name }

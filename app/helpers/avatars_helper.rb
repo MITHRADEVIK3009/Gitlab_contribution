@@ -124,7 +124,7 @@ module AvatarsHelper
     when Namespaces::UserNamespace
       user_avatar_without_link(options.merge(user: resource.first_owner))
     when Group
-      render Pajamas::AvatarComponent.new(resource, class: 'gl-avatar-circle gl-mr-3', size: 32)
+      render Pajamas::AvatarComponent.new(resource, class: 'gl-avatar-circle gl-mr-3', size: Groups::GroupMembersHelper::AVATAR_SIZE)
     end
   end
 

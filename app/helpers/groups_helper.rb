@@ -303,7 +303,7 @@ module GroupsHelper
 
   def group_title_link(group, hidable: false, show_avatar: false)
     link_to(group_path(group), class: "group-path js-breadcrumb-item-text #{'hidable' if hidable}") do
-      icon = render Pajamas::AvatarComponent.new(group, alt: group.name, class: "avatar-tile", size: 16) if group.try(:avatar_url) || show_avatar
+      icon = render Pajamas::AvatarComponent.new(group, alt: group.name, class: "avatar-tile", size: Groups::GroupMembersHelper::AVATAR_SIZE) if group.try(:avatar_url) || show_avatar
       [icon, simple_sanitize(group.name)].join.html_safe
     end
   end

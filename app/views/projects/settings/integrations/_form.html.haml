@@ -15,7 +15,7 @@
   = render 'shared/integrations/slack_notifications_deprecation_alert'
 
 .gl-display-flex.gl-align-items-center.gl-gap-3
-  = render Pajamas::AvatarComponent.new(integration, size: 64, alt: '')
+  = render Pajamas::AvatarComponent.new(integration, size: Groups::GroupMembersHelper::AVATAR_SIZE, alt: '')
   %h2.gl-m-0
     = integration.title
     - if integration.operating?

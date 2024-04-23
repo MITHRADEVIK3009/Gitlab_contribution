@@ -34,9 +34,9 @@ module Gitlab
         @sha = sha || project&.repository&.commit&.sha
       end
 
-      def validate(content, dry_run: false, ref: @project&.default_branch)
+      def validate(content, dry_run: false, ref: @project&.default_branch, source: :push, variables_attributes: {})
         if dry_run
-          simulate_pipeline_creation(content, ref)
+          simulate_pipeline_creation(source, content, ref, variables_attributes)
         else
           static_validation(content)
         end
@@ -44,10 +44,15 @@ module Gitlab
 
       private
 
-      def simulate_pipeline_creation(content, ref)
+      def simulate_pipeline_creation(source, content, ref, variables_attributes)
+        pipeline_params = {
+          ref: ref,
+          variables_attributes: variables_attributes
+        }
+
         pipeline = ::Ci::CreatePipelineService
-          .new(@project, @current_user, ref: ref)
-          .execute(:push, dry_run: true, content: content)
+          .new(@project, @current_user, pipeline_params)
+          .execute(source, dry_run: true, content: content)
           .payload
 
         Result.new(

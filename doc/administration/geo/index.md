@@ -19,11 +19,11 @@ You can reference the Geo Glossary to better understand vocabularily related to 
 
 Use Geo to:
 
-- Clone and fetch projects and read data directly in the GitLab web interface. For more information, see [Known issues](#known-issues)).
+- Clone and fetch projects and read data directly in the GitLab web interface. For more information, see [Known issues](#known-issues).
 - Mitigate slow remote connections of distributed teams.
 - Reduce loading time for automated tasks, custom integrations, and internal workflows.
 - Balance the read-only load between your **primary** and **secondary** sites.
-- Quickly switch to a **secondary** site in a disaster recovery scenario. For more information on disaster recovery, see [Disaster recovery](disaster_recovery/index.md).
+- Quickly switch to a **secondary** site in a disaster recovery scenario. For more information, see [Disaster recovery](disaster_recovery/index.md).
 - Perform planned failover to a **secondary** site. For more information, see [Planned failover](disaster_recovery/planned_failover.md).
 
 ## Geo secondary and primary sites
@@ -40,7 +40,7 @@ Geo secondary sites provide:
 - Get user data for logins (API).
 - Replicate repositories, LFS Objects, and Attachments (HTTPS + JWT).
 
-The primary site doesn't notify secondary sites of changes (API). You can push directly to a **secondary** site (for both HTTP and SSH.
+The primary site does not notify secondary sites of changes (API). You can push directly to a **secondary** site (for both HTTP and SSH.
 
 ### Gitaly Cluster
 

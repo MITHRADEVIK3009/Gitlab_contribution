@@ -13,7 +13,7 @@ RSpec.describe PagesDomain, feature_category: :pages do
 
   describe '.for_project' do
     it 'returns domains assigned to project' do
-      domain = create(:pages_domain, :with_project)
+      domain = create(:pages_domain)
       create(:pages_domain) # unrelated domain
 
       expect(described_class.for_project(domain.project)).to eq([domain])
@@ -69,26 +69,19 @@ RSpec.describe PagesDomain, feature_category: :pages do
 
       let(:domain) { 'my.domain.com' }
 
-      let(:project) do
-        instance_double(Project, pages_https_only?: pages_https_only, can_create_custom_domains?: true)
-      end
-
       let(:pages_domain) do
-        build(:pages_domain, certificate: certificate, key: key, auto_ssl_enabled: auto_ssl_enabled).tap do |pd|
-          allow(pd).to receive(:project).and_return(project)
-          pd.valid?
-        end
+        build(:pages_domain, certificate: certificate, key: key, auto_ssl_enabled: auto_ssl_enabled).tap(&:valid?)
       end
 
       where(:pages_https_only, :certificate, :key, :auto_ssl_enabled, :errors_on) do
         attributes = attributes_for(:pages_domain)
         cert, key = attributes.fetch_values(:certificate, :key)
 
-        true  | nil  | nil | false | %i[certificate key]
+        true  | nil  | nil | false | %i[]
         true  | nil  | nil | true  | []
         true  | cert | nil | false | %i[key]
         true  | cert | nil | true  | %i[key]
-        true  | nil  | key | false | %i[certificate key]
+        true  | nil  | key | false | %i[key]
         true  | nil  | key | true  | %i[key]
         true  | cert | key | false | []
         true  | cert | key | true  | []

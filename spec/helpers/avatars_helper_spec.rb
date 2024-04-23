@@ -476,7 +476,7 @@ RSpec.describe AvatarsHelper, feature_category: :source_code_management do
           <div\s+
           alt="foo"\s+
           class="gl-avatar\s+
-          gl-avatar-s32\s+
+          gl-avatar-s48\s+
           gl-avatar-circle\s+
           gl-mr-3\s+
           gl-rounded-base!\s+

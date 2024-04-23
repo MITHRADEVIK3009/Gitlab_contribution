@@ -275,7 +275,7 @@ The following table outlines the major differences between Gitaly Cluster and Ge
 
 For more information, see:
 
-- Geo [use cases](../geo/index.md#use-cases).
+- Geo (../geo/index.md#geo).
 - Geo [architecture](../geo/index.md#architecture).
 
 ### Virtual storage

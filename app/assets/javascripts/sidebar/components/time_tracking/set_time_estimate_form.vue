@@ -181,13 +181,7 @@ export default {
     @secondary.prevent="resetTimeEstimate"
     @cancel="close"
   >
-    <p data-testid="timetracking-docs-link">
-      {{ modalText }}
-
-      <gl-link :href="timeTrackingDocsPath">{{
-        s__('TimeTracking|How do I estimate and track time?')
-      }}</gl-link>
-    </p>
+    <p>{{ modalText }}</p>
     <form class="js-quick-submit" @submit.prevent="saveTimeEstimate">
       <gl-form-group
         label-for="time-estimate"
@@ -205,6 +199,11 @@ export default {
           autocomplete="off"
         />
       </gl-form-group>
+      <p data-testid="timetracking-docs-link" class="gl-mb-0">
+        <gl-link :href="timeTrackingDocsPath" target="_blank">{{
+          s__('TimeTracking|How do I estimate and track time?')
+        }}</gl-link>
+      </p>
       <gl-alert v-if="saveError" variant="danger" class="gl-mt-5" :dismissible="false">
         {{ saveError }}
       </gl-alert>

@@ -15280,7 +15280,7 @@ msgstr ""
 msgid "CreateTimelogForm|Time spent"
 msgstr ""
 
-msgid "CreateTimelogForm|Track time spent on this %{issuableTypeNameStart}%{issuableTypeNameEnd}. %{timeTrackingDocsLinkStart}%{timeTrackingDocsLinkEnd}"
+msgid "CreateTimelogForm|Track time spent on this %{issuableTypeName}."
 msgstr ""
 
 msgid "CreateTimelogForm|issue"

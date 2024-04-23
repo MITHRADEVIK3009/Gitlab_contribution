@@ -11,7 +11,7 @@ DETAILS:
 **Offering:** Self-managed
 
 WARNING:
-Geo undergoes significant changes with each version. If you choose to upgrade Geo, you must follow version-specific upgrade steps. For more information, see [Upgrading Geo](#upgrading-geo). For more information, see [Geo](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/administration/geo/index.md) and choose the appropriate release from the **Switch branch/tag** dropdown list. For example, [`v13.7.6-ee`](https://gitlab.com/gitlab-org/gitlab/-/blob/v13.7.6-ee/doc/administration/geo/index.md).
+Geo undergoes significant changes with each version. If you choose to upgrade Geo, you must follow version-specific upgrade steps. For more information, see [Upgrading Geo](#upgrading-geo). To view documentation for your version of Geo, see [Geo](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/administration/geo/index.md) and choose the appropriate release from the **Switch branch/tag** dropdown list. For example, [`v13.7.6-ee`](https://gitlab.com/gitlab-org/gitlab/-/blob/v13.7.6-ee/doc/administration/geo/index.md).
 
 Geo is the solution for widely distributed development teams and for providing a warm-standby as part of a disaster recovery strategy. Geo provides local caches that can be placed geographically close to remote teams to serve read requests. Developers can contribute ideas and work in parallel from any location. This might reduce the time it takes to clone and fetch large repositories and projects from minutes to seconds. 
 

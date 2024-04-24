@@ -85,7 +85,7 @@ on a machine:
 - Using LVM.
 
 GitLab does not require a special file system and can work with a mounted Storage Appliance. However, there can be
-performance limitations and consistency issues when using a remote file system.
+performance and consistency issues when using a remote file system.
 
 Geo triggers garbage collection in Gitaly to [deduplicate forked repositories](../../../development/git_object_deduplication.md#git-object-deduplication-and-gitlab-geo) on Geo secondary sites.
 
@@ -145,7 +145,7 @@ Elasticsearch is an optional database for advanced search. It can improve search
 in both source-code level, and user generated content in issues, merge requests, and discussions.
 Elasticsearch is not supported in Geo.
 
-## Limitations on replication/verification
+## Known issues with replication/verification
 
 The following table lists the GitLab features along with their replication
 and verification status on a **secondary** site.

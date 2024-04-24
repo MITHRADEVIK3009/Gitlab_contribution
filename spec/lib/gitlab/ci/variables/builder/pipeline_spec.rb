@@ -16,6 +16,7 @@ RSpec.describe Gitlab::Ci::Variables::Builder::Pipeline, feature_category: :secr
 
       expect(keys).to contain_exactly(*%w[
         CI_PIPELINE_IID
+        CI_PIPELINE_REF_IID
         CI_PIPELINE_SOURCE
         CI_PIPELINE_CREATED_AT
         CI_PIPELINE_NAME
@@ -42,6 +43,7 @@ RSpec.describe Gitlab::Ci::Variables::Builder::Pipeline, feature_category: :secr
 
         expect(keys).to contain_exactly(*%w[
           CI_PIPELINE_IID
+          CI_PIPELINE_REF_IID
           CI_PIPELINE_SOURCE
           CI_PIPELINE_CREATED_AT
           CI_PIPELINE_NAME

@@ -70,6 +70,10 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::Populate, feature_category: :continu
     it 'has pipeline iid' do
       expect(pipeline.iid).to be > 0
     end
+
+    it 'has pipeline ref_iid' do
+      expect(pipeline.ref_iid).to be > 0
+    end
   end
 
   context 'when pipeline is empty' do
@@ -189,6 +193,12 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::Populate, feature_category: :continu
 
         expect(pipeline.iid).to be > 0
       end
+
+      it 'has pipeline ref_iid' do
+        run_chain
+
+        expect(pipeline.ref_iid).to be > 0
+      end
     end
 
     context 'when seeds block tries to persist some resources' do
@@ -240,6 +250,15 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::Populate, feature_category: :continu
           let(:config) do
             { rspec: { script: 'rspec', only: { variables: ["$CI_PIPELINE_IID == '1'"] } },
               prod: { script: 'cap prod', only: { variables: ["$CI_PIPELINE_IID == '1000'"] } } }
+          end
+
+          it_behaves_like 'a correct pipeline'
+        end
+
+        context 'when pipeline ref_iid is the subject' do
+          let(:config) do
+            { rspec: { script: 'rspec', only: { variables: ["$CI_PIPELINE_REF_IID == '1'"] } },
+              prod: { script: 'cap prod', only: { variables: ["$CI_PIPELINE_REF_IID == '1000'"] } } }
           end
 
           it_behaves_like 'a correct pipeline'

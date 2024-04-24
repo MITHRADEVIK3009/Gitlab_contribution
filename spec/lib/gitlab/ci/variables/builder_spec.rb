@@ -124,6 +124,8 @@ RSpec.describe Gitlab::Ci::Variables::Builder, :clean_gitlab_redis_cache, featur
           value: template_registry_host },
         { key: 'CI_PIPELINE_IID',
           value: pipeline.iid.to_s },
+        { key: 'CI_PIPELINE_REF_IID',
+          value: pipeline.ref_iid.to_s },
         { key: 'CI_PIPELINE_SOURCE',
           value: pipeline.source },
         { key: 'CI_PIPELINE_CREATED_AT',

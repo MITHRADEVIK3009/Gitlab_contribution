@@ -9,9 +9,10 @@ RSpec.describe Gitlab::Ci::Build::Context::Global, feature_category: :pipeline_c
   let(:context) { described_class.new(pipeline, yaml_variables: yaml_variables) }
 
   shared_examples 'variables collection' do
-    it { is_expected.to include('CI_COMMIT_REF_NAME' => 'master') }
-    it { is_expected.to include('CI_PIPELINE_IID'    => pipeline.iid.to_s) }
-    it { is_expected.to include('CI_PROJECT_PATH'    => pipeline.project.full_path) }
+    it { is_expected.to include('CI_COMMIT_REF_NAME'  => 'master') }
+    it { is_expected.to include('CI_PIPELINE_IID'     => pipeline.iid.to_s) }
+    it { is_expected.to include('CI_PIPELINE_REF_IID' => pipeline.iid.to_s) }
+    it { is_expected.to include('CI_PROJECT_PATH'     => pipeline.project.full_path) }
 
     it { is_expected.not_to have_key('CI_JOB_NAME') }
 

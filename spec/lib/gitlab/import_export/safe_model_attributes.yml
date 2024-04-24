@@ -346,6 +346,7 @@ Ci::Pipeline:
 - failure_reason
 - protected
 - iid
+- ref_iid
 - merge_request_id
 - external_pull_request_id
 Ci::PipelineMetadata:

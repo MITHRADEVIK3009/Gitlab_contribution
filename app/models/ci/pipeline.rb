@@ -70,6 +70,17 @@ module Ci
         end
       end
 
+    has_internal_id :ref_iid, scope: :ci_ref, presence: false,
+      track_if: -> { !importing? },
+      ensure_if: -> { !importing? },
+      init: ->(pipeline, scope) do
+        if pipeline
+          pipeline.ci_ref&.pipelines&.maximum(:ref_iid) || pipeline.ci_ref&.pipelines&.count
+        elsif scope
+          ::Ci::Pipeline.where(**scope).maximum(:ref_iid)
+        end
+      end
+
     has_many :stages, ->(pipeline) { in_partition(pipeline).order(position: :asc) },
       partition_foreign_key: :partition_id, inverse_of: :pipeline
 
@@ -426,6 +437,7 @@ module Ci
     scope :for_ref, ->(ref) { where(ref: ref) }
     scope :for_branch, ->(branch) { for_ref(branch).where(tag: false) }
     scope :for_iid, ->(iid) { where(iid: iid) }
+    scope :for_ref_iid, ->(ref_iid) { where(ref_iid: ref_iid) }
     scope :for_project, ->(project_id) { where(project_id: project_id) }
     scope :for_name, ->(name) do
       name_column = Ci::PipelineMetadata.arel_table[:name]

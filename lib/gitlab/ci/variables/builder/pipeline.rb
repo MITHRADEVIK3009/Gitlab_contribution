@@ -14,6 +14,7 @@ module Gitlab
           def predefined_variables
             Gitlab::Ci::Variables::Collection.new.tap do |variables|
               variables.append(key: 'CI_PIPELINE_IID', value: pipeline.iid.to_s)
+              variables.append(key: 'CI_PIPELINE_REF_IID', value: pipeline.ref_iid.to_s)
               variables.append(key: 'CI_PIPELINE_SOURCE', value: pipeline.source.to_s)
               variables.append(key: 'CI_PIPELINE_CREATED_AT', value: pipeline.created_at&.iso8601)
               variables.append(key: 'CI_PIPELINE_NAME', value: pipeline.name)

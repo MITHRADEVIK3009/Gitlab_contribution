@@ -15,10 +15,11 @@ RSpec.describe Gitlab::Ci::Build::Context::Build, feature_category: :pipeline_co
   subject(:context) { described_class.new(pipeline, seed_attributes) }
 
   shared_examples 'variables collection' do
-    it { is_expected.to include('CI_COMMIT_REF_NAME' => 'master') }
-    it { is_expected.to include('CI_PIPELINE_IID'    => pipeline.iid.to_s) }
-    it { is_expected.to include('CI_PROJECT_PATH'    => pipeline.project.full_path) }
-    it { is_expected.to include('CI_JOB_NAME'        => 'some-job') }
+    it { is_expected.to include('CI_COMMIT_REF_NAME'  => 'master') }
+    it { is_expected.to include('CI_PIPELINE_IID'     => pipeline.iid.to_s) }
+    it { is_expected.to include('CI_PIPELINE_REF_IID' => pipeline.ref_iid.to_s) }
+    it { is_expected.to include('CI_PROJECT_PATH'     => pipeline.project.full_path) }
+    it { is_expected.to include('CI_JOB_NAME'         => 'some-job') }
 
     context 'without passed build-specific attributes' do
       let(:context) { described_class.new(pipeline) }

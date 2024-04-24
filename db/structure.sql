@@ -6754,6 +6754,7 @@ CREATE TABLE ci_pipelines (
     partition_id bigint NOT NULL,
     id bigint NOT NULL,
     auto_canceled_by_id bigint,
+    ref_iid integer,
     CONSTRAINT check_d7e99a025e CHECK ((lock_version IS NOT NULL))
 );
 
@@ -10206,7 +10207,8 @@ CREATE TABLE internal_ids (
     project_id integer,
     usage integer NOT NULL,
     last_value integer NOT NULL,
-    namespace_id integer
+    namespace_id integer,
+    ci_ref_id bigint
 );
 
 CREATE SEQUENCE internal_ids_id_seq
@@ -24849,6 +24851,8 @@ CREATE INDEX index_ci_pipelines_on_project_id_and_status_and_created_at ON ci_pi
 CREATE INDEX index_ci_pipelines_on_project_id_and_status_and_updated_at ON ci_pipelines USING btree (project_id, status, updated_at);
 
 CREATE INDEX index_ci_pipelines_on_project_id_and_user_id_and_status_and_ref ON ci_pipelines USING btree (project_id, user_id, status, ref) WHERE (source <> 12);
+
+CREATE UNIQUE INDEX index_ci_pipelines_on_project_id_ref_ref_iid ON ci_pipelines USING btree (ci_ref_id, ref_iid) WHERE (ref_iid IS NOT NULL);
 
 CREATE INDEX index_ci_pipelines_on_project_idandrefandiddesc ON ci_pipelines USING btree (project_id, ref, id DESC);
 

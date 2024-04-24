@@ -20,6 +20,7 @@ class InternalId < ApplicationRecord
 
   belongs_to :project
   belongs_to :namespace
+  belongs_to :ci_ref, class_name: 'Ci::Ref'
 
   enum usage: Enums::InternalId.usage_resources
 
@@ -167,10 +168,12 @@ class InternalId < ApplicationRecord
     def create_record!(subject, scope, usage, value)
       scope[:project].save! if scope[:project] && !scope[:project].persisted?
       scope[:namespace].save! if scope[:namespace] && !scope[:namespace].persisted?
+      scope[:ci_ref].save! if scope[:ci_ref] && !scope[:ci_ref].persisted?
 
       attributes = {
         project_id: scope[:project]&.id || scope[:project_id],
         namespace_id: scope[:namespace]&.id || scope[:namespace_id],
+        ci_ref_id: scope[:ci_ref]&.id || scope[:ci_ref_id],
         usage: usage_value,
         last_value: value
       }

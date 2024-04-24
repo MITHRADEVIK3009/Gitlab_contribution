@@ -38,8 +38,7 @@ module Mutations
 
         def authorize_discussion!(discussion)
           unless Ability.allowed?(current_user, :read_note, discussion, scope: :user)
-            raise Gitlab::Graphql::Errors::ResourceNotAvailable,
-              "The discussion does not exist or you don't have permission to perform this action"
+            raise_resource_not_available_error! "The discussion does not exist or you don't have permission to perform this action"
           end
         end
       end

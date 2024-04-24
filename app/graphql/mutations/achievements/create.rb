@@ -33,7 +33,7 @@ module Mutations
       def resolve(args)
         namespace = authorized_find!(id: args[:namespace_id])
 
-        raise Gitlab::Graphql::Errors::ResourceNotAvailable, '`achievements` feature flag is disabled.' \
+        raise_resource_not_available_error! '`achievements` feature flag is disabled.' \
           if Feature.disabled?(:achievements, namespace)
 
         result = ::Achievements::CreateService.new(namespace: namespace,

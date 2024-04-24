@@ -42,7 +42,7 @@ module Types
     def tags_count
       object.tags_count
     rescue Faraday::Error
-      raise ::Gitlab::Graphql::Errors::ResourceNotAvailable, 'We are having trouble connecting to the Container Registry. If this error persists, please review the troubleshooting documentation.'
+      raise_resource_not_available_error! 'We are having trouble connecting to the Container Registry. If this error persists, please review the troubleshooting documentation.'
     end
   end
 end

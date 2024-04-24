@@ -46,7 +46,7 @@ module Types
     def handling_errors
       yield
     rescue Faraday::Error
-      raise ::Gitlab::Graphql::Errors::ResourceNotAvailable, "Can't connect to the Container Registry. If this error persists, please review the troubleshooting documentation."
+      raise_resource_not_available_error! "Can't connect to the Container Registry. If this error persists, please review the troubleshooting documentation."
     end
   end
 end

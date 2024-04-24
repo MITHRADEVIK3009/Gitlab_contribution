@@ -37,14 +37,14 @@ module Search
       def index_async(project_id, options = {})
         return unless Feature.enabled?(:zoekt_legacy_indexer_worker)
 
-        ::Search::Zoekt::IndexerWorker.perform_async(project_id,
+        ::Zoekt::IndexerWorker.perform_async(project_id,
           options)
       end
 
       def index_in(delay, project_id, options = {})
         return unless Feature.enabled?(:zoekt_legacy_indexer_worker)
 
-        ::Search::Zoekt::IndexerWorker.perform_in(delay, project_id,
+        ::Zoekt::IndexerWorker.perform_in(delay, project_id,
           options)
       end
 

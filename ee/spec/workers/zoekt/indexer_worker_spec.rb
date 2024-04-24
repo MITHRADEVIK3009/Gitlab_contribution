@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Search::Zoekt::IndexerWorker, feature_category: :global_search do
+RSpec.describe ::Zoekt::IndexerWorker, feature_category: :global_search do
   let_it_be(:project) { create(:project, :repository) }
   let(:use_zoekt) { true }
 
@@ -93,14 +93,14 @@ RSpec.describe ::Search::Zoekt::IndexerWorker, feature_category: :global_search 
       it 'skips index and schedules a job' do
         expect(worker).to receive(:in_lock)
           .with(
-            "Search::Zoekt::IndexerWorker/#{project.id}",
-            ttl: (Search::Zoekt::IndexerWorker::TIMEOUT + 1.minute),
+            "Zoekt::IndexerWorker/#{project.id}",
+            ttl: (Zoekt::IndexerWorker::TIMEOUT + 1.minute),
             retries: 0)
           .and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
 
         expect(project.repository).not_to receive(:update_zoekt_index!)
         expect(described_class).to receive(:perform_in)
-          .with(Search::Zoekt::IndexerWorker::RETRY_IN_IF_LOCKED, project.id, options)
+          .with(Zoekt::IndexerWorker::RETRY_IN_IF_LOCKED, project.id, options)
 
         worker.perform(project.id, options)
       end
@@ -114,7 +114,7 @@ RSpec.describe ::Search::Zoekt::IndexerWorker, feature_category: :global_search 
           .and_raise(Gitlab::Search::Zoekt::Client::TooManyRequestsError)
         expect(described_class).to receive(:perform_in)
           .with(a_value_between(0,
-            Search::Zoekt::IndexerWorker::RETRY_IN_PERIOD_IF_TOO_MANY_REQUESTS), project.id, options)
+            Zoekt::IndexerWorker::RETRY_IN_PERIOD_IF_TOO_MANY_REQUESTS), project.id, options)
 
         worker.perform(project.id, options)
       end

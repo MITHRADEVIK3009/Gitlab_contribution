@@ -13,9 +13,9 @@ DETAILS:
 WARNING:
 Geo undergoes significant changes with each version. If you choose to upgrade Geo, you must follow version-specific upgrade steps. For more information, see [Upgrading Geo](#upgrading-geo). To view documentation for your version of Geo, see [Geo](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/administration/geo/index.md) and choose the appropriate release from the **Switch branch/tag** dropdown list. For example, [`v13.7.6-ee`](https://gitlab.com/gitlab-org/gitlab/-/blob/v13.7.6-ee/doc/administration/geo/index.md).
 
-Geo is the solution for widely distributed development teams and for providing a warm-standby as part of a disaster recovery strategy. Geo provides local caches that can be placed geographically close to remote teams to serve read requests. Developers can contribute ideas and work in parallel from any location. This might reduce the time it takes to clone and fetch large repositories and projects from minutes to seconds. 
+Geo is the solution for widely distributed development teams and for providing a warm-standby as part of a disaster recovery strategy. Geo provides local caches that can be placed geographically close to remote teams to serve read requests. Developers can contribute ideas and work in parallel from any location. This might reduce the time it takes to clone and fetch large repositories and projects from minutes to seconds.
 
-You can reference the Geo Glossary to better understand vocabularily related to Geo. For more information, see the [Geo Glossary](glossary.md).
+You can reference the Geo Glossary to better understand vocabulary related to Geo. For more information, see the [Geo Glossary](glossary.md).
 
 Use Geo to:
 
@@ -44,7 +44,7 @@ The primary site does not notify secondary sites of changes (API). You can push 
 
 ### Gitaly Cluster
 
-Geo and Gitaly CLuster are distinct features within GitLab. To view how Geo differs from Gitaly Cluster, see [Comparison to Geo](../gitaly/index.md#comparison-to-geo). For more information on Gitaly Cluster, see [Praefect](../gitaly/praefect.md).
+Geo and Gitaly CLuster are distinct features in GitLab. To view how Geo differs from Gitaly Cluster, see [Comparison to Geo](../gitaly/index.md#comparison-to-geo). For more information on Gitaly Cluster, see [Praefect](../gitaly/praefect.md).
 
 ### Architecture
 

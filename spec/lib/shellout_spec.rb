@@ -78,6 +78,15 @@ RSpec.describe Shellout do
       it 'streams the output' do
         expect { subject.execute }.to output("foo\n").to_stdout
       end
+
+      it 'logs the result, including success status, stdout, stderr, and duration' do
+        allow(GDK::Output).to receive(:debug)
+        allow(Benchmark).to receive(:realtime).and_yield.and_return(2.0)
+
+        expect(GDK::Output).to receive(:debug).with('result: success?=[true], stdout=[foo], stderr=[], duration=[2.0 seconds]')
+
+        subject.execute
+      end
     end
 
     context 'with display_output: false' do

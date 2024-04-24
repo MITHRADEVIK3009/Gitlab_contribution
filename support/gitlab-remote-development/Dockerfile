@@ -17,6 +17,8 @@ ENV WORKSPACE_DIR_NAME $workspace_dir_name
 ENV ASDF_DIR=$WORKSPACE_DIR_NAME/.asdf
 ENV ASDF_DATA_DIR=$WORKSPACE_DIR_NAME/.asdf
 
+ENV GDK_DEBUG=true
+
 # --- Install vale (scripts/lint-doc.sh dependency)
 COPY --from=vale-source /bin/vale /usr/bin/vale
 

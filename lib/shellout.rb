@@ -2,6 +2,7 @@
 
 require 'open3'
 require 'io/wait'
+require 'benchmark'
 
 # Controls execution of commands delegated to the running shell
 class Shellout
@@ -30,8 +31,11 @@ class Shellout
     retried ||= false
     GDK::Output.debug("command=[#{command}], opts=[#{opts}], display_output=[#{display_output}], retry_attempts=[#{retry_attempts}]")
 
-    display_output ? stream : try_run
-    GDK::Output.debug("result: success?=[#{success?}], stdout=[#{read_stdout}], stderr=[#{read_stderr}]")
+    duration = Benchmark.realtime do
+      display_output ? stream : try_run
+    end
+
+    GDK::Output.debug("result: success?=[#{success?}], stdout=[#{read_stdout}], stderr=[#{read_stderr}], duration=[#{duration.round(2)} seconds]")
 
     raise ExecuteCommandFailedError unless success?
 

@@ -2,22 +2,6 @@
 # Cop supports --autocorrect.
 Lint/SymbolConversion:
   Exclude:
-    - 'app/helpers/breadcrumbs_helper.rb'
-    - 'app/helpers/environments_helper.rb'
-    - 'app/services/cloud_seed/google_cloud/create_cloudsql_instance_service.rb'
-    - 'config/puma.rb'
-    - 'ee/app/components/billing/plan_component.rb'
-    - 'ee/app/controllers/projects/security/scanned_resources_controller.rb'
-    - 'ee/app/serializers/integrations/zentao_serializers/issue_entity.rb'
-    - 'ee/db/fixtures/development/35_merge_request_predictions.rb'
-    - 'ee/lib/api/analytics/product_analytics.rb'
-    - 'ee/lib/ee/gitlab/scim/attribute_transform.rb'
-    - 'ee/lib/elastic/latest/note_class_proxy.rb'
-    - 'ee/lib/gitlab/applied_ml/suggested_reviewers/client.rb'
-    - 'ee/spec/controllers/admin/audit_logs_controller_spec.rb'
-    - 'ee/spec/controllers/groups/audit_events_controller_spec.rb'
-    - 'ee/spec/controllers/projects/audit_events_controller_spec.rb'
-    - 'ee/spec/factories/vulnerabilities/findings.rb'
     - 'ee/spec/features/admin/subscriptions/admin_views_subscription_spec.rb'
     - 'ee/spec/graphql/resolvers/security_report_summary_resolver_spec.rb'
     - 'ee/spec/helpers/subscriptions_helper_spec.rb'

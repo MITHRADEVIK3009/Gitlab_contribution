@@ -41,7 +41,7 @@ module BreadcrumbsHelper
     {
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
-      'itemListElement': build_item_list_elements
+      itemListElement: build_item_list_elements
     }.to_json
   end
 

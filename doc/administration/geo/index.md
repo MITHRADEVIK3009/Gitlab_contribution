@@ -10,8 +10,6 @@ DETAILS:
 **Tier:** Premium, Ultimate
 **Offering:** Self-managed
 
-A paragraph or two that explains what this thing is and why you would use it.
-
 WARNING:
 Geo undergoes significant changes with each version. If you choose to upgrade Geo, you must follow version-specific upgrade steps. For more information, see [Upgrading Geo](#upgrading-geo). To view documentation for your version of Geo, see [Geo](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/administration/geo/index.md) and choose the appropriate release from the **Switch branch/tag** dropdown list. For example, [`v13.7.6-ee`](https://gitlab.com/gitlab-org/gitlab/-/blob/v13.7.6-ee/doc/administration/geo/index.md).
 

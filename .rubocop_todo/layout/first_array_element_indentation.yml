@@ -2,21 +2,6 @@
 # Cop supports --autocorrect.
 Layout/FirstArrayElementIndentation:
   Exclude:
-    - 'app/controllers/admin/plan_limits_controller.rb'
-    - 'app/finders/user_groups_counter.rb'
-    - 'app/helpers/search_helper.rb'
-    - 'app/models/container_repository.rb'
-    - 'app/models/group.rb'
-    - 'app/models/user.rb'
-    - 'app/services/labels/transfer_service.rb'
-    - 'ee/app/finders/autocomplete/project_invited_groups_finder.rb'
-    - 'ee/app/models/ee/application_setting.rb'
-    - 'ee/app/models/protected_environment.rb'
-    - 'ee/app/services/vulnerabilities/create_service_base.rb'
-    - 'ee/lib/ee/api/helpers/award_emoji.rb'
-    - 'ee/spec/controllers/admin/licenses/usage_exports_controller_spec.rb'
-    - 'ee/spec/controllers/projects/merge_requests_controller_spec.rb'
-    - 'ee/spec/features/boards/boards_licensed_features_spec.rb'
     - 'ee/spec/features/groups/analytics/cycle_analytics/charts_spec.rb'
     - 'ee/spec/features/groups/group_roadmap_spec.rb'
     - 'ee/spec/frontend/fixtures/dast_profiles.rb'

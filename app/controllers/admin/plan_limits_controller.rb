@@ -30,7 +30,7 @@ class Admin::PlanLimitsController < Admin::ApplicationController
   def plan_limits_params
     params.require(:plan_limits)
       .permit(%i[
-                plan_id
+        plan_id
                 conan_max_file_size
                 helm_max_file_size
                 maven_max_file_size
@@ -47,6 +47,6 @@ class Admin::PlanLimitsController < Admin::ApplicationController
                 ci_registered_group_runners
                 ci_registered_project_runners
                 pipeline_hierarchy_size
-              ])
+      ])
   end
 end

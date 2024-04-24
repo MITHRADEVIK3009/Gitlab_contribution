@@ -2531,10 +2531,10 @@ class User < MainClusterwide::ApplicationRecord
     Group
       .with(cte.to_arel)
       .from_union([
-                    Group.from(cte_alias),
+        Group.from(cte_alias),
                     Group.joins(:shared_with_group_links)
                          .where(group_group_links: { shared_with_group_id: Group.from(cte_alias) })
-                  ])
+      ])
   end
 
   def has_current_license?

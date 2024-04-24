@@ -414,4 +414,4 @@ SidekiqLoadBalancing/WorkerDataConsistency:
     - 'ee/app/workers/vulnerabilities/statistics/schedule_worker.rb'
     - 'ee/app/workers/vulnerability_exports/export_deletion_worker.rb'
     - 'ee/app/workers/vulnerability_exports/export_worker.rb'
-    - 'ee/app/workers/search/zoekt/indexer_worker.rb'
+    - 'ee/app/workers/zoekt/indexer_worker.rb'

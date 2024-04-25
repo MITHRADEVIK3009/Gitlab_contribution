@@ -45,13 +45,8 @@ module Gitlab
       private
 
       def simulate_pipeline_creation(source, content, ref, variables_attributes)
-        pipeline_params = {
-          ref: ref,
-          variables_attributes: variables_attributes
-        }
-
         pipeline = ::Ci::CreatePipelineService
-          .new(@project, @current_user, pipeline_params)
+          .new(@project, @current_user, {ref: ref, variables_attributes: variables_attributes})
           .execute(source, dry_run: true, content: content)
           .payload
 

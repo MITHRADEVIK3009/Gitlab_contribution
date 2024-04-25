@@ -97,6 +97,12 @@ module ContainerRegistry
 
       conn.request(:retry, RETRY_OPTIONS)
       conn.request(:gitlab_error_callback, ERROR_CALLBACK_OPTIONS)
+
+      if Feature.enabled?(:log_client_error_middleware)
+        conn.request(:client_error_logger)
+      end
+
+
       conn.adapter :net_http
     end
 

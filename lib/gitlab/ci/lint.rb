@@ -34,7 +34,7 @@ module Gitlab
         @sha = sha || project&.repository&.commit&.sha
       end
 
-      def validate(content, dry_run: false, ref: @project&.default_branch, source: :push, variables_attributes: {})
+      def validate(content, dry_run: false, ref: @project&.default_branch, source: :push, variables_attributes: [])
         if dry_run
           simulate_pipeline_creation(source, content, ref, variables_attributes)
         else

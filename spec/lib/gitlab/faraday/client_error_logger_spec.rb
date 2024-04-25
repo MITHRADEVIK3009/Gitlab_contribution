@@ -11,7 +11,7 @@ RSpec.describe Gitlab::Faraday::ClientErrorLogger do
     end
   end
 
-  context 'logs error for client errors' do
+  context 'with error logs for client errors' do
     subject(:call) { conn.get("sample") }
 
     before do
@@ -38,7 +38,7 @@ RSpec.describe Gitlab::Faraday::ClientErrorLogger do
     end
   end
 
-  context 'does not log error for server errors' do
+  context 'when no error logs for server errors' do
     let(:call) { conn.get("sample") }
 
     before do
@@ -65,7 +65,7 @@ RSpec.describe Gitlab::Faraday::ClientErrorLogger do
     end
   end
 
-  context 'does not log errors for non-client errors' do
+  context 'with no log errors for non-client errors' do
     let(:call) { conn.get("sample") }
 
     before do

@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 module Pajamas
-
   module AvatarUtils
     AVATAR_SIZES = {
       xxs: 16,

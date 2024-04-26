@@ -12,7 +12,7 @@ module Pajamas
       xxl: 96
     }.freeze
 
-    def avatar_size_from_symbol(symbol)
+    def self.avatar_size_from_symbol(symbol)
       AVATAR_SIZES.fetch(symbol, 64)
     end
   end
@@ -34,7 +34,7 @@ module Pajamas
       @item = item
       @alt = alt
       @class = binding.local_variable_get(:class)
-      @size = avatar_size_from_symbol(size) if size.is_a?(Symbol)
+      @size = AvatarUtils.avatar_size_from_symbol(size) if size.is_a?(Symbol)
       @size = filter_attribute(size.to_i, SIZE_OPTIONS, default: 64) if size.is_a?(Integer)
       @avatar_options = avatar_options
     end

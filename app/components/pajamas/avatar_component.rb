@@ -4,8 +4,8 @@ module Pajamas
   module AvatarUtils
     AVATAR_SIZES = {
       xxs: 16,
-      xs: 32,
-      sm: 40,
+      xs: 24,
+      sm: 32,
       lg: 48,
       xl: 64,
       xxl: 96
@@ -27,9 +27,9 @@ module Pajamas
     # @param item [User, Project, Group, AvatarEmail]
     # @param alt [String] text for the alt tag
     # @param class [String] custom CSS class(es)
-    # @param size [Integer] size in pixel
+    # @param [Symbol] size in symbol (e.g., :xs, :sm, :lg)
     # @param [Hash] avatar_options
-    def initialize(item, alt: nil, class: "", size: 64, avatar_options: {})
+    def initialize(item, alt: nil, class: "", size: :xl, avatar_options: {})
       @item = item
       @alt = alt
       @class = binding.local_variable_get(:class)

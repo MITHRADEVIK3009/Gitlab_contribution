@@ -66,7 +66,7 @@ To write and test your code locally, choose a local development environment.
 development environment that includes an installation of self-managed GitLab, sample projects,
 and administrator access with which you can test functionality.
 
-- [GDK-in-a-box](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/gdk_in_a_box.md),
+- [GDK-in-a-box](first_contribution/configure-dev-env-gdk-in-a-box.md),
 packages GDK into a pre-configured virtual machine image that you can connect to with VS Code.
 Follow [Configure GDK-in-a-box](first_contribution/configure-dev-env-gdk-in-a-box.md) to set up GDK-in-a-box.
 

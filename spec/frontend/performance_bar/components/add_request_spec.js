@@ -1,11 +1,12 @@
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
-import { GlFormInput, GlButton } from '@gitlab/ui';
+import { GlForm, GlFormInput, GlButton } from '@gitlab/ui';
 import AddRequest from '~/performance_bar/components/add_request.vue';
 
 describe('add request form', () => {
   let wrapper;
 
+  const findGlForm = () => wrapper.findComponent(GlForm);
   const findGlFormInput = () => wrapper.findComponent(GlFormInput);
   const findGlButton = () => wrapper.findComponent(GlButton);
 
@@ -38,7 +39,7 @@ describe('add request form', () => {
       });
     });
 
-    describe('when submitting the form', () => {
+    describe('when submitting the form using keyup.enter', () => {
       beforeEach(async () => {
         findGlFormInput().setValue('http://gitlab.example.com/users/root/calendar.json');
         await nextTick();
@@ -46,18 +47,31 @@ describe('add request form', () => {
         await nextTick();
       });
 
-      it('emits an event to add the request', () => {
-        expect(wrapper.emitted()['add-request']).toHaveLength(1);
-        expect(wrapper.emitted()['add-request'][0]).toEqual([
-          'http://gitlab.example.com/users/root/calendar.json',
-        ]);
+      it('no event is emitted emits an event to add the request', () => {
+        expect(wrapper.emitted()['add-request']).toBeUndefined();
       });
 
-      it('hides the input', () => {
+      it('does not hide the input', () => {
+        expect(findGlFormInput().exists()).toBe(true);
+      });
+    });
+
+    describe('when submmitting the form button using click', () => {
+      const requestUrl = 'http://gitlab.example.com/users/root/calendar.json';
+
+      beforeEach(async () => {
+        await findGlFormInput().setValue(requestUrl);
+        await findGlForm().trigger('submit.prevent');
+        await nextTick();
+      });
+
+      it('emits an "add-request" event with the input value', () => {
+        expect(wrapper.emitted('add-request')).toBe(true);
+        expect(wrapper.emitted('add-request')[0][0]).toBe(requestUrl);
+      });
+
+      it('hides it and clears the input', async () => {
         expect(findGlFormInput().exists()).toBe(false);
-      });
-
-      it('clears the value for next time', async () => {
         findGlButton().trigger('click');
         await nextTick();
         expect(findGlFormInput().text()).toEqual('');

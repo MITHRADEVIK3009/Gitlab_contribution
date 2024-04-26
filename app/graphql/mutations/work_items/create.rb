@@ -17,41 +17,41 @@ module Mutations
       DISABLED_FF_ERROR = 'namespace_level_work_items feature flag is disabled. Only project paths allowed.'
 
       argument :confidential, GraphQL::Types::Boolean,
-               required: false,
-               description: 'Sets the work item confidentiality.'
+        required: false,
+        description: 'Sets the work item confidentiality.'
       argument :description, GraphQL::Types::String,
-               required: false,
-               description: copy_field_description(Types::WorkItemType, :description),
-               deprecated: { milestone: '16.9', reason: 'use description widget instead' }
+        required: false,
+        description: copy_field_description(Types::WorkItemType, :description),
+        deprecated: { milestone: '16.9', reason: 'use description widget instead' }
       argument :description_widget, ::Types::WorkItems::Widgets::DescriptionInputType,
-               required: false,
-               description: 'Input for description widget.'
+        required: false,
+        description: 'Input for description widget.'
       argument :hierarchy_widget, ::Types::WorkItems::Widgets::HierarchyCreateInputType,
-               required: false,
-               description: 'Input for hierarchy widget.'
+        required: false,
+        description: 'Input for hierarchy widget.'
       argument :milestone_widget, ::Types::WorkItems::Widgets::MilestoneInputType,
-               required: false,
-               description: 'Input for milestone widget.'
+        required: false,
+        description: 'Input for milestone widget.'
       argument :namespace_path, GraphQL::Types::ID,
-               required: false,
-               description: 'Full path of the namespace(project or group) the work item is created in.'
+        required: false,
+        description: 'Full path of the namespace(project or group) the work item is created in.'
       argument :project_path, GraphQL::Types::ID,
-               required: false,
-               description: 'Full path of the project the work item is associated with.',
-               deprecated: {
-                 reason: 'Please use namespace_path instead. That will cover for both projects and groups',
-                 milestone: '15.10'
-               }
+        required: false,
+        description: 'Full path of the project the work item is associated with.',
+        deprecated: {
+          reason: 'Please use namespace_path instead. That will cover for both projects and groups',
+          milestone: '15.10'
+        }
       argument :title, GraphQL::Types::String,
-               required: true,
-               description: copy_field_description(Types::WorkItemType, :title)
+        required: true,
+        description: copy_field_description(Types::WorkItemType, :title)
       argument :work_item_type_id, ::Types::GlobalIDType[::WorkItems::Type],
-               required: true,
-               description: 'Global ID of a work item type.'
+        required: true,
+        description: 'Global ID of a work item type.'
 
       field :work_item, Types::WorkItemType,
-            null: true,
-            description: 'Created work item.'
+        null: true,
+        description: 'Created work item.'
 
       def ready?(**args)
         if args.slice(:project_path, :namespace_path)&.length != 1

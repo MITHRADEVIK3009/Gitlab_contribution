@@ -6,24 +6,24 @@ module Mutations
       graphql_name 'TimelogCreate'
 
       argument :time_spent,
-               GraphQL::Types::String,
-               required: true,
-               description: 'Amount of time spent.'
+        GraphQL::Types::String,
+        required: true,
+        description: 'Amount of time spent.'
 
       argument :spent_at,
-               Types::TimeType,
-               required: true,
-               description: 'When the time was spent.'
+        Types::TimeType,
+        required: true,
+        description: 'When the time was spent.'
 
       argument :summary,
-               GraphQL::Types::String,
-               required: true,
-               description: 'Summary of time spent.'
+        GraphQL::Types::String,
+        required: true,
+        description: 'Summary of time spent.'
 
       argument :issuable_id,
-               ::Types::GlobalIDType[::Issuable],
-               required: true,
-               description: 'Global ID of the issuable (Issue, WorkItem or MergeRequest).'
+        ::Types::GlobalIDType[::Issuable],
+        required: true,
+        description: 'Global ID of the issuable (Issue, WorkItem or MergeRequest).'
 
       authorize :create_timelog
 

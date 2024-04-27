@@ -32,7 +32,7 @@ module API
 
     def check_unmodified_since!(last_modified)
       if_unmodified_since = begin
-        Time.parse(headers['If-Unmodified-Since'])
+        Time.zone.parse(headers['If-Unmodified-Since'])
       rescue StandardError
         nil
       end

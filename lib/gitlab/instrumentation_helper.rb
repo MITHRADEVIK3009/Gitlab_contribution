@@ -187,7 +187,7 @@ module Gitlab
       round_elapsed_time(scheduled_at_time, enqueued_at_time)
     end
 
-    def self.round_elapsed_time(start, end_time = Time.now)
+    def self.round_elapsed_time(start, end_time = Time.zone.now)
       # It's possible that if there is clock-skew between two nodes this
       # value may be less than zero. In that event, we record the value
       # as zero.
@@ -209,7 +209,7 @@ module Gitlab
     def self.convert_to_time(time_value)
       return time_value if time_value.is_a?(Time)
       return Time.iso8601(time_value) if time_value.is_a?(String)
-      return Time.at(time_value) if time_value.is_a?(Numeric) && time_value > 0
+      return Time.zone.at(time_value) if time_value.is_a?(Numeric) && time_value > 0
     rescue ArgumentError
       # Swallow invalid dates. Better to loose some observability
       # than bring all background processing down because of a date

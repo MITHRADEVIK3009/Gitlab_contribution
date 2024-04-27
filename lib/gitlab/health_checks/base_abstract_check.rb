@@ -30,7 +30,7 @@ module Gitlab
       end
 
       def with_timing
-        start = Time.now
+        start = Time.zone.now
         result = yield
         [result, Time.now.to_f - start.to_f]
       end

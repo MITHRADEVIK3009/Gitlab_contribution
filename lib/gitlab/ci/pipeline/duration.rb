@@ -102,7 +102,7 @@ module Gitlab
         private
 
         def from_builds(builds)
-          now = Time.now
+          now = Time.zone.now
 
           periods = builds.map do |b|
             Period.new(b.started_at, b.finished_at || now)

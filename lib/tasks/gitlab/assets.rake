@@ -48,13 +48,13 @@ module Tasks
       end
 
       def self.sha256_of_assets_impacting_compilation(verbose: true)
-        start_time = Time.now
+        start_time = Time.zone.now
         asset_files = assets_impacting_compilation
         puts "Generating the SHA256 hash for #{asset_files.size} Webpack-related assets..." if verbose
 
         assets_sha256 = asset_files.map { |asset_file| Digest::SHA256.file(asset_file).hexdigest }.join
 
-        Digest::SHA256.hexdigest(assets_sha256).tap { |sha256| puts "=> SHA256 generated in #{Time.now - start_time}: #{sha256}" if verbose }
+        Digest::SHA256.hexdigest(assets_sha256).tap { |sha256| puts "=> SHA256 generated in #{Time.zone.now - start_time}: #{sha256}" if verbose }
       end
 
       # Files listed here should match the list in:

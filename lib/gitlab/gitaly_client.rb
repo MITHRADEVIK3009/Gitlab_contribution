@@ -310,7 +310,7 @@ module Gitlab
     # `Time.at(Process.clock_gettime(Process::CLOCK_REALTIME))` will circumvent
     # timecop.
     def self.real_time
-      Time.at(Process.clock_gettime(Process::CLOCK_REALTIME))
+      Time.zone.at(Process.clock_gettime(Process::CLOCK_REALTIME))
     end
     private_class_method :real_time
 

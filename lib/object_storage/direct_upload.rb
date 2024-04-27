@@ -252,7 +252,7 @@ module ObjectStorage
 
     def expire_at
       strong_memoize(:expire_at) do
-        Time.now + TIMEOUT + EXPIRE_OFFSET
+        Time.zone.now + TIMEOUT + EXPIRE_OFFSET
       end
     end
 

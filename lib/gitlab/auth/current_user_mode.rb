@@ -116,7 +116,7 @@ module Gitlab
         reset_request_store_cache_entries
 
         current_session_data[ADMIN_MODE_REQUESTED_TIME_KEY] = nil
-        current_session_data[ADMIN_MODE_START_TIME_KEY] = Time.now
+        current_session_data[ADMIN_MODE_START_TIME_KEY] = Time.zone.now
 
         audit_user_enable_admin_mode
 
@@ -137,7 +137,7 @@ module Gitlab
 
         reset_request_store_cache_entries
 
-        current_session_data[ADMIN_MODE_REQUESTED_TIME_KEY] = Time.now
+        current_session_data[ADMIN_MODE_REQUESTED_TIME_KEY] = Time.zone.now
       end
 
       def current_session_data

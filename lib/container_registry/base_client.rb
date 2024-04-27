@@ -102,7 +102,6 @@ module ContainerRegistry
         conn.request(:client_error_logger)
       end
 
-
       conn.adapter :net_http
     end
 

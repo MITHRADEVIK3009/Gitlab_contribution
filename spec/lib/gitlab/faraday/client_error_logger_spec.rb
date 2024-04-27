@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Faraday::ClientErrorLogger do
+RSpec.describe Gitlab::Faraday::ClientErrorLogger, feature_category: :shared do
   let(:stubs) { Faraday::Adapter::Test::Stubs.new }
   let(:conn) do
     Faraday.new "http://target.url" do |b|

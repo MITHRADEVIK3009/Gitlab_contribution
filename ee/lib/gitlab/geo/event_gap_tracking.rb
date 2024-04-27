@@ -85,11 +85,11 @@ module Gitlab
       end
 
       def grace_timestamp
-        (Time.now - GAP_GRACE_PERIOD).to_i
+        (Time.zone.now - GAP_GRACE_PERIOD).to_i
       end
 
       def outdated_timestamp
-        (Time.now - GAP_OUTDATED_PERIOD).to_i
+        (Time.zone.now - GAP_OUTDATED_PERIOD).to_i
       end
     end
   end

@@ -26,7 +26,7 @@ RSpec.describe Gitlab::Geo::BaseRequest,
     end
 
     it 'defaults to 1-minute expiration time', :freeze_time do
-      expect(jwt.first['exp']).to eq((Time.now + 1.minute).to_i)
+      expect(jwt.first['exp']).to eq((Time.zone.now + 1.minute).to_i)
     end
   end
 end

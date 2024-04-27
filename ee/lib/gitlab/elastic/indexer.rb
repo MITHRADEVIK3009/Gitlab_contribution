@@ -300,9 +300,9 @@ module Gitlab
         end
 
         attributes = if index_wiki?
-                       { last_wiki_commit: to_sha, wiki_indexed_at: Time.now }
+                       { last_wiki_commit: to_sha, wiki_indexed_at: Time.zone.now }
                      else
-                       { last_commit: to_sha, indexed_at: Time.now }
+                       { last_commit: to_sha, indexed_at: Time.zone.now }
                      end
 
         @index_status.update!(attributes)

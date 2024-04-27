@@ -42,7 +42,7 @@ RSpec.describe Gitlab::Geo::LogCursor::Logger, :geo, feature_category: :geo_repl
         }
       )
 
-      logger.event_info(Time.now, 'Test')
+      logger.event_info(Time.zone.now, 'Test')
     end
   end
 

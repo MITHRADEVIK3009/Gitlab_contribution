@@ -165,10 +165,14 @@ class InternalId < ApplicationRecord
       InternalId.connection.insert(stmt, 'Update InternalId', 'last_value')
     end
 
-    def create_record!(subject, scope, usage, value)
+    def create_record_scope!(subject, scope)
       scope[:project].save! if scope[:project] && !scope[:project].persisted?
       scope[:namespace].save! if scope[:namespace] && !scope[:namespace].persisted?
       scope[:ci_ref].save! if scope[:ci_ref] && !scope[:ci_ref].persisted?
+    end
+
+    def create_record!(subject, scope, usage, value)
+      create_record_scope!(subject, scope)
 
       attributes = {
         project_id: scope[:project]&.id || scope[:project_id],

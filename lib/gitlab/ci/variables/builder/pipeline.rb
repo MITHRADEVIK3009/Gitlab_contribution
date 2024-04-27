@@ -13,11 +13,7 @@ module Gitlab
 
           def predefined_variables
             Gitlab::Ci::Variables::Collection.new.tap do |variables|
-              variables.append(key: 'CI_PIPELINE_IID', value: pipeline.iid.to_s)
-              variables.append(key: 'CI_PIPELINE_REF_IID', value: pipeline.ref_iid.to_s)
-              variables.append(key: 'CI_PIPELINE_SOURCE', value: pipeline.source.to_s)
-              variables.append(key: 'CI_PIPELINE_CREATED_AT', value: pipeline.created_at&.iso8601)
-              variables.append(key: 'CI_PIPELINE_NAME', value: pipeline.name)
+              variables.concat(predefined_common_variables)
 
               variables.concat(predefined_commit_variables) if pipeline.sha.present?
               variables.concat(predefined_commit_tag_variables) if pipeline.tag?
@@ -41,6 +37,17 @@ module Gitlab
           private
 
           attr_reader :pipeline
+
+          def predefined_common_variables
+            Gitlab::Ci::Variables::Collection.new.tap do |variables|
+              variables.append(key: 'CI_PIPELINE_IID', value: pipeline.iid.to_s)
+              variables.append(key: 'CI_PIPELINE_REF_IID', value: pipeline.ref_iid.to_s)
+              variables.append(key: 'CI_PIPELINE_SOURCE', value: pipeline.source.to_s)
+              variables.append(key: 'CI_PIPELINE_CREATED_AT', value: pipeline.created_at&.iso8601)
+              variables.append(key: 'CI_PIPELINE_NAME', value: pipeline.name)
+            end
+          end
+          strong_memoize_attr :predefined_common_variables
 
           def predefined_commit_variables
             Gitlab::Ci::Variables::Collection.new.tap do |variables|

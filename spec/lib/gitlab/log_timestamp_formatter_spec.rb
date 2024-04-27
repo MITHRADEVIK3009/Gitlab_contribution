@@ -9,7 +9,7 @@ RSpec.describe Gitlab::LogTimestampFormatter do
 
   it 'logs the timestamp in UTC and ISO8601.3 format' do
     freeze_time do
-      expect(subject.call('', Time.now, '', '')).to include formatted_timestamp
+      expect(subject.call('', Time.zone.now, '', '')).to include formatted_timestamp
     end
   end
 end

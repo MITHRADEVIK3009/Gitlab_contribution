@@ -17,8 +17,8 @@ RSpec.describe Gitlab::FogbugzImport::Importer do
       fOpen: bug_fopen,
       sTitle: 'Bug title',
       sLatestTextSummary: "",
-      dtOpened: Time.now.to_s,
-      dtLastUpdated: Time.now.to_s,
+      dtOpened: Time.zone.now.to_s,
+      dtLastUpdated: Time.zone.now.to_s,
       events: { event: bug_events }
     }.with_indifferent_access
   end
@@ -64,7 +64,7 @@ RSpec.describe Gitlab::FogbugzImport::Importer do
   end
 
   context 'when imported bug contains events' do
-    let(:event_time) { Time.now.to_s }
+    let(:event_time) { Time.zone.now.to_s }
     let(:bug_events) do
       [
         { sVerb: 'Opened', s: 'First event', dt: event_time },

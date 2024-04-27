@@ -57,7 +57,7 @@ RSpec.describe Gitlab::CycleAnalytics::StageSummary, feature_category: :devops_r
       end
 
       it "doesn't find any record" do
-        options[:to] = Time.now
+        options[:to] = Time.zone.now
 
         expect(subject[:value]).to eq('-')
       end
@@ -112,7 +112,7 @@ RSpec.describe Gitlab::CycleAnalytics::StageSummary, feature_category: :devops_r
       end
 
       it "doesn't find any record" do
-        options[:to] = Time.now
+        options[:to] = Time.zone.now
 
         expect(subject[:value]).to eq('-')
       end

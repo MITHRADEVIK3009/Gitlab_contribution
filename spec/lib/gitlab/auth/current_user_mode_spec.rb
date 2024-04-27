@@ -246,7 +246,7 @@ RSpec.describe Gitlab::Auth::CurrentUserMode, :request_store, feature_category: 
 
         subject.enable_admin_mode!(password: user.password)
 
-        expect(session).to include(expected_session_entry(be_within(1.second).of(Time.now)))
+        expect(session).to include(expected_session_entry(be_within(1.second).of(Time.zone.now)))
       end
 
       it 'returns true after successful enable' do

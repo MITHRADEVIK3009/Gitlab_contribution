@@ -1063,7 +1063,7 @@ RSpec.describe API::Helpers, feature_category: :shared do
   end
 
   describe "#check_unmodified_since!" do
-    let(:unmodified_since_header) { Time.now.change(usec: 0) }
+    let(:unmodified_since_header) { Time.zone.now.change(usec: 0) }
 
     before do
       allow(helper).to receive(:headers).and_return('If-Unmodified-Since' => unmodified_since_header.to_s)
@@ -1099,7 +1099,7 @@ RSpec.describe API::Helpers, feature_category: :shared do
       it 'does not render error' do
         expect(helper).not_to receive(:render_api_error!)
 
-        helper.check_unmodified_since!(Time.now)
+        helper.check_unmodified_since!(Time.zone.now)
       end
     end
 
@@ -1109,7 +1109,7 @@ RSpec.describe API::Helpers, feature_category: :shared do
       it 'does not render error' do
         expect(helper).not_to receive(:render_api_error!)
 
-        helper.check_unmodified_since!(Time.now)
+        helper.check_unmodified_since!(Time.zone.now)
       end
     end
   end

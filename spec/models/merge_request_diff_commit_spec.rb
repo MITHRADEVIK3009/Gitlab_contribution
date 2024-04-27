@@ -45,8 +45,8 @@ RSpec.describe MergeRequestDiffCommit, feature_category: :code_review_workflow d
       [
         {
           "message": "Add submodule from gitlab.com\n\nSigned-off-by: Dmitriy Zaporozhets \u003cdmitriy.zaporozhets@gmail.com\u003e\n",
-          "authored_date": "2014-02-27T10:01:38.000+01:00".to_time,
-          "committed_date": "2014-02-27T10:01:38.000+01:00".to_time,
+          "authored_date": Time.zone.parse("2014-02-27T10:01:38.000+01:00"),
+          "committed_date": Time.zone.parse("2014-02-27T10:01:38.000+01:00"),
           "commit_author_id": an_instance_of(Integer),
           "committer_id": an_instance_of(Integer),
           "merge_request_diff_id": merge_request_diff_id,
@@ -56,8 +56,8 @@ RSpec.describe MergeRequestDiffCommit, feature_category: :code_review_workflow d
         },
         {
           "message": "Change some files\n\nSigned-off-by: Dmitriy Zaporozhets \u003cdmitriy.zaporozhets@gmail.com\u003e\n",
-          "authored_date": "2014-02-27T09:57:31.000+01:00".to_time,
-          "committed_date": "2014-02-27T09:57:31.000+01:00".to_time,
+          "authored_date": Time.zone.parse("2014-02-27T09:57:31.000+01:00"),
+          "committed_date": Time.zone.parse("2014-02-27T09:57:31.000+01:00"),
           "commit_author_id": an_instance_of(Integer),
           "committer_id": an_instance_of(Integer),
           "merge_request_diff_id": merge_request_diff_id,

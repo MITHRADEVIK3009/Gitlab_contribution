@@ -60,7 +60,7 @@ RSpec.describe Gitlab::DiscussionsDiff::FileCollection, :clean_gitlab_redis_shar
     end
 
     it 'does not write cache for resolved notes' do
-      diff_note_a.update_column(:resolved_at, Time.now)
+      diff_note_a.update_column(:resolved_at, Time.zone.now)
 
       file_b_caching_content = diff_note_b.diff_file.highlighted_diff_lines.map(&:to_hash)
 
@@ -83,7 +83,7 @@ RSpec.describe Gitlab::DiscussionsDiff::FileCollection, :clean_gitlab_redis_shar
     end
 
     it 'not loaded diff files does not have highlighted lines loaded' do
-      diff_note_a.update_column(:resolved_at, Time.now)
+      diff_note_a.update_column(:resolved_at, Time.zone.now)
 
       subject.load_highlight
 

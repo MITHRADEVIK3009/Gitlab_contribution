@@ -621,7 +621,7 @@ func TestGetArchiveProxiedToGitalySuccessfully(t *testing.T) {
 
 		require.Equal(t, 200, resp.StatusCode, "GET %q: status code", resp.Request.URL)
 		require.Equal(t, expectedBody, string(body), "GET %q: response body", resp.Request.URL)
-		require.Equal(t, archiveLength, len(body), "GET %q: body size", resp.Request.URL)
+		require.Len(t, body, archiveLength, "GET %q: body size", resp.Request.URL)
 
 		if tc.cacheDisabled {
 			_, err := os.Stat(tc.archivePath)
@@ -730,7 +730,7 @@ func TestGetSnapshotProxiedToGitalySuccessfully(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, resp.StatusCode, "GET %q: status code", resp.Request.URL)
 	require.Equal(t, expectedBody, string(body), "GET %q: body", resp.Request.URL)
-	require.Equal(t, archiveLength, len(body), "GET %q: body size", resp.Request.URL)
+	require.Len(t, body, archiveLength, "GET %q: body size", resp.Request.URL)
 
 	testhelper.RequireResponseHeader(t, resp, "Content-Disposition", `attachment; filename="snapshot.tar"`)
 	testhelper.RequireResponseHeader(t, resp, "Content-Type", "application/x-tar")

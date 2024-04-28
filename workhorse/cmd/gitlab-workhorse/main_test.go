@@ -453,7 +453,7 @@ func TestSendURLForArtifacts(t *testing.T) {
 
 	rawHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hj, ok := w.(http.Hijacker)
-		require.Equal(t, true, ok)
+		require.True(t, ok)
 
 		conn, buf, err := hj.Hijack()
 		require.NoError(t, err)
@@ -575,7 +575,7 @@ func TestCorrelationIdHeader(t *testing.T) {
 
 		require.Equal(t, 200, resp.StatusCode, "GET %q: status code", resource)
 		requestIds := resp.Header["X-Request-Id"]
-		require.Equal(t, 1, len(requestIds), "GET %q: One X-Request-Id present", resource)
+		require.Len(t, requestIds, 1, "GET %q: One X-Request-Id present", resource)
 	}
 }
 
@@ -658,7 +658,7 @@ func TestPropagateCorrelationIdHeader(t *testing.T) {
 			requestIds := resp.Header["X-Request-Id"]
 
 			require.Equal(t, 200, resp.StatusCode, "GET %q: status code", resource)
-			require.Equal(t, 1, len(requestIds), "GET %q: One X-Request-Id present", resource)
+			require.Len(t, requestIds, 1, "GET %q: One X-Request-Id present", resource)
 
 			if tc.propagationExpected {
 				require.Contains(t, requestIds, propagatedRequestId, "GET %q: Has X-Request-Id %s present", resource, propagatedRequestId)

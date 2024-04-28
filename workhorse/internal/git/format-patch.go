@@ -19,6 +19,7 @@ type patchParams struct {
 	RawPatchRequest string
 }
 
+// SendPatch is a prefix used in the git format-patch handler
 var SendPatch = &patch{"git-format-patch:"}
 
 func (p *patch) Inject(w http.ResponseWriter, r *http.Request, sendData string) {

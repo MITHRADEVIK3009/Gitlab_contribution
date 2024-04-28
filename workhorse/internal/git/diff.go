@@ -19,6 +19,7 @@ type diffParams struct {
 	RawDiffRequest string
 }
 
+// SendDiff is a prefix used in the git diff handler
 var SendDiff = &diff{"git-diff:"}
 
 func (d *diff) Inject(w http.ResponseWriter, r *http.Request, sendData string) {

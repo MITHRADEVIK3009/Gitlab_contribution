@@ -24,6 +24,7 @@ type snapshotParams struct {
 }
 
 var (
+	// SendSnapshot is a prefix used in the git snapshot handler
 	SendSnapshot = &snapshot{"git-snapshot:"}
 )
 

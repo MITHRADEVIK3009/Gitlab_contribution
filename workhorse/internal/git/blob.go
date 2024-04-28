@@ -18,6 +18,7 @@ type blobParams struct {
 	GetBlobRequest gitalypb.GetBlobRequest
 }
 
+// SendBlob is a prefix used in the git blob handler
 var SendBlob = &blob{"git-blob:"}
 
 func (b *blob) Inject(w http.ResponseWriter, r *http.Request, sendData string) {

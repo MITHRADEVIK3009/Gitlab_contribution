@@ -138,7 +138,7 @@ func (w *coupledWriter) Flush() error {
 	}
 
 	w.tempfile = nil
-	defer tempfile.Close()
+	defer func() { _ = tempfile.Close() }()
 
 	if _, err := tempfile.Seek(0, 0); err != nil {
 		return err
@@ -170,7 +170,7 @@ func (*coupledWriter) newTempfile() (tempfile *os.File, err error) {
 		return nil, err
 	}
 	if err := os.Remove(tempfile.Name()); err != nil {
-		tempfile.Close()
+		_ = tempfile.Close()
 		return nil, err
 	}
 

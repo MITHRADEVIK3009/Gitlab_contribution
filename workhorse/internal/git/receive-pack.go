@@ -13,12 +13,12 @@ import (
 // Will not return a non-nil error after the response body has been
 // written to.
 // and `git push` doesn't provide `gitalypb.PackfileNegotiationStatistics`.
-func handleReceivePack(w *HttpResponseWriter, r *http.Request, a *api.Response) (*gitalypb.PackfileNegotiationStatistics, error) {
+func handleReceivePack(w *HTTPResponseWriter, r *http.Request, a *api.Response) (*gitalypb.PackfileNegotiationStatistics, error) {
 	action := getService(r)
 	writePostRPCHeader(w, action)
 
 	cr, cw := newWriteAfterReader(r.Body, w)
-	defer cw.Flush()
+	defer func() { _ = cw.Flush() }()
 
 	gitProtocol := r.Header.Get("Git-Protocol")
 

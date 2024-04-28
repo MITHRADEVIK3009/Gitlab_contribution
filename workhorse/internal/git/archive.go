@@ -32,7 +32,7 @@ type archive struct{ senddata.Prefix }
 type archiveParams struct {
 	ArchivePath       string
 	ArchivePrefix     string
-	CommitId          string
+	CommitID          string
 	GitalyServer      api.GitalyServer
 	GitalyRepository  gitalypb.Repository
 	DisableCache      bool
@@ -40,6 +40,7 @@ type archiveParams struct {
 }
 
 var (
+	// SendArchive is a prefix for the git archive handler
 	SendArchive     = &archive{"git-archive:"}
 	gitArchiveCache = promauto.NewCounterVec(
 		prometheus.CounterOpts{
@@ -70,7 +71,7 @@ func (a *archive) Inject(w http.ResponseWriter, r *http.Request, sendData string
 	if cacheEnabled {
 		cachedArchive, err := os.Open(params.ArchivePath)
 		if err == nil {
-			defer cachedArchive.Close()
+			defer func() { _ = cachedArchive.Close() }()
 			gitArchiveCache.WithLabelValues("hit").Inc()
 			setArchiveHeaders(w, format, archiveFilename)
 			// Even if somebody deleted the cachedArchive from disk since we opened
@@ -96,8 +97,8 @@ func (a *archive) Inject(w http.ResponseWriter, r *http.Request, sendData string
 			fail.Request(w, r, fmt.Errorf("SendArchive: create tempfile: %v", err))
 			return
 		}
-		defer tempFile.Close()
-		defer os.Remove(tempFile.Name())
+		defer func() { _ = tempFile.Close() }()
+		defer func() { _ = os.Remove(tempFile.Name()) }()
 	}
 
 	var archiveReader io.Reader
@@ -147,7 +148,7 @@ func handleArchiveWithGitaly(r *http.Request, params *archiveParams, format gita
 	} else {
 		request = &gitalypb.GetArchiveRequest{
 			Repository: &params.GitalyRepository,
-			CommitId:   params.CommitId,
+			CommitId:   params.CommitID,
 			Prefix:     params.ArchivePrefix,
 			Format:     format,
 		}

@@ -12,12 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const mockTestData = "test data"
+
 type fakeReader struct {
 	n   int
 	err error
 }
 
-func (f *fakeReader) Read(b []byte) (int, error) {
+func (f *fakeReader) Read(_ []byte) (int, error) {
 	return f.n, f.err
 }
 
@@ -34,7 +36,7 @@ func (*fakeContextWithTimeout) Done() <-chan struct{} {
 	return nil
 }
 
-func (*fakeContextWithTimeout) Value(key interface{}) interface{} {
+func (*fakeContextWithTimeout) Value(_ interface{}) interface{} {
 	return nil
 }
 
@@ -86,7 +88,7 @@ func TestContextReaderRead(t *testing.T) {
 }
 
 func TestBusyReader(t *testing.T) {
-	testData := "test data"
+	testData := mockTestData
 	r := testReader(testData)
 	br, _ := newWriteAfterReader(r, &bytes.Buffer{})
 
@@ -106,7 +108,7 @@ func TestFirstWriteAfterReadDone(t *testing.T) {
 	if _, err := io.Copy(io.Discard, br); err != nil {
 		t.Fatalf("copy from busyreader: %v", err)
 	}
-	testData := "test data"
+	testData := mockTestData
 	if _, err := io.Copy(cw, testReader(testData)); err != nil {
 		t.Fatalf("copy test data: %v", err)
 	}
@@ -154,7 +156,7 @@ func TestComplainingWriterSanity(t *testing.T) {
 	recorder := &bytes.Buffer{}
 	w := &complainingWriter{Writer: recorder}
 
-	testData := "test data"
+	testData := mockTestData
 	if _, err := io.Copy(w, testReader(testData)); err == nil {
 		t.Error("error expected, none received")
 	}

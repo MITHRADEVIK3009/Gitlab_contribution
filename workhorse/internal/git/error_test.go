@@ -25,7 +25,7 @@ func TestHandleLimitErr(t *testing.T) {
 			desc:      "upload pack",
 			errWriter: writeUploadPackError,
 			expectedBytes: bytes.Join([][]byte{
-				[]byte{'0', '0', '4', '7'},
+				{'0', '0', '4', '7'},
 				[]byte("ERR GitLab is currently unable to handle this request due to load.\n"),
 			}, []byte{}),
 		},
@@ -62,7 +62,6 @@ func TestHandleLimitErr(t *testing.T) {
 
 		handleLimitErr(fmt.Errorf("wrapped error: %w", err), &body, writeReceivePackError)
 		require.Equal(t, []byte(nil), body.Bytes())
-
 	})
 }
 

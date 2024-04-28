@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -29,7 +28,7 @@ type waitReader struct {
 	t time.Duration
 }
 
-func (f *waitReader) Read(b []byte) (int, error) {
+func (f *waitReader) Read(_ []byte) (int, error) {
 	time.Sleep(f.t)
 	return 0, io.EOF
 }
@@ -66,8 +65,8 @@ func TestUploadPackTimesOut(t *testing.T) {
 	r := httptest.NewRequest("GET", "/", body)
 	a := &api.Response{GitalyServer: api.GitalyServer{Address: addr}}
 
-	_, err := handleUploadPack(NewHttpResponseWriter(w), r, a)
-	require.True(t, errors.Is(err, context.DeadlineExceeded))
+	_, err := handleUploadPack(NewHTTPResponseWriter(w), r, a)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
 func startSmartHTTPServer(t testing.TB, s gitalypb.SmartHTTPServiceServer) string {

@@ -1,3 +1,4 @@
+// Package git provides utilities for Git HTTP handling
 package git
 
 import (
@@ -38,18 +39,21 @@ var (
 	)
 )
 
-type HttpResponseWriter struct {
+// HTTPResponseWriter provides functionality for handling Git HTTP responses
+type HTTPResponseWriter struct {
 	helper.CountingResponseWriter
 }
 
-func NewHttpResponseWriter(rw http.ResponseWriter) *HttpResponseWriter {
+// NewHTTPResponseWriter creates a new HTTPResponseWriter instance
+func NewHTTPResponseWriter(rw http.ResponseWriter) *HTTPResponseWriter {
 	gitHTTPSessionsActive.Inc()
-	return &HttpResponseWriter{
+	return &HTTPResponseWriter{
 		CountingResponseWriter: helper.NewCountingResponseWriter(rw),
 	}
 }
 
-func (w *HttpResponseWriter) Log(r *http.Request, writtenIn int64) {
+// Log logs information about the HTTP response
+func (w *HTTPResponseWriter) Log(r *http.Request, writtenIn int64) {
 	service := getService(r)
 	agent := getRequestAgent(r)
 

@@ -33,8 +33,7 @@ func handleLimitErr(err error, w io.Writer, f func(w io.Writer) error) {
 	if st, ok := status.FromError(statusErr); ok {
 		details := st.Details()
 		for _, detail := range details {
-			switch detail.(type) {
-			case *gitalypb.LimitError:
+			if _, isLimitErr := detail.(*gitalypb.LimitError); isLimitErr {
 				if err := f(w); err != nil {
 					log.WithError(fmt.Errorf("handling limit error: %w", err))
 				}

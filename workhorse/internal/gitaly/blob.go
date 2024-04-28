@@ -1,3 +1,4 @@
+// Package gitaly provides methods for interacting with Git repositories
 package gitaly
 
 import (
@@ -11,10 +12,12 @@ import (
 	"gitlab.com/gitlab-org/gitaly/v16/streamio"
 )
 
+// BlobClient provides methods for interacting with Git blobs
 type BlobClient struct {
 	gitalypb.BlobServiceClient
 }
 
+// SendBlob sends a blob over HTTP
 func (client *BlobClient) SendBlob(ctx context.Context, w http.ResponseWriter, request *gitalypb.GetBlobRequest) error {
 	c, err := client.GetBlob(ctx, request)
 	if err != nil {

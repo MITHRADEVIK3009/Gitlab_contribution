@@ -59,6 +59,7 @@ var (
 	)
 )
 
+// InitializeSidechannelRegistry initializes the sidechannel registry if it's nil
 func InitializeSidechannelRegistry(logger *logrus.Logger) {
 	if sidechannelRegistry == nil {
 		sidechannelRegistry = gitalyclient.NewSidechannelRegistry(logrus.NewEntry(logger))
@@ -81,6 +82,7 @@ func withOutgoingMetadata(ctx context.Context, gs api.GitalyServer) context.Cont
 	return metadata.NewOutgoingContext(ctx, md)
 }
 
+// NewSmartHTTPClient creates a new SmartHTTPClient instance
 func NewSmartHTTPClient(ctx context.Context, server api.GitalyServer) (context.Context, *SmartHTTPClient, error) {
 	conn, err := getOrCreateConnection(server)
 	if err != nil {
@@ -94,6 +96,7 @@ func NewSmartHTTPClient(ctx context.Context, server api.GitalyServer) (context.C
 	return withOutgoingMetadata(ctx, server), smartHTTPClient, nil
 }
 
+// NewBlobClient creates a new BlobClient instance
 func NewBlobClient(ctx context.Context, server api.GitalyServer) (context.Context, *BlobClient, error) {
 	conn, err := getOrCreateConnection(server)
 	if err != nil {
@@ -103,6 +106,7 @@ func NewBlobClient(ctx context.Context, server api.GitalyServer) (context.Contex
 	return withOutgoingMetadata(ctx, server), &BlobClient{grpcClient}, nil
 }
 
+// NewRepositoryClient creates a new RepositoryClient instance
 func NewRepositoryClient(ctx context.Context, server api.GitalyServer) (context.Context, *RepositoryClient, error) {
 	conn, err := getOrCreateConnection(server)
 	if err != nil {
@@ -112,6 +116,7 @@ func NewRepositoryClient(ctx context.Context, server api.GitalyServer) (context.
 	return withOutgoingMetadata(ctx, server), &RepositoryClient{grpcClient}, nil
 }
 
+// NewDiffClient creates a new DiffClient instance
 func NewDiffClient(ctx context.Context, server api.GitalyServer) (context.Context, *DiffClient, error) {
 	conn, err := getOrCreateConnection(server)
 	if err != nil {
@@ -135,7 +140,7 @@ func getOrCreateConnection(server api.GitalyServer) (*grpc.ClientConn, error) {
 	cache.Lock()
 	defer cache.Unlock()
 
-	if conn := cache.connections[key]; conn != nil {
+	if conn = cache.connections[key]; conn != nil {
 		return conn, nil
 	}
 
@@ -149,12 +154,13 @@ func getOrCreateConnection(server api.GitalyServer) (*grpc.ClientConn, error) {
 	return conn, nil
 }
 
+// CloseConnections closes all the connections in the cache
 func CloseConnections() {
 	cache.Lock()
 	defer cache.Unlock()
 
 	for _, conn := range cache.connections {
-		conn.Close()
+		_ = conn.Close()
 	}
 }
 
@@ -199,6 +205,7 @@ func newConnection(server api.GitalyServer) (*grpc.ClientConn, error) {
 	return conn, connErr
 }
 
+// UnmarshalJSON unmarshals JSON string to a protocol buffer message
 func UnmarshalJSON(s string, msg proto.Message) error {
 	return protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal([]byte(s), msg)
 }

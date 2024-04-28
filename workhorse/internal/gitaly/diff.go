@@ -10,6 +10,7 @@ import (
 	"gitlab.com/gitlab-org/gitaly/v16/streamio"
 )
 
+// DiffClient provides methods for interacting with the Diff service
 type DiffClient struct {
 	gitalypb.DiffServiceClient
 }

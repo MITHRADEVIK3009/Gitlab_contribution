@@ -8,8 +8,8 @@ module ExternalStatusChecks
       return access_denied_error unless skip_authorization || can_create_status_check?
 
       rule = container.external_status_checks.new(name: params[:name],
-                                                  external_url: params[:external_url],
-                                                  protected_branch_ids: params[:protected_branch_ids])
+        external_url: params[:external_url],
+        protected_branch_ids: params[:protected_branch_ids])
 
       if with_audit_logged(rule, 'create_status_check') { rule.save }
         ServiceResponse.success(payload: { rule: rule })

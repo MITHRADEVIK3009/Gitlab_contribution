@@ -10,8 +10,8 @@ module EE
         return super unless use_elasticsearch?
 
         ::Gitlab::Elastic::SnippetSearchResults.new(current_user,
-                                                    params[:search],
-                                                    projects)
+          params[:search],
+          projects)
       end
 
       override :elasticsearchable_scope

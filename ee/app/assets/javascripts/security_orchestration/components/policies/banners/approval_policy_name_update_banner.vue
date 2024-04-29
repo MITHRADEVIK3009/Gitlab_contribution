@@ -39,6 +39,7 @@ export default {
   <local-storage-sync v-model="alertDismissed" :storage-key="$options.BANNER_STORAGE_KEY">
     <gl-alert
       v-if="!alertDismissed"
+      class="gl-mb-6"
       :dismissible="true"
       :title="$options.i18n.migrationTitle"
       @dismiss="dismissAlert"

@@ -73,7 +73,7 @@ FactoryBot.define do
   end
 
   factory :pipeline_execution_policy,
-    class: Struct.new(:name, :description, :enabled, :actions, :rules, :policy_scope) do
+    class: Struct.new(:name, :description, :enabled, :content, :policy_scope) do
     skip_create
 
     initialize_with do
@@ -162,20 +162,6 @@ FactoryBot.define do
             type: 'license_finding',
             branches: branches,
             match_on_inclusion_license: true,
-            license_types: %w[BSD MIT],
-            license_states: %w[newly_detected detected]
-          }
-        ]
-      end
-    end
-
-    trait :license_finding_with_match_on_inclusion do
-      rules do
-        [
-          {
-            type: 'license_finding',
-            branches: branches,
-            match_on_inclusion: true,
             license_types: %w[BSD MIT],
             license_states: %w[newly_detected detected]
           }

@@ -45,13 +45,9 @@ export default {
       alertVariant: '',
       alertText: '',
       modalVisible: false,
-      approvalPolicyNameBannerVisible: false,
     };
   },
   computed: {
-    approvalPolicyNameBannerEnabled() {
-      return this.approvalPolicyNameBannerVisible || !this.breakingChangesBannerEnabled;
-    },
     feedbackBannerEnabled() {
       return this.glFeatures.compliancePipelineInPolicies;
     },
@@ -166,7 +162,7 @@ export default {
       />
     </header>
 
-    <approval-policy-name-update-banner v-if="approvalPolicyNameBannerEnabled" class="gl-my-3" />
+    <approval-policy-name-update-banner class="gl-my-3" />
 
     <breaking-changes-banner
       v-if="breakingChangesBannerEnabled"

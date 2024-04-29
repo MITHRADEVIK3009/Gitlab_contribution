@@ -142,7 +142,7 @@ describe('List Header Component', () => {
 
     it('hides shows breaking change alert by default', () => {
       expect(findBreakingChangesBanner().exists()).toBe(true);
-      expect(findApprovalPolicyNameUpdateBanner().exists()).toBe(false);
+      expect(findApprovalPolicyNameUpdateBanner().exists()).toBe(true);
     });
 
     it('shows migration alert when breaking changes are dismissed', async () => {

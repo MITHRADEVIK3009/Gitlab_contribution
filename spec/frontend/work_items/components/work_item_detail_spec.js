@@ -22,6 +22,7 @@ import WorkItemStickyHeader from '~/work_items/components/work_item_sticky_heade
 import WorkItemTitleWithEdit from '~/work_items/components/work_item_title_with_edit.vue';
 import AbuseCategorySelector from '~/abuse_reports/components/abuse_category_selector.vue';
 import WorkItemTodos from '~/work_items/components/work_item_todos.vue';
+import DesignWidget from '~/work_items/components/design_management/design_management_widget.vue';
 import { i18n } from '~/work_items/constants';
 import groupWorkItemByIidQuery from '~/work_items/graphql/group_work_item_by_iid.query.graphql';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
@@ -91,6 +92,7 @@ describe('WorkItemDetail component', () => {
   const findWorkItemTwoColumnViewContainer = () => wrapper.findByTestId('work-item-overview');
   const findRightSidebar = () => wrapper.findByTestId('work-item-overview-right-sidebar');
   const findEditButton = () => wrapper.findByTestId('work-item-edit-form-button');
+  const findWorkItemDesigns = () => wrapper.findComponent(DesignWidget);
 
   const createComponent = ({
     isGroup = false,
@@ -102,7 +104,6 @@ describe('WorkItemDetail component', () => {
     error = undefined,
     workItemsMvc2Enabled = false,
     workItemsBeta = false,
-    linkedWorkItemsEnabled = false,
   } = {}) => {
     wrapper = shallowMountExtended(WorkItemDetail, {
       apolloProvider: createMockApollo([
@@ -125,7 +126,6 @@ describe('WorkItemDetail component', () => {
       provide: {
         glFeatures: {
           workItemsMvc2: workItemsMvc2Enabled,
-          linkedWorkItems: linkedWorkItemsEnabled,
           workItemsBeta,
         },
         hasIssueWeightsFeature: true,
@@ -516,8 +516,13 @@ describe('WorkItemDetail component', () => {
   });
 
   describe('relationship widget', () => {
-    it('does not render linked items by default', async () => {
-      createComponent();
+    it('does not render when no linkedItems present', async () => {
+      const mockEmptyLinkedItems = workItemByIidResponseFactory({
+        linkedItems: [],
+      });
+      const handler = jest.fn().mockResolvedValue(mockEmptyLinkedItems);
+
+      createComponent({ handler });
       await waitForPromises();
 
       expect(findWorkItemRelationships().exists()).toBe(false);
@@ -530,7 +535,7 @@ describe('WorkItemDetail component', () => {
       const handler = jest.fn().mockResolvedValue(mockWorkItemLinkedItem);
 
       it('renders relationship widget when work item has linked items', async () => {
-        createComponent({ handler, linkedWorkItemsEnabled: true });
+        createComponent({ handler });
         await waitForPromises();
 
         expect(findWorkItemRelationships().exists()).toBe(true);
@@ -539,7 +544,6 @@ describe('WorkItemDetail component', () => {
       it('opens the modal with the linked item when `showModal` is emitted', async () => {
         createComponent({
           handler,
-          linkedWorkItemsEnabled: true,
           workItemsMvc2Enabled: true,
         });
         await waitForPromises();
@@ -564,7 +568,6 @@ describe('WorkItemDetail component', () => {
             isModal: true,
             handler,
             workItemsMvc2Enabled: true,
-            linkedWorkItemsEnabled: true,
           });
 
           await waitForPromises();
@@ -648,6 +651,17 @@ describe('WorkItemDetail component', () => {
     });
   });
 
+  describe('design widget', () => {
+    beforeEach(async () => {
+      createComponent();
+      await waitForPromises();
+    });
+
+    it('renders if work item has design widget', () => {
+      expect(findWorkItemDesigns().exists()).toBe(true);
+    });
+  });
+
   describe('work item attributes wrapper', () => {
     beforeEach(async () => {
       createComponent();
@@ -718,7 +732,6 @@ describe('WorkItemDetail component', () => {
         });
 
         it('work item description component shows in edit mode', () => {
-          expect(findWorkItemDescription().props('disableInlineEditing')).toBe(true);
           expect(findWorkItemDescription().props('editMode')).toBe(true);
         });
       });

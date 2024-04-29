@@ -251,7 +251,7 @@ export default {
       <component
         :is="treeRootWrapper"
         v-bind="treeRootOptions"
-        class="board-swimlanes-headers gl-bg-white gl-display-table gl-sticky gl-pt-5 gl-mb-5 gl-top-0 gl-z-index-3"
+        class="board-swimlanes-headers gl-bg-white gl-display-table gl-sticky gl-pt-5 gl-mb-5 gl-top-0 gl-z-3"
         data-testid="board-swimlanes-headers"
         @end="$emit('move-list', $event)"
       >
@@ -262,7 +262,7 @@ export default {
             'is-collapsed gl-w-10': list.collapsed,
             'is-draggable': isListDraggable(list),
           }"
-          class="board gl-display-inline-block gl-px-3 gl-vertical-align-top gl-white-space-normal"
+          class="board gl-display-inline-block gl-px-3 gl-align-top gl-white-space-normal"
           :data-list-id="list.id"
           data-testid="board-header-container"
           :data-draggable-item-type="$options.draggableItemTypes.list"
@@ -398,6 +398,8 @@ export default {
       <!-- placeholder for some space below lane lists -->
       <div v-else class="gl-pb-5"></div>
     </div>
+
+    <slot name="create-list-button"></slot>
 
     <transition name="slide" @after-enter="afterFormEnters">
       <slot></slot>

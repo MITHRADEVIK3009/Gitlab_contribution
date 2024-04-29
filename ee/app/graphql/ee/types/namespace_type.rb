@@ -104,6 +104,13 @@ module EE
               resolver: ::Resolvers::ComplianceManagement::FrameworkResolver,
               authorize: :read_namespace_via_membership
 
+        field :pipeline_execution_policies,
+              ::Types::SecurityOrchestration::PipelineExecutionPolicyType.connection_type,
+              calls_gitaly: true,
+              null: true,
+              description: 'Pipeline Execution Policies of the namespace.',
+              resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionPolicyResolver
+
         field :scan_execution_policies,
               ::Types::SecurityOrchestration::ScanExecutionPolicyType.connection_type,
               calls_gitaly: true,
@@ -138,6 +145,13 @@ module EE
               description: 'Number of product analytics events namespace is permitted to store per cycle.',
               alpha: { milestone: '16.9' },
               authorize: :modify_product_analytics_settings
+
+        field :remote_development_cluster_agents,
+          ::Types::Clusters::AgentType.connection_type,
+          extras: [:lookahead],
+          null: true,
+          description: 'Cluster agents in the namespace with remote development capabilities',
+          resolver: ::Resolvers::RemoteDevelopment::AgentsForNamespaceResolver
 
         def product_analytics_stored_events_limit
           object.root_ancestor.product_analytics_stored_events_limit

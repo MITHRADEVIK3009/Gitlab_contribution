@@ -57,8 +57,8 @@ module QA
           panels = dashboard.audience_dashboard_panels
           aggregate_failures 'test audience dashboard' do
             expect(panels.count).to equal(9)
-            expect(panels[0].text).to have_content('Total Unique Users')
-            expect(dashboard.panel_value_content(panel: 0)).to equal(1)
+            expect(panels[0]).to have_content('Total Unique Users')
+            expect(dashboard.panel_value_content(panel_index: 0)).to equal(1)
           end
         end
 
@@ -71,7 +71,7 @@ module QA
           aggregate_failures 'test behavior dashboard' do
             expect(panels.count).to equal(5)
             expect(panels[1].text).to have_content('Total events')
-            expect(dashboard.panel_value_content(panel: 1)).to equal(1)
+            expect(dashboard.panel_value_content(panel_index: 1)).to equal(1)
           end
         end
       end

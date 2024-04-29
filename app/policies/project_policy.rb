@@ -381,7 +381,6 @@ class ProjectPolicy < BasePolicy
     enable :admin_label
     enable :admin_milestone
     enable :admin_issue_board_list
-    enable :admin_issue_link
     enable :read_commit_status
     enable :read_build
     enable :read_container_image
@@ -921,6 +920,8 @@ class ProjectPolicy < BasePolicy
   rule { can?(:admin_project) }.policy do
     enable :read_usage_quotas
     enable :view_edit_page
+    enable :read_web_hook
+    enable :admin_web_hook
   end
 
   rule { can?(:project_bot_access) }.policy do

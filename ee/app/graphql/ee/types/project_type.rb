@@ -173,6 +173,13 @@ module EE
               extras: [:lookahead],
               resolver: ::Resolvers::PathLocksResolver
 
+        field :pipeline_execution_policies,
+              ::Types::SecurityOrchestration::PipelineExecutionPolicyType.connection_type,
+              calls_gitaly: true,
+              null: true,
+              description: 'Pipeline Execution Policies of the project.',
+              resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionPolicyResolver
+
         field :scan_execution_policies,
               ::Types::SecurityOrchestration::ScanExecutionPolicyType.connection_type,
               calls_gitaly: true,
@@ -216,17 +223,6 @@ module EE
           null: true,
           description: 'Security policy project suggestions',
           resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyProjectSuggestionsResolver
-
-        field :network_policies,
-              ::Types::NetworkPolicyType.connection_type,
-              null: true,
-              deprecated: {
-                reason: 'Network policies are deprecated and will be removed in GitLab 17.0. This field returns ' \
-                        'no data in GitLab 15.0 and later',
-                milestone: '14.8'
-              },
-              description: 'Network Policies of the project',
-              resolver: ::Resolvers::NetworkPolicyResolver
 
         field :dora,
               ::Types::DoraType,

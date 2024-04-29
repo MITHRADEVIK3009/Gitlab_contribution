@@ -39,14 +39,13 @@ module API
             def gitlab_duo_pro_add_on?
               ::GitlabSubscriptions::AddOnPurchase
                 .for_gitlab_duo_pro
-                .by_namespace_id(current_namespace.id)
+                .by_namespace_id(current_namespace.self_and_ancestor_ids)
                 .active
                 .any?
             end
 
             def model_gateway_headers(headers, gateway_token)
               {
-                'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
                 'X-Gitlab-Authentication-Type' => 'oidc',
                 'Authorization' => "Bearer #{gateway_token}",
                 'Content-Type' => 'application/json',
@@ -80,6 +79,8 @@ module API
                 requires :token, type: String, desc: %q(Job's authentication token)
               end
               post ':id/x_ray/scan' do
+                check_rate_limit!(:code_suggestions_x_ray_scan, scope: current_job.project)
+
                 workhorse_headers =
                   Gitlab::Workhorse.send_url(
                     File.join(::CodeSuggestions::Tasks::Base.base_url, 'v1', 'x-ray', 'libraries'),

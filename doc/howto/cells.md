@@ -1,12 +1,14 @@
 # Cells (Experiment)
 
-**NOTE:** This document doesn't reflect the newest Cells 1.X and 2.X architecture that
-are depicted [here](https://docs.gitlab.com/ee/architecture/blueprints/cells/index.html#cells-iterations).
+## Running with Cells services
 
-Support for cells in the GDK is still an Experiment.
-For more information, see [epic 7582](https://gitlab.com/groups/gitlab-org/-/epics/7582).
+The Cells services are under active development.
 
-## Install another GDK to act as a cell
+Please refer to <https://gitlab.com/gitlab-org/cells/router/-/blob/main/README.md> for more information.
+
+## Install another GDK to act as a cell (deprecated)
+
+:warning: This method is now deprecated.
 
 To install another GDK to act as a cell:
 

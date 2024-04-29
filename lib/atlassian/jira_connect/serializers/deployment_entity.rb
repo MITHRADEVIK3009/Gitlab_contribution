@@ -27,6 +27,10 @@ module Atlassian
           @issue_keys ||= (issue_keys_from_pipeline + issue_keys_from_commits_since_last_deploy).uniq
         end
 
+        def service_ids
+          @service_ids ||= service_ids_from_integration_configuration.uniq
+        end
+
         private
 
         delegate :project, :deployable, :environment, :iid, :ref, :short_sha, to: :object
@@ -35,8 +39,11 @@ module Atlassian
 
         def associations
           keys = issue_keys
+          ids = service_ids
 
-          [{ associationType: :issueKeys, values: keys }] if keys.present?
+          return [] unless keys.present?
+
+          [{ associationType: :issueKeys, values: keys }, { associationType: :serviceIdOrKeys, values: ids }]
         end
 
         def display_name
@@ -93,6 +100,12 @@ module Atlassian
           return [] unless pipeline?
 
           BuildEntity.new(build.pipeline).issue_keys
+        end
+
+        def service_ids_from_integration_configuration
+          return [] unless deployment.project.jira_integration.data_fields.jira_issue_prefix?
+
+          [deployment.project.jira_integration.data_fields.jira_issue_regex]
         end
 
         # Extract Jira issue keys from commits made to the deployment's branch or tag

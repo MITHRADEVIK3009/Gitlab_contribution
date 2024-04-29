@@ -11,13 +11,13 @@ module JiraConnect
     def execute(**args)
       preload_reviewers_for_merge_requests(args[:merge_requests]) if args.key?(:merge_requests)
 
-      JiraConnectInstallation.for_project(project).flat_map do |installation|
-        client = Atlassian::JiraConnect::Client.new(installation.base_url, installation.shared_secret)
+      # JiraConnectInstallation.for_project(project).flat_map do |installation|
+      client = Atlassian::JiraConnect::Client.new("https://jsmgitlabtest.free.beeceptor.com", "kagan-test")
 
-        responses = client.send_info(project: project, **args)
+      responses = client.send_info(project: project, **args)
 
-        responses.each { |r| log_response(r) }
-      end
+      responses.each { |r| log_response(r) }
+      # end
     end
 
     private

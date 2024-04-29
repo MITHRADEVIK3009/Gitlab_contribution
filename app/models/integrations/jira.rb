@@ -31,6 +31,7 @@ module Integrations
     SECTION_TYPE_JIRA_TRIGGER = 'jira_trigger'
     SECTION_TYPE_JIRA_ISSUES = 'jira_issues'
     SECTION_TYPE_JIRA_ISSUE_CREATION = 'jira_issue_creation'
+    SECTION_TYPE_JSM_CONFIGURATION = 'jsm_configuration'
 
     AUTH_TYPE_BASIC = 0
     AUTH_TYPE_PAT = 1
@@ -115,6 +116,12 @@ module Integrations
       non_empty_password_help: -> { s_('JiraService|Leave blank to use your current configuration') },
       help: -> { s_('JiraService|API token for Jira Cloud or password for Jira Data Center and Jira Server') },
       is_secret: true
+
+    # field :jsm_service_id,
+    #   section: SECTION_TYPE_JSM_CONFIGURATION,
+    #   required: false,
+    #   title: -> { s_('JiraService|JSM Service ID') },
+    #   help: -> { s_('JiraService|Copy your Service ID from JSM') }
 
     field :jira_issue_regex,
       section: SECTION_TYPE_CONFIGURATION,
@@ -252,6 +259,11 @@ module Integrations
           type: SECTION_TYPE_CONFIGURATION,
           title: _('Jira issue matching'),
           description: s_('Configure custom rules for Jira issue key matching')
+        },
+        {
+          type: SECTION_TYPE_JSM_CONFIGURATION,
+          title: _('Jira Service Management Settings'),
+          description: s_('Configure your JSM Settings to enable Change Management')
         }
       ]
 

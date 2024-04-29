@@ -169,3 +169,33 @@ gdk psql-geo -d gitlabhq_geo_test
 # Show all options
 gdk psql-geo --help
 ```
+
+## Troubleshooting
+
+### Error while installing PostgreSQL 16: ICU library not found
+
+You might encounter this error after running `asdf install postgres 16.2`:
+
+```plaintext
+checking whether to build with ICU support... yes
+checking for icu-uc icu-i18n... no
+configure: error: ICU library not found
+If you have ICU already installed, see config.log for details on the
+failure.  It is possible the compiler isn't looking in the proper directory.
+Use --without-icu to disable ICU support.
+```
+
+To resolve the issue:
+
+1. Check your `icu4c` information:
+
+   ```shell
+   brew info icu4c
+   ```
+
+1. Follow the provided instructions:
+
+   ```plaintext
+   For pkg-config to find icu4c you may need to set:
+     export PKG_CONFIG_PATH="/opt/homebrew/opt/icu4c/lib/pkgconfig"
+   ```

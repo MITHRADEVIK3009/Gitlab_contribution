@@ -5,9 +5,9 @@ module Gitlab
     extend ActionView::Helpers::NumberHelper
 
     MASS_INSERT_PREFIX = 'mass_insert'
-    MASS_INSERT_PROJECT_START = "#{MASS_INSERT_PREFIX}_project_"
-    MASS_INSERT_GROUP_START = "#{MASS_INSERT_PREFIX}_group_"
-    MASS_INSERT_USER_START = "#{MASS_INSERT_PREFIX}_user_"
+    MASS_INSERT_PROJECT_START = "#{MASS_INSERT_PREFIX}_project_".freeze
+    MASS_INSERT_GROUP_START = "#{MASS_INSERT_PREFIX}_group_".freeze
+    MASS_INSERT_USER_START = "#{MASS_INSERT_PREFIX}_user_".freeze
     REPORTED_USER_START = 'reported_user_'
     ESTIMATED_INSERT_PER_MINUTE = 250_000
     MASS_INSERT_ENV = 'MASS_INSERT'

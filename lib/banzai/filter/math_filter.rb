@@ -76,7 +76,7 @@ module Banzai
       STYLE_ATTRIBUTE = 'data-math-style'
 
       # Class used for tagging elements that should be rendered
-      MATH_CLASSES = "code math #{TAG_CLASS}"
+      MATH_CLASSES = "code math #{TAG_CLASS}".freeze
       DOLLAR_SIGN = '$'
 
       # Corresponds to the "$`...`$" syntax

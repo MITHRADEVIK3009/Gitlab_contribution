@@ -22,7 +22,7 @@ def extract_front_matter(path)
 end
 
 class BlueprintFrontMatter
-  STATUSES = %w[proposed accepted ongoing implemented postponed rejected]
+  STATUSES = %w[proposed accepted ongoing implemented postponed rejected].freeze
 
   attr_reader :errors
 

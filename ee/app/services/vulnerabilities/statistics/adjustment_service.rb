@@ -22,7 +22,7 @@ module Vulnerabilities
           updated_at = EXCLUDED.updated_at
       SQL
 
-      STATS_SQL = <<~SQL
+      STATS_SQL = <<~SQL.freeze
         WITH project_ids AS (
           SELECT
             id AS project_id

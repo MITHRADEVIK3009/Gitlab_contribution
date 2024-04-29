@@ -4,7 +4,7 @@ module Tasks
   module Gitlab
     module Backup
       PID = Process.pid.freeze
-      PID_FILE = "#{Rails.application.root}/tmp/backup_restore.pid"
+      PID_FILE = "#{Rails.application.root}/tmp/backup_restore.pid".freeze
 
       def self.create_backup
         lock_backup do

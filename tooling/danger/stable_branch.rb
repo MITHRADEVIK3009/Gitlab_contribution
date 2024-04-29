@@ -21,15 +21,15 @@ module Tooling
 
       MAINTENANCE_POLICY_URL = 'https://docs.gitlab.com/ee/policy/maintenance.html'
 
-      MAINTENANCE_POLICY_MESSAGE = <<~MSG
+      MAINTENANCE_POLICY_MESSAGE = <<~MSG.freeze
       See the [release and maintenance policy](#{MAINTENANCE_POLICY_URL}) for more information.
       MSG
 
-      FEATURE_ERROR_MESSAGE = <<~MSG
+      FEATURE_ERROR_MESSAGE = <<~MSG.freeze
       This MR includes the `type::feature` label. Features do not qualify for patch releases. #{MAINTENANCE_POLICY_MESSAGE}
       MSG
 
-      BUG_ERROR_MESSAGE = <<~MSG
+      BUG_ERROR_MESSAGE = <<~MSG.freeze
       This branch is meant for backporting bug fixes. If this MR qualifies please add the `type::bug` label. #{MAINTENANCE_POLICY_MESSAGE}
       MSG
 

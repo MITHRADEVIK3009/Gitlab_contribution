@@ -7,10 +7,10 @@ module Packages
         XML_CONTENT_TYPE = 'application/xml'
         DEFAULT_CONTENT_TYPE = 'application/octet-stream'
 
-        MD5_FILE_NAME = "#{Metadata.filename}.md5"
-        SHA1_FILE_NAME = "#{Metadata.filename}.sha1"
-        SHA256_FILE_NAME = "#{Metadata.filename}.sha256"
-        SHA512_FILE_NAME = "#{Metadata.filename}.sha512"
+        MD5_FILE_NAME = "#{Metadata.filename}.md5".freeze
+        SHA1_FILE_NAME = "#{Metadata.filename}.sha1".freeze
+        SHA256_FILE_NAME = "#{Metadata.filename}.sha256".freeze
+        SHA512_FILE_NAME = "#{Metadata.filename}.sha512".freeze
 
         def initialize(package:, metadata_content:)
           @package = package

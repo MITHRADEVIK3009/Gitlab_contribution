@@ -2,11 +2,11 @@
 
 FF_SEE_DOC = "See the [feature flag documentation](https://docs.gitlab.com/ee/development/feature_flags#feature-flag-definition-and-validation)."
 FEATURE_FLAG_LABEL = "feature flag"
-FEATURE_FLAG_EXISTS_LABEL = "#{FEATURE_FLAG_LABEL}::exists"
-FEATURE_FLAG_SKIPPED_LABEL = "#{FEATURE_FLAG_LABEL}::skipped"
-DEVOPS_LABELS_REQUIRING_FEATURE_FLAG_REVIEW = ["devops::verify"]
+FEATURE_FLAG_EXISTS_LABEL = "#{FEATURE_FLAG_LABEL}::exists".freeze
+FEATURE_FLAG_SKIPPED_LABEL = "#{FEATURE_FLAG_LABEL}::skipped".freeze
+DEVOPS_LABELS_REQUIRING_FEATURE_FLAG_REVIEW = ["devops::verify"].freeze
 
-FF_SUGGEST_MR_COMMENT = <<~SUGGEST_COMMENT
+FF_SUGGEST_MR_COMMENT = <<~SUGGEST_COMMENT.freeze
 ```suggestion
 group: "%<group>s"
 ```
@@ -14,7 +14,7 @@ group: "%<group>s"
 #{FF_SEE_DOC}
 SUGGEST_COMMENT
 
-FEATURE_FLAG_ENFORCEMENT_WARNING = <<~WARNING_MESSAGE
+FEATURE_FLAG_ENFORCEMENT_WARNING = <<~WARNING_MESSAGE.freeze
 There were no new or modified feature flag YAML files detected in this MR.
 
 If the changes here are already controlled under an existing feature flag, please add

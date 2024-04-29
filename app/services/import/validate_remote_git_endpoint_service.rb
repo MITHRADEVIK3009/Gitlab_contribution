@@ -7,12 +7,12 @@ module Import
     # Validation rules are taken from https://git-scm.com/docs/http-protocol#_smart_clients
 
     GIT_SERVICE_NAME = "git-upload-pack"
-    GIT_EXPECTED_FIRST_PACKET_LINE = "# service=#{GIT_SERVICE_NAME}"
+    GIT_EXPECTED_FIRST_PACKET_LINE = "# service=#{GIT_SERVICE_NAME}".freeze
     GIT_BODY_MESSAGE_REGEXP = /^[0-9a-f]{4}#{GIT_EXPECTED_FIRST_PACKET_LINE}/
     # https://github.com/git/git/blob/master/Documentation/technical/protocol-common.txt#L56-L59
     GIT_PROTOCOL_PKT_LEN = 4
     GIT_MINIMUM_RESPONSE_LENGTH = GIT_PROTOCOL_PKT_LEN + GIT_EXPECTED_FIRST_PACKET_LINE.length
-    EXPECTED_CONTENT_TYPE = "application/x-#{GIT_SERVICE_NAME}-advertisement"
+    EXPECTED_CONTENT_TYPE = "application/x-#{GIT_SERVICE_NAME}-advertisement".freeze
     INVALID_BODY_MESSAGE = 'Not a git repository: Invalid response body'
     INVALID_CONTENT_TYPE_MESSAGE = 'Not a git repository: Invalid content-type'
 

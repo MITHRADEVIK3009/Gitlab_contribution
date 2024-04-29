@@ -15,7 +15,7 @@ module Glfm
     # GitHub Flavored Markdown specification file
     GHFM_SPEC_TXT_URI = 'https://raw.githubusercontent.com/github/cmark-gfm/master/test/spec.txt'
     GHFM_SPEC_VERSION = '0.29'
-    GHFM_SPEC_MD_FILENAME = "ghfm_spec_v_#{GHFM_SPEC_VERSION}.md"
+    GHFM_SPEC_MD_FILENAME = "ghfm_spec_v_#{GHFM_SPEC_VERSION}.md".freeze
     GHFM_SPEC_MD_PATH = specification_path.join('input/github_flavored_markdown', GHFM_SPEC_MD_FILENAME)
 
     # GitLab Flavored Markdown specification files
@@ -30,7 +30,7 @@ module Glfm
     GLFM_OUTPUT_SPEC_PATH = specification_path.join('output_spec')
     GLFM_SPEC_TXT_PATH = GLFM_OUTPUT_SPEC_PATH.join('spec.txt')
     GLFM_SPEC_HTML_PATH = GLFM_OUTPUT_SPEC_PATH.join('spec.html')
-    GLFM_SPEC_TXT_HEADER = <<~MARKDOWN
+    GLFM_SPEC_TXT_HEADER = <<~MARKDOWN.freeze
       ---
       title: #{GLFM_SPEC_TXT_TITLE}
       version: #{GLFM_SPEC_VERSION}
@@ -45,7 +45,7 @@ module Glfm
     ES_MARKDOWN_YML_PATH = ES_OUTPUT_EXAMPLE_SNAPSHOTS_PATH.join('markdown.yml')
     ES_HTML_YML_PATH = ES_OUTPUT_EXAMPLE_SNAPSHOTS_PATH.join('html.yml')
     ES_PROSEMIRROR_JSON_YML_PATH = ES_OUTPUT_EXAMPLE_SNAPSHOTS_PATH.join('prosemirror_json.yml')
-    ES_SNAPSHOT_SPEC_MD_HEADER = <<~MARKDOWN
+    ES_SNAPSHOT_SPEC_MD_HEADER = <<~MARKDOWN.freeze
       ---
       title: #{ES_SNAPSHOT_SPEC_TITLE}
       version: #{GLFM_SPEC_VERSION}
@@ -55,7 +55,7 @@ module Glfm
     # Other constants used for processing files
     EXAMPLE_BACKTICKS_LENGTH = 32
     EXAMPLE_BACKTICKS_STRING = '`' * EXAMPLE_BACKTICKS_LENGTH
-    EXAMPLE_BEGIN_STRING = "#{EXAMPLE_BACKTICKS_STRING} example"
+    EXAMPLE_BEGIN_STRING = "#{EXAMPLE_BACKTICKS_STRING} example".freeze
     EXAMPLE_END_STRING = EXAMPLE_BACKTICKS_STRING
     INTRODUCTION_HEADER_LINE_TEXT = '# Introduction'
     BEGIN_TESTS_COMMENT_LINE_TEXT = '<!-- BEGIN TESTS -->'

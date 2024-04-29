@@ -12,7 +12,7 @@ module Gitlab
 
         ERROR_SCOPE = 'table partitioning'
 
-        MIGRATION_CLASS_NAME = "::#{module_parent_name}::BackfillPartitionedTable"
+        MIGRATION_CLASS_NAME = "::#{module_parent_name}::BackfillPartitionedTable".freeze
         MIGRATION = "BackfillPartitionedTable"
         BATCH_INTERVAL = 2.minutes.freeze
         BATCH_SIZE = 50_000

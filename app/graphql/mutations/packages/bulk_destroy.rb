@@ -6,7 +6,7 @@ module Mutations
       graphql_name 'DestroyPackages'
 
       MAX_PACKAGES = 20
-      TOO_MANY_IDS_ERROR = "Cannot delete more than #{MAX_PACKAGES} packages"
+      TOO_MANY_IDS_ERROR = "Cannot delete more than #{MAX_PACKAGES} packages".freeze
 
       argument :ids,
                [::Types::GlobalIDType[::Packages::Package]],

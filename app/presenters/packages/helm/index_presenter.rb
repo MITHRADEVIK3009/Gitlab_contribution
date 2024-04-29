@@ -7,7 +7,7 @@ module Packages
 
       API_VERSION = 'v1'
       CHANNEL = 'channel'
-      INDEX_YAML_SUFFIX = "/#{CHANNEL}/index.yaml"
+      INDEX_YAML_SUFFIX = "/#{CHANNEL}/index.yaml".freeze
       EMPTY_HASH = {}.freeze
 
       def initialize(project_id_param, channel, packages)

@@ -66,7 +66,7 @@ describe('add request form', () => {
       });
 
       it('emits an "add-request" event with the input value', () => {
-        expect(wrapper.emitted('add-request')).toBe(true);
+        expect(wrapper.emitted('add-request')).toBeInstanceOf(Array);
         expect(wrapper.emitted('add-request')[0][0]).toBe(requestUrl);
       });
 

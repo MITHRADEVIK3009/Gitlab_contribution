@@ -384,6 +384,7 @@ module GDK
       string(:gid) { '' }
 
       bool(:compatibility_schema1_enabled) { false }
+      bool(:notifications_enabled) { false }
     end
 
     settings :object_store do

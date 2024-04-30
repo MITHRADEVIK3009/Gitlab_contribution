@@ -424,7 +424,7 @@ production: &base
     key: <%= config.gdk_root %>/localhost.key
     path: <%= config.gdk_root %>/registry/storage/
     issuer: gitlab-issuer
-    # notification_secret: '' # Notification secret, use the same secret you use in registry/config.yml
+    notification_secret: notifications_secret # Notification secret, use the same secret you use in registry/config.yml
 
   ## Error Reporting and Logging with Sentry
   sentry:

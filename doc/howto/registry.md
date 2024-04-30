@@ -608,6 +608,25 @@ minikube start --insecure-registry="gdk.test:5000"
 
 Then the AutoDevOps pipeline should be able to build images and run them inside of Kubernetes.
 
+### Notifications
+
+Some GitLab features, such as calculating the [storage usage](https://docs.gitlab.com/ee/user/usage_quotas.html) of the Container Registry images, requires the
+[Container Registry Notifications](https://docker-docs.uclv.cu/registry/notifications/) to be enabled. When enabled, upon different events, such as pushing a container image, the
+Container Registry sends a notification to the Rails backend.
+
+To enable Container Registry notifications, update the `gdk.yml` file as follows:
+
+```yaml
+registry:
+  # ... other options
+  notifications_enabled: true
+```
+
+Then run `gdk reconfigure`.
+
+Now, [pushing](#push-the-image-to-the-local-registry) an image to the Container Registry triggers a request to the `/api/v4/container_registry_event/events` route
+in the Rails backend.
+
 ### Troubleshooting
 
 #### Container Registry fails to start in Podman
@@ -640,8 +659,8 @@ The Container Registry is failing to start if you run:
 - `docker ps` repeatedly, and this occasionally and briefly shows a container, similar to the following:
 
   ```plaintext
-  f791ddfd5a10  registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v3.49.0- 
-  gitlab  /scripts/process-...  Less than a second ago  Up Less than a second ago (starting)  
+  f791ddfd5a10  registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v3.49.0-
+  gitlab  /scripts/process-...  Less than a second ago  Up Less than a second ago (starting)
   0.0.0.0:5000->5000/tcp  awesome_benz
   ```
 

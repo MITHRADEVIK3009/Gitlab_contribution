@@ -2189,6 +2189,12 @@ RSpec.describe GDK::Config do
         expect(config.registry.gid).to eq('')
       end
     end
+
+    describe '#notifications_enabled' do
+      it 'returns false' do
+        expect(config.registry.notifications_enabled).to be false
+      end
+    end
   end
 
   describe 'object_store' do

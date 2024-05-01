@@ -758,6 +758,9 @@ module GDK
           end
         end
       end
+      settings :transactions do
+        bool(:enabled) { false }
+      end
       hash_setting :env do
         {
           'AWS_ACCESS_KEY_ID' => 'minio',

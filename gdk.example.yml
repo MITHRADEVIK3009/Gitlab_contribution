@@ -285,7 +285,11 @@ omnibus_gitlab:
   auto_update: true
   enabled: false
 openldap:
+  alt:
+    host: 127.0.0.1
   enabled: false
+  main:
+    host: 127.0.0.1
 packages: {}
 pgbouncer_replicas:
   enabled: false

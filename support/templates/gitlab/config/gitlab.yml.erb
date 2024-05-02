@@ -501,7 +501,7 @@ production: &base
         label: 'LDAP'
 
         # Example: 'ldap.mydomain.com'
-        host: 127.0.0.1
+        host: <%= config.openldap.main.host %>
         # This port is an example, it is sometimes different but it is always an integer and not a string
         port: 3890
         uid: 'uid'
@@ -643,7 +643,7 @@ production: &base
 
       alt:
         label: LDAP-alt
-        host: 127.0.0.1
+        host: <%= config.openldap.alt.host %>
         port: 3890
         uid: 'uid'
         encryption: 'plain' # "tls" or "ssl" or "plain"

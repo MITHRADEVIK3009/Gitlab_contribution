@@ -896,6 +896,12 @@ module GDK
 
     settings :openldap do
       bool(:enabled) { false }
+      settings :main do
+        string(:host) { config.hostname }
+      end
+      settings :alt do
+        string(:host) { config.hostname }
+      end
     end
 
     settings :smartcard do

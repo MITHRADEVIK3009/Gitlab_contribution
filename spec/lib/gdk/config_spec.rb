@@ -284,6 +284,12 @@ RSpec.describe GDK::Config do
     end
   end
 
+  describe 'openldap' do
+    it { expect(config.openldap.main.host).to eq('gdk.example.com') }
+
+    it { expect(config.openldap.alt.host).to eq('gdk.example.com') }
+  end
+
   describe 'sshd' do
     describe '#__full_command' do
       subject { config.sshd.__full_command }

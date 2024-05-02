@@ -13,6 +13,7 @@ module Gitlab
         DEFAULT_TEMPERATURE = 0
         DEFAULT_MAX_TOKENS = 2048
         DEFAULT_TIMEOUT = 30.seconds
+        MAX_TEXT_LIMIT = 20_000
 
         def initialize(user, tracking_context: {})
           @user = user
@@ -42,11 +43,13 @@ module Gitlab
           return unless enabled?
 
           response_body = ""
+          total_length = 0
 
           perform_completion_request(prompt: prompt, options: options.merge(stream: true)) do |parsed_event|
-            response_body += parsed_event["completion"] if parsed_event["completion"]
+            total_length += parsed_event.length
+            raise if total_length > MAX_TEXT_LIMIT
 
-            yield parsed_event if block_given?
+            response_body += parsed_event["completion"]
           end
 
           logger.info_or_debug(user, message: "Received response from Anthropic", response: response_body)

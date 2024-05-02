@@ -16,6 +16,7 @@ module Gitlab
         DEFAULT_TYPE = 'prompt'
         DEFAULT_SOURCE = 'GitLab EE'
         CHAT_ENDPOINT = '/v1/chat/agent'
+        MAX_TEXT_LIMIT = 20_000
 
         JWT_AUDIENCE = 'gitlab-ai-gateway'
 
@@ -52,11 +53,13 @@ module Gitlab
           return unless enabled? && model_provider_valid?(options)
 
           response_body = ""
+          total_length = 0
 
           response = perform_completion_request(prompt: prompt, options: options.merge(stream: true)) do |chunk|
-            response_body += chunk
+            total_length += chunk.length
+            raise if total_length > MAX_TEXT_LIMIT
 
-            yield chunk if block_given?
+            response_body += chunk
           end
 
           if response.success?

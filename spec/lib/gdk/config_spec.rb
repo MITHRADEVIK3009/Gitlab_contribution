@@ -285,7 +285,7 @@ RSpec.describe GDK::Config do
   end
 
   describe 'openldap' do
-    ['main', 'alt'].each do |server|
+    %w[main alt].each do |server|
       describe "##{server}" do
         subject(:host) { config.openldap.public_send(server).host }
 

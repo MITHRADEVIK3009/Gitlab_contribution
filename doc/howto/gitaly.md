@@ -137,3 +137,20 @@ using:
 ```shell
 gdk reconfigure
 ```
+
+## Transactions
+
+To run Gitaly with [transactions](https://docs.gitlab.com/ee/architecture/blueprints/gitaly_transaction_management/),
+configure the following:
+
+```yaml
+gitaly:
+  enable_all_feature_flags: true  # enables Git v2.44, required for transactions
+  transactions:
+    enabled: true
+praefect:
+  enabled: false
+```
+
+For more information on the implementation, see
+[Gitaly merge request 6496](https://gitlab.com/gitlab-org/gitaly/-/merge_requests/6496).

@@ -99,3 +99,8 @@ self_signed_cert = false
 # [[concurrency]]
 # rpc = "/gitaly.RepositoryService/GarbageCollect"
 # max_per_repo = 1
+
+<%- if config.gitaly.transactions.enabled? -%>
+[transactions]
+enabled = true
+<% end %>

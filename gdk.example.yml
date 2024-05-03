@@ -92,6 +92,8 @@ gitaly:
   skip_setup: false
   storage_count: 1
   storage_dir: "/home/git/gdk/repositories"
+  transactions:
+    enabled: false
 gitlab:
   auto_update: true
   cache_classes: false

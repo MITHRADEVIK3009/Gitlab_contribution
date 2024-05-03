@@ -846,6 +846,28 @@ RSpec.describe GDK::Config do
         expect(config.gitaly.__gitaly_build_bin_path).to eq(Pathname.new('/home/git/gdk/gitaly/_build/bin/gitaly'))
       end
     end
+
+    describe 'transactions' do
+      it 'is disabled by default' do
+        expect(config.gitaly.transactions.enabled).to be(false)
+      end
+
+      context 'when enabled' do
+        let(:yaml) do
+          {
+            'gitaly' => {
+              'transactions' => {
+                'enabled' => true
+              }
+            }
+          }
+        end
+
+        it 'is set' do
+          expect(config.gitaly.transactions.enabled).to be(true)
+        end
+      end
+    end
   end
 
   context 'geo' do

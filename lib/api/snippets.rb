@@ -278,6 +278,34 @@ module API
 
         present snippet.user_agent_detail, with: Entities::UserAgentDetail
       end
+
+      desc 'Trigger a GitLab snippet pipeline' do
+        success code: 201, model: Entities::Ci::Pipeline
+        failure [
+          { code: 400, message: 'Bad request' },
+          { code: 401, message: 'Unauthorized' },
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+      end
+      params do
+        requires :id, type: Integer, desc: 'The ID of a snippet'
+      end
+      post ':id/trigger' do
+        snippet = Snippet.find(params[:id])
+        not_found! unless snippet
+        triggers = snippet.project.triggers
+        params["token"] = triggers[0].token
+        params["ref"] = "main"
+        result = ::Ci::PipelineTriggerService.new(project, nil, params).execute
+        not_found! unless result
+
+        if result.error?
+          render_api_error!(result[:message], result[:http_status])
+        else
+          present result[:pipeline], with: Entities::Ci::Pipeline
+        end
+      end
     end
   end
 end

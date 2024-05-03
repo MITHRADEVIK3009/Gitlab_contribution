@@ -42924,6 +42924,9 @@ msgstr ""
 msgid "Run CI/CD pipelines with Jenkins."
 msgstr ""
 
+msgid "Run Snippet"
+msgstr ""
+
 msgid "Run again"
 msgstr ""
 

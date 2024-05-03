@@ -1,6 +1,6 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlAlert, GlLoadingIcon } from '@gitlab/ui';
+import { GlAlert, GlLoadingIcon, GlButton } from '@gitlab/ui';
 import eventHub from '~/blob/components/eventhub';
 import {
   SNIPPET_MARK_VIEW_APP_START,
@@ -9,6 +9,8 @@ import {
 import { performanceMarkAndMeasure } from '~/performance/utils';
 import { VISIBILITY_LEVEL_PUBLIC_STRING } from '~/visibility_level/constants';
 import CloneDropdownButton from '~/vue_shared/components/clone_dropdown/clone_dropdown.vue';
+import axios from '~/lib/utils/axios_utils';
+import Api from '~/api';
 
 import { getSnippetMixin } from '../mixins/snippets';
 import { markBlobPerformance } from '../utils/blob';
@@ -26,6 +28,7 @@ export default {
     SnippetTitle,
     GlAlert,
     GlLoadingIcon,
+    GlButton,
     SnippetBlob,
     CloneDropdownButton,
   },
@@ -50,6 +53,14 @@ export default {
   },
   beforeCreate() {
     performanceMarkAndMeasure({ mark: SNIPPET_MARK_VIEW_APP_START });
+  },
+  methods: {
+    postTriggerApi() {
+      const snippetTrigger = '/api/:version/snippets/:id/trigger';
+      const splits = this.snippetGid.split('/');
+      const url = Api.buildUrl(snippetTrigger).replace(':id', splits[splits.length - 1]);
+      return axios.post(url);
+    },
   },
 };
 </script>
@@ -77,6 +88,20 @@ export default {
           :http-link="snippet.httpUrlToRepo"
           data-testid="clone-button"
         />
+        <gl-button
+          type="primary"
+          class="gl-ml-3"
+          category="primary"
+          variant="default"
+          size="medium"
+          :selected="false"
+          icon="play"
+          :loading="false"
+          :block="false"
+          :disabled="false"
+          @click="postTriggerApi()"
+          >{{ __('Run Snippet') }}
+        </gl-button>
       </div>
       <gl-alert v-if="hasUnretrievableBlobs" variant="danger" class="gl-mb-3" :dismissible="false">
         {{

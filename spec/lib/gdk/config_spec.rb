@@ -284,6 +284,30 @@ RSpec.describe GDK::Config do
     end
   end
 
+  describe 'openldap' do
+    %w[main alt].each do |server|
+      describe "##{server}" do
+        subject(:host) { config.openldap.public_send(server).host }
+
+        let(:custom_host) { 'ldap.example.com' }
+
+        it { expect(host).to eq('gdk.example.com') }
+
+        describe "with custom openldap.#{server}.host" do
+          before do
+            yaml['openldap'] = {
+              server => {
+                'host' => custom_host
+              }
+            }
+          end
+
+          it { expect(host).to eq(custom_host) }
+        end
+      end
+    end
+  end
+
   describe 'sshd' do
     describe '#__full_command' do
       subject { config.sshd.__full_command }

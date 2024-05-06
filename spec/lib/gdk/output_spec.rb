@@ -1,6 +1,44 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Output do
+  describe '.ensure_utf8' do
+    context 'when input is nil' do
+      it 'returns an empty string' do
+        expect(described_class.ensure_utf8(nil)).to eq('')
+      end
+    end
+
+    context 'when input is not a string' do
+      it 'returns the input unchanged' do
+        expect(described_class.ensure_utf8(123)).to eq(123)
+      end
+    end
+
+    context 'when input is already UTF-8' do
+      it 'returns the string unchanged' do
+        expect(described_class.ensure_utf8('abcde')).to eq('abcde')
+      end
+    end
+
+    context 'when input is not a UTF-8 string' do
+      it 'encodes the string to UTF-8' do
+        ascii_string = 'abcde'.encode('ASCII-8BIT')
+
+        expect(described_class.ensure_utf8(ascii_string).encoding).to eq(Encoding::UTF_8)
+      end
+    end
+
+    context 'when input is a frozen string' do
+      it 'duplicates and encodes the string to UTF-8' do
+        frozen_string = 'abcde'.encode('ASCII-8BIT').freeze
+
+        result = described_class.ensure_utf8(frozen_string)
+        expect(result.encoding).to eq(Encoding::UTF_8)
+        expect(result).not_to be_frozen
+      end
+    end
+  end
+
   describe '.print' do
     context 'by default' do
       it 'prints to stdout' do
@@ -156,7 +194,7 @@ RSpec.describe GDK::Output do
       it 'puts to stderr minus icon and colorization' do
         stub_tty(false)
 
-        expect(described_class.format_error('test')).to eq("ERROR: test")
+        expect(described_class.format_error('test')).to eq('ERROR: test')
       end
     end
 
@@ -173,7 +211,7 @@ RSpec.describe GDK::Output do
         it 'puts to stderr minus icon and colorization' do
           stub_no_color_env('true')
 
-          expect(described_class.format_error('test')).to eq("ERROR: test")
+          expect(described_class.format_error('test')).to eq('ERROR: test')
         end
       end
     end
@@ -237,7 +275,7 @@ RSpec.describe GDK::Output do
 
   describe '.color' do
     it 'returns a color for index' do
-      expect(described_class.color(0)).to eq("31")
+      expect(described_class.color(0)).to eq('31')
     end
   end
 

@@ -165,6 +165,18 @@ module EE
             ::NamespaceSettings::AiRelatedSettingsChangedEvent.new(data: { group_id: group.id })
           )
         end
+
+        if renaming?
+          event = ::Groups::GroupPathChangedEvent.new(
+            data: {
+              group_id: group.id,
+              root_namespace_id: group.root_ancestor.id,
+              old_path: @full_path_before, # rubocop:disable Gitlab/ModuleWithInstanceVariables
+              new_path: group.full_path
+            }
+          )
+          ::Gitlab::EventStore.publish(event)
+        end
       end
     end
   end

@@ -841,7 +841,13 @@ module GDK
 
       # gitlab-sshd only
       bool(:proxy_protocol) { false }
-      string(:web_listen) { "#{config.listen_address}:9122" }
+      string(:web_listen) do
+        if config.prometheus?
+          "#{config.listen_address}:#{config.prometheus.gitlab_shell_exporter_port}"
+        else
+          ""
+        end
+      end
 
       # OpenSSH only
       path(:bin) { find_executable!('sshd') || '/usr/local/sbin/sshd' }

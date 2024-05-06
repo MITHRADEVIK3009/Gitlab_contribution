@@ -35,6 +35,25 @@ module GDK
     end
 
     module ClassMethods
+      def ensure_utf8(str)
+        return '' if str.nil?
+        return str unless str.is_a?(String)
+
+        str = force_encode_utf8(str)
+        return str if str.valid_encoding?
+
+        str.encode('UTF-8', invalid: :replace, undef: :replace)
+      end
+
+      # Borrowed from https://gitlab.com/gitlab-org/gitlab/-/blob/0a06e1dcb2474f866e2f335cee2d0cb3c6886db3/lib/gitlab/encoding_helper.rb#L165-172
+      def force_encode_utf8(message)
+        return message if message.encoding == Encoding::UTF_8 && message.valid_encoding?
+
+        message = message.dup if message.respond_to?(:frozen?) && message.frozen?
+
+        message.force_encoding('UTF-8')
+      end
+
       def color(index)
         COLORS.values[index % COLORS.size]
       end
@@ -50,7 +69,7 @@ module GDK
       def wrap_in_color(message, color_code)
         return message unless colorize?
 
-        ansi(color_code) + message + reset_color
+        "#{ansi(color_code)}#{ensure_utf8(message)}#{reset_color}"
       end
 
       def stdout_handle
@@ -62,12 +81,16 @@ module GDK
       end
 
       def print(message = nil, stderr: false)
-        stderr ? stderr_handle.print(message) : stdout_handle.print(message)
+        output = stderr ? stderr_handle : stdout_handle
+
+        output.print(ensure_utf8(message))
       rescue IOError
       end
 
       def puts(message = nil, stderr: false)
-        stderr ? stderr_handle.puts(message) : stdout_handle.puts(message)
+        output = stderr ? stderr_handle : stdout_handle
+
+        output.puts(ensure_utf8(message))
       end
 
       def divider(symbol: '-', length: 80, stderr: false)
@@ -134,7 +157,7 @@ module GDK
         Kernel.print("#{message}: ")
         $stdout.flush
 
-        raise "Interactive terminal not available, aborting." unless interactive?
+        raise 'Interactive terminal not available, aborting.' unless interactive?
 
         $stdin.gets.to_s.chomp
       rescue Interrupt

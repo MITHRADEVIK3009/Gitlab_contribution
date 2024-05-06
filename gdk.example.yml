@@ -459,7 +459,7 @@ sshd:
   proxy_protocol: false
   use_gitlab_sshd: true
   user: git
-  web_listen: 127.0.0.1:9122
+  web_listen: ''
 telemetry:
   enabled: false
   platform: native

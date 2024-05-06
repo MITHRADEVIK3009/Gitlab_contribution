@@ -400,8 +400,22 @@ RSpec.describe GDK::Config do
     end
 
     describe '#web_listen' do
-      it 'defaults to 127.0.0.1:9122' do
-        expect(config.sshd.web_listen).to eq('127.0.0.1:9122')
+      it 'defaults to a blank string' do
+        expect(config.sshd.web_listen).to eq('')
+      end
+
+      context 'when prometheus is enabled' do
+        let(:yaml) do
+          {
+            'prometheus' => {
+              'enabled' => true
+            }
+          }
+        end
+
+        it 'defaults to 127.0.0.1:9122' do
+          expect(config.sshd.web_listen).to eq('127.0.0.1:9122')
+        end
       end
     end
   end

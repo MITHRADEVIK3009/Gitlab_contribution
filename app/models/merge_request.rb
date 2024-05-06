@@ -407,7 +407,6 @@ class MergeRequest < ApplicationRecord
           reversed_order_expression: column_expression_with_direction.reverse.nulls_first,
           order_direction: direction,
           nullable: :nulls_last,
-          distinct: false,
           add_to_projections: true
         ),
         Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
@@ -461,9 +460,9 @@ class MergeRequest < ApplicationRecord
     where(reviewers_subquery.exists.not)
   end
 
-  scope :review_requested_to, ->(user, state = nil) do
+  scope :review_requested_to, ->(user, states = nil) do
     scope = reviewers_subquery.where(Arel::Table.new("#{to_ability_name}_reviewers")[:user_id].eq(user.id))
-    scope = scope.where(Arel::Table.new("#{to_ability_name}_reviewers")[:state].eq(MergeRequestReviewer.states[state])) if state
+    scope = scope.where(Arel::Table.new("#{to_ability_name}_reviewers")[:state].in(states)) if states
 
     where(scope.exists)
   end
@@ -477,10 +476,10 @@ class MergeRequest < ApplicationRecord
     )
   end
 
-  scope :review_state, ->(state) do
+  scope :review_states, ->(states) do
     where(
       reviewers_subquery
-        .where(Arel::Table.new("#{to_ability_name}_reviewers")[:state].eq(MergeRequestReviewer.states[state]))
+        .where(Arel::Table.new("#{to_ability_name}_reviewers")[:state].in(states))
         .exists
     )
   end
@@ -817,7 +816,7 @@ class MergeRequest < ApplicationRecord
   def merge_participants
     participants = [author]
 
-    if auto_merge_enabled? && !participants.include?(merge_user)
+    if auto_merge_enabled? && participants.exclude?(merge_user)
       participants << merge_user
     end
 
@@ -1134,7 +1133,7 @@ class MergeRequest < ApplicationRecord
   end
 
   def create_merge_request_diff
-    fetch_ref! unless skip_fetch_ref
+    fetch_ref!
 
     # n+1: https://gitlab.com/gitlab-org/gitlab/-/issues/19377
     Gitlab::GitalyClient.allow_n_plus_1_calls do
@@ -2269,8 +2268,6 @@ class MergeRequest < ApplicationRecord
   end
 
   private
-
-  attr_accessor :skip_fetch_ref
 
   def check_mergeability_states(checks:, execute_all: false, **params)
     execute_merge_checks(

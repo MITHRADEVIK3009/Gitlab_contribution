@@ -16,18 +16,23 @@ module Gitlab
       LOG_MESSAGES = {
         secrets_check: 'Detecting secrets...',
         secrets_not_found: 'Secret detection scan completed with no findings.',
-        skip_secret_detection: "\n\nIf you wish to skip secret detection, please include [skip secret detection] " \
-                               "in one of the commit messages for your changes.",
-        found_secrets: 'Secret detection scan completed with one or more findings.',
-        found_secrets_post_message: "\n\nPlease remove the identified secrets in your commits and try again.",
-        found_secrets_docs_link: "\nFor help with this, please refer to our documentation: %{path}",
+        skip_secret_detection: "\n\nTo skip pre-receive secret detection, include the text " \
+                               "\"[skip secret detection]\" in a commit message for one of your changes, " \
+                               'then push again.',
+        found_secrets: "\n\n--------------------------------------------------" \
+                       "\nPUSH BLOCKED: Secrets detected in code changes" \
+                       "\n--------------------------------------------------",
+        found_secrets_post_message: "\n\nTo push your changes you must remove the identified secrets.",
+        found_secrets_docs_link: "\nFor guidance, see %{path}",
         found_secrets_with_errors: 'Secret detection scan completed with one or more findings ' \
                                    'but some errors occured during the scan.',
-        finding_message_occurrence_header: "\n\nSecrets leaked in commit: %{sha}",
-        finding_message_occurrence_path: "\n  - path: %{path}",
-        finding_message_occurrence_line: "\n    - line:%{line_number} | %{description}",
+        finding_message_occurrence_header: "\nPre-receive secret detection " \
+                                           "found the following secrets in commit: %{sha}\n",
+        finding_message_occurrence_path: "\n-- %{path}:",
+        finding_message_occurrence_line: "%{line_number} | %{description}",
         finding_message: "\n\nSecret leaked in blob: %{blob_id}" \
-                         "\n  -- line:%{line_number} | %{description}"
+                         "\n  -- line:%{line_number} | %{description}",
+        found_secrets_footer: "\n--------------------------------------------------\n\n"
       }.freeze
 
       BLOB_BYTES_LIMIT = 1.megabyte # Limit is 1MiB to start with.
@@ -36,14 +41,13 @@ module Gitlab
       DOCUMENTATION_PATH_ANCHOR = 'resolve-a-blocked-push'
 
       def validate!
-        # Return early and not perform the check if:
+        # Return early and do not perform the check:
         #   1. unless application setting is enabled (regardless of whether it's a gitlab dedicated instance or not)
-        #   2. feature flag is disabled for this project (when instance type is not gitlab dedicated)
-        #   3. license is not ultimate
-        return unless ::Gitlab::CurrentSettings.pre_receive_secret_detection_enabled
+        #   2. unless we are on GitLab.com or a Dedicated instance
+        #   3. unless feature flag is enabled for this project (when instance type is GitLab.com)
+        #   4. unless license is ultimate
 
-        return unless ::Gitlab::CurrentSettings.gitlab_dedicated_instance ||
-          ::Feature.enabled?(:pre_receive_secret_detection_push_check, project)
+        return unless run_pre_receive_secret_detection?
 
         return unless project.licensed_feature_available?(:pre_receive_secret_detection)
 
@@ -77,6 +81,26 @@ module Gitlab
       end
 
       private
+
+      # As the pre-receive feature moves to Beta,
+      # we are restricting to Dedicated and select
+      # GitLab.com projects. For progress, follow
+      # https://gitlab.com/groups/gitlab-org/-/epics/12729
+      def run_pre_receive_secret_detection?
+        Gitlab::CurrentSettings.current_application_settings.pre_receive_secret_detection_enabled &&
+          (enabled_for_gitlabcom_project? || enabled_for_dedicated_project?)
+      end
+
+      def enabled_for_gitlabcom_project?
+        ::Gitlab::Saas.feature_available?(:beta_rollout_pre_receive_secret_detection) &&
+          ::Feature.enabled?(:pre_receive_secret_detection_push_check, project) &&
+          project.security_setting.pre_receive_secret_detection_enabled
+      end
+
+      def enabled_for_dedicated_project?
+        ::Gitlab::CurrentSettings.gitlab_dedicated_instance &&
+          project.security_setting.pre_receive_secret_detection_enabled
+      end
 
       def skip_secret_detection?
         changes_access.commits.any? { |commit| commit.safe_message =~ SPECIAL_COMMIT_FLAG }
@@ -158,9 +182,8 @@ module Gitlab
           message += format(LOG_MESSAGES[:finding_message_occurrence_header], { sha: sha })
 
           paths.each do |path, findings|
-            message += format(LOG_MESSAGES[:finding_message_occurrence_path], { path: path })
-
             findings.each do |finding|
+              message += format(LOG_MESSAGES[:finding_message_occurrence_path], { path: path })
               message += build_finding_message(finding, :commit)
             end
           end
@@ -172,7 +195,6 @@ module Gitlab
           end
         end
 
-        message += LOG_MESSAGES[:skip_secret_detection]
         message += LOG_MESSAGES[:found_secrets_post_message]
         message += format(
           LOG_MESSAGES[:found_secrets_docs_link],
@@ -183,6 +205,8 @@ module Gitlab
             )
           }
         )
+        message += LOG_MESSAGES[:skip_secret_detection]
+        message += LOG_MESSAGES[:found_secrets_footer]
 
         message
       end
@@ -256,15 +280,16 @@ module Gitlab
             # Skip if the blob doesn't have any findings.
             next unless findings_by_blobs[entry.id].present?
 
-            findings_by_commits.merge!(
-              # Put findings with tree entries inside `findings_by_commits` hash.
-              findings_by_blobs[entry.id].each_with_object({}) do |finding, hash|
-                hash[entry.commit_id] ||= {}
-                hash[entry.commit_id][entry.path] ||= []
-                hash[entry.commit_id][entry.path] << finding
-              end
-            )
+            new_entry = findings_by_blobs[entry.id].each_with_object({}) do |finding, hash|
+              hash[entry.commit_id] ||= {}
+              hash[entry.commit_id][entry.path] ||= []
+              hash[entry.commit_id][entry.path] << finding
+            end
 
+            # Put findings with tree entries inside `findings_by_commits` hash.
+            findings_by_commits.merge!(new_entry) do |_commit_sha, existing_findings, new_findings|
+              existing_findings.merge!(new_findings)
+            end
             # Mark as found with tree entry already.
             blobs_found_with_tree_entries << entry.id
           end

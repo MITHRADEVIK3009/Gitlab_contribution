@@ -113,7 +113,7 @@ export default {
     updateSelectedFromQS(values) {
       // This happens when we clear the token and re-select `Images`
       // to open the dropdown. At that stage we simply want to wait
-      // for the user to select new severities.
+      // for the user to select new images.
       if (!values.length) {
         return;
       }

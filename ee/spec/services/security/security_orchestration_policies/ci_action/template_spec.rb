@@ -73,7 +73,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
             variables: {
               GIT_DEPTH: '50',
               SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
-              SECRETS_ANALYZER_VERSION: '5',
+              SECRETS_ANALYZER_VERSION: '6',
               SECRET_DETECTION_IMAGE_SUFFIX: 'suffix',
               SECRET_DETECTION_EXCLUDED_PATHS: '',
               SECRET_DETECTION_HISTORIC_SCAN: 'false'
@@ -233,8 +233,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
         let(:expected_jobs) do
           [
             :"dependency-scanning-0",
-            :"bundler-audit-dependency-scanning-0",
-            :"retire-js-dependency-scanning-0",
             *expected_jobs_with_excluded_variable_rules
           ]
         end

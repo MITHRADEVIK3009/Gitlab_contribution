@@ -41,7 +41,7 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
   end
 
   describe 'GET show' do
-    subject(:do_request) { get identity_verification_path }
+    subject(:do_request) { get identity_verification_path, params: {}, headers: { referer: '/referer/path' } }
 
     it_behaves_like 'it requires a signed in user'
     it_behaves_like 'it returns 404 when opt_in_identity_verification feature flag is disabled'
@@ -52,6 +52,12 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
       do_request
 
       expect(response).to render_template('show', layout: 'minimal')
+    end
+
+    it 'sets session[:identity_verification_referer]' do
+      do_request
+
+      expect(session[:identity_verification_referer]).to eq '/referer/path'
     end
   end
 
@@ -88,8 +94,30 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
       end
 
       it_behaves_like 'it returns 404 when opt_in_identity_verification feature flag is disabled'
-      it_behaves_like 'it verifies arkose token before phone verification'
-      it_behaves_like 'it verifies reCAPTCHA response'
+
+      describe 'Arkose session token verification' do
+        context 'when verification fails' do
+          it 'returns a 400 with an error message', :aggregate_failures do
+            mock_arkose_token_verification(success: false)
+
+            do_request
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(response.body).to eq(
+              { message: s_('IdentityVerification|Complete verification to proceed.') }.to_json)
+          end
+        end
+
+        context 'when verification succeeds' do
+          it 'returns a 200' do
+            mock_arkose_token_verification(success: true)
+
+            do_request
+
+            expect(response).to have_gitlab_http_status(:ok)
+          end
+        end
+      end
 
       it_behaves_like 'it ensures verification attempt is allowed', 'phone' do
         let(:target_user) { user }
@@ -102,7 +130,7 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
 
   describe 'POST verify_phone_verification_code' do
     let_it_be(:params) do
-      { arkose_labs_token: 'verification-token', identity_verification: { verification_code: '999' } }
+      { identity_verification: { verification_code: '999' } }
     end
 
     subject(:do_request) { post verify_phone_verification_code_identity_verification_path(params) }
@@ -117,8 +145,6 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
       end
 
       it_behaves_like 'it returns 404 when opt_in_identity_verification feature flag is disabled'
-      it_behaves_like 'it verifies arkose token before phone verification'
-      it_behaves_like 'it verifies reCAPTCHA response'
     end
 
     it_behaves_like 'it successfully verifies a phone number verification code'
@@ -157,10 +183,24 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
 
     it_behaves_like 'it returns 404 when opt_in_identity_verification feature flag is disabled'
 
-    it 'redirects to root_path' do
-      do_request
+    context 'when session[:identity_verification_referer] is set' do
+      before do
+        stub_session(session_data: { identity_verification_referer: '/expected/redirect/path' })
+      end
 
-      expect(response).to redirect_to(root_path)
+      it 'redirects to the path set in session[:identity_verification_referer]' do
+        do_request
+
+        expect(response).to redirect_to('/expected/redirect/path')
+      end
+    end
+
+    context 'when session[:identity_verification_referer] is not set' do
+      it 'redirects to the path set in session[:identity_verification_referer]' do
+        do_request
+
+        expect(response).to redirect_to(root_path)
+      end
     end
   end
 end

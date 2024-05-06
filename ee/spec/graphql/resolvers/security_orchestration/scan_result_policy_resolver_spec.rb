@@ -26,7 +26,6 @@ RSpec.describe Resolvers::SecurityOrchestration::ScanResultPolicyResolver, featu
         yaml: YAML.dump(policy.deep_stringify_keys),
         updated_at: policy_last_updated_at,
         user_approvers: [],
-        group_approvers: [],
         all_group_approvers: [],
         role_approvers: [],
         source: {
@@ -70,7 +69,6 @@ RSpec.describe Resolvers::SecurityOrchestration::ScanResultPolicyResolver, featu
           yaml: YAML.dump(policy.deep_stringify_keys),
           updated_at: policy_last_updated_at,
           user_approvers: [],
-          group_approvers: [],
           all_group_approvers: [],
           deprecated_properties: deprecated_properties,
           role_approvers: [],
@@ -100,8 +98,6 @@ RSpec.describe Resolvers::SecurityOrchestration::ScanResultPolicyResolver, featu
       end
 
       let(:deprecated_properties) { ['newly_detected'] }
-
-      let(:expected_resolved) { [] }
 
       it_behaves_like 'as an orchestration policy'
     end

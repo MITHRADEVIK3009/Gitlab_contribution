@@ -119,8 +119,12 @@ RSpec.shared_context 'secret detection error and log messages context' do
   let(:finding_path) { '.env' }
   let(:finding_line_number) { 1 }
   let(:finding_description) { 'GitLab Personal Access Token' }
+  let(:finding_path2) { 'test.txt' }
+  let(:finding_line_number2) { 2 }
+  let(:finding_description2) { 'GitLab Runner Authentication Token' }
   let(:finding_message_header) { format(log_messages[:finding_message_occurrence_header], { sha: new_commit }) }
   let(:finding_message_path) { format(log_messages[:finding_message_occurrence_path], { path: finding_path }) }
+  let(:finding_message_path2) { format(log_messages[:finding_message_occurrence_path], { path: finding_path2 }) }
   let(:finding_message_occurrence_line) do
     format(
       log_messages[:finding_message_occurrence_line],
@@ -131,14 +135,25 @@ RSpec.shared_context 'secret detection error and log messages context' do
     )
   end
 
+  let(:finding_message_occurrence_line2) do
+    format(
+      log_messages[:finding_message_occurrence_line],
+      {
+        line_number: finding_line_number,
+        description: finding_description2
+      }
+    )
+  end
+
   let(:finding_message_multiple_occurrence_lines) do
     variables = {
       line_number: finding_line_number,
       description: finding_description
     }
 
-    format(log_messages[:finding_message_occurrence_line], variables) +
-      format(log_messages[:finding_message_occurrence_line], variables.merge(line_number: finding_line_number + 1))
+    finding_message_path + format(log_messages[:finding_message_occurrence_line], variables) +
+      finding_message_path + format(log_messages[:finding_message_occurrence_line],
+        variables.merge(line_number: finding_line_number + 1))
   end
 
   let(:finding_message_same_blob_in_multiple_commits_header_path_and_lines) do
@@ -151,14 +166,24 @@ RSpec.shared_context 'secret detection error and log messages context' do
     message
   end
 
+  let(:finding_message_multiple_files_occurrence_lines) do
+    message = finding_message_header
+    message += finding_message_path
+    message += finding_message_occurrence_line
+    message += finding_message_path2
+    message += finding_message_occurrence_line2
+    message
+  end
+
   let(:finding_message_multiple_findings_on_same_line) do
     variables = {
       line_number: finding_line_number,
       description: finding_description
     }
 
-    format(log_messages[:finding_message_occurrence_line], variables) +
-      format(log_messages[:finding_message_occurrence_line], variables.merge(description: second_finding_description))
+    finding_message_path + format(log_messages[:finding_message_occurrence_line], variables) +
+      finding_message_path + format(log_messages[:finding_message_occurrence_line],
+        variables.merge(description: second_finding_description))
   end
 
   let(:finding_message_with_blob) do

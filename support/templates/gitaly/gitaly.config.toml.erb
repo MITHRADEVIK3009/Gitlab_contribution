@@ -50,11 +50,6 @@ name = "<%= storage.name %>"
 path = "<%= storage.path %>"
 
 <%- end -%>
-<%- if config.praefect? -%>
-[[storage]]
-name = "praefect"
-path = "<%= node.storage_dir %>"
-<% end %>
 
 # # You can optionally configure more storages for this Gitaly instance to serve up
 #

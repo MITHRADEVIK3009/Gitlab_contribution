@@ -91,6 +91,10 @@ gitaly: exec /usr/bin/env <% config.gitaly.env.each do |k, v| %><%= k %>=<%= v %
 #
 <%= service(:GitLabAiGateway).procfile_entry %>
 
+# Gitlab Http Router
+#
+<%= service(:GitLabHttpRouter).procfile_entry %>
+
 # Mattermost
 #
 <%= '#' unless config.mattermost? %>mattermost: exec docker run --rm --sig-proxy=true -v <%= config.gdk_root.join('mattermost', 'data') %>:/mm/mattermost-data/  -v <%= config.gdk_root.join('mattermost', 'mysql') %>:/var/lib/mysql --publish <%= config.mattermost.port %>:8065 <%= config.mattermost.image %>

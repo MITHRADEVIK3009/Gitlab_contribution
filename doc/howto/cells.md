@@ -1,10 +1,25 @@
-# Cells (Experiment)
+# Cells
 
 ## Running with Cells services
 
 The Cells services are under active development.
 
-Please refer to <https://gitlab.com/gitlab-org/cells/router/-/blob/main/README.md> for more information.
+Please refer to <https://gitlab.com/gitlab-org/cells/http-router/-/blob/main/README.md> for more information.
+
+### Enabling the HTTP router
+
+You can configure the [HTTP router](https://gitlab.com/gitlab-org/cells/http-router)
+to run locally in GDK.
+
+To configure:
+
+1. Set up a [local interface](local_network.md#local-interface)
+1. Run `gdk config set gitlab_http_router.enabled true`
+1. Run `gdk update`
+1. Run `gdk start gitlab-http-router`
+
+Note that the router currently only runs as a HTTP service, and HTTPS is not
+currently supported. `relative_url_root` is also not supported.
 
 ## Install another GDK to act as a cell (deprecated)
 

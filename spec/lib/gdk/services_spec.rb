@@ -7,6 +7,7 @@ RSpec.describe GDK::Services do
     %i[
       Clickhouse
       GitLabAiGateway
+      GitLabHttpRouter
       GitLabWorkhorse
       Minio
       OpenLDAP

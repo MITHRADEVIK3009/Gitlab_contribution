@@ -57,6 +57,7 @@ module GDK
       9122 => 'gitlab_shell_exporter',
       9229 => 'workhorse_exporter',
       9236 => 'gitaly_exporter',
+      9393 => 'gitlab_http_router',
       10101 => 'praefect_exporter'
     }.freeze
 

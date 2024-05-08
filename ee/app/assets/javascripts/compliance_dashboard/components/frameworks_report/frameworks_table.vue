@@ -3,7 +3,7 @@ import Vue from 'vue';
 import { GlButton, GlLoadingIcon, GlSearchBoxByClick, GlTable, GlToast, GlLink } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import FrameworkBadge from '../shared/framework_badge.vue';
-import { ROUTE_NEW_FRAMEWORK } from '../../constants';
+import { ROUTE_EDIT_FRAMEWORK, ROUTE_NEW_FRAMEWORK } from '../../constants';
 import FrameworkInfoDrawer from './framework_info_drawer.vue';
 
 Vue.use(GlToast);
@@ -63,6 +63,9 @@ export default {
     newFramework() {
       this.$router.push({ name: ROUTE_NEW_FRAMEWORK });
     },
+    editFramework({ id }) {
+      this.$router.push({ name: ROUTE_EDIT_FRAMEWORK, params: { id } });
+    },
     getPoliciesList(item) {
       const { scanExecutionPolicies, scanResultPolicies } = item;
       return [...scanExecutionPolicies.nodes, ...scanResultPolicies.nodes]
@@ -74,22 +77,22 @@ export default {
     {
       key: 'frameworkName',
       label: __('Frameworks'),
-      thClass: 'gl-md-max-w-26 gl-vertical-align-middle!',
-      tdClass: 'gl-md-max-w-26 gl-vertical-align-middle! gl-cursor-pointer',
+      thClass: 'gl-md-max-w-26 !gl-align-middle',
+      tdClass: 'gl-md-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: true,
     },
     {
       key: 'associatedProjects',
       label: __('Associated projects'),
-      thClass: 'gl-md-max-w-26 gl-white-space-nowrap gl-vertical-align-middle!',
-      tdClass: 'gl-md-max-w-26 gl-vertical-align-middle! gl-cursor-pointer',
+      thClass: 'gl-md-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: 'gl-md-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: false,
     },
     {
       key: 'policies',
       label: __('Policies'),
-      thClass: 'gl-md-max-w-26 gl-white-space-nowrap gl-vertical-align-middle!',
-      tdClass: 'gl-md-max-w-26 gl-vertical-align-middle! gl-cursor-pointer',
+      thClass: 'gl-md-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: 'gl-md-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: false,
     },
   ],
@@ -158,6 +161,7 @@ export default {
       :show-drawer="showDrawer"
       :framework="selectedFramework"
       @close="closeDrawer"
+      @edit="editFramework"
     />
   </section>
 </template>

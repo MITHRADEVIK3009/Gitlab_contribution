@@ -4,9 +4,7 @@ module Epics
   module EpicLinks
     class CreateService < IssuableLinks::CreateService
       def execute
-        unless can?(current_user, :create_epic_tree_relation, issuable)
-          return error(issuables_not_found_message, 404)
-        end
+        return error(issuables_not_found_message, 404) unless can_access_epic_link?
 
         if issuable.max_hierarchy_depth_achieved?
           return error("This epic cannot be added. One or more epics would "\
@@ -23,12 +21,15 @@ module Epics
 
       private
 
+      def can_access_epic_link?(epic = issuable, action: :create)
+        return true if params[:synced_epic]
+
+        can?(current_user, :"#{action}_epic_tree_relation", epic)
+      end
+
       def create_single_link
         child_epic = referenced_issuables.first
-
-        unless can?(current_user, :admin_epic_tree_relation, child_epic)
-          return error(issuables_not_found_message, 404)
-        end
+        return error(issuables_not_found_message, 404) unless can_access_epic_link?(child_epic, action: :admin)
 
         previous_parent_epic = child_epic.parent
 
@@ -58,6 +59,8 @@ module Epics
       end
 
       def create_notes(referenced_epic, previous_parent_epic)
+        return if importing?(referenced_epic, issuable) || params[:synced_epic]
+
         SystemNoteService.change_epics_relation(issuable, referenced_epic, current_user, 'relate_epic')
 
         return unless previous_parent_epic
@@ -77,6 +80,7 @@ module Epics
           child_epic.move_to_start
 
           if child_epic.save
+            child_epic.sync_work_item_updated_at if importing?(child_epic, issuable)
             create_synced_work_item_link!(child_epic)
           else
             false
@@ -111,7 +115,7 @@ module Epics
       end
 
       def can_link_epic?(epic)
-        return true if can?(current_user, :admin_epic_tree_relation, epic)
+        return true if can_access_epic_link?(epic, action: :admin)
 
         epic.errors.add(:parent, _("This epic cannot be added. You don't have access to perform this action."))
 
@@ -119,7 +123,7 @@ module Epics
       end
 
       def create_synced_work_item_link!(child_epic)
-        return true unless issuable.group.epic_sync_to_work_item_enabled?
+        return true unless !params[:synced_epic] && issuable.group.epic_sync_to_work_item_enabled?
         return true unless issuable.work_item && child_epic.work_item
 
         response = ::WorkItems::ParentLinks::CreateService
@@ -147,6 +151,10 @@ module Epics
           parent_id: issuable.id, child_id: child_epic.id
         )
         raise ActiveRecord::Rollback
+      end
+
+      def importing?(epic, issuable)
+        epic.importing? || issuable.try(:importing?)
       end
     end
   end

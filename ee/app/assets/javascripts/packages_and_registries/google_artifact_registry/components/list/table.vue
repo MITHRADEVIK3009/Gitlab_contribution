@@ -90,7 +90,7 @@ export default {
     {
       key: 'image',
       label: s__('GoogleArtifactRegistry|Name'),
-      thClass: 'gl-w-40p',
+      thClass: 'gl-w-2/5',
       tdClass: 'gl-pt-3!',
     },
     {
@@ -183,8 +183,6 @@ export default {
     <div class="gl-display-flex gl-justify-content-center">
       <gl-keyset-pagination
         v-bind="pageInfo"
-        :prev-text="__('Previous')"
-        :next-text="__('Next')"
         @prev="$emit('prev-page')"
         @next="$emit('next-page')"
       />

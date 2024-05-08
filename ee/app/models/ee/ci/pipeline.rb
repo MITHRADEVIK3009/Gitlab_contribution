@@ -32,8 +32,8 @@ module EE
           joins(:downloadable_artifacts).where(ci_builds: { name: %w[sast secret_detection dependency_scanning container_scanning dast] })
         end
 
-        scope :latest_completed_pipeline_ids_per_source, ->(sha) do
-          complete
+        scope :latest_completed_or_manual_pipeline_ids_per_source, ->(sha) do
+          complete_or_manual
             .group(:source)
             .select('max(id) as id')
             .for_sha(sha)
@@ -286,6 +286,11 @@ module EE
       # All opened merge requests for which the current pipeline that runs/ran for the head commit
       def opened_merge_requests_with_head_sha
         all_merge_requests.opened.select { |merge_request| merge_request.diff_head_pipeline?(self) }
+      end
+
+      def merge_requests_as_base_pipeline
+        merge_request_diffs = ::MergeRequestDiff.where(project_id: project_id, base_commit_sha: sha)
+        project.merge_requests.opened.where(id: merge_request_diffs.select(:merge_request_id))
       end
 
       private

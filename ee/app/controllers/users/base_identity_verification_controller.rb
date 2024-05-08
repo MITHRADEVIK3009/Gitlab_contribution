@@ -22,12 +22,10 @@ module Users
 
     layout 'minimal'
 
-    def show
-      push_frontend_feature_flag(:auto_request_phone_number_verification_exemption, @user, type: :gitlab_com_derisk)
-    end
+    def show; end
 
     def restricted
-      render_404
+      not_found unless Feature.enabled?(:prevent_registration_from_china)
     end
 
     def verification_state
@@ -40,12 +38,6 @@ module Users
     end
 
     def send_phone_verification_code
-      unless ensure_challenge_completed(:phone)
-        return render status: :bad_request, json: {
-          message: s_('IdentityVerification|Complete verification to sign up.')
-        }
-      end
-
       result = ::PhoneVerification::Users::SendVerificationCodeService.new(@user, phone_verification_params).execute
 
       unless result.success?
@@ -62,12 +54,6 @@ module Users
     end
 
     def verify_phone_verification_code
-      unless ensure_challenge_completed(:phone)
-        return render status: :bad_request, json: {
-          message: s_('IdentityVerification|Complete verification to sign up.')
-        }
-      end
-
       result = ::PhoneVerification::Users::VerifyCodeService.new(@user, verify_phone_verification_code_params).execute
 
       unless result.success?
@@ -98,16 +84,6 @@ module Users
         log_event(:credit_card, :success)
         render json: {}
       end
-    end
-
-    def verify_credit_card_captcha
-      unless ensure_challenge_completed(:credit_card)
-        return render status: :bad_request, json: {
-          message: s_('IdentityVerification|Complete verification to sign up.')
-        }
-      end
-
-      render json: { status: :success }
     end
 
     def toggle_phone_exemption
@@ -195,32 +171,6 @@ module Users
 
     def load_captcha
       show_recaptcha_challenge? && Gitlab::Recaptcha.load_configurations!
-    end
-
-    def ensure_challenge_completed(category)
-      # save values in variables before increase in attempts
-      recaptcha_shown = show_recaptcha_challenge?
-      arkose_shown = show_arkose_challenge?(@user, category)
-
-      # if total daily attempts reach 16K, show reCAPTCHA on every request
-      if recaptcha_enabled? && recaptcha_shown
-        log_event(:phone, :recaptcha_shown)
-
-        return verify_recaptcha
-      end
-
-      # if user makes more than 2 incorrect verification attempts, show arkose challenge
-      if enable_arkose_challenge?(category)
-        PhoneVerification::Users::RateLimitService.increase_verification_attempts(@user)
-
-        if arkose_shown
-          log_event(:phone, :arkose_challenge_shown)
-
-          return verify_arkose_labs_token
-        end
-      end
-
-      true
     end
 
     def arkose_labs_enabled?(user: nil)

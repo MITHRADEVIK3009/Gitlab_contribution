@@ -43,6 +43,8 @@
   - 1
 - - analytics_usage_trends_counter_job
   - 1
+- - app_sec_container_scanning_scan_image
+  - 1
 - - app_sec_dast_scanner_profiles_builds_consistency
   - 1
 - - app_sec_dast_scans_consistency
@@ -179,6 +181,8 @@
   - 1
 - - ci_unlock_pipelines_in_queue
   - 1
+- - ci_update_approval_rules_for_related_mrs
+  - 1
 - - ci_update_build_names
   - 1
 - - ci_upstream_projects_subscriptions_cleanup
@@ -228,12 +232,6 @@
 - - compliance_management_update_default_framework
   - 1
 - - compliance_management_violation_export_mailer
-  - 1
-- - container_registry_migration_enqueuer
-  - 1
-- - container_registry_migration_guard
-  - 1
-- - container_registry_migration_observer
   - 1
 - - container_repository
   - 1
@@ -379,6 +377,8 @@
   - 1
 - - groups_export_memberships
   - 1
+- - groups_reset_seat_callouts
+  - 1
 - - groups_schedule_bulk_repository_shard_moves
   - 1
 - - groups_update_repository_storage
@@ -419,6 +419,8 @@
   - 1
 - - invalid_gpg_signature_update
   - 2
+- - issuable_create_reminder
+  - 1
 - - issuable_export_csv
   - 1
 - - issuable_label_links_destroy

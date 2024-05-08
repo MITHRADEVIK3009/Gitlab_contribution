@@ -10,9 +10,6 @@ DETAILS:
 **Tier:** Free, Premium, Ultimate
 **Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/249160) in GitLab 13.7 for group resources [with a flag](../../feature_flags.md) named `bulk_import`. Disabled by default.
-> - Group items [enabled on GitLab.com and self-managed](https://gitlab.com/gitlab-org/gitlab/-/issues/338985) in GitLab 14.3.
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/267945) in GitLab 14.4 for project resources [with a flag](../../feature_flags.md) named `bulk_import_projects`. Disabled by default.
 > - [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/339941) in GitLab 15.6.
 > - New application setting `bulk_import_enabled` [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/383268) in GitLab 15.8. `bulk_import` feature flag removed.
 > - `bulk_import_projects` feature flag [removed](https://gitlab.com/gitlab-org/gitlab/-/issues/339941) in GitLab 15.10.
@@ -70,6 +67,11 @@ groups are in the same GitLab instance. Transferring groups is a faster and more
 - In GitLab 16.9 and earlier, because of [issue 438422](https://gitlab.com/gitlab-org/gitlab/-/issues/438422), you might see the
   `DiffNote::NoteDiffFileCreationError` error. When this error occurs, the diff of a note on a merge request's diff
   is missing, but the note and the merge request are still imported.
+- When imported from the source instance, shared members are created as direct members on the destination unless those
+  memberships already exist on the destination. This means that importing a top-level group on the source instance to a
+  top-level group on the destination instance always creates direct members in projects, even though the source top-level
+  group contains the necessary shared membership hierarchy details. Support for full replication of shared memberships is
+  proposed in [issue 458345](https://gitlab.com/gitlab-org/gitlab/-/issues/458345).
 
 ## Estimating migration duration
 
@@ -115,6 +117,11 @@ There's no exact formula to reliably estimate a migration. However, the average 
 | Pipeline Schedules          | 0.5                                          |
 | References                  | 5                                            |
 | Push Rule                   | 0.1                                          |
+
+Though it's difficult to predict migration duration, we've seen:
+
+- 100 projects (19.9k issues, 83k merge requests, 100k+ pipelines) migrated in 8 hours.
+- 1926 projects (22k issues, 160k merge requests, 1.1 million pipelines) migrated in 34 hours.
 
 If you are migrating large projects and encounter problems with timeouts or duration of the migration, see [Reducing migration duration](#reducing-migration-duration).
 
@@ -172,8 +179,10 @@ All [direct and indirect](../../../user/project/members/index.md#membership-type
 
 Indirect members are imported as [direct members](../../project/members/index.md#membership-types) if:
 
-- They are not already an indirect member.
+- They are not already an indirect member of the target namespace.
 - They are an indirect member, but have a lower [permission](../../../user/permissions.md).
+
+There is a [known issue](#known-issues) affecting the transfer of shared memberships.
 
 ## Prerequisites
 
@@ -188,8 +197,7 @@ Before migrating by using direct transfer, see the following prerequisites.
 
 ### Versions
 
-The source GitLab instance must be running GitLab 14.0 or later to import groups and GitLab 14.4 or later to import
-projects. However, to maximize the chance of a successful and performant migration, you should:
+To maximize the chance of a successful and performant migration, you should:
 
 - To take advantage of [batched exports and imports](https://gitlab.com/groups/gitlab-org/-/epics/9036) of relations,
   update the source and destinations instances to GitLab 16.2 or later.
@@ -247,7 +255,7 @@ Create the group you want to import to and connect the source GitLab instance:
    - A new subgroup. On existing group's page, either:
      - Select **New subgroup**.
      - On the left sidebar, at the top, select **Create new** (**{plus}**) and **New subgroup**. Then select the **import an existing group** link.
-1. Enter the base URL of a GitLab instance running GitLab 14.0 or later.
+1. Enter the base URL of a GitLab instance.
 1. Enter the [personal access token](../../../user/profile/personal_access_tokens.md) for your source GitLab instance.
 1. Select **Connect instance**.
 
@@ -390,7 +398,6 @@ Some group items are excluded from migration because they either:
 DETAILS:
 **Status:** Beta
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/267945) in GitLab 14.4 [with a flag](../../feature_flags.md) named `bulk_import_projects`. Disabled by default.
 > - [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/339941) in GitLab 15.6.
 > - `bulk_import_projects` feature flag [removed](https://gitlab.com/gitlab-org/gitlab/-/issues/339941) in GitLab 15.10.
 > - Project-only migrations using API [added](https://gitlab.com/gitlab-org/gitlab/-/issues/390515) in GitLab 15.11.
@@ -544,8 +551,6 @@ You can also see all migrated entities with any failures related to them using a
 [API endpoint](../../../api/bulk_imports.md#list-all-group-or-project-migrations-entities).
 
 ### Stale imports
-
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/352985) in GitLab 14.10.
 
 When troubleshooting group migration, an import may not complete because the import workers took
 longer than 8 hours to execute. In this case, the `status` of either a `BulkImport` or

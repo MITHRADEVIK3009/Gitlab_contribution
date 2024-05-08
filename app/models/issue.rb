@@ -75,6 +75,7 @@ class Issue < ApplicationRecord
 
   has_many :merge_requests_closing_issues,
     class_name: 'MergeRequestsClosingIssues',
+    inverse_of: :issue,
     dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent
 
   has_many :issue_assignees
@@ -167,7 +168,7 @@ class Issue < ApplicationRecord
 
   scope :preload_associated_models, -> { preload(:assignees, :labels, project: :namespace) }
   scope :with_web_entity_associations, -> do
-    preload(:author, :namespace, :labels, project: [:project_feature, :route, namespace: :route])
+    preload(:author, :namespace, :labels, project: [:project_feature, :route, { namespace: :route }])
   end
 
   scope :preload_awardable, -> { preload(:award_emoji) }
@@ -420,8 +421,7 @@ class Issue < ApplicationRecord
       attribute_name: 'relative_position',
       column_expression: arel_table[:relative_position],
       order_expression: Issue.arel_table[:relative_position].asc.nulls_last,
-      nullable: :nulls_last,
-      distinct: false
+      nullable: :nulls_last
     )
   end
 
@@ -729,12 +729,6 @@ class Issue < ApplicationRecord
 
   def issue_type
     work_item_type_with_default.base_type
-  end
-
-  def unsubscribe_email_participant(email)
-    return if email.blank?
-
-    issue_email_participants.find_by_email(email)&.destroy
   end
 
   def hook_attrs

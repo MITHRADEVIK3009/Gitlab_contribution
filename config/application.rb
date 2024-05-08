@@ -317,6 +317,7 @@ module Gitlab
     config.assets.precompile << "page_bundles/issues_show.css"
     config.assets.precompile << "page_bundles/jira_connect.css"
     config.assets.precompile << "page_bundles/learn_gitlab.css"
+    config.assets.precompile << "page_bundles/log_viewer.css"
     config.assets.precompile << "page_bundles/login.css"
     config.assets.precompile << "page_bundles/members.css"
     config.assets.precompile << "page_bundles/merge_conflicts.css"
@@ -507,8 +508,8 @@ module Gitlab
         allow do
           origins '*'
           resource openid_path,
-          credentials: false,
-          methods: %i[get head]
+            credentials: false,
+            methods: %i[get head]
         end
       end
 
@@ -517,8 +518,8 @@ module Gitlab
       allow do
         origins 'https://*.web-ide.gitlab-static.net'
         resource '/assets/webpack/*',
-                 credentials: false,
-                 methods: %i[get head]
+          credentials: false,
+          methods: %i[get head]
       end
     end
 
@@ -576,7 +577,7 @@ module Gitlab
 
       LOOSE_APP_ASSETS = lambda do |logical_path, filename|
         filename.start_with?(*asset_roots) &&
-          !['.js', '.css', '.md', '.vue', '.graphql', ''].include?(File.extname(logical_path))
+          ['.js', '.css', '.md', '.vue', '.graphql', ''].exclude?(File.extname(logical_path))
       end
 
       app.config.assets.precompile << LOOSE_APP_ASSETS

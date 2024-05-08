@@ -7,6 +7,8 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import LogsList from 'ee/logs/list/logs_list.vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import { createAlert } from '~/alert';
+import UrlSync from '~/vue_shared/components/url_sync.vue';
+import setWindowLocation from 'helpers/set_window_location_helper';
 import { mockLogs } from './mock_data';
 
 jest.mock('~/alert');
@@ -29,6 +31,8 @@ describe('LogsList', () => {
   const findDrawer = () => wrapper.findComponent(LogsDrawer);
   const isDrawerOpen = () => findDrawer().props('open');
   const getDrawerSelectedLog = () => findDrawer().props('log');
+
+  const findUrlSync = () => wrapper.findComponent(UrlSync);
 
   const mountComponent = async () => {
     wrapper = shallowMountExtended(LogsList, {
@@ -94,18 +98,21 @@ describe('LogsList', () => {
       expect(getDrawerSelectedLog()).toBe(null);
     });
 
-    const selectLog = (logIndex) =>
+    const selectLogByIndex = (logIndex) =>
       findLogsTable().vm.$emit('log-selected', { fingerprint: mockLogs[logIndex].fingerprint });
 
+    const selectLog = (log) =>
+      findLogsTable().vm.$emit('log-selected', { fingerprint: log.fingerprint });
+
     it('opens the drawer and set the selected log, upond selection', async () => {
-      await selectLog(1);
+      await selectLogByIndex(1);
 
       expect(isDrawerOpen()).toBe(true);
       expect(getDrawerSelectedLog()).toEqual(mockLogs[1]);
     });
 
     it('closes the drawer upon receiving the close event', async () => {
-      await selectLog(1);
+      await selectLogByIndex(1);
 
       await findDrawer().vm.$emit('close');
 
@@ -114,21 +121,21 @@ describe('LogsList', () => {
     });
 
     it('closes the drawer if the same log is selected', async () => {
-      await selectLog(1);
+      await selectLogByIndex(1);
 
       expect(isDrawerOpen()).toBe(true);
 
-      await selectLog(1);
+      await selectLogByIndex(1);
 
       expect(isDrawerOpen()).toBe(false);
     });
 
     it('changes the selected log and keeps the drawer open, upon selecting a different log', async () => {
-      await selectLog(1);
+      await selectLogByIndex(1);
 
       expect(isDrawerOpen()).toBe(true);
 
-      await selectLog(2);
+      await selectLogByIndex(2);
 
       expect(isDrawerOpen()).toBe(true);
       expect(getDrawerSelectedLog()).toEqual(mockLogs[2]);
@@ -139,6 +146,56 @@ describe('LogsList', () => {
 
       expect(isDrawerOpen()).toBe(false);
       expect(getDrawerSelectedLog()).toBe(null);
+    });
+
+    it('updates the URL query params based on the selected log', async () => {
+      const selectedLog = mockLogs[2];
+      await selectLog(selectedLog);
+
+      expect(findUrlSync().props('query')).toEqual({
+        attribute: null,
+        fingerprint: [selectedLog.fingerprint],
+        'not[fingerprint]': null,
+        'not[resourceAttribute]': null,
+        'not[service]': null,
+        'not[severityName]': null,
+        'not[severityNumber]': null,
+        'not[spanId]': null,
+        'not[traceFlags]': null,
+        'not[traceId]': null,
+        'not[attribute]': null,
+        resourceAttribute: null,
+        search: '',
+        service: [selectedLog.service_name],
+        severityName: null,
+        severityNumber: [selectedLog.severity_number],
+        spanId: null,
+        traceFlags: null,
+        traceId: [selectedLog.trace_id],
+        timestamp: selectedLog.timestamp,
+      });
+    });
+
+    it('restore the query param to the old value after closing the panel', async () => {
+      setWindowLocation('?fingerprint[]=fingerprint');
+
+      await mountComponent();
+
+      expect(findUrlSync().props('query')).toMatchObject({
+        fingerprint: ['fingerprint'],
+      });
+
+      await selectLogByIndex(1);
+
+      expect(findUrlSync().props('query')).not.toMatchObject({
+        fingerprint: ['fingerprint'],
+      });
+
+      await selectLogByIndex(1); // close
+
+      expect(findUrlSync().props('query')).toMatchObject({
+        fingerprint: ['fingerprint'],
+      });
     });
   });
 
@@ -167,7 +224,7 @@ describe('LogsList', () => {
         expect(observabilityClientMock.fetchLogs).toHaveBeenLastCalledWith({
           pageSize: 100,
           pageToken: 'page-2',
-          filters: { dateRange: { value: '1h' } },
+          filters: { dateRange: { value: '1h' }, attributes: {} },
         });
 
         expect(findInfiniteScrolling().props('fetchedItems')).toBe(
@@ -182,7 +239,7 @@ describe('LogsList', () => {
         expect(observabilityClientMock.fetchLogs).toHaveBeenLastCalledWith({
           pageSize: 100,
           pageToken: null,
-          filters: { dateRange: { value: '1h' } },
+          filters: { dateRange: { value: '1h' }, attributes: {} },
         });
 
         // hit last page (no logs, no page token)
@@ -195,7 +252,7 @@ describe('LogsList', () => {
         expect(observabilityClientMock.fetchLogs).toHaveBeenLastCalledWith({
           pageSize: 100,
           pageToken: 'page-2',
-          filters: { dateRange: { value: '1h' } },
+          filters: { dateRange: { value: '1h' }, attributes: {} },
         });
 
         await bottomReached();
@@ -204,7 +261,7 @@ describe('LogsList', () => {
         expect(observabilityClientMock.fetchLogs).toHaveBeenLastCalledWith({
           pageSize: 100,
           pageToken: 'page-2',
-          filters: { dateRange: { value: '1h' } },
+          filters: { dateRange: { value: '1h' }, attributes: {} },
         });
       });
 
@@ -237,7 +294,51 @@ describe('LogsList', () => {
   });
 
   describe('filtered search', () => {
+    const attributesFiltersObj = {
+      service: [
+        { operator: '=', value: 'serviceName' },
+        { operator: '!=', value: 'serviceName2' },
+      ],
+      severityName: [
+        { operator: '=', value: 'info' },
+        { operator: '!=', value: 'warning' },
+      ],
+      severityNumber: [
+        { operator: '=', value: '9' },
+        { operator: '!=', value: '10' },
+      ],
+      traceId: [{ operator: '=', value: 'traceId' }],
+      spanId: [{ operator: '=', value: 'spanId' }],
+      fingerprint: [{ operator: '=', value: 'fingerprint' }],
+      traceFlags: [
+        { operator: '=', value: '1' },
+        { operator: '!=', value: '2' },
+      ],
+      attribute: [{ operator: '=', value: 'attr=bar' }],
+      resourceAttribute: [{ operator: '=', value: 'res=foo' }],
+      search: [{ value: 'some-search' }],
+    };
+
     beforeEach(async () => {
+      setWindowLocation(
+        '?attribute[]=attr%3Dbar' +
+          '&fingerprint[]=fingerprint' +
+          '&service[]=serviceName' +
+          '&not%5Bservice%5D[]=serviceName2' +
+          '&resourceAttribute[]=res%3Dfoo' +
+          '&search[]=some-search' +
+          '&severityName[]=info' +
+          '&not%5BseverityName%5D[]=warning' +
+          '&severityNumber[]=9' +
+          '&not%5BseverityNumber%5D[]=10' +
+          '&spanId[]=spanId' +
+          '&traceFlags[]=1' +
+          '&not%5BtraceFlags%5D[]=2' +
+          '&traceId[]=traceId' +
+          '&date_range=custom' +
+          '&date_end=2020-01-02T00%3A00%3A00.000Z' +
+          '&date_start=2020-01-01T00%3A00%3A00.000Z',
+      );
       await mountComponent();
     });
 
@@ -247,15 +348,51 @@ describe('LogsList', () => {
       expect(findFilteredSearch().exists()).toBe(true);
     });
 
-    it('sets data-range-filter prop to the default date range', () => {
-      expect(findFilteredSearch().props('dateRangeFilter')).toEqual({ value: '1h' });
+    it('initialises filtered-search props with values from query', () => {
+      expect(findFilteredSearch().props('dateRangeFilter')).toEqual({
+        endDate: new Date('2020-01-02T00:00:00.000Z'),
+        startDate: new Date('2020-01-01T00:00:00.000Z'),
+        value: 'custom',
+      });
+
+      expect(findFilteredSearch().props('attributesFilters')).toEqual(attributesFiltersObj);
     });
 
-    it('fetches logs with default time range filter', () => {
+    it('renders UrlSync and sets query prop', () => {
+      expect(findUrlSync().props('query')).toEqual({
+        attribute: ['attr=bar'],
+        fingerprint: ['fingerprint'],
+        'not[fingerprint]': null,
+        'not[resourceAttribute]': null,
+        'not[service]': ['serviceName2'],
+        'not[severityName]': ['warning'],
+        'not[severityNumber]': ['10'],
+        'not[spanId]': null,
+        'not[traceFlags]': ['2'],
+        'not[traceId]': null,
+        'not[attribute]': null,
+        resourceAttribute: ['res=foo'],
+        search: 'some-search',
+        service: ['serviceName'],
+        severityName: ['info'],
+        severityNumber: ['9'],
+        spanId: ['spanId'],
+        traceFlags: ['1'],
+        traceId: ['traceId'],
+        date_range: 'custom',
+        date_end: '2020-01-02T00:00:00.000Z',
+        date_start: '2020-01-01T00:00:00.000Z',
+      });
+    });
+
+    it('fetches logs with filters', () => {
       expect(observabilityClientMock.fetchLogs).toHaveBeenCalledWith({
         filters: {
+          attributes: attributesFiltersObj,
           dateRange: {
-            value: '1h',
+            value: 'custom',
+            startDate: new Date('2020-01-01'),
+            endDate: new Date('2020-01-02'),
           },
         },
         pageSize: 100,
@@ -263,11 +400,105 @@ describe('LogsList', () => {
       });
     });
 
+    describe('if no date range is provided', () => {
+      beforeEach(async () => {
+        setWindowLocation('?');
+
+        await mountComponent();
+      });
+
+      it('sets data-range-filter prop to the default date range', () => {
+        expect(findFilteredSearch().props('dateRangeFilter')).toEqual({ value: '1h' });
+      });
+
+      it('fetches logs with default time range filter', () => {
+        expect(observabilityClientMock.fetchLogs).toHaveBeenCalledWith({
+          filters: {
+            dateRange: {
+              value: '1h',
+            },
+            attributes: {},
+          },
+          pageSize: 100,
+          pageToken: null,
+        });
+      });
+    });
+
+    describe('when a timestamp is provided', () => {
+      beforeEach(async () => {
+        setWindowLocation('?timestamp=2024-02-19T16%3A10%3A15.4433398Z&service[]=testservice');
+
+        await mountComponent();
+      });
+      it('fetches logs with the proper filters', () => {
+        expect(observabilityClientMock.fetchLogs).toHaveBeenCalledWith({
+          filters: {
+            dateRange: {
+              value: 'custom',
+              endDate: new Date('2024-02-19T16:10:15.443Z'),
+              startDate: new Date('2024-02-19T16:10:15.443Z'),
+              timestamp: '2024-02-19T16:10:15.4433398Z',
+            },
+            attributes: {
+              service: [{ operator: '=', value: 'testservice' }],
+            },
+          },
+          pageSize: 100,
+          pageToken: null,
+        });
+      });
+
+      it('initialises filtered-search props', () => {
+        expect(findFilteredSearch().props('dateRangeFilter')).toEqual({
+          value: 'custom',
+          endDate: new Date('2024-02-19T16:10:15.443Z'),
+          startDate: new Date('2024-02-19T16:10:15.443Z'),
+          timestamp: '2024-02-19T16:10:15.4433398Z',
+        });
+
+        expect(findFilteredSearch().props('attributesFilters')).toEqual({
+          service: [{ operator: '=', value: 'testservice' }],
+        });
+      });
+
+      it('sets query prop', () => {
+        expect(findUrlSync().props('query')).toEqual({
+          attribute: null,
+          fingerprint: null,
+          'not[fingerprint]': null,
+          'not[resourceAttribute]': null,
+          'not[service]': null,
+          'not[severityName]': null,
+          'not[severityNumber]': null,
+          'not[spanId]': null,
+          'not[traceFlags]': null,
+          'not[traceId]': null,
+          'not[attribute]': null,
+          resourceAttribute: null,
+          search: '',
+          service: ['testservice'],
+          severityName: null,
+          severityNumber: null,
+          spanId: null,
+          traceFlags: null,
+          traceId: null,
+          timestamp: '2024-02-19T16:10:15.4433398Z',
+          date_end: '2024-02-19T16:10:15.443Z',
+          date_range: 'custom',
+          date_start: '2024-02-19T16:10:15.443Z',
+        });
+      });
+    });
+
     describe('when filter changes', () => {
       beforeEach(async () => {
         observabilityClientMock.fetchLogs.mockReset();
 
-        await findFilteredSearch().vm.$emit('filter', { dateRange: { value: '7d' } });
+        await findFilteredSearch().vm.$emit('filter', {
+          dateRange: { value: '7d' },
+          attributes: { search: [{ value: 'some-log' }] },
+        });
         await waitForPromises();
       });
 
@@ -278,14 +509,45 @@ describe('LogsList', () => {
             dateRange: {
               value: '7d',
             },
+            attributes: { search: [{ value: 'some-log' }] },
           },
           pageSize: 100,
           pageToken: null,
         });
       });
 
-      it('updates the filtered searc props', () => {
+      it('updates the filtered search props', () => {
         expect(findFilteredSearch().props('dateRangeFilter')).toEqual({ value: '7d' });
+        expect(findFilteredSearch().props('attributesFilters')).toEqual({
+          search: [{ value: 'some-log' }],
+        });
+      });
+
+      it('updates the query', () => {
+        expect(findUrlSync().props('query')).toEqual({
+          attribute: null,
+          date_end: undefined,
+          date_range: '7d',
+          date_start: undefined,
+          fingerprint: null,
+          'not[attribute]': null,
+          'not[fingerprint]': null,
+          'not[resourceAttribute]': null,
+          'not[service]': null,
+          'not[severityName]': null,
+          'not[severityNumber]': null,
+          'not[spanId]': null,
+          'not[traceFlags]': null,
+          'not[traceId]': null,
+          resourceAttribute: null,
+          search: 'some-log',
+          service: null,
+          severityName: null,
+          severityNumber: null,
+          spanId: null,
+          traceFlags: null,
+          traceId: null,
+        });
       });
     });
   });

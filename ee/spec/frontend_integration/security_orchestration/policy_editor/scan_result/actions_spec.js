@@ -11,15 +11,16 @@ import {
   USER_TYPE,
   DEFAULT_ASSIGNED_POLICY_PROJECT,
 } from 'ee/security_orchestration/constants';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import { DEFAULT_PROVIDE } from '../mocks/mocks';
+import { verify, findYamlPreview } from '../utils';
 import {
   mockGroupApproversApprovalManifest,
   mockRoleApproversApprovalManifest,
   mockUserApproversApprovalManifest,
   USER,
   GROUP,
-} from '../mocks/action_mocks';
-import { DEFAULT_PROVIDE } from '../mocks/mocks';
-import { verify, findYamlPreview } from '../utils';
+} from './mocks';
 
 describe('Scan result policy actions', () => {
   let wrapper;
@@ -43,7 +44,9 @@ describe('Scan result policy actions', () => {
   };
 
   beforeEach(() => {
-    jest.spyOn(urlUtils, 'getParameterByName').mockReturnValue('scan_result_policy');
+    jest
+      .spyOn(urlUtils, 'getParameterByName')
+      .mockReturnValue(POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter);
   });
 
   afterEach(() => {

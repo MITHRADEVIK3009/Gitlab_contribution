@@ -52,7 +52,7 @@ To create a component project, you must:
 
 1. [Create a new project](../../user/project/index.md#create-a-blank-project) with a `README.md` file:
    - Ensure the description gives a clear introduction to the component.
-   - Optional. After the project is created, you can [add a project avatar](../../user/project/working_with_projects.md#edit-project-name-and-description).
+   - Optional. After the project is created, you can [add a project avatar](../../user/project/working_with_projects.md#edit-project-name-description-and-avatar).
 
    Components published to the [CI/CD catalog](#cicd-catalog) use both the description and avatar when displaying the component project's summary.
 
@@ -239,7 +239,7 @@ Prerequisites:
 
 - The project must:
   - Be set as a [catalog project](#set-a-component-project-as-a-catalog-project).
-  - Have a [project description](../../user/project/working_with_projects.md#edit-project-name-and-description) defined.
+  - Have a [project description](../../user/project/working_with_projects.md#edit-project-name-description-and-avatar) defined.
   - Have a `README.md` file in the root directory for the commit SHA of the tag being released.
   - Have at least one [CI/CD component in the `templates/` directory](#directory-structure)
     for the commit SHA of the tag being released.
@@ -253,7 +253,7 @@ To publish a new version of the component to the catalog:
 
    ```yaml
    create-release:
-     stage: deploy
+     stage: release
      image: registry.gitlab.com/gitlab-org/release-cli:latest
      script: echo "Creating release $CI_COMMIT_TAG"
      rules:
@@ -413,8 +413,8 @@ ensure-job-added:
   # Replace "component job of my-component" with the job name in your component.
   script:
     - |
-      route="${CI_API_V4_URL}/projects/$CI_PROJECT_ID/pipelines/$CI_PIPELINE_ID/jobs"
-      count=`curl --silent --header $route | jq 'map(select(.name | contains("component job of my-component"))) | length'`
+      route="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID}/jobs"
+      count=`curl --silent "$route" | jq 'map(select(.name | contains("component job of my-component"))) | length'`
       if [ "$count" != "1" ]; then
         exit 1; else
         echo "Component Job present"
@@ -425,9 +425,9 @@ ensure-job-added:
 create-release:
   stage: release
   image: registry.gitlab.com/gitlab-org/release-cli:latest
-  rules:
-    - if: $CI_COMMIT_TAG =~ /\d+/
   script: echo "Creating release $CI_COMMIT_TAG"
+  rules:
+    - if: $CI_COMMIT_TAG
   release:
     tag_name: $CI_COMMIT_TAG
     description: "Release $CI_COMMIT_TAG of components repository $CI_PROJECT_PATH"
@@ -545,7 +545,7 @@ For example, to create a component with `stage` configuration that can be define
 - In a project using the component:
 
   ```yaml
-  stages: [verify, deploy]
+  stages: [verify, release]
 
   include:
     - component: $CI_SERVER_FQDN/myorg/ruby/test@1.0.0
@@ -612,6 +612,10 @@ You can learn more by following a practical example for [migrating the Go CI/CD 
 
 ## Use a GitLab.com component in a self-managed instance
 
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
+
 The CI/CD catalog of a fresh install of a GitLab instance starts with no published CI/CD components.
 To populate your instance's catalog, you can:
 
@@ -622,8 +626,8 @@ To mirror a GitLab.com component in your self-managed instance:
 
 1. Make sure that [network outbound requests](../../security/webhooks.md) are allowed for `gitlab.com`.
 1. [Create a group](../../user/group/index.md#create-a-group) to host the component projects (recommended group: `components`).
-1. [Create a mirror of the component project](../../user/project/repository/mirror/index.md) in the new group.
-1. Write a [project description](../../user/project/working_with_projects.md#edit-project-name-and-description)
+1. [Create a mirror of the component project](../../user/project/repository/mirror/pull.md) in the new group.
+1. Write a [project description](../../user/project/working_with_projects.md#edit-project-name-description-and-avatar)
    for the component project mirror because mirroring repositories does not copy the description.
 1. [Set the self-hosted component project as a catalog resource](#set-a-component-project-as-a-catalog-project).
 1. Publish [a new release](../../user/project/releases/index.md) in the self-hosted component project by

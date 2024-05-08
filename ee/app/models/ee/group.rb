@@ -100,6 +100,7 @@ module EE
       delegate :disable_personal_access_tokens=, to: :namespace_settings
 
       delegate :wiki_access_level, :wiki_access_level=, to: :group_feature, allow_nil: true
+      delegate :enable_auto_assign_gitlab_duo_pro_seats, :enable_auto_assign_gitlab_duo_pro_seats=, :enable_auto_assign_gitlab_duo_pro_seats_human_readable, :enable_auto_assign_gitlab_duo_pro_seats_human_readable=, to: :namespace_settings, allow_nil: true
 
       # Use +checked_file_template_project+ instead, which implements important
       # visibility checks
@@ -555,7 +556,7 @@ module EE
 
       billable_ids = billed_user_ids[:user_ids].map(&:to_s)
 
-      new_invites = invites - billable_ids
+      new_invites = invites.map(&:to_s) - billable_ids
 
       gitlab_subscription.seats >= (billable_ids.count + new_invites.count)
     end
@@ -1009,6 +1010,12 @@ module EE
         root? &&
         licensed_feature_available?(:disable_personal_access_tokens) &&
         namespace_settings.disable_personal_access_tokens?
+    end
+
+    def enable_auto_assign_gitlab_duo_pro_seats?
+      return false unless ::Feature.enabled?(:auto_assign_gitlab_duo_pro_seats, self) && root?
+
+      namespace_settings.enable_auto_assign_gitlab_duo_pro_seats?
     end
 
     private

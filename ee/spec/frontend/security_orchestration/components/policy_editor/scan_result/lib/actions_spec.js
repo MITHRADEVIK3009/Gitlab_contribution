@@ -2,7 +2,10 @@ import {
   APPROVER_TYPE_DICT,
   approversOutOfSync,
   actionHasType,
-  buildApprovalAction,
+  BOT_MESSAGE_TYPE,
+  buildAction,
+  createActionFromApprovers,
+  REQUIRE_APPROVAL_TYPE,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib/actions';
 import { GROUP_TYPE, USER_TYPE, ROLE_TYPE } from 'ee/security_orchestration/constants';
 
@@ -221,12 +224,37 @@ describe('actionHasType', () => {
   });
 });
 
-describe('buildApprovalAction', () => {
+describe('buildAction', () => {
   it('builds an approval action', () => {
-    expect(buildApprovalAction()).toEqual({
+    expect(buildAction(REQUIRE_APPROVAL_TYPE)).toEqual({
       approvals_required: 1,
       id: actionId,
-      type: 'require_approval',
+      type: REQUIRE_APPROVAL_TYPE,
+    });
+  });
+
+  it('builds a bot message action', () => {
+    expect(buildAction(BOT_MESSAGE_TYPE)).toEqual({
+      enabled: true,
+      id: actionId,
+      type: BOT_MESSAGE_TYPE,
+    });
+  });
+});
+
+describe('createActionFromApprovers', () => {
+  it('creates an action with all approvers', () => {
+    const action = buildAction(REQUIRE_APPROVAL_TYPE);
+    const approvers = {
+      [USER_TYPE]: [{ type: USER_TYPE, id: 1 }],
+      [ROLE_TYPE]: ['owner'],
+      [GROUP_TYPE]: [{ type: GROUP_TYPE, id: 2 }],
+    };
+    expect(createActionFromApprovers(action, approvers)).toEqual({
+      ...action,
+      group_approvers_ids: [2],
+      role_approvers: ['owner'],
+      user_approvers_ids: [1],
     });
   });
 });

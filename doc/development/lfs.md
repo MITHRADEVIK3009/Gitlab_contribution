@@ -61,6 +61,7 @@ These services create and delete `LfsFileLock`.
 ## Example authentication
 
 ```mermaid
+%%{init: { "fontFamily": "GitLab Sans" }}%%
 sequenceDiagram
 autonumber
     alt Over HTTPS
@@ -85,6 +86,7 @@ autonumber
 ## Example clone
 
 ```mermaid
+%%{init: { "fontFamily": "GitLab Sans" }}%%
 sequenceDiagram
     Note right of Git client: Typical Git clone things happen first
     Note right of Git client: Authentication for LFS comes next
@@ -111,6 +113,7 @@ sequenceDiagram
 ## Example push
 
 ```mermaid
+%%{init: { "fontFamily": "GitLab Sans" }}%%
 sequenceDiagram
     Note right of Git client: Typical Git push things happen first.
     Note right of Git client: Suthentication for LFS comes next.
@@ -154,11 +157,10 @@ details may have changed, it should still serve as a good introduction.
 
 ## Including LFS blobs in project archives
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/15079) in GitLab 13.5.
-
 The following diagram illustrates how GitLab resolves LFS files for project archives:
 
 ```mermaid
+%%{init: { "fontFamily": "GitLab Sans" }}%%
 sequenceDiagram
     autonumber
     Client->>+Workhorse: GET /group/project/-/archive/master.zip
@@ -211,7 +213,7 @@ sequenceDiagram
 1. The archive data is sent back to the client.
 
 In step 7, the `gitaly-lfs-smudge` filter must talk to Workhorse, not to
-Rails, or an invalid LFS blob is saved. To support this, GitLab 13.5
+Rails, or an invalid LFS blob is saved. To support this, GitLab
 [changed the default Omnibus configuration to have Gitaly talk to the Workhorse](https://gitlab.com/gitlab-org/omnibus-gitlab/-/merge_requests/4592)
 instead of Rails.
 

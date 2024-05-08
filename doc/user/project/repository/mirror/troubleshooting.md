@@ -97,8 +97,6 @@ In some cases, pull mirroring does not transfer LFS files. This issue occurs whe
 
 - You use an SSH repository URL. The workaround is to use an HTTPS repository URL instead.
   An issue exists [to fix this problem for SSH URLs](https://gitlab.com/gitlab-org/gitlab/-/issues/11997).
-- You're using GitLab 14.0 or older, and the source repository is a public Bitbucket URL.
-  [Fixed](https://gitlab.com/gitlab-org/gitlab/-/issues/335123) in GitLab 14.0.6.
 - You mirror an external repository using object storage.
   An issue exists [to fix this problem](https://gitlab.com/gitlab-org/gitlab/-/issues/335495).
 
@@ -154,10 +152,10 @@ fail nor succeed. They also do not leave a clear log. To check for this problem:
 
 If you receive this error while setting up mirroring over [SSH](index.md#ssh-authentication), make sure the URL is in a valid format.
 
-Mirroring does not support the short version of SSH clone URLs (`git@gitlab.com:gitlab-org/gitlab.git`)
-and requires the full version including the protocol (`ssh://git@gitlab.com/gitlab-org/gitlab.git`).
-
-Make sure that host and project path are separated using `/` instead of `:`.
+Mirroring **does not** support SCP-like clone URLs in the form of
+`git@gitlab.com:gitlab-org/gitlab.git`, with host and project path separated using `:`.
+It requires a [standard URL](https://git-scm.com/docs/git-clone#_git_urls)
+that includes the `ssh://` protocol, like `ssh://git@gitlab.com/gitlab-org/gitlab.git`.
 
 ## Host key verification failed
 

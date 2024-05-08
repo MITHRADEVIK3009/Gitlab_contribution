@@ -171,6 +171,7 @@ class Group < Namespace
     format_with_prefix: :runners_token_prefix,
     require_prefix_for_validation: true
 
+  before_save :ensure_runner_registration_token_disabled_on_com
   after_create :post_create_hook
   after_create -> { create_or_load_association(:group_feature) }
   after_update :path_changed_hook, if: :saved_change_to_path?
@@ -600,6 +601,15 @@ class Group < Namespace
     system_hook_service.execute_hooks_for(self, :destroy)
   end
 
+  def ensure_runner_registration_token_disabled_on_com
+    return unless parent.nil?
+    return if namespace_settings
+    return if ::Gitlab::CurrentSettings.gitlab_dedicated_instance?
+    return unless ::Gitlab.com? # rubocop: disable Gitlab/AvoidGitlabInstanceChecks -- this is not based on a feature, but indeed on the location of the code
+
+    self.namespace_settings = NamespaceSetting.new(namespace_id: id, allow_runner_registration_token: false)
+  end
+
   # rubocop: disable CodeReuse/ServiceClass
   def system_hook_service
     SystemHooksService.new
@@ -930,10 +940,6 @@ class Group < Namespace
     feature_flag_enabled_for_self_or_ancestor?(:work_items_mvc_2)
   end
 
-  def linked_work_items_feature_flag_enabled?
-    feature_flag_enabled_for_self_or_ancestor?(:linked_work_items)
-  end
-
   def work_items_rolledup_dates_feature_flag_enabled?
     feature_flag_enabled_for_self_or_ancestor?(:work_items_rolledup_dates)
   end
@@ -969,6 +975,10 @@ class Group < Namespace
 
   def packages_policy_subject
     ::Packages::Policies::Group.new(self)
+  end
+
+  def dependency_proxy_for_containers_policy_subject
+    ::Packages::Policies::DependencyProxy::Group.new(self)
   end
 
   def update_two_factor_requirement_for_members

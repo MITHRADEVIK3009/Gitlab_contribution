@@ -194,6 +194,9 @@ RSpec.describe Member, feature_category: :groups_and_projects do
       @maintainer_user = create(:user, maintainer_of: project)
       @maintainer = project.members.find_by(user_id: @maintainer_user.id)
 
+      @developer_user = create(:user).tap { |u| group.add_developer(u) }
+      @developer = project.members.find_by(user_id: @developer_user.id)
+
       @blocked_maintainer_user = create(:user).tap do |u|
         project.add_maintainer(u)
 
@@ -647,20 +650,78 @@ RSpec.describe Member, feature_category: :groups_and_projects do
 
     describe '.distinct_on_user_with_max_access_level' do
       let_it_be(:other_group) { create(:group) }
+      let_it_be(:group_project) { create(:project, group: group) }
       let_it_be(:member_with_lower_access_level) { create(:group_member, :developer, group: other_group, user: @owner_user) }
+      let_it_be(:member_with_same_access_level) { create(:group_member, :maintainer, group: other_group, user: @maintainer_user) }
+      let_it_be(:project_member_with_same_access_level) { create(:project_member, :maintainer, project: group_project, user: @maintainer_user) }
+      let_it_be(:member_with_higher_access_level) { create(:group_member, :maintainer, group: other_group, user: @developer_user) }
 
-      subject { described_class.default_scoped.distinct_on_user_with_max_access_level.to_a }
+      let(:for_object) { group }
 
-      it { is_expected.not_to include member_with_lower_access_level }
-      it { is_expected.to include @owner }
-      it { is_expected.to include @maintainer }
-      it { is_expected.to include @invited_member }
-      it { is_expected.to include @accepted_invite_member }
-      it { is_expected.to include @requested_member }
-      it { is_expected.to include @accepted_request_member }
-      it { is_expected.to include @blocked_maintainer }
-      it { is_expected.to include @blocked_developer }
-      it { is_expected.to include @member_with_minimal_access }
+      subject { described_class.default_scoped.distinct_on_user_with_max_access_level(for_object).to_a }
+
+      context 'for group' do
+        it { is_expected.not_to include member_with_lower_access_level }
+        it { is_expected.not_to include member_with_same_access_level }
+        it { is_expected.not_to include @developer }
+        it { is_expected.to include @owner }
+        it { is_expected.to include @maintainer }
+        it { is_expected.to include @invited_member }
+        it { is_expected.to include @accepted_invite_member }
+        it { is_expected.to include @requested_member }
+        it { is_expected.to include @accepted_request_member }
+        it { is_expected.to include @blocked_maintainer }
+        it { is_expected.to include @blocked_developer }
+        it { is_expected.to include @member_with_minimal_access }
+        it { is_expected.to include member_with_higher_access_level }
+      end
+
+      context 'for other_group' do
+        let(:for_object) { other_group }
+
+        it { is_expected.not_to include member_with_lower_access_level }
+        it { is_expected.not_to include @developer }
+        it { is_expected.not_to include @maintainer }
+
+        it { is_expected.to include @owner }
+        it { is_expected.to include @invited_member }
+        it { is_expected.to include @accepted_invite_member }
+        it { is_expected.to include @requested_member }
+        it { is_expected.to include @accepted_request_member }
+        it { is_expected.to include @blocked_maintainer }
+        it { is_expected.to include @blocked_developer }
+        it { is_expected.to include @member_with_minimal_access }
+        it { is_expected.to include member_with_same_access_level }
+        it { is_expected.to include member_with_higher_access_level }
+      end
+
+      context 'for project' do
+        let(:for_object) { group_project }
+
+        it { is_expected.not_to include member_with_lower_access_level }
+        it { is_expected.not_to include @developer }
+        it { is_expected.not_to include @maintainer }
+        it { is_expected.not_to include member_with_same_access_level }
+
+        it { is_expected.to include @owner }
+        it { is_expected.to include @invited_member }
+        it { is_expected.to include @accepted_invite_member }
+        it { is_expected.to include @requested_member }
+        it { is_expected.to include @accepted_request_member }
+        it { is_expected.to include @blocked_maintainer }
+        it { is_expected.to include @blocked_developer }
+        it { is_expected.to include @member_with_minimal_access }
+        it { is_expected.to include project_member_with_same_access_level }
+        it { is_expected.to include member_with_higher_access_level }
+      end
+
+      context 'for other object' do
+        let(:for_object) { build(:organization) }
+
+        it 'raises an error' do
+          expect { subject }.to raise_error ArgumentError, "Invalid object: Organizations::Organization"
+        end
+      end
 
       context 'with where conditions' do
         let_it_be(:example_member) { create(:group_member, invite_email: 'user@example.com') }
@@ -669,7 +730,7 @@ RSpec.describe Member, feature_category: :groups_and_projects do
           described_class
             .default_scoped
             .where(invite_email: 'user@example.com')
-            .distinct_on_user_with_max_access_level
+            .distinct_on_user_with_max_access_level(group)
             .to_a
         end
 
@@ -806,14 +867,28 @@ RSpec.describe Member, feature_category: :groups_and_projects do
 
       let(:member) { create(:group_member, source: invited_group, access_level: member_access_in_invited_group) }
 
-      it 'returns the minimum of member access level and group sharing access level' do
-        access_level = invited_group
+      shared_examples 'returns the minimum of member access level and group sharing access level' do
+        specify do
+          members = invited_group
                          .members
-                         .with_group_group_sharing_access
-                         .find(member.id)
-                         .access_level
+                         .with_group_group_sharing_access(shared_group)
+                         .id_in(member.id)
+                         .to_a
 
-        expect(access_level).to eq(Gitlab::Access::REPORTER)
+          expect(members.size).to eq(1)
+          expect(members.first.access_level).to eq(Gitlab::Access::REPORTER)
+        end
+      end
+
+      it_behaves_like 'returns the minimum of member access level and group sharing access level'
+
+      context 'with multiple group group links' do
+        before_all do
+          create(:group_group_link, :owner, shared_with_group: invited_group)
+          create(:group_group_link, :owner, shared_group: shared_group)
+        end
+
+        it_behaves_like 'returns the minimum of member access level and group sharing access level'
       end
     end
   end

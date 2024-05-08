@@ -27,10 +27,10 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
     it "has users list" do
       admin.reload
 
-      expect(page).to have_content(admin.name)
-      expect(page).to have_content(admin.created_at.strftime('%b %d, %Y'))
-      expect(page).to have_content(user.email)
-      expect(page).to have_content(user.name)
+      expect(has_user?(text: admin.name)).to be(true)
+      expect(has_user?(text: admin.created_at.strftime('%b %d, %Y'))).to be(true)
+      expect(has_user?(text: user.email)).to be(true)
+      expect(has_user?(text: user.name)).to be(true)
       expect(page).to have_content('Projects')
 
       click_user_dropdown_toggle(user.id)
@@ -50,7 +50,7 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
       expect(page).to have_content('Password')
     end
 
-    it 'shows the user popover on hover', :js do
+    it 'shows the user popover on hover', :js, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444684' do
       expect(has_testid?('user-popover', count: 0)).to eq(true)
 
       find_link(user.email).hover
@@ -74,29 +74,6 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
       end
     end
 
-    context 'when :admin_user_filtered_nav feature flag is disabled' do
-      before do
-        stub_feature_flags(admin_user_filtered_nav: false)
-        visit admin_users_path
-      end
-
-      describe 'tabs' do
-        it 'has multiple tabs to filter users' do
-          expect(page).to have_link('Active', href: admin_users_path)
-          expect(page).to have_link('Admins', href: admin_users_path(filter: 'admins'))
-          expect(page).to have_link('2FA Enabled', href: admin_users_path(filter: 'two_factor_enabled'))
-          expect(page).to have_link('2FA Disabled', href: admin_users_path(filter: 'two_factor_disabled'))
-          expect(page).to have_link('External', href: admin_users_path(filter: 'external'))
-          expect(page).to have_link('Blocked', href: admin_users_path(filter: 'blocked'))
-          expect(page).to have_link('Banned', href: admin_users_path(filter: 'banned'))
-          expect(page).to have_link('Pending approval', href: admin_users_path(filter: 'blocked_pending_approval'))
-          expect(page).to have_link('Deactivated', href: admin_users_path(filter: 'deactivated'))
-          expect(page).to have_link('Without projects', href: admin_users_path(filter: 'wop'))
-          expect(page).to have_link('Trusted', href: admin_users_path(filter: 'trusted'))
-        end
-      end
-    end
-
     describe 'search and sort' do
       before_all do
         create(:user, name: 'Foo Bar', last_activity_on: 3.days.ago)
@@ -107,9 +84,9 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
       it 'searches users by name' do
         visit admin_users_path(search_query: 'Foo')
 
-        expect(page).to have_content('Foo Bar')
-        expect(page).to have_content('Foo Baz')
-        expect(page).not_to have_content('Dmitriy')
+        expect(has_user?(text: 'Foo Bar')).to be(true)
+        expect(has_user?(text: 'Foo Baz')).to be(true)
+        expect(has_user?(text: 'Dmitriy')).to be(false)
       end
 
       it 'sorts users by name' do
@@ -125,7 +102,7 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
         visit admin_users_path(search_query: 'Foo')
 
         sort_by('Name')
-        expect(page).not_to have_content('Dmitriy')
+        expect(has_user?(text: 'Dmitriy')).to be(false)
         expect(first_row.text).to include('Foo Bar')
         expect(second_row.text).to include('Foo Baz')
       end
@@ -162,15 +139,15 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
 
         visit admin_users_path(filter: 'two_factor_enabled')
 
-        expect(page).to have_content(user_2fa.email)
+        expect(has_user?(text: user_2fa.email)).to be(true)
         expect(all_users.length).to be(1)
       end
 
       it 'filters users who have not enabled 2FA' do
         visit admin_users_path(filter: 'two_factor_disabled')
 
-        expect(page).to have_content(user.email)
-        expect(page).to have_content(admin.email)
+        expect(has_user?(text: user.email)).to be(true)
+        expect(has_user?(text: admin.email)).to be(true)
         expect(all_users.length).to be(2)
       end
     end
@@ -189,14 +166,14 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
 
         visit admin_users_path(filter: 'blocked_pending_approval')
 
-        expect(page).to have_content(blocked_user.email)
+        expect(has_user?(text: blocked_user.email)).to be(true)
         expect(all_users.length).to be(1)
       end
     end
 
     context 'when blocking/unblocking a user' do
       it 'shows confirmation and allows blocking and unblocking', :js do
-        expect(page).to have_content(user.email)
+        expect(has_user?(text: user.email)).to be(true)
 
         click_action_in_user_dropdown(user.id, 'Block')
 
@@ -212,13 +189,13 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
         wait_for_requests
 
         expect(page).to have_content('Successfully blocked')
-        expect(page).not_to have_content(user.email)
+        expect(has_user?(text: user.email)).to be(false)
 
         visit admin_users_path(filter: 'blocked')
 
         wait_for_requests
 
-        expect(page).to have_content(user.email)
+        expect(has_user?(text: user.email)).to be(true)
 
         click_action_in_user_dropdown(user.id, 'Unblock')
 
@@ -230,13 +207,13 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
         wait_for_requests
 
         expect(page).to have_content('Successfully unblocked')
-        expect(page).not_to have_content(user.email)
+        expect(has_user?(text: user.email)).to be(false)
       end
     end
 
     context 'when deactivating/re-activating a user' do
       it 'shows confirmation and allows deactivating and re-activating', :js do
-        expect(page).to have_content(user.email)
+        expect(has_user?(text: user.email)).to be(true)
 
         click_action_in_user_dropdown(user.id, 'Deactivate')
 
@@ -256,7 +233,7 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
 
         wait_for_requests
 
-        expect(page).to have_content(user.email)
+        expect(has_user?(text: user.email)).to be(true)
 
         click_action_in_user_dropdown(user.id, 'Activate')
 
@@ -268,7 +245,7 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
         wait_for_requests
 
         expect(page).to have_content('Successfully activated')
-        expect(page).not_to have_content(user.email)
+        expect(has_user?(text: user.email)).to be(false)
       end
     end
 
@@ -635,6 +612,10 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
 
   def all_users
     page.all('tbody[role="rowgroup"] > tr')
+  end
+
+  def has_user?(**kwargs)
+    page.has_selector?('tbody[role="rowgroup"] > tr', **kwargs)
   end
 
   def sort_by(option)

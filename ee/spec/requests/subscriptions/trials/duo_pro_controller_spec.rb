@@ -142,12 +142,12 @@ RSpec.describe Subscriptions::Trials::DuoProController, :saas, feature_category:
           expect(post_create).to redirect_to(group_usage_quotas_path(group, anchor: 'code-suggestions-usage-tab'))
         end
 
-        it 'shows valid flash message' do
+        it 'shows valid flash message', :freeze_time do
           post_create
 
-          expect(flash[:success]).to include(
-            'You have successfully created a trial subscription for GitLab Duo Pro. It will expire on'
-          )
+          expires_on = 60.days.from_now.strftime('%Y-%m-%d')
+          msg = "You have successfully created a trial subscription for GitLab Duo Pro. It will expire on #{expires_on}"
+          expect(flash[:success]).to include(msg)
 
           expect(flash[:success]).to include(
             'To get started, enable the GitLab Duo Pro add-on for team members on this page by ' \
@@ -191,19 +191,6 @@ RSpec.describe Subscriptions::Trials::DuoProController, :saas, feature_category:
             post_create
 
             expect(response).to redirect_to(new_trials_duo_pro_path(payload[:trial_selection_params]))
-          end
-        end
-
-        context 'with namespace creation failure' do
-          let(:failure_reason) { :namespace_create_failed }
-          let(:namespace) { build_stubbed(:namespace) }
-          let(:payload) { { namespace: namespace.id } }
-
-          it 'renders the select namespace form again with namespace creation errors only' do
-            expect(post_create).to render_select_namespace
-
-            expect(response.body).to include('data-namespace-create-errors="_error_"')
-            expect(response.body).not_to include(_('your GitLab Duo Pro trial could not be created'))
           end
         end
 

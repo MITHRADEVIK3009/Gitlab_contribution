@@ -79,6 +79,11 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         expect(response).to have_gitlab_http_status(:ok)
       end
 
+      it 'includes the correct imported state' do
+        expect(json_response.first['imported']).to eq(false)
+        expect(json_response.first['imported_from']).to eq('none')
+      end
+
       it 'matches the response schema' do
         expect(response).to match_response_schema('public_api/v4/epics', dir: 'ee')
       end
@@ -270,8 +275,8 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
       end
 
       it 'has upvote/downvote information' do
-        create(:award_emoji, name: 'thumbsup', awardable: epic, user: user )
-        create(:award_emoji, name: 'thumbsdown', awardable: epic2, user: user )
+        create(:award_emoji, name: 'thumbsup', awardable: epic, user: user)
+        create(:award_emoji, name: 'thumbsdown', awardable: epic2, user: user)
 
         get api(url)
 
@@ -657,7 +662,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
       before do
         # TODO: remove threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(103)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(104)
         stub_licensed_features(epics: true, subepics: true)
         group.add_developer(user)
       end
@@ -825,7 +830,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
 
       context 'with rate limiter', :freeze_time, :clean_gitlab_redis_rate_limiting do
         before do
-          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(103)
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(104)
           stub_application_setting(issues_create_limit: 1)
         end
 
@@ -877,7 +882,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
       it 'creates a new epic with labels param as array' do
         # TODO: remove threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(138)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(139)
         params[:labels] = ['label1', 'label2', 'foo, bar', '&,?']
 
         post api(url, user), params: params
@@ -928,7 +933,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         stub_licensed_features(epics: true, subepics: true)
         # TODO: reduce threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(153)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(154)
       end
 
       it_behaves_like 'PUT request permissions for admin mode' do
@@ -971,7 +976,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         before do
           # TODO: reduce threshold after epic-work item sync
           # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(180)
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(181)
 
           group.add_developer(user)
         end

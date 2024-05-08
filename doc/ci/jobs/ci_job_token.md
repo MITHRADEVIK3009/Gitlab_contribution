@@ -19,7 +19,7 @@ Use a CI/CD job token to authenticate with certain GitLab features from running 
 The token receives the same access level as the user that triggered the pipeline,
 but has access to fewer resources than a personal access token. A user can cause a job to run
 with an action like pushing a commit, triggering a manual job, or being the owner of a scheduled pipeline.
-This user must be have a [role that has the required privileges](../../user/permissions.md#gitlab-cicd-permissions)
+This user must have a [role that has the required privileges](../../user/permissions.md#gitlab-cicd-permissions)
 to access the resources.
 
 You can use a job token to authenticate with GitLab to access another project's resources (the target project).
@@ -186,10 +186,6 @@ You can use this job token to clone a repository even if the HTTPS protocol is [
 proposes to change this behavior.
 
 ## Limit your project's job token access (deprecated)
-
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/328553) in GitLab 14.1. [Deployed behind the `:ci_scoped_job_token` feature flag](../../user/feature_flags.md), disabled by default.
-> - [Enabled on GitLab.com and self-managed](https://gitlab.com/gitlab-org/gitlab/-/issues/332272) in GitLab 14.4.
-> - [Feature flag removed](https://gitlab.com/gitlab-org/gitlab/-/issues/332272) in GitLab 14.6.
 
 NOTE:
 The [**Limit access _from_ this project**](#configure-the-job-token-scope-deprecated)

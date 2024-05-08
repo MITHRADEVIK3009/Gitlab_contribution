@@ -1,7 +1,6 @@
 import Vue from 'vue';
 import apolloProvider from 'ee/subscriptions/buy_addons_shared/graphql';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-import { getParsedDataset } from '~/pages/admin/application_settings/utils';
 import IdentityVerificationWizard from './components/wizard.vue';
 
 export const initIdentityVerification = () => {
@@ -15,20 +14,21 @@ export const initIdentityVerification = () => {
     phoneNumber,
     offerPhoneNumberExemption,
     verificationStatePath,
+    phoneSendCodePath,
+    phoneVerifyCodePath,
     phoneExemptionPath,
+    phoneChallengeOnSend,
+    phoneChallengeOnVerify,
+    phoneEnableArkoseChallenge,
+    phoneShowArkoseChallenge,
+    phoneShowRecaptchaChallenge,
+    creditCardChallengeOnVerify,
+    creditCardVerifyPath,
+    creditCardVerifyCaptchaPath,
     arkose,
+    arkoseDataExchangePayload,
     successfulVerificationPath,
   } = convertObjectPropsToCamelCase(JSON.parse(el.dataset.data), { deep: true });
-
-  const phoneNumberParsedData = getParsedDataset({
-    dataset: phoneNumber,
-    booleanAttributes: ['enableArkoseChallenge', 'showArkoseChallenge', 'showRecaptchaChallenge'],
-  });
-
-  const creditCardParsedData = getParsedDataset({
-    dataset: creditCard,
-    booleanAttributes: ['showRecaptchaChallenge'],
-  });
 
   return new Vue({
     el,
@@ -36,12 +36,23 @@ export const initIdentityVerification = () => {
     name: 'IdentityVerificationRoot',
     provide: {
       email,
-      creditCard: creditCardParsedData,
-      phoneNumber: phoneNumberParsedData,
+      creditCard,
+      phoneNumber,
       offerPhoneNumberExemption,
       verificationStatePath,
+      phoneSendCodePath,
+      phoneVerifyCodePath,
       phoneExemptionPath,
+      phoneChallengeOnSend,
+      phoneChallengeOnVerify,
+      phoneEnableArkoseChallenge,
+      phoneShowArkoseChallenge,
+      phoneShowRecaptchaChallenge,
+      creditCardChallengeOnVerify,
+      creditCardVerifyPath,
+      creditCardVerifyCaptchaPath,
       arkoseConfiguration: arkose,
+      arkoseDataExchangePayload,
       successfulVerificationPath,
     },
     render: (createElement) => createElement(IdentityVerificationWizard),

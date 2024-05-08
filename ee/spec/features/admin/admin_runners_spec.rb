@@ -17,7 +17,7 @@ RSpec.describe "Admin Runners", feature_category: :fleet_visibility do
 
   describe "Admin Runners page", :js do
     context "with a GitLab version and runner releases" do
-      let_it_be(:runner) { create(:ci_runner, :instance, version: '15.0.0') }
+      let_it_be(:runner) { create(:ci_runner) }
       let_it_be(:runner_manager) { create(:ci_runner_machine, runner: runner, version: '15.0.0') }
 
       let(:upgrade_status) { :unavailable }
@@ -132,6 +132,14 @@ RSpec.describe "Admin Runners", feature_category: :fleet_visibility do
 
         it 'shows dashboard link' do
           expect(page).to have_link s_('Runners|Fleet dashboard'), href: dashboard_admin_runners_path
+        end
+
+        it 'shows dashboard' do
+          visit dashboard_admin_runners_path
+
+          within_testid('breadcrumb-links') do
+            expect(page).to have_link('Fleet dashboard')
+          end
         end
       end
 

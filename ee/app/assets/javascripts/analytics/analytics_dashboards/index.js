@@ -48,6 +48,9 @@ export default () => {
     aiGenerateCubeQueryEnabled,
     topicsExploreProjectsPath,
     projectLevelAnalyticsProviderSettings,
+    isInstanceConfiguredWithSelfManagedAnalyticsProvider,
+    defaultUseInstanceConfiguration,
+    overviewCountsAggregationEnabled,
   } = el.dataset;
 
   const analyticsDashboardPointer = buildAnalyticsDashboardPointer(analyticsDashboardPointerJSON);
@@ -132,6 +135,11 @@ export default () => {
       projectLevelAnalyticsProviderSettings: convertObjectPropsToCamelCase(
         JSON.parse(projectLevelAnalyticsProviderSettings || '{}'),
       ),
+      isInstanceConfiguredWithSelfManagedAnalyticsProvider: parseBoolean(
+        isInstanceConfiguredWithSelfManagedAnalyticsProvider,
+      ),
+      defaultUseInstanceConfiguration: parseBoolean(defaultUseInstanceConfiguration),
+      overviewCountsAggregationEnabled: parseBoolean(overviewCountsAggregationEnabled),
     },
     render(h) {
       return h(DashboardsApp);

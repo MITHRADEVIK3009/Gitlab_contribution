@@ -26,13 +26,11 @@ RSpec.describe Ai::AiResource::Issue, feature_category: :duo_chat do
     it 'returns prompt' do
       expect(wrapped_issue.current_page_sentence).to include("utilize it instead of using the 'IssueReader' tool")
     end
+  end
 
-    context 'when ai_prompt_current_page_skip_reader is off' do
-      it 'returns older prompt' do
-        stub_feature_flags(ai_prompt_current_page_skip_reader: false)
-
-        expect(wrapped_issue.current_page_sentence).to include('Here is additional data in <resource></resource>')
-      end
+  describe '#current_page_short_description' do
+    it 'returns prompt' do
+      expect(wrapped_issue.current_page_short_description).to include("The title of the issue is '#{issue.title}'.")
     end
   end
 end

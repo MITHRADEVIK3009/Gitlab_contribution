@@ -7,6 +7,7 @@ RSpec.describe Gitlab::GitAccess, feature_category: :system_access do
   include AdminModeHelper
   include NamespaceStorageHelpers
   include SessionHelpers
+  include BillableMembersHelpers
 
   let_it_be_with_reload(:user) { create(:user) }
 
@@ -375,6 +376,37 @@ RSpec.describe Gitlab::GitAccess, feature_category: :system_access do
 
     it 'rejects the push' do
       expect { push_changes }.to raise_error(described_class::ForbiddenError, /Your top-level group is over the user limit/)
+    end
+  end
+
+  context 'when the group is over the number of seats in the subscription', :saas, :use_clean_rails_memory_store_caching do
+    let(:sha_with_smallest_changes) { 'b9238ee5bf1d7359dd3b8c89fd76c1c7f8b75aba' }
+    let(:namespace) { create(:group) }
+
+    before do
+      namespace.add_developer(create(:user))
+      project.add_developer(user)
+      project.update!(namespace: namespace)
+
+      create(:gitlab_subscription, :premium, namespace: namespace, seats: 1)
+
+      stub_billable_members_reactive_cache(namespace)
+    end
+
+    context 'when block seat overages is enabled' do
+      it 'rejects the push' do
+        expect { push_changes }.to raise_error(described_class::ForbiddenError, /Your top-level group is over the number of seats in its subscription/)
+      end
+    end
+
+    context 'when block seat overages is disabled' do
+      before do
+        stub_feature_flags(block_seat_overages: false)
+      end
+
+      it 'accepts the push' do
+        expect { push_changes }.not_to raise_error
+      end
     end
   end
 
@@ -1268,8 +1300,8 @@ RSpec.describe Gitlab::GitAccess, feature_category: :system_access do
           }
         )
 
-        error_message = "OTP verification is required to access the repository.\n\n"\
-                        "   Use: ssh #{user}@#{host} -p #{port} 2fa_verify"
+        error_message = "OTP verification is required to access the repository.\n\n   "\
+                        "Use: ssh #{user}@#{host} -p #{port} 2fa_verify"
 
         aggregate_failures do
           expect { push_changes }.to raise_forbidden(error_message)
@@ -1390,12 +1422,12 @@ RSpec.describe Gitlab::GitAccess, feature_category: :system_access do
         # Project with a namespace
         ref(:root_group) | false | nil   | nil   | nil   | nil   | nil   | nil   | 'Git access allowed'
         ref(:root_group) | true  | false | nil   | false | nil   | nil   | nil   | 'Git access not allowed'
-        ref(:root_group) | true  | true  | nil   | false | nil   | nil   | nil   | 'Git access allowed' # bug
+        ref(:root_group) | true  | true  | nil   | false | nil   | nil   | nil   | 'Git access not allowed'
         ref(:root_group) | true  | false | nil   | true  | nil   | nil   | nil   | 'Git access allowed'
 
         ref(:subgroup)   | false | nil   | nil   | nil   | nil   | nil   | nil   | 'Git access allowed'
         ref(:subgroup)   | true  | false | false | false | nil   | nil   | nil   | 'Git access not allowed'
-        ref(:subgroup)   | true  | true  | false | false | nil   | nil   | nil   | 'Git access allowed' # bug
+        ref(:subgroup)   | true  | true  | false | false | nil   | nil   | nil   | 'Git access not allowed'
         ref(:subgroup)   | true  | true  | false | true  | nil   | nil   | nil   | 'Git access allowed'
         ref(:subgroup)   | true  | false | true  | false | nil   | nil   | nil   | 'Git access not allowed'
         ref(:subgroup)   | true  | false | true  | true  | nil   | nil   | nil   | 'Git access allowed'

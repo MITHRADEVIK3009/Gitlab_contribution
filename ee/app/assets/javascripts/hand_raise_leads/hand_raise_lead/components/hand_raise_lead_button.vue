@@ -1,77 +1,73 @@
 <script>
-import { GlButton, GlModalDirective } from '@gitlab/ui';
-import { uniqueId } from 'lodash';
+import { GlButton } from '@gitlab/ui';
 import Tracking from '~/tracking';
-import { PQL_BUTTON_TEXT } from '../constants';
-import HandRaiseLeadModal from './hand_raise_lead_modal.vue';
+import { PQL_HAND_RAISE_MODAL_TRACKING_LABEL } from 'ee/hand_raise_leads/hand_raise_lead/constants';
+import eventHub from '../event_hub';
 
 export default {
   name: 'HandRaiseLeadButton',
   components: {
     GlButton,
-    HandRaiseLeadModal,
-  },
-  directives: {
-    GlModal: GlModalDirective,
   },
   mixins: [Tracking.mixin()],
-  inject: {
-    createHandRaiseLeadPath: {},
-    user: {
-      default: {},
+  props: {
+    ctaTracking: {
+      type: Object,
+      required: false,
+      default: () => ({}),
     },
-    buttonAttributes: {
-      default: {},
+    modalId: {
+      type: String,
+      required: true,
     },
     buttonText: {
-      default: PQL_BUTTON_TEXT,
+      type: String,
+      required: true,
     },
-    ctaTracking: {
-      default: {},
+    buttonAttributes: {
+      type: Object,
+      required: true,
     },
-  },
-  data() {
-    return { isLoading: false, modalId: uniqueId('hand-raise-lead-modal-') };
+    glmContent: {
+      type: String,
+      required: true,
+    },
+    productInteraction: {
+      type: String,
+      required: true,
+    },
   },
   computed: {
     tracking() {
       return {
-        label: 'hand_raise_lead_form',
+        label: PQL_HAND_RAISE_MODAL_TRACKING_LABEL,
         experiment: this.ctaTracking.experiment,
       };
     },
   },
   methods: {
+    openModal() {
+      this.trackBtnClick();
+
+      eventHub.$emit('openModal', {
+        productInteraction: this.productInteraction,
+        ctaTracking: this.ctaTracking,
+        glmContent: this.glmContent,
+        modalIdToOpen: this.modalId,
+      });
+    },
     trackBtnClick() {
       const { action, ...options } = this.ctaTracking;
       if (action) {
         this.track(action, options);
       }
     },
-    updateLoading(value) {
-      this.isLoading = value;
-    },
   },
 };
 </script>
 
 <template>
-  <div>
-    <gl-button
-      v-gl-modal="modalId"
-      v-bind="buttonAttributes"
-      :loading="isLoading"
-      @click="trackBtnClick"
-    >
-      {{ buttonText }}
-    </gl-button>
-
-    <hand-raise-lead-modal
-      :user="user"
-      :submit-path="createHandRaiseLeadPath"
-      :cta-tracking="ctaTracking"
-      :modal-id="modalId"
-      @loading="updateLoading"
-    />
-  </div>
+  <gl-button v-bind="buttonAttributes" @click="openModal">
+    {{ buttonText }}
+  </gl-button>
 </template>

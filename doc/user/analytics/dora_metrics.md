@@ -175,13 +175,15 @@ The following example uses the GraphQL API to retrieve the monthly deployment fr
   project(fullPath: "gitlab-org/gitlab") {
     dora {
       metrics(
-        metric: DEPLOYMENT_FREQUENCY
         startDate: "2023-12-01"
-        endDate: "2024-02-01"
+        endDate: "2024-01-31"
         interval: MONTHLY
       ) {
         date
-        value
+        deploymentFrequency
+        leadTimeForChanges
+        timeToRestoreService
+        changeFailureRate
       }
     }
   }
@@ -239,7 +241,7 @@ The DORA metrics are displayed on the following charts:
 
 - [Value Streams Dashboard](value_streams_dashboard.md), which helps you identify trends, patterns, and opportunities for improvement. DORA metrics are displayed in the [metrics comparison panel](value_streams_dashboard.md#devsecops-metrics-comparison-panel) and the [DORA Performers score panel](value_streams_dashboard.md#dora-performers-score-panel).
 - [CI/CD analytics charts](ci_cd_analytics.md), which show pipeline success rates and duration, and the history of DORA metrics over time.
-- Insights reports for [groups](../group/insights/index.md) and [projects](../group/value_stream_analytics/index.md), where you can also use [DORA query parameters](../../user/project/insights/index.md#dora-query-parameters) to create custom charts.
+- Insights reports for [groups](../project/insights/index.md) and [projects](../group/value_stream_analytics/index.md), where you can also use [DORA query parameters](../../user/project/insights/index.md#dora-query-parameters) to create custom charts.
 
 ### DORA metrics data aggregation
 

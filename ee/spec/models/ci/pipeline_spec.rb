@@ -30,9 +30,9 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     end
   end
 
-  describe '.latest_completed_pipeline_ids_per_source', feature_category: :security_policy_management do
+  describe '.latest_completed_or_manual_pipeline_ids_per_source', feature_category: :security_policy_management do
     let_it_be(:push_pipeline_1) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:push], sha: 'sha') }
-    let_it_be(:web_pipeline) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:web], sha: 'sha') }
+    let_it_be(:web_pipeline) { create(:ci_pipeline, :manual, project: project, source: Enums::Ci::Pipeline.sources[:web], sha: 'sha') }
     let_it_be(:merge_request_pipeline_1) { create(:ci_pipeline, :failed, project: project, source: Enums::Ci::Pipeline.sources[:merge_request_event], sha: 'sha') }
     let_it_be(:security_policy_pipeline) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:security_orchestration_policy], sha: 'sha') }
 
@@ -41,7 +41,7 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     let_it_be(:web_pipeline_with_different_sha) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:web], sha: 'sha2') }
 
     it 'returns expected pipeline ids' do
-      expect(described_class.latest_completed_pipeline_ids_per_source('sha'))
+      expect(described_class.latest_completed_or_manual_pipeline_ids_per_source('sha'))
         .to contain_exactly(web_pipeline, security_policy_pipeline, push_pipeline_2, merge_request_pipeline_2)
     end
   end
@@ -1211,7 +1211,7 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     end
   end
 
-  describe '#total_ci_minutes_consumed' do
+  describe '#total_ci_minutes_consumed', feature_category: :hosted_runners do
     let(:pipeline_consumption) do
       instance_double(::Gitlab::Ci::Minutes::PipelineConsumption, amount: 26)
     end
@@ -1250,6 +1250,22 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
       scan_2 = create(:security_scan, pipeline: pipeline_2)
 
       expect(parent_pipeline.self_and_descendant_security_scans).to match_array([parent_scan, scan_1, scan_2])
+    end
+  end
+
+  describe "#merge_requests_as_base_pipeline" do
+    let_it_be_with_reload(:pipeline) { create(:ci_empty_pipeline, project: project, status: 'created', ref: 'master', sha: 'a288a022a53a5a944fae87bcec6efc87b7061808') }
+    let(:merge_request) { create(:merge_request, source_project: project) }
+    let(:base_pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.target_branch, sha: merge_request.diff_base_sha) }
+    let(:head_pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.source_branch) }
+
+    it "returns merge requests whose `diff_base_sha` matches the pipeline's SHA" do
+      project.reload
+      expect(base_pipeline.merge_requests_as_base_pipeline).to eq([merge_request])
+    end
+
+    it "doesn't return merge requests whose `diff_base_sha` doesn't match the pipeline's SHA" do
+      expect(head_pipeline.merge_requests_as_base_pipeline).to be_empty
     end
   end
 end

@@ -173,29 +173,29 @@ export default {
     {
       key: 'severityLevel',
       label: __('Severity'),
-      thClass: `gl-p-5! gl-w-10p`,
-      tdClass: 'gl-vertical-align-middle!',
+      thClass: `gl-p-5! gl-w-2/20`,
+      tdClass: '!gl-align-middle',
       sortable: true,
     },
     {
       key: 'violationReason',
       label: __('Violation'),
-      thClass: `gl-p-5! gl-w-15p`,
-      tdClass: 'gl-vertical-align-middle!',
+      thClass: `gl-p-5! gl-w-3/20`,
+      tdClass: '!gl-align-middle',
       sortable: true,
     },
     {
       key: 'mergeRequestTitle',
       label: __('Merge request'),
-      thClass: `gl-p-5! gl-w-40p`,
-      tdClass: 'gl-vertical-align-middle!',
+      thClass: `gl-p-5! gl-w-8/20`,
+      tdClass: '!gl-align-middle',
       sortable: true,
     },
     {
       key: 'mergedAt',
       label: __('Date merged'),
-      thClass: `gl-p-5! gl-w-20p`,
-      tdClass: 'gl-vertical-align-middle!',
+      thClass: `gl-p-5! gl-w-4/20`,
+      tdClass: '!gl-align-middle',
       sortable: true,
     },
     {
@@ -213,8 +213,6 @@ export default {
     noViolationsFoundWithBranchFilter: s__(
       'ComplianceReport|No violations found. Change search options and try again',
     ),
-    prev: __('Prev'),
-    next: __('Next'),
     viewDetailsBtn: __('View details'),
   },
   DRAWER_Z_INDEX,
@@ -280,8 +278,6 @@ export default {
       <gl-keyset-pagination
         v-bind="violations.pageInfo"
         :disabled="isLoading"
-        :prev-text="$options.i18n.prev"
-        :next-text="$options.i18n.next"
         @prev="loadPrevPage"
         @next="loadNextPage"
       />

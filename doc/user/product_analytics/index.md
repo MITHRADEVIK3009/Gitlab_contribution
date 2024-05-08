@@ -9,7 +9,6 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 DETAILS:
 **Tier:** Ultimate
 **Offering:** GitLab.com, Self-managed, GitLab Dedicated
-**Status:** Beta
 
 > - Introduced in GitLab 15.4 as an [Experiment](../../policy/experiment-beta-support.md#experiment) feature [with a flag](../../administration/feature_flags.md) named `cube_api_proxy`. Disabled by default.
 > - `cube_api_proxy` changed to reference only the [product analytics API](../../api/product_analytics.md) in GitLab 15.6.
@@ -20,8 +19,10 @@ DETAILS:
 > - [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/414865) from GitLab self-managed to GitLab.com in 16.7.
 > - Enabled in GitLab 16.7 as a [Beta](../../policy/experiment-beta-support.md#beta) feature.
 > - `product_analytics_dashboards` [enabled](https://gitlab.com/gitlab-org/gitlab/-/issues/398653) by default in GitLab 16.11.
-> - `product_analytics_admin_settings` [enabled](https://gitlab.com/gitlab-org/gitlab/-/issues/385602) by default in GitLab 16.11.
-> - [Added](https://gitlab.com/gitlab-org/gitlab/-/issues/444345) to GitLab self-managed and GitLab Dedicated in 16.11.
+> - [Enabled on self-managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/444345) in GitLab 16.11.
+
+FLAG:
+The availability of this feature is controlled by feature flags. For more information, see the history.
 
 For more information about the vision and development of product analytics, see the [group direction page](https://about.gitlab.com/direction/monitor/product-analytics/).
 To leave feedback about product analytics bugs or functionality:
@@ -46,16 +47,16 @@ title: Product Analytics flow
 flowchart TB
     subgraph Event collection
         A([SDK]) --Send user data--> B[Snowplow Collector]
-        B --Pass data through--> C[Snowplow Enricher]
+        B --Pass data--> C[Snowplow Enricher]
     end
     subgraph Data warehouse
         C --Transform and enrich data--> D([ClickHouse])
     end
-    subgraph Data visualization with dashboards
-        E([Dashboards]) --Generated from the YAML definition--> F[Panels/Visualizations]
+    subgraph Data visualization
+        F([Dashboards with panels/visualizations])
         F --Request data--> G[Product Analytics API]
         G --Run Cube queries with pre-aggregations--> H[Cube]
-        H --Get data from database--> D
+        H --Get data--> D
         D --Return results--> H
         H --Transform data to be rendered--> G
         G --Return data--> F
@@ -66,8 +67,9 @@ flowchart TB
 
 > - Introduced in GitLab 15.6 [with a flag](../../administration/feature_flags.md) named `cube_api_proxy`. Disabled by default.
 > - Moved behind a [flag](../../administration/feature_flags.md) named `product_analytics_admin_settings` in GitLab 15.7. Disabled by default.
-> - `cube_api_proxy` removed and replaced with `product_analytics_internal_preview` in GitLab 15.10.
-> - `product_analytics_internal_preview` replaced with `product_analytics_dashboards` in GitLab 15.11.
+> - Feature flag `cube_api_proxy` removed and replaced with `product_analytics_internal_preview` in GitLab 15.10.
+> - Feature flag `product_analytics_internal_preview` replaced with `product_analytics_dashboards` in GitLab 15.11.
+> - Feature flag `product_analytics_admin_settings` [enabled](https://gitlab.com/gitlab-org/gitlab/-/issues/385602) by default in GitLab 16.11.
 
 To track events in your project's applications,
 you must enable and configure product analytics.
@@ -120,7 +122,7 @@ and cascade to all projects by default.
 To enable product analytics on your instance:
 
 1. On the left sidebar, at the bottom, select **Admin Area**.
-1. Select **Settings > General**.
+1. Select **Settings > Analytics**.
 1. Expand **Product analytics** and enter the configuration values.
 1. Select **Save changes**.
 
@@ -221,7 +223,6 @@ You can instrument code to collect data by using [tracking SDKs](instrumentation
 ## Product analytics dashboards
 
 > - Introduced in GitLab 15.5 [with a flag](../../administration/feature_flags.md) named `product_analytics_internal_preview`. Disabled by default.
-> - `product_analytics_internal_preview` replaced with `product_analytics_dashboards` in GitLab 15.11.
 
 Product analytics dashboards are a subset of dashboards under [Analytics dashboards](../analytics/analytics_dashboards.md).
 
@@ -395,6 +396,14 @@ The tab displays the monthly totals for the group and a breakdown of usage per p
 The current month displays events counted to date.
 
 The usage quota excludes projects that are not onboarded with product analytics.
+
+## Best practices
+
+- Define key metrics and goals from the start. Decide what questions you want to answer so you know how to use collected data.
+- Use event data from all stages of the user journey. This data provides a comprehensive view of the user experience.
+- Build dashboards aligned with team needs. Different teams need different data insights.
+- Review dashboards regularly. This way, you can verify customer outcomes, identify trends in data, and update visualizations.
+- Export raw data periodically. Dashboards provide only an overview of a subset of data, so you should export the data for a deeper analysis.
 
 ## Troubleshooting
 

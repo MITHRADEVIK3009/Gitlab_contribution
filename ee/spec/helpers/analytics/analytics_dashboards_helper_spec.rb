@@ -5,8 +5,8 @@ require 'spec_helper'
 RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_analytics_data_management do
   using RSpec::Parameterized::TableSyntax
 
-  let_it_be(:group) { create(:group) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
-  let_it_be(:project) { create(:project, group: group) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
+  let_it_be_with_refind(:group) { create(:group) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
+  let_it_be_with_refind(:project) { create(:project, group: group) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
   let_it_be(:user) { build_stubbed(:user) }
   let_it_be(:pointer) { create(:analytics_dashboards_pointer, :project_based, project: project) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
   let_it_be(:group_pointer) { create(:analytics_dashboards_pointer, namespace: group, target_project: project) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
@@ -89,7 +89,10 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
               product_analytics_data_collector_host: nil,
               cube_api_base_url: nil,
               cube_api_key: nil
-            }.to_json
+            }.to_json,
+            is_instance_configured_with_self_managed_analytics_provider: 'true',
+            default_use_instance_configuration: 'true',
+            overview_counts_aggregation_enabled: "false"
           }
         end
 
@@ -102,11 +105,21 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
             expect(data).to eq(expected_data(true))
           end
         end
+
+        context 'with value stream aggregation enabled' do
+          before do
+            create_value_stream_aggregation(project.root_ancestor)
+          end
+
+          it 'returns the expected data' do
+            expect(data).to include({ overview_counts_aggregation_enabled: "true" })
+          end
+        end
       end
     end
 
     context 'for sub group' do
-      let_it_be(:sub_group) { create(:group, parent: group) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
+      let_it_be_with_refind(:sub_group) { create(:group, parent: group) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
 
       subject(:data) { helper.analytics_dashboards_list_app_data(sub_group) }
 
@@ -131,8 +144,21 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           features: [].to_json,
           router_base: "/groups/#{sub_group.full_path}/-/analytics/dashboards",
           ai_generate_cube_query_enabled: 'false',
-          project_level_analytics_provider_settings: nil
+          project_level_analytics_provider_settings: nil,
+          is_instance_configured_with_self_managed_analytics_provider: 'true',
+          default_use_instance_configuration: 'true',
+          overview_counts_aggregation_enabled: "false"
         }
+      end
+
+      context 'with value stream aggregation enabled' do
+        before do
+          create_value_stream_aggregation(sub_group.root_ancestor)
+        end
+
+        it 'returns the expected data' do
+          expect(data).to include({ overview_counts_aggregation_enabled: "true" })
+        end
       end
 
       context 'when user does not have permission' do
@@ -184,8 +210,21 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           features: [].to_json,
           router_base: "/groups/#{group.full_path}/-/analytics/dashboards",
           ai_generate_cube_query_enabled: 'false',
-          project_level_analytics_provider_settings: nil
+          project_level_analytics_provider_settings: nil,
+          is_instance_configured_with_self_managed_analytics_provider: 'true',
+          default_use_instance_configuration: 'true',
+          overview_counts_aggregation_enabled: "false"
         }
+      end
+
+      context 'with value stream aggregation enabled' do
+        before do
+          create_value_stream_aggregation(group)
+        end
+
+        it 'returns the expected data' do
+          expect(data).to include({ overview_counts_aggregation_enabled: "true" })
+        end
       end
 
       context 'when user does not have permission' do
@@ -339,6 +378,79 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
         end
       end
     end
+
+    describe '#is_instance_configured_with_self_managed_analytics_provider?' do
+      where(
+        :is_project,
+        :collector_host,
+        :expected_value
+      ) do
+        true | nil | 'false'
+        true | '' | 'false'
+        true | 'self-managed.example.com' | 'true'
+        true | 'collector.gl-product-analytics.com' | 'false'
+        false | nil | 'false'
+        false | '' | 'false'
+        false | 'self-managed.example.com' | 'true'
+        false | 'collector.gl-product-analytics.com' | 'false'
+      end
+
+      with_them do
+        before do
+          stub_application_setting(product_analytics_data_collector_host: collector_host)
+        end
+
+        subject(:data) { helper.analytics_dashboards_list_app_data(is_project ? project : group) }
+
+        it 'returns the expected value' do
+          expect(data[:is_instance_configured_with_self_managed_analytics_provider]).to eq(expected_value)
+        end
+      end
+    end
+
+    describe '#default_use_instance_configuration?' do
+      where(
+        :is_project,
+        :instance_collector_host,
+        :project_configurator_connection_string,
+        :project_collector_host,
+        :project_cube_api_base_url,
+        :project_cube_api_key,
+        :expected_value
+      ) do
+        true | 'https://self-managed.collector.example.com' | nil | nil | nil | nil | 'true'
+        true | 'https://gitlab-managed.collector.gl-product-analytics.com' | nil | nil | nil | nil | 'false'
+        true | 'self-managed.collector.example.com' | 'https://configurator.example.com' | nil | nil | nil | 'false'
+        true | 'self-managed.collector.example.com' | nil | 'https://collector.example.com' | nil | nil | 'false'
+        true | 'self-managed.collector.example.com' | nil | nil | 'https://cube.example.com' | nil | 'false'
+        true | 'self-managed.collector.example.com' | nil | nil | nil | '123-apikey' | 'false'
+
+        false | 'https://self-managed.collector.example.com' | nil | nil | nil | nil | 'true'
+        false | 'https://gitlab-managed.collector.gl-product-analytics.com' | nil | nil | nil | nil | 'true'
+        false | 'self-managed.collector.example.com' | 'https://configurator.example.com' | nil | nil | nil | 'true'
+        false | 'self-managed.collector.example.com' | nil | 'https://collector.example.com' | nil | nil | 'true'
+        false | 'self-managed.collector.example.com' | nil | nil | 'https://cube.example.com' | nil | 'true'
+        false | 'self-managed.collector.example.com' | nil | nil | nil | '123-apikey' | 'true'
+      end
+
+      with_them do
+        before do
+          stub_application_setting(product_analytics_data_collector_host: instance_collector_host)
+
+          project.project_setting.update!(product_analytics_configurator_connection_string:
+                                            project_configurator_connection_string)
+          project.project_setting.update!(product_analytics_data_collector_host: project_collector_host)
+          project.project_setting.update!(cube_api_base_url: project_cube_api_base_url)
+          project.project_setting.update!(cube_api_key: project_cube_api_key)
+        end
+
+        subject(:data) { helper.analytics_dashboards_list_app_data(is_project ? project : group) }
+
+        it 'returns the expected value' do
+          expect(data[:default_use_instance_configuration]).to eq(expected_value)
+        end
+      end
+    end
   end
 
   describe '#analytics_project_settings_data' do
@@ -383,5 +495,9 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
         })
       end
     end
+  end
+
+  def create_value_stream_aggregation(namespace)
+    create(:value_stream_dashboard_aggregation, namespace: namespace, enabled: true) # rubocop:disable RSpec/FactoryBot/AvoidCreate
   end
 end

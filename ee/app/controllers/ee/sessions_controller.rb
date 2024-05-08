@@ -4,6 +4,7 @@ module EE
   module SessionsController
     extend ActiveSupport::Concern
     extend ::Gitlab::Utils::Override
+    include ::Gitlab::Utils::StrongMemoize
 
     prepended do
       include GoogleAnalyticsCSP
@@ -78,12 +79,22 @@ module EE
 
       return if !user || !user.valid_password?(user_params[:password]) || user.access_locked?
       return if ::Gitlab::Qa.request?(request.user_agent)
-      return if !user.identity_verification_enabled? || user.identity_verified?
+      return if !user.signup_identity_verification_enabled? || user.signup_identity_verified?
 
       # When identity verification is enabled, store the user id in the session and redirect to the
       # identity verification page instead of displaying a Devise flash alert on the sign in page.
       session[:verification_user_id] = user.id
       redirect_to signup_identity_verification_path
     end
+
+    override :onboarding_status_tracking_label
+    def onboarding_status_tracking_label
+      onboarding_status.preregistration_tracking_label
+    end
+
+    def onboarding_status
+      ::Onboarding::Status.new(params.to_unsafe_h.deep_symbolize_keys, session, resource)
+    end
+    strong_memoize_attr :onboarding_status
   end
 end

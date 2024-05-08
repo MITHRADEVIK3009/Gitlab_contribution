@@ -5,6 +5,10 @@ class ApprovalMergeRequestRule < ApplicationRecord
   include ApprovalRuleLike
   include UsageStatistics
 
+  include SafelyChangeColumnDefault
+
+  columns_changing_default :vulnerability_states
+
   scope :not_matching_id, -> (ids) { code_owner.where.not(id: ids) }
   scope :matching_pattern, -> (pattern) { code_owner.where(name: pattern) }
 
@@ -150,6 +154,10 @@ class ApprovalMergeRequestRule < ApplicationRecord
     return states if merge_request.target_default_branch?
 
     states & NEWLY_DETECTED_STATUSES
+  end
+
+  def hook_attrs
+    attributes
   end
 
   private

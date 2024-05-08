@@ -380,7 +380,6 @@ RSpec.shared_examples 'scan detected secrets' do
         expect(error.message).to include(
           log_messages[:found_secrets],
           finding_message_header,
-          finding_message_path,
           finding_message_multiple_occurrence_lines,
           log_messages[:skip_secret_detection],
           log_messages[:found_secrets_post_message],
@@ -553,8 +552,70 @@ RSpec.shared_examples 'scan detected secrets' do
         expect(error.message).to include(
           log_messages[:found_secrets],
           finding_message_header,
-          finding_message_path,
           finding_message_multiple_findings_on_same_line,
+          log_messages[:skip_secret_detection],
+          log_messages[:found_secrets_post_message],
+          found_secrets_docs_link
+        )
+      end
+    end
+  end
+
+  context 'when multiple blobs contain secrets in a commit' do
+    let_it_be(:new_commit) do
+      create_commit('.env' => "SECRET=glpat-JUST20LETTERSANDNUMB", # gitleaks:allow
+        'test.txt' => "SECRET=glrt-JUST20LETTERSANDNUMB") # gitleaks:allow
+    end
+
+    let(:new_blob_reference2) { '5f571267577ed6e0b4b24fb87f7a8218d5912eb9' }
+    let(:new_blob) { have_attributes(class: Gitlab::Git::Blob, id: new_blob_reference, size: 33) }
+    let(:new_blob2) { have_attributes(class: Gitlab::Git::Blob, id: new_blob_reference2, size: 32) }
+
+    let(:successful_with_multiple_files_findings_scan_response) do
+      ::Gitlab::SecretDetection::Response.new(
+        Gitlab::SecretDetection::Status::FOUND,
+        [
+          Gitlab::SecretDetection::Finding.new(
+            new_blob_reference,
+            Gitlab::SecretDetection::Status::FOUND,
+            1,
+            "gitlab_personal_access_token",
+            "GitLab Personal Access Token"
+          ),
+          Gitlab::SecretDetection::Finding.new(
+            new_blob_reference2,
+            Gitlab::SecretDetection::Status::FOUND,
+            2,
+            "gitlab_runner_authentication_token",
+            "GitLab Runner Authentication Token"
+          )
+        ]
+      )
+    end
+
+    it 'displays all findings with their corresponding commit sha/filepath' do
+      expect_next_instance_of(::Gitlab::SecretDetection::Scan) do |instance|
+        expect(instance).to receive(:secrets_scan)
+          .with(
+            array_including(new_blob, new_blob2),
+            timeout: kind_of(Float)
+          )
+          .once.and_call_original do |*args|
+            expect(instance.secrets_scan(*args)).to eq(successful_with_multiple_files_findings_scan_response)
+          end
+      end
+
+      expect(secret_detection_logger).to receive(:info)
+        .once
+        .with(message: log_messages[:found_secrets])
+
+      expect { subject.validate! }.to raise_error do |error|
+        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
+        expect(error.message).to include(
+          log_messages[:found_secrets],
+          finding_message_header,
+          finding_message_path,
+          finding_message_multiple_files_occurrence_lines,
           log_messages[:skip_secret_detection],
           log_messages[:found_secrets_post_message],
           found_secrets_docs_link
@@ -872,7 +933,6 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
         expect(error.message).to include(
           log_messages[:found_secrets_with_errors],
           finding_message_header,
-          finding_message_path,
           finding_message_multiple_occurrence_lines,
           blob_timed_out_error,
           failed_to_scan_regex_error,
@@ -1013,5 +1073,47 @@ RSpec.shared_examples 'scan skipped when a commit has special bypass flag' do
   it 'creates an audit event' do
     expect { subject.validate! }.to change { AuditEvent.count }.by(1)
     expect(AuditEvent.last.details[:custom_message]).to eq("Pre-receive secret detection skipped via commit message")
+  end
+end
+
+RSpec.shared_examples 'scan skipped when secret_detection.skip_all push option is passed' do
+  include_context 'secrets check context'
+
+  let(:changes_access) do
+    Gitlab::Checks::ChangesAccess.new(
+      changes,
+      project: project,
+      user_access: user_access,
+      protocol: protocol,
+      logger: logger,
+      push_options: Gitlab::PushOptions.new(["secret_detection.skip_all"])
+    )
+  end
+
+  let_it_be(:new_commit) do
+    create_commit(
+      { '.env' => 'SECRET=glpat-JUST20LETTERSANDNUMB' } # gitleaks:allow
+    )
+  end
+
+  it 'skips the scanning process' do
+    expect { subject.validate! }.not_to raise_error
+  end
+
+  context 'when other commits have secrets in the same push' do
+    let_it_be(:second_commit_with_secret) do
+      create_commit('.test.env' => 'TOKEN=glpat-JUST20LETTERSANDNUMB') # gitleaks:allow
+    end
+
+    let(:changes) do
+      [
+        { oldrev: initial_commit, newrev: new_commit, ref: 'refs/heads/master' },
+        { oldrev: initial_commit, newrev: second_commit_with_secret, ref: 'refs/heads/master' }
+      ]
+    end
+
+    it 'skips the scanning process still' do
+      expect { subject.validate! }.not_to raise_error
+    end
   end
 end

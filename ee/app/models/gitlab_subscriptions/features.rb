@@ -72,7 +72,6 @@ module GitlabSubscriptions
       pipelines_usage_quotas
       transfer_usage_quotas
       product_analytics_usage_quotas
-      visual_review_app
       wip_limits
       zoekt_code_search
       blocked_work_items
@@ -184,6 +183,7 @@ module GitlabSubscriptions
       ai_git_command
       ai_analyze_ci_job_failure
       ai_agents
+      ai_review_mr
       api_discovery
       api_fuzzing
       auto_rollback
@@ -238,6 +238,7 @@ module GitlabSubscriptions
       requirements
       runner_maintenance_note
       runner_performance_insights
+      runner_performance_insights_for_namespace
       runner_upgrade_management
       runner_upgrade_management_for_namespace
       sast

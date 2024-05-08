@@ -28,6 +28,7 @@ export const WIDGET_TYPE_NOTES = 'NOTES';
 export const WIDGET_TYPE_HEALTH_STATUS = 'HEALTH_STATUS';
 export const WIDGET_TYPE_LINKED_ITEMS = 'LINKED_ITEMS';
 export const WIDGET_TYPE_COLOR = 'COLOR';
+export const WIDGET_TYPE_DESIGNS = 'DESIGNS';
 
 export const WORK_ITEM_TYPE_ENUM_INCIDENT = 'INCIDENT';
 export const WORK_ITEM_TYPE_ENUM_ISSUE = 'ISSUE';
@@ -79,6 +80,10 @@ export const I18N_WORK_ITEM_DELETE = s__('WorkItem|Delete %{workItemType}');
 export const I18N_WORK_ITEM_ARE_YOU_SURE_DELETE = s__(
   'WorkItem|Are you sure you want to delete the %{workItemType}? This action cannot be reversed.',
 );
+export const I18N_WORK_ITEM_ARE_YOU_SURE_DELETE_HIERARCHY = s__(
+  'WorkItem|Delete this %{workItemType} and release all child items? This action cannot be reversed.',
+);
+export const I18N_WORK_ITEM_CREATED = s__('WorkItem|%{workItemType} created');
 export const I18N_WORK_ITEM_DELETED = s__('WorkItem|%{workItemType} deleted');
 
 export const I18N_WORK_ITEM_FETCH_ITERATIONS_ERROR = s__(
@@ -338,3 +343,5 @@ export const EPIC_COLORS = [
 ];
 
 export const DEFAULT_EPIC_COLORS = '#1068bf';
+
+export const CREATE_NEW_WORK_ITEM_MODAL = 'create_new_work_item_modal';

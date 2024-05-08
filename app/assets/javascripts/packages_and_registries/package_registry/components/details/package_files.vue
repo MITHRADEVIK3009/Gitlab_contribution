@@ -14,7 +14,6 @@ import {
 } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert, VARIANT_SUCCESS, VARIANT_WARNING } from '~/alert';
-import { NEXT, PREV } from '~/vue_shared/components/pagination/constants';
 import { numberToHumanSize } from '~/lib/utils/number_utils';
 import { scrollToElement } from '~/lib/utils/common_utils';
 import { __, s__ } from '~/locale';
@@ -338,8 +337,6 @@ export default {
     deleteSelected: s__('PackageRegistry|Delete selected'),
     moreActionsText: __('More actions'),
     fetchPackageFilesErrorMessage: FETCH_PACKAGE_FILES_ERROR_MESSAGE,
-    prev: PREV,
-    next: NEXT,
   },
   modal: {
     fileDeletePrimaryAction: {
@@ -472,7 +469,7 @@ export default {
 
         <template #row-details="{ item }">
           <div
-            class="gl-display-flex gl-flex-direction-column gl-flex-grow-1 gl-bg-gray-10 gl-rounded-base gl-inset-border-1-gray-100"
+            class="gl-display-flex gl-flex-direction-column gl-flex-grow-1 gl-bg-gray-10 gl-rounded-base gl-shadow-inner-1-gray-100"
           >
             <file-sha
               v-if="item.fileSha256"
@@ -489,8 +486,6 @@ export default {
         <gl-keyset-pagination
           :disabled="isLoading"
           v-bind="pageInfo"
-          :prev-text="$options.i18n.prev"
-          :next-text="$options.i18n.next"
           class="gl-mt-3"
           @prev="fetchPreviousFilesPage"
           @next="fetchNextFilesPage"

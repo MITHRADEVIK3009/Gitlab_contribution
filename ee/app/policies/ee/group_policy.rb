@@ -326,8 +326,8 @@ module EE
 
       condition(:duo_features_enabled, scope: :subject) { @subject.namespace_settings&.duo_features_enabled }
 
-      condition(:runner_performance_insights_available, scope: :global) do
-        License.feature_available?(:runner_performance_insights)
+      condition(:runner_performance_insights_available, scope: :subject) do
+        @subject.licensed_feature_available?(:runner_performance_insights_for_namespace)
       end
 
       rule { user_banned_from_namespace }.prevent_all
@@ -389,8 +389,10 @@ module EE
         enable :read_group_compliance_dashboard
       end
 
-      rule { owner }
-        .enable :admin_protected_environment
+      rule { owner }.policy do
+        enable :admin_protected_environment
+        enable :admin_licensed_seat
+      end
 
       rule { can?(:owner_access) }.policy do
         enable :set_epic_created_at
@@ -488,7 +490,6 @@ module EE
 
       rule { auditor }.policy do
         enable :read_group
-        enable :read_group_security_dashboard
         enable :read_group_audit_events
         enable :read_billing
         enable :read_container_image
@@ -562,8 +563,9 @@ module EE
         enable :update_security_orchestration_policy_project
       end
 
-      rule { security_dashboard_enabled & developer }.policy do
-        enable :read_group_security_dashboard
+      rule { security_dashboard_enabled & (auditor | developer) }.policy do
+        enable :read_dependency
+        enable :read_vulnerability
       end
 
       rule { security_dashboard_enabled & (can?(:maintainer_access) | developer_access_to_admin_vulnerability) }.policy do
@@ -575,11 +577,10 @@ module EE
       end
 
       rule { custom_roles_allowed & role_enables_read_vulnerability }.policy do
-        enable :read_group_security_dashboard
+        enable :read_vulnerability
       end
 
       rule { custom_roles_allowed & role_enables_admin_vulnerability }.policy do
-        enable :read_group_security_dashboard
         enable :admin_vulnerability
       end
 
@@ -608,8 +609,10 @@ module EE
         enable :admin_member_role
       end
 
+      rule { can?(:admin_member_role) }.enable :read_member_role
+
       rule { custom_roles_allowed & can?(:admin_group_member) }.policy do
-        enable :read_member_role
+        enable :admin_member_role
       end
 
       rule { custom_roles_allowed & role_enables_admin_cicd_variables }.policy do
@@ -634,10 +637,17 @@ module EE
         enable :view_edit_page
       end
 
-      rule { can?(:read_group_security_dashboard) }.policy do
+      rule { can?(:read_vulnerability) }.policy do
+        enable :read_group_security_dashboard
         enable :create_vulnerability_export
         enable :read_security_resource
-        enable :read_dependency
+      end
+
+      rule { can?(:admin_vulnerability) }.policy do
+        enable :read_vulnerability
+      end
+
+      rule { can?(:read_dependency) }.policy do
         enable :read_licenses
       end
 
@@ -795,6 +805,11 @@ module EE
 
       rule { container_scanning_for_registry_available & can?(:maintainer_access) }.policy do
         enable :enable_container_scanning_for_registry
+      end
+
+      rule { can?(:admin_group) }.policy do
+        enable :read_web_hook
+        enable :admin_web_hook
       end
     end
 

@@ -304,10 +304,10 @@ deploy_prod:
 
 The `when: manual` action:
 
-- Exposes a play button for the job in the GitLab UI, with the text **Can be manually deployed to &lt;environment&gt;**.
-- Means the `deploy_prod` job is only triggered when the play button is selected.
+- Exposes the **Run** (**{play}**) button for the job in the GitLab UI, with the text **Can be manually deployed to &lt;environment&gt;**.
+- Means the `deploy_prod` job must be triggered manually.
 
-You can find the play button in the pipelines, environments, deployments, and jobs views.
+You can find **Run** (**{play}**) in the pipelines, environments, deployments, and jobs views.
 
 ## Track newly included merge requests per deployment
 
@@ -332,7 +332,7 @@ To enable tracking configure your environment so either:
   # Non Trackable
   environment: review/$CI_COMMIT_REF_SLUG
   environment: testing/aws
-   ```
+  ```
 
 Configuration changes apply only to new deployments. Existing deployment records do not have merge requests linked or unlinked from them.
 
@@ -480,22 +480,11 @@ stop_review:
 #### Run a pipeline job when environment is stopped
 
 > - Feature flag `environment_stop_actions_include_all_finished_deployments` [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/435128) in GitLab 16.9. Disabled by default.
-
-FLAG:
-On self-managed GitLab, by default this feature is not available. To make it available, an administrator can [enable the feature flag](../../administration/feature_flags.md) named `environment_stop_actions_include_all_finished_deployments`.
-On GitLab.com and GitLab Dedicated, this feature is not available.
+> - Feature flag `environment_stop_actions_include_all_finished_deployments` [removed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/150932) in GitLab 17.0.
 
 You can define a stop job for the environment with an [`on_stop` action](../yaml/index.md#environmenton_stop) in the environment's deploy job.
 
-If `environment_stop_actions_include_all_finished_deployments` is disabled:
-
-- The stop jobs of successful deployments in the latest successful pipeline are run when an environment is stopped.
-
-If `environment_stop_actions_include_all_finished_deployments` is enabled:
-
-- The stop jobs of finished deployments in the latest finished pipeline are run when an environment is stopped.
-
-  A deployment or pipeline is _finished_ if it has the successful, canceled, or failed status.
+The stop jobs of finished deployments in the latest finished pipeline are run when an environment is stopped. A deployment or pipeline is _finished_ if it has the successful, canceled, or failed status.
 
 Prerequisites:
 
@@ -593,17 +582,22 @@ To view an environment's expiration date and time:
 
 The expiration date and time is displayed in the upper-left corner, next to the environment's name.
 
-##### Override a environment's scheduled stop date and time
+##### Override an environment's scheduled stop date and time
 
 When a environment has been [scheduled to stop after a specified time period](#stop-an-environment-after-a-certain-time-period),
 you can override its expiration.
 
-To override an environment's expiration:
+To override an environment's expiration in the UI:
 
 1. On the left sidebar, select **Search or go to** and find your project.
 1. Select **Operate > Environments**.
 1. Select the deployment name.
 1. in the upper-right corner, select the thumbtack (**{thumbtack}**).
+
+To override an environment's expiration in the `.gitlab-ci.yml`:
+
+1. Open the project's `.gitlab-ci.yml`.
+1. Update the `auto_stop_in` setting of the corresponding deploy job to `auto_stop_in: never`.
 
 The `auto_stop_in` setting is overridden and the environment remains active until it's stopped
 manually.

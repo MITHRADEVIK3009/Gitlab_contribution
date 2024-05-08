@@ -48,11 +48,6 @@ module Subscriptions
           render_404
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoProService::LEAD_FAILED
           render :step_lead_failed
-        elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoProService::NAMESPACE_CREATE_FAILED
-          # namespace creation failed
-          params[:namespace_id] = @result.payload[:namespace_id]
-
-          render :step_namespace_failed
         else
           # trial creation failed
           params[:namespace_id] = @result.payload[:namespace_id]
@@ -94,7 +89,7 @@ module Subscriptions
       end
 
       def trial_params
-        params.permit(:new_group_name, :namespace_id, :trial_entity, :glm_source, :glm_content).to_h
+        params.permit(:namespace_id, :trial_entity, :glm_source, :glm_content).to_h
       end
 
       def success_flash_message
@@ -105,7 +100,7 @@ module Subscriptions
             'add-on for team members on this page by turning on the toggle for each team member. ' \
             "The subscription may take a minute to sync, so refresh the page if it's not visible yet."
           ),
-          exp_date: 30.days.from_now.strftime('%Y-%m-%d'),
+          exp_date: GitlabSubscriptions::Trials::DuoPro::DURATION.from_now.strftime('%Y-%m-%d'),
           new_line: helpers.tag.br
         )
       end

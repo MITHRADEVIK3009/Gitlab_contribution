@@ -268,7 +268,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       it 'returns the subscribe message' do
         _, _, message = service.execute(content, issuable)
 
-        expect(message).to eq("Subscribed to this #{issuable.to_ability_name.humanize(capitalize: false)}.")
+        expect(message).to eq("Subscribed to notifications.")
       end
     end
 
@@ -284,7 +284,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         issuable.subscribe(developer, project)
         _, _, message = service.execute(content, issuable)
 
-        expect(message).to eq("Unsubscribed from this #{issuable.to_ability_name.humanize(capitalize: false)}.")
+        expect(message).to eq("Unsubscribed from notifications.")
       end
     end
 
@@ -643,7 +643,13 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       it 'returns the confidential message' do
         _, _, message = service.execute(content, issuable)
 
-        expect(message).to eq('Made this issue confidential.')
+        issuable_type = if issuable.to_ability_name == "work_item"
+                          'item'
+                        else
+                          issuable.to_ability_name.humanize(capitalize: false)
+                        end
+
+        expect(message).to eq("Made this #{issuable_type} confidential.")
       end
 
       context 'when issuable is already confidential' do
@@ -1610,6 +1616,12 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
 
       it_behaves_like 'confidential command' do
+        let_it_be(:work_item) { create(:work_item, :task, project: project) }
+        let(:content) { '/confidential' }
+        let(:issuable) { work_item }
+      end
+
+      it_behaves_like 'confidential command' do
         let(:content) { '/confidential' }
         let(:issuable) { create(:incident, project: project) }
       end
@@ -2363,15 +2375,15 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
     end
 
-    describe 'invite_email command' do
+    describe 'add_email command' do
       let_it_be(:issuable) { issue }
 
       it_behaves_like 'failed command', "No email participants were added. Either none were provided, or they already exist." do
-        let(:content) { '/invite_email' }
+        let(:content) { '/add_email' }
       end
 
       context 'with existing email participant' do
-        let(:content) { '/invite_email a@gitlab.com' }
+        let(:content) { '/add_email a@gitlab.com' }
 
         before do
           issuable.issue_email_participants.create!(email: "a@gitlab.com")
@@ -2381,7 +2393,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
 
       context 'with new email participants' do
-        let(:content) { '/invite_email a@gitlab.com b@gitlab.com' }
+        let(:content) { '/add_email a@gitlab.com b@gitlab.com' }
 
         subject(:add_emails) { service.execute(content, issuable) }
 
@@ -2396,7 +2408,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         end
 
         context 'with mixed case email' do
-          let(:content) { '/invite_email FirstLast@GitLab.com' }
+          let(:content) { '/add_email FirstLast@GitLab.com' }
 
           it 'returns correctly cased message' do
             _, _, message = add_emails
@@ -2406,7 +2418,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         end
 
         context 'with invalid email' do
-          let(:content) { '/invite_email a@gitlab.com bad_email' }
+          let(:content) { '/add_email a@gitlab.com bad_email' }
 
           it 'only adds valid emails' do
             expect { add_emails }.to change { issue.issue_email_participants.count }.by(1)
@@ -2414,7 +2426,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         end
 
         context 'with existing email' do
-          let(:content) { '/invite_email a@gitlab.com existing@gitlab.com' }
+          let(:content) { '/add_email a@gitlab.com existing@gitlab.com' }
 
           it 'only adds new emails' do
             issue.issue_email_participants.create!(email: 'existing@gitlab.com')
@@ -2430,7 +2442,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         end
 
         context 'with duplicate email' do
-          let(:content) { '/invite_email a@gitlab.com a@gitlab.com' }
+          let(:content) { '/add_email a@gitlab.com a@gitlab.com' }
 
           it 'only adds unique new emails' do
             expect { add_emails }.to change { issue.issue_email_participants.count }.by(1)
@@ -2438,7 +2450,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         end
 
         context 'with more than 6 emails' do
-          let(:content) { '/invite_email a@gitlab.com b@gitlab.com c@gitlab.com d@gitlab.com e@gitlab.com f@gitlab.com g@gitlab.com' }
+          let(:content) { '/add_email a@gitlab.com b@gitlab.com c@gitlab.com d@gitlab.com e@gitlab.com f@gitlab.com g@gitlab.com' }
 
           it 'only adds 6 new emails' do
             expect { add_emails }.to change { issue.issue_email_participants.count }.by(6)
@@ -2451,7 +2463,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
             stub_const("IssueEmailParticipants::CreateService::MAX_NUMBER_OF_RECORDS", 1)
           end
 
-          let(:content) { '/invite_email a@gitlab.com' }
+          let(:content) { '/add_email a@gitlab.com' }
 
           it_behaves_like 'failed command',
             "No email participants were added. Either none were provided, or they already exist."
@@ -2462,7 +2474,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
             stub_const("IssueEmailParticipants::CreateService::MAX_NUMBER_OF_RECORDS", 1)
           end
 
-          let(:content) { '/invite_email a@gitlab.com b@gitlab.com' }
+          let(:content) { '/add_email a@gitlab.com b@gitlab.com' }
 
           it 'only adds one new email' do
             expect { add_emails }.to change { issue.issue_email_participants.count }.by(1)
@@ -2481,14 +2493,14 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
 
       it 'is part of the available commands' do
-        expect(service.available_commands(issuable)).to include(a_hash_including(name: :invite_email))
+        expect(service.available_commands(issuable)).to include(a_hash_including(name: :add_email))
       end
 
       context 'with non-persisted issue' do
         let(:issuable) { build(:issue) }
 
         it 'is not part of the available commands' do
-          expect(service.available_commands(issuable)).not_to include(a_hash_including(name: :invite_email))
+          expect(service.available_commands(issuable)).not_to include(a_hash_including(name: :add_email))
         end
       end
     end
@@ -2774,7 +2786,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           MergeRequests::UpdateReviewerStateService,
           project: project, current_user: current_user
         ) do |service|
-          expect(service).to receive(:execute).with(merge_request, :unapproved)
+          expect(service).to receive(:execute).with(merge_request, 'unapproved')
         end
 
         service.execute(content, merge_request)
@@ -2857,7 +2869,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       it 'returns success message' do
         _, _, message = service.execute(content, work_item)
 
-        expect(message).to eq('Work item parent set successfully')
+        expect(message).to eq('Parent set successfully')
       end
 
       it 'sets correct update params' do
@@ -2891,14 +2903,14 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           _, explanations = service.explain(content, work_item)
 
           expect(explanations)
-            .to contain_exactly("Remove #{parent.to_reference(work_item)} as this work item's parent.")
+            .to contain_exactly("Remove #{parent.to_reference(work_item)} as this item's parent.")
         end
 
         it 'returns success message' do
           _, updates, message = service.execute(content, work_item)
 
           expect(updates).to eq(remove_parent: true)
-          expect(message).to eq('Work item parent removed successfully')
+          expect(message).to eq('Parent removed successfully')
         end
       end
     end
@@ -3075,7 +3087,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       it 'includes issuable name' do
         _, explanations = service.explain(content, issue)
 
-        expect(explanations).to eq(['Subscribes to this issue.'])
+        expect(explanations).to eq(['Subscribes to notifications.'])
       end
     end
 
@@ -3086,7 +3098,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         merge_request.subscribe(developer, project)
         _, explanations = service.explain(content, merge_request)
 
-        expect(explanations).to eq(['Unsubscribes from this merge request.'])
+        expect(explanations).to eq(['Unsubscribes from notifications.'])
       end
     end
 
@@ -3382,7 +3394,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         _, explanations = service.explain(command, work_item)
 
         expect(explanations)
-          .to contain_exactly("Converts work item to issue. Widgets not supported in new type are removed.")
+          .to contain_exactly("Converts item to issue. Widgets not supported in new type are removed.")
       end
     end
 
@@ -3433,7 +3445,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
 
         it 'includes the value' do
           _, explanations = service.explain(content, task)
-          expect(explanations).to eq(['Promotes work item to issue.'])
+          expect(explanations).to eq(['Promotes item to issue.'])
         end
       end
 
@@ -3459,7 +3471,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           _, explanations = service.explain(command, work_item)
 
           expect(explanations)
-            .to contain_exactly("Change work item's parent to #{parent_ref}.")
+            .to contain_exactly("Change item's parent to #{parent_ref}.")
         end
 
         it 'contains command' do
@@ -3508,7 +3520,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           _, explanations = service.explain(command, work_item)
 
           expect(explanations)
-            .to contain_exactly("Add #{child_ref} to this work item as child(ren).")
+            .to contain_exactly("Add #{child_ref} as a child item.")
         end
 
         it 'contains command' do
@@ -3561,7 +3573,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           _, explanations = service.explain(command, work_item)
 
           expect(explanations)
-            .to contain_exactly("Remove the child #{child_ref} from this work item.")
+            .to contain_exactly("Remove #{child_ref} as a child item.")
         end
 
         it 'contains command' do

@@ -23,7 +23,7 @@ export default {
   vueDraggableAttributes: {
     animation: 200,
     forceFallback: true,
-    ghostClass: 'gl-visibility-hidden',
+    ghostClass: 'gl-invisible',
     tag: 'ul',
     delay: DRAG_DELAY,
     delayOnTouchOnly: true,
@@ -413,6 +413,9 @@ export default {
           </template>
           <template #pipeline-status>
             <slot name="pipeline-status" :issuable="issuable"></slot>
+          </template>
+          <template #title-icons>
+            <slot name="title-icons" :issuable="issuable"></slot>
           </template>
         </issuable-item>
       </component>

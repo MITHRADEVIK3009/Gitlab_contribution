@@ -11,7 +11,7 @@ module EE
 
         override :can_admin_link?
         def can_admin_link?(work_item)
-          return true if params.fetch(:synced_work_item, false)
+          return true if synced_work_item
 
           super
         end

@@ -207,6 +207,9 @@ export const workItemQueryResponse = {
                 state: 'OPEN',
                 webUrl: '/gitlab-org/gitlab-test/-/work_items/4',
                 reference: 'test-project-path#4',
+                namespace: {
+                  fullPath: 'test-project-path',
+                },
                 workItemType: {
                   id: '1',
                   name: 'Task',
@@ -705,6 +708,7 @@ export const workItemResponseFactory = ({
   iterationWidgetPresent = true,
   healthStatusWidgetPresent = true,
   notesWidgetPresent = true,
+  designWidgetPresent = true,
   confidential = false,
   discussionLocked = false,
   canInviteMembers = false,
@@ -845,6 +849,32 @@ export const workItemResponseFactory = ({
               __typename: 'WorkItemWidgetTimeTracking',
               type: 'TIME_TRACKING',
               timeEstimate: '5h',
+              timelogs: {
+                nodes: [
+                  {
+                    __typename: 'WorkItemTimelog',
+                    id: 'gid://gitlab/WorkItemTimelog/18',
+                    timeSpent: 14400,
+                    user: {
+                      id: 'user-1',
+                      name: 'John Doe18',
+                      __typename: 'UserCore',
+                    },
+                    spentAt: '2020-05-01T00:00:00Z',
+                    note: {
+                      id: 'note-1',
+                      body: 'A note',
+                      __typename: 'Note',
+                    },
+                    summary: 'A summary',
+                    userPermissions: {
+                      adminTimelog: true,
+                      __typename: 'TimelogPermissions',
+                    },
+                  },
+                ],
+                __typename: 'WorkItemTimelogConnection',
+              },
               totalTimeSpent: '3h',
             }
           : { type: 'MOCK TYPE' },
@@ -923,6 +953,9 @@ export const workItemResponseFactory = ({
                 state: 'OPEN',
                 webUrl: '/gitlab-org/gitlab-test/-/work_items/5',
                 reference: 'test-project-path#5',
+                namespace: {
+                  fullPath: 'test-project-path',
+                },
                 workItemType: {
                   id: '1',
                   name: 'Task',
@@ -984,6 +1017,12 @@ export const workItemResponseFactory = ({
               __typename: 'WorkItemWidgetColor',
             }
           : { type: 'MOCK TYPE' },
+        designWidgetPresent
+          ? {
+              __typename: 'WorkItemWidgetDesigns',
+              type: 'DESIGNS',
+            }
+          : { type: 'MOCK TYPE' },
       ],
     },
   },
@@ -1033,36 +1072,6 @@ export const getIssueDetailsResponse = ({ confidential = false } = {}) => ({
     __typename: 'Project',
   },
 });
-
-export const projectWorkItemTypesQueryResponse = {
-  data: {
-    workspace: {
-      __typename: 'Project',
-      id: 'gid://gitlab/Project/2',
-      workItemTypes: {
-        nodes: [
-          { id: 'gid://gitlab/WorkItems::Type/1', name: 'Issue' },
-          { id: 'gid://gitlab/WorkItems::Type/2', name: 'Incident' },
-          { id: 'gid://gitlab/WorkItems::Type/3', name: 'Task' },
-          { id: 'gid://gitlab/WorkItems::Type/4', name: 'Objective' },
-          { id: 'gid://gitlab/WorkItems::Type/5', name: 'Key Result' },
-        ],
-      },
-    },
-  },
-};
-
-export const groupWorkItemTypesQueryResponse = {
-  data: {
-    workspace: {
-      __typename: 'Group',
-      id: 'gid://gitlab/Group/2',
-      workItemTypes: {
-        nodes: [{ id: 'gid://gitlab/WorkItems::Type/6', name: 'Epic' }],
-      },
-    },
-  },
-};
 
 export const createWorkItemMutationResponse = {
   data: {
@@ -1299,6 +1308,9 @@ export const confidentialWorkItemTask = {
   state: 'OPEN',
   confidential: true,
   reference: 'test-project-path#2',
+  namespace: {
+    fullPath: 'test-project-path',
+  },
   createdAt: '2022-08-03T12:41:54Z',
   closedAt: null,
   webUrl: '/gitlab-org/gitlab-test/-/work_items/2',
@@ -1319,6 +1331,9 @@ export const closedWorkItemTask = {
   state: 'CLOSED',
   confidential: false,
   reference: 'test-project-path#3',
+  namespace: {
+    fullPath: 'test-project-path',
+  },
   createdAt: '2022-08-03T12:41:54Z',
   closedAt: '2022-08-12T13:07:52Z',
   webUrl: '/gitlab-org/gitlab-test/-/work_items/3',
@@ -1366,6 +1381,9 @@ export const workItemTask = {
   state: 'OPEN',
   confidential: false,
   reference: 'test-project-path#4',
+  namespace: {
+    fullPath: 'test-project-path',
+  },
   createdAt: '2022-08-03T12:41:54Z',
   closedAt: null,
   webUrl: '/gitlab-org/gitlab-test/-/work_items/4',
@@ -1390,6 +1408,9 @@ export const childrenWorkItems = [
     state: 'OPEN',
     confidential: false,
     reference: 'test-project-path#1',
+    namespace: {
+      fullPath: 'test-project-path',
+    },
     createdAt: '2022-08-03T12:41:54Z',
     closedAt: null,
     webUrl: '/gitlab-org/gitlab-test/-/work_items/5',
@@ -3880,7 +3901,19 @@ export const groupWorkItemsQueryResponse = {
   data: {
     group: {
       id: 'gid://gitlab/Group/3',
+      workItemStateCounts: {
+        all: 3,
+        closed: 1,
+        opened: 2,
+      },
       workItems: {
+        pageInfo: {
+          hasNextPage: true,
+          hasPreviousPage: false,
+          startCursor: 'startCursor',
+          endCursor: 'endCursor',
+          __typename: 'PageInfo',
+        },
         nodes: [
           {
             id: 'gid://gitlab/WorkItem/58',

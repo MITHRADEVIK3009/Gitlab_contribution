@@ -286,7 +286,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
                 name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION$DAST_IMAGE_SUFFIX'
               },
               variables: {
-                DAST_VERSION: 4,
+                DAST_VERSION: 5,
                 SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
                 GIT_STRATEGY: 'none'
               },
@@ -333,7 +333,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               variables: {
                 GIT_DEPTH: '50',
                 SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
-                SECRETS_ANALYZER_VERSION: '5',
+                SECRETS_ANALYZER_VERSION: '6',
                 SECRET_DETECTION_IMAGE_SUFFIX: '',
                 SECRET_DETECTION_EXCLUDED_PATHS: '',
                 SECRET_DETECTION_HISTORIC_SCAN: 'false'
@@ -352,7 +352,31 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               script: ['/analyzer run'],
               image: { name: '$SAST_ANALYZER_IMAGE' },
               rules: [
-                { if: '$CI_COMMIT_BRANCH', exists: ['**/*.rb', '**/Gemfile'] }
+                { if: '$CI_COMMIT_BRANCH', exists:
+                  [
+                    '**/*.py',
+                    '**/*.js',
+                    '**/*.jsx',
+                    '**/*.ts',
+                    '**/*.tsx',
+                    '**/*.c',
+                    '**/*.cc',
+                    '**/*.cpp',
+                    '**/*.c++',
+                    '**/*.cp',
+                    '**/*.cxx',
+                    '**/*.go',
+                    '**/*.java',
+                    '**/*.html',
+                    '**/*.cs',
+                    '**/*.scala',
+                    '**/*.sc',
+                    '**/*.php',
+                    '**/*.swift',
+                    '**/*.m',
+                    '**/*.rb',
+                    '**/*.kt'
+                  ] }
               ]
             )
           end

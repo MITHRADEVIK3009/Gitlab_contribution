@@ -851,7 +851,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           create(:import_state, :mirror, :finished, project: another_project)
         end
 
-        it 'returns project if next_execution_timestamp is not in the future' do
+        it 'returns project if next_execution_timestamp is not in the future', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444921' do
           expect(described_class.mirrors_to_sync(timestamp, limit: 1)).to match_array(project)
         end
       end
@@ -1374,6 +1374,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         before do
           stub_licensed_features(group_webhooks: true)
         end
+
         let(:fake_wh_service) { double }
 
         shared_examples 'triggering group webhook' do
@@ -1614,7 +1615,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
 
     with_them do
-      let(:project) { build(:project, :mirror, import_url: import_url, import_data_attributes: { auth_method: auth_method } ) }
+      let(:project) { build(:project, :mirror, import_url: import_url, import_data_attributes: { auth_method: auth_method }) }
 
       specify do
         expect(project.repository).to receive(:fetch_upstream).with(expected, forced: false, check_tags_changed: false)

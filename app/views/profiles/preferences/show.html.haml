@@ -20,7 +20,7 @@
         %h4.gl-my-0
           = s_('Preferences|Appearance')
     %p.gl-text-secondary
-      = s_('Preferences|Choose the appearance of the application.')
+      = s_('Preferences|Choose the appearance of the GitLab application.')
     - Gitlab::ColorModes.each do |mode|
       = f.gitlab_ui_radio_component :color_mode_id, mode.id,
         mode.name,

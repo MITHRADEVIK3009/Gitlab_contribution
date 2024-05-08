@@ -38828,7 +38828,7 @@ msgstr ""
 msgid "Preferences|Behavior"
 msgstr ""
 
-msgid "Preferences|Choose the appearance of the application."
+msgid "Preferences|Choose the appearance of the GitLab application."
 msgstr ""
 
 msgid "Preferences|Choose the navigation theme."

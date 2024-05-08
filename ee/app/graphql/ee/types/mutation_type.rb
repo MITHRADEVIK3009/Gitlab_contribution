@@ -67,6 +67,7 @@ module EE
         mount_mutation ::Mutations::Boards::Lists::UpdateLimitMetrics
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Create, alpha: { milestone: '16.11' }
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Update, alpha: { milestone: '17.0' }
+        mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Destroy, alpha: { milestone: '17.0' }
         mount_mutation ::Mutations::InstanceSecurityDashboard::AddProject
         mount_mutation ::Mutations::InstanceSecurityDashboard::RemoveProject
         mount_mutation ::Mutations::DastOnDemandScans::Create
@@ -83,7 +84,6 @@ module EE
         mount_mutation ::Mutations::DastScannerProfiles::Update
         mount_mutation ::Mutations::DastScannerProfiles::Delete
         mount_mutation ::Mutations::DastSiteTokens::Create
-        mount_mutation ::Mutations::Namespaces::IncreaseStorageTemporarily
         mount_mutation ::Mutations::QualityManagement::TestCases::Create
         mount_mutation ::Mutations::Analytics::DevopsAdoption::EnabledNamespaces::Enable
         mount_mutation ::Mutations::Analytics::DevopsAdoption::EnabledNamespaces::BulkEnable

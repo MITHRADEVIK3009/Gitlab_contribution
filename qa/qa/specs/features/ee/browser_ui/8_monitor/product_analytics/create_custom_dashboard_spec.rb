@@ -19,27 +19,12 @@ module QA
 
       before do
         Flow::Login.sign_in
+        EE::Flow::ProductAnalytics.activate(project)
       end
 
       it 'custom dashboard can be created',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451299' do
         sdk_app_id = 0
-
-        project.visit!
-        Page::Project::Menu.perform(&:go_to_analytics_settings)
-        EE::Page::Project::Settings::Analytics.perform do |analytics_settings|
-          analytics_settings.expand_data_sources do |data_sources|
-            data_sources.fill_snowplow_configurator(Runtime::Env.pa_configurator_url)
-            data_sources.fill_collector_host(Runtime::Env.pa_collector_host)
-            data_sources.fill_cube_api_url(Runtime::Env.pa_cube_api_url)
-            data_sources.fill_cube_api_key(Runtime::Env.pa_cube_api_key)
-            data_sources.save_changes
-          end
-        end
-
-        Page::Project::Menu.perform(&:go_to_analytics_dashboards)
-        EE::Page::Project::Analyze::AnalyticsDashboards::Initial.perform(&:click_set_up)
-        EE::Page::Project::Analyze::AnalyticsDashboards::Setup.perform(&:connect_your_own_provider)
 
         EE::Page::Project::Analyze::AnalyticsDashboards::Setup.perform do |analytics_dashboards_setup|
           analytics_dashboards_setup.wait_for_sdk_containers
@@ -63,12 +48,12 @@ module QA
         Page::Project::Menu.perform(&:go_to_analytics_dashboards)
         EE::Page::Project::Analyze::AnalyticsDashboards::Home.perform(&:click_new_dashboard_button)
 
-        EE::Page::Project::Analyze::CreateYourDashboard.perform do |your_dashboard|
+        EE::Page::Project::Analyze::DashboardSetup.perform do |your_dashboard|
+          your_dashboard.set_dashboard_title(custom_dashboard_title)
+          your_dashboard.set_dashboard_description(custom_dashboard_description)
           your_dashboard.click_add_visualisation
           your_dashboard.check_total_events
           your_dashboard.click_add_to_dashboard
-          your_dashboard.set_dashboard_title(custom_dashboard_title)
-          your_dashboard.set_dashboard_description(custom_dashboard_description)
           your_dashboard.click_save_your_dashboard
         end
 

@@ -286,7 +286,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
                 name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION$DAST_IMAGE_SUFFIX'
               },
               variables: {
-                DAST_VERSION: 4,
+                DAST_VERSION: 5,
                 SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
                 GIT_STRATEGY: 'none'
               },
@@ -352,7 +352,31 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               script: ['/analyzer run'],
               image: { name: '$SAST_ANALYZER_IMAGE' },
               rules: [
-                { if: '$CI_COMMIT_BRANCH', exists: ['**/*.rb', '**/Gemfile'] }
+                { if: '$CI_COMMIT_BRANCH', exists:
+                  [
+                    '**/*.py',
+                    '**/*.js',
+                    '**/*.jsx',
+                    '**/*.ts',
+                    '**/*.tsx',
+                    '**/*.c',
+                    '**/*.cc',
+                    '**/*.cpp',
+                    '**/*.c++',
+                    '**/*.cp',
+                    '**/*.cxx',
+                    '**/*.go',
+                    '**/*.java',
+                    '**/*.html',
+                    '**/*.cs',
+                    '**/*.scala',
+                    '**/*.sc',
+                    '**/*.php',
+                    '**/*.swift',
+                    '**/*.m',
+                    '**/*.rb',
+                    '**/*.kt'
+                  ] }
               ]
             )
           end

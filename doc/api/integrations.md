@@ -1189,6 +1189,7 @@ Parameters:
 | `commit_events` | boolean | false | Enable notifications for commit events. |
 | `merge_requests_events` | boolean | false | Enable notifications for merge request events. |
 | `comment_on_event_enabled` | boolean | false | Enable comments in Jira issues on each GitLab event (commit or merge request). |
+| `service_ids` | string | no | Service Identifier list copied from Jira Service Management. |
 
 ### Disable Jira
 

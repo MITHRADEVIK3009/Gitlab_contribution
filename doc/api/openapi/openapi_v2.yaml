@@ -25089,8 +25089,8 @@ paths:
         type: string
         required: false
       - in: formData
-        name: jira_issue_prefix
-        description: Prefix to match Jira issue keys
+        name: service_ids
+        description: JSM Service Identifier list
         type: string
         required: false
       - in: formData

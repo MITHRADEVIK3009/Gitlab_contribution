@@ -66,6 +66,7 @@ module Integrations
       :jira_issue_regex,
       :jira_issue_transition_automatic,
       :jira_issue_transition_id,
+      :service_ids,
       :manual_configuration,
       :merge_requests_events,
       :mock_service_url,

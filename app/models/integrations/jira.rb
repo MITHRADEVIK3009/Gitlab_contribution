@@ -49,6 +49,7 @@ module Integrations
     validates :jira_auth_type, presence: true, inclusion: { in: [AUTH_TYPE_BASIC, AUTH_TYPE_PAT] }, if: :activated?
     validates :jira_issue_prefix, untrusted_regexp: true, length: { maximum: 255 }, if: :activated?
     validates :jira_issue_regex,  untrusted_regexp: true, length: { maximum: 255 }, if: :activated?
+    validates :service_ids, presence: true, allow_blank: true
     validate :validate_jira_cloud_auth_type_is_basic, if: :activated?
 
     validates :jira_issue_transition_id,
@@ -117,11 +118,11 @@ module Integrations
       help: -> { s_('JiraService|API token for Jira Cloud or password for Jira Data Center and Jira Server') },
       is_secret: true
 
-    # field :jsm_service_id,
-    #   section: SECTION_TYPE_JSM_CONFIGURATION,
-    #   required: false,
-    #   title: -> { s_('JiraService|JSM Service ID') },
-    #   help: -> { s_('JiraService|Copy your Service ID from JSM') }
+    field :service_ids,
+      section: SECTION_TYPE_JSM_CONFIGURATION,
+      required: false,
+      title: -> { s_('JiraService|JSM Service ID') },
+      help: -> { s_('JiraService|Copy your Service ID from JSM') }
 
     field :jira_issue_regex,
       section: SECTION_TYPE_CONFIGURATION,

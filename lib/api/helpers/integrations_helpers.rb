@@ -363,6 +363,12 @@ module API
             },
             {
               required: false,
+              name: :service_ids,
+              type: String,
+              desc: 'Comma-separated list of JSM ServiceIds'
+            },
+            {
+              required: false,
               name: :comment_on_event_enabled,
               type: ::Grape::API::Boolean,
               desc: 'Enable comments inside Jira issues on each GitLab event (commit / merge request)'

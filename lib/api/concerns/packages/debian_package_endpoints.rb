@@ -85,6 +85,9 @@ module API
           authenticate_with do |accept|
             accept.token_types(:personal_access_token_with_username, :deploy_token_with_username, :job_token_with_username)
                   .sent_through(:http_basic_auth)
+            accept.token_types(:personal_access_token).sent_through(:http_private_token_header)
+            accept.token_types(:deploy_token).sent_through(:http_deploy_token_header)
+            accept.token_types(:job_token).sent_through(:http_job_token_header)
           end
 
           format :txt

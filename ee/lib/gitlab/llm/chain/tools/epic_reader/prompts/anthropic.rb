@@ -10,15 +10,17 @@ module Gitlab
               include Concerns::AnthropicPrompt
 
               def self.prompt(options)
-                base_prompt = Utils::Prompt.no_role_text(
-                  ::Gitlab::Llm::Chain::Tools::EpicIdentifier::Executor::PROMPT_TEMPLATE, options
-                )
+                conversation = Utils::Prompt.role_conversation([
+                  ::Gitlab::Llm::Chain::Tools::EpicReader::Executor::SYSTEM_PROMPT,
+                  Utils::Prompt.as_user(options[:input]),
+                  Utils::Prompt.as_assistant(options[:suggestions], "```json
+                    \{
+                      \"ResourceIdentifierType\": \"")
+                ])
 
                 {
-                  prompt: "\n\nHuman: #{base_prompt}\n\nAssistant: ```json
-                    \{
-                      \"ResourceIdentifierType\": \"",
-                  options: { model: ::Gitlab::Llm::AiGateway::Client::DEFAULT_INSTANT_MODEL }
+                  prompt: conversation,
+                  options: { model: ::Gitlab::Llm::AiGateway::Client::CLAUDE_3_HAIKU }
                 }
               end
             end

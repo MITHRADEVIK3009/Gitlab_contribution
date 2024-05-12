@@ -10,11 +10,10 @@ module QA
       end
 
       let!(:runner) do
-        Resource::ProjectRunner.fabricate! do |runner|
-          runner.project = project
-          runner.name = executor
-          runner.tags = [executor]
-        end
+        create(:project_runner,
+          project: project,
+          tags: [executor],
+          name: executor)
       end
 
       let!(:ci_file) do

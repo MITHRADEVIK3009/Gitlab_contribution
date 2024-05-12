@@ -22,7 +22,7 @@ RSpec.describe 'Create an external audit event destination', feature_category: :
       groupPath: group.full_path,
       config: config,
       category: 'http',
-      secret_token: 'asdasfregerg'
+      secret_token: 'some_secret_token'
     }
   end
 
@@ -72,10 +72,41 @@ RSpec.describe 'Create an external audit event destination', feature_category: :
         expect(destination.config).to eq(config)
         expect(destination.name).not_to be_empty
         expect(destination.category).to eq('http')
-        expect(destination.secret_token).to eq('asdasfregerg')
+        expect(destination.secret_token).to eq('some_secret_token')
       end
 
       it_behaves_like 'creates an audit event'
+
+      context 'when category is aws' do
+        let(:config) do
+          {
+            "accessKeyXid" => SecureRandom.hex(8),
+            "bucketName" => SecureRandom.hex(8),
+            "awsRegion" => "ap-south-2"
+          }
+        end
+
+        let(:input) do
+          {
+            groupPath: group.full_path,
+            config: config,
+            category: 'aws',
+            secret_token: 'some_secret_token'
+          }
+        end
+
+        it 'creates the destination' do
+          expect { mutate }
+            .to change { AuditEvents::Group::ExternalStreamingDestination.count }.by(1)
+
+          destination = AuditEvents::Group::ExternalStreamingDestination.last
+          expect(destination.group).to eq(group)
+          expect(destination.config).to eq(config)
+          expect(destination.name).not_to be_empty
+          expect(destination.category).to eq('aws')
+          expect(destination.secret_token).to eq('some_secret_token')
+        end
+      end
 
       context 'for category' do
         context 'when category is invalid' do
@@ -84,7 +115,7 @@ RSpec.describe 'Create an external audit event destination', feature_category: :
               groupPath: group.full_path,
               config: config,
               category: 'invalid',
-              secret_token: 'asdasfregerg'
+              secret_token: 'some_secret_token'
             }
           end
 
@@ -96,7 +127,7 @@ RSpec.describe 'Create an external audit event destination', feature_category: :
             {
               groupPath: group.full_path,
               config: config,
-              secret_token: 'asdasfregerg'
+              secret_token: 'some_secret_token'
             }
           end
 
@@ -123,7 +154,7 @@ RSpec.describe 'Create an external audit event destination', feature_category: :
               groupPath: group.full_path,
               config: "string_value",
               category: 'http',
-              secret_token: 'asdasfregerg'
+              secret_token: 'some_secret_token'
             }
           end
 
@@ -135,7 +166,7 @@ RSpec.describe 'Create an external audit event destination', feature_category: :
             {
               groupPath: group.full_path,
               category: 'http',
-              secret_token: 'asdasfregerg'
+              secret_token: 'some_secret_token'
             }
           end
 

@@ -143,13 +143,13 @@ export default {
     {
       key: 'webUrl',
       label: s__('BulkImport|Source group'),
-      thClass: 'gl-pl-0! gl-w-half',
+      thClass: 'gl-pl-0! gl-w-1/2',
       tdClass: 'gl-pl-0!',
     },
     {
       key: 'importTarget',
       label: s__('BulkImport|New group'),
-      thClass: `gl-w-half`,
+      thClass: `gl-w-1/2`,
     },
     {
       key: 'progress',
@@ -568,6 +568,10 @@ export default {
     }, VALIDATION_DEBOUNCE_TIME),
 
     setDefaultImportTarget(group) {
+      if (!this.availableNamespaces) {
+        return;
+      }
+
       const lastTargetNamespace = this.availableNamespaces.find(
         (ns) => ns.id === this.defaultTargetNamespace,
       );

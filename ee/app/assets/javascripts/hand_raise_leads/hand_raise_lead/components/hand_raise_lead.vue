@@ -24,14 +24,11 @@ export default {
     ctaTracking: {
       default: {},
     },
+    glmContent: {},
+    productInteraction: {},
   },
   data() {
-    return { isLoading: false, modalId: uniqueId('hand-raise-lead-modal-') };
-  },
-  methods: {
-    updateLoading(value) {
-      this.isLoading = value;
-    },
+    return { modalId: uniqueId('hand-raise-lead-modal-') };
   },
 };
 </script>
@@ -42,15 +39,15 @@ export default {
       :modal-id="modalId"
       :button-attributes="buttonAttributes"
       :button-text="buttonText"
-      :is-loading="isLoading"
+      :glm-content="glmContent"
+      :product-interaction="productInteraction"
+      :cta-tracking="ctaTracking"
     />
 
     <hand-raise-lead-modal
       :user="user"
       :submit-path="createHandRaiseLeadPath"
-      :cta-tracking="ctaTracking"
       :modal-id="modalId"
-      @loading="updateLoading"
     />
   </div>
 </template>

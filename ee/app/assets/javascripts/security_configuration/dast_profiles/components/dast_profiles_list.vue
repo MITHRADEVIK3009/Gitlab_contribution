@@ -103,7 +103,7 @@ export default {
       return `dast-profiles-list-${uniqueId()}`;
     },
     tableFields() {
-      const defaultClasses = ['gl-word-break-all'];
+      const defaultClasses = ['gl-break-all'];
       const defaultThClasses = ['gl-bg-transparent!', 'gl-text-black-normal'];
 
       const dataFields = this.fields.map(({ key, label }) => ({
@@ -205,7 +205,7 @@ export default {
         </template>
 
         <template #cell(profileName)="{ value }">
-          <div class="gl-overflow-hidden gl-white-space-nowrap gl-text-overflow-ellipsis">
+          <div class="gl-overflow-hidden gl-whitespace-nowrap gl-text-overflow-ellipsis">
             {{ value }}
           </div>
         </template>

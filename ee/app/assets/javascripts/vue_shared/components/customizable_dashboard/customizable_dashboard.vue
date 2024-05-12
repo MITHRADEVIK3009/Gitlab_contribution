@@ -7,15 +7,18 @@ import { slugify } from '~/lib/utils/text_utility';
 import { s__, __ } from '~/locale';
 import { InternalEvents } from '~/tracking';
 import UrlSync, { HISTORY_REPLACE_UPDATE_METHOD } from '~/vue_shared/components/url_sync.vue';
+import BetaBadge from '~/vue_shared/components/badges/beta_badge.vue';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { createNewVisualizationPanel } from 'ee/analytics/analytics_dashboards/utils';
 import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
+import { CUSTOM_VALUE_STREAM_DASHBOARD } from 'ee/analytics/dashboards/constants';
 import {
   EVENT_LABEL_VIEWED_DASHBOARD_DESIGNER,
   EVENT_LABEL_EXCLUDE_ANONYMISED_USERS,
+  DASHBOARD_STATUS_BETA,
 } from 'ee/analytics/analytics_dashboards/constants';
 import { confirmAction } from '~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal';
-import PanelsBase from './panels_base.vue';
+import AnalyticsPanel from 'ee/analytics/analytics_dashboards/components/analytics_panel.vue';
 import GridstackWrapper from './gridstack_wrapper.vue';
 import { DASHBOARD_DOCUMENTATION_LINKS } from './constants';
 import AvailableVisualizationsDrawer from './dashboard_editor/available_visualizations_drawer.vue';
@@ -28,6 +31,7 @@ import {
 export default {
   name: 'CustomizableDashboard',
   components: {
+    AnalyticsPanel,
     DateRangeFilter: () => import('./filters/date_range_filter.vue'),
     AnonUsersFilter: () => import('./filters/anon_users_filter.vue'),
     GlButton,
@@ -36,8 +40,8 @@ export default {
     GlLink,
     GlFormGroup,
     GlSprintf,
-    PanelsBase,
     UrlSync,
+    BetaBadge,
     AvailableVisualizationsDrawer,
     GridstackWrapper,
     UsageOverviewBackgroundAggregationWarning,
@@ -123,7 +127,11 @@ export default {
       return this.showFilters ? filtersToQueryParams(this.filters) : {};
     },
     editingEnabled() {
-      return this.dashboard.userDefined;
+      return (
+        this.dashboard.userDefined &&
+        (this.dashboard.slug !== CUSTOM_VALUE_STREAM_DASHBOARD ||
+          this.glFeatures.enableVsdVisualEditor)
+      );
     },
     showEditControls() {
       return this.editingEnabled && this.editing;
@@ -141,6 +149,9 @@ export default {
     },
     showEnableAggregationWarning() {
       return this.dashboardHasUsageOverviewPanel && !this.overviewCountsAggregationEnabled;
+    },
+    showBetaBadge() {
+      return this.dashboard.status === DASHBOARD_STATUS_BETA;
     },
     dashboardDescription() {
       return this.dashboard.description;
@@ -358,7 +369,10 @@ export default {
               : s__('Analytics|Edit your dashboard')
           }}
         </h2>
-        <h2 v-else data-testid="dashboard-title" class="gl-my-0">{{ dashboard.title }}</h2>
+        <div v-else class="gl-display-flex gl-align-items-center">
+          <h2 data-testid="dashboard-title" class="gl-my-0">{{ dashboard.title }}</h2>
+          <beta-badge v-if="showBetaBadge" class="gl-ml-3" />
+        </div>
         <div
           v-if="showDashboardDescription"
           class="gl-display-flex gl-mt-3"
@@ -480,7 +494,7 @@ export default {
           </div>
           <gridstack-wrapper v-model="dashboard" :editing="editing">
             <template #panel="{ panel }">
-              <panels-base
+              <analytics-panel
                 :title="panel.title"
                 :visualization="panel.visualization"
                 :query-overrides="panel.queryOverrides || undefined"

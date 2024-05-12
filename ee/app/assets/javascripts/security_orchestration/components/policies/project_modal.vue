@@ -233,14 +233,14 @@ export default {
         </gl-sprintf>
         <gl-toggle
           v-model="searchOnlyPolicyProjects"
-          class="gl-my-3"
+          class="gl-py-3"
           :label="$options.i18n.modal.showOption"
           label-position="left"
         />
       </div>
       <div class="gl-display-flex gl-mb-3">
         <spp-selector
-          class="gl-w-90p"
+          class="gl-w-9/10"
           :disabled="disableSecurityPolicyProject"
           :only-linked="searchOnlyPolicyProjects"
           :selected-project="selectedProject"

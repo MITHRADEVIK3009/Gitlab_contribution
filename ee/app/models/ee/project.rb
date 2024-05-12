@@ -168,6 +168,8 @@ module EE
       has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :project_id
       accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
       has_one :analytics_dashboards_configuration_project, through: :analytics_dashboards_pointer, source: :target_project
+      has_many :targeting_dashboards_pointers, class_name: 'Analytics::DashboardsPointer', foreign_key: :target_project_id
+      has_many :targeting_dashboards_pointer_projects, through: :targeting_dashboards_pointers, source: :project
       has_one :project_state,
         autosave: false,
         inverse_of: :project,
@@ -291,15 +293,13 @@ module EE
             ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
               attribute_name: 'excess_repo_storage_size',
               order_expression: excess_repo_storage_size_arel.desc,
-              add_to_projections: true,
-              distinct: false
+              add_to_projections: true
             ),
             ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
               attribute_name: 'projects_id',
               order_expression: arel_table[:id].desc,
               add_to_projections: true,
-              nullable: :not_nullable,
-              distinct: true
+              nullable: :not_nullable
             )
           ])
 
@@ -1168,13 +1168,13 @@ module EE
       all_security_orchestration_policy_configurations.pluck(:id)
     end
 
-    def all_inherited_security_orchestration_policy_configurations
+    def all_inherited_security_orchestration_policy_configurations(include_invalid: false)
       all_parent_groups = group&.self_and_ancestor_ids
       return [] if all_parent_groups.blank?
 
       security_policies = ::Security::OrchestrationPolicyConfiguration.for_namespace(all_parent_groups)
 
-      security_orchestration_policies_for_scope(security_policies)
+      security_orchestration_policies_for_scope(security_policies, include_invalid: include_invalid)
     end
 
     override :inactive?
@@ -1258,7 +1258,7 @@ module EE
 
     override :supports_saved_replies?
     def supports_saved_replies?
-      ::Feature.enabled?(:project_saved_replies_flag, self, type: :wip) && licensed_feature_available?(:project_saved_replies)
+      ::Feature.enabled?(:project_saved_replies_flag, self, type: :beta) && licensed_feature_available?(:project_saved_replies)
     end
 
     def google_cloud_support_enabled?

@@ -24,7 +24,6 @@ module EE
     }.freeze
 
     LICENSE_PLANS_TO_NAMESPACE_PLANS = NAMESPACE_PLANS_TO_LICENSE_PLANS.invert.freeze
-    TEMPORARY_STORAGE_INCREASE_DAYS = 30
 
     prepended do
       include EachBatch
@@ -60,6 +59,7 @@ module EE
       has_one :audit_event_http_instance_namespace_filter, class_name: 'AuditEvents::Streaming::HTTP::Instance::NamespaceFilter'
       has_many :work_items_colors, inverse_of: :namespace, class_name: 'WorkItems::Color'
       has_many :audit_events_streaming_group_namespace_filters, class_name: 'AuditEvents::Group::NamespaceFilter'
+      has_many :audit_events_streaming_instance_namespace_filters, class_name: 'AuditEvents::Instance::NamespaceFilter'
 
       has_one :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace',
         foreign_key: :root_namespace_id, inverse_of: :namespace
@@ -133,7 +133,6 @@ module EE
 
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
         :additional_purchased_storage_ends_on, :additional_purchased_storage_ends_on=,
-        :temporary_storage_increase_ends_on, :temporary_storage_increase_ends_on=,
         to: :namespace_limit, allow_nil: true
       delegate :enforce_ssh_certificates=, to: :namespace_settings
       delegate :duo_features_enabled, :lock_duo_features_enabled, to: :namespace_settings, allow_nil: true
@@ -178,14 +177,6 @@ module EE
 
       before_update :mark_skip_sync_with_customers_dot, if: -> { name_changed? && !project_namespace? }
       after_commit :sync_name_with_customers_dot, on: :update, if: -> { name_previously_changed? && !project_namespace? }
-
-      def temporary_storage_increase_enabled?
-        !!namespace_limit&.temporary_storage_increase_enabled?
-      end
-
-      def eligible_for_temporary_storage_increase?
-        !!namespace_limit&.eligible_for_temporary_storage_increase?
-      end
 
       def trial?
         !!gitlab_subscription&.trial?
@@ -423,19 +414,19 @@ module EE
 
     def store_security_reports_available?
       feature_available?(:sast) ||
-      feature_available?(:secret_detection) ||
-      feature_available?(:dependency_scanning) ||
-      feature_available?(:container_scanning) ||
-      feature_available?(:cluster_image_scanning) ||
-      feature_available?(:dast) ||
-      feature_available?(:coverage_fuzzing) ||
-      feature_available?(:api_fuzzing)
+        feature_available?(:secret_detection) ||
+        feature_available?(:dependency_scanning) ||
+        feature_available?(:container_scanning) ||
+        feature_available?(:cluster_image_scanning) ||
+        feature_available?(:dast) ||
+        feature_available?(:coverage_fuzzing) ||
+        feature_available?(:api_fuzzing)
     end
 
     def ingest_sbom_reports_available?
       licensed_feature_available?(:dependency_scanning) ||
-      licensed_feature_available?(:container_scanning) ||
-      licensed_feature_available?(:license_scanning)
+        licensed_feature_available?(:container_scanning) ||
+        licensed_feature_available?(:license_scanning)
     end
 
     def default_plan?
@@ -524,10 +515,6 @@ module EE
       ::Search.hash_namespace_id(root_ancestor.id)
     end
 
-    def enable_temporary_storage_increase!
-      update(temporary_storage_increase_ends_on: TEMPORARY_STORAGE_INCREASE_DAYS.days.from_now)
-    end
-
     def root_storage_size
       if ::Namespaces::Storage::Enforcement.enforce_limit?(root_ancestor)
         ::Namespaces::Storage::RootSize.new(root_ancestor)
@@ -577,10 +564,10 @@ module EE
       security_orchestration_policies_for_namespaces(self_and_descendant_ids)
     end
 
-    def all_inherited_security_orchestration_policy_configurations
+    def all_inherited_security_orchestration_policy_configurations(include_invalid: false)
       return [] if ancestor_ids.blank?
 
-      security_orchestration_policies_for_namespaces(ancestor_ids)
+      security_orchestration_policies_for_namespaces(ancestor_ids, include_invalid: include_invalid)
     end
 
     def all_projects_pages_domains(only_verified: false)

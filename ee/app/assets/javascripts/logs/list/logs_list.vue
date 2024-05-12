@@ -7,7 +7,7 @@ import UrlSync from '~/vue_shared/components/url_sync.vue';
 import LogsTable from './logs_table.vue';
 import LogsDrawer from './logs_drawer.vue';
 import LogsFilteredSearch from './filter_bar/logs_filtered_search.vue';
-import { queryToFilterObj, filterObjToQuery } from './filter_bar/filters';
+import { queryToFilterObj, filterObjToQuery, selectedLogQueryObject } from './filter_bar/filters';
 
 const LIST_V_PADDING = 100;
 const PAGE_SIZE = 100;
@@ -33,8 +33,10 @@ export default {
   },
   data() {
     return {
-      loading: false,
+      loadingLogs: false,
+      loadingMetadata: false,
       logs: [],
+      metadata: {},
       filters: queryToFilterObj(window.location.search),
       isDrawerOpen: false,
       selectedLog: null,
@@ -46,15 +48,19 @@ export default {
       return window.innerHeight - contentTop() - LIST_V_PADDING;
     },
     query() {
+      if (this.selectedLog) {
+        return selectedLogQueryObject(this.selectedLog);
+      }
       return filterObjToQuery(this.filters);
     },
   },
   created() {
     this.fetchLogs();
+    this.fetchMetadata();
   },
   methods: {
     async fetchLogs() {
-      this.loading = true;
+      this.loadingLogs = true;
       try {
         const { logs, nextPageToken } = await this.observabilityClient.fetchLogs({
           pageToken: this.nextPageToken,
@@ -70,7 +76,21 @@ export default {
           message: s__('ObservabilityLogs|Failed to load logs.'),
         });
       } finally {
-        this.loading = false;
+        this.loadingLogs = false;
+      }
+    },
+    async fetchMetadata() {
+      this.loadingMetadata = true;
+      try {
+        this.metadata = await this.observabilityClient.fetchLogsSearchMetadata({
+          filters: this.filters,
+        });
+      } catch {
+        createAlert({
+          message: s__('ObservabilityLogs|Failed to load metadata.'),
+        });
+      } finally {
+        this.loadingMetadata = false;
       }
     },
     onToggleDrawer({ fingerprint }) {
@@ -96,6 +116,7 @@ export default {
       };
       this.closeDrawer();
       this.fetchLogs();
+      this.fetchMetadata();
     },
   },
 };
@@ -105,7 +126,7 @@ export default {
   <div>
     <url-sync :query="query" />
 
-    <div v-if="loading && logs.length === 0" class="gl-py-5">
+    <div v-if="loadingLogs && logs.length === 0" class="gl-py-5">
       <gl-loading-icon size="lg" />
     </div>
 
@@ -126,7 +147,7 @@ export default {
         </template>
 
         <template #default>
-          <gl-loading-icon v-if="loading" size="md" />
+          <gl-loading-icon v-if="loadingLogs" size="md" />
           <span v-else data-testid="logs-infinite-scrolling-legend">
             <gl-sprintf v-if="logs.length" :message="$options.i18n.infiniteScrollLegend">
               <template #count>{{ logs.length }}</template>

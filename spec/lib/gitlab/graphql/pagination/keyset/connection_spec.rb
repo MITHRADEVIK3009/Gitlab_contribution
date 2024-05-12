@@ -22,8 +22,7 @@ RSpec.describe Gitlab::Graphql::Pagination::Keyset::Connection do
       order_expression: Project.arel_table[:last_repository_check_at].asc.nulls_last,
       reversed_order_expression: Project.arel_table[:last_repository_check_at].desc.nulls_last,
       order_direction: :asc,
-      nullable: :nulls_last,
-      distinct: false)
+      nullable: :nulls_last)
   end
 
   let_it_be(:column_order_last_repo_desc) do
@@ -33,8 +32,7 @@ RSpec.describe Gitlab::Graphql::Pagination::Keyset::Connection do
       order_expression: Project.arel_table[:last_repository_check_at].desc.nulls_last,
       reversed_order_expression: Project.arel_table[:last_repository_check_at].asc.nulls_last,
       order_direction: :desc,
-      nullable: :nulls_last,
-      distinct: false)
+      nullable: :nulls_last)
   end
 
   subject(:connection) do
@@ -343,6 +341,12 @@ RSpec.describe Gitlab::Graphql::Pagination::Keyset::Connection do
             self.table_name  = 'no_primary_key'
             self.primary_key = nil
           end
+
+          # Gitlab::Pagination::Keyset::SimpleOrderBuilder checks for multiple primary keys
+          # directly, without this mock it fails because the table doesn't actually exist.
+          allow(NoPrimaryKey.connection).to receive(:primary_keys)
+                                   .with('no_primary_key')
+                                   .and_return([])
         end
 
         let(:nodes) { NoPrimaryKey.all }

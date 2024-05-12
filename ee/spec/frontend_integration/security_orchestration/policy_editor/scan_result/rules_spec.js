@@ -16,12 +16,12 @@ import {
   LICENSE_FINDING,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib';
 import { DEFAULT_PROVIDE } from '../mocks/mocks';
+import { verify } from '../utils';
 import {
   mockSecurityApprovalManifest,
   mockLicenseApprovalManifest,
   mockAnyMergeRequestApprovalManifest,
-} from '../mocks/rule_mocks';
-import { verify } from '../utils';
+} from './mocks';
 
 describe('Scan result policy rules', () => {
   let wrapper;
@@ -100,14 +100,9 @@ describe('Scan result policy rules', () => {
     });
 
     it('should select license rule after breaking changes for match on inclusion license', async () => {
-      window.gon = { features: { securityPoliciesBreakingChanges: true } };
-
       await findScanTypeSelect().vm.$emit('select', LICENSE_FINDING);
       await verify({
-        manifest: mockLicenseApprovalManifest.replace(
-          'match_on_inclusion',
-          'match_on_inclusion_license',
-        ),
+        manifest: mockLicenseApprovalManifest,
         verifyRuleMode,
         wrapper,
       });

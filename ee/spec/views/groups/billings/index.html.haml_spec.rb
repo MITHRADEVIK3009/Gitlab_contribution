@@ -147,20 +147,9 @@ RSpec.describe 'groups/billings/index', :saas, :aggregate_failures, feature_cate
             'Code Suggestions and GitLab Duo Chat (Beta)'
           )
 
+          expect(rendered).to have_content(_('You can now try GitLab Duo Pro for free for 60 days'))
           expect(rendered).to have_link('GitLab Duo Pro', href: 'https://about.gitlab.com/gitlab-duo/')
           expect(rendered).to have_selector(hand_raise_selector)
-        end
-      end
-
-      context 'without code suggestions' do
-        before do
-          stub_feature_flags(cs_connect_with_sales: false)
-        end
-
-        it 'does not render the code suggestions component' do
-          render
-
-          expect(rendered).not_to have_content(s_('CodeSuggestions|Introducing the GitLab Duo Pro add-on'))
         end
       end
     end

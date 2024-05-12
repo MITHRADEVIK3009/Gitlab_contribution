@@ -20,6 +20,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       end
       resource :merge_requests, only: [:update]
       resources :roles_and_permissions, only: [:index, :new, :edit]
+      resource :analytics, only: [:show, :update]
 
       scope module: 'remote_development' do
         get 'workspaces', action: :show, controller: 'workspaces'
@@ -237,8 +238,6 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resources :service_accounts, path: 'service_accounts(/*vueroute)', action: :index
 
-    resources :secrets, path: 'secrets(/*vueroute)', only: [:index]
-
     resources :work_items, only: [], param: :iid do
       member do
         get '/descriptions/:version_id/diff', action: :description_diff, as: :description_diff
@@ -247,5 +246,11 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
     end
 
     resource :discover, only: [:show]
+
+    resources :runners, only: [] do
+      collection do
+        get :dashboard
+      end
+    end
   end
 end

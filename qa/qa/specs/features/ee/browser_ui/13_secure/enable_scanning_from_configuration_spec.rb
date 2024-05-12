@@ -132,7 +132,7 @@ module QA
           Flow::Pipeline.visit_latest_pipeline
 
           Page::Project::Pipeline::Show.perform do |pipeline|
-            expect(pipeline).to have_job('brakeman-sast')
+            expect(pipeline).to have_job('semgrep-sast')
           end
 
           Page::Project::Menu.perform(&:go_to_security_configuration)

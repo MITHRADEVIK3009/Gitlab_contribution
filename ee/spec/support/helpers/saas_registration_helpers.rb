@@ -7,7 +7,6 @@ module SaasRegistrationHelpers
   include IdentityVerificationHelpers
   include SubscriptionPortalHelpers
   include EmailHelpers
-  include IdentityVerificationHelpers
 
   def user
     User.find_by(email: user_email)
@@ -266,10 +265,6 @@ module SaasRegistrationHelpers
       expect(page).to have_content('GitLab is better with colleagues!')
       expect(page).to have_content('Congratulations on creating your project')
     end
-  end
-
-  def expect_to_be_in_continuous_onboarding
-    expect(page).to have_content 'Get started with GitLab'
   end
 
   def expect_to_see_group_and_project_creation_form

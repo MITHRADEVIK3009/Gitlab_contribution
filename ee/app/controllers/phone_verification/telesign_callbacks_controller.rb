@@ -31,15 +31,13 @@ module PhoneVerification
       user = callback.user
 
       return unless user
-
-      return unless ::Feature.enabled?(
-        :auto_request_phone_number_verification_exemption, user, type: :gitlab_com_derisk
-      )
-
       return unless user.offer_phone_number_exemption?
 
       user.create_phone_number_exemption!
-      Gitlab::EtagCaching::Store.new.touch(verification_state_signup_identity_verification_path)
+      Gitlab::EtagCaching::Store.new.touch(
+        verification_state_signup_identity_verification_path,
+        verification_state_identity_verification_path
+      )
 
       Gitlab::AppLogger.info(
         message: 'Phone number verification exemption created',

@@ -153,6 +153,12 @@ export default {
       update(data) {
         return data?.namespace?.scanResultPolicies?.nodes ?? [];
       },
+      result({ data }) {
+        const policies = data?.namespace?.scanResultPolicies?.nodes ?? [];
+        this.hasInvalidPolicies = policies.some((policy) =>
+          policy.deprecatedProperties.some((prop) => prop !== 'scan_result_policy'),
+        );
+      },
       error: createPolicyFetchError,
     },
     pipelineExecutionPolicies: {
@@ -182,6 +188,7 @@ export default {
     );
 
     return {
+      hasInvalidPolicies: false,
       selectedPolicy: null,
       pipelineExecutionPolicies: [],
       scanExecutionPolicies: [],
@@ -283,7 +290,7 @@ export default {
         {
           key: 'name',
           label: __('Name'),
-          thClass: this.showPolicyScope ? 'gl-w-30p' : 'gl-w-half',
+          thClass: this.showPolicyScope ? 'gl-w-3/10' : 'gl-w-1/2',
           sortable: true,
         },
         {
@@ -320,6 +327,9 @@ export default {
     },
   },
   watch: {
+    hasInvalidPolicies(hasInvalidPolicies) {
+      this.$emit('has-invalid-policies', hasInvalidPolicies);
+    },
     shouldUpdatePolicyList(newShouldUpdatePolicyList) {
       // This check prevents an infinite loop of `update-policy-list` being called
       if (newShouldUpdatePolicyList) {
@@ -332,7 +342,7 @@ export default {
   },
   methods: {
     showBreakingChangesIcon(deprecatedProperties) {
-      return this.glFeatures.securityPoliciesBreakingChanges && deprecatedProperties?.length > 0;
+      return deprecatedProperties?.length > 0;
     },
     policyListUrlArgs(source) {
       return { namespacePath: source?.namespace?.fullPath || '' };
@@ -461,7 +471,7 @@ export default {
       <template #cell(source)="{ value: source }">
         <span
           v-if="isPolicyInherited(source) && policyHasNamespace(source)"
-          class="gl-white-space-nowrap"
+          class="gl-whitespace-nowrap"
         >
           <gl-sprintf :message="$options.i18n.inheritedLabel">
             <template #namespace>
@@ -474,7 +484,7 @@ export default {
         <span v-else-if="isPolicyInherited(source) && !policyHasNamespace(source)">{{
           $options.i18n.inheritedShortLabel
         }}</span>
-        <span v-else class="gl-white-space-nowrap">{{ typeLabel }}</span>
+        <span v-else class="gl-whitespace-nowrap">{{ typeLabel }}</span>
       </template>
 
       <template v-if="showPolicyScope" #cell(scope)="{ item: { policyScope } }">

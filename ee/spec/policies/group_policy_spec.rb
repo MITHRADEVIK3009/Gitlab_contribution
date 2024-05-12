@@ -14,7 +14,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
   include_context 'GroupPolicy context'
   # Can't move to GroupPolicy context because auditor trait is not present
-  # outside of EE context and foss-impact will fail on this
+  # outside of EE context and FOSS will fail on this
   let_it_be(:auditor) { create(:user, :auditor) }
 
   let(:epic_rules) do
@@ -1002,16 +1002,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   context 'with ip restriction' do
     let(:current_user) { maintainer }
 
-    # To be removed when raise_group_admin_package_permission_to_owner FF is removed
-    shared_examples 'disabling admin_package feature flag' do
-      before do
-        stub_feature_flags(raise_group_admin_package_permission_to_owner: false)
-      end
-
-      it { is_expected.to be_allowed(:admin_package) }
-      it { is_expected.to be_allowed(:admin_dependency_proxy) }
-    end
-
     before do
       allow(Gitlab::IpAddressState).to receive(:current).and_return('192.168.0.2')
       stub_licensed_features(group_ip_restriction: true)
@@ -1027,8 +1017,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       it { is_expected.to be_allowed(:read_dependency_proxy) }
       it { is_expected.to be_disallowed(:admin_package) }
       it { is_expected.to be_disallowed(:admin_dependency_proxy) }
-
-      it_behaves_like 'disabling admin_package feature flag'
     end
 
     context 'with restriction' do
@@ -1047,8 +1035,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to be_allowed(:read_dependency_proxy) }
         it { is_expected.to be_disallowed(:admin_package) }
         it { is_expected.to be_disallowed(:admin_dependency_proxy) }
-
-        it_behaves_like 'disabling admin_package feature flag'
       end
 
       context 'address is outside the range' do
@@ -1576,21 +1562,78 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
+  describe "security dashboard policies" do
+    where(:policy, :role, :admin_mode, :allowed) do
+      :admin_vulnerability           | :admin      | false | false
+      :admin_vulnerability           | :admin      | true  | true
+      :admin_vulnerability           | :auditor    | nil   | false
+      :admin_vulnerability           | :developer  | nil   | false
+      :admin_vulnerability           | :guest      | nil   | false
+      :admin_vulnerability           | :maintainer | nil   | true
+      :admin_vulnerability           | :owner      | nil   | true
+      :admin_vulnerability           | :reporter   | nil   | false
+      :read_dependency               | :admin      | false | false
+      :read_dependency               | :admin      | true  | true
+      :read_dependency               | :auditor    | nil   | true
+      :read_dependency               | :developer  | nil   | true
+      :read_dependency               | :guest      | nil   | false
+      :read_dependency               | :maintainer | nil   | true
+      :read_dependency               | :owner      | nil   | true
+      :read_dependency               | :reporter   | nil   | false
+      :read_group_security_dashboard | :admin      | false | false
+      :read_group_security_dashboard | :admin      | true  | true
+      :read_group_security_dashboard | :auditor    | nil   | true
+      :read_group_security_dashboard | :developer  | nil   | true
+      :read_group_security_dashboard | :guest      | nil   | false
+      :read_group_security_dashboard | :maintainer | nil   | true
+      :read_group_security_dashboard | :owner      | nil   | true
+      :read_group_security_dashboard | :reporter   | nil   | false
+      :read_licenses                 | :admin      | false | false
+      :read_licenses                 | :admin      | true  | true
+      :read_licenses                 | :auditor    | nil   | true
+      :read_licenses                 | :developer  | nil   | true
+      :read_licenses                 | :guest      | nil   | false
+      :read_licenses                 | :maintainer | nil   | true
+      :read_licenses                 | :owner      | nil   | true
+      :read_licenses                 | :reporter   | nil   | false
+      :read_vulnerability            | :admin      | false | false
+      :read_vulnerability            | :admin      | true  | true
+      :read_vulnerability            | :auditor    | nil   | true
+      :read_vulnerability            | :developer  | nil   | true
+      :read_vulnerability            | :guest      | nil   | false
+      :read_vulnerability            | :maintainer | nil   | true
+      :read_vulnerability            | :owner      | nil   | true
+      :read_vulnerability            | :reporter   | nil   | false
+    end
+
+    with_them do
+      let(:current_user) { public_send(role) }
+
+      before do
+        enable_admin_mode!(current_user) if admin_mode
+      end
+
+      context "with security_dashboard enabled" do
+        before do
+          stub_licensed_features(security_dashboard: true)
+        end
+
+        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+      end
+
+      context "with security_dashboard disabled" do
+        before do
+          stub_licensed_features(security_dashboard: false)
+        end
+
+        it { is_expected.to be_disallowed(policy) }
+      end
+    end
+  end
+
   describe 'admin_vulnerability' do
     before do
       stub_licensed_features(security_dashboard: true)
-    end
-
-    context 'with guest' do
-      let(:current_user) { auditor }
-
-      it { is_expected.to be_disallowed(:admin_vulnerability) }
-    end
-
-    context 'with reporter' do
-      let(:current_user) { reporter }
-
-      it { is_expected.to be_disallowed(:admin_vulnerability) }
     end
 
     context 'with developer' do
@@ -1605,24 +1648,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
         it { is_expected.to be_allowed(:admin_vulnerability) }
       end
-    end
-
-    context 'with maintainer' do
-      let(:current_user) { maintainer }
-
-      it { is_expected.to be_allowed(:admin_vulnerability) }
-    end
-
-    context 'with owner' do
-      let(:current_user) { owner }
-
-      it { is_expected.to be_allowed(:admin_vulnerability) }
-    end
-
-    context 'with admin', :enable_admin_mode do
-      let(:current_user) { admin }
-
-      it { is_expected.to be_allowed(:admin_vulnerability) }
     end
 
     context 'with auditor' do
@@ -2418,6 +2443,16 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
 
           it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
+
+          context 'when memberships are locked to LDAP' do
+            before do
+              allow(group).to receive(:ldap_synced?).and_return(true)
+              stub_application_setting(allow_group_owners_to_manage_ldap: true)
+              stub_application_setting(lock_memberships_to_ldap: true)
+            end
+
+            it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
+          end
         end
 
         context 'when custom_roles feature is disabled' do
@@ -3086,7 +3121,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let_it_be_with_reload(:group) { create(:group_with_plan, plan: :premium_plan) }
 
       context 'when container is a group with AI enabled' do
-        include_context 'with ai chat enabled for group on SaaS'
+        include_context 'with duo features enabled and ai chat available for group on SaaS'
 
         context 'when user is a member of the group' do
           before do
@@ -3333,25 +3368,27 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       it 'does not enable to admin_vulnerability' do
         expect(subject).to be_disallowed(:admin_vulnerability)
       end
+
+      it { is_expected.to be_disallowed(:read_dependency) }
     end
 
     context 'for a member role with admin_vulnerability true' do
       let(:member_role_abilities) { { read_vulnerability: true, admin_vulnerability: true } }
-      let(:allowed_abilities) { [:read_group_security_dashboard, :admin_vulnerability] }
+      let(:allowed_abilities) { [:read_group_security_dashboard, :read_vulnerability, :admin_vulnerability] }
 
       it_behaves_like 'custom roles abilities'
     end
 
     context 'for a member role with read_dependency true' do
       let(:member_role_abilities) { { read_dependency: true } }
-      let(:allowed_abilities) { [:read_dependency] }
+      let(:allowed_abilities) { [:read_dependency, :read_licenses] }
 
       it_behaves_like 'custom roles abilities'
     end
 
     context 'for a member role with admin_group_member true' do
       let(:member_role_abilities) { { admin_group_member: true } }
-      let(:allowed_abilities) { [:admin_group_member] }
+      let(:allowed_abilities) { [:admin_group_member, :admin_member_role, :read_member_role] }
 
       it_behaves_like 'custom roles abilities'
 
@@ -3519,6 +3556,23 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       it_behaves_like 'custom roles abilities'
     end
+
+    context 'for a member role with admin_web_hook true' do
+      let(:member_role_abilities) { { admin_web_hook: true } }
+      let(:allowed_abilities) { [:admin_web_hook, :read_web_hook] }
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a custom role with the `manage_deploy_tokens` permission' do
+      let(:member_role_abilities) { { manage_deploy_tokens: true } }
+
+      let(:allowed_abilities) do
+        [:manage_deploy_tokens, :read_deploy_token, :create_deploy_token, :destroy_deploy_token, :view_edit_page]
+      end
+
+      it_behaves_like 'custom roles abilities'
+    end
   end
 
   context 'for :read_limit_alert' do
@@ -3630,7 +3684,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     context 'when runner performance insights feature is available' do
       before do
-        stub_licensed_features(runner_performance_insights: true)
+        stub_licensed_features(runner_performance_insights_for_namespace: [group])
       end
 
       it { is_expected.to be_disallowed(:read_jobs_statistics) }
@@ -3658,18 +3712,22 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   describe 'enable_pre_receive_secret_detection' do
     using RSpec::Parameterized::TableSyntax
 
-    where(:pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
-      group | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
-      group | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
-      group | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
-      false | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
-      false | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
-      false | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+    where(:dedicated_instance, :pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
+      false | group | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
+      false | group | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
+      false | group | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      true  | false | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
+      true  | false | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
+      true  | false | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
     end
 
     with_them do
       before do
         stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
+        stub_application_setting(gitlab_dedicated_instance: dedicated_instance)
       end
 
       it { is_expected.to match_expected_result }

@@ -6,6 +6,7 @@ import {
   monthInWords,
   nSecondsBefore,
 } from '~/lib/utils/datetime_utility';
+import { isPositiveInteger } from '~/lib/utils/number_utils';
 import { formatMetric, percentChange, isMetricInTimePeriods } from '../utils';
 import { AI_IMPACT_TABLE_METRICS } from './constants';
 
@@ -24,7 +25,7 @@ export const generateDateRanges = (now) => {
     label: monthInWords(now, true),
     start: getStartOfMonth(now),
     end: now,
-    thClass: 'gl-w-10p',
+    thClass: 'gl-w-1/10',
   };
 
   return [1, 2, 3, 4, 5].reduce(
@@ -38,7 +39,7 @@ export const generateDateRanges = (now) => {
           label: monthInWords(start, true),
           start,
           end,
-          thClass: 'gl-w-10p',
+          thClass: 'gl-w-1/10',
         },
         ...acc,
       ];
@@ -57,14 +58,14 @@ export const generateTableColumns = (now) => [
   {
     key: 'metric',
     label: __('Metric'),
-    thClass: 'gl-w-20p',
+    thClass: 'gl-w-2/10',
   },
   ...generateDateRanges(now),
   {
     key: 'change',
     label: sprintf(__('Change (%%)')),
     description: __('Past 6 Months'),
-    thClass: 'gl-w-20p',
+    thClass: 'gl-w-2/10',
   },
 ];
 
@@ -94,6 +95,7 @@ const buildTableRow = ({ identifier, units, timePeriods }) => {
     return Object.assign(acc, {
       [timePeriod.key]: {
         value: metric?.value !== '-' ? formatMetric(metric.value, units) : '-',
+        tooltip: metric?.tooltip,
       },
     });
   }, {});
@@ -128,3 +130,22 @@ export const generateTableRows = (timePeriods) =>
       }),
     });
   }, {});
+
+/**
+ * Calculates the percentage of code contributors that used the GitLab Duo Code Suggestions features.
+ *
+ * @param {number} codeSuggestionsContributorsCount - Number of code contributors that used GitLab Duo Code Suggestions features.
+ * @param {number} codeContributorsCount - Number of code contributors
+ * @returns {number|null} - Percentage of code contributors that used the GitLab Duo Code Suggestions features or null if either count is invalid
+ */
+export const calculateCodeSuggestionsUsageRate = ({
+  codeSuggestionsContributorsCount,
+  codeContributorsCount,
+} = {}) => {
+  const hasValidCounts =
+    isPositiveInteger(codeSuggestionsContributorsCount) && codeContributorsCount > 0;
+
+  if (!hasValidCounts) return null;
+
+  return (codeSuggestionsContributorsCount / codeContributorsCount) * 100;
+};

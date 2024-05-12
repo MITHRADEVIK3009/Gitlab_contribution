@@ -26,7 +26,6 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
     let(:anthropic_client) { ::Gitlab::Llm::Anthropic::Client.new(user) }
     let(:embedding) { Array.new(1536, 0.5) }
     let(:vertex_embedding) { Array.new(768, 0.5) }
-    let(:openai_response) { { "data" => [{ "embedding" => embedding }] } }
     let(:predictions) { [{ "embeddings" => { "values" => vertex_embedding } }] }
     let(:error) { nil }
     let(:vertex_response) { { "predictions" => predictions, "error" => error } }
@@ -322,15 +321,21 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
       end
 
       it 'executes calls and returns ResponseModifier' do
-        expect(ai_gateway_client).to receive(:stream).once.and_return(completion_response)
+        expect(ai_gateway_client).to receive(:stream)
+          .with(prompt: a_string_including('content'), model: 'claude-2.1')
+          .once.and_return(completion_response)
         expect(docs_search_client).to receive(:search).with(**docs_search_args).and_return(docs_search_response)
 
         expect(execute).to be_an_instance_of(::Gitlab::Llm::Anthropic::ResponseModifiers::TanukiBot)
       end
 
       it 'yields the streamed response to the given block' do
+        allow(Banzai).to receive(:render).and_return('absolute_links_content')
+
         expect(ai_gateway_client)
-          .to receive(:stream).once
+          .to receive(:stream)
+          .with(prompt: a_string_including('content'), model: 'claude-2.1')
+          .once
           .and_yield(answer)
           .and_return(completion_response)
 

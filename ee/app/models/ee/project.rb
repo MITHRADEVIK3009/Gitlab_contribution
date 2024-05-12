@@ -168,6 +168,8 @@ module EE
       has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :project_id
       accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
       has_one :analytics_dashboards_configuration_project, through: :analytics_dashboards_pointer, source: :target_project
+      has_many :targeting_dashboards_pointers, class_name: 'Analytics::DashboardsPointer', foreign_key: :target_project_id
+      has_many :targeting_dashboards_pointer_projects, through: :targeting_dashboards_pointers, source: :project
       has_one :project_state,
         autosave: false,
         inverse_of: :project,
@@ -1256,7 +1258,7 @@ module EE
 
     override :supports_saved_replies?
     def supports_saved_replies?
-      ::Feature.enabled?(:project_saved_replies_flag, self, type: :wip) && licensed_feature_available?(:project_saved_replies)
+      ::Feature.enabled?(:project_saved_replies_flag, self, type: :beta) && licensed_feature_available?(:project_saved_replies)
     end
 
     def google_cloud_support_enabled?

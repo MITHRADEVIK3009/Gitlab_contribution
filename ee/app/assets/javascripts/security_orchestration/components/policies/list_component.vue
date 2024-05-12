@@ -155,8 +155,8 @@ export default {
       },
       result({ data }) {
         const policies = data?.namespace?.scanResultPolicies?.nodes ?? [];
-        this.hasInvalidPolicies = policies.some(
-          (policy) => policy.deprecatedProperties?.length > 0,
+        this.hasInvalidPolicies = policies.some((policy) =>
+          policy.deprecatedProperties.some((prop) => prop !== 'scan_result_policy'),
         );
       },
       error: createPolicyFetchError,
@@ -342,7 +342,7 @@ export default {
   },
   methods: {
     showBreakingChangesIcon(deprecatedProperties) {
-      return this.glFeatures.securityPoliciesBreakingChanges && deprecatedProperties?.length > 0;
+      return deprecatedProperties?.length > 0;
     },
     policyListUrlArgs(source) {
       return { namespacePath: source?.namespace?.fullPath || '' };

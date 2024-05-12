@@ -3121,7 +3121,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let_it_be_with_reload(:group) { create(:group_with_plan, plan: :premium_plan) }
 
       context 'when container is a group with AI enabled' do
-        include_context 'with ai chat enabled for group on SaaS'
+        include_context 'with duo features enabled and ai chat available for group on SaaS'
 
         context 'when user is a member of the group' do
           before do
@@ -3556,6 +3556,23 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       it_behaves_like 'custom roles abilities'
     end
+
+    context 'for a member role with admin_web_hook true' do
+      let(:member_role_abilities) { { admin_web_hook: true } }
+      let(:allowed_abilities) { [:admin_web_hook, :read_web_hook] }
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a custom role with the `manage_deploy_tokens` permission' do
+      let(:member_role_abilities) { { manage_deploy_tokens: true } }
+
+      let(:allowed_abilities) do
+        [:manage_deploy_tokens, :read_deploy_token, :create_deploy_token, :destroy_deploy_token, :view_edit_page]
+      end
+
+      it_behaves_like 'custom roles abilities'
+    end
   end
 
   context 'for :read_limit_alert' do
@@ -3695,18 +3712,22 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   describe 'enable_pre_receive_secret_detection' do
     using RSpec::Parameterized::TableSyntax
 
-    where(:pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
-      group | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
-      group | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
-      group | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
-      false | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
-      false | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
-      false | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+    where(:dedicated_instance, :pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
+      false | group | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
+      false | group | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
+      false | group | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      true  | false | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
+      true  | false | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
+      true  | false | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
     end
 
     with_them do
       before do
         stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
+        stub_application_setting(gitlab_dedicated_instance: dedicated_instance)
       end
 
       it { is_expected.to match_expected_result }

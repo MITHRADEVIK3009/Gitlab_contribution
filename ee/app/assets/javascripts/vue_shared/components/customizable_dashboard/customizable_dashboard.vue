@@ -11,13 +11,14 @@ import BetaBadge from '~/vue_shared/components/badges/beta_badge.vue';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { createNewVisualizationPanel } from 'ee/analytics/analytics_dashboards/utils';
 import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
+import { CUSTOM_VALUE_STREAM_DASHBOARD } from 'ee/analytics/dashboards/constants';
 import {
   EVENT_LABEL_VIEWED_DASHBOARD_DESIGNER,
   EVENT_LABEL_EXCLUDE_ANONYMISED_USERS,
   DASHBOARD_STATUS_BETA,
 } from 'ee/analytics/analytics_dashboards/constants';
 import { confirmAction } from '~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal';
-import PanelsBase from './panels_base.vue';
+import AnalyticsPanel from 'ee/analytics/analytics_dashboards/components/analytics_panel.vue';
 import GridstackWrapper from './gridstack_wrapper.vue';
 import { DASHBOARD_DOCUMENTATION_LINKS } from './constants';
 import AvailableVisualizationsDrawer from './dashboard_editor/available_visualizations_drawer.vue';
@@ -30,6 +31,7 @@ import {
 export default {
   name: 'CustomizableDashboard',
   components: {
+    AnalyticsPanel,
     DateRangeFilter: () => import('./filters/date_range_filter.vue'),
     AnonUsersFilter: () => import('./filters/anon_users_filter.vue'),
     GlButton,
@@ -38,7 +40,6 @@ export default {
     GlLink,
     GlFormGroup,
     GlSprintf,
-    PanelsBase,
     UrlSync,
     BetaBadge,
     AvailableVisualizationsDrawer,
@@ -126,7 +127,11 @@ export default {
       return this.showFilters ? filtersToQueryParams(this.filters) : {};
     },
     editingEnabled() {
-      return this.dashboard.userDefined;
+      return (
+        this.dashboard.userDefined &&
+        (this.dashboard.slug !== CUSTOM_VALUE_STREAM_DASHBOARD ||
+          this.glFeatures.enableVsdVisualEditor)
+      );
     },
     showEditControls() {
       return this.editingEnabled && this.editing;
@@ -489,7 +494,7 @@ export default {
           </div>
           <gridstack-wrapper v-model="dashboard" :editing="editing">
             <template #panel="{ panel }">
-              <panels-base
+              <analytics-panel
                 :title="panel.title"
                 :visualization="panel.visualization"
                 :query-overrides="panel.queryOverrides || undefined"

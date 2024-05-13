@@ -433,6 +433,13 @@ Check if a background job process is unexpectedly running:
 
 If the above is not the problem, then confirm you can run `rails-background-jobs` manually: `RAILS_ENV=development ./bin/background_jobs start_foreground`.
 
+### Error `Listen::Error::INotifyMaxWatchesExceeded` 
+
+Depending on your system configuration, you can receive errors about an excess or maximum number of inotify watchers. This error can appear when running `gdk tail`.
+
+To solve this problem, increase the maximum allowed inotify watchers. For more information, see
+[relevant documentation for the `listen` gem](https://github.com/guard/listen/blob/master/README.md#increasing-the-amount-of-inotify-watchers).
+
 ## Stopping and restarting the GDK
 
 Sometimes the GDK will fail to stop or restart. This is sometimes caused by processes not shutting down gracefully and can prevent subsequent attempts to stop/start the GDK.

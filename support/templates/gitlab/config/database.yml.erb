@@ -87,17 +87,6 @@ development:
     pool: 5
     gssencmode: disable
 <%- end -%>
-<%- if config.cells? -%>
-  main_clusterwide: &main_clusterwide
-    adapter: postgresql
-    encoding: unicode
-    database: gitlabhq_development
-    database_tasks: false
-    host: <%= config.cells.postgresql_clusterwide.host %>
-    port: <%= config.cells.postgresql_clusterwide.port %>
-    pool: 5
-    gssencmode: disable
-<%- end -%>
 
 test: &test
   main:
@@ -163,9 +152,4 @@ test: &test
     port: <%= config.postgresql.geo.port %>
     pool: 5
     gssencmode: disable
-<%- end -%>
-<%- if config.cells? -%>
-  main_clusterwide:
-    <<: *main_clusterwide
-    database: gitlabhq_test
 <%- end -%>

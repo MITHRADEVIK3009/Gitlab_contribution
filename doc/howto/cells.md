@@ -6,59 +6,14 @@ The Cells services are under active development.
 
 Please refer to <https://gitlab.com/gitlab-org/cells/router/-/blob/main/README.md> for more information.
 
-## Install another GDK to act as a cell (deprecated)
+## Install another GDK to act as a cell using support/cells-add-secondary (deprecated)
 
-:warning: This method is now deprecated.
+The script `support/cells-add-secondary` was
+[removed](https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/3617)
+in GitLab 17.0.
 
-To install another GDK to act as a cell:
-
-1. Until [issue 412280](https://gitlab.com/gitlab-org/gitlab/-/issues/412280)
-   is resolved, in `.bash_profile` or `.zshrc`, set the
-   `GITLAB_VALIDATE_DATABASE_CONFIG` environment variable:
-
-   ```shell
-   export GITLAB_VALIDATE_DATABASE_CONFIG=0
-   ```
-
-1. Clone the GDK into a second directory adjacent to your existing GDK:
-
-   ```shell
-   cd ../
-   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git gdk2
-   ```
-
-1. Change the directory to your existing GDK:
-
-   ```shell
-   cd gdk
-   ```
-
-1. Run this script:
-
-   ```shell
-   ./support/cells-add-secondary --secondary_port 3001 --primary . ../gdk2
-   ```
-
-1. To bump the IDs of cell-local tables, in the `gdk2/gitlab` directory, run the following `rake` task:
-
-   ```shell
-   cd ../gdk2/gitlab
-   bundle exec rake gitlab:db:cells:bump_cell_sequences\[10000\]
-   ```
-
-The new GDK is available at `http://127.0.0.1:3001`.
-
-The new GDK might serve errors due to
-[issue 1893](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1893).
-If this happens, you need to stop `webpack`:
-
-```shell
-gdk stop webpack
-```
-
-### `gdk.test` configuration
-
-If you use [`gdk.test:3000`](gdk.test:3000) to log into your GDK instance, you need to [configure the second cell to use `gdk.test`](local_network.md#local-interface) as well.
+If you previously installed a GDK using this method, follow the instructions
+below to clean up.
 
 ### Clean up the installation
 

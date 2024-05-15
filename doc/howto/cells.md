@@ -19,7 +19,9 @@ To configure:
 1. Run `gdk start gitlab-http-router`
 
 Note that the router currently only runs as a HTTP service, and HTTPS is not
-currently supported. `relative_url_root` is also not supported.
+currently supported.
+See the [related issue](https://gitlab.com/gitlab-org/gitlab/-/issues/461913).
+`relative_url_root` is also not supported.
 
 ## Install another GDK to act as a cell (deprecated)
 

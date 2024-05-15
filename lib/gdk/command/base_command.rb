@@ -80,6 +80,8 @@ module GDK
         notices << "Grafana available at #{config.grafana.__uri}." if config.grafana?
         notices << "A container registry is available at #{config.registry.__listen}." if config.registry?
 
+        notices << "The HTTP Router is available at #{config.gitlab_http_router.__listen}." if config.gitlab_http_router?
+
         notices
       end
     end

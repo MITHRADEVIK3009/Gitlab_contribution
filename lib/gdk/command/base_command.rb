@@ -57,6 +57,7 @@ module GDK
         notices.each { |msg| GDK::Output.notice(msg) }
       end
 
+      # rubocop:disable Metrics/AbcSize -- Just simple if statements
       def ready_messages
         notices = []
 
@@ -84,6 +85,7 @@ module GDK
 
         notices
       end
+      # rubocop:enable Metrics/AbcSize
     end
   end
 end

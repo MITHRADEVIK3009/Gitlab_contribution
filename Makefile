@@ -98,6 +98,7 @@ registry-setup \
 elasticsearch-setup \
 runner-setup \
 geo-config \
+gitlab-http-router-setup \
 gitlab-docs-setup \
 gitlab-elasticsearch-indexer-setup \
 gitlab-k8s-agent-setup \

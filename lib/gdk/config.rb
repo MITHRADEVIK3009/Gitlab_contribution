@@ -51,6 +51,26 @@ module GDK
       string(:__service_command) { 'support/exec-cd gitlab-ai-gateway poetry run ai_gateway' }
     end
 
+    settings :gitlab_http_router do
+      bool(:enabled) { false }
+      bool(:auto_update) { true }
+      port(:port, 'gitlab_http_router')
+
+      string(:__listen) { "http://#{config.hostname}:#{config.gitlab_http_router.port}" }
+
+      string(:__gitlab_host) do
+        if config.nginx?
+          config.nginx.__listen_address
+        else
+          config.workhorse.__listen_address
+        end
+      end
+
+      string(:__service_command) do
+        "support/exec-cd gitlab-http-router npx wrangler dev -e dev --port #{config.gitlab_http_router.port} --var GITLAB_PROXY_HOST:#{config.gitlab_http_router.__gitlab_host}"
+      end
+    end
+
     settings :telemetry do
       string(:username) { '' }
       bool(:enabled) { false }
@@ -62,6 +82,7 @@ module GDK
       string(:gitaly) { 'https://gitlab.com/gitlab-org/gitaly.git' }
       string(:gitlab) { 'https://gitlab.com/gitlab-org/gitlab.git' }
       string(:gitlab_ai_gateway) { 'https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist.git' }
+      string(:gitlab_http_router) { 'https://gitlab.com/gitlab-org/cells/http-router.git' }
       string(:gitlab_docs) { 'https://gitlab.com/gitlab-org/gitlab-docs.git' }
       string(:gitlab_elasticsearch_indexer) { 'https://gitlab.com/gitlab-org/gitlab-elasticsearch-indexer.git' }
       string(:gitlab_k8s_agent) { 'https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent.git' }

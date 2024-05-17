@@ -150,6 +150,7 @@ gitlab_http_router:
   auto_update: true
   enabled: false
   port: 9393
+  use_distinct_port: false
 gitlab_k8s_agent:
   agent_listen_address: 127.0.0.1:8150
   agent_listen_network: tcp

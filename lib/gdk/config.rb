@@ -54,21 +54,19 @@ module GDK
     settings :gitlab_http_router do
       bool(:enabled) { false }
       bool(:auto_update) { true }
+      bool(:use_distinct_port) { false }
       port(:port, 'gitlab_http_router')
 
-      string(:__listen) { "http://#{config.hostname}:#{config.gitlab_http_router.port}" }
-
-      string(:__gitlab_host) do
-        if config.nginx?
-          config.nginx.__listen_address
+      integer :__active_port do
+        if config.gitlab_http_router.use_distinct_port?
+          config.gitlab_http_router.port
         else
-          config.workhorse.__listen_address
+          config.port
         end
       end
 
-      string(:__service_command) do
-        "support/exec-cd gitlab-http-router npx wrangler dev -e dev --port #{config.gitlab_http_router.port} --var GITLAB_PROXY_HOST:#{config.gitlab_http_router.__gitlab_host}"
-      end
+      # TODO make a new listen method for Service
+      string(:__listen) { "http://#{config.hostname}:#{config.gitlab_http_router.__active_port}" }
     end
 
     settings :telemetry do
@@ -278,7 +276,7 @@ module GDK
       string(:__active_host) { config.hostname }
 
       integer :__active_port do
-        if config.nginx?
+        if config.gitlab_http_router? || config.nginx?
           config.workhorse.configured_port
         else
           # Workhorse is the user-facing entry point whenever neither nginx nor
@@ -655,7 +653,17 @@ module GDK
       settings :http2 do
         bool(:enabled) { false }
       end
-      string(:__listen_address) { "#{config.nginx.listen}:#{config.port}" }
+
+      string(:__listen_address) do
+        port = if config.gitlab_http_router?
+                 config.nginx.http.port
+               else
+                 config.port
+               end
+
+        "#{config.nginx.listen}:#{port}"
+      end
+
       array(:__request_buffering_off_routes) do
         [
           '/api/v\d/jobs/\d+/artifacts$',

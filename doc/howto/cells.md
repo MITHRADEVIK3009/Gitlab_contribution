@@ -10,6 +10,7 @@ Please refer to <https://gitlab.com/gitlab-org/cells/http-router/-/blob/main/REA
 
 You can configure the [HTTP router](https://gitlab.com/gitlab-org/cells/http-router)
 to run locally in GDK.
+The HTTP router sits in front of Workhorse, and NGINX (if enabled).
 
 To configure:
 
@@ -22,6 +23,14 @@ Note that the router currently only runs as a HTTP service, and HTTPS is not
 currently supported.
 See the [related issue](https://gitlab.com/gitlab-org/gitlab/-/issues/461913).
 `relative_url_root` is also not supported.
+
+By default, the HTTP router listens to the GDK port (port `3000`). You can
+configure the router to use a distinct port with the following config:
+
+```shell
+gdk config set gitlab_http_router.use_distinct_port true`
+gdk config set gitlab_http_router.port 9393`
+```
 
 ## Install another GDK to act as a cell using support/cells-add-secondary (deprecated)
 

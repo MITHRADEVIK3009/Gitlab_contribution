@@ -5,11 +5,11 @@ require 'pathname'
 module Asdf
   class ToolVersions
     def default_tool_version_for(tool)
-      tool_versions[tool].default_tool_version
+      tool_versions[tool]&.default_tool_version
     end
 
     def default_version_for(tool)
-      default_tool_version_for(tool).version
+      default_tool_version_for(tool)&.version
     end
 
     def unnecessary_software_to_uninstall?
@@ -117,13 +117,23 @@ module Asdf
     end
 
     def raw_tool_versions_lines
-      GDK.root.join('.tool-versions').readlines
+      GDK.root.glob('{.tool-versions,{*,*/*}/.tool-versions}').each_with_object([]) do |path, lines|
+        lines.concat(File.readlines(path))
+      end
     end
 
     def tool_versions
       @tool_versions ||= raw_tool_versions_lines.each_with_object({}) do |line, all|
         match = line.chomp.match(/\A(?<name>\w+) (?<versions>[\d. ]+)\z/)
-        all[match[:name]] = Tool.new(match[:name], match[:versions].split) if match
+        next unless match
+
+        new_versions = match[:versions].split
+
+        if all[match[:name]]
+          all[match[:name]].versions |= new_versions
+        else
+          all[match[:name]] = Tool.new(match[:name], new_versions)
+        end
       end
     end
 

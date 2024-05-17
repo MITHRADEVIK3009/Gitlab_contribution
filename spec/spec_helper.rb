@@ -48,6 +48,7 @@ RSpec.configure do |config|
       real_tool_versions_file = Pathname.new('.tool-versions').expand_path
       allow(gdk_root_tmp_path).to receive(:join).and_call_original
       allow(gdk_root_tmp_path).to receive(:join).with('.tool-versions').and_return(real_tool_versions_file)
+      allow(gdk_root_tmp_path).to receive(:glob).with('{.tool-versions,{*,*/*}/.tool-versions}').and_return([real_tool_versions_file])
 
       allow(GDK).to receive(:root).and_return(gdk_root_tmp_path)
     end
@@ -142,6 +143,10 @@ end
 def stub_prompt(response, message = 'Are you sure? [y/N]')
   allow(GDK::Output).to receive(:interactive?).and_return(true)
   allow(GDK::Output).to receive(:prompt).with(message).and_return(response)
+end
+
+def stub_tool_versions
+  allow_any_instance_of(Asdf::ToolVersions).to receive(:default_tool_version_for).with('postgres').and_return('14.9')
 end
 
 def create_dummy_executable(name)

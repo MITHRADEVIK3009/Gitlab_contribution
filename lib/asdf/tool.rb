@@ -2,7 +2,8 @@
 
 module Asdf
   class Tool
-    attr_reader :name, :versions
+    attr_reader :name
+    attr_accessor :versions
 
     def initialize(name, versions)
       @name = name

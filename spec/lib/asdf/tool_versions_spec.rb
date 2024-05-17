@@ -2,8 +2,7 @@
 
 RSpec.describe Asdf::ToolVersions do
   let(:software_name) { 'golang' }
-  let(:wanted_software_version) { '1.17.2' }
-  let(:wanted_software_tool_version) { Asdf::ToolVersion.new(software_name, wanted_software_version) }
+  let(:wanted_software_versions) { ['1.17.2', '1.21.9'] }
   let(:unnecessary_software_version) { '1.17.1' }
   let(:unnecessary_software_tool_version) { Asdf::ToolVersion.new(software_name, unnecessary_software_version) }
   let(:tmp_dir_we_pretend_exists) { '/tmp/dir/that/we/pretend/exists/asdf' }
@@ -22,9 +21,35 @@ RSpec.describe Asdf::ToolVersions do
   end
 
   describe '#default_version_for' do
-    context 'postgres' do
-      it 'returns 14.9' do
+    context 'when a .tool-versions file is in the root directory' do
+      it 'returns postgres vesrsion 14.9' do
         expect(subject.default_version_for('postgres')).to eq('14.9')
+      end
+    end
+
+    context 'when a .tool-versions file is one level deep' do
+      let(:first_level_file) { GDK.root.join('level1/.tool-versions') }
+
+      before do
+        allow(GDK.root).to receive(:glob).with('{.tool-versions,{*,*/*}/.tool-versions}').and_return([first_level_file])
+        allow(File).to receive(:readlines).with(first_level_file).and_return(['gitleaks 8.18.2'])
+      end
+
+      it 'retrieves the correct version' do
+        expect(subject.default_version_for('gitleaks')).to eq('8.18.2')
+      end
+    end
+
+    context 'when a .tool-versions file is more than one level deep' do
+      let(:second_level_file) { GDK.root.join('level1/level2/.tool-versions') }
+
+      before do
+        allow(GDK.root).to receive(:glob).with('{.tool-versions,{*,*/*}/.tool-versions}').and_return([])
+        allow(File).to receive(:readlines).with(second_level_file).and_return(['nonexistent 1.2.3'])
+      end
+
+      it 'does not retrieve versions' do
+        expect(subject.default_version_for('nonexistent')).to be_nil
       end
     end
   end
@@ -229,30 +254,21 @@ RSpec.describe Asdf::ToolVersions do
   end
 
   def stub_no_unnecessary_installed_software
-    stub_software(wanted_version: wanted_software_version,
-      wanted_tool_version: wanted_software_tool_version,
-      installed_version: wanted_software_version,
-      installed_tool_version: wanted_software_tool_version
-    )
+    stub_software(wanted_versions: wanted_software_versions, installed_versions: wanted_software_versions)
   end
 
   def stub_some_unnecessary_installed_software
-    stub_software(wanted_version: wanted_software_version,
-      wanted_tool_version: wanted_software_tool_version,
-      installed_version: unnecessary_software_version,
-      installed_tool_version: unnecessary_software_tool_version
-    )
+    stub_software(wanted_versions: wanted_software_versions, installed_versions: [unnecessary_software_version])
   end
 
-  def stub_software(wanted_version:, wanted_tool_version:, installed_version:, installed_tool_version:)
+  def stub_software(wanted_versions:, installed_versions:)
     allow(Asdf::ToolVersion).to receive(:new).and_call_original
 
-    wanted_software_lines = ['# line to be ignored', "#{software_name} #{wanted_version}"]
-    allow(subject).to receive(:raw_tool_versions_lines).and_return(wanted_software_lines)
-    allow(Asdf::ToolVersion).to receive(:new).with(software_name, wanted_version).and_return(wanted_tool_version)
+    allow(subject).to receive(:raw_tool_versions_lines).and_return(wanted_versions.map { |version| "#{software_name} #{version}" })
+    allow(subject).to receive(:asdf_install_dirs_for).with(software_name).and_return(installed_versions.map { |version| Pathname.new("/tmp/.asdf_fake/installs/#{software_name}/#{version}") })
 
-    software_install_dirs = [Pathname.new("/tmp/.asdf_fake/installs/#{software_name}/#{installed_version}")]
-    allow(subject).to receive(:asdf_install_dirs_for).with(software_name).and_return(software_install_dirs)
-    allow(Asdf::ToolVersion).to receive(:new).with(software_name, installed_version).and_return(installed_tool_version)
+    (wanted_versions + installed_versions).each do |version|
+      allow(Asdf::ToolVersion).to receive(:new).with(software_name, version).and_return(Asdf::ToolVersion.new(software_name, version))
+    end
   end
 end

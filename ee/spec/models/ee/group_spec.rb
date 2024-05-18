@@ -1253,12 +1253,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     context 'with guests' do
       it 'includes distinct active users' do
         expect(billed_user_ids[:user_ids]).to match_array([
-                                                            group_guest.id,
+          group_guest.id,
                                                             project_guest.id,
                                                             group_developer.id,
                                                             project_developer.id,
                                                             invited_developer.id
-                                                          ])
+        ])
         expect(billed_user_ids[:group_member_user_ids]).to match_array([group_guest.id, group_developer.id])
         expect(billed_user_ids[:project_member_user_ids]).to match_array([project_guest.id, project_developer.id])
         expect(billed_user_ids[:shared_group_user_ids]).to match_array([invited_developer.id])
@@ -1590,12 +1590,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'includes active users from the other group' do
         expect(group.billed_shared_group_users)
           .to match_array([
-                            invited_guest,
+            invited_guest,
                             invited_developer,
                             invited_guest_group_user,
                             ancestor_invited_developer,
                             sub_invited_developer
-                          ])
+          ])
       end
     end
 
@@ -1652,12 +1652,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'includes members from the other group' do
         expect(group.billed_shared_group_members)
           .to match_array([
-                            invited_guest,
+            invited_guest,
                             invited_developer,
                             invited_guest_group_user,
                             ancestor_invited_developer,
                             sub_invited_developer
-                          ])
+          ])
       end
     end
 
@@ -1728,12 +1728,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'includes active users from the other group' do
         expect(group.billed_invited_group_to_project_users)
           .to match_array([
-                            invited_guest,
+            invited_guest,
                             invited_developer,
                             invited_guest_group_user,
                             ancestor_invited_developer,
                             sub_invited_developer
-                          ])
+          ])
       end
     end
 
@@ -1792,12 +1792,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'includes members from the other group' do
         expect(group.billed_invited_group_to_project_members)
           .to match_array([
-                            invited_guest,
+            invited_guest,
                             invited_developer,
                             invited_guest_group_user,
                             ancestor_invited_developer,
                             sub_invited_developer
-                          ])
+          ])
       end
     end
 
@@ -3566,20 +3566,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#epic_sync_to_work_item_enabled?' do
-    subject { group.epic_sync_to_work_item_enabled? }
-
-    it { is_expected.to be true }
-
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(sync_epic_to_work_item: false)
-      end
-
-      it { is_expected.to be false }
-    end
-  end
-
   describe '#work_item_sync_to_epic_enabled?' do
     subject { group.work_item_sync_to_epic_enabled? }
 
@@ -3811,6 +3797,71 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
       it 'returns false' do
         expect(group.code_suggestions_purchased?).to eq(false)
+      end
+    end
+  end
+
+  describe '#enable_auto_assign_gitlab_duo_pro_seats?' do
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:subgroup) { create(:group, parent: root_group) }
+
+    context 'when the feature flag is globally enabled' do
+      it 'returns false for non-root namespace' do
+        expect(subgroup.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
+      end
+
+      it 'returns true when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is enabled' do
+        root_group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: true)
+
+        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_truthy
+      end
+
+      it 'returns false when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is disabled' do
+        root_group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: false)
+
+        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
+      end
+    end
+
+    context 'when the feature flag is disabled globally' do
+      before do
+        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false)
+      end
+
+      it 'returns false' do
+        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
+      end
+    end
+
+    context 'when the feature flag is disabled for a specific group' do
+      before do
+        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false, thing: root_group)
+      end
+
+      it 'returns false' do
+        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
+      end
+    end
+
+    context 'when the feature flag is enabled for a specific group' do
+      before do
+        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: true, thing: root_group)
+      end
+
+      it 'returns true when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is enabled' do
+        root_group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: true)
+
+        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_truthy
+      end
+
+      it 'returns false for non-root namespace' do
+        expect(subgroup.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
+      end
+
+      it 'returns false when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is disabled' do
+        root_group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: false)
+
+        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
       end
     end
   end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Reset namespace compute usage', :js, feature_category: :continuous_integration do
+RSpec.describe 'Reset namespace compute usage', :js, feature_category: :hosted_runners do
   include ::Ci::MinutesHelpers
 
   let(:admin) { create(:admin) }
@@ -91,7 +91,7 @@ RSpec.describe 'Reset namespace compute usage', :js, feature_category: :continuo
       click_link 'Edit'
     end
 
-    it 'reset compute usage button is visible' do
+    it 'reset compute usage button is visible', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444899' do
       expect(page).to have_button('Reset compute usage')
     end
 

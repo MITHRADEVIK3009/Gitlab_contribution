@@ -254,6 +254,7 @@ class IssuableBaseService < ::BaseContainerService
     before_create(issuable)
 
     issuable_saved = issuable.with_transaction_returning_status do
+      @callbacks.each(&:before_create)
       transaction_create(issuable)
     end
 
@@ -558,6 +559,7 @@ class IssuableBaseService < ::BaseContainerService
     associations[:description] = issuable.description
     associations[:reviewers] = issuable.reviewers.to_a if issuable.allows_reviewers?
     associations[:severity] = issuable.severity if issuable.supports_severity?
+    associations[:target_branch] = issuable.target_branch if issuable.is_a?(MergeRequest)
 
     if issuable.supports_escalation? && issuable.escalation_status
       associations[:escalation_status] = issuable.escalation_status.status_name

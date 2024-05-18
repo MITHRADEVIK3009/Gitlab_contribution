@@ -12,7 +12,6 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
       elasticsearch_search: true,
       elasticsearch_indexing: true
     )
-    stub_feature_flags(search_code_with_zoekt: false)
   end
 
   describe 'searching' do
@@ -162,7 +161,7 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
 
     let_it_be(:zoekt_node) { create(:zoekt_node) }
 
-    let(:results) { Gitlab::Zoekt::SearchResults.new(user, query, ::Project.id_in(project.id), node_id: zoekt_node.id) }
+    let(:results) { Search::Zoekt::SearchResults.new(user, query, ::Project.id_in(project.id), node_id: zoekt_node.id) }
 
     before do
       sign_in(user)

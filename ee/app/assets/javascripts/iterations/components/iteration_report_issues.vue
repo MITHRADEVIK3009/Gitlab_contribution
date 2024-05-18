@@ -34,13 +34,19 @@ export default {
       key: 'status',
       label: __('Status'),
       class: 'gl-bg-transparent! gl-text-truncate',
-      thClass: 'gl-w-eighth',
+      thClass: 'gl-w-1/8',
+    },
+    {
+      key: 'weight',
+      label: __('Weight'),
+      class: 'gl-bg-transparent! gl-text-center',
+      thClass: 'gl-w-12',
     },
     {
       key: 'assignees',
       label: __('Assignees'),
       class: 'gl-bg-transparent! gl-text-right',
-      thClass: 'gl-w-eighth',
+      thClass: 'gl-w-1/8',
     },
   ],
   components: {
@@ -72,6 +78,7 @@ export default {
           ...issue,
           labels: issue?.labels?.nodes || [],
           assignees: issue?.assignees?.nodes || [],
+          weight: issue?.weight || null,
         }));
 
         return {

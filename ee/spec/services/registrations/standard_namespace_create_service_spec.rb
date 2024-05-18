@@ -22,6 +22,7 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
         name: 'New project',
         path: 'project-path',
         visibility_level: Gitlab::VisibilityLevel::PRIVATE,
+        template_name: '',
         initialize_with_readme: 'true'
       }
     end
@@ -116,6 +117,28 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
         expect(GitlabSubscriptions::Trials::ApplyTrialWorker).not_to receive(:perform_async)
 
         expect(execute).to be_success
+      end
+
+      context 'with project template' do
+        let(:project_params) { super().merge(template_name: 'plainhtml') }
+
+        it 'allows for the project to be created' do
+          # rubocop:disable Rails/NegateInclude -- This is ActionController::Parameters
+          expect(::Projects::CreateService).to receive(:new).with(
+            user,
+            an_object_satisfying do |permitted|
+              permitted.include?(:template_name) && !permitted.include?(:initialize_with_readme)
+            end
+          ).once.and_call_original
+          # rubocop:enable Rails/NegateInclude
+
+          expect(::Projects::CreateService).to receive(:new).with(
+            user,
+            an_object_satisfying { |permitted| permitted.include?(:import_data) }
+          ).once.and_call_original
+
+          expect(execute).to be_success
+        end
       end
 
       context 'with trial_discover_page experiment not called' do

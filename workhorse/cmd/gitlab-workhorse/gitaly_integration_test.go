@@ -32,6 +32,8 @@ var (
 	gitalyAddresses []string
 )
 
+const repo1 = "repo-1"
+
 // Convert from tcp://127.0.0.1:8075 to dns scheme variants:
 // * dns:127.0.0.1:8075
 // * dns:///127.0.0.1:8075
@@ -77,22 +79,22 @@ func realGitalyOkBody(t *testing.T, gitalyAddress string) *api.Response {
 	return realGitalyAuthResponse(gitalyAddress, gitOkBody(t))
 }
 
-func ensureGitalyRepository(t *testing.T, apiResponse *api.Response) error {
+func ensureGitalyRepository(_ *testing.T, apiResponse *api.Response) error {
 	ctx, repository, err := gitaly.NewRepositoryClient(context.Background(), apiResponse.GitalyServer)
 	if err != nil {
 		return err
 	}
 
 	// Remove the repository if it already exists, for consistency
-	if _, err := repository.RepositoryServiceClient.RemoveRepository(ctx, &gitalypb.RemoveRepositoryRequest{
+	if _, removeRepoErr := repository.RepositoryServiceClient.RemoveRepository(ctx, &gitalypb.RemoveRepositoryRequest{
 		Repository: &gitalypb.Repository{
 			StorageName:  apiResponse.Repository.StorageName,
 			RelativePath: apiResponse.Repository.RelativePath,
 		},
-	}); err != nil {
-		status, ok := status.FromError(err)
-		if !ok || !(status.Code() == codes.NotFound && status.Message() == "repository does not exist") {
-			return fmt.Errorf("remove repository: %w", err)
+	}); removeRepoErr != nil {
+		status, ok := status.FromError(removeRepoErr)
+		if !ok || !(status.Code() == codes.NotFound && (status.Message() == "repository does not exist" || status.Message() == "repository not found")) {
+			return fmt.Errorf("remove repository: %w", removeRepoErr)
 		}
 
 		// Repository didn't exist.
@@ -174,32 +176,31 @@ func TestAllowedShallowClone(t *testing.T) {
 	}
 }
 
-// Disabled because of the broken master
-// func TestAllowedPush(t *testing.T) {
-// 	skipUnlessRealGitaly(t)
+func TestAllowedPush(t *testing.T) {
+	skipUnlessRealGitaly(t)
 
-// 	for _, gitalyAddress := range gitalyAddresses {
-// 		t.Run(gitalyAddress, func(t *testing.T) {
-// 			// Create the repository in the Gitaly server
-// 			apiResponse := realGitalyOkBody(t, gitalyAddress)
-// 			require.NoError(t, ensureGitalyRepository(t, apiResponse))
+	for _, gitalyAddress := range gitalyAddresses {
+		t.Run(gitalyAddress, func(t *testing.T) {
+			// Create the repository in the Gitaly server
+			apiResponse := realGitalyOkBody(t, gitalyAddress)
+			require.NoError(t, ensureGitalyRepository(t, apiResponse))
 
-// 			// Prepare the test server and backend
-// 			ts := testAuthServer(t, nil, nil, 200, apiResponse)
-// 			ws := startWorkhorseServer(t, ts.URL)
+			// Prepare the test server and backend
+			ts := testAuthServer(t, nil, nil, 200, apiResponse)
+			ws := startWorkhorseServer(t, ts.URL)
 
-// 			// Do the git clone
-// 			tmpDir := t.TempDir()
-// 			cloneCmd := exec.Command("git", "clone", fmt.Sprintf("%s/%s", ws.URL, testRepo), tmpDir)
-// 			runOrFail(t, cloneCmd)
+			// Do the git clone
+			tmpDir := t.TempDir()
+			cloneCmd := exec.Command("git", "clone", fmt.Sprintf("%s/%s", ws.URL, testRepo), tmpDir)
+			runOrFail(t, cloneCmd)
 
-// 			// Perform the git push
-// 			pushCmd := exec.Command("git", "push", fmt.Sprintf("%s/%s", ws.URL, testRepo), fmt.Sprintf("master:%s", newBranch()))
-// 			pushCmd.Dir = tmpDir
-// 			runOrFail(t, pushCmd)
-// 		})
-// 	}
-// }
+			// Perform the git push
+			pushCmd := exec.Command("git", "push", fmt.Sprintf("%s/%s", ws.URL, testRepo), fmt.Sprintf("master:%s", newBranch()))
+			pushCmd.Dir = tmpDir
+			runOrFail(t, pushCmd)
+		})
+	}
+}
 
 func TestAllowedGetGitBlob(t *testing.T) {
 	skipUnlessRealGitaly(t)
@@ -228,6 +229,8 @@ func TestAllowedGetGitBlob(t *testing.T) {
 			)
 
 			resp, body, err := doSendDataRequest(t, "/something", "git-blob", jsonParams)
+			defer func() { _ = resp.Body.Close() }()
+
 			require.NoError(t, err)
 			shortBody := string(body[:len(expectedBody)])
 
@@ -249,7 +252,7 @@ func TestAllowedGetGitArchive(t *testing.T) {
 			require.NoError(t, ensureGitalyRepository(t, apiResponse))
 
 			archivePath := path.Join(t.TempDir(), "my/path")
-			archivePrefix := "repo-1"
+			archivePrefix := repo1
 
 			msg := serializedProtoMessage("GetArchiveRequest", &gitalypb.GetArchiveRequest{
 				Repository: &apiResponse.Repository,
@@ -261,6 +264,8 @@ func TestAllowedGetGitArchive(t *testing.T) {
 			jsonParams := buildGitalyRPCParams(gitalyAddress, rpcArg{"ArchivePath", archivePath}, msg)
 
 			resp, body, err := doSendDataRequest(t, "/archive.tar", "git-archive", jsonParams)
+			defer func() { _ = resp.Body.Close() }()
+
 			require.NoError(t, err)
 			require.Equal(t, 200, resp.StatusCode, "GET %q: status code", resp.Request.URL)
 			requireNginxResponseBuffering(t, "no", resp, "GET %q: nginx response buffering", resp.Request.URL)
@@ -296,7 +301,7 @@ func TestAllowedGetGitArchiveOldPayload(t *testing.T) {
 			require.NoError(t, ensureGitalyRepository(t, apiResponse))
 
 			archivePath := path.Join(t.TempDir(), "my/path")
-			archivePrefix := "repo-1"
+			archivePrefix := repo1
 
 			jsonParams := fmt.Sprintf(
 				`{
@@ -310,6 +315,8 @@ func TestAllowedGetGitArchiveOldPayload(t *testing.T) {
 			)
 
 			resp, body, err := doSendDataRequest(t, "/archive.tar", "git-archive", jsonParams)
+			defer func() { _ = resp.Body.Close() }()
+
 			require.NoError(t, err)
 			require.Equal(t, 200, resp.StatusCode, "GET %q: status code", resp.Request.URL)
 			requireNginxResponseBuffering(t, "no", resp, "GET %q: nginx response buffering", resp.Request.URL)
@@ -352,6 +359,7 @@ func TestAllowedGetGitDiff(t *testing.T) {
 
 			resp, body, err := doSendDataRequest(t, "/something", "git-diff", jsonParams)
 			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
 
 			require.Equal(t, 200, resp.StatusCode, "GET %q: status code", resp.Request.URL)
 			requireNginxResponseBuffering(t, "no", resp, "GET %q: nginx response buffering", resp.Request.URL)
@@ -381,6 +389,7 @@ func TestAllowedGetGitFormatPatch(t *testing.T) {
 
 			resp, body, err := doSendDataRequest(t, "/something", "git-format-patch", jsonParams)
 			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
 
 			require.Equal(t, 200, resp.StatusCode, "GET %q: status code", resp.Request.URL)
 			requireNginxResponseBuffering(t, "no", resp, "GET %q: nginx response buffering", resp.Request.URL)

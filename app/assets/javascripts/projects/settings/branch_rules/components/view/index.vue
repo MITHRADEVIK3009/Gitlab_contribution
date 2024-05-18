@@ -253,6 +253,7 @@ export default {
         class="gl-new-card"
         header-class="gl-new-card-header"
         body-class="gl-new-card-body gl-p-5"
+        data-testid="rule-target-card"
       >
         <template #header>
           <strong>{{ $options.i18n.ruleTarget }}</strong>
@@ -292,6 +293,8 @@ export default {
           :roles="pushAccessLevels.roles"
           :users="pushAccessLevels.users"
           :groups="pushAccessLevels.groups"
+          :empty-state-copy="$options.i18n.allowedToPushEmptyState"
+          :help-text="$options.i18n.allowedToPushDescription"
           data-testid="allowed-to-push-content"
         />
 
@@ -303,6 +306,7 @@ export default {
           :roles="mergeAccessLevels.roles"
           :users="mergeAccessLevels.users"
           :groups="mergeAccessLevels.groups"
+          :empty-state-copy="$options.i18n.allowedToMergeEmptyState"
           is-edit-available
           data-testid="allowed-to-merge-content"
         />
@@ -318,7 +322,7 @@ export default {
           <strong class="gl-ml-2">{{ forcePushAttributes.title }}</strong>
         </div>
 
-        <div class="gl-text-gray-400 gl-mb-2">{{ $options.i18n.forcePushDescription }}</div>
+        <div class="gl-text-secondary gl-mb-2">{{ $options.i18n.forcePushDescription }}</div>
 
         <!-- EE start -->
         <!-- Code Owners -->
@@ -333,7 +337,7 @@ export default {
             <strong class="gl-ml-2">{{ codeOwnersApprovalAttributes.title }}</strong>
           </div>
 
-          <div class="gl-text-gray-400">{{ codeOwnersApprovalAttributes.description }}</div>
+          <div class="gl-text-secondary">{{ codeOwnersApprovalAttributes.description }}</div>
         </div>
       </section>
 
@@ -376,6 +380,7 @@ export default {
           :header-link-title="$options.i18n.statusChecksLinkTitle"
           :header-link-href="statusChecksPath"
           :status-checks="statusChecks"
+          :empty-state-copy="$options.i18n.statusChecksEmptyState"
         />
       </template>
       <!-- EE end -->

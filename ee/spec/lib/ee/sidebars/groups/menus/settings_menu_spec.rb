@@ -31,6 +31,7 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
         context 'when custom_roles feature is licensed' do
           before do
             stub_licensed_features(custom_roles: true)
+            stub_saas_features(gitlab_com_subscriptions: true)
           end
 
           it { is_expected.to be_present }
@@ -46,11 +47,20 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
 
             it { is_expected.not_to be_present }
           end
+
+          context 'when on self-managed' do
+            before do
+              stub_saas_features(gitlab_com_subscriptions: false)
+            end
+
+            it { is_expected.not_to be_present }
+          end
         end
 
         context 'when custom_roles feature is not licensed' do
           before do
             stub_licensed_features(custom_roles: false)
+            stub_saas_features(gitlab_com_subscriptions: true)
           end
 
           it { is_expected.not_to be_present }
@@ -233,6 +243,24 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
           it { is_expected.not_to be_present }
         end
       end
+
+      describe 'Analytics menu' do
+        let(:item_id) { :analytics }
+        let(:feature_enabled) { true }
+
+        before do
+          allow(menu).to receive(:group_analytics_settings_available?).with(user, group).and_return(feature_enabled)
+          menu.configure_menu_items
+        end
+
+        it { is_expected.to be_present }
+
+        context 'when feature is not enabled' do
+          let(:feature_enabled) { false }
+
+          it { is_expected.not_to be_present }
+        end
+      end
     end
 
     context 'for auditor user' do
@@ -310,6 +338,28 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
       end
     end
 
+    context 'when the user is not an admin of the group but has `admin_push_rules` custom ability', feature_category: :permissions do
+      let_it_be(:user) { create(:user) }
+
+      subject { menu.renderable_items.find { |e| e.item_id == item_id } }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :admin_group, group).and_return(false)
+        allow(Ability).to receive(:allowed?).with(user, :admin_push_rules, group).and_return(true)
+      end
+
+      describe 'Repository menu item' do
+        let(:item_id) { :repository }
+
+        it { is_expected.to be_present }
+
+        it 'does not show any other menu items' do
+          expect(menu.renderable_items.length).to equal(1)
+        end
+      end
+    end
+
     context 'when the user is not an owner but has `remove_group` custom ability', feature_category: :permissions do
       let_it_be(:user) { create(:user) }
 
@@ -341,6 +391,50 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?).with(user, :admin_group, group).and_return(false)
         allow(Ability).to receive(:allowed?).with(user, :admin_compliance_framework, group).and_return(true)
+      end
+
+      describe 'General menu item' do
+        let(:item_id) { :general }
+
+        it { is_expected.to be_present }
+
+        it 'does not show any other menu items' do
+          expect(menu.renderable_items.length).to equal(1)
+        end
+      end
+    end
+
+    context 'when the user is not an owner but has `manage_deploy_tokens` custom permission', feature_category: :continuous_delivery do
+      let_it_be(:user) { create(:user) }
+
+      subject { menu.renderable_items.find { |e| e.item_id == item_id } }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :admin_group, group).and_return(false)
+        allow(Ability).to receive(:allowed?).with(user, :manage_deploy_tokens, group).and_return(true)
+      end
+
+      describe 'General menu item' do
+        let(:item_id) { :repository }
+
+        it { is_expected.to be_present }
+
+        it 'does not show any other menu items' do
+          expect(menu.renderable_items.length).to equal(1)
+        end
+      end
+    end
+
+    context 'when the user is not an owner but has `manage_merge_request_settings` custom ability', feature_category: :code_review_workflow do
+      let_it_be(:user) { create(:user) }
+
+      subject { menu.renderable_items.find { |e| e.item_id == item_id } }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :admin_group, group).and_return(false)
+        allow(Ability).to receive(:allowed?).with(user, :manage_merge_request_settings, group).and_return(true)
       end
 
       describe 'General menu item' do

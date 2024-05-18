@@ -4,10 +4,12 @@ import VueApollo from 'vue-apollo';
 import ModelVersionDetail from '~/ml/model_registry/components/model_version_detail.vue';
 import PackageFiles from '~/packages_and_registries/package_registry/components/details/package_files.vue';
 import CandidateDetail from '~/ml/model_registry/components/candidate_detail.vue';
+import ImportArtifactZone from '~/ml/model_registry/components/import_artifact_zone.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { convertCandidateFromGraphql } from '~/ml/model_registry/utils';
+import getPackageFiles from '~/packages_and_registries/package_registry/graphql/queries/get_package_files.query.graphql';
+import { packageFilesQuery } from 'jest/packages_and_registries/package_registry/mock_data';
 import { modelVersionWithCandidate } from '../graphql_mock_data';
-import { makeModelVersion, MODEL_VERSION } from '../mock_data';
 
 Vue.use(VueApollo);
 
@@ -16,114 +18,104 @@ const makeGraphqlModelVersion = (overrides = {}) => {
 };
 
 let wrapper;
-const createWrapper = (modelVersion = modelVersionWithCandidate) => {
-  const apolloProvider = createMockApollo([]);
+const createWrapper = (modelVersion = modelVersionWithCandidate, props = {}, provide = {}) => {
+  const requestHandlers = [
+    [getPackageFiles, jest.fn().mockResolvedValue(packageFilesQuery({ files: [] }))],
+  ];
+
+  const apolloProvider = createMockApollo(requestHandlers);
   wrapper = shallowMount(ModelVersionDetail, {
     apolloProvider,
-    propsData: { modelVersion },
+    propsData: { modelVersion, ...props },
     provide: {
       projectPath: 'path/to/project',
+      canWriteModelRegistry: true,
+      importPath: 'path/to/import',
+      ...provide,
     },
   });
 };
 
 const findPackageFiles = () => wrapper.findComponent(PackageFiles);
 const findCandidateDetail = () => wrapper.findComponent(CandidateDetail);
+const findImportArtifactZone = () => wrapper.findComponent(ImportArtifactZone);
 
 describe('ml/model_registry/components/model_version_detail.vue', () => {
-  describe('When passing modelVersion passed on page load', () => {
-    describe('base behaviour', () => {
-      beforeEach(() => createWrapper(MODEL_VERSION));
+  describe('base behaviour', () => {
+    beforeEach(() => createWrapper());
 
-      it('shows the description', () => {
-        expect(wrapper.text()).toContain(MODEL_VERSION.description);
-      });
+    it('shows the description', () => {
+      expect(wrapper.text()).toContain('A model version description');
+    });
 
-      it('shows the candidate', () => {
-        expect(findCandidateDetail().props('candidate')).toMatchObject(MODEL_VERSION.candidate);
-      });
+    it('shows the candidate', () => {
+      expect(findCandidateDetail().props('candidate')).toMatchObject(
+        convertCandidateFromGraphql(modelVersionWithCandidate.candidate),
+      );
+    });
 
-      it('shows the mlflow label string', () => {
-        expect(wrapper.text()).toContain('MLflow run ID');
-      });
+    it('shows the mlflow label string', () => {
+      expect(wrapper.text()).toContain('MLflow run ID');
+    });
 
-      it('shows the mlflow id', () => {
-        expect(wrapper.text()).toContain(MODEL_VERSION.candidate.info.eid);
-      });
+    it('shows the mlflow id', () => {
+      expect(wrapper.text()).toContain(modelVersionWithCandidate.candidate.eid);
+    });
 
-      it('renders files', () => {
-        expect(findPackageFiles().props()).toEqual({
-          packageId: 'gid://gitlab/Packages::Package/12',
-          projectPath: 'path/to/project',
-          packageType: 'ml_model',
-          canDelete: false,
-        });
+    it('renders files', () => {
+      expect(findPackageFiles().props()).toEqual({
+        packageId: 'gid://gitlab/Packages::Package/12',
+        projectPath: 'path/to/project',
+        packageType: 'ml_model',
+        canDelete: true,
+        deleteAllFiles: true,
       });
     });
 
-    describe('if package does not exist', () => {
-      beforeEach(() => createWrapper(makeModelVersion({ packageId: 0 })));
-
-      it('does not render files', () => {
-        expect(findPackageFiles().exists()).toBe(false);
-      });
-    });
-
-    describe('if model version does not have description', () => {
-      beforeEach(() => createWrapper(makeModelVersion({ description: null })));
-
-      it('renders no description provided label', () => {
-        expect(wrapper.text()).toContain('No description provided');
+    it('renders import artifact zone', () => {
+      expect(findImportArtifactZone().props()).toEqual({
+        path: 'path/to/import',
       });
     });
   });
 
-  describe('When passing modelVersion fetched from graphql', () => {
-    describe('base behaviour', () => {
-      beforeEach(() => createWrapper());
+  describe('if package does not exist', () => {
+    beforeEach(() => createWrapper(makeGraphqlModelVersion({ packageId: 0 })));
 
-      it('shows the description', () => {
-        expect(wrapper.text()).toContain('A model version description');
-      });
-
-      it('shows the candidate', () => {
-        expect(findCandidateDetail().props('candidate')).toMatchObject(
-          convertCandidateFromGraphql(modelVersionWithCandidate.candidate),
-        );
-      });
-
-      it('shows the mlflow label string', () => {
-        expect(wrapper.text()).toContain('MLflow run ID');
-      });
-
-      it('shows the mlflow id', () => {
-        expect(wrapper.text()).toContain(modelVersionWithCandidate.candidate.eid);
-      });
-
-      it('renders files', () => {
-        expect(findPackageFiles().props()).toEqual({
-          packageId: 'gid://gitlab/Packages::Package/12',
-          projectPath: 'path/to/project',
-          packageType: 'ml_model',
-          canDelete: false,
-        });
-      });
+    it('does not render files', () => {
+      expect(findPackageFiles().exists()).toBe(false);
     });
+  });
 
-    describe('if package does not exist', () => {
-      beforeEach(() => createWrapper(makeGraphqlModelVersion({ packageId: 0 })));
+  describe('if permission does not exist', () => {
+    beforeEach(() => createWrapper(undefined, undefined, { canWriteModelRegistry: false }));
 
-      it('does not render files', () => {
-        expect(findPackageFiles().exists()).toBe(false);
-      });
+    it('does not render import artifact zone', () => {
+      expect(findImportArtifactZone().exists()).toBe(false);
     });
+  });
 
-    describe('if model version does not have description', () => {
-      beforeEach(() => createWrapper(makeGraphqlModelVersion({ description: null })));
+  describe('if import path does not exist', () => {
+    beforeEach(() => createWrapper(undefined, undefined, { importPath: undefined }));
 
-      it('renders no description provided label', () => {
-        expect(wrapper.text()).toContain('No description provided');
-      });
+    it('does not render import artifact zone', () => {
+      expect(findImportArtifactZone().exists()).toBe(false);
+    });
+  });
+
+  describe('if artifact import is allowed', () => {
+    beforeEach(() => createWrapper(undefined, { allowArtifactImport: false }));
+
+    it('does not render import artifact zone', () => {
+      expect(findImportArtifactZone().exists()).toBe(false);
+    });
+  });
+
+  describe('if model version does not have description', () => {
+    beforeEach(() => createWrapper(makeGraphqlModelVersion({ description: null })));
+
+    it('renders no description provided label', () => {
+      expect(wrapper.text()).toContain('No description provided');
     });
   });
 });

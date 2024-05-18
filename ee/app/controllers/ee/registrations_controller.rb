@@ -27,7 +27,7 @@ module EE
       ::Gitlab::Tracking.event(
         self.class.name,
         'render_registration_page',
-        label: onboarding_status.preregistration_tracking_label
+        label: preregistration_tracking_label
       )
     end
 
@@ -133,7 +133,7 @@ module EE
 
     override :identity_verification_enabled?
     def identity_verification_enabled?
-      resource.identity_verification_enabled?
+      resource.signup_identity_verification_enabled?
     end
 
     override :identity_verification_redirect_path
@@ -194,8 +194,8 @@ module EE
       ::Arkose::Settings.enabled?(user: user, user_agent: request.user_agent)
     end
 
-    override :registration_tracking_label
-    def registration_tracking_label
+    override :preregistration_tracking_label
+    def preregistration_tracking_label
       onboarding_status.preregistration_tracking_label
     end
 

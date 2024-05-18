@@ -523,6 +523,44 @@ describe('List component', () => {
     );
   });
 
+  describe('invalid policies', () => {
+    it('emits that a policy is invalid when there are deprecated properties in scan result policies that are not "type: scan_result_policy"', async () => {
+      mountWrapper({
+        handlers: {
+          projectScanResultPolicies: projectScanResultPolicies([
+            { ...mockProjectScanResultPolicy, deprecatedProperties: ['test', 'test1'] },
+          ]),
+        },
+      });
+      await waitForPromises();
+      expect(wrapper.emitted('has-invalid-policies')).toEqual([[true]]);
+    });
+
+    it('does not emit that a policy is invalid when there are deprecated properties in scan result policies that are "type: scan_result_policy"', async () => {
+      mountWrapper({
+        handlers: {
+          projectScanResultPolicies: projectScanResultPolicies([
+            { ...mockProjectScanResultPolicy, deprecatedProperties: ['scan_result_policy'] },
+          ]),
+        },
+      });
+      await waitForPromises();
+      expect(wrapper.emitted('has-invalid-policies')).toEqual(undefined);
+    });
+
+    it('does not emit that a policy is invalid when there are no deprecated properties', async () => {
+      mountWrapper({
+        handlers: {
+          projectScanResultPolicies: projectScanResultPolicies([
+            { ...mockProjectScanResultPolicy, deprecatedProperties: [] },
+          ]),
+        },
+      });
+      await waitForPromises();
+      expect(wrapper.emitted('has-invalid-policies')).toEqual(undefined);
+    });
+  });
+
   describe('breaking changes icon', () => {
     it('does not render breaking changes icon when flag is disabled', async () => {
       mountWrapper();
@@ -534,14 +572,8 @@ describe('List component', () => {
       expect(icons.at(0).props('name')).toBe('check-circle-filled');
     });
 
-    it('does not render breaking changes icon when flag is enabled but there are no deprecated properties', async () => {
-      mountWrapper({
-        provide: {
-          glFeatures: {
-            securityPoliciesBreakingChanges: true,
-          },
-        },
-      });
+    it('does not render breaking changes icon when there are no deprecated properties', async () => {
+      mountWrapper();
 
       await waitForPromises();
 
@@ -551,13 +583,8 @@ describe('List component', () => {
       expect(icons.at(0).props('name')).toBe('check-circle-filled');
     });
 
-    it('renders breaking changes icon when flag is enabled but there are deprecated properties', async () => {
+    it('renders breaking changes icon when there are deprecated properties', async () => {
       mountWrapper({
-        provide: {
-          glFeatures: {
-            securityPoliciesBreakingChanges: true,
-          },
-        },
         handlers: {
           projectScanResultPolicies: projectScanResultPolicies([
             {

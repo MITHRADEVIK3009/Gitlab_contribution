@@ -3,10 +3,10 @@
 module Epics
   module EpicLinks
     class CreateService < IssuableLinks::CreateService
+      extend ::Gitlab::Utils::Override
+
       def execute
-        unless can?(current_user, :create_epic_tree_relation, issuable)
-          return error(issuables_not_found_message, 404)
-        end
+        return error(issuables_not_found_message, 404) unless can_access_epic_link?
 
         if issuable.max_hierarchy_depth_achieved?
           return error("This epic cannot be added. One or more epics would "\
@@ -23,17 +23,21 @@ module Epics
 
       private
 
+      def can_access_epic_link?(epic = issuable, action: :create)
+        return true if params[:synced_epic]
+
+        can?(current_user, :"#{action}_epic_tree_relation", epic)
+      end
+
       def create_single_link
         child_epic = referenced_issuables.first
-
-        unless can?(current_user, :admin_epic_tree_relation, child_epic)
-          return error(issuables_not_found_message, 404)
-        end
+        return error(issuables_not_found_message, 404) unless can_access_epic_link?(child_epic, action: :admin)
 
         previous_parent_epic = child_epic.parent
 
         if linkable_epic?(child_epic) && set_child_epic(child_epic)
           create_notes(child_epic, previous_parent_epic)
+          update_inherited_dates(child_epic, affected_epics([previous_parent_epic, child_epic]))
           success(created_references: [child_epic])
         else
           error(child_epic.errors.map(&:message).to_sentence, 409)
@@ -41,7 +45,7 @@ module Epics
       end
 
       def affected_epics(epics)
-        [issuable, epics].flatten.uniq
+        [issuable, epics].flatten.compact.uniq
       end
 
       def relate_issuables(referenced_epic)
@@ -58,7 +62,7 @@ module Epics
       end
 
       def create_notes(referenced_epic, previous_parent_epic)
-        return if importing?(referenced_epic, issuable)
+        return if importing?(referenced_epic, issuable) || params[:synced_epic]
 
         SystemNoteService.change_epics_relation(issuable, referenced_epic, current_user, 'relate_epic')
 
@@ -114,7 +118,7 @@ module Epics
       end
 
       def can_link_epic?(epic)
-        return true if can?(current_user, :admin_epic_tree_relation, epic)
+        return true if can_access_epic_link?(epic, action: :admin)
 
         epic.errors.add(:parent, _("This epic cannot be added. You don't have access to perform this action."))
 
@@ -122,7 +126,7 @@ module Epics
       end
 
       def create_synced_work_item_link!(child_epic)
-        return true unless issuable.group.epic_sync_to_work_item_enabled?
+        return true if params[:synced_epic]
         return true unless issuable.work_item && child_epic.work_item
 
         response = ::WorkItems::ParentLinks::CreateService
@@ -154,6 +158,25 @@ module Epics
 
       def importing?(epic, issuable)
         epic.importing? || issuable.try(:importing?)
+      end
+
+      def skip_epic_dates_syncing?
+        params[:synced_epic] && Feature.enabled?(:work_items_rolledup_dates, issuable.group)
+      end
+
+      def update_inherited_dates(child_epic, epics)
+        return unless update_epic_dates?(epics)
+
+        child_epic.run_after_commit_or_now do
+          ::Epics::UpdateDatesService.new(epics).execute
+        end
+      end
+
+      override :update_epic_dates?
+      def update_epic_dates?(_affected_epics)
+        return false if skip_epic_dates_syncing?
+
+        super
       end
     end
   end

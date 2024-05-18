@@ -55,7 +55,6 @@ module Sbom
           Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
             attribute_name: "spdx_identifier_#{index}",
             order_expression: direction == "desc" ? sql.desc : sql.asc,
-            distinct: false,
             sql_type: 'text'
           )
         end
@@ -121,6 +120,7 @@ module Sbom
     scope :with_source, -> { includes(:source) }
     scope :with_version, -> { includes(:component_version) }
     scope :with_pipeline_project_and_namespace, -> { preload(pipeline: { project: :namespace }) }
+    scope :with_vulnerabilities, -> { preload(:vulnerabilities) }
     scope :with_component_source_version_and_project, -> do
       includes(:component, :source, :component_version, :project)
     end

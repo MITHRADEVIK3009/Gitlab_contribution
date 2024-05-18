@@ -13,34 +13,25 @@ module Gitlab
         WILDCARD_NESTED_PATTERN = "**/*"
 
         def initialize(clause)
-          # Remove this variable when FF `ci_support_rules_exists_paths_and_project` is removed
-          @clause = clause
-
-          if complex_exists_enabled?
-            @globs = Array(clause[:paths])
-            @project_path = clause[:project]
-            @ref = clause[:ref]
-          else
-            @globs = Array(clause)
-          end
+          @globs = Array(clause[:paths])
+          @project_path = clause[:project]
+          @ref = clause[:ref]
 
           @top_level_only = @globs.all?(&method(:top_level_glob?))
         end
 
         def satisfied_by?(_pipeline, context)
-          if complex_exists_enabled? && @project_path
-            # Return early to avoid redundant Gitaly calls
-            return false unless @globs.any?
+          # Return early to avoid redundant Gitaly calls
+          return false unless @globs.any?
 
-            context = change_context(context)
-          end
+          context = change_context(context) if @project_path
 
           paths = worktree_paths(context)
           exact_globs, extension_globs, pattern_globs = separate_globs(context)
 
           exact_matches?(paths, exact_globs) ||
             matches_extension?(paths, extension_globs) ||
-            pattern_matches?(paths, pattern_globs)
+            pattern_matches?(paths, pattern_globs, context)
         end
 
         private
@@ -54,8 +45,7 @@ module Gitlab
 
         def expand_globs(context)
           @globs.map do |glob|
-            # TODO: Replace w/ `expand_value(glob, context)` when FF `ci_support_rules_exists_paths_and_project` removed
-            ExpandVariables.expand_existing(glob, -> { context.variables_hash })
+            expand_value(glob, context)
           end
         end
 
@@ -95,7 +85,24 @@ module Gitlab
           end
         end
 
-        def pattern_matches?(paths, pattern_globs)
+        def pattern_matches?(paths, pattern_globs, context)
+          if ::Feature.disabled?(:ci_rules_exists_pattern_matches_cache, context.project)
+            return legacy_pattern_matches?(paths, pattern_globs)
+          end
+
+          comparisons = 0
+
+          pattern_globs.any? do |glob|
+            Gitlab::SafeRequestStore.fetch("ci_rules_exists_pattern_matches_#{context.project&.id}_#{glob}") do
+              paths.any? do |path|
+                comparisons += 1
+                comparisons > MAX_PATTERN_COMPARISONS || pattern_match?(glob, path)
+              end
+            end
+          end
+        end
+
+        def legacy_pattern_matches?(paths, pattern_globs)
           comparisons = 0
 
           pattern_globs.any? do |glob|
@@ -112,19 +119,19 @@ module Gitlab
 
         # matches glob patterns that only match files in the top level directory
         def top_level_glob?(glob)
-          !glob.include?('/') && !glob.include?('**')
+          glob.exclude?('/') && glob.exclude?('**')
         end
 
         # matches glob patterns that have no metacharacters for File#fnmatch?
         def exact_glob?(glob)
-          !glob.include?('*') && !glob.include?('?') && !glob.include?('[') && !glob.include?('{')
+          glob.exclude?('*') && glob.exclude?('?') && glob.exclude?('[') && glob.exclude?('{')
         end
 
         # matches glob patterns like **/*.js or **/*.so.1 to optimize with path.end_with?('.js')
         def extension_glob?(glob)
           without_nested = without_wildcard_nested_pattern(glob)
 
-          without_nested.start_with?('.') && !without_nested.include?('/') && exact_glob?(without_nested)
+          without_nested.start_with?('.') && without_nested.exclude?('/') && exact_glob?(without_nested)
         end
 
         def without_wildcard_nested_pattern(glob)
@@ -193,15 +200,6 @@ module Gitlab
 
         def expand_value(value, context)
           ExpandVariables.expand_existing(value, -> { context.variables_hash })
-        end
-
-        def complex_exists_enabled?
-          # We do not need to check the FF `ci_support_rules_exists_paths_and_project` here.
-          # Instead, we can simply check if the value is a Hash because it can only be a Hash
-          # if the FF was on when `Entry::Rules::Rule::Exists` was composed. The entry is
-          # always composed before we reach this point. This also ensures we have the correct
-          # value type before processing, which is safer.
-          @clause.is_a?(Hash)
         end
       end
     end

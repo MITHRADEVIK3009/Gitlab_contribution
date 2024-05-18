@@ -12,14 +12,13 @@ module EE
 
         before_action only: [:show] do
           push_frontend_feature_flag(:merge_trains_skip_train, @project)
+          push_frontend_feature_flag(:merge_trains_viz, @project)
         end
 
         before_action only: [:edit] do
           if can?(current_user, :fill_in_merge_request_template, project)
             push_frontend_feature_flag(:fill_in_mr_template, project)
           end
-
-          push_frontend_feature_flag(:approval_rules_drawer, @project)
         end
 
         before_action :authorize_read_pipeline!, only: [:metrics_reports]

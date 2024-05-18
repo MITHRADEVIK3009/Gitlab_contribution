@@ -35,10 +35,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     allow(Gitlab::InternalEvents).to receive(:track_event)
     allow(Gitlab::Tracking::AiTracking).to receive(:track_event)
 
-    stub_feature_flags(claude_3_code_generation_opus: false)
-    stub_feature_flags(claude_3_code_generation_sonnet: false)
-    stub_feature_flags(claude_3_code_generation_haiku: false)
-
     allow_next_instance_of(API::Helpers::GlobalIds::Generator) do |generator|
       allow(generator).to receive(:generate).with(authorized_user).and_return([global_instance_id, global_user_id])
     end
@@ -194,6 +190,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
     before do
       allow(Gitlab::ApplicationRateLimiter).to receive(:threshold).and_return(0)
+      allow(CloudConnector::AvailableServices).to receive_message_chain(:find_by_name,
+        :access_token).and_return(token)
     end
 
     shared_examples 'code completions endpoint' do
@@ -382,10 +380,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
         }
       end
 
-      before do
-        allow(Gitlab::Llm::AiGateway::Client).to receive(:access_token).and_return(token)
-      end
-
       context 'when user belongs to a namespace with an active code suggestions purchase' do
         let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
 
@@ -413,9 +407,9 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               PREFIX
             end
 
-            let(:prompt) do
+            let(:system_prompt) do
               <<~PROMPT.chomp
-                Human: You are a tremendously accurate and skilled coding autocomplete agent. We want to generate new Python code inside the
+                You are a tremendously accurate and skilled coding autocomplete agent. We want to generate new Python code inside the
                 file 'test.py' based on instructions from the user.
                 Here are a few examples of successfully generated code:
 
@@ -478,24 +472,28 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
                 Return new code enclosed in <new_code></new_code> tags. We will then insert this at the {{cursor}} position.
                 If you are not able to write code based on the given instructions return an empty result like <new_code></new_code>.
-
-                Generate the best possible code based on instructions.
-
-                Assistant: <new_code>
               PROMPT
+            end
+
+            let(:prompt) do
+              [
+                { role: :system, content: system_prompt },
+                { role: :user, content: 'Generate the best possible code based on instructions.' },
+                { role: :assistant, content: '<new_code>' }
+              ]
             end
 
             it 'sends requests to the code generation endpoint' do
               expected_body = body.merge(
                 model_provider: 'anthropic',
-                prompt_version: 2,
+                prompt_version: 3,
                 prompt: prompt,
                 current_file: {
                   file_name: file_name,
                   content_above_cursor: prefix,
                   content_below_cursor: ''
                 },
-                model_name: 'claude-2.1'
+                model_name: 'claude-3-sonnet-20240229'
               )
               expect(Gitlab::Workhorse)
                 .to receive(:send_url)
@@ -570,9 +568,9 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               PREFIX
             end
 
-            let(:prompt) do
+            let(:system_prompt) do
               <<~PROMPT.chomp
-                Human: You are a tremendously accurate and skilled coding autocomplete agent. We want to generate new Python code inside the
+                You are a tremendously accurate and skilled coding autocomplete agent. We want to generate new Python code inside the
                 file 'test.py' based on instructions from the user.
                 Here are a few examples of successfully generated code:
 
@@ -635,24 +633,28 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
                 Return new code enclosed in <new_code></new_code> tags. We will then insert this at the {{cursor}} position.
                 If you are not able to write code based on the given instructions return an empty result like <new_code></new_code>.
-
-                Generate the best possible code based on instructions.
-
-                Assistant: <new_code>
               PROMPT
+            end
+
+            let(:prompt) do
+              [
+                { role: :system, content: system_prompt },
+                { role: :user, content: 'Generate the best possible code based on instructions.' },
+                { role: :assistant, content: '<new_code>' }
+              ]
             end
 
             it 'sends requests to the code generation endpoint' do
               expected_body = body.merge(
                 model_provider: 'anthropic',
-                prompt_version: 2,
+                prompt_version: 3,
                 prompt: prompt,
                 current_file: {
                   file_name: file_name,
                   content_above_cursor: prefix,
                   content_below_cursor: ""
                 },
-                model_name: 'claude-2.1'
+                model_name: 'claude-3-sonnet-20240229'
               )
 
               expect(Gitlab::Workhorse)
@@ -754,17 +756,23 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     context 'when authorized' do
       let(:current_user) { authorized_user }
       let(:expected_expiration) { Time.now.to_i + 3600 }
+      let(:headers) { {} }
+      let(:base_headers) do
+        {
+          'X-Gitlab-Global-User-Id' => global_user_id,
+          'X-Gitlab-Instance-Id' => global_instance_id,
+          'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
+          'X-Gitlab-Realm' => gitlab_realm,
+          'X-Gitlab-Version' => Gitlab.version_info.to_s
+        }
+      end
+
       let(:expected_response) do
         {
           'base_url' => 'https://cloud.gitlab.com/ai',
           'expires_at' => expected_expiration,
           'token' => an_instance_of(String),
-          'headers' => {
-            'X-Gitlab-Global-User-Id' => global_user_id,
-            'X-Gitlab-Instance-Id' => global_instance_id,
-            'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
-            'X-Gitlab-Realm' => gitlab_realm
-          }
+          'headers' => base_headers.merge(headers)
         }
       end
 
@@ -776,11 +784,31 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
         end
       end
 
-      it 'returns direct access details', :freeze_time do
-        post_api
+      context 'when user belongs to a namespace with an active code suggestions purchase' do
+        let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
 
-        expect(response).to have_gitlab_http_status(:created)
-        expect(json_response).to match(expected_response)
+        let(:headers) do
+          {
+            'X-Gitlab-Saas-Namespace-Ids' => '',
+            'X-Gitlab-Saas-Duo-Pro-Namespace-Ids' => add_on_purchase.namespace_id.to_s
+          }
+        end
+
+        before_all do
+          add_on_purchase.namespace.add_reporter(authorized_user)
+          create(
+            :gitlab_subscription_user_add_on_assignment,
+            user: authorized_user,
+            add_on_purchase: add_on_purchase
+          )
+        end
+
+        it 'returns direct access details', :freeze_time do
+          post_api
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response).to match(expected_response)
+        end
       end
 
       context 'when not SaaS' do

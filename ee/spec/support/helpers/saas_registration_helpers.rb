@@ -7,7 +7,6 @@ module SaasRegistrationHelpers
   include IdentityVerificationHelpers
   include SubscriptionPortalHelpers
   include EmailHelpers
-  include IdentityVerificationHelpers
 
   def user
     User.find_by(email: user_email)
@@ -42,7 +41,8 @@ module SaasRegistrationHelpers
 
   def expect_to_be_on_page_for(group)
     expect(page).to have_current_path(group_path(group), ignore_query: true)
-    expect(page).to have_content('You have been granted Developer access to group Test Group')
+    expect(page)
+      .to have_content('You have been granted access to the Test Group group with the following role: Developer')
   end
 
   def confirm_account
@@ -266,10 +266,6 @@ module SaasRegistrationHelpers
       expect(page).to have_content('GitLab is better with colleagues!')
       expect(page).to have_content('Congratulations on creating your project')
     end
-  end
-
-  def expect_to_be_in_continuous_onboarding
-    expect(page).to have_content 'Get started with GitLab'
   end
 
   def expect_to_see_group_and_project_creation_form

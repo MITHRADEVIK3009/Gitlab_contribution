@@ -24,10 +24,10 @@ module EE
         mount_mutation ::Mutations::Geo::Registries::Update, alpha: { milestone: '16.1' }
         mount_mutation ::Mutations::Geo::Registries::BulkUpdate, alpha: { milestone: '16.4' }
         mount_mutation ::Mutations::GitlabSubscriptions::Activate
-        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Create, alpha: { milestone: '16.3' }
-        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Remove, alpha: { milestone: '16.3' }
-        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkCreate, alpha: { milestone: '16.11' }
-        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkRemove, alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Create
+        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Remove
+        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkCreate
+        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkRemove
         mount_mutation ::Mutations::Projects::SetLocked
         mount_mutation ::Mutations::Iterations::Create
         mount_mutation ::Mutations::Iterations::Update
@@ -66,6 +66,8 @@ module EE
         mount_mutation ::Mutations::Boards::Epics::Create
         mount_mutation ::Mutations::Boards::Lists::UpdateLimitMetrics
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Create, alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Update, alpha: { milestone: '17.0' }
+        mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Destroy, alpha: { milestone: '17.0' }
         mount_mutation ::Mutations::InstanceSecurityDashboard::AddProject
         mount_mutation ::Mutations::InstanceSecurityDashboard::RemoveProject
         mount_mutation ::Mutations::DastOnDemandScans::Create
@@ -82,7 +84,6 @@ module EE
         mount_mutation ::Mutations::DastScannerProfiles::Update
         mount_mutation ::Mutations::DastScannerProfiles::Delete
         mount_mutation ::Mutations::DastSiteTokens::Create
-        mount_mutation ::Mutations::Namespaces::IncreaseStorageTemporarily
         mount_mutation ::Mutations::QualityManagement::TestCases::Create
         mount_mutation ::Mutations::Analytics::DevopsAdoption::EnabledNamespaces::Enable
         mount_mutation ::Mutations::Analytics::DevopsAdoption::EnabledNamespaces::BulkEnable
@@ -102,6 +103,7 @@ module EE
         mount_mutation ::Mutations::Projects::SetComplianceFramework
         mount_mutation ::Mutations::Projects::ProjectSettingsUpdate, alpha: { milestone: '16.9' }
         mount_mutation ::Mutations::Projects::InitializeProductAnalytics
+        mount_mutation ::Mutations::Projects::ProductAnalyticsProjectSettingsUpdate
         mount_mutation ::Mutations::SecurityPolicy::CommitScanExecutionPolicy
         mount_mutation ::Mutations::SecurityPolicy::AssignSecurityPolicyProject
         mount_mutation ::Mutations::SecurityPolicy::UnassignSecurityPolicyProject
@@ -190,6 +192,10 @@ module EE
         mount_mutation ::Mutations::AuditEvents::Instance::EventTypeFilters::Create,
           alpha: { milestone: '17.0' }
         mount_mutation ::Mutations::AuditEvents::Instance::EventTypeFilters::Delete,
+          alpha: { milestone: '17.0' }
+        mount_mutation ::Mutations::AuditEvents::Group::NamespaceFilters::Create,
+          alpha: { milestone: '17.0' }
+        mount_mutation ::Mutations::AuditEvents::Group::NamespaceFilters::Delete,
           alpha: { milestone: '17.0' }
 
         prepend(Types::DeprecatedMutations)

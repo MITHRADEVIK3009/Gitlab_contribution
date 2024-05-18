@@ -2,6 +2,7 @@
 stage: Create
 group: Code Review
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: "Use the GitLab CLI (glab) to perform common GitLab actions in your terminal."
 ---
 
 # GitLab CLI - `glab`
@@ -69,14 +70,16 @@ glab mr merge
 - [`glab user`](https://gitlab.com/gitlab-org/cli/-/tree/main/docs/source/user)
 - [`glab variable`](https://gitlab.com/gitlab-org/cli/-/tree/main/docs/source/variable)
 
-## GitLab Duo commands
+## Git suggestions
 
-The GitLab CLI also provides support for GitLab Duo AI/ML powered features. These include:
+The GitLab CLI includes Git suggestions, powered by [GitLab Duo](../../user/ai_features.md).
+
+To ask questions about `git` commands while you work, type:
 
 - [`glab ask`](https://gitlab.com/gitlab-org/cli/-/tree/main/docs/source/ask)
 
-Use `glab ask` to ask questions about `git` commands. It can help you remember a
-command you forgot, or provide suggestions on how to run commands to perform other tasks.
+The `glab ask` command can help you remember a command you forgot,
+or provide suggestions on how to run commands to perform other tasks.
 
 ## Install the CLI
 

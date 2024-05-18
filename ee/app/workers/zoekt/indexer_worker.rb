@@ -12,7 +12,7 @@ module Zoekt
     include ApplicationWorker
     prepend ::Geo::SkipSecondary
 
-    data_consistency :always
+    data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency -- This worker updates data
     include Gitlab::ExclusiveLeaseHelpers
 
     feature_category :global_search
@@ -23,7 +23,7 @@ module Zoekt
     concurrency_limit -> { 30 if Feature.enabled?(:zoekt_limit_indexing_concurrency) }
 
     def perform(project_id, options = {})
-      return unless ::Feature.enabled?(:index_code_with_zoekt)
+      return unless ::Gitlab::CurrentSettings.zoekt_indexing_enabled?
       return unless ::License.feature_available?(:zoekt_code_search)
 
       project = Project.find_by_id(project_id)
@@ -33,7 +33,7 @@ module Zoekt
       return true if project.empty_repo?
 
       in_lock("#{self.class.name}/#{project_id}", ttl: (TIMEOUT + 1.minute), retries: 0) do
-        force = !!options['force'] || random_force_reindexing?
+        force = !!options['force'] || random_force_reindexing?(project)
 
         project.repository.update_zoekt_index!(force: force)
       end
@@ -47,8 +47,8 @@ module Zoekt
     private
 
     # This is needed as a temporary band-aid solution for https://gitlab.com/gitlab-org/gitlab/-/issues/435765
-    def random_force_reindexing?
-      return false if Feature.disabled?(:zoekt_random_force_reindexing, type: :ops)
+    def random_force_reindexing?(project)
+      return false if Feature.disabled?(:zoekt_random_force_reindexing, project, type: :ops)
 
       rand * 100 <= REINDEXING_CHANCE_PERCENTAGE
     end

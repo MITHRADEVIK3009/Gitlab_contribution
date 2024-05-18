@@ -19,10 +19,6 @@ RSpec.describe 'Filter issues by iteration', :js, feature_category: :team_planni
   let_it_be(:iteration_2_issue) { create(:issue, project: project, iteration: iteration_2) }
   let_it_be(:no_iteration_issue) { create(:issue, project: project) }
 
-  before do
-    stub_feature_flags(or_issuable_queries: false)
-  end
-
   shared_examples 'filters by iteration' do
     context 'when iterations are not available' do
       before do
@@ -164,6 +160,7 @@ RSpec.describe 'Filter issues by iteration', :js, feature_category: :team_planni
 
     before_all do
       group.add_developer(user)
+      create(:callout, feature_name: :board_add_new_column_trigger_popover, user: user)
     end
 
     before do

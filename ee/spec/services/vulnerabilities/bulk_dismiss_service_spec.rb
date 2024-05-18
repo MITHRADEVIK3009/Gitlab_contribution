@@ -125,11 +125,16 @@ RSpec.describe Vulnerabilities::BulkDismissService, feature_category: :vulnerabi
         let_it_be(:vulnerability_ids) { vulnerabilities.map(&:id) }
 
         it 'does not introduce N+1 queries' do
-          queries = ActiveRecord::QueryRecorder.new do
-            service.execute
+          control = ActiveRecord::QueryRecorder.new do
+            described_class.new(user, vulnerability_ids, comment, dismissal_reason).execute
           end
 
-          expect(queries.count).to eq(14)
+          new_vulnerability = create(:vulnerability, :with_findings, project: project)
+          vulnerability_ids << new_vulnerability.id
+
+          expect do
+            described_class.new(user, vulnerability_ids, comment, dismissal_reason).execute
+          end.not_to exceed_query_limit(control)
         end
       end
 

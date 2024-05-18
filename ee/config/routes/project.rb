@@ -48,7 +48,8 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
         resource :learn_gitlab, only: :show, controller: :learn_gitlab, param: :project_id do
           member do
-            get :onboarding
+            # Deprecated route, remove with https://gitlab.com/gitlab-org/gitlab/-/issues/461231
+            get :onboarding, to: redirect('%{namespace_id}/%{project_id}/-/learn_gitlab')
           end
         end
 
@@ -115,7 +116,6 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           get :count
         end
         resources :dependencies, only: [:index]
-        resources :licenses, only: [:index]
 
         resources :feature_flags, param: :iid do
           resources :feature_flag_issues, only: [:index, :create, :destroy], as: 'issues', path: 'issues'

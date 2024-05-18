@@ -1,11 +1,12 @@
 import { GlFilteredSearchToken } from '@gitlab/ui';
 import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
-import { DATE_RANGES, PRESET_TYPES } from 'ee/roadmap/constants';
+import { DATE_RANGES, PRESET_TYPES, PROGRESS_WEIGHT, MILESTONES_ALL } from 'ee/roadmap/constants';
 
 import { dateFromString } from 'helpers/datetime_helpers';
 import {
   OPERATORS_IS,
   OPERATORS_IS_NOT,
+  OPERATORS_IS_NOT_OR,
   TOKEN_TITLE_AUTHOR,
   TOKEN_TITLE_CONFIDENTIAL,
   TOKEN_TITLE_LABEL,
@@ -53,7 +54,7 @@ export const mockShellWidth = 2000;
 
 export const mockItemWidth = 180;
 
-export const mockSortedBy = 'start_date_asc';
+export const mockSortedBy = 'START_DATE_ASC';
 
 export const basePath = '/groups/gitlab-org/-/epics.json';
 
@@ -138,6 +139,12 @@ export const mockTimeframeWeeksAppend = [
   new Date(2018, 1, 25),
   new Date(2018, 2, 4),
 ];
+
+const mockTimeframeWeeks = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.CURRENT_QUARTER,
+  presetType: PRESET_TYPES.WEEKS,
+  initialDate: mockTimeframeInitialDate,
+});
 
 const OCT_11_2020 = dateFromString('Oct 11 2020');
 export const mockWeekly = {
@@ -1043,10 +1050,10 @@ export const mockAuthorTokenConfig = {
   type: TOKEN_TYPE_AUTHOR,
   icon: 'user',
   title: TOKEN_TITLE_AUTHOR,
-  unique: true,
+  unique: false,
   symbol: '@',
   token: UserToken,
-  operators: OPERATORS_IS_NOT,
+  operators: OPERATORS_IS_NOT_OR,
   recentSuggestionsStorageKey: 'gitlab-org-epics-recent-tokens-author_username',
   fetchUsers: expect.any(Function),
   preloadedUsers: [],
@@ -1060,7 +1067,7 @@ export const mockLabelTokenConfig = {
   unique: false,
   symbol: '~',
   token: LabelToken,
-  operators: OPERATORS_IS_NOT,
+  operators: OPERATORS_IS_NOT_OR,
   recentSuggestionsStorageKey: 'gitlab-org-epics-recent-tokens-label_name',
   fetchLabels: expect.any(Function),
 };
@@ -1122,4 +1129,19 @@ export const mockGroupTokenConfig = {
   token: GroupToken,
   operators: OPERATORS_IS,
   fullPath: 'gitlab-org',
+};
+
+export const mockLocalRoadmapSettings = {
+  filterParams: {},
+  sortedBy: 'START_DATE_ASC',
+  bufferSize: 0,
+  epicsState: 'all',
+  timeframe: mockTimeframeWeeks,
+  timeframeRangeType: DATE_RANGES.CURRENT_QUARTER,
+  progressTracking: PROGRESS_WEIGHT,
+  milestonesType: MILESTONES_ALL,
+  isShowingMilestones: true,
+  isShowingLabels: false,
+  presetType: PRESET_TYPES.WEEKS,
+  isProgressTrackingActive: true,
 };

@@ -6,8 +6,6 @@ module Gitlab
       module Concerns
         module AiDependent
           def prompt
-            return { prompt: base_prompt } unless provider_prompt_class
-
             provider_prompt_class.prompt(prompt_options)
           end
 
@@ -45,10 +43,6 @@ module Gitlab
             ai_provider_name = ai_request.class.name.demodulize.underscore.to_sym
 
             self.class::PROVIDER_PROMPT_CLASSES[ai_provider_name]
-          end
-
-          def base_prompt
-            raise NotImplementedError
           end
         end
       end

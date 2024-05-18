@@ -80,8 +80,6 @@ module EE
       attribute :future_subscriptions, ::Gitlab::Database::Type::IndifferentJsonb.new
       validates :future_subscriptions, json_schema: { filename: 'future_subscriptions' }
 
-      validates :required_instance_ci_template, presence: true, allow_nil: true
-
       validates :geo_node_allowed_ips, length: { maximum: 255 }, presence: true
       validate :check_geo_node_allowed_ips
 
@@ -108,7 +106,7 @@ module EE
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 10.days.to_i }
 
       validates :git_rate_limit_users_allowlist,
-        length: { maximum: 100, message: -> (object, data) { _("exceeds maximum length (100 usernames)") } },
+        length: { maximum: 100, message: ->(object, data) { _("exceeds maximum length (100 usernames)") } },
         allow_nil: false,
         user_existence: true,
         if: :git_rate_limit_users_allowlist_changed?

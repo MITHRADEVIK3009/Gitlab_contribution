@@ -401,7 +401,7 @@ For example:
 #### Go from source files to public pages
 
 With GitLab [Route Maps](../review_apps/index.md#route-maps), you can go directly
-from source files to public pages in the environment set for Review Apps.
+from source files to public pages in the environment set for review apps.
 
 ### Stopping an environment
 
@@ -480,22 +480,11 @@ stop_review:
 #### Run a pipeline job when environment is stopped
 
 > - Feature flag `environment_stop_actions_include_all_finished_deployments` [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/435128) in GitLab 16.9. Disabled by default.
-
-FLAG:
-On self-managed GitLab, by default this feature is not available. To make it available, an administrator can [enable the feature flag](../../administration/feature_flags.md) named `environment_stop_actions_include_all_finished_deployments`.
-On GitLab.com and GitLab Dedicated, this feature is not available.
+> - Feature flag `environment_stop_actions_include_all_finished_deployments` [removed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/150932) in GitLab 17.0.
 
 You can define a stop job for the environment with an [`on_stop` action](../yaml/index.md#environmenton_stop) in the environment's deploy job.
 
-If `environment_stop_actions_include_all_finished_deployments` is disabled:
-
-- The stop jobs of successful deployments in the latest successful pipeline are run when an environment is stopped.
-
-If `environment_stop_actions_include_all_finished_deployments` is enabled:
-
-- The stop jobs of finished deployments in the latest finished pipeline are run when an environment is stopped.
-
-  A deployment or pipeline is _finished_ if it has the successful, canceled, or failed status.
+The stop jobs of finished deployments in the latest finished pipeline are run when an environment is stopped. A deployment or pipeline is _finished_ if it has the successful, canceled, or failed status.
 
 Prerequisites:
 
@@ -617,7 +606,7 @@ manually.
 
 There may be times when you want to stop an environment without running the defined
 [`on_stop`](../yaml/index.md#environmenton_stop) action. For example, you want to delete many
-environments without using [compute quota](../pipelines/cicd_minutes.md).
+environments without using [compute quota](../pipelines/compute_minutes.md).
 
 To stop an environment without running the defined `on_stop` action, execute the
 [Stop an environment API](../../api/environments.md#stop-an-environment) with the parameter
@@ -795,7 +784,9 @@ problematic deployment, they can roll back to a previous stable version.
 
 GitLab Auto Rollback eases this workflow by automatically triggering a rollback when a
 [critical alert](../../operations/incident_management/alerts.md)
-is detected. GitLab selects and redeploys the most recent successful deployment.
+is detected. 
+For GitLab to select the appropriate environment for the rollback, the alert should contain a `gitlab_environment_name` key with the name of the environment.
+GitLab selects and redeploys the most recent successful deployment.
 
 Limitations of GitLab Auto Rollback:
 
@@ -957,7 +948,7 @@ See [Deployment-only access to protected environments](protected_environments.md
 - [Dashboard for Kubernetes](kubernetes_dashboard.md)
 - [Downstream pipelines for deployments](../pipelines/downstream_pipelines.md#downstream-pipelines-for-deployments)
 - [Deploy to multiple environments with GitLab CI/CD (blog post)](https://about.gitlab.com/blog/2021/02/05/ci-deployment-and-environments/)
-- [Review Apps](../review_apps/index.md)
+- [Review apps](../review_apps/index.md)
 - [Protected environments](protected_environments.md)
 - [Environments Dashboard](../environments/environments_dashboard.md)
 - [Deployment safety](deployment_safety.md#restrict-write-access-to-a-critical-environment)
@@ -1059,7 +1050,7 @@ To fix this, use one of the following solutions:
 - Ensure the variable exists in the pipeline. Review the
   [limitation on supported variables](../variables/where_variables_can_be_used.md#gitlab-ciyml-file).
 
-#### If you get this error on Review Apps
+#### If you get this error on review apps
 
 For example, if you have the following in your `.gitlab-ci.yml`:
 

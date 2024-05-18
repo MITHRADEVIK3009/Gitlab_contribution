@@ -34,6 +34,7 @@ ignore_design_attributes:
   - iid
   - description_html
   - cached_markdown_version
+  - imported_from
 
 ignore_version_attributes:
   - id

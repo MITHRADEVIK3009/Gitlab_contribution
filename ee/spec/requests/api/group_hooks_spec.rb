@@ -63,6 +63,43 @@ RSpec.describe API::GroupHooks, :aggregate_failures, feature_category: :webhooks
       { push_events: true, confidential_note_events: nil }
     end
 
+    context 'when group does not have a project' do
+      it 'returns error' do
+        post api("#{hook_uri}/test/push_events", user, admin_mode: user.admin?), params: {}
+
+        expect(response).to have_gitlab_http_status(:unprocessable_entity)
+        expect(json_response['message']).to eq('Ensure the group has a project with commits.')
+      end
+    end
+
+    context 'when group has a project' do
+      let_it_be(:project) { create(:project, :repository, group: group) }
+
+      it_behaves_like 'test web-hook endpoint'
+    end
+
     it_behaves_like 'web-hook API endpoints with branch-filter', '/projects/:id'
+  end
+
+  describe 'with admin_web_hook custom role' do
+    before do
+      stub_licensed_features(custom_roles: true)
+      sign_in(user)
+    end
+
+    let_it_be(:user) { create(:user) }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:role) { create(:member_role, :guest, :admin_web_hook, namespace: group) }
+    let_it_be(:membership) { create(:group_member, :guest, member_role: role, user: user, group: group) }
+    let_it_be(:group_hook) { create(:group_hook, group: group, url: 'http://example.test/') }
+
+    let(:hook) { create(:group_hook, group: group) }
+    let(:list_url) { "/groups/#{group.id}/hooks" }
+    let(:get_url) { "/groups/#{group.id}/hooks/#{group_hook.id}" }
+    let(:add_url) { "/groups/#{group.id}/hooks" }
+    let(:edit_url) { "/groups/#{group.id}/hooks/#{group_hook.id}" }
+    let(:delete_url) { "/groups/#{group.id}/hooks/#{hook.id}" }
+
+    it_behaves_like 'web-hook API endpoints with admin_web_hook custom role'
   end
 end

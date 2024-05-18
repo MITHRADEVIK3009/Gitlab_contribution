@@ -11,7 +11,7 @@ RSpec.describe GitlabSchema.types['Note'], feature_category: :team_planning do
       body
       body_html
       award_emoji
-      confidential
+      imported
       internal
       created_at
       discussion

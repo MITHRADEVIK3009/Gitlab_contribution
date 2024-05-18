@@ -59,6 +59,13 @@ The console is in the toolbox pod. Refer to our [Kubernetes cheat sheet](https:/
 
 To exit the console, type: `quit`.
 
+### Disable autocompletion
+
+Ruby autocompletion can slow down the terminal. If you want to:
+
+- Disable autocompletion, run `Reline.autocompletion = IRB.conf[:USE_AUTOCOMPLETE] = false`.
+- Re-enable autocompletion, run `Reline.autocompletion = IRB.conf[:USE_AUTOCOMPLETE] = true`.
+
 ## Enable Active Record logging
 
 You can enable output of Active Record debug logging in the Rails console
@@ -321,7 +328,7 @@ D, [2020-03-05T17:03:24.696493 #910] DEBUG -- :   User Load (2.1ms)  SELECT "use
 
 Give the following a try:
 
-- `User.find_by(email: 'admin@example.com')`
+- `User.find_by(username: 'root')`
 - `User.where.not(admin: true)`
 - `User.where('created_at < ?', 7.days.ago)`
 

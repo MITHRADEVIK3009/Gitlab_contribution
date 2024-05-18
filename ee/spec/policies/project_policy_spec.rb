@@ -730,25 +730,14 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       it { is_expected.to be_disallowed(:create_vulnerability_feedback) }
       it { is_expected.to be_disallowed(:update_vulnerability_feedback) }
       it { is_expected.to be_disallowed(:destroy_vulnerability_feedback) }
-
-      context "with `disable_developer_access_to_admin_vulnerability` disabled" do
-        before do
-          stub_feature_flags(disable_developer_access_to_admin_vulnerability: false)
-        end
-
-        it { is_expected.to be_allowed(:read_vulnerability_feedback) }
-        it { is_expected.to be_allowed(:create_vulnerability_feedback) }
-        it { is_expected.to be_allowed(:update_vulnerability_feedback) }
-        it { is_expected.to be_allowed(:destroy_vulnerability_feedback) }
-      end
     end
 
     where(permission: %i[
-            read_vulnerability_feedback
+      read_vulnerability_feedback
             create_vulnerability_feedback
             update_vulnerability_feedback
             destroy_vulnerability_feedback
-          ])
+    ])
 
     with_them do
       context 'with admin' do
@@ -1386,9 +1375,45 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   context 'visual review bot' do
     let(:current_user) { Users::Internal.visual_review_bot }
 
-    it { expect_allowed(:create_note) }
+    it { expect_disallowed(:create_note) }
     it { expect_disallowed(:read_note) }
     it { expect_disallowed(:resolve_note) }
+  end
+
+  context 'when push_rules is not enabled by the current license' do
+    before do
+      stub_licensed_features(push_rules: false)
+    end
+
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:change_push_rules) }
+  end
+
+  context 'when push_rules is enabled by the current license' do
+    before do
+      stub_licensed_features(push_rules: true)
+    end
+
+    let(:current_user) { maintainer }
+
+    context 'when the user is an admin', :enable_admin_mode do
+      let(:current_user) { admin }
+
+      it { is_expected.to be_allowed(:change_push_rules) }
+    end
+
+    context 'when the user is a maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:change_push_rules) }
+    end
+
+    context 'when the user is a developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.to be_disallowed(:change_push_rules) }
+    end
   end
 
   context 'commit_committer_check is not enabled by the current license' do
@@ -1425,7 +1450,45 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:current_user) { developer }
 
       it { is_expected.not_to be_allowed(:change_commit_committer_check) }
-      it { is_expected.to be_allowed(:read_commit_committer_check) }
+      it { is_expected.not_to be_allowed(:read_commit_committer_check) }
+    end
+  end
+
+  context 'when commit_committer_name_check is not enabled by the current license' do
+    before do
+      stub_licensed_features(commit_committer_name_check: false)
+    end
+
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:read_commit_committer_name_check) }
+    it { is_expected.to be_disallowed(:change_commit_committer_name_check) }
+  end
+
+  context 'when commit_committer_name_check is enabled by the current license' do
+    before do
+      stub_licensed_features(commit_committer_name_check: true)
+    end
+
+    context 'when the user is an admin', :enable_admin_mode do
+      let(:current_user) { admin }
+
+      it { is_expected.to be_allowed(:read_commit_committer_name_check) }
+      it { is_expected.to be_allowed(:change_commit_committer_name_check) }
+    end
+
+    context 'when the user is a maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:read_commit_committer_name_check) }
+      it { is_expected.to be_allowed(:change_commit_committer_name_check) }
+    end
+
+    context 'the user is a developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.to be_disallowed(:read_commit_committer_name_check) }
+      it { is_expected.to be_disallowed(:change_commit_committer_name_check) }
     end
   end
 
@@ -1463,7 +1526,41 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:current_user) { developer }
 
       it { is_expected.not_to be_allowed(:change_reject_unsigned_commits) }
-      it { is_expected.to be_allowed(:read_reject_unsigned_commits) }
+      it { is_expected.not_to be_allowed(:read_reject_unsigned_commits) }
+    end
+  end
+
+  context 'when reject_non_dco_commits is not enabled by the current license' do
+    before do
+      stub_licensed_features(reject_non_dco_commits: false)
+    end
+
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:change_reject_non_dco_commits) }
+  end
+
+  context 'when reject_non_dco_commits is enabled by the current license' do
+    before do
+      stub_licensed_features(reject_non_dco_commits: true)
+    end
+
+    context 'when the user is an admin', :enable_admin_mode do
+      let(:current_user) { admin }
+
+      it { is_expected.to be_allowed(:change_reject_non_dco_commits) }
+    end
+
+    context 'when the user is a maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:change_reject_non_dco_commits) }
+    end
+
+    context 'when the user is a developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.to be_disallowed(:change_reject_non_dco_commits) }
     end
   end
 
@@ -2107,7 +2204,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       let(:all_read_analytics_permissions) do
         %i[
-        read_project_merge_request_analytics
+          read_project_merge_request_analytics
         read_code_review_analytics
         read_cycle_analytics
         read_issue_analytics
@@ -2657,7 +2754,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           stub_licensed_features(licensed_features.merge(custom_roles: false))
         end
 
-        it { is_expected.to be_disallowed(*allowed_abilities) }
+        it { expect_disallowed(*allowed_abilities) }
       end
 
       context 'with custom_roles license enabled' do
@@ -2671,12 +2768,12 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
               create_member_role(group_member_guest)
             end
 
-            it { is_expected.to be_allowed(*allowed_abilities) }
-            it { is_expected.to be_disallowed(*disallowed_abilities) }
+            it { expect_allowed(*allowed_abilities) }
+            it { expect_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
-            it { is_expected.to be_disallowed(*allowed_abilities) }
+            it { expect_disallowed(*allowed_abilities) }
           end
         end
 
@@ -2686,12 +2783,12 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
               create_member_role(project_member_guest)
             end
 
-            it { is_expected.to be_allowed(*allowed_abilities) }
-            it { is_expected.to be_disallowed(*disallowed_abilities) }
+            it { expect_allowed(*allowed_abilities) }
+            it { expect_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
-            it { is_expected.to be_disallowed(*allowed_abilities) }
+            it { expect_disallowed(*allowed_abilities) }
           end
         end
       end
@@ -2838,6 +2935,33 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:allowed_abilities) { [:admin_push_rules] }
 
       it_behaves_like 'custom roles abilities'
+
+      context 'when push rules feature is enabled' do
+        before do
+          stub_licensed_features(
+            custom_roles: true,
+            push_rules: true,
+            commit_committer_check: true,
+            commit_committer_name_check: true,
+            reject_unsigned_commits: true,
+            reject_non_dco_commits: true
+          )
+
+          create_member_role(group_member_guest)
+        end
+
+        it do
+          expect_allowed(
+            :change_push_rules,
+            :read_commit_committer_check,
+            :change_commit_committer_check,
+            :change_commit_committer_name_check,
+            :read_reject_unsigned_commits,
+            :change_reject_unsigned_commits,
+            :change_reject_non_dco_commits
+          )
+        end
+      end
     end
 
     context 'for a member role with `custom_compliance_frameworks` true' do
@@ -2846,6 +2970,49 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:allowed_abilities) { [:admin_compliance_framework] }
 
       it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a member role with `admin_web_hook` true' do
+      let(:member_role_abilities) { { admin_web_hook: true } }
+      let(:allowed_abilities) { [:admin_web_hook, :read_web_hook] }
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a member role with `manage_deploy_tokens` true' do
+      let(:member_role_abilities) { { manage_deploy_tokens: true } }
+      let(:allowed_abilities) { [:manage_deploy_tokens, :read_deploy_token, :create_deploy_token, :destroy_deploy_token] }
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a custom role with the `manage_merge_request_settings` ability' do
+      let(:member_role_abilities) { { manage_merge_request_settings: true } }
+      let(:allowed_abilities) do
+        [
+          :manage_merge_request_settings,
+          :edit_approval_rule,
+          :modify_approvers_rules,
+          :modify_merge_request_author_setting,
+          :modify_merge_request_committer_setting
+        ]
+      end
+
+      it_behaves_like 'custom roles abilities'
+
+      context 'when `target_branch_rules` feature is available' do
+        let(:licensed_features) { { target_branch_rules: true } }
+        let(:allowed_abilities) { [:admin_target_branch_rule] }
+
+        it_behaves_like 'custom roles abilities'
+      end
+
+      context 'when `merge_request_approvers` feature is available' do
+        let(:licensed_features) { { merge_request_approvers: true } }
+        let(:allowed_abilities) { [:admin_merge_request_approval_settings] }
+
+        it_behaves_like 'custom roles abilities'
+      end
     end
   end
 
@@ -3284,14 +3451,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:current_user) { developer }
 
       it { is_expected.to be_disallowed(:admin_vulnerability) }
-
-      context "with `disable_developer_access_to_admin_vulnerability` disabled" do
-        before do
-          stub_feature_flags(disable_developer_access_to_admin_vulnerability: false)
-        end
-
-        it { is_expected.to be_allowed(:admin_vulnerability) }
-      end
     end
 
     context "with maintainer" do
@@ -3506,7 +3665,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let_it_be_with_reload(:group) { create(:group_with_plan, plan: :premium_plan) }
 
       context 'when container is a group with AI enabled' do
-        include_context 'with ai chat enabled for group on SaaS'
+        include_context 'with duo features enabled and ai chat available for group on SaaS'
 
         context 'when user is a member of the group' do
           before do
@@ -3797,20 +3956,25 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   describe 'enable_pre_receive_secret_detection' do
     using RSpec::Parameterized::TableSyntax
 
-    where(:pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
-      project | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
-      project | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
-      project | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
-      project | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
-      false   | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
-      false   | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
-      false   | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
-      false   | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
+    where(:dedicated_instance, :pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
+      false | project | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
+      false | project | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
+      false | project | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      false | project | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false   | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false   | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false   | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      false | false   | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
+      true  | false   | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
+      true  | false   | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
+      true  | false   | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+      true  | false   | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
     end
 
     with_them do
       before do
         stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
+        stub_application_setting(gitlab_dedicated_instance: dedicated_instance)
       end
 
       it { is_expected.to match_expected_result }

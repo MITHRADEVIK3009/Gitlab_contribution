@@ -143,8 +143,12 @@ module QA
         end
       end
 
-      it 'displays security reports in the group security dashboard', :smoke,
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348038' do
+      it 'displays security reports in the group security dashboard',
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348038',
+        quarantine: {
+          type: :stale,
+          issue: "https://gitlab.com/gitlab-org/gitlab/-/issues/461959"
+        } do
         push_security_reports
         project.visit!
         wait_for_pipeline_success
@@ -232,12 +236,7 @@ module QA
       context 'for dependency scanning' do
         it(
           'displays the Dependency List',
-          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348035',
-          quarantine: {
-            issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/457496',
-            type: :stale,
-            only: { subdomain: /(staging.)?/, domain: 'gitlab' }
-          }
+          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348035'
         ) do
           commit_scan_files(fixture_json: cyclonedx_json, ci_yaml_content: dependency_scan_yaml)
           project.visit!

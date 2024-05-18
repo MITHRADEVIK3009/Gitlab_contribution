@@ -276,45 +276,6 @@ RSpec.describe Gitlab::Elastic::Indexer, feature_category: :global_search do
         end
       end
 
-      context 'when add_hashed_root_namespace_id_to_commits migration is not complete' do
-        before do
-          set_elasticsearch_migration_to(:add_hashed_root_namespace_id_to_commits, including: false)
-        end
-
-        it 'runs the indexer without --hashed-root-namespace-id flag' do
-          gitaly_connection_data = {
-            storage: project.repository_storage,
-            limit_file_size: Gitlab::CurrentSettings.elasticsearch_indexed_file_size_limit_kb.kilobytes
-          }.merge(Gitlab::GitalyClient.connection_data(project.repository_storage))
-
-          expect_popen.with(
-            [
-              TestEnv.indexer_bin_path,
-              "--timeout=#{described_class::TIMEOUT}s",
-              "--visibility-level=#{project.visibility_level}",
-              "--project-id=#{project.id}",
-              '--search-curation',
-              "--from-sha=#{expected_from_sha}",
-              "--to-sha=#{to_sha}",
-              "--full-path=#{project.full_path}",
-              "--repository-access-level=#{project.repository_access_level}",
-              "--schema-version-blob=2308",
-              "--traversal-ids=#{project.namespace_ancestry}",
-              "#{project.repository.disk_path}.git"
-            ],
-            nil,
-            hash_including(
-              'GITALY_CONNECTION_INFO' => gitaly_connection_data.to_json,
-              'ELASTIC_CONNECTION_INFO' => elasticsearch_config.except(:index_name_wikis).to_json,
-              'RAILS_ENV' => Rails.env,
-              'CORRELATION_ID' => Labkit::Correlation::CorrelationId.current_id
-            )
-          ).and_return(popen_success)
-
-          indexer.run
-        end
-      end
-
       context 'when add_schema_version_to_commits is not finished' do
         before do
           set_elasticsearch_migration_to(:add_schema_version_to_commits, including: false)
@@ -554,12 +515,11 @@ RSpec.describe Gitlab::Elastic::Indexer, feature_category: :global_search do
           sha_for_reset = nil
 
           change_wiki_and_index(project) do
-            sha_for_reset = project.wiki.repository.create_file(user, '12', '', message: '12', branch_name: 'master')
-            project.wiki.repository.create_file(user, '23', '', message: '23', branch_name: 'master')
+            sha_for_reset = project.wiki.repository.create_file(user, '12.md', '', message: '12', branch_name: 'master')
+            project.wiki.repository.create_file(user, '23.md', '', message: '23', branch_name: 'master')
           end
-
-          expect(indexed_wiki_paths_for('12')).to include('12')
-          expect(indexed_wiki_paths_for('23')).to include('23')
+          expect(indexed_wiki_paths_for('12')).to include('12.md')
+          expect(indexed_wiki_paths_for('23')).to include('23.md')
 
           project.index_status.update!(last_wiki_commit: '____________')
 
@@ -567,8 +527,8 @@ RSpec.describe Gitlab::Elastic::Indexer, feature_category: :global_search do
             project.wiki.repository.write_ref('master', sha_for_reset)
           end
 
-          expect(indexed_wiki_paths_for('12')).to include('12')
-          expect(indexed_wiki_paths_for('23')).not_to include('23')
+          expect(indexed_wiki_paths_for('12')).to include('12.md')
+          expect(indexed_wiki_paths_for('23')).not_to include('23.md')
         end
       end
 

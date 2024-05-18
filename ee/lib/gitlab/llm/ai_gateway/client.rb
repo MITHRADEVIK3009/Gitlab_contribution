@@ -4,6 +4,8 @@ module Gitlab
   module Llm
     module AiGateway
       class Client
+        extend ::Gitlab::Utils::Override
+
         include ::Gitlab::Llm::Concerns::ExponentialBackoff
         include ::Gitlab::Llm::Concerns::EventTracking
         include ::Gitlab::Llm::Concerns::AvailableModels
@@ -21,6 +23,8 @@ module Gitlab
 
         ConnectionError = Class.new(StandardError)
 
+        # TODO: will be updated/removed after all occurrences of `CloudConnector::AccessService` are replaced
+        # with `CloudConnector::AvailableServices` for all features: Duo Chat, Code Suggestions, X-Ray, DocsClient
         def self.access_token(scopes:)
           ::CloudConnector::AccessService.new.access_token(audience: JWT_AUDIENCE, scopes: scopes)
         end
@@ -42,8 +46,8 @@ module Gitlab
 
           logger.info_or_debug(user, message: "Received response from AI Gateway", response: response["response"])
 
-          track_prompt_size(token_size(prompt))
-          track_response_size(token_size(response["response"]))
+          track_prompt_size(token_size(prompt), provider(options))
+          track_response_size(token_size(response["response"]), provider(options))
 
           response
         end
@@ -62,8 +66,8 @@ module Gitlab
           if response.success?
             logger.info_or_debug(user, message: "Received response from AI Gateway", response: response_body)
 
-            track_prompt_size(token_size(prompt))
-            track_response_size(token_size(response_body))
+            track_prompt_size(token_size(prompt), provider(options))
+            track_response_size(token_size(response_body), provider(options))
 
             response_body
           else
@@ -79,7 +83,7 @@ module Gitlab
         attr_reader :user, :logger, :tracking_context
 
         def perform_completion_request(prompt:, options:)
-          logger.info(message: "Performing request to AI Gateway", options: options)
+          logger.info_or_debug(user, message: "Performing request to AI Gateway", prompt: prompt, options: options)
           timeout = options.delete(:timeout) || DEFAULT_TIMEOUT
 
           Gitlab::HTTP.post(
@@ -104,7 +108,6 @@ module Gitlab
 
         def request_headers
           {
-            'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
             'X-Gitlab-Authentication-Type' => 'oidc',
             'Authorization' => "Bearer #{chat_access_token}",
             'Content-Type' => 'application/json',
@@ -113,7 +116,7 @@ module Gitlab
         end
 
         def chat_access_token
-          self.class.access_token(scopes: [:duo_chat])
+          ::CloudConnector::AvailableServices.find_by_name(:duo_chat).access_token(user)
         end
         strong_memoize_attr :chat_access_token
 
@@ -158,17 +161,18 @@ module Gitlab
         def model(options)
           return options[:model] if options[:model].present?
 
-          if Feature.enabled?(:ai_claude_3_sonnet, user)
-            CLAUDE_3_SONNET
-          else
-            DEFAULT_MODEL
-          end
+          CLAUDE_3_SONNET
         end
 
         def provider(options)
           AVAILABLE_MODELS.find do |_, models|
             models.include?(model(options))
           end&.first
+        end
+
+        override :tracking_class_name
+        def tracking_class_name(provider)
+          TRACKING_CLASS_NAMES.fetch(provider)
         end
       end
     end

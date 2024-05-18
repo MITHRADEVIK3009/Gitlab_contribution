@@ -907,6 +907,18 @@ RSpec.describe Epics::UpdateService, feature_category: :portfolio_management do
               end
             end
 
+            context 'with epic color' do
+              let_it_be_with_reload(:epic) { create(:epic, group: group, color: '#ffffff') }
+
+              let(:opts) { { color: ::Epic::DEFAULT_COLOR } }
+
+              before do
+                create(:color, work_item: epic.work_item, color: epic.color)
+              end
+
+              it_behaves_like 'syncs all data from an epic to a work item'
+            end
+
             context 'description tasks' do
               context 'when marking a task as done' do
                 let_it_be(:description) { '- [ ] Task' }
@@ -935,9 +947,7 @@ RSpec.describe Epics::UpdateService, feature_category: :portfolio_management do
 
                 context 'when saving to the work item fails' do
                   before do
-                    allow_next_found_instance_of(::WorkItem) do |instance|
-                      allow(instance).to receive(:update!).and_raise(ActiveRecord::RecordInvalid.new)
-                    end
+                    allow(work_item).to receive(:save!).and_raise(ActiveRecord::RecordInvalid.new)
                   end
 
                   it 'does not update the epic or the work item' do
@@ -953,16 +963,6 @@ RSpec.describe Epics::UpdateService, feature_category: :portfolio_management do
 
                     expect(epic.reload.description).to eq('- [ ] Task')
                     expect(work_item.reload.description).to eq('- [ ] Task')
-                  end
-                end
-
-                context 'when feature flag is disabled' do
-                  before do
-                    stub_feature_flags(sync_epic_to_work_item: false)
-                  end
-
-                  it 'does not propagate changes' do
-                    expect { subject }.to change { epic.reload.description }.and not_change { work_item.reload.description }
                   end
                 end
               end
@@ -992,16 +992,6 @@ RSpec.describe Epics::UpdateService, feature_category: :portfolio_management do
                 end
               end
             end
-
-            context 'when feature flag is disabled' do
-              before do
-                stub_feature_flags(sync_epic_to_work_item: false)
-              end
-
-              it 'does not propagate changes' do
-                expect { subject }.to change { epic.reload.title }.and not_change { work_item.reload.title }
-              end
-            end
           end
 
           context 'when changes are invalid', :aggregate_failures do
@@ -1015,7 +1005,7 @@ RSpec.describe Epics::UpdateService, feature_category: :portfolio_management do
 
         it 'does not propagate the update to the work item and resets the epic updates on an error' do
           allow_next_found_instance_of(::WorkItem) do |instance|
-            allow(instance).to receive(:update!).and_raise(ActiveRecord::RecordInvalid.new)
+            allow(instance).to receive(:save!).and_raise(ActiveRecord::RecordInvalid.new)
           end
 
           expect(Gitlab::EpicWorkItemSync::Logger).to receive(:error)

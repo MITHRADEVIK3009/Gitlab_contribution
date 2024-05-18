@@ -14,12 +14,13 @@ export default {
     },
     count: {
       type: Number,
-      required: true,
+      required: false,
+      default: null,
     },
   },
   data() {
     return {
-      open: this.count > 0,
+      open: true,
     };
   },
   computed: {
@@ -35,6 +36,11 @@ export default {
           section: this.title.toLowerCase(),
         },
       );
+    },
+  },
+  watch: {
+    count(newVal) {
+      this.open = newVal > 0;
     },
   },
   methods: {
@@ -54,6 +60,7 @@ export default {
         category="tertiary"
         class="gl-mr-3"
         :aria-label="toggleButtonLabel"
+        :disabled="count === 0"
         data-testid="section-toggle-button"
         @click="toggleOpen"
       />

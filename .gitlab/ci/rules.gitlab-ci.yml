@@ -62,9 +62,6 @@
 .if-merge-request-targeting-stable-branch: &if-merge-request-targeting-stable-branch
   if: '($CI_MERGE_REQUEST_EVENT_TYPE == "merged_result" || $CI_MERGE_REQUEST_EVENT_TYPE == "detached") && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^[\d-]+-stable(-ee|-jh)?$/'
 
-.if-merge-request-labels-run-in-ruby: &if-merge-request-labels-run-in-ruby
-  if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline:run-in-ruby\d+(_\d)*/'
-
 .if-merge-request-labels-as-if-foss: &if-merge-request-labels-as-if-foss
   if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline:run-as-if-foss/'
 
@@ -154,6 +151,9 @@
 
 .if-dot-com-gitlab-org-merge-request: &if-dot-com-gitlab-org-merge-request
   if: '$CI_SERVER_HOST == "gitlab.com" && $CI_PROJECT_NAMESPACE == "gitlab-org" && ($CI_MERGE_REQUEST_EVENT_TYPE == "merged_result" || $CI_MERGE_REQUEST_EVENT_TYPE == "detached")'
+
+.if-dot-com-gitlab-org-ee-tag: &if-dot-com-gitlab-org-ee-tag
+  if: '$CI_SERVER_HOST == "gitlab.com" && $CI_PROJECT_PATH == "gitlab-org/gitlab" && $CI_COMMIT_TAG =~ /^v?[\d]+\.[\d]+\.[\d]+[\d\w-]*-ee$/'
 
 .if-ruby-branch: &if-ruby-branch
   if: '$CI_COMMIT_BRANCH =~ /^ruby\d+(_\d)*$/ || $CI_MERGE_REQUEST_LABELS =~ /pipeline:run-in-ruby\d+(_\d)*/'
@@ -344,7 +344,6 @@
   - "{,ee/,jh/}{,spec/}app/models/ci/build_trace_chunks/redis{,_base,_trace_chunks}{,_spec}.rb"
   - "{,ee/,jh/}{,spec/}lib/{,ee/,jh/}gitlab/usage_data_counters/{hll_redis_counter,redis_counter}{,_spec}.rb"
   - "{,ee/,jh/}{,spec/}lib/{,ee/,jh/}gitlab/usage/metrics/instrumentations/redis{_metric,hll_metric}{,_spec}.rb"
-  - "{,ee/,jh/}{,spec/}lib/{,ee/,jh/}gitlab/usage/metrics/aggregates/sources/redis_hll{,_spec}.rb"
   - "{,ee/,jh/}{,spec/}lib/{,ee/,jh/}gitlab/merge_requests/mergeability/redis_interface{,_spec}.rb"
   - "{,ee/,jh/}{,spec/}lib/{,ee/,jh/}gitlab/markdown_cache/redis/*.rb"
   - "{,ee/,jh/}{,spec/}lib/{,ee/,jh/}gitlab/redis/**/*.rb"
@@ -945,10 +944,9 @@
 # When new minor release tag is pushed, re-tag gdk image with pattern ignored by registry cleanup
 .build-images:rules:retag-gdk-image:
   rules:
-    - !reference [".qa:rules:package-and-test-never-run", rules]
-    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.0-ee$/ && $CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_SERVER_HOST == "gitlab.com" && $CI_PROJECT_PATH == "gitlab-org/gitlab" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.0-ee$/ && $CI_PIPELINE_SOURCE == "push"'
     # In case gdk base tag is updated via backport mr, make sure we retag it with stable prefix as well
-    - if: '$CI_MERGE_REQUEST_IID && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^[\d-]+-stable-ee$/'
+    - if: '$CI_SERVER_HOST == "gitlab.com" && $CI_PROJECT_PATH == "gitlab-org/gitlab" && $CI_MERGE_REQUEST_IID && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^[\d-]+-stable-ee$/'
       changes:
         - qa/gdk/Dockerfile.gdk
 
@@ -970,6 +968,9 @@
     # Run tests automatically for MRs that touch QA files
     - <<: *if-merge-request
       changes: *qa-patterns
+    # Run tests automatically for MRs that touch GITALY_SERVER_VERSION
+    - <<: *if-merge-request
+      changes: *gitaly-patterns
     # Otherwise, only run tests after the MR is approved
     - <<: *if-merge-request-not-approved
       when: never
@@ -1579,6 +1580,9 @@
     - <<: *if-merge-request-targeting-stable-branch
       changes: *setup-test-env-patterns
       allow_failure: true
+     # Run tests automatically for MRs that touch GITALY_SERVER_VERSION
+    - <<: *if-merge-request
+      changes: *gitaly-patterns
     - <<: *if-merge-request
       # Certain components trigger a rebuild of the e2e GDK image so we want to test it too
       changes: *gdk-component-patterns
@@ -1701,9 +1705,14 @@
     - <<: *if-merge-request-labels-run-all-e2e
     - <<: *if-force-ci
       when: manual
+    - <<: *if-merge-request-labels-pipeline-expedite
+      when: never
     # Run tests automatically for MRs that touch QA files
     - <<: *if-merge-request
       changes: *qa-patterns
+    # Run tests automatically for MRs that touch GITALY_SERVER_VERSION
+    - <<: *if-merge-request
+      changes: *gitaly-patterns
     # Otherwise, only run tests after the MR is approved
     - <<: *if-merge-request-not-approved
       when: never
@@ -1935,15 +1944,17 @@
 
 .rails:rules:single-db:
   rules:
+    - <<: *if-default-branch-schedule-nightly
     - <<: *if-merge-request-labels-run-single-db
     - <<: *if-merge-request-labels-pipeline-expedite
       when: never
     - if: '$ENABLE_RSPEC_SINGLE_DB == "true"'
+    - <<: *if-merge-request-not-approved
+      when: never
     - <<: *if-merge-request
       changes: *db-patterns
     - <<: *if-merge-request
       changes: *decomposed-db-models-patterns
-    - <<: *if-default-branch-schedule-nightly
 
 .rails:rules:single-db-ee:
   rules:
@@ -1963,15 +1974,17 @@
 
 .rails:rules:single-db-ci-connection:
   rules:
+    - <<: *if-default-branch-schedule-nightly
     - <<: *if-merge-request-labels-run-single-db
     - <<: *if-merge-request-labels-pipeline-expedite
       when: never
     - if: '$ENABLE_RSPEC_SINGLE_DB_CI_CONNECTION == "true"'
+    - <<: *if-merge-request-not-approved
+      when: never
     - <<: *if-merge-request
       changes: *db-patterns
     - <<: *if-merge-request
       changes: *decomposed-db-models-patterns
-    - <<: *if-default-branch-schedule-nightly
 
 .rails:rules:single-db-ci-connection-ee:
   rules:
@@ -2042,15 +2055,21 @@
     - <<: *if-default-refs
       changes: *db-patterns
 
-# Reverse rules compared to .rails:rules:ee-and-foss-default-rules
-#
-# See CI specs in spec/dot_gitlab_ci/rules_spec.rb for details.
-.rails:rules:rspec-predictive:
+# Union rules of:
+#   .rails:rules:rspec-predictive
+#   .rails:rules:rspec-predictive:single-db
+#   .rails:rules:rspec-predictive:single-db-ci-connection
+.rails:rules:rspec-predictive:pipeline-generate:
   rules:
     - <<: *if-fork-merge-request
       changes: *code-backstage-patterns
     - <<: *if-merge-request-labels-pipeline-expedite
       when: never
+    - if: '$ENABLE_RSPEC_PREDICTIVE_PIPELINE_GENERATE == "true"'
+    - <<: *if-merge-request
+      changes: *db-patterns
+    - <<: *if-merge-request
+      changes: *decomposed-db-models-patterns
     - <<: *if-merge-request-labels-run-all-rspec
       when: never
     - <<: *if-merge-request
@@ -2066,6 +2085,70 @@
       when: never
     - <<: *if-merge-request
       changes: *code-backstage-patterns
+
+# Inverse rules compared to .rails:rules:ee-and-foss-default-rules
+#
+# See CI specs in spec/dot_gitlab_ci/rules_spec.rb for details.
+.rails:rules:rspec-predictive:
+  rules:
+    - <<: *if-fork-merge-request
+      changes: *code-backstage-patterns
+    - <<: *if-merge-request-labels-pipeline-expedite
+      when: never
+    - if: '$ENABLE_RSPEC_PREDICTIVE_TRIGGER == "true"'
+    - <<: *if-merge-request-labels-run-all-rspec
+      when: never
+    - <<: *if-merge-request
+      changes: *core-backend-patterns
+      when: never
+    - <<: *if-automated-merge-request
+      changes: *backend-patterns
+      when: never
+    - <<: *if-security-merge-request
+      changes: *backend-patterns
+      when: never
+    - <<: *if-merge-request-approved
+      when: never
+    - <<: *if-merge-request
+      changes: *code-backstage-patterns
+
+# Inverse rules compared to .rails:rules:single-db
+#
+# See CI specs in spec/dot_gitlab_ci/rules_spec.rb for details.
+.rails:rules:rspec-predictive:single-db:
+  rules:
+    - <<: *if-default-branch-schedule-nightly
+      when: never
+    - <<: *if-merge-request-labels-run-single-db
+      when: never
+    - <<: *if-merge-request-labels-pipeline-expedite
+      when: never
+    - if: '$ENABLE_RSPEC_PREDICTIVE_TRIGGER_SINGLE_DB == "true"'
+    - <<: *if-merge-request-approved
+      when: never
+    - <<: *if-merge-request
+      changes: *db-patterns
+    - <<: *if-merge-request
+      changes: *decomposed-db-models-patterns
+
+# Inverse rules compared to .rails:rules:single-db-ci-connection
+#
+# See CI specs in spec/dot_gitlab_ci/rules_spec.rb for details.
+.rails:rules:rspec-predictive:single-db-ci-connection:
+  rules:
+    - <<: *if-default-branch-schedule-nightly
+      when: never
+    - <<: *if-merge-request-labels-run-single-db
+      when: never
+    - <<: *if-merge-request-labels-pipeline-expedite
+      when: never
+    - if: '$ENABLE_RSPEC_PREDICTIVE_TRIGGER_SINGLE_DB_CI_CONNECTION == "true"'
+    - <<: *if-merge-request-approved
+      when: never
+    - <<: *if-merge-request
+      changes: *db-patterns
+    - <<: *if-merge-request
+      changes: *decomposed-db-models-patterns
 
 .rails:rules:ee-and-foss-background-migration:
   rules:
@@ -2292,6 +2375,9 @@
       changes: *code-backstage-qa-patterns
     - <<: *if-merge-request
       changes: *workhorse-patterns
+    - <<: *if-merge-request
+      changes: *rubocop-patterns
+
 
 .rails:rules:detect-previous-failed-tests:
   rules:
@@ -2300,19 +2386,6 @@
 .rails:rules:rerun-previous-failed-tests:
   rules:
     - !reference [".rails:rules:previous-failed-tests-default-rules", rules]
-
-.rails:rules:rspec-foss-impact:
-  rules:
-    - <<: *if-not-ee
-      when: never
-    - <<: *if-merge-request-labels-as-if-foss
-      when: never
-    - <<: *if-merge-request-labels-pipeline-expedite
-      when: never
-    - <<: *if-security-merge-request
-      changes: *code-backstage-patterns
-    - <<: *if-dot-com-gitlab-org-merge-request
-      changes: *code-backstage-patterns
 
 .rails:rules:rspec fail-fast:
   rules:
@@ -2469,17 +2542,6 @@
     - <<: *if-default-refs
       changes: *code-backstage-qa-patterns
 
-.static-analysis:rules:trigger-depsaster:
-  rules:
-    - if: "$ENABLE_DEPSASTER != 'true'"
-      when: never
-    - <<: *if-fork-merge-request
-      when: never
-    - <<: *if-not-ee
-      when: never
-    - <<: *if-merge-request
-      changes: ["**/Gemfile.checksum"]
-
 .semgrep-appsec-custom-rules:rules:
   rules:
     - <<: *if-not-ee
@@ -2572,19 +2634,6 @@
       # Use the cached report in docs-only pipelines only, never in pipelines for code changes.
     - <<: *if-default-refs
       changes: *docs-patterns
-
-.reports:rules:brakeman-sast:
-  rules:
-    - <<: *if-merge-request-labels-pipeline-expedite
-      when: never
-    - if: $SAST_DISABLED
-      when: never
-    - if: $SAST_EXCLUDED_ANALYZERS =~ /brakeman/
-      when: never
-    - <<: *if-default-refs
-      changes:
-        - '**/*.rb'
-        - '**/Gemfile'
 
 .reports:rules:semgrep-sast:
   rules:
@@ -2862,10 +2911,6 @@
       when: never
     - <<: *if-default-refs
       changes: *code-backstage-patterns
-
-.setup:rules:verify-default-ruby:
-  rules:
-    - <<: *if-merge-request-labels-run-in-ruby
 
 .setup:rules:set-pipeline-name:
   rules:
@@ -3282,6 +3327,8 @@
       when: never
     - <<: *if-merge-request-labels-pipeline-expedite
       when: never
+    - <<: *if-dot-com-gitlab-org-ee-tag
+      when: always
     - !reference [".releases:rules:canonical-dot-com-gitlab-stable-branch-only", rules]
 
 ###################

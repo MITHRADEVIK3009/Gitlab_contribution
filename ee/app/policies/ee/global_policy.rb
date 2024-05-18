@@ -62,7 +62,7 @@ module EE
       condition(:code_suggestions_enabled_for_user) do
         next false unless @user
 
-        @user.duo_pro_add_on_available?
+        CloudConnector::AvailableServices.find_by_name(:code_suggestions).allowed_for?(@user)
       end
 
       condition(:duo_chat_enabled) do
@@ -70,7 +70,7 @@ module EE
         next false unless ::License.feature_available?(:ai_chat)
 
         if duo_chat_free_access_was_cut_off?
-          @user.duo_pro_add_on_available?
+          duo_chat.allowed_for?(@user)
         else # Before service start date
           ::Gitlab::CurrentSettings.duo_features_enabled?
         end
@@ -81,7 +81,7 @@ module EE
         next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
 
         if duo_chat_free_access_was_cut_off?
-          @user.duo_pro_add_on_available?
+          duo_chat.allowed_for?(@user)
         else
           @user.any_group_with_ai_chat_available?
         end
@@ -180,13 +180,16 @@ module EE
 
     def duo_chat_free_access_was_cut_off_for_gitlab_com?
       # TODO: update with the hardcoded cut-off date check, https://gitlab.com/gitlab-org/gitlab/-/issues/440386
-      ::Feature.enabled?(:duo_chat_requires_licensed_seat) ||
-        user.belongs_to_group_requires_licensed_seat_for_chat?
+      user.belongs_to_group_requires_licensed_seat_for_chat?
     end
 
     def duo_chat_free_access_was_cut_off_for_sm?
       ::Feature.enabled?(:duo_chat_requires_licensed_seat_sm) ||
-        !CloudConnector::AccessService.new.free_access_for?(:duo_chat)
+        !duo_chat.free_access?
+    end
+
+    def duo_chat
+      CloudConnector::AvailableServices.find_by_name(:duo_chat)
     end
   end
 end

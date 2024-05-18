@@ -5,8 +5,8 @@ module EE
     extend ActiveSupport::Concern
 
     prepended do
-      scope :in_project, -> (projects) { where(project: projects) }
-      scope :not_in_group, -> (groups) { where.not(group: groups) }
+      scope :in_project, ->(projects) { where(project: projects) }
+      scope :not_in_group, ->(groups) { where.not(group: groups) }
 
       before_destroy :delete_related_access_levels
 
@@ -38,9 +38,9 @@ module EE
       if shared_with_group_domains.empty? || !shared_with_group_domains.subset?(root_ancestor_group_domains)
         errors.add(
           :group_id,
-          _("Invited group allowed email domains must contain a subset of the allowed email domains"\
-            " of the root ancestor group. Go to the group's 'Settings &gt; General' page"\
-            " and check 'Restrict membership by email domain'."))
+          _("Invited group allowed email domains must contain a subset of the allowed email domains "\
+            "of the root ancestor group. Go to the group's 'Settings &gt; General' page "\
+            "and check 'Restrict membership by email domain'."))
       end
     end
   end

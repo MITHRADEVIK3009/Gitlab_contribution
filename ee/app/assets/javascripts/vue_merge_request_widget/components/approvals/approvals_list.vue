@@ -29,7 +29,7 @@ export default {
           iid: this.iid,
         };
       },
-      update: (data) => data.project.mergeRequest,
+      update: (data) => data?.project?.mergeRequest,
       subscribeToMore: {
         document: mergeRequestApprovalStateUpdated,
         variables() {
@@ -90,7 +90,7 @@ export default {
   },
   data() {
     return {
-      mergeRequest: {},
+      mergeRequest: null,
     };
   },
   computed: {
@@ -109,7 +109,7 @@ export default {
           rules: orderBy(
             approvalRules
               .filter((rule) => rule.type.toLowerCase() === RULE_TYPE_CODE_OWNER)
-              .map((rule) => ({ ...rule, nameClass: 'gl-font-monospace gl-word-break-all' })),
+              .map((rule) => ({ ...rule, nameClass: 'gl-font-monospace gl-break-all' })),
             [(o) => o.section === 'codeowners', 'name', 'section'],
             ['desc', 'asc', 'asc'],
           ),
@@ -169,7 +169,7 @@ export default {
         <th class="gl-bg-white! gl-w-full">{{ s__('MRApprovals|Approved by') }}</th>
       </tr>
     </thead>
-    <tbody v-if="$apollo.queries.mergeRequest.loading" class="border-top-0">
+    <tbody v-if="$apollo.queries.mergeRequest.loading || !mergeRequest" class="border-top-0">
       <tr>
         <td></td>
         <td class="gl-pl-0!">
@@ -279,10 +279,10 @@ export default {
               :items="rule.eligibleApprovers"
               :img-size="24"
               empty-text=""
-              class="gl-display-flex gl-flex-wrap gl-row-gap-2"
+              class="gl-display-flex gl-flex-wrap gl-gap-y-2"
             />
           </td>
-          <td class="d-md-table-cell w-0 d-none gl-white-space-nowrap js-pending">
+          <td class="d-md-table-cell w-0 d-none gl-whitespace-nowrap js-pending">
             <number-of-approvals :rule="rule" />
           </td>
           <td class="d-md-table-cell d-none js-commented-by">
@@ -290,7 +290,7 @@ export default {
               :items="rule.commentedBy.nodes"
               :img-size="24"
               empty-text=""
-              class="gl-display-flex gl-flex-wrap gl-row-gap-2"
+              class="gl-display-flex gl-flex-wrap gl-gap-y-2"
             />
           </td>
           <td class="d-none d-md-table-cell js-approved-by">
@@ -298,7 +298,7 @@ export default {
               :items="rule.approvedBy.nodes"
               :img-size="24"
               empty-text=""
-              class="gl-display-flex gl-flex-wrap gl-row-gap-2"
+              class="gl-display-flex gl-flex-wrap gl-gap-y-2"
             />
           </td>
         </tr>

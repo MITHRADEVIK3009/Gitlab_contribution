@@ -60,7 +60,8 @@ RSpec.describe ::Geo::SkipSecondary, feature_category: :global_search do
       Search::Zoekt::DeleteProjectWorker,
       Search::Zoekt::SchedulingWorker,
       Search::Zoekt::ProjectTransferWorker,
-      Search::Zoekt::NamespaceIndexerWorker
+      Search::Zoekt::NamespaceIndexerWorker,
+      Search::Zoekt::IndexingTaskWorker
     ]
 
     workers = ObjectSpace.each_object(::Class).select do |klass|
@@ -69,7 +70,7 @@ RSpec.describe ::Geo::SkipSecondary, feature_category: :global_search do
         exceptions.exclude?(klass)
     end
 
-    expect(workers).to match_array(expected_workers)
+    expect(workers.uniq).to match_array(expected_workers)
   end
 
   context 'when ::Gitlab::Geo.secondary? is true' do

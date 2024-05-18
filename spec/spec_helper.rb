@@ -336,6 +336,12 @@ RSpec.configure do |config|
       # Disable license requirement for duo chat (self managed), which is subject to change.
       # See https://gitlab.com/gitlab-org/gitlab/-/issues/457283
       stub_feature_flags(duo_chat_requires_licensed_seat_sm: false)
+
+      # Experimental merge request dashboard
+      stub_feature_flags(merge_request_dashboard: false)
+
+      # Disable new Vue breadcrumbs while feature flag is still in wip state
+      stub_feature_flags(vue_page_breadcrumbs: false)
     else
       unstub_all_feature_flags
     end
@@ -392,8 +398,8 @@ RSpec.configure do |config|
     ::Gitlab::SafeRequestStore.ensure_request_store { example.run }
   end
 
-  config.around(:example, :yaml_processor_feature_flag_corectness) do |example|
-    ::Gitlab::Ci::YamlProcessor::FeatureFlags.ensure_correct_usage do
+  config.around(:example, :ci_config_feature_flag_correctness) do |example|
+    ::Gitlab::Ci::Config::FeatureFlags.ensure_correct_usage do
       example.run
     end
   end

@@ -3,18 +3,14 @@ import { GlEmptyState, GlLink, GlSprintf, GlButton } from '@gitlab/ui';
 import emptyStateSvgUrl from '@gitlab/svgs/dist/illustrations/tanuki-ai-sm.svg?url';
 import { __, s__ } from '~/locale';
 import SafeHtml from '~/vue_shared/directives/safe_html';
-import {
-  codeSuggestionsLearnMoreLink,
-  salesLink,
-} from 'ee/usage_quotas/code_suggestions/constants';
-import HandRaiseLead from 'ee/hand_raise_leads/hand_raise_lead/components/hand_raise_lead.vue';
+import { codeSuggestionsLearnMoreLink } from 'ee/usage_quotas/code_suggestions/constants';
+import HandRaiseLeadButton from 'ee/hand_raise_leads/hand_raise_lead/components/hand_raise_lead_button.vue';
 import apolloProvider from 'ee/subscriptions/buy_addons_shared/graphql';
 
 export default {
   name: 'CodeSuggestionsIntro',
   helpLinks: {
     codeSuggestionsLearnMoreLink,
-    salesLink,
   },
   i18n: {
     contactSales: __('Contact sales'),
@@ -24,11 +20,21 @@ export default {
     ),
     title: s__('CodeSuggestions|Introducing GitLab Duo Pro'),
   },
+  handRaiseLeadAttributes: {
+    variant: 'confirm',
+    category: 'tertiary',
+    class: 'gl-sm-w-auto gl-w-full gl-sm-ml-3 gl-sm-mt-0 gl-mt-3',
+    'data-testid': 'code-suggestions-hand-raise-lead-button',
+  },
+  ctaTracking: {
+    action: 'click_button',
+    label: 'code_suggestions_hand_raise_lead_form',
+  },
   directives: {
     SafeHtml,
   },
   components: {
-    HandRaiseLead,
+    HandRaiseLeadButton,
     GlEmptyState,
     GlLink,
     GlSprintf,
@@ -36,7 +42,6 @@ export default {
   },
   apolloProvider,
   inject: {
-    createHandRaiseLeadPath: { default: null },
     addDuoProHref: { default: null },
   },
   emptyStateSvgUrl,
@@ -60,19 +65,20 @@ export default {
       </gl-sprintf>
     </template>
     <template #actions>
-      <gl-button :href="addDuoProHref" variant="confirm" category="primary">
+      <gl-button
+        :href="addDuoProHref"
+        variant="confirm"
+        category="primary"
+        class="gl-sm-w-auto gl-w-full"
+      >
         {{ $options.i18n.purchaseSeats }}
       </gl-button>
-      <hand-raise-lead v-if="createHandRaiseLeadPath" class="gl-sm-ml-3 gl-ml-3 gl-sm-ml-0" />
-      <gl-button
-        v-else
-        :href="$options.helpLinks.salesLink"
-        class="gl-sm-ml-3 gl-ml-3 gl-sm-ml-0"
-        variant="confirm"
-        category="secondary"
-      >
-        {{ $options.i18n.contactSales }}
-      </gl-button>
+      <hand-raise-lead-button
+        :button-attributes="$options.handRaiseLeadAttributes"
+        glm-content="code-suggestions"
+        product-interaction="Requested Contact-Duo Pro Add-On"
+        :cta-tracking="$options.ctaTracking"
+      />
     </template>
   </gl-empty-state>
 </template>

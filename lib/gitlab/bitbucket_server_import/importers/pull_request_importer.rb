@@ -39,7 +39,10 @@ module Gitlab
 
           creator = Gitlab::Import::MergeRequestCreator.new(project)
 
-          creator.execute(attributes)
+          merge_request = creator.execute(attributes)
+
+          # Create refs/merge-requests/iid/head reference for the merge request
+          merge_request.fetch_ref!
 
           log_info(import_stage: 'import_pull_request', message: 'finished', iid: object[:iid])
         end
@@ -53,7 +56,11 @@ module Gitlab
           description += author_line
           description += object[:description] if object[:description]
 
-          mentions_converter.convert(description)
+          if Feature.enabled?(:bitbucket_server_convert_mentions_to_users, project.creator)
+            description = mentions_converter.convert(description)
+          end
+
+          description
         end
 
         def author_line

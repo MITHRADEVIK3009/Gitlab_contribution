@@ -83,6 +83,7 @@ Prerequisites:
 #### Using the user interface
 
 > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/101563) in GitLab 15.7.
+> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/150564) in GitLab 17.0. When you don't specify when time was spent, current time is used.
 
 To add a time entry using the user interface:
 
@@ -90,7 +91,7 @@ To add a time entry using the user interface:
 1. Enter:
 
    - The amount of time spent.
-   - Optional. When it was spent.
+   - Optional. When it was spent. If empty, uses current time.
    - Optional. A summary.
 
 1. Select **Save**.
@@ -134,7 +135,6 @@ so if you remove more time than already entered, GitLab ignores the subtraction.
 
 ### Delete time spent
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/356796) in GitLab 14.10.
 > - Delete button [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/356796) in GitLab 15.1.
 
 A timelog is a single entry of time spent, either positive or negative.
@@ -184,7 +184,7 @@ This feature is not ready for production use.
 
 View a report of time spent in issues and merge requests across all of GitLab.
 
-This feature is an [Experiment](../../policy/experiment-beta-support.md).
+This feature is an [experiment](../../policy/experiment-beta-support.md).
 If you find a bug, let us know in the [feedback issue](https://gitlab.com/gitlab-org/gitlab/-/issues/435222).
 
 To view the global time tracking report:

@@ -38,7 +38,7 @@ const THIS_MONTH = {
   label: 'Month to date',
   start: new Date('2020-07-01T00:00:00.000Z'),
   end: new Date('2020-07-06T00:00:00.000Z'),
-  thClass: 'gl-w-20p',
+  thClass: 'gl-w-1/5',
 };
 
 const LAST_MONTH = {
@@ -46,7 +46,7 @@ const LAST_MONTH = {
   label: 'June',
   start: new Date('2020-06-01T00:00:00.000Z'),
   end: new Date('2020-06-30T23:59:59.000Z'),
-  thClass: 'gl-w-20p',
+  thClass: 'gl-w-1/5',
 };
 
 const TWO_MONTHS_AGO = {
@@ -54,7 +54,7 @@ const TWO_MONTHS_AGO = {
   label: 'May',
   start: new Date('2020-05-01T00:00:00.000Z'),
   end: new Date('2020-05-31T23:59:59.000Z'),
-  thClass: 'gl-w-20p',
+  thClass: 'gl-w-1/5',
 };
 
 const THREE_MONTHS_AGO = {
@@ -78,7 +78,7 @@ export const MOCK_DASHBOARD_TABLE_FIELDS = [
   {
     key: 'metric',
     label: 'Metric',
-    thClass: 'gl-w-25p',
+    thClass: 'gl-w-1/4',
   },
   ...MOCK_TABLE_TIME_PERIODS.slice(0, -1),
   {
@@ -86,7 +86,7 @@ export const MOCK_DASHBOARD_TABLE_FIELDS = [
     label: 'Past 6 Months',
     start: new Date('2020-01-06T00:00:00.000Z'),
     end: new Date('2020-07-06T00:00:00.000Z'),
-    thClass: 'gl-w-15p',
+    thClass: 'gl-w-3/20',
     tdClass: 'gl-py-2!',
   },
 ];
@@ -741,95 +741,6 @@ export const filterLabelsProjectQuery = `query ($fullPath: ID!) {
   }
 }
 `;
-
-export const mockDoraPerformersScoreResponseData = [
-  {
-    __typename: 'DoraPerformanceScoreCount',
-    metricName: 'deployment_frequency',
-    lowProjectsCount: 27,
-    mediumProjectsCount: 24,
-    highProjectsCount: 86,
-    noDataProjectsCount: 1,
-  },
-  {
-    __typename: 'DoraPerformanceScoreCount',
-    metricName: 'lead_time_for_changes',
-    lowProjectsCount: 25,
-    mediumProjectsCount: 30,
-    highProjectsCount: 75,
-    noDataProjectsCount: 1,
-  },
-  {
-    __typename: 'DoraPerformanceScoreCount',
-    metricName: 'time_to_restore_service',
-    lowProjectsCount: 80,
-    mediumProjectsCount: 55,
-    highProjectsCount: 15,
-    noDataProjectsCount: 1,
-  },
-  {
-    __typename: 'DoraPerformanceScoreCount',
-    metricName: 'change_failure_rate',
-    lowProjectsCount: 81,
-    mediumProjectsCount: 70,
-    highProjectsCount: 5,
-    noDataProjectsCount: 1,
-  },
-];
-
-export const mockEmptyDoraPerformersScoreResponseData = [
-  {
-    __typename: 'DoraPerformanceScoreCount',
-    metricName: 'deployment_frequency',
-    lowProjectsCount: null,
-    mediumProjectsCount: null,
-    highProjectsCount: null,
-    noDataProjectsCount: 70,
-  },
-  {
-    __typename: 'DoraPerformanceScoreCount',
-    metricName: 'lead_time_for_changes',
-    lowProjectsCount: null,
-    mediumProjectsCount: null,
-    highProjectsCount: null,
-    noDataProjectsCount: 70,
-  },
-  {
-    __typename: 'DoraPerformanceScoreCount',
-    metricName: 'time_to_restore_service',
-    lowProjectsCount: null,
-    mediumProjectsCount: null,
-    highProjectsCount: null,
-    noDataProjectsCount: 70,
-  },
-  {
-    __typename: 'DoraPerformanceScoreCount',
-    metricName: 'change_failure_rate',
-    lowProjectsCount: null,
-    mediumProjectsCount: null,
-    highProjectsCount: null,
-    noDataProjectsCount: 70,
-  },
-];
-
-export const mockDoraPerformersScoreChartData = [
-  {
-    name: 'High',
-    data: [86, 75, 15, 5],
-  },
-  {
-    name: 'Medium',
-    data: [24, 30, 55, 70],
-  },
-  {
-    name: 'Low',
-    data: [27, 25, 80, 81],
-  },
-  {
-    name: 'Not included',
-    data: [1, 1, 1, 1],
-  },
-];
 
 export const mockGroup = {
   id: 'gid://gitlab/Group/10',

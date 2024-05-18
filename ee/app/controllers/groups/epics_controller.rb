@@ -19,17 +19,12 @@ class Groups::EpicsController < Groups::ApplicationController
   before_action do
     push_frontend_feature_flag(:epic_color_highlight, @group)
     push_frontend_feature_flag(:preserve_unchanged_markdown, @group)
-    push_frontend_feature_flag(:or_issuable_queries, @group)
     push_frontend_feature_flag(:notifications_todos_buttons, current_user)
     push_frontend_feature_flag(:namespace_level_work_items, @group)
   end
 
   before_action only: :index do
     push_frontend_feature_flag(:namespace_level_work_items, @group)
-  end
-
-  before_action only: :show do
-    push_frontend_feature_flag(:mention_autocomplete_backend_filtering, @group)
   end
 
   feature_category :portfolio_management

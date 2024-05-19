@@ -24,7 +24,7 @@ currently supported.
 See the [related issue](https://gitlab.com/gitlab-org/gitlab/-/issues/461913).
 `relative_url_root` is also not supported.
 
-By default, the HTTP router listens to the GDK port (port `3000`). You can
+By default, the HTTP router listens to the GDK port (which is by default port `3000`). You can
 configure the router to use a distinct port with the following config:
 
 ```shell

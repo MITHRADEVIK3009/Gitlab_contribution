@@ -3418,28 +3418,6 @@ RSpec.describe GDK::Config do
         expect(config.gitlab_http_router.port).to eq(9393)
       end
     end
-
-    describe '#__active_port' do
-      it "defaults to 3000" do
-        expect(config.gitlab_http_router.__active_port).to eq(3000)
-      end
-
-      context 'when use_distinct_port' do
-        before do
-          yaml['gitlab_http_router'] = { 'use_distinct_port' => true }
-        end
-
-        it 'returns 9393' do
-          expect(config.gitlab_http_router.__active_port).to eq(9393)
-        end
-      end
-    end
-
-    describe '#__listen' do
-      it "defaults to 'http://gdk.example.com:3000'" do
-        expect(config.gitlab_http_router.__listen.to_s).to eq('http://gdk.example.com:3000')
-      end
-    end
   end
 
   def create_dummy_executable(name)

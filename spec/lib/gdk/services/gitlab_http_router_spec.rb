@@ -43,6 +43,29 @@ describe GDK::Services::GitLabHttpRouter do # rubocop:disable RSpec/FilePath
           expect(subject.command).to eq('support/exec-cd gitlab-http-router npx wrangler dev -e dev --port 3000 --var GITLAB_PROXY_HOST:127.0.0.1:8080')
         end
       end
+
+      context 'when use_distinct_port' do
+        before do
+          config = {
+            'gitlab_http_router' => {
+              'enabled' => true,
+              'use_distinct_port' => true
+            }
+          }
+
+          stub_gdk_yaml(config)
+        end
+
+        it "returns the command using the distinct port" do
+          expect(subject.command).to eq('support/exec-cd gitlab-http-router npx wrangler dev -e dev --port 9393 --var GITLAB_PROXY_HOST:127.0.0.1:3333')
+        end
+      end
+    end
+  end
+
+  describe '#ready_message' do
+    it 'returns the default ready message' do
+      expect(subject.ready_message).to eq('The HTTP Router is available at http://127.0.0.1:3000.')
     end
   end
 

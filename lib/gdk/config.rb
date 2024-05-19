@@ -56,17 +56,6 @@ module GDK
       bool(:auto_update) { true }
       bool(:use_distinct_port) { false }
       port(:port, 'gitlab_http_router')
-
-      integer :__active_port do
-        if config.gitlab_http_router.use_distinct_port?
-          config.gitlab_http_router.port
-        else
-          config.port
-        end
-      end
-
-      # TODO make a new listen method for Service
-      string(:__listen) { "http://#{config.hostname}:#{config.gitlab_http_router.__active_port}" }
     end
 
     settings :telemetry do

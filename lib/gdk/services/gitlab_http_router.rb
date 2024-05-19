@@ -8,7 +8,11 @@ module GDK
       end
 
       def command
-        "support/exec-cd gitlab-http-router npx wrangler dev -e dev --port #{config.gitlab_http_router.__active_port} --var GITLAB_PROXY_HOST:#{gitlab_host}"
+        "support/exec-cd gitlab-http-router npx wrangler dev -e dev --port #{active_port} --var GITLAB_PROXY_HOST:#{gitlab_host}"
+      end
+
+      def ready_message
+        "The HTTP Router is available at #{listen_address}."
       end
 
       def enabled?
@@ -16,6 +20,18 @@ module GDK
       end
 
       private
+
+      def listen_address
+        "http://#{config.hostname}:#{active_port}"
+      end
+
+      def active_port
+        if config.gitlab_http_router.use_distinct_port?
+          config.gitlab_http_router.port
+        else
+          config.port
+        end
+      end
 
       def gitlab_host
         if config.nginx?

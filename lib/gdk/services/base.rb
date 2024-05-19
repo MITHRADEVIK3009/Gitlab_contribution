@@ -27,6 +27,14 @@ module GDK
         raise NotImplementedError
       end
 
+      # Message to display when the service is ready
+      #
+      # @abstract to be implemented by the subclass
+      # @return [String] ready_message
+      def ready_message
+        raise NotImplementedError
+      end
+
       # Is service enabled?
       #
       # @return [Boolean] whether is enabled or not

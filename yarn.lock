@@ -8574,10 +8574,10 @@ highlight.js@^11.8.0, highlight.js@~11.8.0:
   resolved "https://registry.yarnpkg.com/highlight.js/-/highlight.js-11.8.0.tgz#966518ea83257bae2e7c9a48596231856555bb65"
   integrity sha512-MedQhoqVdr0U6SSnWPzfiadUcDHfN/Wzq25AkXiQv9oiOO/sG0S7XkvpFIqWBl9Yq1UYyYOOVORs5UW2XlPyzg==
 
-highlightjs-glimmer@^2.1.0:
-  version "2.1.0"
-  resolved "https://registry.yarnpkg.com/highlightjs-glimmer/-/highlightjs-glimmer-2.1.0.tgz#01b55b6e1f52f89d7a46add3fda34d8f5e8adbe0"
-  integrity sha512-+n0eRrP4EjpDVjKjgMRjHJwKIp5dlzoZA+8FuALh4kU1PADzRmryohiROLL92qCpwBLBKqv5qr12l/KKenuI3g==
+highlightjs-glimmer@^2.2.1:
+  version "2.2.1"
+  resolved "https://registry.yarnpkg.com/highlightjs-glimmer/-/highlightjs-glimmer-2.2.1.tgz#05182b3df25f94afe4547df30f1dd89a60ce9466"
+  integrity sha512-5vQiop/MgoLSqms7PAwCYAWRxDHnwD24nWFV03k8deH14XbsAb7C27O/UQCk8/ofPp18nBc1LR4yTNIg1cIgPQ==
 
 hmac-drbg@^1.0.1:
   version "1.0.1"

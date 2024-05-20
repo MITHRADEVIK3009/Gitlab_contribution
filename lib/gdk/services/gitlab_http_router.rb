@@ -22,7 +22,7 @@ module GDK
       private
 
       def listen_address
-        "http://#{config.hostname}:#{active_port}"
+        URI::HTTP.build(host: config.hostname, port: active_port)
       end
 
       def active_port

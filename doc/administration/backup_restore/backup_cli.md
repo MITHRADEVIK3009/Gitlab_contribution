@@ -94,3 +94,22 @@ For example, if the backup directory name is `1714053314_2024_04_25_17.0.0-pre`,
   or ensure your instance is not being used by restricting traffic to the servers.
 
   See [issue 428520](https://gitlab.com/gitlab-org/gitlab/-/issues/428520) where an alternative to the copy strategy is discussed.
+
+## Troubleshooting
+
+When working with `gitlab-backup-cli`, you might encounter the following issues.
+
+### Architecture Compatibility
+
+If you use the `gitlab-backup-cli` tool on architectures other than 1K architecture, you might experience issues. This tool is supported only on 1K architecture and is recommended only for relevant environments. To ensure you use 1K architecture, see [Reference architecture](../reference_architectures/1k_users.md).
+
+### Backup Strategy
+
+Changes to existing files during backup might cause issues on the GitLab instance. This issue occurs because the initial version does not use the copy strategy. For more information on the copy strategy, see [Backup strategy option](backup_gitlab.md#backup-strategy-option).
+
+To workaround this issue, you must either:
+
+- Transition the GitLab instance into Maintenance Mode.
+- Restrict traffic to the servers during backup to preserve instance resources.
+
+For more information, see [Maintenance Mode](../maintenance_mode/index.md). To explore different approaches to this issue, see [issue 428520](https://gitlab.com/gitlab-org/gitlab/-/issues/428520).

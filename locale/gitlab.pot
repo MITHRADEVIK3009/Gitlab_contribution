@@ -29195,6 +29195,9 @@ msgstr ""
 msgid "JiraRequest|Unable to connect to the Jira URL. Please verify your %{config_link_start}Jira integration URL%{config_link_end} and attempt the connection again."
 msgstr ""
 
+msgid "JiraServiceManagement|Seamlessly create change requests when your team initiates deployments."
+msgstr ""
+
 msgid "JiraService| on branch %{branch_link}"
 msgstr ""
 
@@ -29235,6 +29238,9 @@ msgid "JiraService|Basic"
 msgstr ""
 
 msgid "JiraService|Comma-separated list of Jira project keys. Leave blank to include all available keys."
+msgstr ""
+
+msgid "JiraService|Copy your service ID from JSM and paste here"
 msgstr ""
 
 msgid "JiraService|Create Jira issues for vulnerabilities"
@@ -29286,6 +29292,9 @@ msgid "JiraService|If different from the Web URL"
 msgstr ""
 
 msgid "JiraService|If you access Jira issues in GitLab, you might want to %{link_start}disable GitLab issues%{link_end}."
+msgstr ""
+
+msgid "JiraService|JSM Service ID"
 msgstr ""
 
 msgid "JiraService|Jira API URL"

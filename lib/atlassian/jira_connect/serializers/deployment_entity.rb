@@ -36,7 +36,9 @@ module Atlassian
         def associations
           keys = issue_keys
 
-          [{ associationType: :issueKeys, values: keys }] if keys.present?
+          combined_associations = service_ids_from_integration_configuration
+          combined_associations += [{ associationType: :issueKeys, values: keys }] if keys.present?
+          combined_associations if combined_associations.count > 0
         end
 
         def display_name
@@ -119,6 +121,13 @@ module Atlassian
           commits.flat_map do |commit|
             JiraIssueKeyExtractor.new(commit.message).issue_keys
           end.compact
+        end
+
+        def service_ids_from_integration_configuration
+          return [] unless deployment.project.jira_service_management.data_fields.service_ids?
+
+          service_ids = deployment.project.jira_service_management.data_fields.service_ids.split(',')
+          [{ associationType: 'serviceIdOrKeys', values: service_ids }]
         end
       end
     end

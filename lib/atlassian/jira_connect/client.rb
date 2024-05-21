@@ -75,7 +75,10 @@ module Atlassian
 
         return if items.empty?
 
-        r = post('/rest/deployments/0.1/bulk', { deployments: items })
+        r = post('/rest/deployments/0.1/bulk', {
+          deployments: items,
+          properties: { projectId: project.id }
+        })
         handle_response(r, 'deployments') { |data| errors(data, 'rejectedDeployments', r) }
       end
 

@@ -33,7 +33,7 @@ class Integration < ApplicationRecord
 
   # See: https://gitlab.com/gitlab-org/gitlab/-/issues/345677
   PROJECT_SPECIFIC_INTEGRATION_NAMES = %w[
-    apple_app_store google_play jenkins
+    apple_app_store google_play jenkins jira_service_management
   ].freeze
 
   # Fake integrations to help with local development.

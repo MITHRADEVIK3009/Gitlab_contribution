@@ -269,7 +269,19 @@ RSpec.describe GDK::Config do
   end
 
   describe '#__active_port' do
-    context 'when nginx is not enabled' do
+    context 'when gitlab_http_router is enabled' do
+      before do
+        yaml['gitlab_http_router'] = {
+          'enabled' => true
+        }
+      end
+
+      it 'returns 3333' do
+        expect(config.workhorse.__active_port).to eq(3333)
+      end
+    end
+
+    context 'when neither nginx nor gitlab_http_router is enabled' do
       it 'returns 3000' do
         expect(config.workhorse.__active_port).to eq(3000)
       end
@@ -3395,37 +3407,15 @@ RSpec.describe GDK::Config do
       end
     end
 
+    describe '#uses_different_port' do
+      it 'defaults to false' do
+        expect(config.gitlab_http_router.use_distinct_port?).to be(false)
+      end
+    end
+
     describe '#port' do
       it 'defaults to 9393' do
         expect(config.gitlab_http_router.port).to eq(9393)
-      end
-    end
-
-    describe '#__listen' do
-      it "defaults to 'http://gdk.example.com:9393'" do
-        expect(config.gitlab_http_router.__listen.to_s).to eq('http://gdk.example.com:9393')
-      end
-    end
-
-    describe '#__gitlab_host' do
-      context 'when nginx is disabled' do
-        it "defaults to 'gdk.example.com:3000'" do
-          expect(config.gitlab_http_router.__gitlab_host.to_s).to eq('gdk.example.com:3000')
-        end
-      end
-
-      context 'when nginx is enabled' do
-        let(:nginx_enabled) { true }
-
-        it "is 'gdk.example.com:3000'" do
-          expect(config.gitlab_http_router.__gitlab_host.to_s).to eq('gdk.example.com:3000')
-        end
-      end
-    end
-
-    describe '#__service_command' do
-      it "runs wrangler dev" do
-        expect(config.gitlab_http_router.__service_command).to eq('support/exec-cd gitlab-http-router npx wrangler dev -e dev --port 9393 --var GITLAB_PROXY_HOST:gdk.example.com:3000')
       end
     end
   end

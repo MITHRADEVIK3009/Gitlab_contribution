@@ -113,7 +113,7 @@ module EE
 
       validates :max_personal_access_token_lifetime,
         allow_blank: true,
-        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 365 }
+        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 400 }
 
       validate :custom_project_templates_group_allowed, if: :custom_project_templates_group_id_changed?
 

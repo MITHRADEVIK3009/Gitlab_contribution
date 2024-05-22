@@ -12,7 +12,7 @@ module GDK
         return true unless continue?
 
         if kill_runsv_processes!
-          GDK::Output.success("All 'runsv' processes have been killed.")
+          GDK::Output.success("All 'runsv' processes have been terminated.")
           true
         else
           message = "Failed to kill all 'runsv' processes."
@@ -70,7 +70,7 @@ module GDK
       end
 
       def wait(length: 5)
-        GDK::Output.info("Giving runsv processes #{length} seconds to die..")
+        GDK::Output.info("Giving runsv processes #{length} seconds to terminate..")
         sleep(length)
       end
     end

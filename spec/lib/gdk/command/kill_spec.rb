@@ -39,7 +39,7 @@ RSpec.describe GDK::Command::Kill, :hide_stdout do
         stub_prompt('yes')
 
         expect(subject).to receive(:kill_runsv_processes!).and_return(true)
-        expect(GDK::Output).to receive(:success).with("All 'runsv' processes have been killed.")
+        expect(GDK::Output).to receive(:success).with("All 'runsv' processes have been terminated.")
 
         expect(subject.run).to be(true)
       end
@@ -58,7 +58,7 @@ RSpec.describe GDK::Command::Kill, :hide_stdout do
     it "runs 'gdk stop'" do
       expect(GDK::Output).to receive(:info).with("Running 'gdk stop' to be sure..")
       expect(Runit).to receive(:stop).with(quiet: true).and_return(true)
-      expect(GDK::Output).to receive(:success).with("All 'runsv' processes have been killed.")
+      expect(GDK::Output).to receive(:success).with("All 'runsv' processes have been terminated.")
 
       expect(subject.run).to be(true)
     end
@@ -92,7 +92,7 @@ RSpec.describe GDK::Command::Kill, :hide_stdout do
     shellout_double = instance_double(Shellout, try_run: '', exit_code: 0)
     expect(GDK::Output).to receive(:info).with("Running '#{command}'..")
     expect(Shellout).to receive(:new).with(command).and_return(shellout_double)
-    expect(GDK::Output).to receive(:success).with("All 'runsv' processes have been killed.")
+    expect(GDK::Output).to receive(:success).with("All 'runsv' processes have been terminated.")
   end
 
   def stub_runsv_processes_to_kill(*result)
@@ -102,7 +102,7 @@ RSpec.describe GDK::Command::Kill, :hide_stdout do
   end
 
   def stub_wait
-    allow(GDK::Output).to receive(:info).with('Giving runsv processes 5 seconds to die..')
+    allow(GDK::Output).to receive(:info).with('Giving runsv processes 5 seconds to terminate..')
     allow(subject).to receive(:sleep).with(5).and_return(true)
   end
 end

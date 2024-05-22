@@ -74,7 +74,9 @@ module GDK
           notices << "Kubernetes proxy (via KAS) available at #{config.gitlab_k8s_agent.__k8s_api_url}."
         end
 
-        notices << 'GitLab AI Gateway is available at http://localhost:5052/docs.' if config.gitlab_ai_gateway?
+        if config.gitlab_ai_gateway?
+          notices << "GitLab AI Gateway is available at #{config.gitlab_ai_gateway.__listen}/docs."
+        end
 
         notices << "Prometheus available at #{config.prometheus.__uri}." if config.prometheus?
         notices << "Grafana available at #{config.grafana.__uri}." if config.grafana?

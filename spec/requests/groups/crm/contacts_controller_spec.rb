@@ -22,13 +22,13 @@ RSpec.describe Groups::Crm::ContactsController, feature_category: :team_planning
     end
   end
 
-  shared_examples 'ok response with index template if authorized' do
+  shared_examples 'checks authorization and feature flag for access' do
     context 'private group' do
       let(:group) { create(:group, :private) }
 
       context 'with authorized user' do
         before do
-          group.add_reporter(user)
+          group.add_developer(user)
           sign_in(user)
         end
 
@@ -79,18 +79,51 @@ RSpec.describe Groups::Crm::ContactsController, feature_category: :team_planning
   describe 'GET #index' do
     subject { get group_crm_contacts_path(group) }
 
-    it_behaves_like 'ok response with index template if authorized'
+    it_behaves_like 'checks authorization and feature flag for access'
+
+    context 'with reporter' do
+      let(:group) { create(:group, :private) }
+
+      before do
+        group.add_reporter(user)
+        sign_in(user)
+      end
+
+      it_behaves_like 'ok response with index template'
+    end
   end
 
   describe 'GET #new' do
     subject { get new_group_crm_contact_path(group) }
 
-    it_behaves_like 'ok response with index template if authorized'
+    it_behaves_like 'checks authorization and feature flag for access'
+
+    context 'with reporter' do
+      let(:group) { create(:group, :private) }
+
+      before do
+        group.add_reporter(user)
+        sign_in(user)
+      end
+
+      it_behaves_like 'response with 404 status'
+    end
   end
 
   describe 'GET #edit' do
     subject { get edit_group_crm_contact_path(group, id: 1) }
 
-    it_behaves_like 'ok response with index template if authorized'
+    it_behaves_like 'checks authorization and feature flag for access'
+
+    context 'with reporter' do
+      let(:group) { create(:group, :private) }
+
+      before do
+        group.add_reporter(user)
+        sign_in(user)
+      end
+
+      it_behaves_like 'response with 404 status'
+    end
   end
 end

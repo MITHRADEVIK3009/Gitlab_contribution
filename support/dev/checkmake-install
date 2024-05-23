@@ -16,11 +16,12 @@ unless dev.__go_binary_available?
   GDK::Output.abort("Golang is not installed, please ensure you've bootstrapped your machine. See https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/index.md for more details")
 end
 
-go_binary = dev.__go_binary
-
 unless checkmake_versioned_binary.exist?
   GDK::Output.info("Installing checkmake #{checkmake_version}..")
-  Shellout.new("GOPATH=#{dev.__go_path} GO111MODULE=off #{go_binary} get github.com/mrtazz/checkmake").stream
-  Shellout.new("mv #{checkmake_binary} #{checkmake_versioned_binary}").stream
+  Shellout.new("go install github.com/mrtazz/checkmake/cmd/checkmake@latest").stream
+  go_path = Shellout.new("go env GOPATH").run
+  FileUtils.mkdir_p(dev.__bins)
+  installed_binary = File.join(go_path, "bin", "checkmake")
+  Shellout.new("cp #{installed_binary} #{checkmake_versioned_binary}").stream
   Shellout.new("ln -nfs #{checkmake_versioned_binary} #{checkmake_binary}").stream
 end

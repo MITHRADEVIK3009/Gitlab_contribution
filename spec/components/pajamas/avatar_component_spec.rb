@@ -70,12 +70,22 @@ RSpec.describe Pajamas::AvatarComponent, type: :component do
         expect(page).to have_css "img.gl-avatar[loading='lazy']"
       end
 
-      context "with size option" do
+      context "with integer size option" do
         let(:options) { { size: 16 } }
 
         it "uses that size as param for image src and srcset" do
           expect(page).to have_css(
             "img.gl-avatar[src='/example.png?width=16'][srcset='/example.png?width=16 1x, /example.png?width=32 2x']"
+          )
+        end
+      end
+
+      context "with symbol size option" do
+        let(:options) { { size: :sm } }
+
+        it "uses that size as param for image src and srcset" do
+          expect(page).to have_css(
+            "img.gl-avatar[src='/example.png?width=32'][srcset='/example.png?width=32 1x, /example.png?width=64 2x']"
           )
         end
       end

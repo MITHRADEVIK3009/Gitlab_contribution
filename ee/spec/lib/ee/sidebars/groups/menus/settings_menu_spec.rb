@@ -338,6 +338,28 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
       end
     end
 
+    context 'when the user is not an admin of the group but has `admin_push_rules` custom ability', feature_category: :permissions do
+      let_it_be(:user) { create(:user) }
+
+      subject { menu.renderable_items.find { |e| e.item_id == item_id } }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :admin_group, group).and_return(false)
+        allow(Ability).to receive(:allowed?).with(user, :admin_push_rules, group).and_return(true)
+      end
+
+      describe 'Repository menu item' do
+        let(:item_id) { :repository }
+
+        it { is_expected.to be_present }
+
+        it 'does not show any other menu items' do
+          expect(menu.renderable_items.length).to equal(1)
+        end
+      end
+    end
+
     context 'when the user is not an owner but has `remove_group` custom ability', feature_category: :permissions do
       let_it_be(:user) { create(:user) }
 
@@ -373,6 +395,28 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
 
       describe 'General menu item' do
         let(:item_id) { :general }
+
+        it { is_expected.to be_present }
+
+        it 'does not show any other menu items' do
+          expect(menu.renderable_items.length).to equal(1)
+        end
+      end
+    end
+
+    context 'when the user is not an owner but has `manage_deploy_tokens` custom permission', feature_category: :continuous_delivery do
+      let_it_be(:user) { create(:user) }
+
+      subject { menu.renderable_items.find { |e| e.item_id == item_id } }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :admin_group, group).and_return(false)
+        allow(Ability).to receive(:allowed?).with(user, :manage_deploy_tokens, group).and_return(true)
+      end
+
+      describe 'General menu item' do
+        let(:item_id) { :repository }
 
         it { is_expected.to be_present }
 

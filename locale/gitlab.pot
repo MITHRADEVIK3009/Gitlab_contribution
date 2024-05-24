@@ -33,7 +33,7 @@ msgstr ""
 msgid " Please sign in."
 msgstr ""
 
-msgid " This action will also remove:"
+msgid " This action will also delete:"
 msgstr ""
 
 msgid " Try to %{action} this file again."
@@ -3077,10 +3077,10 @@ msgstr ""
 msgid "Add commit messages as comments to Pivotal Tracker stories. %{docs_link}"
 msgstr ""
 
-msgid "Add customer relation contact(s)."
+msgid "Add customer relation contacts"
 msgstr ""
 
-msgid "Add customer relation contacts"
+msgid "Add customer relation contacts."
 msgstr ""
 
 msgid "Add deploy freeze"
@@ -3089,7 +3089,7 @@ msgstr ""
 msgid "Add deploy keys to grant read/write access to this repository. %{link_start}What are deploy keys?%{link_end}"
 msgstr ""
 
-msgid "Add email participant(s) that don't have a GitLab account."
+msgid "Add email participants that don't have a GitLab account."
 msgstr ""
 
 msgid "Add environment"
@@ -3102,6 +3102,9 @@ msgid "Add existing confidential %{issuableType}"
 msgstr ""
 
 msgid "Add existing issue"
+msgstr ""
+
+msgid "Add group or project"
 msgstr ""
 
 msgid "Add header and footer to emails. Please note that color settings will only be applied within the application interface"
@@ -3344,7 +3347,7 @@ msgstr ""
 msgid "Adds an issue to an epic."
 msgstr ""
 
-msgid "Adds email participant(s) that don't have a GitLab account."
+msgid "Adds email participants that don't have a GitLab account."
 msgstr ""
 
 msgid "Adds this %{issuable_type} as related to the %{issuable_type} it was created from"
@@ -4595,10 +4598,10 @@ msgstr ""
 msgid "After you complete your purchase, you should ask %{requester_name} to make another request to add these users."
 msgstr ""
 
-msgid "After you enable the integration, the following protected variables are created for CI/CD use:"
+msgid "After you delete a group, you %{strongOpen}cannot%{strongClose} restore it or its components."
 msgstr ""
 
-msgid "After you remove a group, you %{strongOpen}cannot%{strongClose} restore it or its components."
+msgid "After you enable the integration, the following protected variables are created for CI/CD use:"
 msgstr ""
 
 msgid "After you've reviewed these contribution guidelines, you'll be all set to"
@@ -6722,7 +6725,7 @@ msgstr ""
 msgid "Archiving the project makes it entirely read-only. It is hidden from the dashboard and doesn't display in searches. %{strong_start}The repository cannot be committed to, and no issues, comments, or other entities can be created.%{strong_end} %{link_start}Learn more.%{link_end}"
 msgstr ""
 
-msgid "Are you ABSOLUTELY SURE you wish to remove this group?"
+msgid "Are you ABSOLUTELY SURE you wish to delete this group?"
 msgstr ""
 
 msgid "Are you absolutely sure?"
@@ -6753,6 +6756,9 @@ msgid "Are you sure you want to close this blocked issue?"
 msgstr ""
 
 msgid "Are you sure you want to continue?"
+msgstr ""
+
+msgid "Are you sure you want to delete %{group_name}?"
 msgstr ""
 
 msgid "Are you sure you want to delete %{name}?"
@@ -6821,9 +6827,6 @@ msgid "Are you sure you want to reindex?"
 msgstr ""
 
 msgid "Are you sure you want to remove %{email}?"
-msgstr ""
-
-msgid "Are you sure you want to remove %{group_name}?"
 msgstr ""
 
 msgid "Are you sure you want to remove %{topic_name}?"
@@ -7512,9 +7515,6 @@ msgid "Authorizing allows you to sign in with %{strongOpen}%{provider}%{strongCl
 msgstr ""
 
 msgid "Authors: %{authors}"
-msgstr ""
-
-msgid "Auto Assign GitLab Duo Pro Seats"
 msgstr ""
 
 msgid "Auto DevOps"
@@ -9740,7 +9740,7 @@ msgstr ""
 msgid "CI/CD limits"
 msgstr ""
 
-msgid "CI/CD|No projects have been added to the scope"
+msgid "CI/CD|No %{itemType}s have been added to the scope"
 msgstr ""
 
 msgid "CICDAnalytics|%{percent}%{percentSymbol}"
@@ -9796,7 +9796,7 @@ msgstr ""
 msgid "CICD|Add an existing project to the scope"
 msgstr ""
 
-msgid "CICD|Allow CI job tokens from the following projects to access this project"
+msgid "CICD|Allow access to this project from authorized groups or projects by adding them to the allowlist. It is a security risk to disable this feature, because unauthorized projects might attempt to retrieve an active token and access the API. %{linkStart}Learn more%{linkEnd}."
 msgstr ""
 
 msgid "CICD|Auto DevOps"
@@ -9829,7 +9829,7 @@ msgstr ""
 msgid "CICD|Enable feature to limit job token access to the following projects."
 msgstr ""
 
-msgid "CICD|Enable feature to limit job token access, so only the projects in this list can access this project with a CI/CD job token."
+msgid "CICD|Groups and projects with access"
 msgstr ""
 
 msgid "CICD|Jobs"
@@ -9847,13 +9847,13 @@ msgstr ""
 msgid "CICD|Maintainer"
 msgstr ""
 
+msgid "CICD|No access is currently allowed to this project. Enable feature to authorize access from groups or projects in the allowlist below."
+msgstr ""
+
 msgid "CICD|Pipelines and jobs cannot be cancelled"
 msgstr ""
 
 msgid "CICD|Prevent CI/CD job tokens from this project from being used to access other projects unless the other project is added to the allowlist. It is a security risk to disable this feature, because unauthorized projects might attempt to retrieve an active token and access the API. %{linkStart}Learn more%{linkEnd}."
-msgstr ""
-
-msgid "CICD|Prevent access to this project from other project CI/CD job tokens, unless the other project is added to the allowlist. It is a security risk to disable this feature, because unauthorized projects might attempt to retrieve an active token and access the API. %{linkStart}Learn more%{linkEnd}."
 msgstr ""
 
 msgid "CICD|The %{boldStart}Limit access %{boldEnd}%{italicAndBoldStart}from%{italicAndBoldEnd}%{boldStart} this project%{boldEnd} setting is deprecated and will be removed in the 18.0 milestone. Use the %{boldStart}Limit access %{boldEnd}%{italicAndBoldStart}to%{italicAndBoldEnd}%{boldStart} this project%{boldEnd} setting and allowlist instead. %{linkStart}How do I do this?%{linkEnd}"
@@ -10775,7 +10775,7 @@ msgstr ""
 msgid "Child item removed successfully"
 msgstr ""
 
-msgid "Child item(s) added successfully"
+msgid "Child items added successfully"
 msgstr ""
 
 msgid "Chinese language support using"
@@ -10824,9 +10824,6 @@ msgid "Choose which branches should be mirrored"
 msgstr ""
 
 msgid "Choose which repositories you want to connect and run CI/CD pipelines."
-msgstr ""
-
-msgid "Choose your framework"
 msgstr ""
 
 msgid "Ci config already present"
@@ -11098,6 +11095,9 @@ msgstr ""
 msgid "CiVariables|CI/CD Variables"
 msgstr ""
 
+msgid "CiVariables|Can be seen in job logs."
+msgstr ""
+
 msgid "CiVariables|Cancel"
 msgstr ""
 
@@ -11137,10 +11137,10 @@ msgstr ""
 msgid "CiVariables|Key"
 msgstr ""
 
-msgid "CiVariables|Mask variable"
+msgid "CiVariables|Masked"
 msgstr ""
 
-msgid "CiVariables|Masked"
+msgid "CiVariables|Masked in job logs but value can be revealed in CI/CD settings. Requires values to meet regular expressions requirements."
 msgstr ""
 
 msgid "CiVariables|Maximum number of Inherited Group CI variables loaded (2000)"
@@ -11218,9 +11218,6 @@ msgstr ""
 msgid "CiVariables|Variable value will be evaluated as raw string."
 msgstr ""
 
-msgid "CiVariables|Variable will be masked in job logs. Requires values to meet regular expression requirements."
-msgstr ""
-
 msgid "CiVariables|Variables"
 msgstr ""
 
@@ -11237,6 +11234,9 @@ msgid "CiVariables|Variables store information that you can use in job scripts. 
 msgstr ""
 
 msgid "CiVariables|Variables store information that you can use in job scripts. Each %{entity} can define a maximum of %{limit} variables."
+msgstr ""
+
+msgid "CiVariables|Visible"
 msgstr ""
 
 msgid "CiVariables|You can use CI/CD variables with the same name in different places, but the variables might overwrite each other. %{linkStart}What is the order of precedence for variables?%{linkEnd}"
@@ -12654,6 +12654,9 @@ msgstr ""
 msgid "Color"
 msgstr ""
 
+msgid "ColorMode|Auto (Experiment)"
+msgstr ""
+
 msgid "ColorMode|Dark (Experiment)"
 msgstr ""
 
@@ -12769,6 +12772,9 @@ msgid "Comment type"
 msgstr ""
 
 msgid "Comment/Reply (quoting selected text)"
+msgstr ""
+
+msgid "Commented on %{link_to_project}"
 msgstr ""
 
 msgid "Commenting on files that are only moved or renamed is not supported"
@@ -13088,6 +13094,9 @@ msgstr ""
 msgid "Compliance framework"
 msgstr ""
 
+msgid "Compliance framework settings have moved."
+msgstr ""
+
 msgid "ComplianceChainOfCustody| Chain of custody export"
 msgstr ""
 
@@ -13123,9 +13132,6 @@ msgstr ""
 msgid "ComplianceFrameworks|A compliance frameworks CSV export for the group %{group_link} is attached to this email."
 msgstr ""
 
-msgid "ComplianceFrameworks|Active compliance frameworks"
-msgstr ""
-
 msgid "ComplianceFrameworks|Add framework"
 msgstr ""
 
@@ -13141,9 +13147,6 @@ msgstr ""
 msgid "ComplianceFrameworks|Compliance framework created"
 msgstr ""
 
-msgid "ComplianceFrameworks|Compliance framework deleted successfully"
-msgstr ""
-
 msgid "ComplianceFrameworks|Compliance frameworks that are linked to an active policy can't be deleted"
 msgstr ""
 
@@ -13154,9 +13157,6 @@ msgid "ComplianceFrameworks|Configuration not found"
 msgstr ""
 
 msgid "ComplianceFrameworks|Create a compliance framework"
-msgstr ""
-
-msgid "ComplianceFrameworks|Default compliance framework successfully updated"
 msgstr ""
 
 msgid "ComplianceFrameworks|Default framework will be applied automatically to any new project created in the group or sub group."
@@ -13180,22 +13180,7 @@ msgstr ""
 msgid "ComplianceFrameworks|Edit compliance framework"
 msgstr ""
 
-msgid "ComplianceFrameworks|Edit framework"
-msgstr ""
-
-msgid "ComplianceFrameworks|Error deleting the compliance framework. Please try again"
-msgstr ""
-
-msgid "ComplianceFrameworks|Error fetching compliance frameworks data. Please refresh the page"
-msgstr ""
-
 msgid "ComplianceFrameworks|Error fetching compliance frameworks data. Please refresh the page or try a different framework"
-msgstr ""
-
-msgid "ComplianceFrameworks|Error setting the default compliance frameworks"
-msgstr ""
-
-msgid "ComplianceFrameworks|Frameworks that have been added will appear here, start by creating a new one above."
 msgstr ""
 
 msgid "ComplianceFrameworks|Invalid format"
@@ -13222,9 +13207,6 @@ msgstr ""
 msgid "ComplianceFrameworks|New framework"
 msgstr ""
 
-msgid "ComplianceFrameworks|No compliance frameworks are set up yet"
-msgstr ""
-
 msgid "ComplianceFrameworks|No framework"
 msgstr ""
 
@@ -13232,9 +13214,6 @@ msgid "ComplianceFrameworks|Policy"
 msgstr ""
 
 msgid "ComplianceFrameworks|Policy name"
-msgstr ""
-
-msgid "ComplianceFrameworks|Remove default"
 msgstr ""
 
 msgid "ComplianceFrameworks|Required format: %{codeStart}path/file.y[a]ml@group-name/project-name%{codeEnd}. %{linkStart}See some examples%{linkEnd}."
@@ -13250,9 +13229,6 @@ msgid "ComplianceFrameworks|Set as default"
 msgstr ""
 
 msgid "ComplianceFrameworks|Set compliance pipeline configuration for projects that use this framework. %{linkStart}How do I create the configuration?%{linkEnd}"
-msgstr ""
-
-msgid "ComplianceFrameworks|Set default"
 msgstr ""
 
 msgid "ComplianceFrameworks|Summary"
@@ -13301,9 +13277,6 @@ msgid "ComplianceFramework|New compliance framework"
 msgstr ""
 
 msgid "ComplianceFramework|No compliance frameworks are set up yet"
-msgstr ""
-
-msgid "ComplianceFramework|No pipeline configuration found"
 msgstr ""
 
 msgid "ComplianceReport|Add framework"
@@ -13714,6 +13687,9 @@ msgstr ""
 msgid "Configure your environments to be deployed to specific geographical regions"
 msgstr ""
 
+msgid "Configuring path_prefix is only allowed when using multiple pages deployments per project, which is disabled for your project."
+msgstr ""
+
 msgid "Confirm"
 msgstr ""
 
@@ -13727,6 +13703,9 @@ msgid "Confirm new password"
 msgstr ""
 
 msgid "Confirm password"
+msgstr ""
+
+msgid "Confirm this email address within %{cut_off_days} days, otherwise the email address is removed."
 msgstr ""
 
 msgid "Confirm user"
@@ -17088,6 +17067,9 @@ msgstr ""
 msgid "Delete file"
 msgstr ""
 
+msgid "Delete group"
+msgstr ""
+
 msgid "Delete group immediately?"
 msgstr ""
 
@@ -17219,6 +17201,9 @@ msgstr ""
 msgid "Deleted commits:"
 msgstr ""
 
+msgid "Deleted group can not be restored!"
+msgstr ""
+
 msgid "Deleted projects cannot be restored!"
 msgstr ""
 
@@ -17238,6 +17223,9 @@ msgid "Deleting protected branches is blocked by security policies"
 msgstr ""
 
 msgid "Deleting the project will delete its repository and all related resources, including issues and merge requests."
+msgstr ""
+
+msgid "Deleting this group also deletes all child projects, including archived projects, and their resources."
 msgstr ""
 
 msgid "Deletion pending. This project will be deleted on %{date}. Repository and other project resources are read-only."
@@ -22464,9 +22452,6 @@ msgstr ""
 msgid "Frameworks"
 msgstr ""
 
-msgid "Frameworks can not be added to projects in personal namespaces. %{linkStart}What are personal namespaces?%{linkEnd}"
-msgstr ""
-
 msgid "Free Trial of GitLab.com Ultimate"
 msgstr ""
 
@@ -23130,9 +23115,6 @@ msgstr ""
 msgid "Get started"
 msgstr ""
 
-msgid "Get started with GitLab"
-msgstr ""
-
 msgid "Get started with error tracking"
 msgstr ""
 
@@ -23266,6 +23248,9 @@ msgid "GitLab Billing Team."
 msgstr ""
 
 msgid "GitLab Community Edition"
+msgstr ""
+
+msgid "GitLab Duo Pro seats"
 msgstr ""
 
 msgid "GitLab Duo could not connect to the AI provider."
@@ -23529,7 +23514,7 @@ msgstr ""
 msgid "Gitea import"
 msgstr ""
 
-msgid "GithubImporter|%{code_start}read:org%{code_end} (optional): Used to import collaborators from GitHub repositories."
+msgid "GithubImporter|%{code_start}read:org%{code_end} (optional): Used to import collaborators from GitHub repositories, or if your project has Git LFS files."
 msgstr ""
 
 msgid "GithubImporter|%{code_start}repo%{code_end}: Used to display a list of your public and private repositories that are available to connect to."
@@ -24992,6 +24977,12 @@ msgstr ""
 msgid "GroupSettings|Auto DevOps pipeline was updated for the group"
 msgstr ""
 
+msgid "GroupSettings|Automatic assignment of GitLab Duo Pro seats"
+msgstr ""
+
+msgid "GroupSettings|Automatically assign newly added billable users to GitLab Duo seats."
+msgstr ""
+
 msgid "GroupSettings|Available only on the top-level group. Applies to all subgroups. Groups already shared with a group outside %{group} are still shared unless removed manually."
 msgstr ""
 
@@ -25019,13 +25010,7 @@ msgstr ""
 msgid "GroupSettings|Choose the merge request checks for projects in this group. This setting overrides the same settings configured on each project in this group."
 msgstr ""
 
-msgid "GroupSettings|Compliance frameworks"
-msgstr ""
-
 msgid "GroupSettings|Configure analytics features for this group."
-msgstr ""
-
-msgid "GroupSettings|Configure compliance frameworks to make them available to projects in this group. %{linkStart}What are compliance frameworks?%{linkEnd}"
 msgstr ""
 
 msgid "GroupSettings|Configure limits on the number of repositories users can download, clone, or fork in a given time."
@@ -25050,9 +25035,6 @@ msgid "GroupSettings|Duo features"
 msgstr ""
 
 msgid "GroupSettings|Emails are not encrypted. Concerned administrators may want to disable diff previews."
-msgstr ""
-
-msgid "GroupSettings|Enable Auto Assign GitLab Duo Pro Seats"
 msgstr ""
 
 msgid "GroupSettings|Enable GitLab Duo features for this group %{link_start}Learn more%{link_end}."
@@ -25107,9 +25089,6 @@ msgid "GroupSettings|If enabled, enterprise user accounts will not be able to us
 msgstr ""
 
 msgid "GroupSettings|If enabled, individual user accounts will be able to use only issued SSH certificates for Git access. It doesn't apply to service accounts, deploy keys, and other types of internal accounts."
-msgstr ""
-
-msgid "GroupSettings|If enabled, newly added eligible members will automatically receive Duo Pro seats."
 msgstr ""
 
 msgid "GroupSettings|If not specified at the group or instance level, the default is %{default_initial_branch_name}. Does not affect existing repositories."
@@ -26135,7 +26114,7 @@ msgstr ""
 msgid "IdentityVerification|Before you can create additional groups, we need to verify your account."
 msgstr ""
 
-msgid "IdentityVerification|Before you can run concurrent pipelines, we need to verify your account."
+msgid "IdentityVerification|Before you can run pipelines, we need to verify your account."
 msgstr ""
 
 msgid "IdentityVerification|Before you finish creating your account, we need to verify your identity. On the verification page, enter the following code."
@@ -26679,7 +26658,7 @@ msgstr ""
 msgid "ImportProjects|Select the repositories you want to import"
 msgstr ""
 
-msgid "ImportProjects|The more information you select, the longer it will take to import"
+msgid "ImportProjects|The more information you select, the longer it will take to import."
 msgstr ""
 
 msgid "ImportProjects|The remote data could not be imported."
@@ -26688,7 +26667,7 @@ msgstr ""
 msgid "ImportProjects|The repository could not be created."
 msgstr ""
 
-msgid "ImportProjects|To import collaborators, you must use a classic personal access token with %{codeStart}read:org%{codeEnd} scope. %{linkStart}Learn more%{linkEnd}."
+msgid "ImportProjects|To import collaborators, or if your project has Git LFS files, you must use a classic personal access token with %{codeStart}read:org%{codeEnd} scope. %{linkStart}Learn more%{linkEnd}."
 msgstr ""
 
 msgid "ImportProjects|Update of imported projects with realtime changes failed"
@@ -30115,6 +30094,9 @@ msgstr ""
 msgid "Last updated %{time} ago"
 msgstr ""
 
+msgid "Last updated date"
+msgstr ""
+
 msgid "Last used"
 msgstr ""
 
@@ -30370,9 +30352,6 @@ msgid "LearnGitlab|Contact your administrator to enable this action."
 msgstr ""
 
 msgid "LearnGitlab|Contact your administrator to start a free Ultimate trial."
-msgstr ""
-
-msgid "LearnGitlab|Ok, let's go"
 msgstr ""
 
 msgid "LearnGitlab|View administrator list"
@@ -33094,6 +33073,9 @@ msgstr ""
 msgid "Model registry"
 msgstr ""
 
+msgid "Model version not found"
+msgstr ""
+
 msgid "Model was successfully deleted"
 msgstr ""
 
@@ -35118,6 +35100,9 @@ msgstr ""
 msgid "ObservabilityLogs|Failed to load logs."
 msgstr ""
 
+msgid "ObservabilityLogs|Failed to load metadata."
+msgstr ""
+
 msgid "ObservabilityLogs|Fingerprint"
 msgstr ""
 
@@ -35320,6 +35305,9 @@ msgid "On %{end_date}, your trial will end and %{namespace_name} will be limited
 msgid_plural "On %{end_date}, your trial will end and %{namespace_name} will be limited to %{free_user_limit} members"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "On the left sidebar, select %{compliance_center_link} to view them."
+msgstr ""
 
 msgid "On the left sidebar, select %{merge_requests_link} to view them."
 msgstr ""
@@ -36297,9 +36285,6 @@ msgstr ""
 msgid "Owners and administrators"
 msgstr ""
 
-msgid "Owners can modify this selection."
-msgstr ""
-
 msgid "PQL|An error occurred while sending hand raise lead."
 msgstr ""
 
@@ -36393,6 +36378,9 @@ msgstr ""
 msgid "Package type must be Terraform Module"
 msgstr ""
 
+msgid "PackageRegistry|%{count} packages were not published to the registry. Remove these packages and try again."
+msgstr ""
+
 msgid "PackageRegistry|%{name} version %{version} was first created %{datetime}"
 msgstr ""
 
@@ -36433,9 +36421,6 @@ msgid "PackageRegistry|App group: %{group}"
 msgstr ""
 
 msgid "PackageRegistry|App name: %{name}"
-msgstr ""
-
-msgid "PackageRegistry|Are you sure you want to delete the package protection rule?"
 msgstr ""
 
 msgid "PackageRegistry|Author email: %{authorEmail}"
@@ -36555,13 +36540,16 @@ msgstr ""
 msgid "PackageRegistry|Delete package asset"
 msgstr ""
 
+msgid "PackageRegistry|Delete package protection rule"
+msgstr ""
+
+msgid "PackageRegistry|Delete package protection rule?"
+msgstr ""
+
 msgid "PackageRegistry|Delete package version"
 msgstr ""
 
 msgid "PackageRegistry|Delete packages"
-msgstr ""
-
-msgid "PackageRegistry|Delete rule"
 msgstr ""
 
 msgid "PackageRegistry|Delete selected"
@@ -36836,6 +36824,9 @@ msgstr ""
 msgid "PackageRegistry|Show Yarn commands"
 msgstr ""
 
+msgid "PackageRegistry|Show packages with errors"
+msgstr ""
+
 msgid "PackageRegistry|Skip metadata URL validation for the NuGet package"
 msgstr ""
 
@@ -36899,6 +36890,9 @@ msgstr ""
 msgid "PackageRegistry|There was a timeout and the package was not published. Delete this package and try again."
 msgstr ""
 
+msgid "PackageRegistry|There was an error publishing %{count} packages"
+msgstr ""
+
 msgid "PackageRegistry|There was an error publishing a %{packageName} package"
 msgstr ""
 
@@ -36917,7 +36911,7 @@ msgstr ""
 msgid "PackageRegistry|Unable to load package"
 msgstr ""
 
-msgid "PackageRegistry|Users with at least the Developer role for this project will be able to publish, edit, and delete packages."
+msgid "PackageRegistry|Users with at least the Developer role for this project will be able to publish, edit, and delete packages with this package name."
 msgstr ""
 
 msgid "PackageRegistry|Validate these URLs manually to ensure malicious packages are not uploaded to the NuGet package registry. Selecting and clearing the checkbox might lead to invalid records in the package registry that you cannot update."
@@ -36945,6 +36939,9 @@ msgid "PackageRegistry|You are about to delete %{filename}. This is a destructiv
 msgstr ""
 
 msgid "PackageRegistry|You are about to delete %{name}, are you sure?"
+msgstr ""
+
+msgid "PackageRegistry|You are about to delete the package protection rule for %{packageNamePattern}."
 msgstr ""
 
 msgid "PackageRegistry|You are about to delete version %{version} of %{name}. Are you sure?"
@@ -37145,6 +37142,9 @@ msgstr ""
 msgid "Paste epic link"
 msgstr ""
 
+msgid "Paste group path (i.e. gitlab-org) or project path (i.e. gitlab-org/gitlab)"
+msgstr ""
+
 msgid "Paste issue link"
 msgstr ""
 
@@ -37223,7 +37223,7 @@ msgstr ""
 msgid "Percentage"
 msgstr ""
 
-msgid "Perform advanced options such as changing path, transferring, exporting, or removing the group."
+msgid "Perform advanced options such as changing path, transferring, exporting, or deleting the group."
 msgstr ""
 
 msgid "Perform code reviews and enhance collaboration with merge requests."
@@ -37340,7 +37340,7 @@ msgstr ""
 msgid "Permalink"
 msgstr ""
 
-msgid "Permanently remove group"
+msgid "Permanently delete group"
 msgstr ""
 
 msgid "Permissions"
@@ -37928,6 +37928,9 @@ msgstr ""
 msgid "Pipelines|\"Hello world\" with GitLab CI"
 msgstr ""
 
+msgid "Pipelines|Active train"
+msgstr ""
+
 msgid "Pipelines|Are you sure you want to run this pipeline?"
 msgstr ""
 
@@ -38013,6 +38016,12 @@ msgid "Pipelines|Loading Pipelines"
 msgstr ""
 
 msgid "Pipelines|Loading pipelines"
+msgstr ""
+
+msgid "Pipelines|Merge train"
+msgstr ""
+
+msgid "Pipelines|Merged"
 msgstr ""
 
 msgid "Pipelines|Migrate to GitLab CI/CD from Jenkins"
@@ -40148,9 +40157,6 @@ msgstr ""
 msgid "Project was not found or you do not have permission to add this project to Security Dashboards."
 msgstr ""
 
-msgid "Project with access"
-msgstr ""
-
 msgid "Project: %{name}"
 msgstr ""
 
@@ -40517,7 +40523,7 @@ msgstr ""
 msgid "ProjectSettings|Branches created from issues follow this pattern."
 msgstr ""
 
-msgid "ProjectSettings|Build, test, and deploy your changes."
+msgid "ProjectSettings|Build, test, and deploy your changes. Does not apply to project integrations."
 msgstr ""
 
 msgid "ProjectSettings|Checkbox is visible and selected by default."
@@ -42386,9 +42392,6 @@ msgstr ""
 msgid "Read their documentation."
 msgstr ""
 
-msgid "Ready to get started with GitLab? Follow these steps to set up your workspace, plan and commit changes, and deploy your project."
-msgstr ""
-
 msgid "Ready to merge by members who can write to the target branch."
 msgstr ""
 
@@ -42843,10 +42846,10 @@ msgstr ""
 msgid "Remove child epic from an epic"
 msgstr ""
 
-msgid "Remove customer relation contact(s)."
+msgid "Remove customer relation contacts"
 msgstr ""
 
-msgid "Remove customer relation contacts"
+msgid "Remove customer relation contacts."
 msgstr ""
 
 msgid "Remove deploy key"
@@ -42858,7 +42861,7 @@ msgstr ""
 msgid "Remove due date"
 msgstr ""
 
-msgid "Remove email participant(s)"
+msgid "Remove email participants"
 msgstr ""
 
 msgid "Remove epic reference"
@@ -42880,9 +42883,6 @@ msgid "Remove from batch"
 msgstr ""
 
 msgid "Remove from epic"
-msgstr ""
-
-msgid "Remove group"
 msgstr ""
 
 msgid "Remove header logo"
@@ -42999,9 +42999,6 @@ msgstr ""
 msgid "Removed an issue from an epic."
 msgstr ""
 
-msgid "Removed group can not be restored!"
-msgstr ""
-
 msgid "Removed link with %{issue_ref}."
 msgstr ""
 
@@ -43050,7 +43047,7 @@ msgstr ""
 msgid "Removes an issue from an epic."
 msgstr ""
 
-msgid "Removes email participant(s)."
+msgid "Removes email participants."
 msgstr ""
 
 msgid "Removes link with %{issue_ref}."
@@ -43069,9 +43066,6 @@ msgid "Removes time estimate."
 msgstr ""
 
 msgid "Removing the bypass will cause the merge request to be blocked if any reviews have requested changes."
-msgstr ""
-
-msgid "Removing this group also removes all child projects, including archived projects, and their resources."
 msgstr ""
 
 msgid "Rename file"
@@ -43209,7 +43203,7 @@ msgstr ""
 msgid "ReportAbuse|Link to spam"
 msgstr ""
 
-msgid "ReportAbuse|Report abuse to administrator"
+msgid "ReportAbuse|Report abuse"
 msgstr ""
 
 msgid "ReportAbuse|Screenshot"
@@ -43825,7 +43819,7 @@ msgstr ""
 msgid "Restoring projects"
 msgstr ""
 
-msgid "Restoring the group will prevent the group, its subgroups and projects from being removed on this date."
+msgid "Restoring the group will prevent the group, its subgroups and projects from being deleted on this date."
 msgstr ""
 
 msgid "Restoring the project will prevent the project from being removed on this date and restore people's ability to make changes to it."
@@ -45351,7 +45345,7 @@ msgstr ""
 msgid "ScanExecutionPolicy|%{overrideSelector}into the %{boldStart}.gitlab-ci.yml%{boldEnd} with the following %{boldStart}pipeline execution file%{boldEnd} from %{projectSelector} And run with reference (Optional) %{refSelector}"
 msgstr ""
 
-msgid "ScanExecutionPolicy|%{period} %{days} at %{time} %{timezoneLabel} %{timezone}"
+msgid "ScanExecutionPolicy|%{period} %{days} around %{time} %{timezoneLabel} %{timezone}"
 msgstr ""
 
 msgid "ScanExecutionPolicy|%{rules} actions for %{scopes} %{branches} %{agents} %{branchExceptions} %{namespaces} %{period}"
@@ -47780,9 +47774,6 @@ msgid "Select a color"
 msgstr ""
 
 msgid "Select a color from the color picker or from the presets below."
-msgstr ""
-
-msgid "Select a compliance framework to apply to this project. %{linkStart}How are these added?%{linkEnd}"
 msgstr ""
 
 msgid "Select a file from the left sidebar to begin editing. Afterwards, you'll be able to commit your changes."
@@ -51851,7 +51842,7 @@ msgstr ""
 msgid "The content of this page is not encoded in UTF-8. Edits can only be made via the Git repository."
 msgstr ""
 
-msgid "The contents of this group, its subgroups and projects will be permanently removed after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered."
+msgid "The contents of this group, its subgroups and projects will be permanently deleted after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered."
 msgstr ""
 
 msgid "The current epic"
@@ -52989,7 +52980,7 @@ msgstr ""
 msgid "This group does not have any group runners yet."
 msgstr ""
 
-msgid "This group has been scheduled for permanent removal on %{date}"
+msgid "This group has been scheduled for permanent deletion on %{date}"
 msgstr ""
 
 msgid "This group has no active access tokens."
@@ -57118,6 +57109,9 @@ msgstr ""
 msgid "Violation"
 msgstr ""
 
+msgid "Visibility"
+msgstr ""
+
 msgid "Visibility and access controls"
 msgstr ""
 
@@ -59247,6 +59241,9 @@ msgid_plural "You are about to clear %{count} images from the cache. Once you co
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "You are about to delete the group %{group_name}."
+msgstr ""
+
 msgid "You are about to delete this forked project containing:"
 msgstr ""
 
@@ -59254,9 +59251,6 @@ msgid "You are about to delete this project containing:"
 msgstr ""
 
 msgid "You are about to incur additional charges"
-msgstr ""
-
-msgid "You are about to remove the group %{group_name}."
 msgstr ""
 
 msgid "You are about to transfer %{codeStart}%{groupName}%{codeEnd} to another namespace. This action changes the %{projectLinkStart}project's path%{projectLinkEnd} and can lead to %{documentationLinkStart}data loss%{documentationLinkEnd}."
@@ -59878,9 +59872,6 @@ msgid "You need to verify your primary email first before enabling Two-Factor Au
 msgstr ""
 
 msgid "You see projects here when you're added to a group or project."
-msgstr ""
-
-msgid "You should add a .gitlab-ci.yml file to this project to avoid pipeline failures. %{compliancePipelineLinkStart}Why?%{compliancePipelineLinkEnd}"
 msgstr ""
 
 msgid "You successfully declined the invitation"
@@ -60553,6 +60544,9 @@ msgstr ""
 msgid "are limited to %{max_count} per destination"
 msgstr ""
 
+msgid "around"
+msgstr ""
+
 msgid "artifacts"
 msgstr ""
 
@@ -61024,9 +61018,6 @@ msgid "comment"
 msgstr ""
 
 msgid "commented"
-msgstr ""
-
-msgid "commented on %{link_to_project}"
 msgstr ""
 
 msgid "commit"
@@ -62297,6 +62288,9 @@ msgid "projects"
 msgstr ""
 
 msgid "protected"
+msgstr ""
+
+msgid "push option"
 msgstr ""
 
 msgid "reCAPTCHA"

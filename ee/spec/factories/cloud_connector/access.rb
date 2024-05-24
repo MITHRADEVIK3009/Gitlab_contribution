@@ -13,7 +13,7 @@ FactoryBot.define do
           {
             name: "duo_chat",
             serviceStartTime: nil,
-            bundledWith: %w[duo_pro duo_enterprise]
+            bundledWith: %w[duo_pro]
           }
         ]
       }

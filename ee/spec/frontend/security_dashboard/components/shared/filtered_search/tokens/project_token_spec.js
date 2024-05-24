@@ -174,6 +174,16 @@ describe('ee/security_dashboard/components/shared/filtered_search/tokens/project
     );
   });
 
+  describe('when value property is not an array', () => {
+    beforeEach(() => {
+      createComponent({ propsData: { value: { data: '' } } });
+    });
+
+    it('still renders', () => {
+      expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
+    });
+  });
+
   describe('when the projects have been fetched successfully', () => {
     beforeEach(async () => {
       createComponent();
@@ -260,13 +270,13 @@ describe('ee/security_dashboard/components/shared/filtered_search/tokens/project
 
   describe('QuerystringSync component', () => {
     beforeEach(() => {
-      createComponent();
+      createComponent({ propsData: { value: { data: [1, 2] } } });
     });
 
     it('has expected props', () => {
       expect(findQuerystringSync().props()).toMatchObject({
         querystringKey: 'projectId',
-        value: [],
+        value: [1, 2],
       });
     });
 

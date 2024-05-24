@@ -89,41 +89,23 @@
     padding: 0 $gl-padding;
   }
 
-  a {
+  .wiki-list {
+    min-height: 30px;
+
     &:hover,
     &.active {
-      text-decoration: none;
-
-      span {
-        text-decoration: underline;
-      }
+      background: var(--gray-50, $gray-50);
     }
-  }
-
-  .active > .wiki-list {
-    background-color: var(--gray-50, $gray-50);
-  }
-
-  .wiki-list {
-    padding: $gl-spacing-scale-2 $gl-spacing-scale-3;
-    margin-bottom: $gl-spacing-scale-1;
-    border-radius: $gl-border-radius-base;
 
     &:hover {
-      background: var(--gray-50, $gray-50);
+      a {
+        color: $black;
+      }
+    }
 
+    &:hover, &:focus, &:focus-within {
       .wiki-list-create-child-button {
         display: block;
-        box-shadow: none;
-
-        &:focus {
-          box-shadow: 0 0 0 1px #fff, 0 0 0 3px $blue-400;
-        }
-
-        &:active {
-          background: $gray-100 !important;
-          box-shadow: 0 0 0 1px #fff, 0 0 0 3px $blue-400;
-        }
       }
     }
   }
@@ -131,10 +113,6 @@
   .wiki-list-expand-button,
   .wiki-list-collapse-button {
     color: $gray-400;
-
-    &:hover {
-      color: $black;
-    }
   }
 
   ul.wiki-pages,
@@ -146,10 +124,6 @@
 
   ul.wiki-pages ul {
     padding-left: 20px;
-  }
-
-  .wiki-sidebar-header {
-    padding: 0 $gl-padding $gl-padding;
   }
 }
 
@@ -178,11 +152,6 @@ ul.wiki-pages-list.content-list {
     display: none;
   }
 
-  .wiki-list-expand-button,
-  .wiki-list-collapse-button {
-    left: -$gl-spacing-scale-5;
-  }
-
   .wiki-list-expand-button {
     display: none;
   }
@@ -202,6 +171,18 @@ ul.wiki-pages-list.content-list {
   }
 }
 
+.wiki-templates-list {
+  li {
+    padding-left: $gl-spacing-scale-4 !important;
+    padding-right: $gl-spacing-scale-4 !important;
+
+    li {
+      padding-left: $gl-spacing-scale-2 !important;
+      padding-right: 0 !important;
+    }
+  }
+}
+
 .drawio-editor {
   position: fixed;
   top: 0;
@@ -212,4 +193,22 @@ ul.wiki-pages-list.content-list {
   border: 0;
   z-index: 1100;
   visibility: hidden;
+}
+
+@media print {
+  .top-bar-fixed {
+    display: none;
+  }
+
+  .content-wrapper {
+    padding: 0 !important;
+  }
+
+  .container-limited.limit-container-width {
+    max-width: 100%;
+  }
+
+  .gl-disclosure-dropdown {
+    display: none !important;
+  }
 }

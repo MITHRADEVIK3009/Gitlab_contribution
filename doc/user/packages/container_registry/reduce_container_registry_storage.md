@@ -178,7 +178,8 @@ You can create a cleanup policy in [the API](#use-the-cleanup-policy-api) or the
 
 To create a cleanup policy in the UI:
 
-1. For your project, go to **Settings > Packages and registries**.
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Settings > Packages and registries**.
 1. In the **Cleanup policies** section, select **Set cleanup rules**.
 1. Complete the fields:
 
@@ -201,6 +202,8 @@ If you edit the policy and select **Save** again, the interval is reset.
 ### Regex pattern examples
 
 Cleanup policies use regex patterns to determine which tags should be preserved or removed, both in the UI and the API.
+
+GitLab uses [RE2 syntax](https://github.com/google/re2/wiki/Syntax) for regular expressions in the cleanup policy.
 
 Regex patterns are automatically surrounded with `\A` and `\Z` anchors. Therefore, you do not need to include any
 `\A`, `\Z`, `^` or `$` tokens in the regex patterns.
@@ -338,7 +341,7 @@ Here are some other options you can use to reduce the container registry storage
 
 If you see this error message, check the regex patterns to ensure they are valid.
 
-GitLab uses [RE2 syntax](https://github.com/google/re2/wiki/Syntax) for regular expressions in the cleanup policy. You can test them with the [regex101 regex tester](https://regex101.com/) using the `Golang` flavor.
+You can test them with the [regex101 regex tester](https://regex101.com/) using the `Golang` flavor.
 View some common [regex pattern examples](#regex-pattern-examples).
 
 ### The cleanup policy doesn't delete any tags

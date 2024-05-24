@@ -1,7 +1,7 @@
 <script>
 import { GlLoadingIcon } from '@gitlab/ui';
-import { DORA_PERFORMERS_SCORE_PROJECT_ERROR } from 'ee/analytics/dashboards/constants';
-import DoraPerformersScoreChart from 'ee/analytics/dashboards/components/dora_performers_score_chart.vue';
+import { DORA_PERFORMERS_SCORE_PROJECT_ERROR } from 'ee/analytics/dashboards/dora_performers_score/constants';
+import DoraPerformersScoreChart from 'ee/analytics/dashboards/dora_performers_score/components/dora_performers_score_chart.vue';
 import GroupOrProjectProvider from 'ee/analytics/dashboards/components/group_or_project_provider.vue';
 
 export default {
@@ -31,14 +31,14 @@ export default {
   methods: {
     handleResolveNamespace({ isProject = false }) {
       if (isProject) {
-        this.$emit('set-errors', {
+        this.$emit('set-alerts', {
           errors: [DORA_PERFORMERS_SCORE_PROJECT_ERROR],
           canRetry: false,
         });
       }
     },
     handleError(error) {
-      this.$emit('set-errors', { errors: [error] });
+      this.$emit('set-alerts', { errors: [error] });
     },
   },
 };

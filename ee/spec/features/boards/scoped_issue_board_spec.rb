@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Scoped issue boards', :js, feature_category: :team_planning do
+RSpec.describe 'Scoped issue boards', :js, feature_category: :portfolio_management do
   include MobileHelpers
   include ListboxHelpers
 
@@ -20,8 +20,8 @@ RSpec.describe 'Scoped issue boards', :js, feature_category: :team_planning do
   let_it_be(:issue_milestone) { create(:closed_issue, project: project, milestone: milestone) }
   let_it_be(:assigned_issue) { create(:issue, project: project, assignees: [user]) }
 
-  let(:edit_board) { find('.btn', text: 'Edit board') }
-  let(:view_scope) { find('.btn', text: 'View scope') }
+  let(:edit_board) { find_by_testid('boards-config-button') }
+  let(:view_scope) { find_by_testid('boards-config-button') }
   let(:board_title) { find('.boards-selector-wrapper .gl-new-dropdown-toggle') }
   let(:filtered_search) { find_by_testid('issue-board-filtered-search') }
   let(:filter_input) { find('.gl-filtered-search-last-item') }
@@ -482,7 +482,7 @@ RSpec.describe 'Scoped issue boards', :js, feature_category: :team_planning do
       view_scope.click
 
       page.within('.modal') do
-        expect(find('.modal-header')).to have_content('Board scope')
+        expect(find('.modal-header')).to have_content('Board configuration')
         expect(page).not_to have_content('Board name')
         expect(page).not_to have_link('Edit')
         expect(page).not_to have_button('Edit')
@@ -513,7 +513,7 @@ RSpec.describe 'Scoped issue boards', :js, feature_category: :team_planning do
     end
 
     it "doesn't show the button to edit scope" do
-      expect(page).not_to have_button('View Scope')
+      expect(page).not_to have_button('Board configuration')
     end
   end
 

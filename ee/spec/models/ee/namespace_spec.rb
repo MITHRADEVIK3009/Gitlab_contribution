@@ -1057,7 +1057,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       context 'for personal namespaces' do
         context 'when namespace has a subscription associated' do
           before do
-            create(:gitlab_subscription, namespace: namespace, hosted_plan: ultimate_plan, start_date: GitlabSubscription::EOA_ROLLOUT_DATE.to_date + 3.days)
+            create(:gitlab_subscription, namespace: namespace, hosted_plan: ultimate_plan)
           end
 
           it 'returns the plan from the subscription' do
@@ -1783,36 +1783,23 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       it { is_expected.to be false }
     end
 
-    context 'when :saas_user_caps is disabled' do
-      before do
-        stub_feature_flags(saas_user_caps: false)
-      end
+    context 'when the namespace is not a group' do
+      let(:user) { create(:user) }
+      let(:namespace) { user.namespace }
 
       it { is_expected.to be false }
     end
 
-    context 'when :saas_user_caps is enabled' do
+    context 'when Ramon is not available' do
       before do
-        stub_feature_flags(saas_user_caps: true)
         stub_feature_flags(ramon: false)
       end
 
       it { is_expected.to be true }
+    end
 
-      context 'when the namespace is not a group' do
-        let(:user) { create(:user) }
-        let(:namespace) { user.namespace }
-
-        it { is_expected.to be false }
-      end
-
-      context 'when Ramon is available' do
-        before do
-          stub_feature_flags(ramon: true)
-        end
-
-        it { is_expected.to be false }
-      end
+    context 'when Ramon is available' do
+      it { is_expected.to be false }
     end
   end
 

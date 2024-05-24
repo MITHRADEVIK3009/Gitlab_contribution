@@ -97,8 +97,8 @@ RSpec.describe Epics::RelatedEpicLinks::CreateService, feature_category: :portfo
     context 'for synced epic work items' do
       let(:current_user) { user }
       let(:params) { { issuable_references: [epic_b.to_reference(full: true)] } }
-      let_it_be_with_reload(:epic_a) { create(:epic, :without_synced_work_item, group: group) }
-      let_it_be_with_reload(:epic_b) { create(:epic, :without_synced_work_item, group: group) }
+      let_it_be_with_reload(:epic_a) { create(:epic, group: group) }
+      let_it_be_with_reload(:epic_b) { create(:epic, group: group) }
 
       subject(:execute) { described_class.new(epic_a, current_user, params).execute }
 
@@ -109,169 +109,130 @@ RSpec.describe Epics::RelatedEpicLinks::CreateService, feature_category: :portfo
         end
       end
 
-      context 'when no epic has a synced work item' do
-        it_behaves_like 'only creates an epic link'
-      end
-
-      context 'when source has a synced epic work item' do
-        let_it_be_with_reload(:epic_a) { create(:epic, :with_synced_work_item, group: group) }
-
-        it_behaves_like 'only creates an epic link'
-      end
-
-      context 'when target has a synced epic work item' do
-        let_it_be_with_reload(:epic_b) { create(:epic, :with_synced_work_item, group: group) }
-
-        it_behaves_like 'only creates an epic link'
-      end
-
       context 'when both source and target have a synced epic work item' do
         let_it_be(:epic_a) { create(:epic, :with_synced_work_item, group: group) }
         let_it_be(:epic_b) { create(:epic, :with_synced_work_item, group: group) }
 
-        context 'when feature flag is disabled' do
-          before do
-            stub_feature_flags(sync_epic_to_work_item: false)
-          end
-
-          it_behaves_like 'only creates an epic link'
+        it_behaves_like 'syncs all data from an epic to a work item' do
+          let(:epic) { epic_a }
         end
 
-        context 'when feature flag is enabled' do
-          before do
-            stub_feature_flags(sync_epic_to_work_item: group)
+        it 'creates a link for the epics and the synced work item' do
+          expect { execute }.to change { Epic::RelatedEpicLink.count }.by(1)
+            .and change { WorkItems::RelatedWorkItemLink.count }.by(1)
+
+          expect(WorkItems::RelatedWorkItemLink.find_by!(target: epic_b.work_item))
+            .to have_attributes(source: epic_a.work_item, link_type: IssuableLink::TYPE_RELATES_TO)
+
+          expect(epic_a.reload.updated_at).to eq(epic_a.work_item.updated_at)
+          expect(epic_b.reload.updated_at).to eq(epic_b.work_item.updated_at)
+        end
+
+        context 'when synced_epic parameter is true' do
+          let(:params) { { issuable_references: [epic_b.to_reference(full: true)], link_type: IssuableLink::TYPE_BLOCKS, synced_epic: true } }
+
+          it 'does not try to create a synced work item link' do
+            expect(WorkItems::RelatedWorkItemLinks::CreateService).not_to receive(:new)
+
+            execute
           end
 
-          it_behaves_like 'syncs all data from an epic to a work item' do
-            let(:epic) { epic_a }
-          end
+          it 'bypasses permission checks' do
+            new_user = create(:user)
+            service = described_class.new(epic_a, new_user, params)
 
-          it 'creates a link for the epics and the synced work item' do
-            expect { execute }.to change { Epic::RelatedEpicLink.count }.by(1)
-              .and change { WorkItems::RelatedWorkItemLink.count }.by(1)
+            expect { service.execute }.to change { Epic::RelatedEpicLink.count }.by(1)
+              .and not_change { WorkItems::RelatedWorkItemLink.count }
+          end
+        end
+
+        context 'when link type is blocking' do
+          let(:params) { { issuable_references: [epic_b.to_reference(full: true)], link_type: IssuableLink::TYPE_BLOCKS } }
+
+          it 'creates a blocking link' do
+            execute
 
             expect(WorkItems::RelatedWorkItemLink.find_by!(target: epic_b.work_item))
-              .to have_attributes(source: epic_a.work_item, link_type: IssuableLink::TYPE_RELATES_TO)
-
-            expect(epic_a.reload.updated_at).to eq(epic_a.work_item.updated_at)
-            expect(epic_b.reload.updated_at).to eq(epic_b.work_item.updated_at)
+              .to have_attributes(source: epic_a.work_item, link_type: IssuableLink::TYPE_BLOCKS)
           end
+        end
 
-          context 'when synced_epic parameter is true' do
-            let(:params) { { issuable_references: [epic_b.to_reference(full: true)], link_type: IssuableLink::TYPE_BLOCKS, synced_epic: true } }
+        context 'when link type is blocked by' do
+          let(:params) { { issuable_references: [epic_b.to_reference(full: true)], link_type: IssuableLink::TYPE_IS_BLOCKED_BY } }
 
-            it 'does not try to create a synced work item link' do
-              expect(WorkItems::RelatedWorkItemLinks::CreateService).not_to receive(:new)
+          it 'creates a blocking link' do
+            execute
 
-              execute
-            end
-
-            it 'bypasses permission checks' do
-              new_user = create(:user)
-              service = described_class.new(epic_a, new_user, params)
-
-              expect { service.execute }.to change { Epic::RelatedEpicLink.count }.by(1)
-                .and not_change { WorkItems::RelatedWorkItemLink.count }
-            end
+            expect(WorkItems::RelatedWorkItemLink.find_by!(target: epic_a.work_item))
+              .to have_attributes(source: epic_b.work_item, link_type: IssuableLink::TYPE_BLOCKS)
           end
+        end
 
-          context 'when link type is blocking' do
-            let(:params) { { issuable_references: [epic_b.to_reference(full: true)], link_type: IssuableLink::TYPE_BLOCKS } }
+        context 'when multiple epics are referenced' do
+          let_it_be(:epic_c) { create(:epic, :with_synced_work_item, group: group) }
 
-            it 'creates a blocking link' do
-              execute
+          let(:params) { { issuable_references: [epic_b.to_reference(full: true), epic_c.to_reference(full: true)] } }
 
-              expect(WorkItems::RelatedWorkItemLink.find_by!(target: epic_b.work_item))
-                .to have_attributes(source: epic_a.work_item, link_type: IssuableLink::TYPE_BLOCKS)
-            end
+          it 'creates a link for the epics and the synced work item' do
+            expect { execute }.to change { Epic::RelatedEpicLink.count }.by(2)
+              .and change { WorkItems::RelatedWorkItemLink.count }.by(2)
+
+            expect(WorkItems::RelatedWorkItemLink.where(source: epic_a.work_item)).to include(
+              an_object_having_attributes(target: epic_b.work_item, link_type: IssuableLink::TYPE_RELATES_TO),
+              an_object_having_attributes(target: epic_c.work_item, link_type: IssuableLink::TYPE_RELATES_TO)
+            )
           end
+        end
 
-          context 'when link type is blocked by' do
-            let(:params) { { issuable_references: [epic_b.to_reference(full: true)], link_type: IssuableLink::TYPE_IS_BLOCKED_BY } }
-
-            it 'creates a blocking link' do
-              execute
-
-              expect(WorkItems::RelatedWorkItemLink.find_by!(target: epic_a.work_item))
-                .to have_attributes(source: epic_b.work_item, link_type: IssuableLink::TYPE_BLOCKS)
+        context 'when creating related work item links fails' do
+          before do
+            allow_next_instance_of(WorkItems::RelatedWorkItemLinks::CreateService) do |instance|
+              allow(instance).to receive(:execute).and_return({ status: :error, message: "Some error" })
             end
           end
 
-          context 'when multiple epics are referenced' do
-            let_it_be(:epic_c) { create(:epic, :with_synced_work_item, group: group) }
+          it 'does not create an epic link nor a work item link' do
+            expect(Gitlab::EpicWorkItemSync::Logger).to receive(:error)
+              .with({
+                message: "Not able to create work item links",
+                error_message: "Some error",
+                group_id: group.id,
+                epic_id: epic_a.id
+              })
 
-            let(:params) { { issuable_references: [epic_b.to_reference(full: true), epic_c.to_reference(full: true)] } }
+            expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+              instance_of(Epics::SyncAsWorkItem::SyncAsWorkItemError),
+              { epic_id: epic_a.id }
+            )
 
-            it 'creates a link for the epics and the synced work item' do
-              expect { execute }.to change { Epic::RelatedEpicLink.count }.by(2)
-                .and change { WorkItems::RelatedWorkItemLink.count }.by(2)
+            expect { execute }.to not_change { Epic::RelatedEpicLink.count }
+              .and not_change { WorkItems::RelatedWorkItemLink.count }
+          end
 
-              expect(WorkItems::RelatedWorkItemLink.where(source: epic_a.work_item)).to include(
-                an_object_having_attributes(target: epic_b.work_item, link_type: IssuableLink::TYPE_RELATES_TO),
-                an_object_having_attributes(target: epic_c.work_item, link_type: IssuableLink::TYPE_RELATES_TO)
-              )
-            end
+          it 'returns an error' do
+            expect(execute)
+              .to eq({ status: :error, message: "Couldn't create link due to an internal error.", http_status: 422 })
+          end
+        end
 
-            context 'when epic does not have a synced work item' do
-              let_it_be(:epic_c) { create(:epic, :without_synced_work_item, group: group) }
+        context 'when creating related epic link fails' do
+          before do
+            allow_next_instance_of(Epic::RelatedEpicLink) do |instance|
+              allow(instance).to receive(:save).and_return(false)
 
-              it 'does create related work item links for the rest' do
-                expect { execute }.to change { Epic::RelatedEpicLink.count }.by(2)
-                  .and change { WorkItems::RelatedWorkItemLink.count }.by(1)
-              end
+              errors = ActiveModel::Errors.new(instance).tap { |e| e.add(:source, 'error message') }
+              allow(instance).to receive(:errors).and_return(errors)
             end
           end
 
-          context 'when creating related work item links fails' do
-            before do
-              allow_next_instance_of(WorkItems::RelatedWorkItemLinks::CreateService) do |instance|
-                allow(instance).to receive(:execute).and_return({ status: :error, message: "Some error" })
-              end
-            end
+          it 'does not create relationship', :aggregate_failures do
+            error_message = "#{epic_b.to_reference} cannot be added: error message"
+            service_result = execute
 
-            it 'does not create an epic link nor a work item link' do
-              expect(Gitlab::EpicWorkItemSync::Logger).to receive(:error)
-                .with({
-                  message: "Not able to create work item links",
-                  error_message: "Some error",
-                  group_id: group.id,
-                  epic_id: epic_a.id
-                })
+            expect { service_result }.to not_change { Epic::RelatedEpicLink.count }
+              .and not_change { WorkItems::RelatedWorkItemLink.count }
 
-              expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
-                instance_of(Epics::SyncAsWorkItem::SyncAsWorkItemError),
-                { epic_id: epic_a.id }
-              )
-
-              expect { execute }.to not_change { Epic::RelatedEpicLink.count }
-                .and not_change { WorkItems::RelatedWorkItemLink.count }
-            end
-
-            it 'returns an error' do
-              expect(execute)
-                .to eq({ status: :error, message: "Couldn't create link due to an internal error.", http_status: 422 })
-            end
-          end
-
-          context 'when creating related epic link fails' do
-            before do
-              allow_next_instance_of(Epic::RelatedEpicLink) do |instance|
-                allow(instance).to receive(:save).and_return(false)
-
-                errors = ActiveModel::Errors.new(instance).tap { |e| e.add(:source, 'error message') }
-                allow(instance).to receive(:errors).and_return(errors)
-              end
-            end
-
-            it 'does not create relationship', :aggregate_failures do
-              error_message = "#{epic_b.to_reference} cannot be added: error message"
-              service_result = execute
-
-              expect { service_result }.to not_change { Epic::RelatedEpicLink.count }
-                .and not_change { WorkItems::RelatedWorkItemLink.count }
-
-              expect(service_result).to eq(message: error_message, status: :error, http_status: 422)
-            end
+            expect(service_result).to eq(message: error_message, status: :error, http_status: 422)
           end
         end
       end

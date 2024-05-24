@@ -10,6 +10,7 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    stub_feature_flags(search_uses_match_queries: false)
   end
 
   context 'when a single project provided' do
@@ -40,7 +41,7 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
     end
   end
 
-  context 'when searching with Zoekt' do
+  context 'when searching with Zoekt', :zoekt_settings_enabled do
     let_it_be(:user) { create(:user) }
     let_it_be_with_reload(:project) { create(:project, :public) }
 
@@ -295,7 +296,7 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
         let!(:confidential_note) do
           note_author_and_assignee = user || project.creator
           issue = create(:issue, project: project, assignees: [note_author_and_assignee])
-          create(:note, confidential: true, project: project, noteable: issue, author: note_author_and_assignee)
+          create(:note, note: note.note, confidential: true, project: project, noteable: issue, author: note_author_and_assignee)
         end
 
         where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do

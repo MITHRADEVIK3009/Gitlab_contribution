@@ -9,7 +9,7 @@ module CloudConnector
     def initialize(name, cut_off_date, add_on_names)
       @name = name
       @cut_off_date = cut_off_date
-      @add_on_names = add_on_names
+      @add_on_names = map_duo_pro(add_on_names)
     end
 
     # Returns whether the service is free to access (no addon purchases is required)
@@ -17,16 +17,22 @@ module CloudConnector
       cut_off_date.nil? || cut_off_date&.future?
     end
 
-    # Returns true if service is allowed to be used based on provided resource:
+    # Returns true if service is allowed to be used.
+    # For provided user, it will check if user is assigned to a proper seat.
     #
-    # - For provided user, it will check if user is assigned to a proper seat.
-    # - For provided namespace, it will check if add-on is purchased for the provided group/project.
+    # user - User
+    def allowed_for?(user)
+      add_on_purchases_assigned_to(user).any?
+    end
+
+    # Returns true if service is purchased.
+    # For provided namespace, it will check if add-on is purchased for the provided group/project or its ancestors.
     #
     # For SM, it will check if add-on is purchased, by ignoring namespace as AddOns are not purchased per namespace.
     #
-    # resource - User or Namespace
-    def allowed_for?(resource)
-      add_on_purchases_for(resource).any?
+    # namespace - Namespace
+    def purchased?(namespace = nil)
+      add_on_purchases(namespace).any?
     end
 
     # Returns CloudConnector access JWT token.
@@ -46,8 +52,9 @@ module CloudConnector
 
     private
 
-    def add_on_purchases_for(resource = nil)
-      resource.is_a?(User) ? add_on_purchases_assigned_to(resource) : add_on_purchases(resource)
+    # TODO: We shold remove this when https://gitlab.com/gitlab-org/gitlab/-/issues/458745 is done
+    def map_duo_pro(add_on_names)
+      add_on_names&.map { |add_on| add_on == 'duo_pro' ? 'code_suggestions' : add_on } || []
     end
 
     def add_on_purchases_assigned_to(user)
@@ -63,7 +70,7 @@ module CloudConnector
         results = GitlabSubscriptions::AddOnPurchase
           .by_add_on_name(@add_on_names)
           .active
-        results = results.by_namespace_id(namespace.id) if namespace
+        results = results.by_namespace_id(namespace.self_and_ancestor_ids) if namespace
 
         results
       end

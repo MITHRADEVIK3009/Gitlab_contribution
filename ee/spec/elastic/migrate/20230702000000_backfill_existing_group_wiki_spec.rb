@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
-require_relative 'migration_shared_examples'
 require File.expand_path('ee/elastic/migrate/20230702000000_backfill_existing_group_wiki.rb')
 
 RSpec.describe BackfillExistingGroupWiki, :elastic_clean, :sidekiq_inline, feature_category: :global_search do
@@ -13,6 +12,7 @@ RSpec.describe BackfillExistingGroupWiki, :elastic_clean, :sidekiq_inline, featu
   let(:group2) { wiki2.container }
 
   before do
+    stub_feature_flags(wiki_redirection: false)
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
     set_elasticsearch_migration_to(version, including: false)
     [wiki, wiki2].each do |w|

@@ -7,6 +7,8 @@ module Elastic
       include Elastic::Latest::Routing
       include Elastic::Latest::QueryContext::Aware
 
+      ADVANCED_QUERY_SYNTAX_REGEX = /[+*"\-|()~\\]/
+
       def search(query, search_options = {})
         es_options = routing_options(search_options)
 
@@ -46,12 +48,6 @@ module Elastic
 
       private
 
-      def default_operator
-        return :or if Feature.enabled?(:elasticsearch_use_or_default_operator)
-
-        :and
-      end
-
       def match_none
         {
           query: { match_none: {} },
@@ -74,6 +70,30 @@ module Elastic
         }
       end
 
+      def build_match_phrase_query(options)
+        {
+          multi_match: {
+            _name: context.name(es_type, :multi_match_phrase, :search_terms),
+            type: :phrase,
+            fields: options[:fields],
+            query: options[:query],
+            lenient: true
+          }
+        }
+      end
+
+      def build_multi_match_query(options, operator)
+        {
+          multi_match: {
+            _name: context.name(es_type, :multi_match, operator, :search_terms),
+            fields: options[:fields],
+            query: options[:query],
+            operator: operator,
+            lenient: true
+          }
+        }
+      end
+
       def basic_query_hash(fields, query, options = {})
         fields = CustomLanguageAnalyzers.add_custom_analyzers_fields(fields)
 
@@ -87,10 +107,12 @@ module Elastic
                 fields: fields,
                 query: query,
                 lenient: true,
-                default_operator: default_operator
+                default_operator: :and
               }
             }
 
+            options[:fields] = fields
+            options[:query] = query
             build_query_filter(simple_query_string, options)
           else
             {
@@ -113,6 +135,7 @@ module Elastic
       end
 
       def build_query_filter(simple_query_string, options)
+        should = []
         must = []
 
         filter = if options[:no_join_project]
@@ -130,20 +153,49 @@ module Elastic
                    ]
                  end
 
-        if options[:count_only]
+        use_match_queries = use_match_queries?(options)
+
+        if options[:count_only] && use_match_queries
+          filter << { bool: {
+            _name: context.name(:count, es_type, :using_match_queries),
+            minimum_should_match: 1,
+            should: [
+              build_multi_match_query(options, :or),
+              build_multi_match_query(options, :and),
+              build_match_phrase_query(options)
+            ]
+          } }
+        elsif options[:count_only]
           filter << simple_query_string
+        elsif use_match_queries
+          should.push(build_multi_match_query(options, :or), build_multi_match_query(options, :and),
+            build_match_phrase_query(options))
         else
           must << simple_query_string
         end
 
-        {
+        query_hash = {
           query: {
             bool: {
               must: must,
+              should: should,
               filter: filter
             }
           }
         }
+
+        query_hash[:query][:bool][:minimum_should_match] = 1 if !should.empty? && use_match_queries
+
+        query_hash
+      end
+
+      def use_match_queries?(options)
+        Feature.enabled?(:search_uses_match_queries,
+          options[:current_user]) && !query_using_advanced_syntax?(options[:query])
+      end
+
+      def query_using_advanced_syntax?(query_string)
+        ADVANCED_QUERY_SYNTAX_REGEX.match?(query_string)
       end
 
       def iid_query_hash(iid)

@@ -48,8 +48,9 @@ class Projects::PipelinesController < Projects::ApplicationController
   feature_category :continuous_integration, [
     :charts, :show, :stage, :cancel, :retry,
     :builds, :dag, :failures, :status,
-    :index, :create, :new, :destroy
+    :index, :new, :destroy
   ]
+  feature_category :pipeline_composition, [:create]
   feature_category :code_testing, [:test_report]
   feature_category :build_artifacts, [:downloadable_artifacts]
 
@@ -315,15 +316,15 @@ class Projects::PipelinesController < Projects::ApplicationController
   end
 
   def authorize_update_pipeline!
-    return access_denied! unless can?(current_user, :update_pipeline, @pipeline)
+    access_denied! unless can?(current_user, :update_pipeline, @pipeline)
   end
 
   def authorize_cancel_pipeline!
-    return access_denied! unless can?(current_user, :cancel_pipeline, @pipeline)
+    access_denied! unless can?(current_user, :cancel_pipeline, @pipeline)
   end
 
   def authorize_read_build_on_pipeline!
-    return access_denied! unless can?(current_user, :read_build, @pipeline)
+    access_denied! unless can?(current_user, :read_build, @pipeline)
   end
 
   def limited_pipelines_count(project, scope = nil)

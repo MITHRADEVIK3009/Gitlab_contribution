@@ -21,6 +21,13 @@ module EE
       super
     end
 
+    override :role_type
+    def role_type
+      return 'custom' if member_role
+
+      super
+    end
+
     delegator_override :valid_member_roles
     def valid_member_roles
       source = member.source
@@ -40,14 +47,6 @@ module EE
           name: member_role.name,
           description: member_role.description
         }
-      end
-    end
-
-    def custom_permissions
-      return super unless member_role
-
-      member_role.enabled_permissions.each.map do |permission|
-        { key: permission, name: permission.to_s.humanize }
       end
     end
 

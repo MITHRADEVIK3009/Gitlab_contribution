@@ -226,11 +226,6 @@ module EE
         Ability.allowed?(@user, :developer_access, security_orchestration_policy_configuration.security_policy_management_project)
       end
 
-      condition(:developer_access_to_admin_vulnerability) do
-        ::Feature.disabled?(:disable_developer_access_to_admin_vulnerability, subject&.root_ancestor) &&
-          can?(:developer_access)
-      end
-
       condition(:chat_allowed_for_group, scope: :subject) do
         next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
 
@@ -447,6 +442,10 @@ module EE
         prevent :admin_group_member
       end
 
+      rule { service_accounts_available & (admin | (is_gitlab_com & owner)) }.policy do
+        enable :create_service_account
+      end
+
       rule { developer }.policy do
         enable :create_wiki
         enable :admin_merge_request
@@ -485,7 +484,7 @@ module EE
         enable :read_vulnerability
       end
 
-      rule { security_dashboard_enabled & (can?(:maintainer_access) | developer_access_to_admin_vulnerability) }.policy do
+      rule { security_dashboard_enabled & can?(:maintainer_access) }.policy do
         enable :admin_vulnerability
       end
 
@@ -550,7 +549,7 @@ module EE
         enable :admin_push_rules
       end
 
-      rule { can?(:admin_group) | can?(:admin_compliance_framework) | can?(:manage_deploy_tokens) }.policy do
+      rule { can?(:admin_group) | can?(:admin_compliance_framework) | can?(:manage_deploy_tokens) | can?(:manage_merge_request_settings) }.policy do
         enable :view_edit_page
       end
 
@@ -565,6 +564,14 @@ module EE
         enable :read_group_security_dashboard
         enable :create_vulnerability_export
         enable :read_security_resource
+      end
+
+      rule { custom_role_enables_manage_merge_request_settings }.policy do
+        enable :manage_merge_request_settings
+      end
+
+      rule { can?(:manage_merge_request_settings) & group_merge_request_approval_settings_enabled }.policy do
+        enable :admin_merge_request_approval_settings
       end
 
       rule { can?(:admin_vulnerability) }.policy do

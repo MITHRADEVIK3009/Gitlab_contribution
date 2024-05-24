@@ -30,7 +30,7 @@ module EE
       result = ::Projects::RestoreService.new(project, current_user, {}).execute
 
       if result[:status] == :success
-        flash[:notice] = _("Project '%{project_name}' is restored.") % { project_name: project.full_name }
+        flash[:notice] = format(_("Project '%{project_name}' has been successfully restored."), project_name: project.full_name)
 
         redirect_to(edit_project_path(project))
       else
@@ -202,6 +202,8 @@ module EE
     end
 
     def log_download_export_audit_event
+      return if current_user.can_admin_all_resources? && ::Gitlab::CurrentSettings.silent_admin_exports_enabled?
+
       log_audit_event(message: 'Export file download started', event_type: 'project_export_file_download_started')
     end
 

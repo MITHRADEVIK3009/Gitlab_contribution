@@ -4,7 +4,7 @@ import VueApollo from 'vue-apollo';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import DoraPerformersScore from 'ee/analytics/analytics_dashboards/components/visualizations/dora_performers_score.vue';
-import DoraChart from 'ee/analytics/dashboards/components/dora_performers_score_chart.vue';
+import DoraChart from 'ee/analytics/dashboards/dora_performers_score/components/dora_performers_score_chart.vue';
 import GroupOrProjectProvider from 'ee/analytics/dashboards/components/group_or_project_provider.vue';
 import GetGroupOrProjectQuery from 'ee/analytics/dashboards/graphql/get_group_or_project.query.graphql';
 import { mockGroup, mockProject } from 'ee_jest/analytics/dashboards/mock_data';
@@ -81,12 +81,12 @@ describe('DoraPerformersScore Visualization', () => {
       });
     });
 
-    it('emits `set-errors` event when chart emits `error`', () => {
+    it('emits `set-alerts` event when chart emits `error`', () => {
       const payload = { errors: ['error message'] };
       findChart().vm.$emit('error', payload.errors[0]);
 
-      expect(wrapper.emitted('set-errors').length).toBe(1);
-      expect(wrapper.emitted('set-errors')[0][0]).toEqual(payload);
+      expect(wrapper.emitted('set-alerts').length).toBe(1);
+      expect(wrapper.emitted('set-alerts')[0][0]).toEqual(payload);
     });
   });
 
@@ -99,8 +99,8 @@ describe('DoraPerformersScore Visualization', () => {
       expect(findChart().exists()).toBe(false);
     });
 
-    it('emits `set-errors` event', () => {
-      const emitted = wrapper.emitted('set-errors');
+    it('emits `set-alerts` event', () => {
+      const emitted = wrapper.emitted('set-alerts');
       expect(emitted).toHaveLength(1);
       expect(emitted[0]).toEqual([
         {

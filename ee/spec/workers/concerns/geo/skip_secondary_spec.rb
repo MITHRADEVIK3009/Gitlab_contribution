@@ -23,45 +23,10 @@ RSpec.describe ::Geo::SkipSecondary, feature_category: :global_search do
 
   let(:worker_args) { [project.id] }
 
-  it 'includes all workers with feature_category :global_search',
-    quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/446194' do
+  it 'includes all workers with feature_category :global_search' do
     exceptions = [
       PauseControl::ResumeWorker,
       ConcurrencyLimit::ResumeWorker
-    ]
-
-    expected_workers = [
-      ::Elastic::NamespaceUpdateWorker,
-      ::Elastic::ProjectTransferWorker,
-      ::Elastic::MigrationWorker,
-
-      ElasticAssociationIndexerWorker,
-      ElasticCommitIndexerWorker,
-      ElasticDeleteProjectWorker,
-      ElasticFullIndexWorker,
-      ElasticNamespaceIndexerWorker,
-      ElasticRemoveExpiredNamespaceSubscriptionsFromIndexCronWorker,
-      ElasticWikiIndexerWorker,
-      ElasticIndexBulkCronWorker,
-      ElasticIndexInitialBulkCronWorker,
-      ElasticNamespaceRolloutWorker,
-      ElasticClusterReindexingCronWorker,
-      ElasticIndexingControlWorker,
-
-      Search::ElasticDefaultBranchChangedWorker,
-      Search::ElasticGroupAssociationDeletionWorker,
-      Search::IndexCurationWorker,
-      Search::NamespaceIndexIntegrityWorker,
-      Search::ProjectIndexIntegrityWorker,
-      Search::Wiki::ElasticDeleteGroupWikiWorker,
-      Search::Elastic::TriggerIndexingWorker,
-
-      Search::Zoekt::DefaultBranchChangedWorker,
-      Zoekt::IndexerWorker,
-      Search::Zoekt::DeleteProjectWorker,
-      Search::Zoekt::SchedulingWorker,
-      Search::Zoekt::ProjectTransferWorker,
-      Search::Zoekt::NamespaceIndexerWorker
     ]
 
     workers = ObjectSpace.each_object(::Class).select do |klass|
@@ -70,7 +35,9 @@ RSpec.describe ::Geo::SkipSecondary, feature_category: :global_search do
         exceptions.exclude?(klass)
     end
 
-    expect(workers).to match_array(expected_workers)
+    workers.each do |worker|
+      expect(worker.ancestors).to include(::Geo::SkipSecondary)
+    end
   end
 
   context 'when ::Gitlab::Geo.secondary? is true' do

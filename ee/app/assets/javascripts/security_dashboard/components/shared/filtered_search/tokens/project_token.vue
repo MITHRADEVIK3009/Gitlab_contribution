@@ -46,9 +46,16 @@ export default {
     },
   },
   data() {
+    const data = this.value?.data;
+    let selectedProjectIds = [];
+
+    if (Array.isArray(data)) {
+      selectedProjectIds = data.map(Number);
+    }
+
     return {
       projects: [],
-      selectedProjectIds: [],
+      selectedProjectIds,
       isLoadingProjects: false,
       searchTerm: '',
     };
@@ -167,7 +174,7 @@ export default {
     <gl-filtered-search-token
       :config="config"
       v-bind="{ ...$props, ...$attrs }"
-      :multi-select-values="selectedProjectNames"
+      :multi-select-values="selectedProjectIds"
       :value="tokenValue"
       v-on="$listeners"
       @complete="onComplete"

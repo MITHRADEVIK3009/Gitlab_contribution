@@ -254,7 +254,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
         resource :mattermost, only: [:new, :create]
         resource :variables, only: [:show, :update]
-        resources :triggers, only: [:index, :create, :edit, :update, :destroy]
+        resources :triggers, only: [:index, :create, :update, :destroy]
 
         resource :mirror, only: [:show, :update] do
           member do
@@ -327,6 +327,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
             post :stop
             post :cancel_auto_stop
             get :terminal
+            get '/k8s(/*vueroute)', to: 'environments#k8s', as: :k8s_subroute
 
             # This route is also defined in gitlab-workhorse. Make sure to update accordingly.
             get '/terminal.ws/authorize', to: 'environments#terminal_websocket_authorize', format: false
@@ -359,6 +360,10 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           collection do
             post :import_csv
             post 'import_csv/authorize', to: 'work_items#authorize'
+          end
+
+          member do
+            get '/designs(/*vueroute)', to: 'work_items#show', as: :designs, format: false
           end
         end
 

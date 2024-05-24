@@ -6,6 +6,10 @@ module EE
       extend ActiveSupport::Concern
 
       prepended do
+        def self.authorization_scopes
+          super + [:ai_features]
+        end
+
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Create
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Delete
         mount_mutation ::Mutations::ComplianceManagement::Frameworks::Destroy
@@ -24,10 +28,10 @@ module EE
         mount_mutation ::Mutations::Geo::Registries::Update, alpha: { milestone: '16.1' }
         mount_mutation ::Mutations::Geo::Registries::BulkUpdate, alpha: { milestone: '16.4' }
         mount_mutation ::Mutations::GitlabSubscriptions::Activate
-        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Create, alpha: { milestone: '16.3' }
-        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Remove, alpha: { milestone: '16.3' }
-        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkCreate, alpha: { milestone: '16.11' }
-        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkRemove, alpha: { milestone: '16.11' }
+        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Create
+        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::Remove
+        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkCreate
+        mount_mutation ::Mutations::GitlabSubscriptions::UserAddOnAssignments::BulkRemove
         mount_mutation ::Mutations::Projects::SetLocked
         mount_mutation ::Mutations::Iterations::Create
         mount_mutation ::Mutations::Iterations::Update
@@ -103,6 +107,7 @@ module EE
         mount_mutation ::Mutations::Projects::SetComplianceFramework
         mount_mutation ::Mutations::Projects::ProjectSettingsUpdate, alpha: { milestone: '16.9' }
         mount_mutation ::Mutations::Projects::InitializeProductAnalytics
+        mount_mutation ::Mutations::Projects::ProductAnalyticsProjectSettingsUpdate
         mount_mutation ::Mutations::SecurityPolicy::CommitScanExecutionPolicy
         mount_mutation ::Mutations::SecurityPolicy::AssignSecurityPolicyProject
         mount_mutation ::Mutations::SecurityPolicy::UnassignSecurityPolicyProject
@@ -127,8 +132,8 @@ module EE
         mount_mutation ::Mutations::AuditEvents::Streaming::EventTypeFilters::Destroy
         mount_mutation ::Mutations::Deployments::DeploymentApprove
         mount_mutation ::Mutations::MergeRequests::UpdateApprovalRule
-        mount_mutation ::Mutations::Ai::Action, alpha: { milestone: '15.11' }
-        mount_mutation ::Mutations::Ai::DuoUserFeedback, alpha: { milestone: '16.10' }
+        mount_mutation ::Mutations::Ai::Action, alpha: { milestone: '15.11' }, scopes: [:api, :ai_features]
+        mount_mutation ::Mutations::Ai::DuoUserFeedback, alpha: { milestone: '16.10' }, scopes: [:api, :ai_features]
         mount_mutation ::Mutations::AuditEvents::InstanceExternalAuditEventDestinations::Create
         mount_mutation ::Mutations::AuditEvents::InstanceExternalAuditEventDestinations::Destroy
         mount_mutation ::Mutations::AuditEvents::InstanceExternalAuditEventDestinations::Update

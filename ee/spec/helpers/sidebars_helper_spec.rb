@@ -99,22 +99,11 @@ RSpec.describe ::SidebarsHelper, feature_category: :navigation do
               trial_days_used: 15,
               trial_duration: 30
             })
-            expect(super_sidebar_context[:trial_status_popover_data_attrs]).to eq({
-              company_name: "",
-              container_id: "trial-status-sidebar-widget",
-              create_hand_raise_lead_path: "/-/subscriptions/hand_raise_leads",
+
+            expect(subject[:trial_status_popover_data_attrs]).to eq({
               days_remaining: 15,
-              first_name: user.first_name,
-              glm_content: "trial-status-show-group",
-              product_interaction: 'Hand Raise PQL',
-              last_name: user.last_name,
-              namespace_id: nil,
-              plan_name: nil,
-              plans_href: group_billings_path(root_group),
-              trial_discover_page_path: group_discover_path(root_group),
               target_id: "trial-status-sidebar-widget",
-              trial_end_date: root_group.trial_ends_on,
-              user_name: user.username
+              trial_end_date: root_group.trial_ends_on
             })
           end
         end
@@ -131,6 +120,7 @@ RSpec.describe ::SidebarsHelper, feature_category: :navigation do
           end
 
           it { is_expected.not_to include(:duo_pro_trial_status_widget_data_attrs) }
+          it { is_expected.not_to include(:duo_pro_trial_status_popover_data_attrs) }
         end
 
         context 'when a namespace is qualified for duo pro trial status widget' do
@@ -138,10 +128,25 @@ RSpec.describe ::SidebarsHelper, feature_category: :navigation do
             allow_next_instance_of(GitlabSubscriptions::Trials::DuoProStatusWidgetBuilder) do |instance|
               allow(instance).to receive(:show?).and_return(true)
               allow(instance).to receive(:widget_data_attributes).and_return({})
+              allow(instance).to receive(:popover_data_attributes).and_return({})
             end
           end
 
           it { is_expected.to include(:duo_pro_trial_status_widget_data_attrs) }
+          it { is_expected.to include(:duo_pro_trial_status_popover_data_attrs) }
+
+          context 'when a namespace is also qualified for a trial status widget' do
+            before do
+              allow(helper).to receive(:can?).with(user, :admin_namespace, namespace).and_return(true)
+              stub_ee_application_setting(should_check_namespace_plan: true)
+              allow(helper).to receive(:show_trial_status_widget?).and_return(true)
+            end
+
+            it { is_expected.to include(:trial_status_widget_data_attrs) }
+            it { is_expected.to include(:trial_status_popover_data_attrs) }
+            it { is_expected.not_to include(:duo_pro_trial_status_widget_data_attrs) }
+            it { is_expected.not_to include(:duo_pro_trial_status_popover_data_attrs) }
+          end
         end
       end
     end
@@ -225,7 +230,7 @@ RSpec.describe ::SidebarsHelper, feature_category: :navigation do
         expect(super_sidebar_context).not_to have_key('pipeline_minutes')
       end
 
-      it 'returns paths for user' do
+      it 'returns paths for user', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/461171' do
         expect(super_sidebar_context).to match(hash_including({
           sign_out_link: '/users/sign_out',
           issues_dashboard_path: "/dashboard/issues?assignee_username=#{user.username}",

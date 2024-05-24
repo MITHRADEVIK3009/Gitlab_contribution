@@ -1253,12 +1253,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     context 'with guests' do
       it 'includes distinct active users' do
         expect(billed_user_ids[:user_ids]).to match_array([
-                                                            group_guest.id,
+          group_guest.id,
                                                             project_guest.id,
                                                             group_developer.id,
                                                             project_developer.id,
                                                             invited_developer.id
-                                                          ])
+        ])
         expect(billed_user_ids[:group_member_user_ids]).to match_array([group_guest.id, group_developer.id])
         expect(billed_user_ids[:project_member_user_ids]).to match_array([project_guest.id, project_developer.id])
         expect(billed_user_ids[:shared_group_user_ids]).to match_array([invited_developer.id])
@@ -1590,12 +1590,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'includes active users from the other group' do
         expect(group.billed_shared_group_users)
           .to match_array([
-                            invited_guest,
+            invited_guest,
                             invited_developer,
                             invited_guest_group_user,
                             ancestor_invited_developer,
                             sub_invited_developer
-                          ])
+          ])
       end
     end
 
@@ -1652,12 +1652,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'includes members from the other group' do
         expect(group.billed_shared_group_members)
           .to match_array([
-                            invited_guest,
+            invited_guest,
                             invited_developer,
                             invited_guest_group_user,
                             ancestor_invited_developer,
                             sub_invited_developer
-                          ])
+          ])
       end
     end
 
@@ -1728,12 +1728,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'includes active users from the other group' do
         expect(group.billed_invited_group_to_project_users)
           .to match_array([
-                            invited_guest,
+            invited_guest,
                             invited_developer,
                             invited_guest_group_user,
                             ancestor_invited_developer,
                             sub_invited_developer
-                          ])
+          ])
       end
     end
 
@@ -1792,12 +1792,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'includes members from the other group' do
         expect(group.billed_invited_group_to_project_members)
           .to match_array([
-                            invited_guest,
+            invited_guest,
                             invited_developer,
                             invited_guest_group_user,
                             ancestor_invited_developer,
                             sub_invited_developer
-                          ])
+          ])
       end
     end
 
@@ -2637,7 +2637,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'does not proceed to firing any webhooks' do
         allow(grandparent_group).to receive(:execute_hooks)
 
-        grandparent_group.destroy!
+        expect { grandparent_group.destroy! }.to raise_error(ActiveRecord::InvalidForeignKey)
 
         expect(grandparent_group).not_to have_received(:execute_hooks)
       end
@@ -3042,65 +3042,55 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         allow(group).to receive(:user_cap_available?).and_return(true)
       end
 
-      context 'when the :saas_user_caps feature flag is not enabled' do
-        it { is_expected.to be_falsey }
-      end
+      let(:new_user_signups_cap) { nil }
 
-      context 'when the :saas_user_caps feature flag is enabled' do
+      shared_examples 'returning the right value for user_cap_reached?' do
         before do
-          stub_feature_flags(saas_user_caps: true)
+          allow(root_group).to receive(:user_cap_available?).and_return(true)
+          root_group.namespace_settings.update!(new_user_signups_cap: new_user_signups_cap)
         end
 
-        let(:new_user_signups_cap) { nil }
+        context 'when no user cap has been set to that root ancestor' do
+          it { is_expected.to be_falsey }
+        end
 
-        shared_examples 'returning the right value for user_cap_reached?' do
+        context 'when a user cap has been set to that root ancestor' do
+          let(:new_user_signups_cap) { 100 }
+
           before do
-            allow(root_group).to receive(:user_cap_available?).and_return(true)
-            root_group.namespace_settings.update!(new_user_signups_cap: new_user_signups_cap)
+            allow(root_group).to receive(:billable_members_count).and_return(billable_members_count)
+            allow(group).to receive(:root_ancestor).and_return(root_group)
           end
 
-          context 'when no user cap has been set to that root ancestor' do
+          context 'when this cap is higher than the number of billable members' do
+            let(:billable_members_count) { new_user_signups_cap - 10 }
+
             it { is_expected.to be_falsey }
           end
 
-          context 'when a user cap has been set to that root ancestor' do
-            let(:new_user_signups_cap) { 100 }
+          context 'when this cap is the same as the number of billable members' do
+            let(:billable_members_count) { new_user_signups_cap }
 
-            before do
-              allow(root_group).to receive(:billable_members_count).and_return(billable_members_count)
-              allow(group).to receive(:root_ancestor).and_return(root_group)
-            end
+            it { is_expected.to be_truthy }
+          end
 
-            context 'when this cap is higher than the number of billable members' do
-              let(:billable_members_count) { new_user_signups_cap - 10 }
+          context 'when this cap is lower than the number of billable members' do
+            let(:billable_members_count) { new_user_signups_cap + 10 }
 
-              it { is_expected.to be_falsey }
-            end
-
-            context 'when this cap is the same as the number of billable members' do
-              let(:billable_members_count) { new_user_signups_cap }
-
-              it { is_expected.to be_truthy }
-            end
-
-            context 'when this cap is lower than the number of billable members' do
-              let(:billable_members_count) { new_user_signups_cap + 10 }
-
-              it { is_expected.to be_truthy }
-            end
+            it { is_expected.to be_truthy }
           end
         end
+      end
 
-        context 'when this group has no root ancestor' do
-          it_behaves_like 'returning the right value for user_cap_reached?' do
-            let(:root_group) { group }
-          end
+      context 'when this group has no root ancestor' do
+        it_behaves_like 'returning the right value for user_cap_reached?' do
+          let(:root_group) { group }
         end
+      end
 
-        context 'when this group has a root ancestor' do
-          it_behaves_like 'returning the right value for user_cap_reached?' do
-            let(:root_group) { create(:group, children: [group]) }
-          end
+      context 'when this group has a root ancestor' do
+        it_behaves_like 'returning the right value for user_cap_reached?' do
+          let(:root_group) { create(:group, children: [group]) }
         end
       end
     end
@@ -3566,20 +3556,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#epic_sync_to_work_item_enabled?' do
-    subject { group.epic_sync_to_work_item_enabled? }
-
-    it { is_expected.to be true }
-
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(sync_epic_to_work_item: false)
-      end
-
-      it { is_expected.to be false }
-    end
-  end
-
   describe '#work_item_sync_to_epic_enabled?' do
     subject { group.work_item_sync_to_epic_enabled? }
 
@@ -3591,28 +3567,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to be false }
-    end
-  end
-
-  describe '#google_cloud_support_enabled?' do
-    subject { group.google_cloud_support_enabled? }
-
-    it { is_expected.to eq(false) }
-
-    context 'when feature is available' do
-      before do
-        stub_saas_features(google_cloud_support: true)
-      end
-
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when google_cloud_support FF is disabled' do
-      before do
-        stub_feature_flags(google_cloud_support_feature_flag: false)
-      end
-
-      it { is_expected.to eq(false) }
     end
   end
 
@@ -3791,7 +3745,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#code_suggestions_purchased?' do
+  describe '#code_suggestions_purchased?', :with_cloud_connector do
     let(:group) { create(:group) }
 
     context 'when code suggestions purchase exists' do

@@ -33,12 +33,6 @@ RSpec.describe Issue, :elastic_delete_by_query, feature_category: :global_search
       expect(described_class.elastic_search('bla-bla', options: { project_ids: :any, public_and_internal_projects: true }).total_count).to eq(3)
     end
 
-    it 'names elasticsearch queries' do
-      described_class.elastic_search('*').total_count
-
-      assert_named_queries('issue:match:search_terms', 'issue:authorized:project')
-    end
-
     it 'searches by iid and scopes to type: issue only', :sidekiq_inline do
       issue = create :issue, title: 'bla-bla issue', project: project
       create :issue, description: 'term2 in description', project: project
@@ -54,7 +48,7 @@ RSpec.describe Issue, :elastic_delete_by_query, feature_category: :global_search
 
       results = described_class.elastic_search("##{issue.iid}", options: options)
       expect(results.total_count).to eq(1)
-      expect(results.first.title).to eq('bla-bla issue')
+      expect(results.first.id).to eq(issue.id.to_s)
     end
 
     it_behaves_like 'no results when the user cannot read cross project' do
@@ -101,6 +95,7 @@ RSpec.describe Issue, :elastic_delete_by_query, feature_category: :global_search
         'hashed_root_namespace_id' => issue.project.namespace.hashed_root_namespace_id,
         'hidden' => issue.hidden?,
         'archived' => issue.project.archived?,
+        'routing' => issue.es_parent,
         'work_item_type_id' => issue.work_item_type_id
       })
     end
@@ -129,6 +124,13 @@ RSpec.describe Issue, :elastic_delete_by_query, feature_category: :global_search
       it 'does not include work_item_type_id' do
         set_elasticsearch_migration_to :add_work_item_type_id_to_issues, including: false
         expect(issue.__elasticsearch__.as_indexed_json).not_to include('work_item_type_id')
+      end
+    end
+
+    context 'when add_routing_to_issues migration is not finished' do
+      it 'does not include routing' do
+        set_elasticsearch_migration_to :add_routing_to_issues, including: false
+        expect(issue.__elasticsearch__.as_indexed_json).not_to include('routing')
       end
     end
 

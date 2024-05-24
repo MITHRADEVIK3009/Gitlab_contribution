@@ -24,6 +24,7 @@ import {
 } from '../constants';
 import { isTemplate } from '../utils';
 import WikiTemplate from './wiki_template.vue';
+import DeleteWikiModal from './delete_wiki_modal.vue';
 
 const trackingMixin = Tracking.mixin({
   label: WIKI_CONTENT_EDITOR_TRACKING_LABEL,
@@ -112,6 +113,7 @@ export default {
     GlButton,
     MarkdownEditor,
     WikiTemplate,
+    DeleteWikiModal,
   },
   mixins: [trackingMixin],
   inject: ['formatOptions', 'pageInfo', 'drawioUrl', 'templates'],
@@ -146,9 +148,6 @@ export default {
     },
     autocompleteDataSources() {
       return gl.GfmAutoComplete?.dataSources;
-    },
-    noContent() {
-      return !this.content.trim();
     },
     csrfToken() {
       return csrf.token;
@@ -200,7 +199,7 @@ export default {
       return !this.isContentEditorActive;
     },
     disableSubmitButton() {
-      return this.noContent || !this.title;
+      return !this.title;
     },
     drawioEnabled() {
       return typeof this.drawioUrl === 'string' && this.drawioUrl.length > 0;
@@ -336,7 +335,7 @@ export default {
       <div class="col-12">
         <gl-form-group :label="$options.i18n.title.label" label-for="wiki_title">
           <template v-if="!isTemplate" #description>
-            <gl-icon class="gl-mr-n1" name="bulb" />
+            <gl-icon class="-gl-mr-1" name="bulb" />
             {{ titleHelpText }}
             <gl-link :href="helpPath" target="_blank">
               {{ $options.i18n.title.helpText.learnMore }}
@@ -443,22 +442,25 @@ export default {
       </div>
     </div>
 
-    <div class="gl-display-flex gl-gap-3" data-testid="wiki-form-actions">
-      <gl-button
-        category="primary"
-        variant="confirm"
-        type="submit"
-        data-testid="wiki-submit-button"
-        :disabled="disableSubmitButton"
-        >{{ submitButtonText }}</gl-button
-      >
-      <gl-button
-        data-testid="wiki-cancel-button"
-        :href="cancelFormPath"
-        @click="isFormDirty = false"
-      >
-        {{ $options.i18n.cancel }}</gl-button
-      >
+    <div class="gl-flex gl-justify-between gl-gap-3" data-testid="wiki-form-actions">
+      <div class="gl-flex gl-gap-3">
+        <gl-button
+          category="primary"
+          variant="confirm"
+          type="submit"
+          data-testid="wiki-submit-button"
+          :disabled="disableSubmitButton"
+          >{{ submitButtonText }}</gl-button
+        >
+        <gl-button
+          data-testid="wiki-cancel-button"
+          :href="cancelFormPath"
+          @click="isFormDirty = false"
+        >
+          {{ $options.i18n.cancel }}</gl-button
+        >
+      </div>
+      <delete-wiki-modal />
     </div>
   </gl-form>
 </template>

@@ -138,15 +138,6 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       end
     end
 
-    describe '.has_work_item' do
-      let_it_be(:epic_with_work_item) { create(:epic, :with_synced_work_item) }
-      let_it_be(:epic_without_work_item) { create(:epic, :without_synced_work_item) }
-
-      it 'returns only epics with a work item' do
-        expect(described_class.has_work_item).to match_array(described_class.all.to_a - [epic_without_work_item])
-      end
-    end
-
     describe '.preload_group_and_routables' do
       before_all do
         create(:epic, group: group)
@@ -169,6 +160,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
     it { is_expected.to validate_presence_of(:group) }
     it { is_expected.to validate_presence_of(:author) }
     it { is_expected.to validate_presence_of(:title) }
+    it { is_expected.to validate_presence_of(:work_item) }
 
     it { is_expected.to validate_presence_of(:total_opened_issue_weight) }
     it { is_expected.to validate_presence_of(:total_closed_issue_weight) }
@@ -224,8 +216,10 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       let_it_be(:parent_epic) { create(:epic, group: group) }
       let_it_be(:child_epic1) { create(:epic, group: group, parent: parent_epic) }
       let_it_be(:child_epic2) { create(:epic, group: group, parent: parent_epic) }
+      let_it_be(:child_issue) { create(:issue, project: project, title: "Child") }
+      let_it_be(:epic_issue) { create(:epic_issue, epic: parent_epic, issue: child_issue) }
 
-      let(:error) { "You cannot add any more epics. This epic already has maximum number of child epics." }
+      let(:error) { _('You cannot add any more epics. This epic already has maximum number of child issues & epics.') }
 
       subject(:epic) { build(:epic, group: group, parent: parent_epic) }
 
@@ -233,7 +227,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
 
       context 'when child count limit was reached' do
         before do
-          stub_const("EE::#{described_class}::MAX_CHILDREN_COUNT", 1)
+          stub_const("EE::#{described_class}::MAX_CHILDREN_COUNT", 2)
         end
 
         it 'is not valid' do
@@ -293,6 +287,33 @@ RSpec.describe Epic, feature_category: :portfolio_management do
             expect(epic.errors[:parent]).to include(expected_error)
           end
         end
+      end
+    end
+  end
+
+  describe '#max_children_count_achieved?' do
+    let_it_be(:parent_epic) { create(:epic, group: group) }
+    let_it_be(:child_epic1) { create(:epic, group: group, parent: parent_epic) }
+    let_it_be(:child_epic2) { create(:epic, group: group, parent: parent_epic) }
+    let_it_be(:child_issue1) { create(:issue, project: project, title: "Child") }
+    let_it_be(:epic_issue) { create(:epic_issue, epic: parent_epic, issue: child_issue1) }
+
+    before do
+      stub_const("EE::#{described_class}::MAX_CHILDREN_COUNT", 4)
+    end
+
+    context 'when the epic has fewer than MAX_CHILDREN_COUNT children' do
+      it 'returns false' do
+        expect(parent_epic.max_children_count_achieved?).to be_falsey
+      end
+    end
+
+    context 'when the epic has exactly MAX_CHILDREN_COUNT children' do
+      it 'returns true' do
+        child_issue2 = create(:issue, project: project, title: "Child")
+        create(:epic_issue, epic: parent_epic, issue: child_issue2)
+
+        expect(parent_epic.max_children_count_achieved?).to be_truthy
       end
     end
   end
@@ -1581,18 +1602,6 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       expect(epic.work_item).to receive(:update_column).with(:updated_at, epic.updated_at).once
 
       epic.sync_work_item_updated_at
-    end
-
-    context 'when sync_epic_to_work_item feature flag is disabled' do
-      before do
-        stub_feature_flags(sync_epic_to_work_item: false)
-      end
-
-      it 'does not update the updated_at column on the work item' do
-        expect(epic.work_item).not_to receive(:update_column)
-
-        epic.sync_work_item_updated_at
-      end
     end
   end
 end

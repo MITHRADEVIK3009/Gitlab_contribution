@@ -2,6 +2,8 @@
 
 module EpicIssues
   class CreateService < IssuableLinks::CreateService
+    extend ::Gitlab::Utils::Override
+
     def initialize(issuable, user, params)
       @synced_epic = params.delete(:synced_epic)
 
@@ -89,7 +91,7 @@ module EpicIssues
     def sync_work_item_link!(epic_issue_link)
       return if synced_epic
 
-      if issuable.group.epic_sync_to_work_item_enabled? && issuable.work_item
+      if issuable.work_item
         create_synced_work_item_link!(epic_issue_link)
       else
         delete_synced_work_item_link!(epic_issue_link)
@@ -135,6 +137,13 @@ module EpicIssues
       )
 
       raise Epics::SyncAsWorkItem::SyncAsWorkItemError, message
+    end
+
+    override :update_epic_dates?
+    def update_epic_dates?(_affected_epics)
+      return false if synced_epic && Feature.enabled?(:work_items_rolledup_dates, issuable.group)
+
+      super
     end
   end
 end

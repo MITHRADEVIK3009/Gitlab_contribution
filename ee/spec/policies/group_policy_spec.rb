@@ -1640,14 +1640,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:current_user) { developer }
 
       it { is_expected.to be_disallowed(:admin_vulnerability) }
-
-      context 'with `disable_developer_access_to_admin_vulnerability` disabled' do
-        before do
-          stub_feature_flags(disable_developer_access_to_admin_vulnerability: false)
-        end
-
-        it { is_expected.to be_allowed(:admin_vulnerability) }
-      end
     end
 
     context 'with auditor' do
@@ -1671,14 +1663,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         it { is_expected.to be_disallowed(:admin_vulnerability) }
-
-        context 'with `disable_developer_access_to_admin_vulnerability` disabled' do
-          before do
-            stub_feature_flags(disable_developer_access_to_admin_vulnerability: false)
-          end
-
-          it { is_expected.to be_allowed(:admin_vulnerability) }
-        end
       end
     end
   end
@@ -3070,43 +3054,98 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe 'admin_service_accounts' do
-    context 'when the feature is not enabled' do
-      let(:current_user) { owner }
-
-      it { is_expected.to be_disallowed(:admin_service_accounts) }
-      it { is_expected.to be_disallowed(:admin_service_account_member) }
-    end
-
-    context 'when feature is enabled' do
-      before do
-        stub_licensed_features(service_accounts: true)
-      end
-
-      context 'when the user is a maintainer' do
-        let(:current_user) { maintainer }
+    context 'when self-managed' do
+      context 'when the feature is not enabled' do
+        let(:current_user) { owner }
 
         it { is_expected.to be_disallowed(:admin_service_accounts) }
         it { is_expected.to be_disallowed(:admin_service_account_member) }
+        it { is_expected.to be_disallowed(:create_service_account) }
       end
 
-      context 'when the user is an owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_allowed(:admin_service_accounts) }
-        it { is_expected.to be_allowed(:admin_service_account_member) }
-      end
-
-      context 'when the user is an instance admin' do
-        let(:current_user) { admin }
-
-        context 'when admin mode is enabled', :enable_admin_mode do
-          it { is_expected.to be_allowed(:admin_service_accounts) }
-          it { is_expected.to be_allowed(:admin_service_account_member) }
+      context 'when feature is enabled' do
+        before do
+          stub_licensed_features(service_accounts: true)
         end
 
-        context 'when admin mode is not enabled' do
+        context 'when the user is a maintainer' do
+          let(:current_user) { maintainer }
+
           it { is_expected.to be_disallowed(:admin_service_accounts) }
           it { is_expected.to be_disallowed(:admin_service_account_member) }
+          it { is_expected.to be_disallowed(:create_service_account) }
+        end
+
+        context 'when the user is an owner' do
+          let(:current_user) { owner }
+
+          it { is_expected.to be_allowed(:admin_service_accounts) }
+          it { is_expected.to be_allowed(:admin_service_account_member) }
+          it { is_expected.to be_disallowed(:create_service_account) }
+        end
+
+        context 'when the user is an instance admin' do
+          let(:current_user) { admin }
+
+          context 'when admin mode is enabled', :enable_admin_mode do
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_allowed(:create_service_account) }
+          end
+
+          context 'when admin mode is not enabled' do
+            it { is_expected.to be_disallowed(:admin_service_accounts) }
+            it { is_expected.to be_disallowed(:admin_service_account_member) }
+            it { is_expected.to be_disallowed(:create_service_account) }
+          end
+        end
+      end
+
+      context 'when on GitLab.com', :saas do
+        context 'when the feature is not enabled' do
+          let(:current_user) { owner }
+
+          it { is_expected.to be_disallowed(:admin_service_accounts) }
+          it { is_expected.to be_disallowed(:admin_service_account_member) }
+          it { is_expected.to be_disallowed(:create_service_account) }
+        end
+
+        context 'when feature is enabled' do
+          before do
+            stub_licensed_features(service_accounts: true)
+          end
+
+          context 'when the user is a maintainer' do
+            let(:current_user) { maintainer }
+
+            it { is_expected.to be_disallowed(:admin_service_accounts) }
+            it { is_expected.to be_disallowed(:admin_service_account_member) }
+            it { is_expected.to be_disallowed(:create_service_account) }
+          end
+
+          context 'when the user is an owner' do
+            let(:current_user) { owner }
+
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_allowed(:create_service_account) }
+          end
+
+          context 'when the user is an instance admin' do
+            let(:current_user) { admin }
+
+            context 'when admin mode is enabled', :enable_admin_mode do
+              it { is_expected.to be_allowed(:admin_service_accounts) }
+              it { is_expected.to be_allowed(:admin_service_account_member) }
+              it { is_expected.to be_allowed(:create_service_account) }
+            end
+
+            context 'when admin mode is not enabled' do
+              it { is_expected.to be_disallowed(:admin_service_accounts) }
+              it { is_expected.to be_disallowed(:admin_service_account_member) }
+              it { is_expected.to be_disallowed(:create_service_account) }
+            end
+          end
         end
       end
     end
@@ -3319,7 +3358,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           stub_licensed_features(licensed_features.merge(custom_roles: false))
         end
 
-        it { is_expected.to be_disallowed(*allowed_abilities) }
+        it { expect_disallowed(*allowed_abilities) }
       end
 
       context 'with custom_roles license enabled' do
@@ -3333,12 +3372,12 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
               create_member_role(parent_group_member_guest)
             end
 
-            it { is_expected.to be_allowed(*allowed_abilities) }
-            it { is_expected.to be_disallowed(*disallowed_abilities) }
+            it { expect_allowed(*allowed_abilities) }
+            it { expect_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
-            it { is_expected.to be_disallowed(*allowed_abilities) }
+            it { expect_disallowed(*allowed_abilities) }
           end
         end
 
@@ -3348,12 +3387,12 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
               create_member_role(group_member_guest)
             end
 
-            it { is_expected.to be_allowed(*allowed_abilities) }
-            it { is_expected.to be_disallowed(*disallowed_abilities) }
+            it { expect_allowed(*allowed_abilities) }
+            it { expect_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
-            it { is_expected.to be_disallowed(*allowed_abilities) }
+            it { expect_disallowed(*allowed_abilities) }
           end
         end
       end
@@ -3572,6 +3611,24 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
 
       it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a custom role with the `manage_merge_request_settings` ability' do
+      let(:member_role_abilities) { { manage_merge_request_settings: true } }
+      let(:allowed_abilities) { [:manage_merge_request_settings, :view_edit_page] }
+
+      it_behaves_like 'custom roles abilities'
+
+      context 'when the group is a top level group and the `merge_request_approvers` feature is available' do
+        before do
+          create_member_role(parent_group_member_guest)
+          stub_licensed_features(custom_roles: true, merge_request_approvers: true)
+        end
+
+        subject { described_class.new(current_user, parent_group) }
+
+        it { is_expected.to be_allowed(:admin_merge_request_approval_settings) }
+      end
     end
   end
 

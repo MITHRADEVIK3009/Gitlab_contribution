@@ -84,7 +84,9 @@ RSpec.describe IdentityVerifiable, feature_category: :instance_resiliency do
   end
 
   describe('#identity_verified?') do
-    let_it_be(:user) { create(:user, :with_sign_ins) }
+    let_it_be(:user) do
+      create(:user, :with_sign_ins, created_at: described_class::IDENTITY_VERIFICATION_RELEASE_DATE + 1.day)
+    end
 
     subject(:identity_verified?) { user.identity_verified? }
 
@@ -126,6 +128,42 @@ RSpec.describe IdentityVerifiable, feature_category: :instance_resiliency do
       end
 
       it { is_expected.to eq(true) }
+    end
+
+    context 'when the user has a pre-existing credit card validation' do
+      before do
+        allow(user).to receive(:identity_verification_enabled?).and_return(true)
+        allow(user).to receive(:credit_card_verified?).and_return(credit_card_verified)
+        allow(user).to receive(:identity_verification_state) do
+          state = { described_class::VERIFICATION_METHODS[:PHONE_NUMBER] => phone_verified }
+          state[described_class::VERIFICATION_METHODS[:CREDIT_CARD]] = credit_card_verified if credit_card_required
+
+          state
+        end
+      end
+
+      where(:credit_card_required, :credit_card_verified, :phone_verified, :result) do
+        true  | true  | true  | true
+        true  | true  | false | false
+        true  | false | true  | false
+        true  | false | false | false
+        false | true  | true  | true
+        false | true  | false | true
+        false | false | true  | true
+        false | false | false | false
+      end
+
+      with_them do
+        it { is_expected.to eq(result) }
+      end
+    end
+
+    context 'when the user was created before the release date' do
+      let_it_be(:user) do
+        create(:user, :with_sign_ins, created_at: described_class::IDENTITY_VERIFICATION_RELEASE_DATE - 1.day)
+      end
+
+      it { is_expected.to eq true }
     end
   end
 
@@ -836,6 +874,56 @@ RSpec.describe IdentityVerifiable, feature_category: :instance_resiliency do
 
         it { is_expected.to eq true }
       end
+    end
+  end
+
+  describe '#requires_identity_verification_to_create_group?' do
+    let_it_be(:top_level_group) { build(:group) }
+    let(:group) { top_level_group }
+
+    subject { user.requires_identity_verification_to_create_group?(group) }
+
+    before do
+      allow(user).to receive(:identity_verification_enabled?).and_return(true)
+      allow(user).to receive(:identity_verified?).and_return(false)
+    end
+
+    context 'when the user has created the max number of groups' do
+      before do
+        create_list(:group, IdentityVerifiable::UNVERIFIED_USER_CREATED_GROUP_LIMIT, creator: user)
+      end
+
+      it { is_expected.to eq(true) }
+
+      context 'when the group is a subgroup' do
+        let(:group) { build(:group, parent: top_level_group) }
+
+        it { is_expected.to eq(false) }
+      end
+
+      context 'when the feature is disabled' do
+        before do
+          stub_feature_flags(unverified_account_group_creation_limit: false)
+        end
+
+        it { is_expected.to eq(false) }
+      end
+
+      context 'when the user is already identity verified' do
+        before do
+          allow(user).to receive(:identity_verified?).and_return(true)
+        end
+
+        it { is_expected.to eq(false) }
+      end
+    end
+
+    context 'when the user has not created the max number of groups' do
+      before do
+        create_list(:group, IdentityVerifiable::UNVERIFIED_USER_CREATED_GROUP_LIMIT - 1, creator: user)
+      end
+
+      it { is_expected.to eq(false) }
     end
   end
 

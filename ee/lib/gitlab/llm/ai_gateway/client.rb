@@ -23,10 +23,6 @@ module Gitlab
 
         ConnectionError = Class.new(StandardError)
 
-        def self.access_token(scopes:)
-          ::CloudConnector::AccessService.new.access_token(audience: JWT_AUDIENCE, scopes: scopes)
-        end
-
         def initialize(user, tracking_context: {})
           @user = user
           @tracking_context = tracking_context
@@ -114,7 +110,7 @@ module Gitlab
         end
 
         def chat_access_token
-          self.class.access_token(scopes: [:duo_chat])
+          ::CloudConnector::AvailableServices.find_by_name(:duo_chat).access_token(user)
         end
         strong_memoize_attr :chat_access_token
 

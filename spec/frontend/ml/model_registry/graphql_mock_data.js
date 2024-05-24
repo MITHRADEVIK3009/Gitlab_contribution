@@ -214,14 +214,14 @@ export const createModelResponses = {
 export const destroyModelResponses = {
   success: {
     data: {
-      mlModelDestroy: {
+      mlModelDelete: {
         errors: [],
       },
     },
   },
   failure: {
     data: {
-      mlModelDestroy: {
+      mlModelDelete: {
         errors: ['Model not found'],
       },
     },
@@ -310,6 +310,23 @@ export const modelVersionQuery = {
       id: 'gid://gitlab/Ml::Model/1',
       name: 'blah',
       version: modelVersionWithCandidate,
+    },
+  },
+};
+
+export const deleteModelVersionResponses = {
+  success: {
+    data: {
+      mlModelVersionDelete: {
+        errors: [],
+      },
+    },
+  },
+  failure: {
+    data: {
+      mlModelVersionDelete: {
+        errors: ['Model version not found', 'Project not found'],
+      },
     },
   },
 };

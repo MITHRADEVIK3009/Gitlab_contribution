@@ -21,13 +21,15 @@ module EE::Groups::GroupMembersHelper
        can_filter_by_enterprise: group.domain_verification_available? && can?(current_user, :admin_group_member, group),
        banned: group_members_list_data(group, banned),
        manage_member_roles_path: manage_member_roles_path(group),
-       promotion_request: pending_members.present? ? promotion_pending_members_list_data(pending_members) : []
+       promotion_request: pending_members.present? ? promotion_pending_members_list_data(pending_members) : [],
+       can_approve_access_requests: !::Namespaces::FreeUserCap::Enforcement.new(group.root_ancestor).reached_limit?,
+       namespace_user_limit: ::Namespaces::FreeUserCap.dashboard_limit
      })
   end
 
   def group_member_header_subtext(group)
     if ::Namespaces::FreeUserCap::Enforcement.new(group.root_ancestor).enforce_cap? &&
-      can?(current_user, :admin_group_member, group.root_ancestor)
+        can?(current_user, :admin_group_member, group.root_ancestor)
       super + member_header_manage_namespace_members_text(group.root_ancestor)
     else
       super

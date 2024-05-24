@@ -238,11 +238,6 @@ module EE
         end
       end
 
-      condition(:developer_access_to_admin_vulnerability) do
-        ::Feature.disabled?(:disable_developer_access_to_admin_vulnerability, subject&.root_namespace) &&
-          can?(:developer_access)
-      end
-
       with_scope :subject
       condition(:suggested_reviewers_available) do
         @subject.can_suggest_reviewers?
@@ -471,7 +466,7 @@ module EE
         enable :read_vulnerability
       end
 
-      rule { can?(:read_security_resource) & (can?(:maintainer_access) | developer_access_to_admin_vulnerability) }.policy do
+      rule { can?(:read_security_resource) & can?(:maintainer_access) }.policy do
         enable :admin_vulnerability
       end
 
@@ -801,6 +796,22 @@ module EE
         enable :create_resource_access_tokens
         enable :destroy_resource_access_tokens
         enable :manage_resource_access_tokens
+      end
+
+      rule { custom_role_enables_manage_merge_request_settings }.policy do
+        enable :manage_merge_request_settings
+        enable :edit_approval_rule
+        enable :modify_approvers_rules
+        enable :modify_merge_request_author_setting
+        enable :modify_merge_request_committer_setting
+      end
+
+      rule { can?(:manage_merge_request_settings) & target_branch_rules_available }.policy do
+        enable :admin_target_branch_rule
+      end
+
+      rule { can?(:manage_merge_request_settings) & group_merge_request_approval_settings_enabled }.policy do
+        enable :admin_merge_request_approval_settings
       end
 
       rule { security_policy_bot }.policy do

@@ -730,25 +730,14 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       it { is_expected.to be_disallowed(:create_vulnerability_feedback) }
       it { is_expected.to be_disallowed(:update_vulnerability_feedback) }
       it { is_expected.to be_disallowed(:destroy_vulnerability_feedback) }
-
-      context "with `disable_developer_access_to_admin_vulnerability` disabled" do
-        before do
-          stub_feature_flags(disable_developer_access_to_admin_vulnerability: false)
-        end
-
-        it { is_expected.to be_allowed(:read_vulnerability_feedback) }
-        it { is_expected.to be_allowed(:create_vulnerability_feedback) }
-        it { is_expected.to be_allowed(:update_vulnerability_feedback) }
-        it { is_expected.to be_allowed(:destroy_vulnerability_feedback) }
-      end
     end
 
     where(permission: %i[
-            read_vulnerability_feedback
+      read_vulnerability_feedback
             create_vulnerability_feedback
             update_vulnerability_feedback
             destroy_vulnerability_feedback
-          ])
+    ])
 
     with_them do
       context 'with admin' do
@@ -2215,7 +2204,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       let(:all_read_analytics_permissions) do
         %i[
-        read_project_merge_request_analytics
+          read_project_merge_request_analytics
         read_code_review_analytics
         read_cycle_analytics
         read_issue_analytics
@@ -2765,7 +2754,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           stub_licensed_features(licensed_features.merge(custom_roles: false))
         end
 
-        it { is_expected.to be_disallowed(*allowed_abilities) }
+        it { expect_disallowed(*allowed_abilities) }
       end
 
       context 'with custom_roles license enabled' do
@@ -2779,12 +2768,12 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
               create_member_role(group_member_guest)
             end
 
-            it { is_expected.to be_allowed(*allowed_abilities) }
-            it { is_expected.to be_disallowed(*disallowed_abilities) }
+            it { expect_allowed(*allowed_abilities) }
+            it { expect_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
-            it { is_expected.to be_disallowed(*allowed_abilities) }
+            it { expect_disallowed(*allowed_abilities) }
           end
         end
 
@@ -2794,12 +2783,12 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
               create_member_role(project_member_guest)
             end
 
-            it { is_expected.to be_allowed(*allowed_abilities) }
-            it { is_expected.to be_disallowed(*disallowed_abilities) }
+            it { expect_allowed(*allowed_abilities) }
+            it { expect_disallowed(*disallowed_abilities) }
           end
 
           context 'when a role does not enable the abilities' do
-            it { is_expected.to be_disallowed(*allowed_abilities) }
+            it { expect_disallowed(*allowed_abilities) }
           end
         end
       end
@@ -2962,7 +2951,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         end
 
         it do
-          is_expected.to be_allowed(
+          expect_allowed(
             :change_push_rules,
             :read_commit_committer_check,
             :change_commit_committer_check,
@@ -2995,6 +2984,35 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:allowed_abilities) { [:manage_deploy_tokens, :read_deploy_token, :create_deploy_token, :destroy_deploy_token] }
 
       it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a custom role with the `manage_merge_request_settings` ability' do
+      let(:member_role_abilities) { { manage_merge_request_settings: true } }
+      let(:allowed_abilities) do
+        [
+          :manage_merge_request_settings,
+          :edit_approval_rule,
+          :modify_approvers_rules,
+          :modify_merge_request_author_setting,
+          :modify_merge_request_committer_setting
+        ]
+      end
+
+      it_behaves_like 'custom roles abilities'
+
+      context 'when `target_branch_rules` feature is available' do
+        let(:licensed_features) { { target_branch_rules: true } }
+        let(:allowed_abilities) { [:admin_target_branch_rule] }
+
+        it_behaves_like 'custom roles abilities'
+      end
+
+      context 'when `merge_request_approvers` feature is available' do
+        let(:licensed_features) { { merge_request_approvers: true } }
+        let(:allowed_abilities) { [:admin_merge_request_approval_settings] }
+
+        it_behaves_like 'custom roles abilities'
+      end
     end
   end
 
@@ -3433,14 +3451,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:current_user) { developer }
 
       it { is_expected.to be_disallowed(:admin_vulnerability) }
-
-      context "with `disable_developer_access_to_admin_vulnerability` disabled" do
-        before do
-          stub_feature_flags(disable_developer_access_to_admin_vulnerability: false)
-        end
-
-        it { is_expected.to be_allowed(:admin_vulnerability) }
-      end
     end
 
     context "with maintainer" do

@@ -25,8 +25,6 @@ module API
 
     helpers do
       def model_gateway_headers(headers, gateway_token)
-        telemetry_headers = headers.select { |k| /\Ax-gitlab-cs-/i.match?(k) }
-
         {
           'X-Gitlab-Authentication-Type' => 'oidc',
           # Forward the request time on to the model gateway to calculate latency
@@ -34,7 +32,7 @@ module API
           'Authorization' => "Bearer #{gateway_token}",
           'Content-Type' => 'application/json',
           'User-Agent' => headers["User-Agent"] # Forward the User-Agent on to the model gateway
-        }.merge(telemetry_headers).merge(connector_public_headers)
+        }.merge(connector_public_headers)
           .transform_values { |v| Array(v) }
       end
 
@@ -85,7 +83,7 @@ module API
             documentation: { example: 'namespace/project' }
         end
         post do
-          token = Gitlab::Llm::AiGateway::Client.access_token(scopes: [:code_suggestions])
+          token = ::CloudConnector::AvailableServices.find_by_name(:code_suggestions).access_token(current_user)
 
           unauthorized! if token.nil?
 
@@ -107,11 +105,9 @@ module API
           body = task.body
           file_too_large! if body.size > MAX_BODY_SIZE
 
-          Gitlab::InternalEvents.track_event(
-            'code_suggestions_requested',
-            user: current_user
-          )
-          Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', user_id: current_user.id)
+          if Gitlab::Tracking::AiTracking.track_via_code_suggestions?('code_suggestions_requested', current_user)
+            Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', user: current_user)
+          end
 
           workhorse_headers =
             Gitlab::Workhorse.send_url(
@@ -156,7 +152,7 @@ module API
             # for development purposes we just return instance JWT, this should not be used in production
             # until we generate a short-term token for user
             # https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/issues/429
-            token: ::Gitlab::Llm::AiGateway::Client.access_token(scopes: [:code_suggestions]),
+            token: ::CloudConnector::AvailableServices.find_by_name(:code_suggestions).access_token(current_user),
             expires_at: token_expiration_time,
             headers: connector_public_headers
           }

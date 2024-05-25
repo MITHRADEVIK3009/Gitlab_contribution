@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Resolvers::UserStarredProjectsResolver do
+RSpec.describe Resolvers::UserStarredProjectsResolver, feature_category: :groups_and_projects do
   include GraphqlHelpers
 
   let_it_be(:user) { create(:user) }
@@ -41,6 +41,13 @@ RSpec.describe Resolvers::UserStarredProjectsResolver do
       it 'sorts starred projects by id in descending order' do
         result = resolve_projects(sort: 'id_desc')
         expect(result.items.map(&:id)).to eq([project2.id, project1.id])
+      end
+    end
+
+    context 'when sort argument provided is invalid' do
+      it 'returns all projects without any specific ordering' do
+        result = resolve_projects(sort: 'does_not_exist')
+        expect(result.items.map(&:id)).to match_array([project1.id, project2.id])
       end
     end
 

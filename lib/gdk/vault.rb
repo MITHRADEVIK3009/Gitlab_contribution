@@ -68,7 +68,7 @@ module GDK
     end
 
     def vault_address
-      "http://#{GDK.config.vault.listen_address}:8200"
+      "http://#{GDK.config.vault.__listen}"
     end
 
     def vault_role_cmd(project_id)

@@ -65,21 +65,9 @@ func (a *archive) Inject(w http.ResponseWriter, r *http.Request, sendData string
 		return
 	}
 
-	cacheEnabled := !params.DisableCache
-	archiveFilename := path.Base(params.ArchivePath)
-
-	if cacheEnabled {
-		cachedArchive, err := os.Open(params.ArchivePath)
-		if err == nil {
-			defer func() { _ = cachedArchive.Close() }()
-			gitArchiveCache.WithLabelValues("hit").Inc()
-			setArchiveHeaders(w, format, archiveFilename)
-			// Even if somebody deleted the cachedArchive from disk since we opened
-			// the file, Unix file semantics guarantee we can still read from the
-			// open file in this process.
-			http.ServeContent(w, r, "", time.Unix(0, 0), cachedArchive)
-			return
-		}
+	cacheEnabled, archiveFilename, shouldReturn := serveCachedArchive(&params, w, format, r)
+	if shouldReturn {
+		return
 	}
 
 	gitArchiveCache.WithLabelValues("miss").Inc()
@@ -129,6 +117,25 @@ func (a *archive) Inject(w http.ResponseWriter, r *http.Request, sendData string
 			return
 		}
 	}
+}
+
+func serveCachedArchive(params *archiveParams, w http.ResponseWriter, format gitalypb.GetArchiveRequest_Format, r *http.Request) (bool, string, bool) {
+	cacheEnabled := !params.DisableCache
+	archiveFilename := path.Base(params.ArchivePath)
+	if cacheEnabled {
+		cachedArchive, err := os.Open(params.ArchivePath)
+		if err == nil {
+			defer func() { _ = cachedArchive.Close() }()
+			gitArchiveCache.WithLabelValues("hit").Inc()
+			setArchiveHeaders(w, format, archiveFilename)
+			// Even if somebody deleted the cachedArchive from disk since we opened
+			// the file, Unix file semantics guarantee we can still read from the
+			// open file in this process.
+			http.ServeContent(w, r, "", time.Unix(0, 0), cachedArchive)
+			return false, "", true
+		}
+	}
+	return cacheEnabled, archiveFilename, false
 }
 
 func handleArchiveWithGitaly(r *http.Request, params *archiveParams, format gitalypb.GetArchiveRequest_Format) (io.Reader, error) {

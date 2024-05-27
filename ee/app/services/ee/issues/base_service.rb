@@ -29,10 +29,10 @@ module EE
 
           if had_epic
             ::Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_changed_epic_action(author: current_user,
-                                                                                                    project: project)
+              project: project)
           else
             ::Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_added_to_epic_action(author: current_user,
-                                                                                                     project: project)
+              project: project)
           end
         end
       end
@@ -45,7 +45,7 @@ module EE
           next unless result[:status] == :success
 
           ::Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_removed_from_epic_action(author: current_user,
-                                                                                                       project: project)
+            project: project)
         end
       end
 
@@ -54,6 +54,11 @@ module EE
         epic = params.delete(:epic) || find_epic(issue, epic_id)
 
         return unless epic
+
+        if epic.max_children_count_achieved?
+          raise ::Issues::BaseService::EpicAssignmentError,
+            _('You cannot add any more issues. This epic already has maximum number of child issues & epics.')
+        end
 
         unless can?(current_user, :read_epic, epic) && can?(current_user, :admin_issue_relation, issue)
           raise ::Gitlab::Access::AccessDeniedError
@@ -69,7 +74,7 @@ module EE
         return unless group.present?
 
         EpicsFinder.new(current_user, group_id: group.id,
-                                      include_ancestor_groups: true).find(epic_id)
+          include_ancestor_groups: true).find(epic_id)
       end
 
       def epic_param_present?

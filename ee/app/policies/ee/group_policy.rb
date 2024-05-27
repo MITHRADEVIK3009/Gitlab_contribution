@@ -442,6 +442,10 @@ module EE
         prevent :admin_group_member
       end
 
+      rule { service_accounts_available & (admin | (is_gitlab_com & owner)) }.policy do
+        enable :create_service_account
+      end
+
       rule { developer }.policy do
         enable :create_wiki
         enable :admin_merge_request
@@ -724,14 +728,6 @@ module EE
       # this feature will also be available at the group level.
       rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
         enable :enable_pre_receive_secret_detection
-      end
-
-      condition(:container_scanning_for_registry_available) do
-        ::Feature.enabled?(:container_scanning_for_registry)
-      end
-
-      rule { container_scanning_for_registry_available & can?(:maintainer_access) }.policy do
-        enable :enable_container_scanning_for_registry
       end
 
       rule { can?(:admin_group) }.policy do

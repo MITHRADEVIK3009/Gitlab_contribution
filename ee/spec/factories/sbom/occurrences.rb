@@ -9,6 +9,8 @@ FactoryBot.define do
     component { component_version&.component || association(:sbom_component) }
     source { association :sbom_source, packager_name: packager_name }
     source_package { association :sbom_source_package }
+    traversal_ids { project.namespace.traversal_ids }
+    archived { project.archived }
 
     trait :os_occurrence do
       source do
@@ -17,11 +19,15 @@ FactoryBot.define do
       end
     end
 
-    trait :with_vulnerabilities do
-      transient do
-        vulnerability_count { 2 }
+    trait :registry_occurrence do
+      source do
+        association :sbom_source, source_type: :container_scanning_for_registry, packager_name: packager_name,
+          operating_system: { 'name' => 'debian', 'version' => '9' }
       end
+    end
 
+    trait :with_vulnerabilities do
+      vulnerability_count { 2 }
       vulnerabilities { build_list(:vulnerability, vulnerability_count) }
     end
 

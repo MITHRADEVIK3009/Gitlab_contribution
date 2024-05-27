@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_projects do
+  include ContainerRegistryHelpers
   include ProjectForksHelper
   include ExternalAuthorizationServiceHelpers
   include ReloadHelpers
@@ -3393,31 +3394,50 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
     subject { project.container_repositories_size }
 
-    context 'on gitlab.com' do
-      where(:no_container_repositories, :all_migrated, :gitlab_api_supported, :returned_size, :expected_result) do
-        true  | nil   | nil   | nil | 0
-        false | false | nil   | nil | nil
-        false | true  | false | nil | nil
-        false | true  | true  | 555 | 555
-        false | true  | true  | nil | nil
+    context 'when there are no container repositories' do
+      before do
+        allow(project.container_repositories).to receive(:empty?).and_return(true)
       end
 
-      with_them do
-        before do
-          stub_container_registry_config(enabled: true, api_url: 'http://container-registry', key: 'spec/fixtures/x509_certificate_pk.key')
-          allow(Gitlab).to receive(:com?).and_return(true)
-          allow(project.container_repositories).to receive(:empty?).and_return(no_container_repositories)
-          allow(project.container_repositories).to receive(:all_migrated?).and_return(all_migrated)
-          allow(ContainerRegistry::GitlabApiClient).to receive(:supports_gitlab_api?).and_return(gitlab_api_supported)
-          allow(ContainerRegistry::GitlabApiClient).to receive(:deduplicated_size).with(project.full_path).and_return(returned_size)
-        end
-
-        it { is_expected.to eq(expected_result) }
-      end
+      it { is_expected.to eq(0) }
     end
 
-    context 'not on gitlab.com' do
-      it { is_expected.to eq(nil) }
+    context 'when there are container repositories' do
+      include_context 'container registry client stubs'
+
+      before do
+        allow(project.container_repositories).to receive(:empty?).and_return(false)
+      end
+
+      context 'when the GitLab API is supported' do
+        before do
+          stub_gitlab_api_client_to_support_gitlab_api(supported: true)
+        end
+
+        context 'when the Gitlab API client returns a value for deduplicated_size' do
+          before do
+            allow(ContainerRegistry::GitlabApiClient).to receive(:deduplicated_size).with(project.full_path).and_return(123)
+          end
+
+          it { is_expected.to eq(123) }
+        end
+
+        context 'when the Gitlab API client returns nil for deduplicated_size' do
+          before do
+            allow(ContainerRegistry::GitlabApiClient).to receive(:deduplicated_size).with(project.full_path).and_return(nil)
+          end
+
+          it { is_expected.to be_nil }
+        end
+      end
+
+      context 'when the GitLab API is not supported' do
+        before do
+          stub_gitlab_api_client_to_support_gitlab_api(supported: false)
+        end
+
+        it { is_expected.to be_nil }
+      end
     end
   end
 
@@ -5991,10 +6011,9 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
       expect(project.repository).to receive(:remove_prohibited_branches).ordered
       expect(project.wiki.repository).to receive(:expire_content_cache)
       expect(import_state).to receive(:finish)
-      expect(project).to receive(:update_project_counter_caches)
+      expect(project).to receive(:reset_counters_and_iids)
       expect(project).to receive(:after_create_default_branch)
       expect(project).to receive(:refresh_markdown_cache!)
-      expect(InternalId).to receive(:flush_records!).with(project: project)
       expect(ProjectCacheWorker).to receive(:perform_async).with(project.id, [], [:repository_size, :wiki_size])
       expect(DetectRepositoryLanguagesWorker).to receive(:perform_async).with(project.id)
       expect(AuthorizedProjectUpdate::ProjectRecalculateWorker).to receive(:perform_async).with(project.id)
@@ -6073,6 +6092,17 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
         project.after_import
       end
+    end
+  end
+
+  describe '#reset_counters_and_iids' do
+    let(:project) { build(:project) }
+
+    it 'runs the correct hooks' do
+      expect(project).to receive(:update_project_counter_caches)
+      expect(InternalId).to receive(:flush_records!).with(project: project)
+
+      project.reset_counters_and_iids
     end
   end
 
@@ -6260,6 +6290,39 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
           integration.project.execute_integrations('data', :push_hooks, skip_ci: true)
         end
       end
+    end
+  end
+
+  describe '#jenkins_integration_active?' do
+    let_it_be_with_reload(:project) { create(:project) }
+    let_it_be_with_reload(:integration) { create(:jenkins_integration, push_events: true, project: project) }
+
+    subject { project.jenkins_integration_active? }
+
+    before do
+      integration.update!(active: active)
+    end
+
+    context 'when a project has an activated Jenkins integration' do
+      let(:active) { true }
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when a project has an inactive Jenkins integration' do
+      let(:active) { false }
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when a project does not have a Jenkins integration at all' do
+      let(:active) { true }
+
+      before do
+        integration.destroy!
+      end
+
+      it { is_expected.to be_falsey }
     end
   end
 

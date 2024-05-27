@@ -15,7 +15,6 @@ module EE
       CL_SUBSCRIPTION_ACTIVATION = 'cloud_licensing_subscription_activation_banner'
       PROFILE_PERSONAL_ACCESS_TOKEN_EXPIRY = 'profile_personal_access_token_expiry'
       JOINING_A_PROJECT_ALERT = 'joining_a_project_alert'
-      DUO_CHAT_GA_ALERT = 'duo_chat_ga_alert'
 
       override :render_dashboard_ultimate_trial
       def render_dashboard_ultimate_trial(user)
@@ -55,11 +54,18 @@ module EE
 
       def show_verification_reminder?
         return false unless ::Gitlab.com?
+
         return false unless current_user
         return false if current_user.has_valid_credit_card?
 
         failed_pipeline = current_user.pipelines.user_not_verified.last
-        failed_pipeline.present? && !user_dismissed?('verification_reminder', failed_pipeline.created_at)
+        return false unless failed_pipeline
+
+        project = failed_pipeline.project
+        feature_enabled = ::Feature.enabled?(:ci_require_credit_card_on_free_plan, project) ||
+          ::Feature.enabled?(:ci_require_credit_card_on_trial_plan, project)
+
+        feature_enabled && !user_dismissed?('verification_reminder', failed_pipeline.created_at)
       end
 
       def show_joining_a_project_alert?
@@ -72,15 +78,6 @@ module EE
       override :show_transition_to_jihu_callout?
       def show_transition_to_jihu_callout?
         !gitlab_com_subscription? && !has_active_license? && super
-      end
-
-      def show_duo_chat_ga_alert?(group)
-        return false unless ::Gitlab::Saas.feature_available?(:subscriptions_trials)
-        return false unless ::Feature.enabled?(:duo_chat_ga_alert, group, type: :gitlab_com_derisk)
-        return false unless group.paid? && !group.trial?
-        return false unless group.member?(current_user)
-
-        !user_dismissed?(DUO_CHAT_GA_ALERT)
       end
 
       private

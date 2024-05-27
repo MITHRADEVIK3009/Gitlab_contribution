@@ -13,7 +13,7 @@ import { stubComponent } from 'helpers/stub_component';
 import { mountExtended, extendedWrapper } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import Tracking from '~/tracking';
+import { mockTracking, unmockTracking } from 'helpers/tracking_helper';
 import { s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import {
@@ -181,9 +181,16 @@ describe('Package Files', () => {
   });
 
   describe('link', () => {
-    beforeEach(async () => {
+    let trackingSpy;
+
+    beforeEach(() => {
+      trackingSpy = mockTracking(undefined, undefined, jest.spyOn);
       createComponent();
-      await waitForPromises();
+      return waitForPromises();
+    });
+
+    afterEach(() => {
+      unmockTracking();
     });
 
     it('exists', () => {
@@ -195,11 +202,9 @@ describe('Package Files', () => {
     });
 
     it('tracks "download-file" event on click', () => {
-      const eventSpy = jest.spyOn(Tracking, 'event');
-
       findFirstRowDownloadLink().vm.$emit('click');
 
-      expect(eventSpy).toHaveBeenCalledWith(
+      expect(trackingSpy).toHaveBeenCalledWith(
         eventCategory,
         DOWNLOAD_PACKAGE_ASSET_TRACKING_ACTION,
         expect.any(Object),
@@ -864,18 +869,29 @@ describe('Package Files', () => {
       });
     });
   });
+
   describe('upload slot', () => {
     const resolver = jest.fn().mockResolvedValue(packageFilesQuery({ files: [file] }));
-    const uploadSlotSpy = jest.fn();
-
-    const callFetchSlotProp = () => uploadSlotSpy.mock.calls[0][0].refetch();
+    const findUploadSlot = () => wrapper.findByTestId('upload-slot');
 
     beforeEach(async () => {
       createComponent({
         resolver,
         options: {
           scopedSlots: {
-            upload: uploadSlotSpy,
+            upload(props) {
+              return this.$createElement('div', {
+                attrs: {
+                  'data-testid': 'upload-slot',
+                  ...props,
+                },
+                on: {
+                  click: () => {
+                    return props.refetch();
+                  },
+                },
+              });
+            },
           },
         },
       });
@@ -883,11 +899,11 @@ describe('Package Files', () => {
     });
 
     it('should render slot content', () => {
-      expect(uploadSlotSpy).toHaveBeenLastCalledWith({ refetch: expect.anything() });
+      expect(findUploadSlot().attributes()).toMatchObject({ refetch: expect.anything() });
     });
 
-    it('should refetch on change', () => {
-      callFetchSlotProp();
+    it('should refetch when clicked', async () => {
+      await findUploadSlot().trigger('click');
       expect(resolver).toHaveBeenCalledTimes(2);
     });
   });

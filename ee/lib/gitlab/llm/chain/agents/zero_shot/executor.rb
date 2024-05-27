@@ -73,7 +73,8 @@ module Gitlab
               Gitlab::ErrorTracking.track_exception(error)
               Answer.error_answer(
                 context: context,
-                content: _("GitLab Duo didn't respond. Try again? If it fails again, your request might be too large.")
+                content: _("I'm sorry, I couldn't respond in time. Please try again."),
+                error_code: 'A1000'
               )
             rescue Gitlab::Llm::AiGateway::Client::ConnectionError => error
               Gitlab::ErrorTracking.track_exception(error)
@@ -110,6 +111,7 @@ module Gitlab
                 zero_shot_prompt: zero_shot_prompt,
                 system_prompt: context.agent_version&.prompt,
                 current_resource: current_resource,
+                source_template: source_template,
                 current_code: current_code,
                 resources: available_resources_names
               }
@@ -197,6 +199,17 @@ module Gitlab
               ""
             end
 
+            def source_template
+              return "" unless Feature.enabled?(:duo_chat_display_source, context.current_user)
+
+              <<~CONTEXT
+                  If GitLab resource of issue or epic type is present and is directly relevant to the question,
+                  include the following section at the end of your response:
+                  'Sources:' followed by the corresponding GitLab resource link named after the title of the resource.
+                  Format the link using Markdown syntax ([title](link)) for it to be clickable.
+              CONTEXT
+            end
+
             ZERO_SHOT_PROMPT = <<~PROMPT.freeze
                   Answer the question as accurate as you can.
 
@@ -225,12 +238,14 @@ module Gitlab
                   Thought: I know the final answer.
                   Final Answer: the final answer to the original input question.
 
-                  When concluding your response, provide the final answer as "Final Answer:" as soon as the answer is recognized.
+                  When concluding your response, provide the final answer as "Final Answer:". It should contain everything that user needs to see, including answer from "Observation" section.
                   %<current_code>s
 
                   You have access to the following GitLab resources: %<resources>s.
                   You also have access to all information that can be helpful to someone working in software development of any kind.
                   At the moment, you do not have access to the following GitLab resources: Merge Requests, Pipelines, Vulnerabilities.
+
+                  %<source_template>s
 
                   Avoid asking for more details if you cannot provide an answer anyway.
                   Ask user to leave feedback.

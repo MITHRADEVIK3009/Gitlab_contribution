@@ -89,6 +89,8 @@ module EE
         presence: true,
         numericality: { only_integer: true }
 
+      validates :work_item, presence: true
+
       alias_attribute :parent_ids, :parent_id
       alias_attribute :issuing_parent_id, :group_id
       alias_attribute :issue, :work_item
@@ -107,7 +109,7 @@ module EE
       end
 
       scope :with_web_entity_associations, -> { preload(:author, group: [:ip_restrictions, :route]) }
-      scope :with_api_entity_associations, -> { preload(:author, :labels, :parent, group: :route) }
+      scope :with_api_entity_associations, -> { preload(:author, :labels, :parent, group: [:saml_provider, :route]) }
       scope :preload_for_indexing, -> do
         includes(:author, :labels, :group, :start_date_sourcing_epic, :due_date_sourcing_epic,
           :start_date_sourcing_milestone, :due_date_sourcing_milestone)
@@ -115,7 +117,6 @@ module EE
       scope :preload_group_and_routables, -> { preload(group: [:route, :ip_restrictions, :saml_provider]) }
 
       scope :with_work_item, -> { preload(:work_item) }
-      scope :has_work_item, -> { where.not(issue_id: nil) }
 
       scope :within_timeframe, ->(start_date, end_date) do
         epics = ::Epic.arel_table
@@ -718,11 +719,15 @@ module EE
       end
     end
 
+    def max_children_count_achieved?
+      (children.count + issues.count) >= MAX_CHILDREN_COUNT
+    end
+
     def validate_children_count
       return unless parent_id.present? && parent_id_changed?
-      return unless ::Epic.in_parents(parent_id).count >= MAX_CHILDREN_COUNT
+      return unless parent.max_children_count_achieved?
 
-      errors.add(:parent, _('You cannot add any more epics. This epic already has maximum number of child epics.'))
+      errors.add(:parent, _('You cannot add any more epics. This epic already has maximum number of child issues & epics.'))
     end
 
     def supports_confidentiality?

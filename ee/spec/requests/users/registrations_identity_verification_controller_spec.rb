@@ -137,7 +137,6 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
     it_behaves_like 'it requires a valid verification_user_id'
     it_behaves_like 'it requires an unconfirmed user'
     it_behaves_like 'it requires oauth users to go through ArkoseLabs challenge'
-    it_behaves_like 'it loads reCAPTCHA'
 
     it 'renders template show with layout minimal' do
       do_request
@@ -224,7 +223,7 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
 
     it_behaves_like 'it requires a valid verification_user_id'
 
-    context 'with a unverified user' do
+    context 'with an unverified user' do
       let_it_be(:user) { unconfirmed_user }
 
       before do
@@ -235,28 +234,50 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
         do_request
 
         expect(json_response).to eq({
-          'verification_methods' => ["email"],
-          'verification_state' => { "email" => false }
+          'verification_methods' => user.required_identity_verification_methods,
+          'verification_state' => user.identity_verification_state,
+          'methods_requiring_arkose_challenge' => []
         })
       end
 
       it_behaves_like 'it sets poll interval header'
-    end
 
-    context 'with a verified user' do
-      let_it_be(:user) { confirmed_user }
+      describe 'methods_requiring_arkose_challenge' do
+        subject do
+          do_request
 
-      before do
-        sign_in confirmed_user
-      end
+          json_response['methods_requiring_arkose_challenge']
+        end
 
-      it 'returns verification methods and state' do
-        do_request
+        where(:required_methods, :methods_requiring_challenge) do
+          %w[email]                   | []
+          %w[email phone]             | %w[phone]
+          %w[email phone credit_card] | %w[phone]
+          %w[email credit_card phone] | %w[credit_card]
+          %w[email credit_card]       | %w[credit_card]
+          %w[phone]                   | %w[phone]
+          %w[phone credit_card]       | %w[phone]
+          %w[credit_card phone]       | %w[credit_card]
+          %w[credit_card]             | %w[credit_card]
+        end
 
-        expect(json_response).to eq({
-          'verification_methods' => user.required_identity_verification_methods,
-          'verification_state' => user.identity_verification_state
-        })
+        with_them do
+          before do
+            allow_next_found_instance_of(User) do |instance|
+              allow(instance).to receive(:required_identity_verification_methods).and_return(required_methods)
+            end
+          end
+
+          it { is_expected.to match_array(methods_requiring_challenge) }
+
+          context 'when identity_verification_arkose_challenge is disabled' do
+            before do
+              stub_feature_flags(identity_verification_arkose_challenge: false)
+            end
+
+            it { is_expected.to eq [] }
+          end
+        end
       end
     end
   end
@@ -382,6 +403,7 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
 
     before do
       stub_session(session_data: { verification_user_id: user.id })
+      mock_arkose_token_verification(success: true)
     end
 
     describe 'before action hooks' do
@@ -393,8 +415,7 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
       it_behaves_like 'it requires an unconfirmed user'
       it_behaves_like 'it requires oauth users to go through ArkoseLabs challenge'
       it_behaves_like 'it ensures verification attempt is allowed', 'phone'
-      it_behaves_like 'it verifies arkose token before phone verification'
-      it_behaves_like 'it verifies reCAPTCHA response'
+      it_behaves_like 'it verifies arkose token', 'phone'
     end
 
     it_behaves_like 'it successfully sends phone number verification code'
@@ -423,8 +444,6 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
       it_behaves_like 'it requires an unconfirmed user'
       it_behaves_like 'it requires oauth users to go through ArkoseLabs challenge'
       it_behaves_like 'it ensures verification attempt is allowed', 'phone'
-      it_behaves_like 'it verifies arkose token before phone verification'
-      it_behaves_like 'it verifies reCAPTCHA response'
     end
 
     it_behaves_like 'it successfully verifies a phone number verification code'
@@ -466,14 +485,11 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
 
     let(:params) { { arkose_labs_token: 'fake-token' } }
     let(:do_request) { post verify_arkose_labs_session_signup_identity_verification_path, params: params }
-    let(:service_response) { successful_verification_response }
 
     before do
       stub_session(session_data: { verification_user_id: user.id })
 
-      allow_next_instance_of(Arkose::TokenVerificationService) do |instance|
-        allow(instance).to receive(:execute).and_return(service_response)
-      end
+      mock_arkose_token_verification(success: true)
     end
 
     it_behaves_like 'it requires a valid verification_user_id', :redirect
@@ -502,15 +518,15 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
       end
 
       context 'when it succeeds' do
-        before do
-          mock_arkose_token_verification(success: true)
-        end
-
         it 'redirects to show action' do
+          mock_arkose_token_verification(success: true)
+
           do_request
 
           expect(response).to redirect_to(signup_identity_verification_path)
         end
+
+        it_behaves_like 'sets arkose_challenge_solved session variable'
 
         describe 'phone verification service daily transaction limit check' do
           it 'is executed' do
@@ -630,46 +646,6 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
 
         expect(assigns(:tracking_label)).to eq(::Onboarding::Status::TRACKING_LABEL[:trial])
       end
-
-      context 'when feature flag use_only_onboarding_status_db_value is disabled' do
-        before do
-          stub_feature_flags(use_only_onboarding_status_db_value: false)
-        end
-
-        context 'when trial is detected from params' do
-          before do
-            get success_signup_identity_verification_path
-          end
-
-          context 'when it is an sso registration' do
-            let(:stored_user_return_to_path) { '/user/return/to/path?trial=true' }
-
-            it 'detects a trial from stored user location' do
-              expect(assigns(:tracking_label)).to eq(::Onboarding::Status::TRACKING_LABEL[:trial])
-            end
-          end
-
-          context 'when it is a non sso registration' do
-            let(:return_to_entries) { { redirect_return_to: '/user/return/to/path?trial=true' } }
-
-            it 'detects a trial from stored redirect location' do
-              expect(assigns(:tracking_label)).to eq(::Onboarding::Status::TRACKING_LABEL[:trial])
-            end
-          end
-        end
-
-        context 'when a trial is detected from onboarding_status' do
-          before do
-            user.update!(onboarding_status_registration_type: 'trial')
-
-            get success_signup_identity_verification_path
-          end
-
-          it 'detects a trial' do
-            expect(assigns(:tracking_label)).to eq(::Onboarding::Status::TRACKING_LABEL[:trial])
-          end
-        end
-      end
     end
   end
 
@@ -700,7 +676,7 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
 
     subject(:do_request) { post verify_credit_card_captcha_signup_identity_verification_path }
 
-    it_behaves_like 'it verifies reCAPTCHA response'
+    it_behaves_like 'it verifies arkose token', 'credit_card'
   end
 
   describe 'PATCH toggle_phone_exemption' do

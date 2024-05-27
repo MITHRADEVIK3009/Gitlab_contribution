@@ -13,7 +13,7 @@ The following GitLab Duo features are
 ## Explain code in the Web UI with Code explanation
 
 DETAILS:
-**Tier:** Freely available for Premium and Ultimate for a limited time. In the future, will require Premium or Ultimate with [GitLab Duo Pro](../subscriptions/subscription-add-ons.md).
+**Tier:** Freely available for Premium and Ultimate for a limited time. In the future, will require [GitLab Duo Pro or Enterprise](../subscriptions/subscription-add-ons.md).
 **Offering:** GitLab.com
 **Status:** Experiment
 
@@ -65,7 +65,7 @@ We cannot guarantee that the large language model produces results that are corr
 ## Summarize issue discussions with Discussion summary
 
 DETAILS:
-**Tier:** Freely available for Ultimate for a limited time. In the future, will require Ultimate with [GitLab Duo Enterprise](../subscriptions/subscription-add-ons.md).
+**Tier:** Freely available for Ultimate for a limited time. In the future, will require [GitLab Duo Enterprise](../subscriptions/subscription-add-ons.md).
 **Offering:** GitLab.com
 **Status:** Experiment
 
@@ -95,7 +95,7 @@ language model referenced above.
 ## Forecast deployment frequency with Value stream forecasting
 
 DETAILS:
-**Tier:** Freely available for Ultimate for a limited time. In the future, will require Ultimate with [GitLab Duo Enterprise](../subscriptions/subscription-add-ons.md).
+**Tier:** Freely available for Ultimate for a limited time for self-managed and GitLab.com. In the future, will require [GitLab Duo Enterprise](../subscriptions/subscription-add-ons.md). For GitLab Dedicated, you must have GitLab Duo Enterprise.
 **Offering:** GitLab.com, Self-managed, GitLab Dedicated
 **Status:** Experiment
 
@@ -127,13 +127,15 @@ Provide feedback on this experimental feature in [issue 416833](https://gitlab.c
 ## Root cause analysis
 
 DETAILS:
-**Tier:** Freely available for Ultimate for a limited time. In the future, will require Ultimate with [GitLab Duo Enterprise](../subscriptions/subscription-add-ons.md).
+**Tier:** Freely available for Ultimate for a limited time. In the future, will require [GitLab Duo Enterprise](../subscriptions/subscription-add-ons.md).
 **Offering:** GitLab.com
 **Status:** Experiment
 
 > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/123692) in GitLab 16.2 as an [experiment](../policy/experiment-beta-support.md#experiment).
 
-To use this feature:
+You can learn more about failed CI/CD jobs by using GitLab Duo Root cause analysis.
+
+Prerequisites:
 
 - The parent group of the project must:
   - Enable the [experiment and beta features setting](ai_features_enable.md#turn-on-beta-and-experimental-features).
@@ -141,14 +143,18 @@ To use this feature:
   - Belong to at least one group with the [experiment and beta features setting](ai_features_enable.md#turn-on-beta-and-experimental-features) enabled.
   - Have sufficient permissions to view the CI/CD job.
 
-When the feature is available, the "Root cause analysis" button will appears on
-a failed CI/CD job. Selecting this button generates an analysis regarding the
-reason for the failure.
+To view root cause analysis:
+
+1. Open a merge request.
+1. On the **Pipelines** tab, select the failed CI/CD job.
+1. Above the job output, select **Troubleshoot**.
+
+An analysis of the reasons for the failure is displayed.
 
 ## Summarize an issue with Issue description generation
 
 DETAILS:
-**Tier:** Freely available for Ultimate for a limited time. In the future, will require Ultimate with [GitLab Duo Enterprise](../subscriptions/subscription-add-ons.md).
+**Tier:** Freely available for Ultimate for a limited time. In the future, will require [GitLab Duo Enterprise](../subscriptions/subscription-add-ons.md).
 **Offering:** GitLab.com
 **Status:** Experiment
 
@@ -165,7 +171,7 @@ To use this feature:
 You can generate the description for an issue from a short summary.
 
 1. Create a new issue.
-1. Above the **Description** field, select **AI actions > Generate issue description**.
+1. Above the **Description** field, select **GitLab Duo** (**{tanuki-ai}**) **> Generate issue description**.
 1. Write a short description and select **Submit**.
 
 The issue description is replaced with AI-generated text.

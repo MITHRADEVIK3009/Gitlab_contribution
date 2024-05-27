@@ -225,6 +225,11 @@ RSpec.describe User, feature_category: :user_profile do
     end
 
     it do
+      is_expected.to have_many(:owned_organizations)
+                      .through(:organization_users).class_name('Organizations::Organization')
+    end
+
+    it do
       is_expected.to have_many(:alert_assignees).class_name('::AlertManagement::AlertAssignee').inverse_of(:assignee)
     end
 
@@ -1553,6 +1558,18 @@ RSpec.describe User, feature_category: :user_profile do
 
       it 'returns only the trusted users' do
         expect(described_class.trusted).to match_array([trusted_user1, trusted_user2])
+      end
+    end
+
+    describe '.by_ids' do
+      let_it_be(:first_user) { create(:user) }
+      let_it_be(:second_user) { create(:user) }
+      let_it_be(:third_user) { create(:user) }
+
+      it 'returns users for the given ids' do
+        user_ids = [first_user, second_user].map(&:id)
+
+        expect(described_class.by_ids(user_ids)).to contain_exactly(first_user, second_user)
       end
     end
   end
@@ -4764,6 +4781,46 @@ RSpec.describe User, feature_category: :user_profile do
     end
   end
 
+  describe '#solo_owned_organizations' do
+    let_it_be_with_refind(:user) { create(:user) }
+
+    subject(:solo_owned_organizations) { user.solo_owned_organizations }
+
+    context 'no owned organizations' do
+      it { is_expected.to be_empty }
+    end
+
+    context 'has owned organizations' do
+      let(:organization) { create(:organization) }
+
+      before do
+        organization.add_owner(user)
+      end
+
+      context 'not solo owner' do
+        let_it_be(:user2) { create(:user) }
+
+        before do
+          organization.add_owner(user2)
+        end
+
+        it { is_expected.to be_empty }
+      end
+
+      context 'solo owner' do
+        it { is_expected.to include(organization) }
+      end
+
+      context 'solo owner with other members' do
+        before do
+          create(:organization_user, organization: organization)
+        end
+
+        it { is_expected.to include(organization) }
+      end
+    end
+  end
+
   describe '#can_remove_self?' do
     let(:user) { create(:user) }
 
@@ -4795,14 +4852,14 @@ RSpec.describe User, feature_category: :user_profile do
   end
 
   describe '#authorized_groups' do
-    let!(:user) { create(:user) }
-    let!(:private_group) { create(:group) }
-    let!(:child_group) { create(:group, parent: private_group) }
+    let_it_be(:user) { create(:user) }
+    let_it_be(:private_group) { create(:group) }
+    let_it_be(:child_group) { create(:group, parent: private_group) }
 
-    let!(:project_group) { create(:group) }
-    let!(:project) { create(:project, group: project_group) }
+    let_it_be(:project_group) { create(:group) }
+    let_it_be(:project) { create(:project, group: project_group) }
 
-    before do
+    before_all do
       private_group.add_member(user, Gitlab::Access::MAINTAINER)
       project.add_maintainer(user)
     end
@@ -4812,16 +4869,18 @@ RSpec.describe User, feature_category: :user_profile do
     it { is_expected.to contain_exactly private_group, project_group }
 
     context 'with shared memberships' do
-      let!(:shared_group) { create(:group) }
-      let!(:other_group) { create(:group) }
+      let_it_be(:shared_group) { create(:group) }
+      let_it_be(:other_group) { create(:group) }
+      let_it_be(:shared_with_project_group) { create(:group) }
 
-      before do
+      before_all do
         create(:group_group_link, shared_group: shared_group, shared_with_group: private_group)
         create(:group_group_link, shared_group: private_group, shared_with_group: other_group)
+        create(:group_group_link, shared_group: shared_with_project_group, shared_with_group: project_group)
       end
 
       it { is_expected.to include shared_group }
-      it { is_expected.not_to include other_group }
+      it { is_expected.not_to include other_group, shared_with_project_group }
     end
 
     context 'when a new column is added to namespaces table' do

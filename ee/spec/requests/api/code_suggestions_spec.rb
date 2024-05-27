@@ -38,6 +38,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     allow_next_instance_of(API::Helpers::GlobalIds::Generator) do |generator|
       allow(generator).to receive(:generate).with(authorized_user).and_return([global_instance_id, global_user_id])
     end
+
+    stub_feature_flags(claude_3_code_generation_haiku: false)
   end
 
   shared_examples 'a response' do |case_name|
@@ -244,12 +246,30 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           )
         end
 
-        it 'tracks code_suggestions_requested ai event' do
-          post_api
+        context 'with old approach' do
+          before do
+            allow(Gitlab::Tracking::AiTracking).to receive(:track_via_code_suggestions?).and_return(true)
+          end
 
-          expect(Gitlab::Tracking::AiTracking)
-            .to have_received(:track_event)
-                  .with('code_suggestions_requested', user_id: current_user.id)
+          it 'tracks code_suggestions_requested ai event' do
+            post_api
+
+            expect(Gitlab::Tracking::AiTracking)
+              .to have_received(:track_event)
+                    .with('code_suggestions_requested', user: current_user)
+          end
+        end
+
+        context 'with new approach' do
+          before do
+            allow(Gitlab::Tracking::AiTracking).to receive(:track_via_code_suggestions?).and_return(false)
+          end
+
+          it 'does not track code_suggestions_requested ai event' do
+            post_api
+
+            expect(Gitlab::Tracking::AiTracking).not_to have_received(:track_event)
+          end
         end
 
         context 'with telemetry headers' do
@@ -258,10 +278,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               'X-Gitlab-Authentication-Type' => 'oidc',
               'X-Gitlab-Oidc-Token' => token,
               'Content-Type' => 'application/json',
-              'X-GitLab-CS-Accepts' => 'accepts',
-              'X-GitLab-CS-Requests' => "requests",
-              'X-GitLab-CS-Errors' => 'errors',
-              'X-GitLab-CS-Custom' => 'helloworld',
               'X-GitLab-NO-Ignore' => 'ignoreme',
               'User-Agent' => 'Super Cool Browser 14.5.2'
             }
@@ -279,10 +295,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               'X-Gitlab-Global-User-Id' => [global_user_id],
               'X-Gitlab-Host-Name' => [Gitlab.config.gitlab.host],
               'X-Gitlab-Realm' => [gitlab_realm],
-              'X-Gitlab-Cs-Accepts' => ['accepts'],
-              'X-Gitlab-Cs-Requests' => ['requests'],
-              'X-Gitlab-Cs-Errors' => ['errors'],
-              'X-Gitlab-Cs-Custom' => ['helloworld'],
               'User-Agent' => ['Super Cool Browser 14.5.2']
             })
           end

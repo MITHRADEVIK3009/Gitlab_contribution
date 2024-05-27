@@ -25,8 +25,6 @@ module API
 
     helpers do
       def model_gateway_headers(headers, gateway_token)
-        telemetry_headers = headers.select { |k| /\Ax-gitlab-cs-/i.match?(k) }
-
         {
           'X-Gitlab-Authentication-Type' => 'oidc',
           # Forward the request time on to the model gateway to calculate latency
@@ -34,7 +32,7 @@ module API
           'Authorization' => "Bearer #{gateway_token}",
           'Content-Type' => 'application/json',
           'User-Agent' => headers["User-Agent"] # Forward the User-Agent on to the model gateway
-        }.merge(telemetry_headers).merge(connector_public_headers)
+        }.merge(connector_public_headers)
           .transform_values { |v| Array(v) }
       end
 
@@ -107,11 +105,9 @@ module API
           body = task.body
           file_too_large! if body.size > MAX_BODY_SIZE
 
-          Gitlab::InternalEvents.track_event(
-            'code_suggestions_requested',
-            user: current_user
-          )
-          Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', user_id: current_user.id)
+          if Gitlab::Tracking::AiTracking.track_via_code_suggestions?('code_suggestions_requested', current_user)
+            Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', user: current_user)
+          end
 
           workhorse_headers =
             Gitlab::Workhorse.send_url(

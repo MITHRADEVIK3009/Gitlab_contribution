@@ -29,6 +29,7 @@ module EE
           push_frontend_feature_flag(:show_overage_on_role_promotion)
           push_licensed_feature(:unique_project_download_limit, @group)
           push_frontend_feature_flag(:member_promotion_management)
+          push_frontend_feature_flag(:show_role_details_in_drawer, @group)
         end
       end
 
@@ -166,7 +167,7 @@ module EE
       def pending_promotion_members
         return unless can?(current_user, :admin_group_member, group)
 
-        ::MemberManagement::MemberApprovalFinder
+        GitlabSubscriptions::MemberManagement::MemberApprovalFinder
           .new(current_user: current_user, params: params, source: group)
           .execute
           .page(params[:promotion_requests_page])

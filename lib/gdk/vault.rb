@@ -64,7 +64,7 @@ module GDK
     private
 
     def shellout(*args)
-      Shellout.new({ 'VAULT_ADDR' => vault_address }, *args).execute
+      Shellout.new(*args, env: { 'VAULT_ADDR' => vault_address }).execute
     end
 
     def vault_address

@@ -14,7 +14,7 @@ To configure:
 
    ```shell
     export ANTHROPIC_API_KEY=$YOUR_API_KEY
-    export AIGW_VERTEX_SEARCH__PROJECT="ai-enablement-dev-69497ba7"`
+    export AIGW_VERTEX_SEARCH__PROJECT="ai-enablement-dev-69497ba7"
    ```
 
 1. Run `gdk update`.

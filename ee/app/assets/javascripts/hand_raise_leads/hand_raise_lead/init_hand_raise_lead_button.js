@@ -1,55 +1,28 @@
 import Vue from 'vue';
-import HandRaiseLeadButton from 'ee/hand_raise_leads/hand_raise_lead/components/hand_raise_lead_button.vue';
-import apolloProvider from 'ee/subscriptions/buy_addons_shared/graphql';
-import { PQL_BUTTON_TEXT } from './constants';
+import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
+import HandRaiseLeadButton from './components/hand_raise_lead_button.vue';
 
-export const initHandRaiseLeadButton = (el) => {
-  const {
-    namespaceId,
-    userName,
-    firstName,
-    lastName,
-    companyName,
-    glmContent,
-    productInteraction,
-    trackCategory,
-    trackAction,
-    trackLabel,
-    trackProperty,
-    trackValue,
-    trackExperiment,
-    buttonAttributes,
-    buttonText,
-    createHandRaiseLeadPath,
-  } = el.dataset;
+export default function initHandRaiseLeadButton() {
+  const triggers = document.querySelectorAll('.js-hand-raise-lead-trigger');
 
-  return new Vue({
-    el,
-    apolloProvider,
-    provide: {
-      createHandRaiseLeadPath,
-      buttonAttributes: buttonAttributes && JSON.parse(buttonAttributes),
-      buttonText: buttonText || PQL_BUTTON_TEXT,
-      user: {
-        namespaceId,
-        userName,
-        firstName,
-        lastName,
-        companyName,
-        glmContent,
-        productInteraction,
-      },
-      ctaTracking: {
-        category: trackCategory,
-        action: trackAction,
-        label: trackLabel,
-        property: trackProperty,
-        value: trackValue,
-        experiment: trackExperiment,
-      },
-    },
-    render(createElement) {
-      return createElement(HandRaiseLeadButton);
-    },
+  if (!triggers) {
+    return false;
+  }
+
+  return triggers.forEach((el) => {
+    const { buttonAttributes, ctaTracking } = el.dataset;
+
+    return new Vue({
+      el,
+      name: 'HandRaiseLeadButtonRoot',
+      render: (createElement) =>
+        createElement(HandRaiseLeadButton, {
+          props: {
+            ...el.dataset,
+            ctaTracking: convertObjectPropsToCamelCase(JSON.parse(ctaTracking)),
+            buttonAttributes: convertObjectPropsToCamelCase(JSON.parse(buttonAttributes)),
+          },
+        }),
+    });
   });
-};
+}

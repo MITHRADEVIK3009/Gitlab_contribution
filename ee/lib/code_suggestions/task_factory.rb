@@ -6,7 +6,7 @@ module CodeSuggestions
 
     VERTEX_AI = :vertex_ai
     ANTHROPIC = :anthropic
-    ANTHROPIC_MODEL = 'claude-2.1'
+    ANTHROPIC_MODEL = 'claude-3-sonnet-20240229'
 
     def initialize(current_user, params:, unsafe_passthrough_params: {})
       @current_user = current_user
@@ -30,27 +30,27 @@ module CodeSuggestions
         )
       end
 
-      CodeSuggestions::Tasks::CodeGeneration.new(
-        params: code_generation_params(instruction),
-        unsafe_passthrough_params: unsafe_passthrough_params
-      )
-    end
-
-    def anthropic_model
-      if Feature.enabled?(:claude_3_code_generation_opus, @current_user)
-        'claude-3-opus-20240229'
-      elsif Feature.enabled?(:claude_3_code_generation_sonnet, @current_user)
-        'claude-3-sonnet-20240229'
-      elsif Feature.enabled?(:claude_3_code_generation_haiku, @current_user)
-        'claude-3-haiku-20240307'
+      if code_generations_feature_setting&.self_hosted?
+        CodeSuggestions::Tasks::SelfHostedCodeGeneration.new(
+          feature_setting: code_generations_feature_setting,
+          params: params,
+          unsafe_passthrough_params: unsafe_passthrough_params
+        )
       else
-        'claude-2.1'
+        CodeSuggestions::Tasks::CodeGeneration.new(
+          params: code_generation_params(instruction),
+          unsafe_passthrough_params: unsafe_passthrough_params
+        )
       end
     end
 
     private
 
     attr_reader :current_user, :params, :unsafe_passthrough_params, :prefix, :suffix, :intent
+
+    def anthropic_model
+      Feature.enabled?(:claude_3_code_generation_haiku, current_user) ? 'claude-3-haiku-20240307' : ANTHROPIC_MODEL
+    end
 
     def language
       CodeSuggestions::ProgrammingLanguage.detect_from_filename(params.dig(:current_file, :file_name))
@@ -75,5 +75,9 @@ module CodeSuggestions
         ).execute.first
     end
     strong_memoize_attr(:project)
+
+    def code_generations_feature_setting
+      ::Ai::FeatureSetting.find_by_feature(:code_generations)
+    end
   end
 end

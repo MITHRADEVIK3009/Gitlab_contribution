@@ -11,12 +11,12 @@ RSpec.shared_examples 'renders usage overview metrics' do |has_data: true|
   it 'renders each of the available metrics' do
     within usage_overview do
       [
-        ['groups', _('Groups'), has_data ? '5' : '0'],
-        ['projects', _('Projects'), has_data ? '10' : '0'],
-        ['users', _('Users'), has_data ? '100' : '0'],
-        ['issues', _('Issues'), has_data ? '1,500' : '0'],
-        ['merge_requests', _('Merge requests'), has_data ? '1,000' : '0'],
-        ['pipelines', _('Pipelines'), has_data ? '2,000' : '0']
+        ['groups', _('Groups'), has_data ? '5' : '-'],
+        ['projects', _('Projects'), has_data ? '10' : '-'],
+        ['users', _('Users'), has_data ? '100' : '-'],
+        ['issues', _('Issues'), has_data ? '1,500' : '-'],
+        ['merge_requests', _('Merge requests'), has_data ? '1,000' : '-'],
+        ['pipelines', _('Pipelines'), has_data ? '2,000' : '-']
       ].each do |id, name, value|
         stat = find_by_testid("usage-overview-metric-#{id}")
         expect(stat).to be_visible
@@ -105,12 +105,9 @@ RSpec.shared_examples 'renders link to the feedback survey' do
 end
 
 RSpec.shared_examples 'VSD renders as an analytics dashboard' do
-  let(:legacy_vsd_testid) { "[data-testid='legacy-vsd']" }
   let(:dashboard_list_item_testid) { "[data-testid='dashboard-list-item']" }
 
   it 'renders as an analytics dashboard' do
-    expect(page).not_to have_selector legacy_vsd_testid
-
     expect(find_by_testid('gridstack-grid')).to be_visible
   end
 

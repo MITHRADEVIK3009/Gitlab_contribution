@@ -43,29 +43,56 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
   end
 
   describe '#reallocation' do
+    let(:logger) { instance_double(::Search::Zoekt::Logger) }
     let(:task) { :reallocation }
+
+    before do
+      allow(Search::Zoekt::Logger).to receive(:build).and_return(logger)
+    end
 
     it 'returns false unless saas' do
       expect(execute_task).to eq(false)
     end
 
     context 'when on .com', :saas do
-      let_it_be(:namespace) { create(:group) }
-      let_it_be(:namespace_statistics) { create(:namespace_root_storage_statistics, repository_size: 1000) }
-      let_it_be(:namespace_with_statistics) { create(:group, root_storage_statistics: namespace_statistics) }
       let_it_be(:zoekt_index) { create(:zoekt_index) }
 
       context 'when nodes have enough storage' do
         it 'returns false' do
+          expect(logger).not_to receive(:info)
           expect { execute_task }.not_to change { Search::Zoekt::Index.count }.from(1)
         end
       end
 
       context 'when nodes are over the watermark high limit' do
         let_it_be(:node_out_of_storage) { create(:zoekt_node, :not_enough_free_space) }
-        let_it_be(:zoekt_index2) { create(:zoekt_index, node: node_out_of_storage) }
+        let_it_be(:namespace_statistics) { create(:namespace_root_storage_statistics, repository_size: 1000) }
+        let_it_be(:ns) { create(:group, root_storage_statistics: namespace_statistics) }
+        let_it_be(:enabled_ns) { create(:zoekt_enabled_namespace, namespace: ns) }
+        let_it_be(:zoekt_index2) do
+          create(:zoekt_index, node: node_out_of_storage, zoekt_enabled_namespace: enabled_ns)
+        end
 
-        it 'removes extra indices' do
+        it 'removes extra indices and logs' do
+          expect(logger).to receive(:info).with({ 'class' => described_class.to_s, 'task' => task,
+            'message' => 'Detected nodes over watermark',
+            'watermark_limit_high' => described_class::WATERMARK_LIMIT_HIGH,
+            'count' => 1 }
+          )
+
+          expect(logger).to receive(:info).with({ 'class' => described_class.to_s, 'task' => task,
+            'message' => 'Unassigning namespaces from node',
+            'watermark_limit_high' => described_class::WATERMARK_LIMIT_HIGH,
+            'count' => 1,
+            'node_used_bytes' => 90000000,
+            'node_expected_used_bytes' => 89999000,
+            'total_repository_size' => 1000,
+            'meta' => {
+              "zoekt.node_name" => node_out_of_storage.metadata['name'],
+              "zoekt.node_id" => node_out_of_storage.id
+            } }
+          )
+
           expect { execute_task }.to change { Search::Zoekt::Index.count }.from(2).to(1)
           expect(zoekt_index2.zoekt_enabled_namespace.reload.search).to eq(false)
         end
@@ -81,9 +108,13 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     end
 
     context 'when on .com', :saas do
-      let_it_be(:group) { create(:group) }
+      let_it_be_with_reload(:group) { create(:group) }
       let_it_be(:subscription) { create(:gitlab_subscription, namespace: group) }
       let_it_be(:root_storage_statistics) { create(:namespace_root_storage_statistics, namespace: group) }
+
+      before do
+        group.update!(experiment_features_enabled: true)
+      end
 
       it 'returns false if there are unassigned namespaces' do
         create(:zoekt_enabled_namespace)
@@ -97,13 +128,16 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
         end
 
         it 'returns false' do
+          create(:zoekt_enabled_namespace)
+
           expect(execute_task).to eq(false)
         end
       end
 
       it 'enables search for namespaces' do
-        expiration_date = described_class::DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER.ago - 1.hour
-        ns = create(:zoekt_enabled_namespace, search: false, created_at: expiration_date)
+        rollout_cutoff = described_class::DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER.ago - 1.hour
+        ns = create(:zoekt_enabled_namespace, namespace: group, search: false,
+          created_at: rollout_cutoff, updated_at: rollout_cutoff)
         create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
 
         expect { execute_task }.to change { ns.reload.search }.from(false).to(true)
@@ -116,10 +150,15 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
         end
 
         it 'skips second execution' do
-          expiration_date = described_class::DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER.ago - 1.hour
-          ns = create(:zoekt_enabled_namespace, search: false, created_at: expiration_date)
+          rollout_cutoff = described_class::DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER.ago - 1.hour
+          ns = create(:zoekt_enabled_namespace, search: false, namespace: group,
+            created_at: rollout_cutoff, updated_at: rollout_cutoff)
           create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
-          ns2 = create(:zoekt_enabled_namespace, search: false, created_at: expiration_date)
+
+          group2 = create(:group)
+          group2.update!(experiment_features_enabled: true)
+          ns2 = create(:zoekt_enabled_namespace, search: false, namespace: group2,
+            created_at: rollout_cutoff, updated_at: rollout_cutoff)
           create(:zoekt_index, :ready, zoekt_enabled_namespace: ns2)
 
           expect { execute_task }.to change { ns.reload.search }.from(false).to(true)
@@ -129,10 +168,72 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
       end
 
       it 'skips recently enabled namespaces' do
-        ns = create(:zoekt_enabled_namespace, search: false)
+        ns = create(:zoekt_enabled_namespace, namespace: group, search: false)
         create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
 
         expect { execute_task }.not_to change { ns.reload.search }
+      end
+
+      context 'when namespace_settings.experiment_features_enabled is true' do
+        before do
+          group.update!(experiment_features_enabled: true)
+        end
+
+        context 'when enabled_namespace record created before the DOT_COM_ROLLOUT_CUTOFF_DATE' do
+          it 'enables search for the enabled namespaces' do
+            rollout_cutoff = described_class::DOT_COM_ROLLOUT_CUTOFF_DATE - 1.week
+            ns = create(:zoekt_enabled_namespace, namespace: group, search: false,
+              created_at: rollout_cutoff, updated_at: rollout_cutoff)
+            create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
+
+            expect { execute_task }.to change { ns.reload.search }
+          end
+        end
+
+        context 'when enabled_namespace record created after the DOT_COM_ROLLOUT_CUTOFF_DATE' do
+          it 'enables search for the enabled namespaces' do
+            travel_to(described_class::DOT_COM_ROLLOUT_CUTOFF_DATE + 1.week) do
+              created_date = described_class::DOT_COM_ROLLOUT_CUTOFF_DATE + 3.days
+
+              ns = create(:zoekt_enabled_namespace, namespace: group, search: false,
+                created_at: created_date, updated_at: created_date)
+              create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
+
+              expect { execute_task }.to change { ns.reload.search }
+            end
+          end
+        end
+      end
+
+      context 'when namespace_settings.experiment_features_enabled is false' do
+        before do
+          group.update!(experiment_features_enabled: false)
+        end
+
+        context 'when enabled_namespace record created before the DOT_COM_ROLLOUT_CUTOFF_DATE' do
+          it 'enables search for the enabled namespaces' do
+            rollout_cutoff = described_class::DOT_COM_ROLLOUT_CUTOFF_DATE - 1.week
+            ns = create(:zoekt_enabled_namespace, namespace: group, search: false,
+              created_at: rollout_cutoff, updated_at: rollout_cutoff)
+            create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
+
+            expect { execute_task }.to change { ns.reload.search }
+          end
+        end
+
+        context 'when enabled_namespace record created after the DOT_COM_ROLLOUT_CUTOFF_DATE' do
+          it 'skips the enabled namespaces' do
+            travel_to(described_class::DOT_COM_ROLLOUT_CUTOFF_DATE + 1.week) do
+              created_date = described_class::DOT_COM_ROLLOUT_CUTOFF_DATE + 3.days
+
+              ns = create(:zoekt_enabled_namespace, namespace: group, search: false,
+                created_at: created_date, updated_at: created_date)
+              create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
+
+              expect { execute_task }.not_to change { ns.reload.search }
+            end
+          end
+        end
       end
 
       it 'assigns namespaces to a node' do
@@ -175,14 +276,14 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     let_it_be(:namespace_with_statistics) { create(:group, root_storage_statistics: namespace_statistics) }
 
     context 'when some zoekt enabled namespaces missing zoekt index' do
-      let(:logger) { instance_double(::Zoekt::Logger) }
+      let(:logger) { instance_double(::Search::Zoekt::Logger) }
       let_it_be(:zkt_enabled_namespace) { create(:zoekt_enabled_namespace, namespace: namespace.root_ancestor) }
       let_it_be(:zkt_enabled_namespace2) do
         create(:zoekt_enabled_namespace, namespace: namespace_with_statistics.root_ancestor)
       end
 
       before do
-        allow(::Zoekt::Logger).to receive(:build).and_return(logger)
+        allow(Search::Zoekt::Logger).to receive(:build).and_return(logger)
       end
 
       context 'when there are no online nodes' do
@@ -212,9 +313,12 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
                                                           'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
           )
           expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                          'node_id' => node.id,
                                                           'message' => 'Space is not available in Node',
-                                                          'zoekt_enabled_namespace_id' => zkt_enabled_namespace2.id }
+                                                          'zoekt_enabled_namespace_id' => zkt_enabled_namespace2.id,
+                                                          'meta' => {
+                                                            "zoekt.node_name" => node.metadata['name'],
+                                                            "zoekt.node_id" => node.id
+                                                          } }
           )
           expect { execute_task }.not_to change { Search::Zoekt::Index.count }
           expect(zkt_enabled_namespace.indices).to be_empty
@@ -239,9 +343,12 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
                                                     'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
             )
             expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                    'node_id' => node.id,
                                                     'message' => 'Space is not available in Node',
-                                                    'zoekt_enabled_namespace_id' => zkt_enabled_namespace2.id }
+                                                    'zoekt_enabled_namespace_id' => zkt_enabled_namespace2.id,
+                                                    'meta' => {
+                                                      "zoekt.node_name" => node.metadata['name'],
+                                                      "zoekt.node_id" => node.id
+                                                    } }
             )
             expect { execute_task }.not_to change { Search::Zoekt::Index.count }
             expect(zkt_enabled_namespace.indices).to be_empty
@@ -291,7 +398,7 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
   end
 
   describe '#mark_indices_as_ready' do
-    let(:logger) { instance_double(::Zoekt::Logger) }
+    let(:logger) { instance_double(::Search::Zoekt::Logger) }
     let(:task) { :mark_indices_as_ready }
     let_it_be(:idx) { create(:zoekt_index, state: :initializing) } # It has some pending zoekt_repositories
     let_it_be(:idx2) { create(:zoekt_index, state: :initializing) } # It has all ready zoekt_repositories
@@ -303,7 +410,7 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     let_it_be(:idx4_project) { create(:project, namespace_id: idx4.namespace_id) }
 
     before do
-      allow(::Zoekt::Logger).to receive(:build).and_return(logger)
+      allow(Search::Zoekt::Logger).to receive(:build).and_return(logger)
     end
 
     context 'when indices can not be moved to ready' do

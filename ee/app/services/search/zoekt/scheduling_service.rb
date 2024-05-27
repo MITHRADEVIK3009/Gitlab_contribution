@@ -13,14 +13,15 @@ module Search
         mark_indices_as_ready
       ].freeze
 
-      BUFFER_FACTOR = 3
+      BUFFER_FACTOR = ::Gitlab::Saas.feature_available?(:exact_code_search) ? 2 : 3
       WATERMARK_LIMIT_LOW = 0.7
       WATERMARK_LIMIT_HIGH = 0.8
 
-      DOT_COM_ROLLOUT_TARGET_BYTES = 200.gigabytes
+      DOT_COM_ROLLOUT_TARGET_BYTES = 300.gigabytes
       DOT_COM_ROLLOUT_LIMIT = 2000
       DOT_COM_ROLLOUT_SEARCH_LIMIT = 100
       DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER = 72.hours
+      DOT_COM_ROLLOUT_CUTOFF_DATE = Date.parse('2024-04-25')
 
       attr_reader :task
 
@@ -42,7 +43,7 @@ module Search
       private
 
       def logger
-        @logger ||= ::Zoekt::Logger.build
+        @logger ||= ::Search::Zoekt::Logger.build
       end
 
       def info(task, **payload)
@@ -65,55 +66,68 @@ module Search
         return false unless ::Gitlab::Saas.feature_available?(:exact_code_search)
         return false if Feature.disabled?(:zoekt_reallocation_task)
 
-        execute_every 1.hour, cache_key: [:reallocation, :v2] do
-          nodes = ::Search::Zoekt::Node.online.find_each.to_a
-          over_watermark_nodes = nodes.select { |n| (n.used_bytes / n.total_bytes.to_f) >= WATERMARK_LIMIT_HIGH }
+        nodes = ::Search::Zoekt::Node.online.find_each.to_a
+        over_watermark_nodes = nodes.select { |n| (n.used_bytes / n.total_bytes.to_f) >= WATERMARK_LIMIT_HIGH }
 
-          info :reallocation, message: 'Detected nodes over watermark',
-            watermark_limit_high: WATERMARK_LIMIT_HIGH,
-            count: over_watermark_nodes.count
+        return if over_watermark_nodes.empty?
 
-          over_watermark_nodes.each do |node|
-            sizes = {}
+        info(:reallocation, message: 'Detected nodes over watermark',
+          watermark_limit_high: WATERMARK_LIMIT_HIGH,
+          count: over_watermark_nodes.count)
 
-            node.indices.each_batch do |batch|
-              scope = Namespace.includes(:root_storage_statistics) # rubocop:disable CodeReuse/ActiveRecord -- this is a temporary incident mitigation task
-                                .by_parent(nil)
-                                .id_in(batch.select(:namespace_id))
+        over_watermark_nodes.each do |node|
+          sizes = {}
 
-              scope.each do |group|
-                sizes[group.id] = group.root_storage_statistics&.repository_size || 0
-              end
-            end
+          node.indices.each_batch do |batch|
+            scope = Namespace.includes(:root_storage_statistics) # rubocop:disable CodeReuse/ActiveRecord -- this is a temporary incident mitigation task
+                              .by_parent(nil)
+                              .id_in(batch.select(:namespace_id))
 
-            sorted = sizes.to_a.sort_by { |_k, v| v }
-
-            namespaces_to_move = []
-            node_original_used_bytes = node.used_bytes
-            sorted.each do |namespace_id, repository_size|
-              node.used_bytes -= repository_size
-
-              break if (node.used_bytes / node.total_bytes.to_f) < WATERMARK_LIMIT_HIGH
-
-              namespaces_to_move << namespace_id
-            end
-
-            info :reallocation, message: 'Unassigning namespaces from node',
-              node_id: node.id,
-              watermark_limit_high: WATERMARK_LIMIT_HIGH,
-              count: namespaces_to_move.count,
-              node_used_bytes: node_original_used_bytes,
-              node_expected_used_bytes: node.used_bytes
-
-            namespaces_to_move.each_slice(100) do |namespace_ids|
-              scope = node.indices.for_root_namespace_id(namespace_ids)
-
-              # Mark namespaces as not searchable so that it has enough time to re-index these
-              Search::Zoekt::EnabledNamespace.id_in(scope.select(:zoekt_enabled_namespace_id))
-                                             .update_all(search: false, updated_at: Time.zone.now)
-              scope.destroy_all # rubocop:disable Cop/DestroyAll -- we need to execute the on_destroy callbacks
+            scope.each do |group|
+              sizes[group.id] = group.root_storage_statistics&.repository_size || 0
             end
           end
+
+          sorted = sizes.to_a.sort_by { |_k, v| v }
+
+          namespaces_to_move = []
+          total_repository_size = 0
+          node_original_used_bytes = node.used_bytes
+          sorted.each do |namespace_id, repository_size|
+            node.used_bytes -= repository_size
+
+            break if (node.used_bytes / node.total_bytes.to_f) < WATERMARK_LIMIT_HIGH
+
+            namespaces_to_move << namespace_id
+            total_repository_size += repository_size
+          end
+
+          unassign_namespaces_from_node(node, namespaces_to_move, node_original_used_bytes, total_repository_size)
+        end
+      end
+
+      def unassign_namespaces_from_node(node, namespaces_to_move, node_original_used_bytes, total_repository_size)
+        return if namespaces_to_move.empty?
+
+        info(:reallocation, message: 'Unassigning namespaces from node',
+          watermark_limit_high: WATERMARK_LIMIT_HIGH,
+          count: namespaces_to_move.count,
+          node_used_bytes: node_original_used_bytes,
+          node_expected_used_bytes: node.used_bytes,
+          total_repository_size: total_repository_size,
+          meta: {
+            "zoekt.node_name" => node.metadata['name'],
+            "zoekt.node_id" => node.id
+          }
+        )
+
+        namespaces_to_move.each_slice(100) do |namespace_ids|
+          scope = node.indices.for_root_namespace_id(namespace_ids)
+
+          # Mark namespaces as not searchable so that it has enough time to re-index these
+          Search::Zoekt::EnabledNamespace.id_in(scope.select(:zoekt_enabled_namespace_id))
+                                         .update_all(search: false, updated_at: Time.zone.now)
+          scope.destroy_all # rubocop:disable Cop/DestroyAll -- we need to execute the on_destroy callbacks
         end
       end
 
@@ -125,9 +139,20 @@ module Search
         return false if EnabledNamespace.with_missing_indices.exists?
 
         execute_every 2.hours, cache_key: :dot_com_rollout do
+          join_sql = <<~SQL
+            INNER JOIN namespace_settings
+            ON namespace_settings.namespace_id = zoekt_enabled_namespaces.root_namespace_id
+          SQL
+          where_sql = <<~SQL
+            namespace_settings.experiment_features_enabled = :experiment_features_enabled
+            OR zoekt_enabled_namespaces.created_at <= :created_before
+          SQL
+
           Search::Zoekt::EnabledNamespace
             .where(search: false)
-            .where('created_at < ?', DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER.ago)
+            .where('zoekt_enabled_namespaces.updated_at < ?', DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER.ago)
+            .joins(join_sql)
+            .where(where_sql, experiment_features_enabled: true, created_before: DOT_COM_ROLLOUT_CUTOFF_DATE)
             .order(:id)
             .limit(DOT_COM_ROLLOUT_SEARCH_LIMIT)
             .update_all(search: true, updated_at: Time.zone.now)
@@ -206,7 +231,10 @@ module Search
             logger.error(build_structured_payload(
               task: :node_assignment,
               message: 'Space is not available in Node', zoekt_enabled_namespace_id: zoekt_enabled_namespace.id,
-              node_id: node.id
+              meta: {
+                "zoekt.node_name" => node.metadata['name'],
+                "zoekt.node_id" => node.id
+              }
             ))
           end
         end

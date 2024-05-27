@@ -43,13 +43,19 @@ namespace :admin do
   end
 
   resource :subscription, only: [:show]
+  resources :role_promotion_requests, only: :index
 
   get 'code_suggestions', to: 'code_suggestions#index'
+
+  namespace :ai do
+    resources :self_hosted_models, only: [:index, :new, :create, :edit, :update, :destroy]
+    resources :feature_settings, only: [:index, :edit, :update, :create]
+  end
 
   # using `only: []` to keep duplicate routes from being created
   resource :application_settings, only: [] do
     get :seat_link_payload
-    match :templates, :advanced_search, :security_and_compliance, :namespace_storage, via: [:get, :patch]
+    match :templates, :advanced_search, :security_and_compliance, :namespace_storage, :analytics, via: [:get, :patch]
     get :geo, to: "geo/settings#show"
     put :update_microsoft_application
 

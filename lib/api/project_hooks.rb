@@ -7,7 +7,10 @@ module API
     project_hooks_tags = %w[project_hooks]
 
     before { authenticate! }
-    before { authorize_admin_project }
+    before do
+      ability = route.request_method == 'GET' ? :read_web_hook : :admin_web_hook
+      authorize! ability, user_project
+    end
 
     feature_category :webhooks
 
@@ -19,6 +22,8 @@ module API
       end
 
       params :common_hook_parameters do
+        optional :name, type: String, desc: 'Name of the hook'
+        optional :description, type: String, desc: 'Description of the hook'
         optional :push_events, type: Boolean, desc: "Trigger hook on push events"
         optional :issues_events, type: Boolean, desc: "Trigger hook on issues events"
         optional :confidential_issues_events, type: Boolean, desc: "Trigger hook on confidential issues events"
@@ -94,9 +99,14 @@ module API
       end
       post ":id/hooks" do
         hook_params = create_hook_params
-        hook = user_project.hooks.new(hook_params)
 
-        save_hook(hook, Entities::ProjectHook)
+        result = WebHooks::CreateService.new(current_user).execute(hook_params, hook_scope)
+
+        if result[:status] == :success
+          present result[:hook], with: Entities::ProjectHook
+        else
+          error!(result.message, result.http_status || 422)
+        end
       end
 
       desc 'Edit project hook' do
@@ -137,30 +147,10 @@ module API
         end
       end
 
-      desc 'Triggers a project hook test' do
-        detail 'Triggers a project hook test'
-        success code: 201
-        failure [
-          { code: 400, message: 'Bad request' },
-          { code: 404, message: 'Not found' },
-          { code: 422, message: 'Unprocessable entity' }
-        ]
-      end
-      params do
-        requires :trigger,
-          type: String,
-          desc: 'The type of trigger hook',
-          values: ProjectHook.triggers.values.map(&:to_s)
-      end
-      post ":id/hooks/:hook_id/test/:trigger" do
-        hook = find_hook
-        result = TestHooks::ProjectService.new(hook, current_user, params[:trigger]).execute
-        success = (200..299).cover?(result.payload[:http_status])
-        if success
-          created!
-        else
-          render_api_error!(result.message, 422)
-        end
+      namespace ':id/hooks/' do
+        mount ::API::Hooks::TriggerTest, with: {
+          entity: ProjectHook
+        }
       end
     end
   end

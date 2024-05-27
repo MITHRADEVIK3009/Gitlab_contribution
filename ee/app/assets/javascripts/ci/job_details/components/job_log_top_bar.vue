@@ -2,7 +2,6 @@
 import { GlButton } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapState } from 'vuex';
-import { s__ } from '~/locale';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_CI_BUILD } from '~/graphql_shared/constants';
@@ -16,7 +15,7 @@ export default {
     RootCauseAnalysis,
   },
   mixins: [glFeatureFlagMixin()],
-  inject: ['aiRootCauseAnalysisAvailable'],
+  inject: ['aiRootCauseAnalysisAvailable', 'duoFeaturesEnabled'],
   props: {
     size: {
       type: Number,
@@ -69,7 +68,18 @@ export default {
   },
   computed: {
     rootCauseAnalysisIsAvailable() {
-      return this.glFeatures.aiBuildFailureCause && this.aiRootCauseAnalysisAvailable;
+      return (
+        this.glFeatures.aiBuildFailureCause &&
+        this.aiRootCauseAnalysisAvailable &&
+        this.duoFeaturesEnabled
+      );
+    },
+    jobFailed() {
+      const { status } = this.job;
+
+      const failedGroups = ['failed', 'failed-with-warnings'];
+
+      return failedGroups.includes(status.group);
     },
     jobId() {
       return convertToGraphQLId(TYPENAME_CI_BUILD, this.job.id);
@@ -95,9 +105,6 @@ export default {
     handleExitFullscreen() {
       this.$emit('exitFullscreen');
     },
-  },
-  i18n: {
-    buttonName: s__('Jobs|Root cause analysis'),
   },
 };
 </script>
@@ -129,9 +136,15 @@ export default {
       @exitFullscreen="handleExitFullscreen"
     >
       <template #controllers>
-        <gl-button v-if="rootCauseAnalysisIsAvailable" class="gl-mr-2" @click="toggleDrawer">{{
-          $options.i18n.buttonName
-        }}</gl-button>
+        <gl-button
+          v-if="rootCauseAnalysisIsAvailable && jobFailed"
+          icon="tanuki-ai"
+          class="gl-mr-2"
+          data-testid="rca-button"
+          @click="toggleDrawer"
+        >
+          {{ s__('Jobs|Troubleshoot') }}
+        </gl-button>
       </template>
     </ce-job-log-top-bar>
   </div>

@@ -27,7 +27,7 @@ module EE
       ::Gitlab::Tracking.event(
         self.class.name,
         'render_registration_page',
-        label: onboarding_status.preregistration_tracking_label
+        label: preregistration_tracking_label
       )
     end
 
@@ -114,14 +114,14 @@ module EE
       ::Gitlab::Tracking.event(
         self.class.name,
         'successfully_submitted_form',
-        label: registration_tracking_label,
+        label: onboarding_status.tracking_label,
         user: user
       )
 
       return unless params[:signup_intent].present?
 
       experiment(:signup_intent_step_one, actor: user)
-        .track(params[:signup_intent], label: registration_tracking_label)
+        .track(params[:signup_intent], label: onboarding_status.tracking_label)
     end
 
     override :set_resource_fields
@@ -133,7 +133,7 @@ module EE
 
     override :identity_verification_enabled?
     def identity_verification_enabled?
-      resource.identity_verification_enabled?
+      resource.signup_identity_verification_enabled?
     end
 
     override :identity_verification_redirect_path
@@ -183,6 +183,8 @@ module EE
       return unless arkose_labs_enabled?(user: user)
       return unless arkose_labs_verify_response
 
+      session[:arkose_challenge_solved] = true if arkose_challenge_solved?
+
       Arkose::RecordUserDataService.new(
         response: arkose_labs_verify_response,
         user: user
@@ -194,9 +196,9 @@ module EE
       ::Arkose::Settings.enabled?(user: user, user_agent: request.user_agent)
     end
 
-    override :registration_tracking_label
-    def registration_tracking_label
-      onboarding_status.tracking_label
+    override :preregistration_tracking_label
+    def preregistration_tracking_label
+      onboarding_status.preregistration_tracking_label
     end
 
     def allow_account_deletion?

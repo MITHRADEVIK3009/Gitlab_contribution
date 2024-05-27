@@ -243,7 +243,7 @@ export default {
 <template>
   <div
     ref="scrollableContainer"
-    class="board-swimlanes gl-white-space-nowrap gl-pb-5 gl-px-3 gl-display-flex gl-flex-grow-1"
+    class="board-swimlanes gl-whitespace-nowrap gl-pb-5 xl:gl-pl-3 gl-pr-5 xl:gl-pr-6 gl-display-flex gl-flex-grow-1"
     data-testid="board-swimlanes"
   >
     <swimlanes-loading-skeleton v-if="isLoading" />
@@ -251,7 +251,7 @@ export default {
       <component
         :is="treeRootWrapper"
         v-bind="treeRootOptions"
-        class="board-swimlanes-headers gl-bg-white gl-display-table gl-sticky gl-pt-5 gl-mb-5 gl-top-0 gl-z-index-3"
+        class="board-swimlanes-headers gl-display-table gl-sticky gl-pt-5 gl-mb-5 gl-top-0 gl-z-3"
         data-testid="board-swimlanes-headers"
         @end="$emit('move-list', $event)"
       >
@@ -262,7 +262,7 @@ export default {
             'is-collapsed gl-w-10': list.collapsed,
             'is-draggable': isListDraggable(list),
           }"
-          class="board gl-display-inline-block gl-px-3 gl-vertical-align-top gl-white-space-normal"
+          class="board gl-display-inline-block gl-px-3 gl-align-top gl-white-space-normal"
           :data-list-id="list.id"
           data-testid="board-header-container"
           :data-draggable-item-type="$options.draggableItemTypes.list"
@@ -303,7 +303,7 @@ export default {
             @setFilters="$emit('setFilters', $event)"
           />
         </virtual-list>
-        <div v-if="hasMoreEpicsToLoad" class="swimlanes-button gl-pb-3 gl-pl-3 gl-sticky gl-left-0">
+        <div v-if="hasMoreEpicsToLoad" class="swimlanes-button gl-pb-3 gl-pl-3 gl-sticky">
           <gl-button
             category="tertiary"
             variant="confirm"
@@ -336,7 +336,7 @@ export default {
             data-testid="board-lane-unassigned-issues-title"
           >
             <div class="gl-py-3 gl-px-3 gl-display-flex gl-align-items-center">
-              <div class="gl-sticky gl-left-0">
+              <div class="gl-sticky gl-left-4">
                 <gl-button
                   v-gl-tooltip.hover.right
                   :aria-label="chevronTooltip"
@@ -349,7 +349,7 @@ export default {
                   @click="toggleUnassignedLane"
                 />
                 <span
-                  class="gl-mr-3 gl-font-weight-bold gl-white-space-nowrap gl-text-overflow-ellipsis gl-overflow-hidden"
+                  class="gl-mr-3 gl-font-weight-bold gl-whitespace-nowrap gl-text-overflow-ellipsis gl-overflow-hidden"
                 >
                   {{ __('Issues with no epic assigned') }}
                 </span>
@@ -398,6 +398,8 @@ export default {
       <!-- placeholder for some space below lane lists -->
       <div v-else class="gl-pb-5"></div>
     </div>
+
+    <slot name="create-list-button"></slot>
 
     <transition name="slide" @after-enter="afterFormEnters">
       <slot></slot>

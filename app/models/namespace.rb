@@ -165,6 +165,7 @@ class Namespace < ApplicationRecord
   delegate :math_rendering_limits_enabled?,
     :lock_math_rendering_limits_enabled?,
     to: :namespace_settings
+  delegate :add_creator, to: :namespace_details
 
   before_create :sync_share_with_group_lock_with_parent
   before_update :sync_share_with_group_lock_with_parent, if: :parent_changed?
@@ -178,8 +179,8 @@ class Namespace < ApplicationRecord
   after_sync_traversal_ids :schedule_sync_event_worker # custom callback defined in Namespaces::Traversal::Linear
 
   after_commit :expire_child_caches, on: :update, if: -> {
-    Feature.enabled?(:cached_route_lookups, self, type: :ops) &&
-      saved_change_to_name? || saved_change_to_path? || saved_change_to_parent_id?
+    (Feature.enabled?(:cached_route_lookups, self, type: :ops) &&
+      saved_change_to_name?) || saved_change_to_path? || saved_change_to_parent_id?
   }
 
   scope :user_namespaces, -> { where(type: Namespaces::UserNamespace.sti_name) }
@@ -350,6 +351,8 @@ class Namespace < ApplicationRecord
   end
 
   def default_branch_protection_settings
+    return Gitlab::CurrentSettings.default_branch_protection_defaults if user_namespace?
+
     settings = default_branch_protection_defaults
 
     return settings unless settings.blank?
@@ -443,6 +446,10 @@ class Namespace < ApplicationRecord
     !emails_enabled?
   end
 
+  def default_branch_protected?
+    Gitlab::Access::DefaultBranchProtection.new(default_branch_protection_settings).any?
+  end
+
   def emails_enabled?
     # If no namespace_settings, we can assume it has not changed from enabled
     return true unless namespace_settings
@@ -472,8 +479,10 @@ class Namespace < ApplicationRecord
     Project.where(namespace: namespace)
   end
 
-  # Includes projects from this namespace and projects from all subgroups
-  # that belongs to this namespace, except the ones that are soft deleted
+  def all_catalog_resources
+    Ci::Catalog::Resource.where(project: all_projects)
+  end
+
   def all_projects_except_soft_deleted
     all_projects.not_aimed_for_deletion
   end
@@ -546,11 +555,9 @@ class Namespace < ApplicationRecord
 
   def container_repositories_size
     strong_memoize(:container_repositories_size) do
-      next unless Gitlab.com_except_jh?
       next unless root?
       next unless ContainerRegistry::GitlabApiClient.supports_gitlab_api?
       next 0 if all_container_repositories.empty?
-      next unless all_container_repositories.all_migrated?
 
       Rails.cache.fetch(container_repositories_size_cache_key, expires_in: 7.days) do
         ContainerRegistry::GitlabApiClient.deduplicated_size(full_path)

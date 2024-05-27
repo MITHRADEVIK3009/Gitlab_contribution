@@ -9,9 +9,12 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
   let(:allowed_to_be_missing_foreign_key) do
     [
       'ci_job_artifact_states.job_artifact_id',
-      # below table will get a foreign key after its partitioning backfill finishes,
+      #
+      # below table(s) will get a foreign key after its partitioning backfill finishes,
       # before the application begins using it.
-      'merge_request_diff_commits_b5377a7a34.merge_request_diff_id'
+      #
+      'merge_request_diff_commits_b5377a7a34.merge_request_diff_id',
+      'merge_request_diff_files_99208b8fac.merge_request_diff_id'
     ]
   end
 
@@ -22,7 +25,8 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
       # We have verfied that `merge_request_context_commits.merge_request_id` do not contain any
       # null values on the gitlab.com database.
       # https://gitlab.com/gitlab-org/gitlab/-/issues/444232#note_1799007043
-      'merge_request_context_commits.merge_request_id' # https://gitlab.com/gitlab-org/gitlab/-/issues/444232
+      'merge_request_context_commits.merge_request_id', # https://gitlab.com/gitlab-org/gitlab/-/issues/444232
+      'design_management_versions.issue_id' # https://gitlab.com/gitlab-org/gitlab/-/issues/461330
     ]
   end
 

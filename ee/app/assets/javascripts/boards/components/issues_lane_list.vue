@@ -431,7 +431,7 @@ export default {
 
 <template>
   <div
-    class="board gl-px-3 gl-vertical-align-top gl-white-space-normal gl-display-flex gl-flex-shrink-0"
+    class="board gl-px-3 gl-align-top gl-white-space-normal gl-display-flex gl-flex-shrink-0"
     :class="{ 'is-collapsed gl-w-10': list.collapsed }"
   >
     <div class="gl-rounded-base gl-relative gl-w-full gl-bg-gray-50">
@@ -446,7 +446,7 @@ export default {
         :is="treeRootWrapper"
         v-if="!list.collapsed"
         v-bind="treeRootOptions"
-        class="board-cell gl-p-2 gl-m-0 gl-h-full gl-list-style-none"
+        class="board-cell gl-p-2 gl-m-0 gl-h-full gl-list-none"
         :class="{
           'board-column-highlighted': highlighted,
           'gl-bg-red-50 gl-rounded-base': boardItemsSizeExceedsMax,

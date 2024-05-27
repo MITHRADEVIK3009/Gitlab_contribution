@@ -18,6 +18,8 @@ export const DEFAULT_PROVIDE = {
   globalGroupApproversEnabled: false,
   maxActiveScanExecutionPoliciesReached: false,
   maxActiveScanResultPoliciesReached: false,
+  maxActivePipelineExecutionPoliciesReached: false,
+  maxPipelineExecutionPoliciesAllowed: 1,
   maxScanExecutionPoliciesAllowed: 5,
   maxScanResultPoliciesAllowed: 5,
   policiesPath: 'path/to/policies',
@@ -28,3 +30,7 @@ export const DEFAULT_PROVIDE = {
   timezones: [],
   customCiToggleEnabled: true,
 };
+
+export const SCAN_EXECUTION_POLICY = 'scan_execution_policy';
+export const PIPELINE_EXECUTION_POLICY = 'pipeline_execution_policy';
+export const APPROVAL_POLICY = 'approval_policy';

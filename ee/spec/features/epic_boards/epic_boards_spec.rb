@@ -24,8 +24,8 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
 
   let!(:epic_issue) { create(:epic_issue, epic: epic3, issue: issue_with_weight) }
 
-  let(:edit_board) { find('.btn', text: 'Edit board') }
-  let(:view_scope) { find('.btn', text: 'View scope') }
+  let(:edit_board) { find_by_testid('boards-config-button') }
+  let(:view_scope) { find_by_testid('boards-config-button') }
 
   context 'display epics in board' do
     before do
@@ -74,7 +74,7 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
     end
 
     it 'creates new column for label containing labeled epic' do
-      click_button 'Create list'
+      click_button 'New list'
       wait_for_all_requests
 
       click_button 'Select a label'
@@ -297,7 +297,7 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
 
       page.within('.modal') do
         aggregate_failures do
-          expect(find('.modal-header')).to have_content('Board scope')
+          expect(find('.modal-header')).to have_content('Board configuration')
           expect(page).not_to have_content('Board name')
           expect(page).not_to have_link('Edit')
           expect(page).not_to have_button('Edit')

@@ -95,19 +95,18 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
                          .is_greater_than_or_equal_to(5)
                          .is_less_than_or_equal_to(::Security::ScanResultPolicy::POLICIES_LIMIT)
       end
+
+      it do
+        is_expected.to validate_numericality_of(:security_policy_scheduled_scans_max_concurrency)
+                         .only_integer
+                         .is_greater_than_or_equal_to(0)
+      end
     end
 
     describe 'future_subscriptions', feature_category: :subscription_management do
       it { is_expected.to allow_value([{}]).for(:future_subscriptions) }
       it { is_expected.not_to allow_value({}).for(:future_subscriptions) }
       it { is_expected.not_to allow_value(nil).for(:future_subscriptions) }
-    end
-
-    describe 'required_instance', feature_category: :pipeline_composition do
-      it { is_expected.to allow_value(nil).for(:required_instance_ci_template) }
-      it { is_expected.not_to allow_value("").for(:required_instance_ci_template) }
-      it { is_expected.not_to allow_value("  ").for(:required_instance_ci_template) }
-      it { is_expected.to allow_value("template_name").for(:required_instance_ci_template) }
     end
 
     describe 'max_personal_access_token', feature_category: :user_management do

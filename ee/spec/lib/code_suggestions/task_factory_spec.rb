@@ -68,7 +68,7 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
             instruction: instruction,
             prefix: prefix,
             project: expected_project,
-            model_name: described_class::ANTHROPIC_MODEL,
+            model_name: expected_model,
             current_user: current_user
           ),
           unsafe_passthrough_params: {}
@@ -79,13 +79,13 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
         instance_double(CodeSuggestions::Instruction, instruction: 'instruction', trigger_type: 'comment')
       end
 
+      let(:expected_model) { 'claude-3-sonnet-20240229' }
+
       before do
         allow_next_instance_of(CodeSuggestions::InstructionsExtractor) do |instance|
           allow(instance).to receive(:extract).and_return(instruction)
         end
 
-        stub_feature_flags(claude_3_code_generation_opus: false)
-        stub_feature_flags(claude_3_code_generation_sonnet: false)
         stub_feature_flags(claude_3_code_generation_haiku: false)
       end
 
@@ -120,26 +120,32 @@ RSpec.describe CodeSuggestions::TaskFactory, feature_category: :code_suggestions
                                         )
         end
       end
-    end
 
-    describe '#anthropic_model' do
-      subject(:anthropic_model) { described_class.new(current_user, params: params).anthropic_model }
+      context 'when on a self managed instance' do
+        let(:expected_class) { ::CodeSuggestions::Tasks::SelfHostedCodeGeneration }
+        let(:expected_params) do
+          {
+            feature_setting: feature_setting,
+            params: params,
+            unsafe_passthrough_params: {}
+          }
+        end
 
-      where(:opus, :sonnet, :haiku, :model) do
-        false | false | false | 'claude-2.1'
-        true  | false | false | 'claude-3-opus-20240229'
-        false | true  | false | 'claude-3-sonnet-20240229'
-        false | false | true  | 'claude-3-haiku-20240307'
+        let(:feature_setting) { create(:ai_feature_setting, feature: :code_generations) }
+
+        context 'when code_generations is self hosted' do
+          it_behaves_like 'correct task initializer'
+        end
       end
 
-      with_them do
-        it 'will return the appropriate model' do
-          stub_feature_flags(claude_3_code_generation_opus: opus)
-          stub_feature_flags(claude_3_code_generation_sonnet: sonnet)
-          stub_feature_flags(claude_3_code_generation_haiku: haiku)
-
-          expect(anthropic_model).to eq(model)
+      context 'with claude_3_code_generation_haiku flag is enabled' do
+        before do
+          stub_feature_flags(claude_3_code_generation_haiku: true)
         end
+
+        let(:expected_model) { 'claude-3-haiku-20240307' }
+
+        it_behaves_like 'correct task initializer'
       end
     end
   end

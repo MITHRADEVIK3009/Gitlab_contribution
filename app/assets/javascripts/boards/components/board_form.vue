@@ -1,5 +1,5 @@
 <script>
-import { GlModal, GlAlert } from '@gitlab/ui';
+import { GlForm, GlModal, GlAlert, GlButton } from '@gitlab/ui';
 import { visitUrl } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
 import { formType } from '../constants';
@@ -29,9 +29,10 @@ export default {
   i18n: {
     [formType.new]: { title: s__('Board|Create new board'), btnText: s__('Board|Create board') },
     [formType.delete]: { title: s__('Board|Delete board'), btnText: __('Delete') },
-    [formType.edit]: { title: s__('Board|Edit board'), btnText: __('Save changes') },
-    scopeModalTitle: s__('Board|Board scope'),
+    [formType.edit]: { title: s__('Board|Configure board'), btnText: __('Save changes') },
+    scopeModalTitle: s__('Board|Board configuration'),
     cancelButtonText: __('Cancel'),
+    deleteButtonText: s__('Board|Delete board'),
     deleteErrorMessage: s__('Board|Failed to delete board. Please try again.'),
     saveErrorMessage: __('Unable to save your changes. Please try again.'),
     deleteConfirmationMessage: s__('Board|Are you sure you want to delete this board?'),
@@ -41,8 +42,10 @@ export default {
   components: {
     BoardScope: () => import('ee_component/boards/components/board_scope.vue'),
     GlModal,
+    GlButton,
     BoardConfigurationOptions,
     GlAlert,
+    GlForm,
   },
   inject: {
     fullPath: {
@@ -80,6 +83,11 @@ export default {
     currentPage: {
       type: String,
       required: true,
+    },
+    showDelete: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -169,12 +177,16 @@ export default {
     mutationVariables() {
       return this.baseMutationVariables;
     },
+    canDelete() {
+      return this.canAdminBoard && this.showDelete && this.isEditForm;
+    },
   },
   mounted() {
     this.resetFormState();
     if (this.$refs.name) {
       this.$refs.name.focus();
     }
+    this.$emit('shown');
   },
   methods: {
     setError,
@@ -195,6 +207,9 @@ export default {
       }
 
       return response.data.updateBoard.board;
+    },
+    openDeleteModal() {
+      this.$emit('showBoardModal', this.$options.formType.delete);
     },
     async deleteBoard() {
       await this.$apollo.mutate({
@@ -264,6 +279,7 @@ export default {
       this.$set(this.board, 'weight', weight);
     },
   },
+  formType,
 };
 </script>
 
@@ -295,7 +311,7 @@ export default {
     <p v-if="isDeleteForm" data-testid="delete-confirmation-message">
       {{ $options.i18n.deleteConfirmationMessage }}
     </p>
-    <form v-else data-testid="board-form-wrapper" @submit.prevent>
+    <gl-form v-else data-testid="board-form-wrapper" @submit.prevent="submit">
       <div v-if="!readonly" class="gl-mb-5" data-testid="board-form">
         <label class="gl-font-weight-bold gl-font-lg" for="board-new-name">
           {{ $options.i18n.titleFieldLabel }}
@@ -308,7 +324,6 @@ export default {
           data-testid="board-name-field"
           type="text"
           :placeholder="$options.i18n.titleFieldPlaceholder"
-          @keyup.enter="submit"
         />
       </div>
 
@@ -330,6 +345,24 @@ export default {
         @set-milestone="setMilestone"
         @set-weight="setWeight"
       />
-    </form>
+    </gl-form>
+    <template v-if="canDelete" #modal-footer>
+      <div class="gl-display-flex gl-justify-content-space-between gl-w-full gl-m-0">
+        <gl-button
+          category="secondary"
+          variant="danger"
+          data-testid="delete-board-button"
+          @click="openDeleteModal"
+        >
+          {{ $options.i18n.deleteButtonText }}</gl-button
+        >
+        <div>
+          <gl-button @click="cancel">{{ cancelProps.text }}</gl-button>
+          <gl-button v-bind="primaryProps.attributes" @click="submit">{{
+            primaryProps.text
+          }}</gl-button>
+        </div>
+      </div>
+    </template>
   </gl-modal>
 </template>

@@ -13,7 +13,9 @@ import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { formatDate, getTimeago } from '~/lib/utils/datetime_utility';
 import { toNounSeriesText } from '~/lib/utils/grammar';
 import { cleanLeadingSeparator } from '~/lib/utils/url_utility';
+import Markdown from '~/vue_shared/components/markdown/non_gfm_markdown.vue';
 import { CI_RESOURCE_DETAILS_PAGE_NAME } from '../../router/constants';
+import { VERIFICATION_LEVEL_UNVERIFIED } from '../../constants';
 import CiVerificationBadge from '../shared/ci_verification_badge.vue';
 
 export default {
@@ -30,6 +32,7 @@ export default {
     GlLink,
     GlSprintf,
     GlTruncate,
+    Markdown,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -84,7 +87,7 @@ export default {
       return Boolean(this.latestVersion?.createdAt);
     },
     isVerified() {
-      return this.resource?.verificationLevel !== 'UNVERIFIED';
+      return this.resource?.verificationLevel !== VERIFICATION_LEVEL_UNVERIFIED;
     },
     latestVersion() {
       return this.resource?.versions?.nodes[0] || [];
@@ -137,7 +140,7 @@ export default {
     data-testid="catalog-resource-item"
   >
     <gl-avatar
-      class="gl-mr-4"
+      class="gl-mr-4 gl-align-self-start"
       :entity-id="entityId"
       :entity-name="resource.name"
       shape="rect"
@@ -164,7 +167,9 @@ export default {
           <b> {{ resource.name }}</b>
         </gl-link>
         <div class="gl-display-flex gl-flex-grow-1 gl-md-justify-content-space-between">
-          <gl-badge size="sm" class="gl-h-5 gl-align-self-center">{{ name }}</gl-badge>
+          <gl-badge size="sm" class="gl-h-5 gl-align-self-center" variant="info">{{
+            name
+          }}</gl-badge>
           <gl-button
             v-gl-tooltip.top
             data-testid="stats-favorites"
@@ -183,7 +188,10 @@ export default {
         class="gl-display-flex gl-flex-direction-column gl-md-flex-direction-row gl-justify-content-space-between gl-font-sm"
       >
         <div>
-          <span class="gl-display-flex gl-flex-basis-two-thirds">{{ resource.description }}</span>
+          <markdown
+            class="gl-display-flex gl-flex-basis-two-thirds"
+            :markdown="resource.description"
+          />
           <div
             v-if="hasComponents"
             data-testid="ci-resource-component-names"

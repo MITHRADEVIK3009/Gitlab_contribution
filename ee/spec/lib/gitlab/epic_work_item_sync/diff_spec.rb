@@ -10,7 +10,15 @@ RSpec.describe Gitlab::EpicWorkItemSync::Diff, feature_category: :team_planning 
 
     let_it_be(:group) { create(:group) }
     let_it_be_with_reload(:epic) { create(:epic, :with_synced_work_item, group: group) }
-    let(:work_item) { epic.work_item }
+    let_it_be(:original_updated_at) { epic.updated_at }
+    # Using find will work as doing reload in each test run
+    let(:work_item) { WorkItem.find(epic.issue_id) }
+
+    # Necessary as some examples update the epic and work item and that changes `updated_at` which might cause flakyness
+    # since updated_at is one of the params we compare between instances
+    around do |example|
+      travel_to(original_updated_at) { example.run }
+    end
 
     context 'when epic and work item are equal' do
       it { is_expected.to be_empty }
@@ -178,24 +186,6 @@ RSpec.describe Gitlab::EpicWorkItemSync::Diff, feature_category: :team_planning 
         end
 
         it { is_expected.to be_empty }
-      end
-
-      context 'when epic has links without a synced work item and work items has no links' do
-        let_it_be_with_reload(:target) { create(:epic, :without_synced_work_item, group: group) }
-
-        before do
-          create(:related_epic_link, source: source, target: target)
-        end
-
-        context 'when strict_equal is false' do
-          it { is_expected.to be_empty }
-        end
-
-        context 'when strict_equal is true' do
-          let(:strict_equal) { true }
-
-          it { is_expected.to include("related_links") }
-        end
       end
 
       context 'when work item has no related link but epic has' do

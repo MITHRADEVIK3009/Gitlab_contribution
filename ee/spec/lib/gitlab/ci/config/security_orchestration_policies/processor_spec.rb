@@ -286,13 +286,14 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
                 name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION$DAST_IMAGE_SUFFIX'
               },
               variables: {
-                DAST_VERSION: 4,
+                DAST_VERSION: 5,
                 SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
                 GIT_STRATEGY: 'none'
               },
               allow_failure: true,
               script: ['/analyze'],
               artifacts: {
+                access: 'developer',
                 reports: {
                   dast: 'gl-dast-report.json'
                 }
@@ -326,6 +327,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               services: [],
               allow_failure: true,
               artifacts: {
+                access: 'developer',
                 reports: {
                   secret_detection: 'gl-secret-detection-report.json'
                 }
@@ -333,7 +335,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               variables: {
                 GIT_DEPTH: '50',
                 SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
-                SECRETS_ANALYZER_VERSION: '5',
+                SECRETS_ANALYZER_VERSION: '6',
                 SECRET_DETECTION_IMAGE_SUFFIX: '',
                 SECRET_DETECTION_EXCLUDED_PATHS: '',
                 SECRET_DETECTION_HISTORIC_SCAN: 'false'
@@ -348,11 +350,35 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
           let(:expected_jobs) { ending_with('-sast-0') }
           let(:expected_configuration) do
             hash_including(
-              artifacts: { reports: { sast: 'gl-sast-report.json' } },
+              artifacts: { access: 'developer', reports: { sast: 'gl-sast-report.json' } },
               script: ['/analyzer run'],
               image: { name: '$SAST_ANALYZER_IMAGE' },
               rules: [
-                { if: '$CI_COMMIT_BRANCH', exists: ['**/*.rb', '**/Gemfile'] }
+                { if: '$CI_COMMIT_BRANCH', exists:
+                  [
+                    '**/*.py',
+                    '**/*.js',
+                    '**/*.jsx',
+                    '**/*.ts',
+                    '**/*.tsx',
+                    '**/*.c',
+                    '**/*.cc',
+                    '**/*.cpp',
+                    '**/*.c++',
+                    '**/*.cp',
+                    '**/*.cxx',
+                    '**/*.go',
+                    '**/*.java',
+                    '**/*.html',
+                    '**/*.cs',
+                    '**/*.scala',
+                    '**/*.sc',
+                    '**/*.php',
+                    '**/*.swift',
+                    '**/*.m',
+                    '**/*.rb',
+                    '**/*.kt'
+                  ] }
               ]
             )
           end

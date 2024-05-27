@@ -18,8 +18,11 @@ module Search
       belongs_to :node, foreign_key: :zoekt_node_id, inverse_of: :tasks, class_name: '::Search::Zoekt::Node'
       belongs_to :zoekt_repository, inverse_of: :tasks, class_name: '::Search::Zoekt::Repository'
 
+      before_validation :set_project_identifier
+
       scope :for_partition, ->(partition) { where(partition_id: partition) }
       scope :with_project, -> { includes(zoekt_repository: :project) }
+      scope :for_processing, -> { where(perform_at: (..Time.zone.now)) }
 
       enum state: {
         pending: 0,
@@ -58,14 +61,14 @@ module Search
 
         count = 0
 
-        scope = pending.with_project.order(:perform_at, :id)
+        scope = for_processing.pending.with_project.order(:perform_at, :id)
         iterator = Gitlab::Pagination::Keyset::Iterator.new(scope: scope)
 
         iterator.each_batch(of: PROCESSING_BATCH_SIZE) do |tasks|
           orphaned_task_ids = []
 
           tasks.each do |task|
-            unless task.zoekt_repository&.project
+            unless task.delete_repo? || task.zoekt_repository&.project
               orphaned_task_ids << task.id
               next
             end
@@ -79,6 +82,12 @@ module Search
 
           break if count >= limit
         end
+      end
+
+      private
+
+      def set_project_identifier
+        self.project_identifier ||= zoekt_repository&.project_identifier
       end
     end
   end

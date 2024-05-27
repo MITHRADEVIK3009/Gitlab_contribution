@@ -1,5 +1,6 @@
 <script>
-import { GlButton, GlFormCheckbox } from '@gitlab/ui';
+import { GlButton, GlFormCheckbox, GlLink, GlSprintf } from '@gitlab/ui';
+import CloudUserIllustrationPath from '@gitlab/svgs/dist/illustrations/cloud-user-sm.svg';
 
 import { confirmAction } from '~/lib/utils/confirm_via_gl_modal/confirm_action';
 import { s__ } from '~/locale';
@@ -9,7 +10,7 @@ import { getRedirectConfirmationMessage } from './utils';
 
 export default {
   name: 'SelfManagedProviderCard',
-  components: { GlButton, GlFormCheckbox, ProviderSettingsPreview },
+  components: { GlButton, GlFormCheckbox, GlLink, GlSprintf, ProviderSettingsPreview },
   inject: {
     projectLevelAnalyticsProviderSettings: {},
     isInstanceConfiguredWithSelfManagedAnalyticsProvider: {
@@ -55,7 +56,7 @@ export default {
         return;
       }
 
-      this.$emit('confirm');
+      this.$emit('confirm', CloudUserIllustrationPath);
     },
     async promptToSetSettings() {
       const redirectMessage = this.useInstanceConfiguration
@@ -80,13 +81,17 @@ export default {
       }
     },
   },
+  CloudUserIllustrationPath,
 };
 </script>
 <template>
   <div
     class="gl-display-flex gl-gap-6 gl-border-gray-100 gl-border-solid border-radius-default gl-w-full gl-p-6"
   >
-    <div class="gl-display-flex gl-flex-direction-column">
+    <div class="gl-flex-shrink-0 gl-display-none gl-md-display-block">
+      <img class="gl-dark-invert-keep-hue" :src="$options.CloudUserIllustrationPath" :alt="''" />
+    </div>
+    <div class="gl-display-flex gl-flex-direction-column gl-flex-grow-1 gl-w-full">
       <h3 class="gl-mt-0 text-4">
         {{ s__('ProductAnalytics|Self-managed provider') }}
       </h3>
@@ -131,7 +136,21 @@ export default {
         <h4 class="gl-font-lg gl-mt-0">{{ s__('ProductAnalytics|For this option, you need:') }}</h4>
         <ul class="gl-mb-6">
           <li>
-            {{ s__('ProductAnalytics|A deployed instance of the analytics-stack project.') }}
+            <gl-sprintf
+              :message="
+                s__(
+                  'ProductAnalytics|A deployed instance of the %{linkStart}helm-charts%{linkEnd} project.',
+                )
+              "
+            >
+              <template #link="{ content }">
+                <gl-link
+                  href="https://gitlab.com/gitlab-org/analytics-section/product-analytics/helm-charts"
+                  target="_blank"
+                  >{{ content }}</gl-link
+                >
+              </template>
+            </gl-sprintf>
           </li>
           <li>{{ s__('ProductAnalytics|Valid project settings.') }}</li>
         </ul>

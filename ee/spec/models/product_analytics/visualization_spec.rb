@@ -156,6 +156,10 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
       'usage_overview' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
       'dora_chart' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
       'dora_performers_score' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
+      'deployment_frequency_over_time' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
+      'lead_time_for_changes_over_time' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
+      'time_to_restore_service_over_time' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
+      'change_failure_rate_over_time' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
       'ai_impact_table' | ProductAnalytics::Visualization::AI_IMPACT_DASHBOARD_PATH
     end
 
@@ -182,7 +186,7 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
       subject { described_class.load_visualization_data("not-existing-file") }
 
       it 'initializes visualization with errors' do
-        expect(subject.slug).to eq('not_existing_file')
+        expect(subject.slug).to eq('not-existing-file')
         expect(subject.errors).to match_array(["Visualization file not-existing-file.yaml not found"])
       end
     end
@@ -201,7 +205,7 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
   describe '.value_stream_dashboard_visualizations' do
     subject { described_class.value_stream_dashboard_visualizations }
 
-    num_builtin_visualizations = 3
+    num_builtin_visualizations = 7
 
     it 'returns the value stream dashboard builtin visualizations' do
       expect(subject.count).to eq(num_builtin_visualizations)
@@ -278,6 +282,25 @@ other: okay1111
 
     it 'captures the init_error' do
       expect(subject.errors).to match_array(['Some init error'])
+    end
+  end
+
+  describe 'handling slugs correctly' do
+    subject do
+      described_class.new(config: nil, slug: slug,
+        init_error: "Some init error").slug
+    end
+
+    context 'when slug contains a hyphen' do
+      let(:slug) { 'hello-world' }
+
+      it { is_expected.to eq 'hello-world' }
+    end
+
+    context 'when slug contains a underscore' do
+      let(:slug) { 'hello_world' }
+
+      it { is_expected.to eq 'hello_world' }
     end
   end
 end

@@ -80,8 +80,6 @@ module EE
       attribute :future_subscriptions, ::Gitlab::Database::Type::IndifferentJsonb.new
       validates :future_subscriptions, json_schema: { filename: 'future_subscriptions' }
 
-      validates :required_instance_ci_template, presence: true, allow_nil: true
-
       validates :geo_node_allowed_ips, length: { maximum: 255 }, presence: true
       validate :check_geo_node_allowed_ips
 
@@ -108,7 +106,7 @@ module EE
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 10.days.to_i }
 
       validates :git_rate_limit_users_allowlist,
-        length: { maximum: 100, message: -> (object, data) { _("exceeds maximum length (100 usernames)") } },
+        length: { maximum: 100, message: ->(object, data) { _("exceeds maximum length (100 usernames)") } },
         allow_nil: false,
         user_existence: true,
         if: :git_rate_limit_users_allowlist_changed?
@@ -195,6 +193,10 @@ module EE
 
       validates :zoekt_settings, json_schema: { filename: 'application_setting_zoekt_settings' }
 
+      validates :security_policy_scheduled_scans_max_concurrency,
+        presence: true,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
       after_commit :resume_elasticsearch_indexing
     end
@@ -248,6 +250,7 @@ module EE
           secret_detection_token_revocation_url: nil,
           secret_detection_token_revocation_token: nil,
           secret_detection_revocation_token_types_url: nil,
+          security_policy_scheduled_scans_max_concurrency: 100,
           max_number_of_repository_downloads: 0,
           max_number_of_repository_downloads_within_time_period: 0,
           git_rate_limit_users_allowlist: [],
@@ -322,9 +325,9 @@ module EE
       return ::Project.where(id: ElasticsearchIndexedProject.select(:project_id)) if ignore_namespaces
 
       union = ::Gitlab::SQL::Union.new([
-                                         ::Project.where(namespace_id: elasticsearch_limited_namespaces.select(:id)),
+        ::Project.where(namespace_id: elasticsearch_limited_namespaces.select(:id)),
                                          ::Project.where(id: ElasticsearchIndexedProject.select(:project_id))
-                                       ]).to_sql
+      ]).to_sql
 
       ::Project.from("(#{union}) projects")
     end

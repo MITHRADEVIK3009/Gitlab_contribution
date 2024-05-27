@@ -574,7 +574,11 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     with_them do
       before do
         stub_licensed_features(code_suggestions: code_suggestions_licensed)
-        allow(current_user).to receive(:duo_pro_add_on_available?).and_return(duo_pro_seat_assigned)
+        code_suggestions_service_data = instance_double(CloudConnector::BaseAvailableServiceData)
+        allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:code_suggestions)
+          .and_return(code_suggestions_service_data)
+        allow(code_suggestions_service_data).to receive(:allowed_for?).with(current_user)
+          .and_return(duo_pro_seat_assigned)
       end
 
       it { is_expected.to code_suggestions_enabled_for_user }
@@ -587,31 +591,27 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     let_it_be_with_reload(:current_user) { create(:user) }
 
     context 'when on .org or .com', :saas do
-      where(:group_with_ai_membership, :duo_pro_seat_assigned, :requires_licensed_seat, :purchase_code_suggestions_ff,
+      where(:group_with_ai_membership, :duo_pro_seat_assigned, :requires_licensed_seat,
         :duo_chat_enabled_for_user) do
-        false | false  | false | false | be_disallowed(policy)
-        false | false  | false | true  | be_disallowed(policy)
-        false | true   | false | false | be_disallowed(policy)
-        false | true   | false | true  | be_disallowed(policy)
-        true  | false  | false | false | be_allowed(policy)
-        true  | false  | false | true  | be_allowed(policy)
-        true  | true   | false | false | be_allowed(policy)
-        true  | true   | false | true  | be_allowed(policy)
+        false | false  | false | be_disallowed(policy)
+        false | true   | false | be_disallowed(policy)
+        true  | false  | false | be_allowed(policy)
+        true  | true   | false | be_allowed(policy)
 
-        # When Group actor is enabled on `duo_chat_requires_licensed_seat` feature flag.
-        true  | false  | true | false | be_allowed(policy)
-        true  | false  | true | true  | be_disallowed(policy)
-        true  | true   | true | false | be_allowed(policy)
-        true  | true   | true | true  | be_allowed(policy)
+        # When Group actor belongs to a group which requires licensed seat for chat
+        true  | false  | true | be_disallowed(policy)
+        true  | true   | true | be_allowed(policy)
       end
 
       with_them do
         before do
           allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(group_with_ai_membership)
-          allow(current_user).to receive(:duo_pro_add_on_available?).and_return(duo_pro_seat_assigned)
-          allow(current_user)
-            .to receive(:belongs_to_group_requires_licensed_seat_for_chat?).and_return(requires_licensed_seat)
-          stub_feature_flags(purchase_code_suggestions: purchase_code_suggestions_ff)
+          duo_chat_service_data = instance_double(CloudConnector::SelfManaged::AvailableServiceData)
+          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:duo_chat)
+            .and_return(duo_chat_service_data)
+          allow(duo_chat_service_data).to receive(:allowed_for?).with(current_user).and_return(duo_pro_seat_assigned)
+          allow(current_user).to receive(:belongs_to_group_requires_licensed_seat_for_chat?)
+            .and_return(requires_licensed_seat)
         end
 
         it { is_expected.to duo_chat_enabled_for_user }
@@ -623,17 +623,19 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
       let_it_be(:yesterday) { Time.current - 1.day }
 
       where(:licensed, :duo_features_enabled, :duo_chat_cut_off_date, :duo_pro_seat_assigned,
-        :duo_chat_enabled_for_user) do
-        true  | false | ref(:tomorrow)  | false | be_disallowed(policy)
-        true  | true  | ref(:tomorrow)  | false | be_allowed(policy)
-        false | false | ref(:tomorrow)  | false | be_disallowed(policy)
-        false | true  | ref(:tomorrow)  | false | be_disallowed(policy)
-        false | true  | ref(:tomorrow)  | true  | be_disallowed(policy)
-        false | true  | ref(:yesterday) | false | be_disallowed(policy)
-        false | true  | ref(:yesterday) | true  | be_disallowed(policy)
-        false | false | ref(:yesterday) | true  | be_disallowed(policy)
-        true  | false | ref(:yesterday) | true  | be_allowed(policy)
-        true  | true  | ref(:yesterday) | false | be_disallowed(policy)
+        :requires_licensed_seat_sm, :duo_chat_enabled_for_user) do
+        true  | false | ref(:tomorrow)  | false | false | be_disallowed(policy)
+        true  | true  | ref(:tomorrow)  | false | false | be_allowed(policy)
+        true  | true  | ref(:tomorrow)  | false | true  | be_disallowed(policy)
+        false | false | ref(:tomorrow)  | false | false | be_disallowed(policy)
+        false | true  | ref(:tomorrow)  | false | false | be_disallowed(policy)
+        false | true  | ref(:tomorrow)  | true  | false | be_disallowed(policy)
+        false | true  | ref(:yesterday) | false | false | be_disallowed(policy)
+        false | true  | ref(:yesterday) | true  | false | be_disallowed(policy)
+        false | false | ref(:yesterday) | true  | false | be_disallowed(policy)
+        true  | false | ref(:yesterday) | true  | false | be_allowed(policy)
+        true  | false | ref(:yesterday) | true  | true  | be_allowed(policy)
+        true  | true  | ref(:yesterday) | false | false | be_disallowed(policy)
       end
 
       with_them do
@@ -641,12 +643,13 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
           allow(::Gitlab).to receive(:org_or_com?).and_return(false)
           stub_ee_application_setting(duo_features_enabled: duo_features_enabled)
           stub_licensed_features(ai_chat: licensed)
-          allow(current_user).to receive(:duo_pro_add_on_available?).and_return(duo_pro_seat_assigned)
+          stub_feature_flags(duo_chat_requires_licensed_seat_sm: requires_licensed_seat_sm)
 
-          duo_chat = CloudConnector::ConnectedService.new(name: :duo_chat, cut_off_date: duo_chat_cut_off_date)
-          allow_next_instance_of(::CloudConnector::AccessService) do |instance|
-            allow(instance).to receive(:available_services).and_return({ duo_chat: duo_chat })
-          end
+          duo_chat_service_data = CloudConnector::SelfManaged::AvailableServiceData.new(:duo_chat,
+            duo_chat_cut_off_date, %w[duo_pro])
+          allow(CloudConnector::AvailableServices).to receive(:find_by_name)
+            .with(:duo_chat).and_return(duo_chat_service_data)
+          allow(duo_chat_service_data).to receive(:allowed_for?).with(current_user).and_return(duo_pro_seat_assigned)
         end
 
         it { is_expected.to duo_chat_enabled_for_user }

@@ -19,17 +19,12 @@ class Groups::EpicsController < Groups::ApplicationController
   before_action do
     push_frontend_feature_flag(:epic_color_highlight, @group)
     push_frontend_feature_flag(:preserve_unchanged_markdown, @group)
-    push_frontend_feature_flag(:or_issuable_queries, @group)
     push_frontend_feature_flag(:notifications_todos_buttons, current_user)
     push_frontend_feature_flag(:namespace_level_work_items, @group)
   end
 
   before_action only: :index do
     push_frontend_feature_flag(:namespace_level_work_items, @group)
-  end
-
-  before_action only: :show do
-    push_frontend_feature_flag(:mention_autocomplete_backend_filtering, @group)
   end
 
   feature_category :portfolio_management
@@ -94,8 +89,8 @@ class Groups::EpicsController < Groups::ApplicationController
       :due_date_is_fixed,
       :state_event,
       :confidential,
-      label_ids: [],
-      update_task: [:index, :checked, :line_number, :line_source]
+      { label_ids: [],
+        update_task: [:index, :checked, :line_number, :line_source] }
     ]
   end
 
@@ -134,6 +129,6 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def set_summarize_notes_feature_flag
-    push_force_frontend_feature_flag(:summarize_comments, can?(current_user, :summarize_notes, epic))
+    push_force_frontend_feature_flag(:summarize_comments, can?(current_user, :summarize_comments, epic))
   end
 end

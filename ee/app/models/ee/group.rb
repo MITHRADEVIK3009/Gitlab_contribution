@@ -100,6 +100,7 @@ module EE
       delegate :disable_personal_access_tokens=, to: :namespace_settings
 
       delegate :wiki_access_level, :wiki_access_level=, to: :group_feature, allow_nil: true
+      delegate :enable_auto_assign_gitlab_duo_pro_seats, :enable_auto_assign_gitlab_duo_pro_seats=, :enable_auto_assign_gitlab_duo_pro_seats_human_readable, :enable_auto_assign_gitlab_duo_pro_seats_human_readable=, to: :namespace_settings, allow_nil: true
 
       # Use +checked_file_template_project+ instead, which implements important
       # visibility checks
@@ -177,7 +178,7 @@ module EE
         joins("INNER JOIN (#{epics_query.to_sql}) as epics on epics.group_id = namespaces.id")
       end
 
-      scope :user_is_member, -> (user) { id_in(user.authorized_groups(with_minimal_access: false)) }
+      scope :user_is_member, ->(user) { id_in(user.authorized_groups(with_minimal_access: false)) }
 
       scope :with_trial_started_on, ->(date) do
         left_joins(:gitlab_subscription).where(gitlab_subscriptions: { trial: true, trial_starts_on: date })
@@ -250,17 +251,8 @@ module EE
         provisioned_users.service_account
       end
 
-      def epic_sync_to_work_item_enabled?
-        ::Feature.enabled?(:sync_epic_to_work_item, self, type: :wip)
-      end
-
       def work_item_sync_to_epic_enabled?
         ::Feature.enabled?(:sync_work_item_to_epic, self, type: :wip)
-      end
-
-      def sync_epic_work_item_order_enabled?
-        epic_sync_to_work_item_enabled? &&
-          ::Feature.enabled?(:sync_epic_work_item_order, self, type: :gitlab_com_derisk)
       end
     end
 
@@ -986,10 +978,6 @@ module EE
       users_without_bots(members, merge_condition: merge_condition)
     end
 
-    def google_cloud_support_enabled?
-      ::Feature.enabled?(:google_cloud_support_feature_flag, self.root_ancestor) && ::Gitlab::Saas.feature_available?(:google_cloud_support)
-    end
-
     def assigning_role_too_high?(current_user, access_level)
       return false if current_user.can_admin_all_resources?
       return false unless access_level
@@ -1000,7 +988,7 @@ module EE
     end
 
     def code_suggestions_purchased?
-      ::GitlabSubscriptions::AddOnPurchase.active.for_gitlab_duo_pro.exists?(namespace_id: id)
+      ::CloudConnector::AvailableServices.find_by_name(:code_suggestions).purchased?(self)
     end
 
     # Disable personal access tokens for enterprise users of this group
@@ -1009,6 +997,12 @@ module EE
         root? &&
         licensed_feature_available?(:disable_personal_access_tokens) &&
         namespace_settings.disable_personal_access_tokens?
+    end
+
+    def enable_auto_assign_gitlab_duo_pro_seats?
+      return false unless ::Feature.enabled?(:auto_assign_gitlab_duo_pro_seats, self) && root?
+
+      namespace_settings.enable_auto_assign_gitlab_duo_pro_seats? if namespace_settings
     end
 
     private

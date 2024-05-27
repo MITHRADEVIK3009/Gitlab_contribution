@@ -23,6 +23,7 @@ module EE
         before_action do
           push_frontend_feature_flag(:show_overage_on_role_promotion)
           push_frontend_feature_flag(:member_promotion_management)
+          push_frontend_feature_flag(:show_role_details_in_drawer, @project)
         end
       end
 
@@ -39,7 +40,7 @@ module EE
       def pending_promotion_members
         return unless can?(current_user, :admin_project_member, project)
 
-        ::MemberManagement::MemberApprovalFinder
+        GitlabSubscriptions::MemberManagement::MemberApprovalFinder
           .new(current_user: current_user, params: params, source: project)
           .execute
           .page(params[:promotion_requests_page])

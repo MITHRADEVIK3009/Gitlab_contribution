@@ -45,14 +45,31 @@ RSpec.describe Groups::CreateService, '#execute', feature_category: :groups_and_
   end
 
   context 'when created group is a sub-group' do
-    let_it_be(:group) { create(:group) }
+    let_it_be(:group) { create(:group, owners: user) }
     let(:extra_params) { { parent_id: group.id } }
 
-    before_all do
-      group.add_owner(user)
+    include_examples 'sends streaming audit event'
+
+    describe 'handling of allow_runner_registration_token' do
+      context 'when on SaaS', :saas do
+        it 'uses the default value for column' do
+          expect(created_group.allow_runner_registration_token).to eq true
+        end
+      end
+    end
+  end
+
+  context 'when user has exceed the group creation limit' do
+    before do
+      allow(user).to receive(:requires_identity_verification_to_create_group?).and_return(true)
     end
 
-    include_examples 'sends streaming audit event'
+    it 'does not create the group', :aggregate_failures do
+      expect { response }.not_to change { Group.count }
+      expect(response).to be_error
+      expect(response[:group].errors[:identity_verification].first)
+        .to eq(s_('CreateGroup|You have reached the group limit until you verify your account.'))
+    end
   end
 
   context 'for repository_size_limit assignment as Bytes' do
@@ -147,6 +164,14 @@ RSpec.describe Groups::CreateService, '#execute', feature_category: :groups_and_
 
       it 'ignores the group push rule' do
         expect(created_group.push_rule).to be_nil
+      end
+    end
+  end
+
+  describe 'handling of allow_runner_registration_token default' do
+    context 'when on SaaS', :saas do
+      it 'disallows runner registration tokens' do
+        expect(created_group.allow_runner_registration_token?).to eq false
       end
     end
   end

@@ -5,6 +5,7 @@ import { GlEmptyState, GlLoadingIcon, GlSprintf, GlLink } from '@gitlab/ui';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { visitUrl } from '~/lib/utils/url_utility';
 
 import initializeProductAnalyticsMutation from 'ee/product_analytics/graphql/mutations/initialize_product_analytics.mutation.graphql';
 import ProviderSelectionView from 'ee/product_analytics/onboarding/components/providers/provider_selection_view.vue';
@@ -13,12 +14,16 @@ import SelfManagedProviderCard from 'ee/product_analytics/onboarding/components/
 
 import { createInstanceResponse } from '../../../mock_data';
 
+jest.mock('~/lib/utils/url_utility', () => ({
+  ...jest.requireActual('~/lib/utils/url_utility'),
+  visitUrl: jest.fn(),
+}));
+
 Vue.use(VueApollo);
 
 describe('ProviderSelectionView', () => {
   /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
   let wrapper;
-  let windowOpenSpy;
 
   const fatalError = new Error('GraphQL networkError');
   const apiErrorMsg = 'Product analytics initialization is already complete';
@@ -32,8 +37,7 @@ describe('ProviderSelectionView', () => {
   const findSelfManagedProviderCard = () => wrapper.findComponent(SelfManagedProviderCard);
   const findGitLabManagedProviderCard = () => wrapper.findComponent(GitLabManagedProviderCard);
 
-  const createWrapper = (apolloMock = mockApolloSuccess) => {
-    windowOpenSpy = jest.spyOn(window, 'open').mockImplementation(() => {});
+  const createWrapper = (apolloMock = mockApolloSuccess, provide = {}) => {
     wrapper = shallowMountExtended(ProviderSelectionView, {
       apolloProvider: createMockApollo([[initializeProductAnalyticsMutation, apolloMock]]),
       propsData: {
@@ -41,9 +45,11 @@ describe('ProviderSelectionView', () => {
       },
       provide: {
         analyticsSettingsPath: '/settings/analytics',
-        namespaceFullPath: 'group/project',
+        canSelectGitlabManagedProvider: true,
         chartEmptyStateIllustrationPath: '/path/to/illustration.svg',
+        namespaceFullPath: 'group/project',
         projectLevelAnalyticsProviderSettings: {},
+        ...provide,
       },
       stubs: {
         GlSprintf,
@@ -79,16 +85,30 @@ describe('ProviderSelectionView', () => {
     });
   });
 
+  describe('when GitLab-managed provider is unavailable', () => {
+    beforeEach(() => {
+      createWrapper(mockApolloSuccess, { canSelectGitlabManagedProvider: false });
+    });
+
+    it('does not render a title mentioning options', () => {
+      expect(wrapper.text()).not.toContain('Select an option');
+    });
+
+    it('does not render the GitLab-managed provider card', () => {
+      expect(findGitLabManagedProviderCard().exists()).toBe(false);
+    });
+  });
+
   describe.each`
-    scenario            | findComponent
-    ${'self-managed'}   | ${findSelfManagedProviderCard}
-    ${'GitLab-managed'} | ${findGitLabManagedProviderCard}
-  `('$scenario', ({ findComponent }) => {
+    scenario            | findComponent                    | loadingStateSvgPath
+    ${'self-managed'}   | ${findSelfManagedProviderCard}   | ${'/self-managed.svg'}
+    ${'GitLab-managed'} | ${findGitLabManagedProviderCard} | ${'/gitlab-managed.svg'}
+  `('$scenario', ({ findComponent, loadingStateSvgPath }) => {
     describe('when component emits "confirm" event', () => {
       describe('when initialization succeeds', () => {
         beforeEach(() => {
           createWrapper();
-          findComponent().vm.$emit('confirm');
+          findComponent().vm.$emit('confirm', loadingStateSvgPath);
           return waitForPromises();
         });
 
@@ -99,7 +119,7 @@ describe('ProviderSelectionView', () => {
         it('should show loading state', () => {
           expect(findGlEmptyState().props()).toMatchObject({
             title: 'Creating your product analytics instance...',
-            svgPath: '/path/to/illustration.svg',
+            svgPath: loadingStateSvgPath,
           });
           expect(findLoadingIcon().exists()).toBe(true);
         });
@@ -127,20 +147,17 @@ describe('ProviderSelectionView', () => {
         });
       });
     });
+  });
 
-    describe('when component emits "open-settings" event', () => {
-      beforeEach(() => {
-        createWrapper();
-        findComponent().vm.$emit('open-settings');
-        return waitForPromises();
-      });
+  describe('when self-managed provider component emits "open-settings" event', () => {
+    beforeEach(() => {
+      createWrapper();
+      findSelfManagedProviderCard().vm.$emit('open-settings');
+      return waitForPromises();
+    });
 
-      it('should redirect the user to settings', () => {
-        expect(windowOpenSpy).toHaveBeenCalledWith(
-          '/settings/analytics#js-analytics-data-sources',
-          '_blank',
-        );
-      });
+    it('should redirect the user to settings', () => {
+      expect(visitUrl).toHaveBeenCalledWith('/settings/analytics#js-analytics-data-sources', true);
     });
   });
 });

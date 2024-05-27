@@ -11,8 +11,8 @@ module Vulnerabilities
     enum algorithm_type: VulnerabilityFindingSignatureHelpers::ALGORITHM_TYPES, _prefix: :algorithm
     validates :finding, presence: true
 
-    scope :by_project, -> (project) { joins(:finding).where(vulnerability_occurrences: { project_id: project.id }) }
-    scope :by_signature_sha, -> (shas) { where(signature_sha: shas) }
+    scope :by_project, ->(project) { joins(:finding).where(vulnerability_occurrences: { project_id: project.id }) }
+    scope :by_signature_sha, ->(shas) { where(signature_sha: shas) }
     scope :eager_load_comparison_entities, -> { includes(finding: [:scanner, :primary_identifier]) }
 
     def signature_hex
@@ -22,7 +22,7 @@ module Vulnerabilities
     def eql?(other)
       other.is_a?(self.class) &&
         other.algorithm_type == algorithm_type &&
-          other.signature_sha == signature_sha
+        other.signature_sha == signature_sha
     end
 
     alias_method :==, :eql?

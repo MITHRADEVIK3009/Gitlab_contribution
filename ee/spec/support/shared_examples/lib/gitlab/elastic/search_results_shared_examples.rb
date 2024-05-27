@@ -45,7 +45,6 @@ RSpec.shared_examples 'does not load results for count only queries' do |scopes|
         request = ::Gitlab::Instrumentation::ElasticsearchTransport.detail_store.first
 
         expect(request.dig(:body, :size)).to eq(0)
-        expect(request.dig(:body, :query, :bool, :must)).to be_blank
         expect(request[:highlight]).to be_blank
         expect(request.dig(:params, :timeout)).to eq('1s')
       end
@@ -70,12 +69,14 @@ RSpec.shared_examples 'loads expected aggregations' do
 end
 
 RSpec.shared_examples 'namespace ancestry_filter for aggregations' do
+  let(:query_name) { "#{scope.singularize}:authorized:namespace:ancestry_filter:descendants" }
+
   before do
     group.add_developer(user)
   end
 
   it 'includes authorized:namespace:ancestry_filter:descendants name query' do
     results.aggregations(scope)
-    assert_named_queries("#{scope.singularize}:authorized:namespace:ancestry_filter:descendants")
+    assert_named_queries(query_name)
   end
 end

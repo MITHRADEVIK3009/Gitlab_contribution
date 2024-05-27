@@ -201,6 +201,21 @@ RSpec.describe EE::Users::CalloutsHelper do
         it { is_expected.to eq(false) }
       end
     end
+
+    context 'when both ci_require_credit_card_on_free_plan and ci_require_credit_card_on_trial_plan are disabled' do
+      before do
+        stub_feature_flags(
+          ci_require_credit_card_on_free_plan: false,
+          ci_require_credit_card_on_trial_plan: false
+        )
+
+        allow(Gitlab).to receive(:com?).and_return(true)
+        allow(helper).to receive(:current_user).and_return(user)
+        create(:ci_pipeline, user: user, failure_reason: :user_not_verified)
+      end
+
+      it { is_expected.to eq(false) }
+    end
   end
 
   describe '#web_hook_disabled_dismissed?', feature_category: :webhooks do
@@ -275,91 +290,6 @@ RSpec.describe EE::Users::CalloutsHelper do
       end
 
       it { is_expected.to be expected_result }
-    end
-  end
-
-  describe '.show_duo_pro_trial_alert?', :saas, feature_category: :code_suggestions do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:user) { create(:user) }
-    let(:group) { create(:group) }
-
-    where(
-      saas_feature_available?: [true, false],
-      feature_flag_enabled?: [true, false],
-      owner_of_group?: [true, false],
-      group_paid?: [true, false],
-      duo_pro_subscription?: [true, false],
-      user_dismissed_callout?: [true, false]
-    )
-
-    with_them do
-      before do
-        stub_saas_features(subscriptions_trials: saas_feature_available?)
-        stub_feature_flags(duo_pro_trial_alert: feature_flag_enabled?)
-
-        allow(helper).to receive(:current_user).and_return(user)
-        group.add_owner(user) if owner_of_group?
-        group.add_developer(user) unless owner_of_group?
-
-        allow(group).to receive(:paid?).and_return(group_paid?)
-        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: group) if duo_pro_subscription?
-        allow(helper).to receive(:user_dismissed?).with('duo_pro_trial_alert').and_return(user_dismissed_callout?)
-      end
-
-      let(:expected_result) do
-        saas_feature_available? &&
-          feature_flag_enabled? &&
-          owner_of_group? &&
-          group_paid? &&
-          !duo_pro_subscription? &&
-          !user_dismissed_callout?
-      end
-
-      subject { helper.show_duo_pro_trial_alert?(group) }
-
-      it { is_expected.to eq(expected_result) }
-    end
-  end
-
-  describe '.show_duo_chat_ga_alert?', :saas, feature_category: :code_suggestions do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:user) { create(:user) }
-    let_it_be(:ultimate_plan) { create(:ultimate_plan) }
-    let(:group) { create(:group) }
-
-    where(
-      saas_feature_available?: [true, false],
-      feature_flag_enabled?: [true, false],
-      member_of_group?: [true, false],
-      group_paid_and_not_trial?: [true, false],
-      user_dismissed_callout?: [true, false]
-    )
-
-    with_them do
-      before do
-        stub_saas_features(subscriptions_trials: saas_feature_available?)
-        stub_feature_flags(duo_chat_ga_alert: feature_flag_enabled?)
-
-        allow(helper).to receive(:current_user).and_return(user)
-        group.add_member(user, GroupMember::GUEST) if member_of_group?
-
-        create(:gitlab_subscription, namespace: group, hosted_plan: ultimate_plan) if group_paid_and_not_trial?
-        allow(helper).to receive(:user_dismissed?).with('duo_chat_ga_alert').and_return(user_dismissed_callout?)
-      end
-
-      let(:expected_result) do
-        saas_feature_available? &&
-          feature_flag_enabled? &&
-          member_of_group? &&
-          group_paid_and_not_trial? &&
-          !user_dismissed_callout?
-      end
-
-      subject { helper.show_duo_chat_ga_alert?(group) }
-
-      it { is_expected.to eq(expected_result) }
     end
   end
 end

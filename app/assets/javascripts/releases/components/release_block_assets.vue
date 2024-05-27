@@ -98,16 +98,17 @@ export default {
 </script>
 
 <template>
-  <div class="card-text gl-mt-3">
+  <div>
     <gl-button
       data-testid="accordion-button"
       variant="link"
-      class="gl-font-weight-bold gl-text-black-normal!"
+      class="gl-text-black-normal!"
+      button-text-classes="gl-heading-5"
       @click="toggleAssetsExpansion"
     >
       <gl-icon
         name="chevron-right"
-        class="gl-transition-medium"
+        class="gl-transition-all"
         :class="{ 'gl-rotate-90': isAssetsExpanded }"
       />
       {{ __('Assets') }}

@@ -35,6 +35,7 @@ export const projectVulnerabilityImages = {
             name: 'second-long-image-name',
             __typename: 'VulnerabilityContainerImage',
           },
+          { name: 'third-image', __typename: 'VulnerabilityContainerImage' },
         ],
         __typename: 'VulnerabilityContainerImageConnection',
       },
@@ -57,6 +58,11 @@ export const projectClusters = {
           {
             id: 'gid://gitlab/Clusters::Agent/007',
             name: 'james-bond-agent',
+            __typename: 'ClusterAgentConnection',
+          },
+          {
+            id: 'gid://gitlab/Clusters::Agent/3',
+            name: 'jason-bourne-agent',
             __typename: 'ClusterAgentConnection',
           },
         ],

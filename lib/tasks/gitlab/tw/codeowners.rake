@@ -24,7 +24,7 @@ namespace :tw do
       CodeOwnerRule.new('AI Framework', '@sselhorn'),
       CodeOwnerRule.new('AI Model Validation', '@sselhorn'),
       # CodeOwnerRule.new('Analytics Instrumentation', ''),
-      CodeOwnerRule.new('Anti-Abuse', '@phillipwells'),
+      # CodeOwnerRule.new('Anti-Abuse', ''),
       CodeOwnerRule.new('Authentication', '@jglassman1'),
       CodeOwnerRule.new('Authorization', '@jglassman1'),
       # CodeOwnerRule.new('Billing and Subscription Management', ''),
@@ -74,6 +74,7 @@ namespace :tw do
       CodeOwnerRule.new('Runner', '@fneill'),
       CodeOwnerRule.new('Hosted Runners', '@fneill'),
       CodeOwnerRule.new('Security Policies', '@rdickenson'),
+      CodeOwnerRule.new('Secret Detection', '@rdickenson'),
       CodeOwnerRule.new('Solutions Architecture', '@jfullam @brianwald @Darwinjs'),
       CodeOwnerRule.new('Source Code', '@msedlakjakubowski'),
       CodeOwnerRule.new('Static Analysis', '@rdickenson'),
@@ -189,14 +190,14 @@ namespace :tw do
     File.write(codeowners_path, new_codeowners_content)
 
     if current_codeowners_content == new_codeowners_content
-      puts "~ CODEOWNERS already up to date".color(:yellow)
+      puts Rainbow("~ CODEOWNERS already up to date").yellow
     else
-      puts "✓ CODEOWNERS updated".color(:green)
+      puts Rainbow("✓ CODEOWNERS updated").green
     end
 
     if errors.present?
       puts ""
-      puts "✘ Files with missing metadata found:".color(:red)
+      puts Rainbow("✘ Files with missing metadata found:").red
       errors.map { |file| puts file }
     end
   end

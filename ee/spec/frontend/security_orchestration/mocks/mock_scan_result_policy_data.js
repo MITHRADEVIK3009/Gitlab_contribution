@@ -30,6 +30,8 @@ actions:
     approvals_required: 1
     user_approvers:
       - the.one
+fallback_behavior:
+  fail: open
 `;
 
 export const mockDefaultBranchesScanResultObject = {
@@ -56,22 +58,20 @@ export const mockDefaultBranchesScanResultObject = {
       id: actionId,
     },
   ],
+  fallback_behavior: {
+    fail: 'open',
+  },
 };
 
-export const mockBotCommentScanResultObject = {
+export const mockBotMessageScanResultObject = {
   type: 'approval_policy',
-  name: 'Add bot comment',
+  name: 'Add bot message',
   description: '',
   enabled: true,
   rules: [],
   actions: [
-    {
-      type: 'require_approval',
-      approvals_required: 1,
-    },
-    {
-      type: 'send_bot_comment',
-    },
+    { type: 'require_approval', approvals_required: 1 },
+    { type: 'send_bot_message', enabled: true },
   ],
 };
 
@@ -94,7 +94,59 @@ actions:
     approvals_required: 1
     user_approvers:
       - the.one
+fallback_behavior:
+  fail: open
 `;
+
+export const zeroActionsScanResultManifest = `type: approval_policy
+name: critical vulnerability CS approvals
+description: This policy enforces critical vulnerability CS approvals
+enabled: true
+rules:
+  - type: scan_finding
+    branches: []
+    scanners:
+      - container_scanning
+    vulnerabilities_allowed: 1
+    severity_levels:
+      - critical
+    vulnerability_states:
+      - newly_detected
+`;
+
+export const zeroActionsScanResultObject = {
+  type: 'approval_policy',
+  name: 'critical vulnerability CS approvals',
+  description: 'This policy enforces critical vulnerability CS approvals',
+  enabled: true,
+  rules: [
+    {
+      type: 'scan_finding',
+      branches: [],
+      scanners: ['container_scanning'],
+      vulnerabilities_allowed: 1,
+      severity_levels: ['critical'],
+      vulnerability_states: ['newly_detected'],
+      id: ruleId,
+    },
+  ],
+};
+
+export const tooManyActionsScanResultManifest = zeroActionsScanResultManifest.concat(`
+actions:
+  - type: require_approval
+    approvals_required: 1
+  - type: send_bot_message
+    enabled: true
+  - type: other_type
+`);
+
+export const duplicateActionsScanResultManifest = zeroActionsScanResultManifest.concat(`actions:
+  - type: require_approval
+    approvals_required: 1
+  - type: require_approval
+    approvals_required: 1
+`);
 
 export const mockDeprecatedScanResultObject = {
   type: 'scan_result_policy',
@@ -418,3 +470,6 @@ export const createRequiredApprovers = (count) => {
   }
   return approvers;
 };
+
+export const mockFallbackInvalidScanResultManifest = mockDefaultBranchesScanResultManifest.concat(`fallback_behavior:
+  fail: something_else`);

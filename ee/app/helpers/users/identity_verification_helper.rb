@@ -7,33 +7,11 @@ module Users
     RESTRICTED_COUNTRY_CODES = %w[CN HK MO].freeze
 
     def signup_identity_verification_data(user)
-      {
-        data: {
-          verification_state_path: verification_state_signup_identity_verification_path,
-          offer_phone_number_exemption: user.offer_phone_number_exemption?,
-          phone_exemption_path: toggle_phone_exemption_signup_identity_verification_path,
-          credit_card: credit_card_verification_data(user),
-          phone_number: phone_number_verification_data(user),
-          email: email_verification_data(user),
-          arkose: arkose_labs_data,
-          successful_verification_path: success_signup_identity_verification_path
-        }.to_json
-      }
+      build_data(user, path_helper: method(:signup_iv_action_path))
     end
 
     def identity_verification_data(user)
-      {
-        data: {
-          verification_state_path: verification_state_identity_verification_path,
-          offer_phone_number_exemption: false,
-          phone_exemption_path: toggle_phone_exemption_signup_identity_verification_path,
-          credit_card: credit_card_verification_data(user),
-          phone_number: phone_number_verification_data(user),
-          email: email_verification_data(user),
-          arkose: arkose_labs_data,
-          successful_verification_path: success_signup_identity_verification_path
-        }.to_json
-      }
+      build_data(user, path_helper: method(:iv_action_path))
     end
 
     def user_banned_error_message
@@ -61,23 +39,6 @@ module Users
       format(message, interval: interval)
     end
 
-    def enable_arkose_challenge?(category)
-      return false unless category == :phone
-      return false if show_recaptcha_challenge?
-
-      Feature.enabled?(:arkose_labs_phone_verification_challenge)
-    end
-
-    def show_arkose_challenge?(user, category)
-      enable_arkose_challenge?(category) &&
-        PhoneVerification::Users::RateLimitService.verification_attempts_limit_exceeded?(user)
-    end
-
-    def show_recaptcha_challenge?
-      recaptcha_enabled? &&
-        PhoneVerification::Users::RateLimitService.daily_transaction_soft_limit_exceeded?
-    end
-
     def restricted_country?(country_code, namespace = nil)
       return false unless ::Feature.enabled?(:prevent_registration_from_china, namespace, type: :gitlab_com_derisk)
 
@@ -85,6 +46,26 @@ module Users
     end
 
     private
+
+    def build_data(user, path_helper:)
+      {
+        data: {
+          verification_state_path: path_helper.call(:verification_state),
+          phone_exemption_path: path_helper.call(:toggle_phone_exemption),
+          phone_send_code_path: path_helper.call(:send_phone_verification_code),
+          phone_verify_code_path: path_helper.call(:verify_phone_verification_code),
+          credit_card_verify_path: path_helper.call(:verify_credit_card),
+          credit_card_verify_captcha_path: path_helper.call(:verify_credit_card_captcha),
+          successful_verification_path: path_helper.call(:success),
+          offer_phone_number_exemption: user.offer_phone_number_exemption?,
+          credit_card: credit_card_verification_data(user),
+          phone_number: phone_number_verification_data(user),
+          email: email_verification_data(user),
+          arkose: arkose_labs_data,
+          arkose_data_exchange_payload: arkose_data_exchange_payload
+        }.to_json
+      }
+    end
 
     def email_verification_data(user)
       {
@@ -95,35 +76,46 @@ module Users
     end
 
     def phone_number_verification_data(user)
-      data = {
-        send_code_path: send_phone_verification_code_signup_identity_verification_path,
-        verify_code_path: verify_phone_verification_code_signup_identity_verification_path,
-        enable_arkose_challenge: enable_arkose_challenge?(:phone).to_s,
-        show_arkose_challenge: show_arkose_challenge?(user, :phone).to_s,
-        show_recaptcha_challenge: show_recaptcha_challenge?.to_s
-      }
-
       record = user.phone_number_validation
-      return data unless record
+      return {} unless record
 
-      data.merge(
-        {
-          country: record.country,
-          international_dial_code: record.international_dial_code,
-          number: record.phone_number,
-          send_allowed_after: record.sms_send_allowed_after
-        }
-      )
+      {
+        country: record.country,
+        international_dial_code: record.international_dial_code,
+        number: record.phone_number,
+        send_allowed_after: record.sms_send_allowed_after
+      }
     end
 
     def credit_card_verification_data(user)
       {
         user_id: user.id,
-        form_id: ::Gitlab::SubscriptionPortal::REGISTRATION_VALIDATION_FORM_ID,
-        verify_credit_card_path: verify_credit_card_signup_identity_verification_path,
-        verify_captcha_path: verify_credit_card_captcha_signup_identity_verification_path,
-        show_recaptcha_challenge: show_recaptcha_challenge?.to_s
+        form_id: ::Gitlab::SubscriptionPortal::REGISTRATION_VALIDATION_FORM_ID
       }
+    end
+
+    def signup_iv_action_path(action)
+      iv_action_path(action, signup: true)
+    end
+
+    def iv_action_path(action, signup: false)
+      # Paths for RegistrationsIdentityVerificationController actions are named
+      # *signup_identity_verification_path while those for
+      # IdentityVerificationController are named *identity_verification_path.
+      # Since both controllers have the same action names this method makes it
+      # easier to call a route helper method that points to either by providing
+      # the action name and (optionally) a `sign_up` argument.
+      route_helper_prefix = signup ? 'signup' : ''
+      route_helper_name = [action.to_s, route_helper_prefix, 'identity_verification_path'].reject(&:blank?).join('_')
+      public_send(route_helper_name) # rubocop:disable GitlabSecurity/PublicSend -- Call either *signup_identity_verification_path and *identity_verification_path route helpers
+    end
+
+    def arkose_data_exchange_payload
+      Arkose::DataExchangePayload.new(
+        request,
+        use_case: Arkose::DataExchangePayload::USE_CASE_IDENTITY_VERIFICATION,
+        require_challenge: true
+      ).build
     end
   end
 end

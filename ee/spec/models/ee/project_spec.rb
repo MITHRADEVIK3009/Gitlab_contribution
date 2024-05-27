@@ -83,6 +83,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     it { is_expected.to have_one(:analytics_dashboards_pointer) }
     it { is_expected.to have_one(:analytics_dashboards_configuration_project) }
+    it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::DashboardsPointer') }
+    it { is_expected.to have_many(:targeting_dashboards_pointer_projects).through(:targeting_dashboards_pointers).source(:project) }
 
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
@@ -851,7 +853,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           create(:import_state, :mirror, :finished, project: another_project)
         end
 
-        it 'returns project if next_execution_timestamp is not in the future' do
+        it 'returns project if next_execution_timestamp is not in the future', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444921' do
           expect(described_class.mirrors_to_sync(timestamp, limit: 1)).to match_array(project)
         end
       end
@@ -1374,6 +1376,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         before do
           stub_licensed_features(group_webhooks: true)
         end
+
         let(:fake_wh_service) { double }
 
         shared_examples 'triggering group webhook' do
@@ -1614,7 +1617,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
 
     with_them do
-      let(:project) { build(:project, :mirror, import_url: import_url, import_data_attributes: { auth_method: auth_method } ) }
+      let(:project) { build(:project, :mirror, import_url: import_url, import_data_attributes: { auth_method: auth_method }) }
 
       specify do
         expect(project.repository).to receive(:fetch_upstream).with(expected, forced: false, check_tags_changed: false)
@@ -1881,7 +1884,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   end
 
   describe '#visible_user_defined_inapplicable_rules' do
-    let_it_be(:project) { create(:project) }
+    let_it_be_with_refind(:project) { create(:project) }
 
     let!(:rule) { create(:approval_project_rule, project: project) }
     let!(:another_rule) { create(:approval_project_rule, project: project) }
@@ -1907,7 +1910,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       context 'when rules are not scoped' do
-        it 'returns empty array', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444703' do
+        it 'returns empty array' do
           expect(project.visible_user_defined_inapplicable_rules('stable-1')).to be_empty
         end
       end
@@ -2049,14 +2052,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
       it { is_expected.not_to include('google_cloud_platform_artifact_registry') }
 
-      context 'when google_cloud_support_feature_flag FF is disabled' do
-        before do
-          stub_feature_flags(google_cloud_support_feature_flag: false)
-        end
-
-        it { is_expected.to include('google_cloud_platform_artifact_registry') }
-      end
-
       context 'when google artifact registry feature is unavailable' do
         before do
           stub_saas_features(google_cloud_support: false)
@@ -2068,14 +2063,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     context 'workload identity federation' do
       it { is_expected.to include('google_cloud_platform_workload_identity_federation') }
-
-      context 'when google_cloud_support_feature_flag FF is disabled' do
-        before do
-          stub_feature_flags(google_cloud_support_feature_flag: false)
-        end
-
-        it { is_expected.to include('google_cloud_platform_workload_identity_federation') }
-      end
 
       context 'when google artifact registry feature is available' do
         before do
@@ -4463,34 +4450,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           is_expected.to eq(on_demand_available)
         end
       end
-    end
-  end
-
-  describe '#google_cloud_support_enabled?' do
-    subject { project.google_cloud_support_enabled? }
-
-    let_it_be(:project) { build_stubbed(:project) }
-
-    before do
-      stub_saas_features(google_cloud_support: true)
-    end
-
-    it { is_expected.to eq(true) }
-
-    context 'when feature is unavailable' do
-      before do
-        stub_saas_features(google_cloud_support: false)
-      end
-
-      it { is_expected.to eq(false) }
-    end
-
-    context 'when google_cloud_support_feature_flag feature is disabled' do
-      before do
-        stub_feature_flags(google_cloud_support_feature_flag: false)
-      end
-
-      it { is_expected.to eq(false) }
     end
   end
 

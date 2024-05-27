@@ -50,7 +50,7 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
       expect(page).to have_content('Password')
     end
 
-    it 'shows the user popover on hover', :js do
+    it 'shows the user popover on hover', :js, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444684' do
       expect(has_testid?('user-popover', count: 0)).to eq(true)
 
       find_link(user.email).hover
@@ -71,29 +71,6 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
         visit admin_users_path
 
         expect(find_by_testid("user-project-count-#{admin.id}").text).to eq("1")
-      end
-    end
-
-    context 'when :admin_user_filtered_nav feature flag is disabled' do
-      before do
-        stub_feature_flags(admin_user_filtered_nav: false)
-        visit admin_users_path
-      end
-
-      describe 'tabs' do
-        it 'has multiple tabs to filter users' do
-          expect(page).to have_link('Active', href: admin_users_path)
-          expect(page).to have_link('Admins', href: admin_users_path(filter: 'admins'))
-          expect(page).to have_link('2FA Enabled', href: admin_users_path(filter: 'two_factor_enabled'))
-          expect(page).to have_link('2FA Disabled', href: admin_users_path(filter: 'two_factor_disabled'))
-          expect(page).to have_link('External', href: admin_users_path(filter: 'external'))
-          expect(page).to have_link('Blocked', href: admin_users_path(filter: 'blocked'))
-          expect(page).to have_link('Banned', href: admin_users_path(filter: 'banned'))
-          expect(page).to have_link('Pending approval', href: admin_users_path(filter: 'blocked_pending_approval'))
-          expect(page).to have_link('Deactivated', href: admin_users_path(filter: 'deactivated'))
-          expect(page).to have_link('Without projects', href: admin_users_path(filter: 'wop'))
-          expect(page).to have_link('Trusted', href: admin_users_path(filter: 'trusted'))
-        end
       end
     end
 
@@ -543,7 +520,7 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
     end
   end
 
-  describe 'show breadcrumbs' do
+  describe 'show breadcrumbs', :js do
     it do
       visit admin_user_path(user)
 
@@ -577,7 +554,7 @@ RSpec.describe 'Admin::Users', feature_category: :user_management do
     end
 
     def check_breadcrumb(content)
-      expect(find_by_testid('breadcrumb-current-link')).to have_content(content)
+      expect(find_by_testid('breadcrumb-links').find('li:last-of-type')).to have_content(content)
     end
   end
 

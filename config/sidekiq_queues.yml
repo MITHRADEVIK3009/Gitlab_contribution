@@ -43,6 +43,8 @@
   - 1
 - - analytics_usage_trends_counter_job
   - 1
+- - app_sec_container_scanning_scan_image
+  - 1
 - - app_sec_dast_scanner_profiles_builds_consistency
   - 1
 - - app_sec_dast_scans_consistency
@@ -119,6 +121,8 @@
   - 1
 - - bitbucket_server_import_import_pull_request
   - 1
+- - bitbucket_server_import_import_pull_request_note
+  - 1
 - - bitbucket_server_import_import_pull_request_notes
   - 1
 - - bitbucket_server_import_stage_finish_import
@@ -155,6 +159,8 @@
   - 1
 - - bulk_imports_transform_references
   - 1
+- - bulk_imports_user_contributions_export
+  - 1
 - - chaos
   - 2
 - - chat_notification
@@ -178,6 +184,8 @@
 - - ci_runners_process_runner_version_update
   - 1
 - - ci_unlock_pipelines_in_queue
+  - 1
+- - ci_update_approval_rules_for_related_mrs
   - 1
 - - ci_update_build_names
   - 1
@@ -228,12 +236,6 @@
 - - compliance_management_update_default_framework
   - 1
 - - compliance_management_violation_export_mailer
-  - 1
-- - container_registry_migration_enqueuer
-  - 1
-- - container_registry_migration_guard
-  - 1
-- - container_registry_migration_observer
   - 1
 - - container_repository
   - 1
@@ -378,6 +380,8 @@
 - - groups_enterprise_users_disassociate
   - 1
 - - groups_export_memberships
+  - 1
+- - groups_reset_seat_callouts
   - 1
 - - groups_schedule_bulk_repository_shard_moves
   - 1
@@ -579,6 +583,8 @@
   - 3
 - - product_analytics_initialize_snowplow_product_analytics
   - 1
+- - product_analytics_move_funnels
+  - 1
 - - product_analytics_post_push
   - 1
 - - product_analytics_sync_funnels
@@ -699,6 +705,8 @@
   - 1
 - - search_zoekt_delete_project
   - 1
+- - search_zoekt_indexing_task
+  - 1
 - - search_zoekt_namespace_indexer
   - 1
 - - search_zoekt_project_transfer
@@ -818,6 +826,10 @@
 - - wikis_git_garbage_collect
   - 1
 - - work_items_import_work_items_csv
+  - 1
+- - work_items_rolledup_dates_update_milestone_related_work_item_dates_event_handler
+  - 1
+- - work_items_rolledup_dates_update_multiple_rolledup_dates
   - 1
 - - work_items_rolledup_dates_update_parent_rolledup_dates_event_handler
   - 1

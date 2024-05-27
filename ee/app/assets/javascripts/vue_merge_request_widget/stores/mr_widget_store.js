@@ -24,7 +24,6 @@ export default class MergeRequestStore extends CEMergeRequestStore {
       data.create_vulnerability_feedback_merge_request_path;
     this.createVulnerabilityFeedbackDismissalPath =
       data.create_vulnerability_feedback_dismissal_path;
-    this.visualReviewAppAvailable = Boolean(data.visual_review_app_available);
     this.appUrl = gon && gon.gitlab_url;
     this.licenseScanning = data.license_scanning;
     this.requirePasswordToApprove = data.require_password_to_approve;
@@ -41,6 +40,7 @@ export default class MergeRequestStore extends CEMergeRequestStore {
     this.enabledReports = convertObjectPropsToCamelCase(data.enabled_reports);
 
     this.apiApprovalSettingsPath = data.api_approval_settings_path;
+    this.mergeTrainsPath = data.merge_trains_path;
   }
 
   setData(data, isRebased) {

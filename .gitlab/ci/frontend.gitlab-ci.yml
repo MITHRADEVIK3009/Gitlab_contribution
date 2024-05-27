@@ -110,7 +110,7 @@ update-storybook-yarn-cache:
     - .shared:rules:update-cache
   stage: prepare
   script:
-    - yarn_install_script
+    - yarn_install_script_storybook
 
 retrieve-frontend-fixtures:
   variables:
@@ -257,13 +257,44 @@ graphql-schema-dump:
 .jest-base:
   extends: .frontend-test-base
   script:
-    - run_timed_command "yarn jest:ci"
+    - run_timed_command "yarn jest:ci:without-fixtures"
 
-jest:
+jest-build-cache:
+  extends:
+    - .frontend-test-base
+    - .frontend:rules:jest
+  needs: []
+  artifacts:
+    name: jest-cache
+    expire_in: 12h
+    when: always
+    paths:
+      - tmp/cache/jest/
+  script:
+    - run_timed_command "yarn jest:ci:build-cache"
+  variables:
+    # Propagate exit code correctly. See https://gitlab.com/groups/gitlab-org/-/epics/6074.
+    FF_USE_NEW_BASH_EVAL_STRATEGY: 'true'
+    FORCE_COLOR: '1'
+  allow_failure:
+    # In merge requests, failures exit with 2, so fail the pipeline. Otherwise,
+    # they exit with 1, so as not to break master and other pipelines.
+    exit_codes: 1
+
+jest-build-cache-vue3:
+  extends:
+    - jest-build-cache
+    - .frontend:rules:jest-vue3
+    - .vue3
+
+jest-with-fixtures:
   extends:
     - .jest-base
     - .frontend:rules:jest
-  needs: ["rspec-all frontend_fixture"]
+  needs:
+    - "rspec-all frontend_fixture"
+    - job: jest-build-cache
+      optional: true
   artifacts:
     name: coverage-frontend
     expire_in: 31d
@@ -274,34 +305,66 @@ jest:
       - tmp/tests/frontend/
     reports:
       junit: junit_jest.xml
-  parallel: 12
+  parallel: 2
+  script:
+    - run_timed_command "yarn jest:ci:with-fixtures"
+
+jest:
+  extends:
+    - .jest-base
+    - .frontend:rules:jest
+  needs:
+    - job: jest-build-cache
+      optional: true
+  artifacts:
+    name: coverage-frontend
+    expire_in: 31d
+    when: always
+    paths:
+      - coverage-frontend/
+      - junit_jest.xml
+      - tmp/tests/frontend/
+    reports:
+      junit: junit_jest.xml
+  parallel: 11
+
+jest-with-fixtures vue3:
+  extends:
+    - jest-with-fixtures
+    - .frontend:rules:jest-vue3
+    - .vue3
+  needs:
+    - "rspec-all frontend_fixture"
+    - job: jest-build-cache-vue3
+      optional: true
 
 jest vue3:
   extends:
     - jest
     - .frontend:rules:jest-vue3
     - .vue3
+  needs:
+    - job: jest-build-cache-vue3
+      optional: true
 
 jest predictive:
   extends:
     - jest
     - .frontend:rules:jest:predictive
   needs:
-    - !reference [jest, needs]
+    - !reference [jest-with-fixtures, needs]
     - "detect-tests"
   script:
     - if [[ -s "$RSPEC_CHANGED_FILES_PATH" ]] || [[ -s "$RSPEC_MATCHING_JS_FILES_PATH" ]]; then run_timed_command "yarn jest:ci:predictive"; fi
 
 jest predictive as-if-foss:
   extends:
-    - .jest-base
+    - jest predictive
     - .frontend:rules:jest:predictive-as-if-foss
     - .as-if-foss
   needs:
     - "rspec-all frontend_fixture as-if-foss"
     - "detect-tests"
-  script:
-    - if [[ -s "$RSPEC_CHANGED_FILES_PATH" ]] || [[ -s "$RSPEC_MATCHING_JS_FILES_PATH" ]]; then run_timed_command "yarn jest:ci:predictive"; fi
 
 jest-integration:
   extends:
@@ -355,6 +418,8 @@ coverage-frontend:
     - .frontend:rules:coverage-frontend
   needs:
     - job: "jest"
+      optional: true
+    - job: "jest-with-fixtures"
       optional: true
     - job: "jest predictive"
       optional: true
@@ -422,7 +487,7 @@ bundle-size-review:
     - .frontend-test-base
     - .storybook-yarn-cache
   script:
-    - run_timed_command "retry yarn run storybook:install --frozen-lockfile"
+    - yarn_install_script_storybook
     - run_timed_command "yarn run storybook:build"
   needs: ["graphql-schema-dump"]
 

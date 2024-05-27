@@ -32,7 +32,7 @@ module EE
       scope :awaiting, -> { where(state: ::Member::STATE_AWAITING) }
       scope :non_awaiting, -> { where.not(state: ::Member::STATE_AWAITING) }
 
-      scope :banned_from, -> (namespace) do
+      scope :banned_from, ->(namespace) do
         sql = "INNER JOIN namespace_bans
                ON namespace_bans.user_id = members.user_id
                AND namespace_bans.namespace_id = ?"
@@ -62,7 +62,7 @@ module EE
         includes(:user, source: [:route, :parent])
       end
 
-      scope :distinct_awaiting_or_invited_for_group, -> (group) do
+      scope :distinct_awaiting_or_invited_for_group, ->(group) do
         awaiting
         .or(::Member.invite)
         .in_hierarchy(group)
@@ -102,17 +102,6 @@ module EE
       return unless user
 
       ::Elastic::ProcessBookkeepingService.track!(user)
-    end
-
-    # returns true if setting is required and if SM and Ultimate tier, and user is NonBillable
-    def member_promotion_management_required?(new_access_level:, member_role_id: nil)
-      return false unless ::Feature.enabled?(:member_promotion_management, type: :wip)
-      return false unless ::Gitlab::CurrentSettings.enable_member_promotion_management?
-      return false if gitlab_com_subscription?
-      return false if is_using_seat
-      return false unless License.current&.exclude_guests_from_active_count?
-
-      sm_billable_role_change?(role: new_access_level, member_role_id: member_role_id)
     end
 
     def queue_for_approval(new_access_level, requested_by, member_role_id = nil)
@@ -160,7 +149,7 @@ module EE
     def is_using_seat
       return user.using_gitlab_com_seat?(source) if ::Gitlab.com?
 
-      user.using_license_seat?
+      user&.using_license_seat?
     end
     # rubocop: enable Naming/PredicateName
 

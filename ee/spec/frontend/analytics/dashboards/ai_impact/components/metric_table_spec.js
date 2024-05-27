@@ -9,6 +9,7 @@ import {
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import FlowMetricsQuery from 'ee/analytics/dashboards/ai_impact/graphql/flow_metrics.query.graphql';
 import DoraMetricsQuery from 'ee/analytics/dashboards/ai_impact/graphql/dora_metrics.query.graphql';
 import VulnerabilitiesQuery from 'ee/analytics/dashboards/ai_impact/graphql/vulnerabilities.query.graphql';
@@ -16,13 +17,14 @@ import AiMetricsQuery from 'ee/analytics/dashboards/ai_impact/graphql/ai_metrics
 import MetricTable from 'ee/analytics/dashboards/ai_impact/components/metric_table.vue';
 import MetricTableCell from 'ee/analytics/dashboards/components/metric_table_cell.vue';
 import TrendIndicator from 'ee/analytics/dashboards/components/trend_indicator.vue';
+import { setLanguage } from 'jest/__helpers__/locale_helper';
 import {
   mockDoraMetricsResponse,
   mockFlowMetricsResponse,
   mockVulnerabilityMetricsResponse,
   mockAiMetricsResponse,
 } from '../helpers';
-import { mockTableValues } from '../mock_data';
+import { mockTableValues, mockTableLargeValues, mockAiMetricsValues } from '../mock_data';
 
 const mockTypePolicy = {
   Query: { fields: { project: { merge: false }, group: { merge: false } } },
@@ -40,7 +42,27 @@ describe('Metric table', () => {
     flowMetricsRequest = mockFlowMetricsResponse(mockTableValues),
     doraMetricsRequest = mockDoraMetricsResponse(mockTableValues),
     vulnerabilityMetricsRequest = mockVulnerabilityMetricsResponse(mockTableValues),
-    aiMetricsRequest = mockAiMetricsResponse(mockTableValues),
+    aiMetricsRequest = mockAiMetricsResponse(mockAiMetricsValues),
+  } = {}) => {
+    return createMockApollo(
+      [
+        [FlowMetricsQuery, flowMetricsRequest],
+        [DoraMetricsQuery, doraMetricsRequest],
+        [VulnerabilitiesQuery, vulnerabilityMetricsRequest],
+        [AiMetricsQuery, aiMetricsRequest],
+      ],
+      {},
+      {
+        typePolicies: mockTypePolicy,
+      },
+    );
+  };
+
+  const createMockApolloProviderLargeValues = ({
+    flowMetricsRequest = mockFlowMetricsResponse(mockTableLargeValues),
+    doraMetricsRequest = mockDoraMetricsResponse(mockTableLargeValues),
+    vulnerabilityMetricsRequest = mockVulnerabilityMetricsResponse(mockTableLargeValues),
+    aiMetricsRequest = mockAiMetricsResponse(mockTableLargeValues),
   } = {}) => {
     return createMockApollo(
       [
@@ -64,6 +86,25 @@ describe('Metric table', () => {
         isProject,
         ...props,
       },
+      directives: {
+        GlTooltip: createMockDirective('gl-tooltip'),
+      },
+    });
+
+    return waitForPromises();
+  };
+
+  const createLargeValuesWrapper = ({
+    props = {},
+    apolloProvider = createMockApolloProviderLargeValues(),
+  } = {}) => {
+    wrapper = mountExtended(MetricTable, {
+      apolloProvider,
+      propsData: {
+        namespace,
+        isProject,
+        ...props,
+      },
     });
 
     return waitForPromises();
@@ -71,19 +112,21 @@ describe('Metric table', () => {
 
   const findTableRow = (rowTestId) => wrapper.findByTestId(rowTestId);
   const findMetricTableCell = (rowTestId) => findTableRow(rowTestId).findComponent(MetricTableCell);
+  const findValueTableCells = (rowTestId) =>
+    findTableRow(rowTestId).findAll(`[data-testid="ai-impact-table-value-cell"]`);
   const findTrendIndicator = (rowTestId) => findTableRow(rowTestId).findComponent(TrendIndicator);
   const findSkeletonLoaders = (rowTestId) =>
     wrapper.findAll(`[data-testid="${rowTestId}"] [data-testid="metric-skeleton-loader"]`);
 
   describe.each`
-    identifier                                | name                                    | testId                                            | change
-    ${DORA_METRICS.DEPLOYMENT_FREQUENCY}      | ${'Deployment frequency'}               | ${'ai-impact-metric-deployment-frequency'}        | ${1}
-    ${DORA_METRICS.CHANGE_FAILURE_RATE}       | ${'Change failure rate'}                | ${'ai-impact-metric-change-failure-rate'}         | ${1}
-    ${FLOW_METRICS.CYCLE_TIME}                | ${'Cycle time'}                         | ${'ai-impact-metric-cycle-time'}                  | ${-0.5}
-    ${FLOW_METRICS.LEAD_TIME}                 | ${'Lead time'}                          | ${'ai-impact-metric-lead-time'}                   | ${0}
-    ${VULNERABILITY_METRICS.CRITICAL}         | ${'Critical vulnerabilities over time'} | ${'ai-impact-metric-vulnerability-critical'}      | ${-0.5}
-    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE} | ${'Code Suggestions usage'}             | ${'ai-impact-metric-code-suggestions-usage-rate'} | ${1}
-  `('for the $identifier table row', ({ identifier, name, testId, change }) => {
+    identifier                                | name                                    | testId                                            | change  | hasValueTooltips
+    ${DORA_METRICS.DEPLOYMENT_FREQUENCY}      | ${'Deployment frequency'}               | ${'ai-impact-metric-deployment-frequency'}        | ${1}    | ${false}
+    ${DORA_METRICS.CHANGE_FAILURE_RATE}       | ${'Change failure rate'}                | ${'ai-impact-metric-change-failure-rate'}         | ${1}    | ${false}
+    ${FLOW_METRICS.CYCLE_TIME}                | ${'Cycle time'}                         | ${'ai-impact-metric-cycle-time'}                  | ${-0.5} | ${false}
+    ${FLOW_METRICS.LEAD_TIME}                 | ${'Lead time'}                          | ${'ai-impact-metric-lead-time'}                   | ${0}    | ${false}
+    ${VULNERABILITY_METRICS.CRITICAL}         | ${'Critical vulnerabilities over time'} | ${'ai-impact-metric-vulnerability-critical'}      | ${-0.5} | ${false}
+    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE} | ${'Code Suggestions usage'}             | ${'ai-impact-metric-code-suggestions-usage-rate'} | ${1}    | ${true}
+  `('for the $identifier table row', ({ identifier, name, testId, change, hasValueTooltips }) => {
     describe('when loading data', () => {
       beforeEach(() => {
         createWrapper();
@@ -118,10 +161,10 @@ describe('Metric table', () => {
         });
       });
 
-      it('emits `set-errors` with the name of the failed metric', () => {
-        expect(wrapper.emitted('set-errors')).toHaveLength(1);
-        expect(wrapper.emitted('set-errors')[0][0].errors).toHaveLength(1);
-        expect(wrapper.emitted('set-errors')[0][0].errors[0]).toContain(name);
+      it('emits `set-alerts` with the name of the failed metric', () => {
+        expect(wrapper.emitted('set-alerts')).toHaveLength(1);
+        expect(wrapper.emitted('set-alerts')[0][0].errors).toHaveLength(1);
+        expect(wrapper.emitted('set-alerts')[0][0].errors[0]).toContain(name);
       });
     });
 
@@ -147,6 +190,53 @@ describe('Metric table', () => {
           expect(findTrendIndicator(testId).props().change).toBe(change);
         });
       }
+
+      if (hasValueTooltips) {
+        it('adds tooltip to value cells', () => {
+          const tooltip = getBinding(findValueTableCells(testId).at(0).element, 'gl-tooltip');
+
+          expect(tooltip).toBeDefined();
+        });
+
+        it('adds hover classes to value cells', () => {
+          expect(findValueTableCells(testId).at(0).classes()).toContain(
+            'gl-cursor-pointer',
+            'hover:gl-underline',
+          );
+        });
+      } else {
+        it('does not add tooltip to value cells', () => {
+          const tooltip = getBinding(findValueTableCells(testId).at(0).element, 'gl-tooltip');
+
+          expect(tooltip).toBeUndefined();
+        });
+
+        it('does not add hover classes to value cells', () => {
+          expect(findValueTableCells(testId).at(0).classes()).not.toContain(
+            'gl-cursor-pointer',
+            'hover:gl-underline',
+          );
+        });
+      }
+    });
+  });
+
+  describe('i18n', () => {
+    describe.each`
+      language   | formattedValue
+      ${'en-US'} | ${'5,000'}
+      ${'de-DE'} | ${'5.000'}
+    `('When the language is $language', ({ formattedValue, language }) => {
+      beforeEach(() => {
+        setLanguage(language);
+        return createLargeValuesWrapper();
+      });
+
+      it('formats numbers correctly', () => {
+        expect(findTableRow('ai-impact-metric-vulnerability-critical').html()).toContain(
+          formattedValue,
+        );
+      });
     });
   });
 });

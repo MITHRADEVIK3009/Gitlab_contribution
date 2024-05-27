@@ -12,6 +12,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    stub_feature_flags(search_uses_match_queries: false)
   end
 
   it_behaves_like 'EE search service shared examples', ::Gitlab::GroupSearchResults,
@@ -80,7 +81,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
     end
   end
 
-  context 'when searching with Zoekt' do
+  context 'when searching with Zoekt', :zoekt_settings_enabled do
     let(:service) do
       described_class.new(user, group, search: 'foobar', scope: scope,
         basic_search: basic_search, page: page, source: source)
@@ -105,10 +106,10 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       allow(circuit_breaker).to receive(:operational?).and_return(circuit_breaker_operational)
     end
 
-    it 'returns a Gitlab::Zoekt::SearchResults' do
+    it 'returns a Search::Zoekt::SearchResults' do
       expect(service.use_zoekt?).to eq(true)
       expect(service.zoekt_searchable_scope).to eq(group)
-      expect(service.execute).to be_kind_of(::Gitlab::Zoekt::SearchResults)
+      expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
     end
 
     context 'when advanced search is disabled' do
@@ -116,10 +117,10 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
         stub_ee_application_setting(elasticsearch_search: false, elasticsearch_indexing: false)
       end
 
-      it 'returns a Gitlab::Zoekt::SearchResults' do
+      it 'returns a Search::Zoekt::SearchResults' do
         expect(service.use_zoekt?).to eq(true)
         expect(service.zoekt_searchable_scope).to eq(group)
-        expect(service.execute).to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
@@ -128,7 +129,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
       it 'does not search with Zoekt' do
         expect(service.use_zoekt?).to eq(false)
-        expect(service.execute).not_to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
@@ -137,7 +138,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
       it 'does not search with Zoekt' do
         expect(service.use_zoekt?).to eq(false)
-        expect(service.execute).not_to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
@@ -146,18 +147,18 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
       it 'does not search with Zoekt' do
         expect(service.use_zoekt?).to eq(false)
-        expect(service.execute).not_to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
-    context 'when search_code_with_zoekt is disabled' do
+    context 'when application setting zoekt_search_enabled is disabled' do
       before do
-        stub_feature_flags(search_code_with_zoekt: false)
+        stub_ee_application_setting(zoekt_search_enabled: false)
       end
 
       it 'does not search with Zoekt' do
         expect(service.use_zoekt?).to eq(false)
-        expect(service.execute).not_to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
@@ -166,7 +167,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
       it 'searches with Zoekt' do
         expect(service.use_zoekt?).to eq(true)
-        expect(service.execute).to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
@@ -175,7 +176,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
       it 'does not search with Zoekt' do
         expect(service.use_zoekt?).to eq(true)
-        expect(service.execute).to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
@@ -186,7 +187,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
       it 'does not search with Zoekt' do
         expect(service.use_zoekt?).to eq(false)
-        expect(service.execute).not_to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
@@ -195,7 +196,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
       it 'does not search with Zoekt' do
         expect(service).not_to be_use_zoekt
-        expect(service.execute).not_to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
@@ -204,7 +205,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
       it 'searches with Zoekt' do
         expect(service.use_zoekt?).to eq(true)
-        expect(service.execute).to be_kind_of(::Gitlab::Zoekt::SearchResults)
+        expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
 
       context 'when zoekt_search_api is disabled' do
@@ -214,7 +215,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
         it 'does not search with Zoekt' do
           expect(service.use_zoekt?).to eq(false)
-          expect(service.execute).not_to be_kind_of(::Gitlab::Zoekt::SearchResults)
+          expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
         end
       end
     end
@@ -258,7 +259,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
         let!(:confidential_note) do
           note_author_and_assignee = user || project.creator
           issue = create(:issue, project: project, assignees: [note_author_and_assignee])
-          create(:note, confidential: true, project: project, noteable: issue, author: note_author_and_assignee)
+          create(:note, note: note.note, confidential: true, project: project, noteable: issue, author: note_author_and_assignee)
         end
 
         where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do

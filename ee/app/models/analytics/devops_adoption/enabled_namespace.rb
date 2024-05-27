@@ -19,7 +19,6 @@ class Analytics::DevopsAdoption::EnabledNamespace < ApplicationRecord
         ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
           attribute_name: 'namespaces_name',
           order_expression: Namespace.arel_table[:name].asc,
-          distinct: false,
           add_to_projections: true
         ),
         ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
@@ -31,9 +30,9 @@ class Analytics::DevopsAdoption::EnabledNamespace < ApplicationRecord
     order.apply_cursor_conditions(query)
   end
 
-  scope :for_display_namespaces, -> (namespaces) { where(display_namespace_id: namespaces) }
-  scope :for_namespaces, -> (namespaces) { where(namespace_id: namespaces) }
-  scope :for_parent, -> (namespace) { for_namespaces(namespace.self_and_descendants) }
+  scope :for_display_namespaces, ->(namespaces) { where(display_namespace_id: namespaces) }
+  scope :for_namespaces, ->(namespaces) { where(namespace_id: namespaces) }
+  scope :for_parent, ->(namespace) { for_namespaces(namespace.self_and_descendants) }
   scope :pending_calculation, -> {
     subquery = Analytics::DevopsAdoption::Snapshot.finalized.for_month(1.month.before(Time.zone.now))
       .where(Analytics::DevopsAdoption::Snapshot.arel_table[:namespace_id].eq(arel_table[:namespace_id]))

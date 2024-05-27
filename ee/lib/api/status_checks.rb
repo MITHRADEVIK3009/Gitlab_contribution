@@ -54,7 +54,7 @@ module API
           use :pagination
         end
         get do
-          unauthorized! unless current_user.can?(:admin_project, user_project)
+          unauthorized! unless current_user.can?(:manage_merge_request_settings, user_project)
 
           present paginate(user_project.external_status_checks), with: ::API::Entities::ExternalStatusCheck
         end
@@ -86,7 +86,7 @@ module API
             ).execute
 
             if service.success?
-              present service.payload[:rule], with: ::API::Entities::ExternalStatusCheck
+              present service.payload[:external_status_check], with: ::API::Entities::ExternalStatusCheck
             else
               render_api_error!(service.payload[:errors], service.http_status)
             end

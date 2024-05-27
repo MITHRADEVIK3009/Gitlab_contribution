@@ -46,24 +46,19 @@ RSpec.describe ClickHouse::CodeSuggestionEventsCronWorker, feature_category: :va
     end
 
     context 'when data is present' do
-      before do
-        Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', {}) # garbage
-        Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', { user_id: 1 })
-        Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', {}) # garbage
-        Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', { user_id: 2 })
-        Gitlab::Tracking::AiTracking.track_event('code_suggestions_requested', { user_id: 3 })
-      end
+      let!(:usage1) { build(:code_suggestions_usage).tap(&:store) }
+      let!(:usage2) { build(:code_suggestions_usage).tap(&:store) }
+      let!(:usage3) { build(:code_suggestions_usage).tap(&:store) }
 
       it 'inserts all rows' do
         status = job.perform
 
         expect(status).to eq({ status: :processed, inserted_rows: 3 })
 
-        event = Gitlab::Tracking::AiTracking::EVENTS['code_suggestions_requested']
         expect(inserted_records).to match([
-          hash_including('user_id' => 1, 'event' => event),
-          hash_including('user_id' => 2, 'event' => event),
-          hash_including('user_id' => 3, 'event' => event)
+          hash_including('user_id' => usage1.user.id),
+          hash_including('user_id' => usage2.user.id),
+          hash_including('user_id' => usage3.user.id)
         ])
       end
 
@@ -78,17 +73,14 @@ RSpec.describe ClickHouse::CodeSuggestionEventsCronWorker, feature_category: :va
       end
 
       context 'when pinging ClickHouse fails' do
-        it 'does not take anything from redis' do
+        it 'does not take anything from buffer' do
           allow_next_instance_of(ClickHouse::Connection) do |connection|
             expect(connection).to receive(:ping).and_raise(Errno::ECONNREFUSED)
           end
 
           expect { job.perform }.to raise_error(Errno::ECONNREFUSED)
 
-          Gitlab::Redis::SharedState.with do |redis|
-            buffer = redis.rpop(ClickHouse::WriteBuffer::BUFFER_KEY, 100)
-            expect(buffer.size).to eq(5)
-          end
+          expect(ClickHouse::WriteBuffer.pop_events(100).size).to eq(3)
         end
       end
 
@@ -105,8 +97,8 @@ RSpec.describe ClickHouse::CodeSuggestionEventsCronWorker, feature_category: :va
           expect(status).to eq({ status: :over_time, inserted_rows: 2 })
 
           expect(inserted_records).to match([
-            hash_including('user_id' => 2),
-            hash_including('user_id' => 3)
+            hash_including('user_id' => usage1.user.id),
+            hash_including('user_id' => usage2.user.id)
           ])
         end
       end

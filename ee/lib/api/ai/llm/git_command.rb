@@ -7,15 +7,13 @@ module API
         feature_category :source_code_management
         urgency :low
 
-        helpers ::API::Helpers::AiHelper
-
         before do
           authenticate!
           check_rate_limit!(:ai_action, scope: [current_user])
         end
 
         namespace 'ai/llm' do
-          desc 'Asks OpenAI to generate Git command from natural text'
+          desc 'Generates Git commands from natural text'
           params do
             requires :prompt, type: String
           end

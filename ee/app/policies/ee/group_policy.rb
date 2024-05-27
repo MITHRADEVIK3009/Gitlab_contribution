@@ -203,94 +203,11 @@ module EE
         ::Gitlab::Saas.feature_available?(:google_cloud_support)
       end
 
-      desc "Custom role on group that enables read dependency"
-      condition(:role_enables_read_dependency) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :read_dependency
-        ).has_ability?
-      end
-
-      desc "Custom role on group that enables read vulnerability"
-      condition(:role_enables_read_vulnerability) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :read_vulnerability
-        ).has_ability?
-      end
-
-      desc "Custom role on group that enables admin vulnerability"
-      condition(:role_enables_admin_vulnerability) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :admin_vulnerability
-        ).has_ability?
-      end
-
-      desc "Custom role on group that enables admin group members"
-      condition(:role_enables_admin_group_member) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :admin_group_member
-        ).has_ability?
-      end
-
-      desc "Custom role on group that enables manage group access tokens"
-      condition(:role_enables_manage_group_access_tokens) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :manage_group_access_tokens
-        ).has_ability?
-      end
-
-      desc 'Custom role on group that enables admin CI/CD variables'
-      condition(:role_enables_admin_cicd_variables) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :admin_cicd_variables
-        ).has_ability?
-      end
-
-      desc "Custom role on group that enables removing groups"
-      condition(:role_enables_remove_group) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :remove_group
-        ).has_ability?
-      end
-
-      desc 'Custom role on group that enables admin push rules for repositories'
-      condition(:role_enables_admin_push_rules) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :admin_push_rules
-        ).has_ability?
-      end
-
-      desc "Custom role on group that enables managing security policy links"
-      condition(:custom_roles_enables_manage_security_policy_link) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :manage_security_policy_link
-        ).has_ability?
-      end
-
-      desc "Custom role on group that enables managing compliance framework"
-      condition(:role_enables_admin_compliance_framework) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :admin_compliance_framework
-        ).has_ability?
+      MemberRole.all_customizable_group_permissions.each do |ability|
+        desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
+        condition("custom_role_enables_#{ability}".to_sym) do
+          ::Auth::MemberRoleAbilityLoader.allowed?(@user, @subject, ability)
+        end
       end
 
       rule { owner & unique_project_download_limit_enabled }.policy do
@@ -309,11 +226,6 @@ module EE
         Ability.allowed?(@user, :developer_access, security_orchestration_policy_configuration.security_policy_management_project)
       end
 
-      condition(:developer_access_to_admin_vulnerability) do
-        ::Feature.disabled?(:disable_developer_access_to_admin_vulnerability, subject&.root_ancestor) &&
-          can?(:developer_access)
-      end
-
       condition(:chat_allowed_for_group, scope: :subject) do
         next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
 
@@ -326,8 +238,8 @@ module EE
 
       condition(:duo_features_enabled, scope: :subject) { @subject.namespace_settings&.duo_features_enabled }
 
-      condition(:runner_performance_insights_available, scope: :global) do
-        License.feature_available?(:runner_performance_insights)
+      condition(:runner_performance_insights_available, scope: :subject) do
+        @subject.licensed_feature_available?(:runner_performance_insights_for_namespace)
       end
 
       rule { user_banned_from_namespace }.prevent_all
@@ -389,8 +301,10 @@ module EE
         enable :read_group_compliance_dashboard
       end
 
-      rule { owner }
-        .enable :admin_protected_environment
+      rule { owner }.policy do
+        enable :admin_protected_environment
+        enable :admin_licensed_seat
+      end
 
       rule { can?(:owner_access) }.policy do
         enable :set_epic_created_at
@@ -488,7 +402,6 @@ module EE
 
       rule { auditor }.policy do
         enable :read_group
-        enable :read_group_security_dashboard
         enable :read_group_audit_events
         enable :read_billing
         enable :read_container_image
@@ -529,6 +442,10 @@ module EE
         prevent :admin_group_member
       end
 
+      rule { service_accounts_available & (admin | (is_gitlab_com & owner)) }.policy do
+        enable :create_service_account
+      end
+
       rule { developer }.policy do
         enable :create_wiki
         enable :admin_merge_request
@@ -556,50 +473,50 @@ module EE
         enable :modify_security_policy
       end
 
-      rule { custom_roles_allowed & security_orchestration_policies_enabled & custom_roles_enables_manage_security_policy_link }.policy do
+      rule { security_orchestration_policies_enabled & custom_role_enables_manage_security_policy_link }.policy do
         enable :read_security_orchestration_policies
         enable :read_security_orchestration_policy_project
         enable :update_security_orchestration_policy_project
       end
 
-      rule { security_dashboard_enabled & developer }.policy do
-        enable :read_group_security_dashboard
+      rule { security_dashboard_enabled & (auditor | developer) }.policy do
+        enable :read_dependency
+        enable :read_vulnerability
       end
 
-      rule { security_dashboard_enabled & (can?(:maintainer_access) | developer_access_to_admin_vulnerability) }.policy do
+      rule { security_dashboard_enabled & can?(:maintainer_access) }.policy do
         enable :admin_vulnerability
       end
 
-      rule { custom_roles_allowed & role_enables_read_dependency }.policy do
+      rule { custom_role_enables_read_dependency }.policy do
         enable :read_dependency
       end
 
-      rule { custom_roles_allowed & role_enables_read_vulnerability }.policy do
-        enable :read_group_security_dashboard
+      rule { custom_role_enables_read_vulnerability }.policy do
+        enable :read_vulnerability
       end
 
-      rule { custom_roles_allowed & role_enables_admin_vulnerability }.policy do
-        enable :read_group_security_dashboard
+      rule { custom_role_enables_admin_vulnerability }.policy do
         enable :admin_vulnerability
       end
 
-      rule { custom_roles_allowed & role_enables_admin_group_member }.policy do
+      rule { custom_role_enables_admin_group_member }.policy do
         enable :admin_group_member
         enable :update_group_member
         enable :destroy_group_member
         enable :read_billable_member
       end
 
-      rule { custom_roles_allowed & role_enables_admin_group_member & service_accounts_available }.policy do
+      rule { custom_role_enables_admin_group_member & service_accounts_available }.policy do
         enable :admin_service_account_member
       end
 
-      rule { custom_roles_allowed & role_enables_manage_group_access_tokens & resource_access_token_feature_available }.policy do
+      rule { custom_role_enables_manage_group_access_tokens & resource_access_token_feature_available }.policy do
         enable :read_resource_access_tokens
         enable :destroy_resource_access_tokens
       end
 
-      rule { custom_roles_allowed & role_enables_manage_group_access_tokens & resource_access_token_creation_allowed }.policy do
+      rule { custom_role_enables_manage_group_access_tokens & resource_access_token_creation_allowed }.policy do
         enable :create_resource_access_tokens
         enable :manage_resource_access_tokens
       end
@@ -608,36 +525,60 @@ module EE
         enable :admin_member_role
       end
 
+      rule { can?(:admin_member_role) }.enable :read_member_role
+
       rule { custom_roles_allowed & can?(:admin_group_member) }.policy do
-        enable :read_member_role
+        enable :admin_member_role
       end
 
-      rule { custom_roles_allowed & role_enables_admin_cicd_variables }.policy do
+      rule { custom_role_enables_admin_cicd_variables }.policy do
         enable :admin_cicd_variables
       end
 
-      rule { custom_roles_allowed & role_enables_admin_compliance_framework & compliance_framework_available }.policy do
+      rule { custom_role_enables_admin_compliance_framework & compliance_framework_available }.policy do
         enable :admin_compliance_framework
         enable :admin_compliance_pipeline_configuration
         enable :read_group_compliance_dashboard
       end
 
-      rule { custom_roles_allowed & role_enables_remove_group & has_parent }.policy do
+      rule { custom_role_enables_remove_group & has_parent }.policy do
         enable :remove_group
       end
 
-      rule { custom_roles_allowed & role_enables_admin_push_rules }.policy do
+      rule { custom_role_enables_admin_push_rules }.policy do
         enable :admin_push_rules
       end
 
-      rule { can?(:admin_group) | can?(:admin_compliance_framework) }.policy do
+      rule { can?(:admin_group) | can?(:admin_compliance_framework) | can?(:manage_deploy_tokens) | can?(:manage_merge_request_settings) }.policy do
         enable :view_edit_page
       end
 
-      rule { can?(:read_group_security_dashboard) }.policy do
+      rule { custom_role_enables_manage_deploy_tokens }.policy do
+        enable :manage_deploy_tokens
+        enable :read_deploy_token
+        enable :create_deploy_token
+        enable :destroy_deploy_token
+      end
+
+      rule { can?(:read_vulnerability) }.policy do
+        enable :read_group_security_dashboard
         enable :create_vulnerability_export
         enable :read_security_resource
-        enable :read_dependency
+      end
+
+      rule { custom_role_enables_manage_merge_request_settings }.policy do
+        enable :manage_merge_request_settings
+      end
+
+      rule { can?(:manage_merge_request_settings) & group_merge_request_approval_settings_enabled }.policy do
+        enable :admin_merge_request_approval_settings
+      end
+
+      rule { can?(:admin_vulnerability) }.policy do
+        enable :read_vulnerability
+      end
+
+      rule { can?(:read_dependency) }.policy do
         enable :read_licenses
       end
 
@@ -779,7 +720,7 @@ module EE
       end
 
       condition(:pre_receive_secret_detection_available) do
-        ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
+        ::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
       end
 
       # At present, the security_setting feature is exclusively accessible for projects.
@@ -789,12 +730,22 @@ module EE
         enable :enable_pre_receive_secret_detection
       end
 
-      condition(:container_scanning_for_registry_available) do
-        ::Feature.enabled?(:container_scanning_for_registry)
+      rule { can?(:admin_group) }.policy do
+        enable :read_web_hook
+        enable :admin_web_hook
       end
 
-      rule { container_scanning_for_registry_available & can?(:maintainer_access) }.policy do
-        enable :enable_container_scanning_for_registry
+      condition(:role_enables_admin_web_hook) do
+        ::Auth::MemberRoleAbilityLoader.new(
+          user: @user,
+          resource: @subject,
+          ability: :admin_web_hook
+        ).has_ability?
+      end
+
+      rule { custom_roles_allowed & role_enables_admin_web_hook }.policy do
+        enable :read_web_hook
+        enable :admin_web_hook
       end
     end
 

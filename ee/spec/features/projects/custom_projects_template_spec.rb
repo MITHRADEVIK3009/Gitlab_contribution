@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project', feature_category: :groups_and_projects do
+RSpec.describe 'Project', feature_category: :source_code_management do
   describe 'Custom instance-level projects templates' do
     let_it_be(:user) { create(:user) }
     let_it_be(:group) { create(:group) }
@@ -39,14 +39,16 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
         end
       end
 
-      it 'renders a Preview link for instance templates', :js do
+      it 'renders a Preview link for instance templates', :js,
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444728' do
         click_link 'Create from template'
         click_link 'Instance'
 
         expect(page).to have_link('Preview', href: "/#{projects.first.full_path}")
       end
 
-      it 'allows creation from custom project template', :js, :sidekiq_inline do
+      it 'allows creation from custom project template', :js, :sidekiq_inline,
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444729' do
         new_path = 'example-custom-project-template'
         new_name = 'Example Custom Project Template'
 
@@ -66,7 +68,8 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
         expect(Project.last.path).to eq new_path
       end
 
-      it 'allows creation from custom project template using only the name', :js, :sidekiq_inline do
+      it 'allows creation from custom project template using only the name', :js, :sidekiq_inline,
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444730' do
         new_path = 'example-custom-project-template'
         new_name = 'Example Custom Project Template'
 
@@ -83,7 +86,8 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
         expect(Project.last.path).to eq new_path
       end
 
-      it 'allows creation from custom project template using only the path', :js, :sidekiq_inline do
+      it 'allows creation from custom project template using only the path', :js, :sidekiq_inline,
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444731' do
         new_path = 'example-custom-project-template'
         new_name = 'Example Custom Project Template'
 
@@ -100,7 +104,7 @@ RSpec.describe 'Project', feature_category: :groups_and_projects do
         expect(Project.last.path).to eq new_path
       end
 
-      it 'has a working pagination', :js do
+      it 'has a working pagination', :js, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444732' do
         last_project = "label[for='#{projects.last.name}']"
 
         click_link 'Create from template'

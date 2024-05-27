@@ -166,6 +166,7 @@ export const MEMBER_TYPES = Object.freeze({
   group: 'group',
   invite: 'invite',
   accessRequest: 'accessRequest',
+  placeholder: 'placeholder',
 });
 
 // `app/models/members/group_member.rb`
@@ -178,33 +179,8 @@ export const TAB_QUERY_PARAM_VALUES = Object.freeze({
   group: 'groups',
   invite: 'invited',
   accessRequest: 'access_requests',
+  placeholder: 'placeholders',
 });
-
-// Overridden in EE
-export const TABS = [
-  {
-    namespace: MEMBER_TYPES.user,
-    title: __('Members'),
-  },
-  {
-    namespace: MEMBER_TYPES.group,
-    title: __('Groups'),
-    attrs: { 'data-testid': 'groups-list-tab' },
-    queryParamValue: TAB_QUERY_PARAM_VALUES.group,
-  },
-  {
-    namespace: MEMBER_TYPES.invite,
-    title: __('Invited'),
-    requiredPermissions: ['canManageMembers'],
-    queryParamValue: TAB_QUERY_PARAM_VALUES.invite,
-  },
-  {
-    namespace: MEMBER_TYPES.accessRequest,
-    title: __('Access requests'),
-    requiredPermissions: ['canManageAccessRequests'],
-    queryParamValue: TAB_QUERY_PARAM_VALUES.accessRequest,
-  },
-];
 
 /**
  * This user state value comes from the User model

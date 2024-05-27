@@ -11,9 +11,13 @@ import {
   CLUSTER_STATUS_UNHEALTHY_TEXT,
   SYNC_STATUS_BADGES,
 } from '~/environments/constants';
+import {
+  connectionStatus,
+  k8sResourceType,
+} from '~/environments/graphql/resolvers/kubernetes/constants';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import { k8sResourceType } from '~/environments/graphql/resolvers/kubernetes/constants';
+import { stubComponent } from 'helpers/stub_component';
 import { mockKasTunnelUrl } from '../../../mock_data';
 import { kubernetesNamespace } from '../../../graphql/mock_data';
 
@@ -37,7 +41,9 @@ describe('~/environments/environment_details/components/kubernetes/kubernetes_st
   const findHealthBadge = () => wrapper.findByTestId('health-badge');
   const findSyncBadge = () => wrapper.findByTestId('sync-badge');
   const findPopover = () => wrapper.findComponent(GlPopover);
-  const findConnectionStatus = () => wrapper.findComponent(KubernetesConnectionStatus);
+  const findDashboardConnectionStatus = () => wrapper.findByTestId('dashboard-status-badge');
+  const findFluxConnectionStatusBadge = () => wrapper.findByTestId('flux-status-badge');
+  const findFluxConnectionStatus = () => wrapper.findByTestId('flux-connection-status');
 
   const fluxKustomizationStatusQuery = jest.fn().mockReturnValue([]);
   const fluxHelmReleaseStatusQuery = jest.fn().mockReturnValue([]);
@@ -59,14 +65,9 @@ describe('~/environments/environment_details/components/kubernetes/kubernetes_st
     fluxResourcePath = '',
     namespace = kubernetesNamespace,
     resourceType = k8sResourceType.k8sPods,
-    k8sWatchApi = false,
+    connectionStatusValue = connectionStatus.connected,
   } = {}) => {
     wrapper = shallowMountExtended(KubernetesStatusBar, {
-      provide: {
-        glFeatures: {
-          k8sWatchApi,
-        },
-      },
       propsData: {
         clusterHealthStatus,
         configuration,
@@ -76,35 +77,78 @@ describe('~/environments/environment_details/components/kubernetes/kubernetes_st
         resourceType,
       },
       apolloProvider,
-      stubs: { GlSprintf },
+      stubs: {
+        GlSprintf,
+        KubernetesConnectionStatus: stubComponent(KubernetesConnectionStatus, {
+          template: `<div><slot  :connection-props="{ connectionStatus: '${connectionStatusValue}', reconnect: '' }"></slot></div>`,
+        }),
+      },
     });
   };
 
   describe('connection status', () => {
-    describe('when the k8sWatchApi feature flag is disabled', () => {
-      it('doesnt render connection status component', () => {
-        createWrapper({ k8sWatchApi: false });
-        expect(findConnectionStatus().exists()).toBe(false);
+    describe('when fluxResourcePath is not provided', () => {
+      beforeEach(() => {
+        createWrapper();
+      });
+
+      it("doesn't render flux status component", () => {
+        expect(findFluxConnectionStatusBadge().exists()).toBe(false);
       });
     });
-    describe('when the k8sWatchApi feature flag is enabled', () => {
-      beforeEach(() => {
-        createWrapper({ k8sWatchApi: true });
-      });
+
+    describe('when fluxResourcePath is provided', () => {
       it('passes correct props to connection status component', () => {
-        const connectionStatus = findConnectionStatus();
-        expect(connectionStatus.props('configuration')).toBe(configuration);
-        expect(connectionStatus.props('namespace')).toBe(kubernetesNamespace);
-        expect(connectionStatus.props('resourceType')).toBe(k8sResourceType.k8sPods);
+        createWrapper({ fluxResourcePath: kustomizationResourcePath });
+
+        const dashboardConnectionStatus = findDashboardConnectionStatus();
+        expect(dashboardConnectionStatus.props('configuration')).toBe(configuration);
+        expect(dashboardConnectionStatus.props('namespace')).toBe(kubernetesNamespace);
+        expect(dashboardConnectionStatus.props('resourceTypeParam')).toEqual({
+          resourceType: k8sResourceType.k8sPods,
+          connectionParams: null,
+        });
+      });
+
+      it('passes correct props to flux connection status component', () => {
+        createWrapper({ fluxResourcePath: kustomizationResourcePath });
+
+        const fluxConnectionStatus = findFluxConnectionStatus();
+        expect(fluxConnectionStatus.props('configuration')).toBe(configuration);
+        expect(fluxConnectionStatus.props('namespace')).toBe(kubernetesNamespace);
+        expect(fluxConnectionStatus.props('resourceTypeParam')).toEqual({
+          resourceType: k8sResourceType.fluxKustomizations,
+          connectionParams: {
+            fluxResourcePath: kustomizationResourcePath,
+          },
+        });
       });
 
       it('handles errors from connection status component', () => {
-        const connectionStatus = findConnectionStatus();
+        createWrapper({ fluxResourcePath: kustomizationResourcePath });
+
+        const dashboardConnectionStatus = findDashboardConnectionStatus();
         const connectionStatusError = new Error('connection status error');
-        connectionStatus.vm.$emit('error', connectionStatusError);
+        dashboardConnectionStatus.vm.$emit('error', connectionStatusError);
 
         expect(wrapper.emitted('error')).toEqual([[connectionStatusError]]);
       });
+
+      it.each([
+        [connectionStatus.connected, 'not shown', false],
+        [connectionStatus.connecting, 'shown', true],
+        [connectionStatus.disconnected, 'shown', true],
+      ])(
+        'when connectionStatus is %s flux connection status badge is %s',
+        (status, condition, exists) => {
+          createWrapper({
+            fluxResourcePath: kustomizationResourcePath,
+            connectionStatusValue: status,
+          });
+
+          expect(findFluxConnectionStatusBadge().exists()).toBe(exists);
+        },
+      );
     });
   });
 

@@ -21,7 +21,7 @@ module ClickHouse
     }.freeze
 
     INSERT_QUERY = <<~SQL.squish
-      INSERT INTO code_suggestion_usages (user_id, timestamp, event)
+      INSERT INTO code_suggestion_usages (#{CSV_MAPPING.keys.join(', ')})
       SETTINGS async_insert=1, wait_for_async_insert=1 FORMAT CSV
     SQL
 
@@ -71,17 +71,16 @@ module ClickHouse
     def build_rows
       # Using LPOP which is not crash-safe. There is a small chance for data loss
       # if ClickHouse is down or the worker crashes before the INSERT.
-      Gitlab::Redis::SharedState.with do |redis|
-        Array.wrap(redis.lpop(ClickHouse::WriteBuffer::BUFFER_KEY, BATCH_SIZE)).filter_map do |hash|
-          build_row(Gitlab::Json.parse(hash, symbolize_names: true))
-        end
+      ClickHouse::WriteBuffer.pop_events(BATCH_SIZE).filter_map do |hash|
+        build_row(hash)
       end
     end
 
     def build_row(hash)
       return unless CSV_MAPPING.keys.all? { |key| hash[key] }
 
-      hash[:timestamp] = DateTime.parse(hash[:timestamp]).to_f
+      # Legacy data format. Remove with next deploy.
+      hash[:timestamp] = hash[:timestamp].is_a?(String) ? DateTime.parse(hash[:timestamp]).to_f : hash[:timestamp]
       hash
     end
 

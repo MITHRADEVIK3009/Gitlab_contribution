@@ -1,4 +1,5 @@
 import { s__ } from '~/locale';
+import { helpPagePath } from '~/helpers/help_page_helper';
 
 export const EVENTS_TYPES = ['pageViews', 'linkClickEvents', 'events'];
 
@@ -196,6 +197,8 @@ export const DASHBOARD_REFRESH_MESSAGE = s__(
   'Analytics|Refresh the page to try again or see %{linkStart}troubleshooting documentation%{linkEnd}.',
 );
 
+export const DASHBOARD_STATUS_BETA = 'beta';
+
 export const EVENT_LABEL_CREATED_DASHBOARD = 'user_created_custom_dashboard';
 export const EVENT_LABEL_EDITED_DASHBOARD = 'user_edited_custom_dashboard';
 export const EVENT_LABEL_VIEWED_DASHBOARD_DESIGNER = 'user_viewed_dashboard_designer';
@@ -207,5 +210,16 @@ export const EVENT_LABEL_USER_VIEWED_VISUALIZATION_DESIGNER = 'user_viewed_visua
 export const EVENT_LABEL_USER_CREATED_CUSTOM_VISUALIZATION = 'user_created_custom_visualization';
 export const EVENT_LABEL_USER_SUBMITTED_GITLAB_DUO_QUERY_FROM_VISUALIZATION_DESIGNER =
   'user_submitted_gitlab_duo_query_from_visualization_designer';
+export const EVENT_LABEL_USER_FEEDBACK_GITLAB_DUO_QUERY_IN_VISUALIZATION_DESIGNER_HELPFUL =
+  'user_feedback_gitlab_duo_query_in_visualization_designer_helpful';
+export const EVENT_LABEL_USER_FEEDBACK_GITLAB_DUO_QUERY_IN_VISUALIZATION_DESIGNER_UNHELPFUL =
+  'user_feedback_gitlab_duo_query_in_visualization_designer_unhelpful';
+export const EVENT_LABEL_USER_FEEDBACK_GITLAB_DUO_QUERY_IN_VISUALIZATION_DESIGNER_WRONG =
+  'user_feedback_gitlab_duo_query_in_visualization_designer_wrong';
+export const VISUALIZATION_DESIGNER_GITLAB_DUO_CORRELATION_PROPERTY = 'correlation_id';
 
 export const EVENT_LABEL_EXCLUDE_ANONYMISED_USERS = 'exclude_anonymised_users';
+
+export const PANEL_TROUBLESHOOTING_URL = helpPagePath(
+  '/user/analytics/analytics_dashboards#troubleshooting',
+);

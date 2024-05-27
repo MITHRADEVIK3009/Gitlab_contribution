@@ -84,7 +84,7 @@ export default {
     {
       key: 'buttons',
       label: '',
-      tdClass: `${DEFAULT_TD_CLASSES} gl-white-space-nowrap`,
+      tdClass: `${DEFAULT_TD_CLASSES} gl-whitespace-nowrap`,
     },
   ],
   methods: {
@@ -99,7 +99,7 @@ export default {
     :items="messages"
     :fields="$options.fields"
     :tbody-tr-attr="{ 'data-testid': 'message-row' }"
-    class="gl-mt-n1 gl-mb-n2"
+    class="-gl-mt-1 gl-mb-n2"
     stacked="md"
   >
     <template #cell(preview)="{ item: { message, theme, broadcast_type, dismissable } }">

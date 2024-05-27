@@ -278,112 +278,149 @@ RSpec.describe WorkItems::UpdateService, feature_category: :team_planning do
       end
     end
 
-    context 'when synced_work_item param' do
-      let_it_be(:other_user) { create(:user) }
-      let_it_be(:forced_time) { Time.now.iso8601 }
+    context 'with a synced epic' do
+      let_it_be(:work_item, refind: true) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
+      let_it_be(:epic) { work_item.synced_epic }
+      let(:start_date) { (Time.current + 1.day).to_date }
+      let(:due_date) { (Time.current + 2.days).to_date }
 
-      let(:params) { update_params.merge(extra_params) }
-      let(:extra_params) { {} }
-      let(:widget_params) { {} }
+      let(:service) do
+        described_class.new(
+          container: group,
+          current_user: current_user,
+          params: params,
+          widget_params: widget_params
+        )
+      end
+
+      let(:widget_params) do
+        {
+          description_widget: {
+            description: 'new description'
+          },
+          color_widget: {
+            color: '#FF0000'
+          },
+          start_and_due_date_widget: { start_date: start_date, due_date: due_date }
+        }
+      end
+
+      let(:params) do
+        {
+          confidential: true,
+          title: 'new title',
+          external_key: 'external_key'
+        }
+      end
 
       before_all do
-        project.add_developer(other_user)
+        group.add_developer(developer)
       end
 
-      context 'when handling system notes' do
-        let(:update_params) { { description: "new description" } }
-
-        context 'when synced_work_item is not set' do
-          it 'creates system notes' do
-            expect { update_work_item }.to change { SystemNoteMetadata.count }.by(1)
-          end
-        end
-
-        context 'when synced_work_item is true' do
-          let(:extra_params) { { extra_params: { synced_work_item: true } } }
-
-          it 'does not create system notes' do
-            expect(Issuable::CommonSystemNotesService).not_to receive(:new)
-
-            expect { update_work_item }.not_to change { SystemNoteMetadata.count }
-          end
-        end
+      before do
+        stub_feature_flags(make_synced_work_item_read_only: false)
+        stub_licensed_features(epics: true, subepics: true, epic_colors: true)
       end
 
-      context 'when setting updated_at and created_at' do
-        let(:update_params) { { created_at: forced_time, updated_at: forced_time } }
+      subject(:execute) { update_work_item }
 
-        context 'without synced_work_item param' do
-          it 'does not change updated_at and created_at' do
-            expect { service.execute(work_item) }.to not_change { work_item.reload.updated_at }
-              .and not_change { work_item.reload.created_at }
-          end
-        end
+      it_behaves_like 'syncs all data from a work_item to an epic'
 
-        context 'when synced_work_item: true' do
-          let(:extra_params) { { extra_params: { synced_work_item: true } } }
+      it 'syncs the data to the epic', :aggregate_failures do
+        update_work_item
 
-          it 'sets updated_at and created_at params' do
-            service.execute(work_item)
+        expect(epic.reload.title).to eq('new title')
+        expect(work_item.reload.title).to eq('new title')
+        expect(epic.title_html).to eq(work_item.title_html)
 
-            expect(work_item.reload.updated_at).to eq forced_time
-            expect(work_item.created_at).to eq forced_time
-          end
-        end
+        expect(epic.last_edited_by).to eq(current_user)
+
+        expect(epic.updated_at).to eq(work_item.updated_at)
+
+        expect(epic.description).to eq('new description')
+        expect(work_item.description).to eq('new description')
+        expect(epic.description_html).to eq(work_item.description_html)
+
+        expect(epic.reload.confidential).to eq(true)
+        expect(work_item.confidential).to eq(true)
+
+        expect(work_item.color.color.to_s).to eq('#FF0000')
+        expect(epic.color.to_s).to eq('#FF0000')
+
+        expect(work_item.start_date).to eq(start_date)
+        expect(work_item.due_date).to eq(due_date)
+
+        expect(epic.start_date).to eq(start_date)
+        expect(epic.due_date).to eq(due_date)
       end
 
-      context 'when setting confidential' do
-        let(:update_params) { { confidential: true } }
-
-        context 'without synced_work_item param' do
-          it 'calls the confidential issue worker and creates a system note' do
-            expect(TodosDestroyer::ConfidentialIssueWorker).to receive(:perform_in)
-            expect(SystemNoteService).to receive(:change_issue_confidentiality)
-
-            service.execute(work_item)
-
-            expect(work_item.confidential).to eq(true)
+      context 'when updating the work item fails' do
+        before do
+          allow_next_found_instance_of(WorkItem) do |work_item|
+            allow(work_item).to receive(:update).and_return(false)
           end
         end
 
-        context 'when synced_work_item: true' do
-          let(:extra_params) { { extra_params: { synced_work_item: true } } }
-
-          it 'does not call confidential issue worker or create a system note' do
-            expect(TodosDestroyer::ConfidentialIssueWorker).not_to receive(:perform_in)
-            expect(SystemNoteService).not_to receive(:change_issue_confidentiality)
-            expect_no_snowplow_event
-
-            service.execute(work_item)
-
-            expect(work_item.confidential).to eq(true)
-          end
+        it 'does not update the epic or work item' do
+          expect { execute }
+            .to not_change { work_item.reload }
+            .and not_change { epic.reload }
         end
       end
 
-      context 'when changing description' do
-        let(:update_params) { { last_edited_at: forced_time, last_edited_by: other_user, description: "test" } }
-
-        context 'without synced_work_item param', :freeze_time do
-          it 'uses the last_edited_by data' do
-            service.execute(work_item)
-
-            expect(work_item.reload.last_edited_at).not_to eq(forced_time)
-            expect(work_item.last_edited_by).to eq(current_user)
-            expect(work_item.description).to eq("test")
+      context 'when updating the epic fails' do
+        before do
+          allow_next_found_instance_of(Epic) do |epic|
+            allow(epic).to receive(:update!).and_raise(ActiveRecord::RecordInvalid.new)
           end
         end
 
-        context 'when synced_work_item: true' do
-          let(:extra_params) { { extra_params: { synced_work_item: true } } }
+        it 'does not update the work item' do
+          expect(Gitlab::EpicWorkItemSync::Logger).to receive(:error)
+            .with({
+              message: "Not able to update epic",
+              error_message: "Record invalid",
+              group_id: group.id,
+              work_item_id: work_item.id
+            })
 
-          it 'uses the given last_edited_at and last_edited_by data' do
-            service.execute(work_item)
+          expect { execute }
+            .to not_change { work_item.reload }
+            .and not_change { epic.reload }
+            .and raise_error(ActiveRecord::RecordInvalid)
+        end
+      end
 
-            expect(work_item.reload.last_edited_at).to eq(forced_time)
-            expect(work_item.last_edited_by).to eq(other_user)
-            expect(work_item.description).to eq("test")
-          end
+      context 'when changes are invalid' do
+        let(:widget_params) { {} }
+        let(:params) { { title: '' } }
+
+        it 'does not propagate them to the epic' do
+          expect { execute }
+            .to not_change { work_item.reload.title }
+            .and not_change { epic.reload.title }
+        end
+      end
+
+      context 'when work item has no synced epic' do
+        let_it_be(:work_item, refind: true) { create(:work_item, :epic, namespace: group) }
+
+        it 'does not error and updates the work item' do
+          expect { execute }.not_to raise_error
+
+          expect(work_item.reload.title).to eq('new title')
+        end
+      end
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(make_synced_work_item_read_only: false, sync_work_item_to_epic: false)
+        end
+
+        it 'updates work item but not the epic' do
+          expect { execute }
+            .to change { work_item.reload.title }
+            .and not_change { epic.reload.title }
         end
       end
     end

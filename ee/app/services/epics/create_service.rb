@@ -21,10 +21,8 @@ module Epics
     # We should call epic.save here to save the object and since
     # transaction_create is using `with_transaction_returning_status`
     def transaction_create(epic)
-      return super unless epic.valid?
-
-      work_item = create_work_item_for!(epic) if epic.group.epic_sync_to_work_item_enabled?
-      if work_item
+      work_item = create_work_item_for(epic)
+      if work_item.persisted?
         epic.issue_id = work_item.id
         epic.iid = work_item.iid
         epic.created_at = work_item.created_at
@@ -37,7 +35,7 @@ module Epics
         work_item.title_html = epic.title_html
         work_item.description_html = epic.description_html
         work_item.updated_at = epic.updated_at
-        work_item.save!(touch: false)
+        work_item.save(touch: false)
       end
     end
 
@@ -48,14 +46,19 @@ module Epics
       user = current_user
       epic.run_after_commit do
         NewEpicWorker.perform_async(epic.id, user.id)
-
-        ::Gitlab::EventStore.publish(::Epics::EpicCreatedEvent.new(data: { id: epic.id, group_id: epic.group_id }))
       end
     end
 
     def after_create(epic)
       assign_parent_epic_for(epic)
       assign_child_epic_for(epic)
+
+      epic.run_after_commit_or_now do
+        # trigger this event after all actions related to saving an epic are done, after commit is not late enough,
+        # because after epic creation transaction is commited there are still things happening related to epic, e.g.
+        # some associations are updated/linked to the newly created epic, etc.
+        ::Gitlab::EventStore.publish(::Epics::EpicCreatedEvent.new(data: { id: epic.id, group_id: epic.group_id }))
+      end
     end
 
     def set_date_params

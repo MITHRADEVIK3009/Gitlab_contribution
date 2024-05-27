@@ -219,8 +219,7 @@ export default {
     },
     shouldShowRuntimeMessage() {
       return (
-        (this.policy.type === POLICY_TYPE_COMPONENT_OPTIONS.scanResult.urlParameter ||
-          this.policy.type === POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter) &&
+        this.policy.type === POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter &&
         this.namespaceType !== NAMESPACE_TYPES.PROJECT
       );
     },
@@ -291,11 +290,16 @@ export default {
                 id="policyDescription"
                 :disabled="hasParsingError"
                 :value="policy.description"
+                no-resize
                 @input="updateProperty('description', $event)"
               />
             </gl-form-group>
 
-            <gl-form-group :label="$options.i18n.toggleLabel" :disabled="hasParsingError">
+            <gl-form-group
+              :label="$options.i18n.toggleLabel"
+              :disabled="hasParsingError"
+              class="gl-mb-0"
+            >
               <gl-form-radio-group
                 v-gl-tooltip="{
                   disabled: !policyLimitDetails.radioButton.disabled,
@@ -341,7 +345,7 @@ export default {
         </section>
         <section
           v-if="shouldShowRuleEditor"
-          class="security-policies-bg-gray-10 gl-px-5 gl-pb-5 gl-w-full gl-lg-w-30p gl-lg-ml-10 gl-align-self-start"
+          class="security-policies-bg-gray-10 gl-px-5 gl-pb-5 gl-w-full lg:gl-w-3/10 gl-lg-ml-10 gl-align-self-start"
           data-testid="rule-editor-preview"
         >
           <h5>{{ $options.i18n.yamlPreview }}</h5>

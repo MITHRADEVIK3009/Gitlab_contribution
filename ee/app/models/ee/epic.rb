@@ -89,25 +89,27 @@ module EE
         presence: true,
         numericality: { only_integer: true }
 
+      validates :work_item, presence: true
+
       alias_attribute :parent_ids, :parent_id
       alias_attribute :issuing_parent_id, :group_id
       alias_attribute :issue, :work_item
       alias_method :issuing_parent, :group
       alias_method :namespace, :group
 
-      scope :in_parents, -> (parent_ids) { where(parent_id: parent_ids) }
+      scope :in_parents, ->(parent_ids) { where(parent_id: parent_ids) }
       scope :inc_group, -> { includes(:group) }
-      scope :in_selected_groups, -> (groups) { where(group_id: groups) }
-      scope :in_milestone, -> (milestone_id) { joins(:issues).where(issues: { milestone_id: milestone_id }).distinct }
-      scope :in_issues, -> (issues) { joins(:epic_issues).where(epic_issues: { issue_id: issues }).distinct }
+      scope :in_selected_groups, ->(groups) { where(group_id: groups) }
+      scope :in_milestone, ->(milestone_id) { joins(:issues).where(issues: { milestone_id: milestone_id }).distinct }
+      scope :in_issues, ->(issues) { joins(:epic_issues).where(epic_issues: { issue_id: issues }).distinct }
       scope :has_parent, -> { where.not(parent_id: nil) }
-      scope :iid_starts_with, -> (query) { where("CAST(iid AS VARCHAR) LIKE ?", "#{sanitize_sql_like(query)}%") }
+      scope :iid_starts_with, ->(query) { where("CAST(iid AS VARCHAR) LIKE ?", "#{sanitize_sql_like(query)}%") }
       scope :from_id, ->(epic_id, inclusive: true) do
         inclusive ? where('epics.id >= ?', epic_id) : where('epics.id > ?', epic_id)
       end
 
       scope :with_web_entity_associations, -> { preload(:author, group: [:ip_restrictions, :route]) }
-      scope :with_api_entity_associations, -> { preload(:author, :labels, :parent, group: :route) }
+      scope :with_api_entity_associations, -> { preload(:author, :labels, :parent, group: [:saml_provider, :route]) }
       scope :preload_for_indexing, -> do
         includes(:author, :labels, :group, :start_date_sourcing_epic, :due_date_sourcing_epic,
           :start_date_sourcing_milestone, :due_date_sourcing_milestone)
@@ -115,9 +117,8 @@ module EE
       scope :preload_group_and_routables, -> { preload(group: [:route, :ip_restrictions, :saml_provider]) }
 
       scope :with_work_item, -> { preload(:work_item) }
-      scope :has_work_item, -> { where.not(issue_id: nil) }
 
-      scope :within_timeframe, -> (start_date, end_date) do
+      scope :within_timeframe, ->(start_date, end_date) do
         epics = ::Epic.arel_table
         where(epics[:start_date].not_eq(nil).or(epics[:end_date].not_eq(nil)))
           .where(epics[:start_date].eq(nil).or(epics[:start_date].lteq(end_date)))
@@ -184,7 +185,7 @@ module EE
 
       scope :public_only, -> { where(confidential: false) }
       scope :confidential, -> { where(confidential: true) }
-      scope :not_confidential_or_in_groups, -> (groups) do
+      scope :not_confidential_or_in_groups, ->(groups) do
         public_only.or(where(confidential: true, group_id: groups))
       end
 
@@ -390,7 +391,6 @@ module EE
               attribute_name: column_name.to_s,
               column_expression: column_expression,
               order_expression: column_expression_with_direction.nulls_last,
-              distinct: false,
               nullable: :nulls_last
             ),
             ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
@@ -719,11 +719,15 @@ module EE
       end
     end
 
+    def max_children_count_achieved?
+      (children.count + issues.count) >= MAX_CHILDREN_COUNT
+    end
+
     def validate_children_count
       return unless parent_id.present? && parent_id_changed?
-      return unless ::Epic.in_parents(parent_id).count >= MAX_CHILDREN_COUNT
+      return unless parent.max_children_count_achieved?
 
-      errors.add(:parent, _('You cannot add any more epics. This epic already has maximum number of child epics.'))
+      errors.add(:parent, _('You cannot add any more epics. This epic already has maximum number of child issues & epics.'))
     end
 
     def supports_confidentiality?
@@ -739,7 +743,7 @@ module EE
     # To account for this mismatch we call this method on the updated epic to set the same updated_at value on the
     # work item while bypassing validations and callbacks
     def sync_work_item_updated_at
-      return unless work_item && group.epic_sync_to_work_item_enabled?
+      return unless work_item
 
       work_item.update_column(:updated_at, updated_at)
     end

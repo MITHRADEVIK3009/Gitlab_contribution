@@ -71,42 +71,6 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
             label: 'trial_registration'
           )
         end
-
-        context 'when feature flag use_only_onboarding_status_db_value is disabled' do
-          before do
-            stub_feature_flags(use_only_onboarding_status_db_value: false)
-          end
-
-          context 'when trial is detected from params' do
-            it 'tracks render event' do
-              get :new, params: { trial: true }
-
-              expect_snowplow_event(
-                category: described_class.name,
-                action: 'render',
-                user: user,
-                label: 'trial_registration'
-              )
-            end
-          end
-
-          context 'when trial is detected from onboarding_status' do
-            before do
-              user.update!(onboarding_status_registration_type: 'trial')
-            end
-
-            it 'tracks render event' do
-              get_new
-
-              expect_snowplow_event(
-                category: described_class.name,
-                action: 'render',
-                user: user,
-                label: 'trial_registration'
-              )
-            end
-          end
-        end
       end
     end
   end
@@ -275,44 +239,23 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
               label: 'trial_registration'
             )
           end
+        end
+      end
 
-          context 'when feature flag use_only_onboarding_status_db_value is disabled' do
-            before do
-              stub_feature_flags(use_only_onboarding_status_db_value: false)
-            end
+      context 'when no entries exist in onboarding_status for registration_types' do
+        before do
+          user.update!(onboarding_status: {})
+        end
 
-            context 'when trial is detected from params' do
-              let(:params) { { trial: 'true' } }
-
-              it 'tracks successful submission event' do
-                post_create
-
-                expect_snowplow_event(
-                  category: described_class.name,
-                  action: 'successfully_submitted_form',
-                  user: user,
-                  label: 'trial_registration'
-                )
-              end
-            end
-
-            context 'when trial is detected from onboarding_status' do
-              before do
-                user.update!(onboarding_status_registration_type: 'trial')
-              end
-
-              it 'tracks successful submission event' do
-                post_create
-
-                expect_snowplow_event(
-                  category: described_class.name,
-                  action: 'successfully_submitted_form',
-                  user: user,
-                  label: 'trial_registration'
-                )
-              end
-            end
+        it 'redirects to the next step in the path' do
+          expect_next_instance_of(GitlabSubscriptions::CreateCompanyLeadService) do |service|
+            expect(service).to receive(:execute).and_return(ServiceResponse.success)
           end
+
+          post :create, params: params
+
+          expect(response).to have_gitlab_http_status(:redirect)
+          expect(response).to redirect_to(new_users_sign_up_group_path(redirect_params))
         end
       end
     end

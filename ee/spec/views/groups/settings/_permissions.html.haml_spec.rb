@@ -11,37 +11,6 @@ RSpec.describe 'groups/settings/_permissions.html.haml', :saas, feature_category
     allow(view).to receive(:current_user).and_return(build(:user))
   end
 
-  context 'for code suggestions' do
-    before do
-      stub_feature_flags(purchase_code_suggestions: false)
-    end
-
-    context 'when add on not purchased' do
-      it 'renders alert to contact sales' do
-        allow(group).to receive(:code_suggestions_purchased?).and_return(false)
-
-        render
-
-        expect(rendered).to render_template('groups/settings/_code_suggestions')
-        expect(rendered).to have_content(
-          'Code Suggestions free access has ended ' \
-          'Purchase the Duo Pro add-on to use Code Suggestions.'
-        )
-      end
-    end
-
-    context 'when add on purchased ' do
-      it 'renders alert with link to settings' do
-        allow(group).to receive(:code_suggestions_purchased?).and_return(true)
-
-        render
-
-        expect(rendered).to render_template('groups/settings/_code_suggestions')
-        expect(rendered).to have_content('Manage user access for Code Suggestions on the usage quotas page.')
-      end
-    end
-  end
-
   context 'for duo features enabled' do
     before do
       allow(group).to receive(:licensed_ai_features_available?).and_call_original
@@ -70,6 +39,75 @@ RSpec.describe 'groups/settings/_permissions.html.haml', :saas, feature_category
     end
   end
 
+  context 'for auto assign duo pro seats' do
+    context 'when on SM' do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: false)
+      end
+
+      it 'renders nothing' do
+        render
+
+        expect(rendered).to render_template('groups/settings/_auto_assign_duo_pro')
+        expect(rendered).not_to have_content('Automatic assignment of GitLab Duo Pro seats')
+      end
+    end
+
+    context 'when on .com' do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: true)
+      end
+
+      context 'when the feature flag is disabled' do
+        before do
+          stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false, thing: group)
+        end
+
+        it 'renders nothing' do
+          render
+
+          expect(rendered).to render_template('groups/settings/_auto_assign_duo_pro')
+          expect(rendered).not_to have_content('Automatic assignment of GitLab Duo Pro seats')
+        end
+      end
+
+      context 'when group is not a root' do
+        before do
+          allow(group).to receive(:root?).and_return(false)
+        end
+
+        it 'renders nothing' do
+          render
+
+          expect(rendered).to render_template('groups/settings/_auto_assign_duo_pro')
+          expect(rendered).not_to have_content('Automatic assignment of GitLab Duo Pro seats')
+        end
+      end
+
+      context 'when group does not have the add-on purchased' do
+        it 'renders nothing' do
+          render
+
+          expect(rendered).to render_template('groups/settings/_auto_assign_duo_pro')
+          expect(rendered).not_to have_content('Automatic assignment of GitLab Duo Pro seats')
+        end
+      end
+
+      context 'when all conditions are met' do
+        before do
+          allow(group).to receive(:code_suggestions_purchased?).and_return(true)
+        end
+
+        it 'renders the option' do
+          render
+
+          expect(rendered).to render_template('groups/settings/_auto_assign_duo_pro')
+          expect(rendered).to have_content('Automatic assignment of GitLab Duo Pro seats')
+        end
+      end
+    end
+  end
+
   context 'for experimental settings' do
     context 'when settings are disabled' do
       it 'renders nothing' do
@@ -78,7 +116,7 @@ RSpec.describe 'groups/settings/_permissions.html.haml', :saas, feature_category
         render
 
         expect(rendered).to render_template('groups/settings/_experimental_settings')
-        expect(rendered).not_to have_content('Experiment and Beta features')
+        expect(rendered).not_to have_content('Experiment and beta features')
       end
     end
 
@@ -89,7 +127,7 @@ RSpec.describe 'groups/settings/_permissions.html.haml', :saas, feature_category
         render
 
         expect(rendered).to render_template('groups/settings/_experimental_settings')
-        expect(rendered).to have_content('Experiment and Beta features')
+        expect(rendered).to have_content('Experiment and beta features')
       end
     end
   end

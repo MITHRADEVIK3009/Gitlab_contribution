@@ -93,6 +93,22 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
         let(:epic) { Epic.last }
       end
 
+      context 'when title has trailing spaces' do
+        let(:params) { { title: 'some epic ' } }
+
+        it_behaves_like 'syncs all data from an epic to a work item' do
+          let(:epic) { Epic.last }
+        end
+      end
+
+      context 'when epic color is set to default' do
+        let(:params) { { title: 'some epic', color: ::Epic::DEFAULT_COLOR } }
+
+        it_behaves_like 'syncs all data from an epic to a work item' do
+          let(:epic) { Epic.last }
+        end
+      end
+
       context 'when date params are not set and is_fixed is false' do
         let!(:params) do
           {
@@ -139,8 +155,14 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
       end
 
       context 'when work item creation fails' do
-        it 'does not create epic or work item' do
-          allow(WorkItem).to receive(:create!).and_raise(ActiveRecord::RecordInvalid.new)
+        let(:invalid_work_item) { WorkItem.new }
+
+        before do
+          allow(WorkItem).to receive(:create).and_return(invalid_work_item)
+        end
+
+        it 'does not create epic when saving raises an error' do
+          allow(invalid_work_item).to receive(:save!).and_raise(ActiveRecord::RecordInvalid.new)
 
           expect(Gitlab::EpicWorkItemSync::Logger).to receive(:error)
             .with({
@@ -154,6 +176,21 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
             .and not_change { Epic.count }
             .and not_change { WorkItem.count }
         end
+
+        it 'does not create epic or work item when work item is not valid' do
+          errors = ActiveModel::Errors.new(invalid_work_item).tap { |e| e.add(:title, "cannot be empty") }
+          allow(invalid_work_item).to receive(:errors).and_return(errors)
+
+          expect(Gitlab::EpicWorkItemSync::Logger).to receive(:error)
+            .with({
+              message: "Not able to create epic work item",
+              error_message: "Title cannot be empty",
+              group_id: group.id,
+              epic_id: nil
+            })
+
+          expect { subject }.to not_change { Epic.count }.and(not_change { WorkItem.count })
+        end
       end
 
       context 'when epic creation fails' do
@@ -163,16 +200,6 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
           end
 
           expect { subject }.to not_change { Epic.count }.and(not_change { WorkItem.count })
-        end
-      end
-
-      context 'when sync_epic_to_work_item feature flag is disabled' do
-        before do
-          stub_feature_flags(sync_epic_to_work_item: false)
-        end
-
-        it 'does not create epic work item' do
-          expect { subject }.to change { Epic.count }.by(1).and(not_change { WorkItem.count })
         end
       end
     end

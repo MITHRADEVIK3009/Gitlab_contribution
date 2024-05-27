@@ -24,6 +24,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_one(:audit_event_http_instance_namespace_filter) }
   it { is_expected.to have_one(:zoekt_enabled_namespace) }
   it { is_expected.to have_many(:work_items_colors) }
+  it { is_expected.to have_many(:audit_events_streaming_group_namespace_filters).class_name('AuditEvents::Group::NamespaceFilter') }
+  it { is_expected.to have_many(:audit_events_streaming_instance_namespace_filters).class_name('AuditEvents::Instance::NamespaceFilter') }
 
   it { is_expected.to delegate_method(:trial?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_ends_on).to(:gitlab_subscription) }
@@ -34,10 +36,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to delegate_method(:additional_purchased_storage_size=).to(:namespace_limit).with_arguments(:args) }
   it { is_expected.to delegate_method(:additional_purchased_storage_ends_on).to(:namespace_limit) }
   it { is_expected.to delegate_method(:additional_purchased_storage_ends_on=).to(:namespace_limit).with_arguments(:args) }
-  it { is_expected.to delegate_method(:temporary_storage_increase_ends_on).to(:namespace_limit) }
-  it { is_expected.to delegate_method(:temporary_storage_increase_ends_on=).to(:namespace_limit).with_arguments(:args) }
-  it { is_expected.to delegate_method(:temporary_storage_increase_enabled?).to(:namespace_limit) }
-  it { is_expected.to delegate_method(:eligible_for_temporary_storage_increase?).to(:namespace_limit) }
   it { is_expected.to delegate_method(:experiment_features_enabled).to(:namespace_settings).allow_nil }
   it { is_expected.to delegate_method(:experiment_features_enabled=).to(:namespace_settings).with_arguments(:args).allow_nil }
   it { is_expected.to delegate_method(:duo_features_enabled).to(:namespace_settings) }
@@ -1059,7 +1057,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       context 'for personal namespaces' do
         context 'when namespace has a subscription associated' do
           before do
-            create(:gitlab_subscription, namespace: namespace, hosted_plan: ultimate_plan, start_date: GitlabSubscription::EOA_ROLLOUT_DATE.to_date + 3.days)
+            create(:gitlab_subscription, namespace: namespace, hosted_plan: ultimate_plan)
           end
 
           it 'returns the plan from the subscription' do
@@ -1710,26 +1708,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#enable_temporary_storage_increase!' do
-    it 'sets a date', :freeze_time do
-      namespace = build(:namespace)
-
-      namespace.enable_temporary_storage_increase!
-
-      expect(namespace.temporary_storage_increase_ends_on).to eq(30.days.from_now.to_date)
-    end
-
-    it 'is invalid when set twice' do
-      namespace = create(:namespace)
-
-      namespace.enable_temporary_storage_increase!
-      namespace.enable_temporary_storage_increase!
-
-      expect(namespace).to be_invalid
-      expect(namespace.errors[:"namespace_limit.temporary_storage_increase_ends_on"]).to be_present
-    end
-  end
-
   describe '#root_storage_size', :saas do
     let_it_be(:namespace) { create(:namespace_with_plan, plan: :free_plan) }
 
@@ -1805,36 +1783,23 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       it { is_expected.to be false }
     end
 
-    context 'when :saas_user_caps is disabled' do
-      before do
-        stub_feature_flags(saas_user_caps: false)
-      end
+    context 'when the namespace is not a group' do
+      let(:user) { create(:user) }
+      let(:namespace) { user.namespace }
 
       it { is_expected.to be false }
     end
 
-    context 'when :saas_user_caps is enabled' do
+    context 'when Ramon is not available' do
       before do
-        stub_feature_flags(saas_user_caps: true)
         stub_feature_flags(ramon: false)
       end
 
       it { is_expected.to be true }
+    end
 
-      context 'when the namespace is not a group' do
-        let(:user) { create(:user) }
-        let(:namespace) { user.namespace }
-
-        it { is_expected.to be false }
-      end
-
-      context 'when Ramon is available' do
-        before do
-          stub_feature_flags(ramon: true)
-        end
-
-        it { is_expected.to be false }
-      end
+    context 'when Ramon is available' do
+      it { is_expected.to be false }
     end
   end
 

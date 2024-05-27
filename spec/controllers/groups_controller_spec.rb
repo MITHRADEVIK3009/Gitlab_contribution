@@ -382,6 +382,15 @@ RSpec.describe GroupsController, factory_default: :keep, feature_category: :code
     end
 
     context 'when creating a group with `default_branch_protection_defaults` attribute' do
+      let(:protection_defaults) do
+        {
+          "allowed_to_push" => [{ 'access_level' => Gitlab::Access::MAINTAINER.to_s }],
+          "allowed_to_merge" => [{ 'access_level' => Gitlab::Access::DEVELOPER.to_s }],
+          "allow_force_push" => "false",
+          "developer_can_initial_push" => "false"
+        }
+      end
+
       before do
         sign_in(user)
       end
@@ -392,16 +401,19 @@ RSpec.describe GroupsController, factory_default: :keep, feature_category: :code
           allow(Ability).to receive(:allowed?).with(user, :update_default_branch_protection, an_instance_of(Group)).and_return(true)
         end
 
-        subject do
-          post :create, params: { group: { name: 'new_group', path: 'new_group', default_branch_protection_defaults: ::Gitlab::Access::BranchProtection.protected_against_developer_pushes.stringify_keys } }, as: :json
-        end
-
         context 'for users who have the ability to create a group with `default_branch_protection_defaults`' do
           it 'creates group with the specified default branch protection level' do
-            subject
+            post :create, params: { group: { name: 'new_group', path: 'new_group', default_branch_protected: "true", default_branch_protection_defaults: protection_defaults } }, as: :json
 
             expect(response).to have_gitlab_http_status(:found)
             expect(Group.last.default_branch_protection_defaults).to eq(::Gitlab::Access::BranchProtection.protected_against_developer_pushes.stringify_keys)
+          end
+
+          it 'ignores default_branch_protection_defaults if default_branch_protected is set to false' do
+            post :create, params: { group: { name: 'new_group', path: 'new_group', default_branch_protected: "false", default_branch_protection_defaults: protection_defaults } }, as: :json
+
+            expect(response).to have_gitlab_http_status(:found)
+            expect(Group.last.default_branch_protection_defaults).to eq(::Gitlab::Access::BranchProtection.protection_none.stringify_keys)
           end
         end
       end
@@ -686,6 +698,7 @@ RSpec.describe GroupsController, factory_default: :keep, feature_category: :code
       it 'redirects to the root path' do
         delete :destroy, params: { id: group.to_param }
 
+        expect(flash[:toast]).to eq(format(_("Group '%{group_name}' is being deleted."), group_name: group.full_name))
         expect(response).to redirect_to(root_path)
       end
     end
@@ -1187,12 +1200,6 @@ RSpec.describe GroupsController, factory_default: :keep, feature_category: :code
   end
 
   describe 'POST #export' do
-    let(:admin) { create(:admin) }
-
-    before do
-      enable_admin_mode!(admin)
-    end
-
     context 'when the user does not have permission to export the group' do
       before do
         sign_in(guest)
@@ -1205,13 +1212,13 @@ RSpec.describe GroupsController, factory_default: :keep, feature_category: :code
       end
     end
 
-    context 'when supplied valid params' do
+    context 'when the user has permission to export the group' do
       before do
-        sign_in(admin)
+        sign_in(user)
       end
 
       it 'triggers the export job' do
-        expect(GroupExportWorker).to receive(:perform_async).with(admin.id, group.id, {})
+        expect(GroupExportWorker).to receive(:perform_async).with(user.id, group.id, { exported_by_admin: false })
 
         post :export, params: { id: group.to_param }
       end
@@ -1223,9 +1230,21 @@ RSpec.describe GroupsController, factory_default: :keep, feature_category: :code
       end
     end
 
+    context 'when user is admin' do
+      before do
+        sign_in(admin_with_admin_mode)
+      end
+
+      it 'triggers the export job, and passes `exported_by_admin` correctly in the `params` hash' do
+        expect(GroupExportWorker).to receive(:perform_async).with(admin_with_admin_mode.id, group.id, { exported_by_admin: true })
+
+        post :export, params: { id: group.to_param }
+      end
+    end
+
     context 'when the endpoint receives requests above the rate limit' do
       before do
-        sign_in(admin)
+        sign_in(user)
 
         allow_next_instance_of(Gitlab::ApplicationRateLimiter::BaseStrategy) do |strategy|
           allow(strategy)

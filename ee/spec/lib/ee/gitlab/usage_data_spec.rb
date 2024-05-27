@@ -203,9 +203,9 @@ RSpec.describe Gitlab::UsageData, feature_category: :service_ping do
 
     it 'gathers data on operations dashboard' do
       expect(subject.keys).to include(*%i[
-                                        operations_dashboard_default_dashboard
+        operations_dashboard_default_dashboard
                                         operations_dashboard_users_with_projects_added
-                                      ])
+      ])
     end
 
     it 'bases counts on active users', :aggregate_failures do
@@ -219,7 +219,7 @@ RSpec.describe Gitlab::UsageData, feature_category: :service_ping do
       for_defined_days_back do
         user = create(:user)
         project = create(:project, :repository_private, :github_imported,
-                          :test_repo, creator: user)
+          :test_repo, creator: user)
         merge_request = create(:merge_request, source_project: project)
         overridden_merge_request = create(:merge_request, source_project: project, target_branch: "override")
         project_rule = create(:approval_project_rule, project: project)
@@ -388,14 +388,14 @@ RSpec.describe Gitlab::UsageData, feature_category: :service_ping do
         'main' =>
         {
           'provider_name' => 'ldapmain',
-          'group_base'    => 'ou=groups',
-          'admin_group'   => 'my_group'
+          'group_base' => 'ou=groups',
+          'admin_group' => 'my_group'
         },
         'secondary' =>
         {
           'provider_name' => 'ldapsecondary',
-          'group_base'    => nil,
-          'admin_group'   => nil
+          'group_base' => nil,
+          'admin_group' => nil
         }
       }
     end

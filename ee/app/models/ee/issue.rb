@@ -12,7 +12,7 @@ module EE
       WEIGHT_NONE = 'None'
       ELASTICSEARCH_PERMISSION_TRACKED_FIELDS = %w[assignee_ids author_id confidential].freeze
 
-      include Elastic::ApplicationVersionedSearch
+      include ::Search::Elastic::IssuesSearch
       include UsageStatistics
       include IterationEventable
       include HealthStatus
@@ -181,8 +181,8 @@ module EE
       super if weight_available?
     end
 
-    # override
-    def maintain_elasticsearch_update
+    override :maintain_elasticsearch_update
+    def maintain_elasticsearch_update(updated_attributes: previous_changes.keys)
       super
 
       maintain_elasticsearch_issue_notes_update if elasticsearch_issue_notes_need_updating?
@@ -303,7 +303,7 @@ module EE
         .order('operations_feature_flags_issues.id ASC')
         .includes(preload)
 
-      cross_project_filter = -> (feature_flags) { feature_flags.where(project: project) }
+      cross_project_filter = ->(feature_flags) { feature_flags.where(project: project) }
       Ability.feature_flags_readable_by_user(feature_flags,
         current_user,
         filters: { read_cross_project: cross_project_filter })

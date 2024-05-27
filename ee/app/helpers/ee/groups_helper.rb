@@ -11,6 +11,14 @@ module EE
       "Max size for repositories within this group #{show_lfs}. Can be overridden inside each project. For no limit, enter 0. To inherit the global value, leave blank."
     end
 
+    override :subgroup_creation_data
+    def subgroup_creation_data(group)
+      super.merge({
+        identity_verification_required: current_user.requires_identity_verification_to_create_group?(group).to_s,
+        identity_verification_path: identity_verification_path
+      })
+    end
+
     override :show_prevent_inviting_groups_outside_hierarchy_setting?
     def show_prevent_inviting_groups_outside_hierarchy_setting?(group)
       super && !group.block_seat_overages?
@@ -29,7 +37,7 @@ module EE
 
       date = permanent_deletion_date_formatted(group, Time.now.utc)
 
-      _("The contents of this group, its subgroups and projects will be permanently removed after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered.") %
+      _("The contents of this group, its subgroups and projects will be permanently deleted after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered.") %
         { date: date, deletion_adjourned_period: deletion_adjourned_period }
     end
 
@@ -99,16 +107,12 @@ module EE
     end
 
     def code_suggestions_usage_app_data(group)
-      data = {
+      {
         full_path: group.full_path,
         group_id: group.id,
         add_duo_pro_href: duo_pro_url(group),
         duo_pro_bulk_user_assignment_available: duo_pro_bulk_user_assignment_available?(group).to_s
       }
-
-      return data unless ::Feature.enabled?(:cs_connect_with_sales, group)
-
-      data.merge(code_suggestions_hand_raise_props(group))
     end
 
     def product_analytics_usage_quota_app_data(group)

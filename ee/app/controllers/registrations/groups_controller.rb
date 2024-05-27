@@ -11,6 +11,10 @@ module Registrations
     before_action :verify_onboarding_enabled!
     before_action :authorize_create_group!, only: :new
 
+    before_action do
+      experiment(:project_templates_during_registration, user: current_user).publish
+    end
+
     layout 'minimal'
 
     feature_category :onboarding
@@ -20,7 +24,11 @@ module Registrations
     def new
       @group = Group.new(visibility_level: Gitlab::CurrentSettings.default_group_visibility)
       @project = Project.new(namespace: @group)
+      @template_name = ''
       @initialize_with_readme = true
+
+      experiment(:project_templates_during_registration, user: current_user)
+        .track(:render_groups_new, label: onboarding_status.group_creation_tracking_label)
 
       track_event('view_new_group_action')
     end
@@ -32,13 +40,15 @@ module Registrations
                         Registrations::StandardNamespaceCreateService
                       end
 
-      result = service_class.new(current_user, params).execute
+      service_params = params.with_defaults(organization_id: Current.organization_id)
+      result = service_class.new(current_user, service_params).execute
 
       if result.success?
         actions_after_success(result.payload)
       else
         @group = result.payload[:group]
         @project = result.payload[:project]
+        @template_name = params.dig(:project, :template_name)
         @initialize_with_readme = params.dig(:project, :initialize_with_readme)
 
         render :new
@@ -54,11 +64,11 @@ module Registrations
         import_url = URI.join(root_url, params[:import_url], "?namespace_id=#{payload[:group].id}").to_s
         redirect_to import_url
       else
-        track_event('successfully_submitted_form')
+        track_project_registration_submission(payload[:project])
 
-        redirect_to onboarding_project_learn_gitlab_path(payload[:project],
-          trial_onboarding_flow: params[:trial_onboarding_flow]
-        )
+        cookies[:confetti_post_signup] = true
+
+        redirect_to project_learn_gitlab_path(payload[:project])
       end
     end
 
@@ -73,6 +83,32 @@ module Registrations
     def track_event(action)
       ::Gitlab::Tracking
         .event(self.class.name, action, user: current_user, label: onboarding_status.group_creation_tracking_label)
+    end
+
+    def track_project_registration_submission(project)
+      experiment_project_templates_during_registration(
+        project,
+        :successfully_submitted_form,
+        onboarding_status.group_creation_tracking_label
+      )
+
+      template_name = params.dig(:project, :template_name)
+      return if template_name.blank?
+
+      experiment_project_templates_during_registration(
+        project,
+        "select_project_template_#{template_name}",
+        onboarding_status.group_creation_tracking_label
+      )
+    end
+
+    def experiment_project_templates_during_registration(project, name, label)
+      experiment(
+        :project_templates_during_registration,
+        user: current_user,
+        project: project,
+        namespace: project.namespace
+      ).track(name, label: label)
     end
 
     def onboarding_status

@@ -46,11 +46,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
         resources :subscriptions, only: [:create, :destroy]
 
-        resource :learn_gitlab, only: :show, controller: :learn_gitlab, param: :project_id do
-          member do
-            get :onboarding
-          end
-        end
+        resource :learn_gitlab, only: :show, controller: :learn_gitlab, param: :project_id
 
         resources :protected_environments, only: [:create, :update, :destroy], constraints: { id: /\d+/ } do
           collection do
@@ -115,7 +111,6 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           get :count
         end
         resources :dependencies, only: [:index]
-        resources :licenses, only: [:index]
 
         resources :feature_flags, param: :iid do
           resources :feature_flag_issues, only: [:index, :create, :destroy], as: 'issues', path: 'issues'

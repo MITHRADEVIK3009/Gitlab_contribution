@@ -5,19 +5,20 @@ import RunnerDashboardStatOnline from '../components/runner_dashboard_stat_onlin
 import RunnerDashboardStatOffline from '../components/runner_dashboard_stat_offline.vue';
 import RunnerUsage from '../components/runner_usage.vue';
 import RunnerJobFailures from '../components/runner_job_failures.vue';
-import RunnerActiveList from '../components/runner_active_list.vue';
-import RunnerWaitTimes from '../components/runner_wait_times.vue';
+
+import AdminRunnersActiveList from './admin_runners_active_list.vue';
+import AdminRunnersWaitTimes from './admin_runners_wait_times.vue';
 
 export default {
   components: {
     GlButton,
+    AdminRunnersActiveList,
+    AdminRunnersWaitTimes,
     RunnerListHeader,
     RunnerDashboardStatOnline,
     RunnerDashboardStatOffline,
     RunnerUsage,
     RunnerJobFailures,
-    RunnerActiveList,
-    RunnerWaitTimes,
   },
   inject: {
     clickhouseCiAnalyticsAvailable: {
@@ -54,8 +55,8 @@ export default {
       {{ s__('Runners|Use the dashboard to view performance statistics of your runner fleet.') }}
     </p>
 
-    <div class="gl-sm-display-flex gl-column-gap-4 gl-justify-content-space-between">
-      <div class="gl-sm-display-flex gl-column-gap-4 gl-justify-content-space-between gl-w-full">
+    <div class="gl-sm-display-flex gl-gap-x-4 gl-justify-content-space-between">
+      <div class="gl-sm-display-flex gl-gap-x-4 gl-justify-content-space-between gl-w-full">
         <div
           class="runners-dashboard-two-thirds-gap-4 gl-display-flex gl-gap-4 gl-justify-content-space-between gl-mb-4 gl-flex-wrap"
         >
@@ -67,9 +68,9 @@ export default {
           <runner-job-failures v-else class="gl-flex-basis-full" />
         </div>
 
-        <runner-active-list class="runners-dashboard-third-gap-4 gl-mb-4" />
+        <admin-runners-active-list class="runners-dashboard-third-gap-4 gl-mb-4" />
       </div>
     </div>
-    <runner-wait-times class="gl-mb-4" />
+    <admin-runners-wait-times class="gl-mb-4" />
   </div>
 </template>

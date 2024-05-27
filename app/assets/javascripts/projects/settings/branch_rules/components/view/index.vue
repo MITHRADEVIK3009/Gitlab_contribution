@@ -5,7 +5,6 @@ import {
   GlSprintf,
   GlLink,
   GlLoadingIcon,
-  GlIcon,
   GlCard,
   GlButton,
   GlModal,
@@ -22,45 +21,50 @@ import { helpPagePath } from '~/helpers/help_page_helper';
 import branchRulesQuery from 'ee_else_ce/projects/settings/branch_rules/queries/branch_rules_details.query.graphql';
 import { createAlert } from '~/alert';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import editBranchRuleMutation from 'ee_else_ce/projects/settings/branch_rules/mutations/edit_branch_rule.mutation.graphql';
 import deleteBranchRuleMutation from '../../mutations/branch_rule_delete.mutation.graphql';
-import editBranchRuleMutation from '../../mutations/edit_branch_rule.mutation.graphql';
 import { getAccessLevels } from '../../../utils';
 import BranchRuleModal from '../../../components/branch_rule_modal.vue';
 import Protection from './protection.vue';
+import RuleDrawer from './rule_drawer.vue';
+import ProtectionToggle from './protection_toggle.vue';
 import {
   I18N,
   ALL_BRANCHES_WILDCARD,
   BRANCH_PARAM_NAME,
   PROTECTED_BRANCHES_HELP_PATH,
-  REQUIRED_ICON,
-  NOT_REQUIRED_ICON,
-  REQUIRED_ICON_CLASS,
-  NOT_REQUIRED_ICON_CLASS,
+  CODE_OWNERS_HELP_PATH,
+  PUSH_RULES_HELP_PATH,
   DELETE_RULE_MODAL_ID,
   EDIT_RULE_MODAL_ID,
 } from './constants';
 
 const protectedBranchesHelpDocLink = helpPagePath(PROTECTED_BRANCHES_HELP_PATH);
+const codeOwnersHelpDocLink = helpPagePath(CODE_OWNERS_HELP_PATH);
+const pushRulesHelpDocLink = helpPagePath(PUSH_RULES_HELP_PATH);
 
 export default {
   name: 'RuleView',
   i18n: I18N,
   deleteModalId: DELETE_RULE_MODAL_ID,
   protectedBranchesHelpDocLink,
+  codeOwnersHelpDocLink,
+  pushRulesHelpDocLink,
   directives: {
     GlModal: GlModalDirective,
   },
   editModalId: EDIT_RULE_MODAL_ID,
   components: {
     Protection,
+    ProtectionToggle,
     GlSprintf,
     GlLink,
     GlLoadingIcon,
-    GlIcon,
     GlCard,
     GlModal,
     GlButton,
     BranchRuleModal,
+    RuleDrawer,
   },
   mixins: [glFeatureFlagsMixin()],
   inject: {
@@ -115,31 +119,44 @@ export default {
       statusChecks: [],
       branchRule: {},
       matchingBranchesCount: null,
+      isAllowedToMergeDrawerOpen: false,
+      isRuleUpdating: false,
     };
   },
   computed: {
     forcePushAttributes() {
       const { allowForcePush } = this.branchProtection || {};
-      const icon = allowForcePush ? REQUIRED_ICON : NOT_REQUIRED_ICON;
-      const iconClass = allowForcePush ? REQUIRED_ICON_CLASS : NOT_REQUIRED_ICON_CLASS;
       const title = allowForcePush
         ? this.$options.i18n.allowForcePushTitle
         : this.$options.i18n.doesNotAllowForcePushTitle;
 
-      return { icon, iconClass, title };
+      if (!this.glFeatures.editBranchRules) {
+        return { title, description: this.$options.i18n.forcePushIconDescription };
+      }
+
+      return {
+        title,
+        description: this.$options.i18n.forcePushDescriptionWithDocs,
+      };
     },
     codeOwnersApprovalAttributes() {
       const { codeOwnerApprovalRequired } = this.branchProtection || {};
-      const icon = codeOwnerApprovalRequired ? REQUIRED_ICON : NOT_REQUIRED_ICON;
-      const iconClass = codeOwnerApprovalRequired ? REQUIRED_ICON_CLASS : NOT_REQUIRED_ICON_CLASS;
       const title = codeOwnerApprovalRequired
         ? this.$options.i18n.requiresCodeOwnerApprovalTitle
         : this.$options.i18n.doesNotRequireCodeOwnerApprovalTitle;
-      const description = codeOwnerApprovalRequired
-        ? this.$options.i18n.requiresCodeOwnerApprovalDescription
-        : this.$options.i18n.doesNotRequireCodeOwnerApprovalDescription;
 
-      return { icon, iconClass, title, description };
+      if (!this.glFeatures.editBranchRules) {
+        const description = codeOwnerApprovalRequired
+          ? this.$options.i18n.requiresCodeOwnerApprovalDescription
+          : this.$options.i18n.doesNotRequireCodeOwnerApprovalDescription;
+
+        return { title, description };
+      }
+
+      return {
+        title,
+        description: this.$options.i18n.codeOwnerApprovalDescription,
+      };
     },
     mergeAccessLevels() {
       const { mergeAccessLevels } = this.branchProtection || {};
@@ -214,18 +231,39 @@ export default {
           });
         });
     },
-    editBranchRule({ name }) {
+    openAllowedToMergeDrawer() {
+      this.isAllowedToMergeDrawerOpen = true;
+    },
+    closeAllowedToMergeDrawer() {
+      this.isAllowedToMergeDrawerOpen = false;
+    },
+    editBranchRule({ name = this.branchRule.name, branchProtection = null, toastMessage = '' }) {
+      this.isRuleUpdating = true;
       this.$apollo
         .mutate({
           mutation: editBranchRuleMutation,
           variables: {
-            id: this.branchRule.id,
-            name,
+            input: {
+              id: this.branchRule.id,
+              name,
+              ...(branchProtection && { branchProtection }),
+            },
           },
         })
-        .then(visitUrl(setUrlParams({ branch: name })))
+        .then(() => {
+          const isRedirectNeeded = !branchProtection;
+          if (isRedirectNeeded) {
+            visitUrl(setUrlParams({ branch: name }));
+          } else {
+            this.closeAllowedToMergeDrawer();
+            this.$toast.show(toastMessage);
+          }
+        })
         .catch(() => {
           createAlert({ message: this.$options.i18n.updateBranchRuleError });
+        })
+        .finally(() => {
+          this.isRuleUpdating = false;
         });
     },
   },
@@ -253,13 +291,14 @@ export default {
         class="gl-new-card"
         header-class="gl-new-card-header"
         body-class="gl-new-card-body gl-p-5"
+        data-testid="rule-target-card"
       >
         <template #header>
           <strong>{{ $options.i18n.ruleTarget }}</strong>
           <gl-button
             v-if="glFeatures.editBranchRules && !isPredefinedRule"
             v-gl-modal="$options.editModalId"
-            data-testid="edit-rule-button"
+            data-testid="edit-rule-name-button"
             size="small"
             >{{ $options.i18n.edit }}</gl-button
           >
@@ -282,7 +321,6 @@ export default {
             </gl-link>
           </template>
         </gl-sprintf>
-
         <!-- Allowed to push -->
         <protection
           class="gl-mt-3"
@@ -292,6 +330,8 @@ export default {
           :roles="pushAccessLevels.roles"
           :users="pushAccessLevels.users"
           :groups="pushAccessLevels.groups"
+          :empty-state-copy="$options.i18n.allowedToPushEmptyState"
+          :help-text="$options.i18n.allowedToPushDescription"
           data-testid="allowed-to-push-content"
         />
 
@@ -303,37 +343,49 @@ export default {
           :roles="mergeAccessLevels.roles"
           :users="mergeAccessLevels.users"
           :groups="mergeAccessLevels.groups"
+          :empty-state-copy="$options.i18n.allowedToMergeEmptyState"
           is-edit-available
           data-testid="allowed-to-merge-content"
+          @edit="openAllowedToMergeDrawer"
+        />
+
+        <rule-drawer
+          :is-open="isAllowedToMergeDrawerOpen"
+          :roles="mergeAccessLevels.roles"
+          :users="mergeAccessLevels.users"
+          :groups="mergeAccessLevels.groups"
+          :is-loading="isRuleUpdating"
+          :title="s__('BranchRules|Edit allowed to merge')"
+          @editRule="
+            editBranchRule({
+              branchProtection: { mergeAccessLevels: $event },
+              toastMessage: s__('BranchRules|Allowed to merge updated'),
+            })
+          "
+          @close="closeAllowedToMergeDrawer"
         />
 
         <!-- Force push -->
-        <div class="gl-display-flex gl-align-items-center">
-          <gl-icon
-            :size="14"
-            data-testid="force-push-icon"
-            :name="forcePushAttributes.icon"
-            :class="forcePushAttributes.iconClass"
-          />
-          <strong class="gl-ml-2">{{ forcePushAttributes.title }}</strong>
-        </div>
-
-        <div class="gl-text-gray-400 gl-mb-2">{{ $options.i18n.forcePushDescription }}</div>
+        <protection-toggle
+          data-test-id="force-push"
+          :is-protected="branchProtection.allowForcePush"
+          :label="$options.i18n.allowForcePushLabel"
+          :icon-title="forcePushAttributes.title"
+          :description="forcePushAttributes.description"
+          :description-link="$options.pushRulesHelpDocLink"
+        />
 
         <!-- EE start -->
         <!-- Code Owners -->
         <div v-if="showCodeOwners">
-          <div class="gl-display-flex gl-align-items-center">
-            <gl-icon
-              data-testid="code-owners-icon"
-              :size="14"
-              :name="codeOwnersApprovalAttributes.icon"
-              :class="codeOwnersApprovalAttributes.iconClass"
-            />
-            <strong class="gl-ml-2">{{ codeOwnersApprovalAttributes.title }}</strong>
-          </div>
-
-          <div class="gl-text-gray-400">{{ codeOwnersApprovalAttributes.description }}</div>
+          <protection-toggle
+            data-test-id="code-owners"
+            :is-protected="branchProtection.codeOwnerApprovalRequired"
+            :label="$options.i18n.requiresCodeOwnerApprovalLabel"
+            :icon-title="codeOwnersApprovalAttributes.title"
+            :description="codeOwnersApprovalAttributes.description"
+            :description-link="$options.codeOwnersHelpDocLink"
+          />
         </div>
       </section>
 
@@ -376,6 +428,7 @@ export default {
           :header-link-title="$options.i18n.statusChecksLinkTitle"
           :header-link-href="statusChecksPath"
           :status-checks="statusChecks"
+          :empty-state-copy="$options.i18n.statusChecksEmptyState"
         />
       </template>
       <!-- EE end -->

@@ -7,6 +7,25 @@ module ConstructSecurityPolicies
   POLICY_YAML_ATTRIBUTES = %i[name description enabled actions rules approval_settings policy_scope
     fallback_behavior].freeze
 
+  def construct_pipeline_execution_policies(policies)
+    policies.map do |policy|
+      {
+        name: policy[:name],
+        description: policy[:description],
+        edit_path: edit_path(policy, :pipeline_execution_policy),
+        enabled: policy[:enabled],
+        policy_scope: policy_scope(policy[:policy_scope]),
+        yaml: YAML.dump(policy.slice(:name, :description, :enabled, :content, :policy_scope).deep_stringify_keys),
+        updated_at: policy[:config].policy_last_updated_at,
+        source: {
+          project: policy[:project],
+          namespace: policy[:namespace],
+          inherited: policy[:inherited]
+        }
+      }
+    end
+  end
+
   def construct_scan_execution_policies(policies)
     policies.map do |policy|
       {
@@ -38,19 +57,15 @@ module ConstructSecurityPolicies
         yaml: YAML.dump(policy.slice(*POLICY_YAML_ATTRIBUTES).deep_stringify_keys),
         updated_at: policy[:config].policy_last_updated_at,
         user_approvers: approvers[:users],
-        group_approvers: approvers[:groups],
         all_group_approvers: approvers[:all_groups],
         role_approvers: approvers[:roles],
+        deprecated_properties: deprecated_properties(policy),
         source: {
           project: policy[:project],
           namespace: policy[:namespace],
           inherited: policy[:inherited]
         }
       }
-
-      if Feature.enabled?(:security_policies_breaking_changes, object)
-        scan_result_policy[:deprecated_properties] = deprecated_properties(policy)
-      end
 
       scan_result_policy
     end

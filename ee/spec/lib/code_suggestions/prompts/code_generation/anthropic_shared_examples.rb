@@ -22,7 +22,7 @@ RSpec.shared_examples 'anthropic prompt' do
   end
 
   let(:file_name) { 'main.go' }
-  let(:model_name) { 'claude-2.1' }
+  let(:model_name) { 'claude-3-sonnet-20240229' }
   let(:comment) { 'Generate the best possible code based on instructions.' }
   let(:instruction) { instance_double(CodeSuggestions::Instruction, instruction: comment, trigger_type: 'comment') }
 
@@ -331,7 +331,7 @@ RSpec.shared_examples 'anthropic prompt' do
           end
 
           before do
-            stub_const("CodeSuggestions::Prompts::CodeGeneration::Anthropic::MAX_LIBS_COUNT", 1)
+            stub_const("CodeSuggestions::Prompts::CodeGeneration::AnthropicMessages::MAX_LIBS_COUNT", 1)
           end
 
           it 'trims libs content' do
@@ -423,7 +423,7 @@ RSpec.shared_examples 'anthropic prompt' do
       end
 
       before do
-        stub_const("CodeSuggestions::Prompts::CodeGeneration::Anthropic::MAX_INPUT_CHARS", 9)
+        stub_const("CodeSuggestions::Prompts::CodeGeneration::AnthropicMessages::MAX_INPUT_CHARS", 9)
       end
 
       it 'returns expected request params' do

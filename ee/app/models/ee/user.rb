@@ -131,11 +131,12 @@ module EE
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
 
-      scope :excluding_guests, -> do
+      scope :excluding_guests_and_requests, -> do
         subquery = ::Member
           .select(1)
           .where(::Member.arel_table[:user_id].eq(::User.arel_table[:id]))
-          .merge(::Member.with_elevated_guests)
+          .with_elevated_guests
+          .non_request
 
         where('EXISTS (?)', subquery)
           .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
@@ -227,7 +228,10 @@ module EE
 
       def billable
         scope = active.without_bots
-        scope = scope.excluding_guests if License.current&.exclude_guests_from_active_count?
+
+        if License.current&.exclude_guests_from_active_count?
+          scope = scope.excluding_guests_and_requests
+        end
 
         scope
       end
@@ -454,10 +458,10 @@ module EE
 
     def using_gitlab_com_seat?(namespace)
       ::Gitlab.com? &&
-      namespace.present? &&
-      active? &&
-      !namespace.root_ancestor.free_plan? &&
-      namespace.root_ancestor.billed_user_ids[:user_ids].include?(self.id)
+        namespace.present? &&
+        active? &&
+        !namespace.root_ancestor.free_plan? &&
+        namespace.root_ancestor.billed_user_ids[:user_ids].include?(self.id)
     end
 
     def group_sso?(group)
@@ -661,11 +665,8 @@ module EE
     end
 
     def ai_chat_enabled_namespace_ids
-      return [] unless ::Feature.enabled?(:ai_chat_enabled_namespace_ids)
-
       Rails.cache.fetch(['users', id, GROUP_IDS_WITH_AI_CHAT_ENABLED_CACHE_KEY], expires_in: GROUP_WITH_AI_CHAT_ENABLED_CACHE_PERIOD) do
         groups = member_namespaces.with_ai_supported_plan(:ai_chat)
-        groups = ::Feature.enabled?(:duo_chat_ga) ? groups : groups.namespace_settings_with_ai_features_enabled
         groups.pluck(Arel.sql('DISTINCT traversal_ids[1]'))
       end
     end
@@ -674,10 +675,9 @@ module EE
       Rails.cache.fetch(['users', id, GROUP_WITH_AI_CHAT_ENABLED_CACHE_KEY], expires_in: GROUP_WITH_AI_CHAT_ENABLED_CACHE_PERIOD) do
         groups = member_namespaces.with_ai_supported_plan(:ai_chat)
         groups_that_require_licensed_seat_for_chat = groups.select { |group| ::Feature.enabled?(:duo_chat_requires_licensed_seat, group) }
-        groups = ::Feature.enabled?(:duo_chat_ga) ? groups : groups.namespace_settings_with_ai_features_enabled
 
         if groups.any? && groups_that_require_licensed_seat_for_chat.any?
-          duo_pro_add_on_available?
+          ::CloudConnector::AvailableServices.find_by_name(:duo_chat).allowed_for?(self)
         else
           groups.any?
         end

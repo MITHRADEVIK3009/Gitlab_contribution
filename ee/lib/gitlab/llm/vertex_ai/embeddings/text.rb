@@ -30,7 +30,9 @@ module Gitlab
           private
 
           def client
-            ::Gitlab::Llm::VertexAi::Client.new(user, tracking_context: tracking_context)
+            ::Gitlab::Llm::VertexAi::Client.new(user,
+              unit_primitive: 'documentation_search',
+              tracking_context: tracking_context)
           end
         end
       end

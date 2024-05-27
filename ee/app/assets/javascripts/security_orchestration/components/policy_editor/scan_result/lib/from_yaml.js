@@ -1,7 +1,8 @@
 import { safeLoad } from 'js-yaml';
-import { isBoolean, isEqual } from 'lodash';
+import { isBoolean, isEqual, uniqBy } from 'lodash';
 import { addIdsToPolicy, hasInvalidKey, isValidPolicy } from '../../utils';
-import { MATCH_ON_INCLUSION, MATCH_ON_INCLUSION_LICENSE } from '../../constants';
+import { PRIMARY_POLICY_KEYS } from '../../constants';
+import { OPEN, CLOSED } from '../constants';
 import {
   VALID_APPROVAL_SETTINGS,
   PERMITTED_INVALID_SETTINGS,
@@ -24,9 +25,7 @@ export const fromYaml = ({ manifest, validateRuleMode = false }) => {
        * the UI for new attributes may not be available.
        */
 
-      const MATCH_LICENSE_KEY = gon?.features?.securityPoliciesBreakingChanges
-        ? MATCH_ON_INCLUSION_LICENSE
-        : MATCH_ON_INCLUSION;
+      const primaryKeys = [...PRIMARY_POLICY_KEYS, 'fallback_behavior'];
 
       const rulesKeys = [
         'type',
@@ -43,7 +42,7 @@ export const fromYaml = ({ manifest, validateRuleMode = false }) => {
         'vulnerability_age',
         'vulnerability_attributes',
         'id',
-        MATCH_LICENSE_KEY,
+        'match_on_inclusion_license',
       ];
       const actionsKeys = [
         'type',
@@ -54,9 +53,10 @@ export const fromYaml = ({ manifest, validateRuleMode = false }) => {
         'group_approvers_ids',
         'role_approvers',
         'id',
+        'enabled',
       ];
 
-      const { approval_settings: settings = {} } = policy;
+      const { actions, approval_settings: settings = {}, fallback_behavior: fallback } = policy;
 
       // Temporary workaround to allow the rule builder to load with wrongly persisted settings
       const hasInvalidApprovalSettings = hasInvalidKey(settings, [
@@ -68,9 +68,17 @@ export const fromYaml = ({ manifest, validateRuleMode = false }) => {
         ? !Object.values(settings).every((setting) => isBoolean(setting))
         : false;
 
-      return isValidPolicy({ policy, rulesKeys, actionsKeys }) &&
+      const hasInvalidActions =
+        actions?.length > 2 ||
+        (actions?.length && actions.length !== uniqBy(actions, 'type').length);
+
+      const hasInvalidFallbackBehavior = fallback && ![OPEN, CLOSED].includes(fallback.fail);
+
+      return isValidPolicy({ policy, primaryKeys, rulesKeys, actionsKeys }) &&
         !hasInvalidApprovalSettings &&
-        !hasInvalidSettingStructure
+        !hasInvalidSettingStructure &&
+        !hasInvalidActions &&
+        !hasInvalidFallbackBehavior
         ? policy
         : { error: true };
     }

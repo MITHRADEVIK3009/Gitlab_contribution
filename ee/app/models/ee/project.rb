@@ -168,6 +168,8 @@ module EE
       has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :project_id
       accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
       has_one :analytics_dashboards_configuration_project, through: :analytics_dashboards_pointer, source: :target_project
+      has_many :targeting_dashboards_pointers, class_name: 'Analytics::DashboardsPointer', foreign_key: :target_project_id
+      has_many :targeting_dashboards_pointer_projects, through: :targeting_dashboards_pointers, source: :project
       has_one :project_state,
         autosave: false,
         inverse_of: :project,
@@ -219,13 +221,13 @@ module EE
       end
 
       scope :with_wiki_enabled, -> { with_feature_enabled(:wiki) }
-      scope :within_shards, -> (shard_names) { where(repository_storage: Array(shard_names)) }
-      scope :for_plan_name, -> (name) do
+      scope :within_shards, ->(shard_names) { where(repository_storage: Array(shard_names)) }
+      scope :for_plan_name, ->(name) do
         joins(namespace: { gitlab_subscription: :hosted_plan }).where(plans: { name: name })
         .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
-      scope :with_feature_available, -> (name) do
+      scope :with_feature_available, ->(name) do
         groups_of_these_projects = ::Group.id_in(select(:namespace_id))
         root_groups_of_these_projects = groups_of_these_projects.roots
 
@@ -253,7 +255,7 @@ module EE
           project_features: { builds_access_level: ::ProjectFeature::ENABLED }
         )
       end
-      scope :aimed_for_deletion, -> (date) { where('marked_for_deletion_at <= ?', date).without_deleted }
+      scope :aimed_for_deletion, ->(date) { where('marked_for_deletion_at <= ?', date).without_deleted }
       scope :with_repos_templates, -> { where(namespace_id: ::Gitlab::CurrentSettings.current_application_settings.custom_project_templates_group_id) }
       scope :with_groups_level_repos_templates, -> { joins("INNER JOIN namespaces ON projects.namespace_id = namespaces.custom_project_templates_group_id") }
       scope :with_designs, -> { where(id: ::DesignManagement::Design.select(:project_id).distinct) }
@@ -266,7 +268,7 @@ module EE
       scope :with_group_saml_provider, -> { preload(group: :saml_provider) }
       scope :with_invited_groups, -> { preload(:invited_groups) }
 
-      scope :with_total_repository_size_greater_than, -> (value) do
+      scope :with_total_repository_size_greater_than, ->(value) do
         statistics = ::ProjectStatistics.arel_table
 
         joins(:statistics)
@@ -274,14 +276,14 @@ module EE
       end
       scope :without_unlimited_repository_size_limit, -> { where.not(repository_size_limit: 0) }
       scope :without_repository_size_limit, -> { where(repository_size_limit: nil) }
-      scope :with_legacy_open_source_license, -> (available) do
+      scope :with_legacy_open_source_license, ->(available) do
         joins(:project_setting)
           .where('project_settings.legacy_open_source_license_available' => available)
       end
 
       # Less storage left (compared to repo storage limit) means
       # project will be higher on the list.
-      scope :order_by_excess_repo_storage_size_desc, -> (limit = 0) do
+      scope :order_by_excess_repo_storage_size_desc, ->(limit = 0) do
         excess_repo_storage_size_arel = ::ProjectStatistics.arel_table[:repository_size] +
           ::ProjectStatistics.arel_table[:lfs_objects_size] -
           arel_table.coalesce(arel_table[:repository_size_limit], limit)
@@ -291,15 +293,13 @@ module EE
             ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
               attribute_name: 'excess_repo_storage_size',
               order_expression: excess_repo_storage_size_arel.desc,
-              add_to_projections: true,
-              distinct: false
+              add_to_projections: true
             ),
             ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
               attribute_name: 'projects_id',
               order_expression: arel_table[:id].desc,
               add_to_projections: true,
-              nullable: :not_nullable,
-              distinct: true
+              nullable: :not_nullable
             )
           ])
 
@@ -308,11 +308,11 @@ module EE
 
       scope :with_project_setting, -> { includes(:project_setting) }
 
-      scope :compliance_framework_id_in, -> (ids) do
+      scope :compliance_framework_id_in, ->(ids) do
         joins(:compliance_framework_setting).where(compliance_framework_setting: { framework_id: ids })
       end
 
-      scope :compliance_framework_id_not_in, -> (ids) do
+      scope :compliance_framework_id_not_in, ->(ids) do
         left_outer_joins(:compliance_framework_setting).where.not(compliance_framework_setting: { framework_id: ids }).or(
           left_outer_joins(:compliance_framework_setting).where(compliance_framework_setting: { framework_id: nil }))
       end
@@ -336,7 +336,7 @@ module EE
           .where(project_states: { verification_state: verification_state_value(state) })
       }
 
-      scope :with_sbom_component_version, -> (id) do
+      scope :with_sbom_component_version, ->(id) do
         where(id: Sbom::Occurrence.select(:project_id).where(component_version_id: id))
       end
 
@@ -345,7 +345,7 @@ module EE
            .where(index_statuses: { project_id: nil })
       }
 
-      scope :with_dora_scores_for_date, -> (date) do
+      scope :with_dora_scores_for_date, ->(date) do
         joins(:dora_performance_scores).where(dora_performance_scores: { date: date })
       end
 
@@ -500,7 +500,7 @@ module EE
 
       override :use_separate_indices?
       def use_separate_indices?
-        ::Elastic::DataMigrationService.migration_has_finished?(:migrate_projects_to_separate_index)
+        true
       end
 
       override :verification_state_table_class
@@ -926,7 +926,7 @@ module EE
 
       names << 'github' unless github_integration_enabled?
 
-      unless google_cloud_support_enabled?
+      unless ::Gitlab::Saas.feature_available?(:google_cloud_support)
         names << 'google_cloud_platform_artifact_registry'
         names << 'google_cloud_platform_workload_identity_federation'
       end
@@ -1168,13 +1168,13 @@ module EE
       all_security_orchestration_policy_configurations.pluck(:id)
     end
 
-    def all_inherited_security_orchestration_policy_configurations
+    def all_inherited_security_orchestration_policy_configurations(include_invalid: false)
       all_parent_groups = group&.self_and_ancestor_ids
       return [] if all_parent_groups.blank?
 
       security_policies = ::Security::OrchestrationPolicyConfiguration.for_namespace(all_parent_groups)
 
-      security_orchestration_policies_for_scope(security_policies)
+      security_orchestration_policies_for_scope(security_policies, include_invalid: include_invalid)
     end
 
     override :inactive?
@@ -1258,11 +1258,7 @@ module EE
 
     override :supports_saved_replies?
     def supports_saved_replies?
-      ::Feature.enabled?(:project_saved_replies_flag, self, type: :wip) && licensed_feature_available?(:project_saved_replies)
-    end
-
-    def google_cloud_support_enabled?
-      ::Feature.enabled?(:google_cloud_support_feature_flag, self.root_ancestor) && ::Gitlab::Saas.feature_available?(:google_cloud_support)
+      ::Feature.enabled?(:project_saved_replies_flag, self, type: :beta) && licensed_feature_available?(:project_saved_replies)
     end
 
     private

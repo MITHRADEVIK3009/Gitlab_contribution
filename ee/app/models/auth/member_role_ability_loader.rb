@@ -21,12 +21,20 @@ module Auth
       roles&.include?(ability)
     end
 
+    class << self
+      def allowed?(user, resource, ability)
+        return false unless resource.custom_roles_enabled?
+
+        new(user: user, resource: resource, ability: ability).has_ability?
+      end
+    end
+
     private
 
     attr_reader :user, :resource, :ability
 
     def permission_enabled?
-      ::MemberRole.permission_enabled?(ability)
+      ::MemberRole.permission_enabled?(ability, user)
     end
 
     def preloaded_member_roles_for_project

@@ -22,11 +22,11 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :i
         group = create(:group, :private)
         group.add_maintainer(user)
         create(:project,
-               :builds_disabled,
-               :issues_disabled,
-               name: 'project',
-               path: 'project',
-               group: group)
+          :builds_disabled,
+          :issues_disabled,
+          name: 'project',
+          path: 'project',
+          group: group)
       end
 
       let(:issue) { project.issues.find_by_title('Issue with Epic') }
@@ -65,23 +65,20 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :i
           expect(diff.attributes).to be_empty
         end
 
-        context 'when sync_epic_to_work_item disabled' do
-          before do
-            stub_feature_flags(sync_epic_to_work_item: false)
-          end
+        it 'imports group epics into destination group and creates work items' do
+          group = project.group
+          group.epics.delete_all
 
-          it 'imports group epics into destination group' do
-            group = project.group
-            group.epics.delete_all
+          expect { restored_project_json }
+            .to change { Epic.count }.from(0).to(1)
+            .and change { WorkItem.with_issue_type(:epic).count }.from(0).to(1)
+            .and change { WorkItem.with_issue_type(:issue).count }.from(0).to(3)
 
-            expect { restored_project_json }.to change { Epic.count }.from(0).to(1)
+          expect(group.epics.count).to eq(1)
+          expect(group.work_items.count).to eq(1)
 
-            expect(group.epics.count).to eq(1)
-            expect(group.work_items.count).to eq(0)
-
-            group.epics.each do |epic|
-              expect(epic.work_item).to be_nil
-            end
+          group.epics.each do |epic|
+            expect(epic.work_item).to be_present
           end
         end
       end
@@ -90,11 +87,11 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :i
     context 'with personal namespace' do
       let_it_be(:project) do
         create(:project,
-               :builds_disabled,
-               :issues_disabled,
-               name: 'project',
-               path: 'project',
-               namespace: user.namespace)
+          :builds_disabled,
+          :issues_disabled,
+          name: 'project',
+          path: 'project',
+          namespace: user.namespace)
       end
 
       it 'ignores epic relation' do
@@ -111,7 +108,7 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :i
     let_it_be(:second_user) { create(:user, email: 'user_2@gitlabexample.com') }
     let_it_be(:project) do
       create(:project, :builds_disabled, :issues_disabled,
-             { name: 'project', path: 'project' })
+        { name: 'project', path: 'project' })
     end
 
     before do

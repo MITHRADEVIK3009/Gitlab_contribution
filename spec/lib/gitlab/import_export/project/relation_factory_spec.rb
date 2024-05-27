@@ -19,6 +19,7 @@ RSpec.describe Gitlab::ImportExport::Project::RelationFactory, :use_clean_rails_
       members_mapper: members_mapper,
       user: importer_user,
       importable: project,
+      import_source: ::Import::SOURCE_PROJECT_EXPORT_IMPORT,
       excluded_keys: excluded_keys
     )
   end
@@ -253,6 +254,14 @@ RSpec.describe Gitlab::ImportExport::Project::RelationFactory, :use_clean_rails_
       it 'sets the correct work_item_type' do
         expect(created_object.work_item_type).to eq(WorkItems::Type.default_by_type(:task))
       end
+
+      context 'when the provided issue_type is invalid' do
+        let(:additional_relation_attributes) { { 'issue_type' => 'invalid_type' } }
+
+        it 'does not set a work item type, lets the model default to issue' do
+          expect(created_object.work_item_type).to be_nil
+        end
+      end
     end
 
     context 'when work_item_type is provided in the hash' do
@@ -280,16 +289,16 @@ RSpec.describe Gitlab::ImportExport::Project::RelationFactory, :use_clean_rails_
     let(:relation_sym) { :labels }
     let(:relation_hash) do
       {
-        "id": 3,
-        "title": "test3",
-        "color": "#428bca",
-        "group_id": project.group.id,
-        "created_at": "2016-07-22T08:55:44.161Z",
-        "updated_at": "2016-07-22T08:55:44.161Z",
-        "template": false,
-        "description": "",
-        "project_id": project.id,
-        "type": "GroupLabel"
+        id: 3,
+        title: "test3",
+        color: "#428bca",
+        group_id: project.group.id,
+        created_at: "2016-07-22T08:55:44.161Z",
+        updated_at: "2016-07-22T08:55:44.161Z",
+        template: false,
+        description: "",
+        project_id: project.id,
+        type: "GroupLabel"
       }
     end
 

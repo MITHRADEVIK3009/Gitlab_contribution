@@ -3,6 +3,7 @@ import { GlDaterangePicker } from '@gitlab/ui';
 import { periodToDate } from '~/observability/utils';
 import DateRangesDropdown from '~/analytics/shared/components/date_ranges_dropdown.vue';
 import { TIME_RANGE_OPTIONS, CUSTOM_DATE_RANGE_OPTION } from '~/observability/constants';
+import { dayAfter, getCurrentUtcDate } from '~/lib/utils/datetime_utility';
 
 export default {
   components: {
@@ -14,6 +15,16 @@ export default {
       type: Object,
       required: false,
       default: null,
+    },
+    maxDateRange: {
+      type: Number,
+      required: false,
+      default: null,
+    },
+    dateOptions: {
+      type: Array,
+      required: false,
+      default: () => TIME_RANGE_OPTIONS,
     },
   },
   data() {
@@ -27,7 +38,7 @@ export default {
   },
   computed: {
     dateRangeOptions() {
-      return TIME_RANGE_OPTIONS.map((option) => {
+      return this.dateOptions.map((option) => {
         const dateRange = periodToDate(option.value);
         return {
           value: option.value,
@@ -44,6 +55,9 @@ export default {
       return (
         this.shouldShowDateRangePicker && (!this.dateRange.startDate || !this.dateRange.endDate)
       );
+    },
+    defaultMaxDate() {
+      return dayAfter(getCurrentUtcDate(), { utc: true });
     },
   },
   methods: {
@@ -90,6 +104,8 @@ export default {
       :start-opened="shouldStartOpened"
       :default-start-date="dateRange.startDate"
       :default-end-date="dateRange.endDate"
+      :default-max-date="defaultMaxDate"
+      :max-date-range="maxDateRange"
       @input="onCustomRangeSelected"
     />
   </div>

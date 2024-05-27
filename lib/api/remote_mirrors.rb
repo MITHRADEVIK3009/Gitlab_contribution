@@ -11,6 +11,12 @@ module API
       unauthorized! unless can?(current_user, :admin_remote_mirror, user_project)
     end
 
+    helpers do
+      def find_remote_mirror
+        user_project.remote_mirrors.find(params[:mirror_id])
+      end
+    end
+
     params do
       requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
     end
@@ -44,7 +50,7 @@ module API
         requires :mirror_id, type: String, desc: 'The ID of a remote mirror'
       end
       get ':id/remote_mirrors/:mirror_id' do
-        mirror = user_project.remote_mirrors.find(params[:mirror_id])
+        mirror = find_remote_mirror
 
         present mirror, with: Entities::RemoteMirror
       end
@@ -62,7 +68,7 @@ module API
         requires :mirror_id, type: String, desc: 'The ID of a remote mirror'
       end
       post ':id/remote_mirrors/:mirror_id/sync' do
-        mirror = user_project.remote_mirrors.find(params[:mirror_id])
+        mirror = find_remote_mirror
 
         result = ::RemoteMirrors::SyncService.new(user_project, current_user).execute(mirror)
 
@@ -92,14 +98,18 @@ module API
         use :mirror_branches_setting
       end
       post ':id/remote_mirrors' do
-        create_params = declared_params(include_missing: false)
-        verify_mirror_branches_setting(create_params)
-        new_mirror = user_project.remote_mirrors.create(create_params)
+        service = ::RemoteMirrors::CreateService.new(
+          user_project,
+          current_user,
+          declared_params(include_missing: false)
+        )
 
-        if new_mirror.persisted?
-          present new_mirror, with: Entities::RemoteMirror
+        result = service.execute
+
+        if result.success?
+          present result.payload[:remote_mirror], with: Entities::RemoteMirror
         else
-          render_validation_error!(new_mirror)
+          render_api_error!(result.message, 400)
         end
       end
 
@@ -121,22 +131,34 @@ module API
         use :mirror_branches_setting
       end
       put ':id/remote_mirrors/:mirror_id' do
-        mirror = user_project.remote_mirrors.find(params[:mirror_id])
+        mirror = find_remote_mirror
 
-        mirror_params = declared_params(include_missing: false)
-        mirror_params[:id] = mirror_params.delete(:mirror_id)
+        if Feature.enabled?(:use_remote_service_update_service, user_project)
+          service = ::RemoteMirrors::UpdateService.new(
+            user_project,
+            current_user,
+            declared_params(include_missing: false)
+          )
 
-        verify_mirror_branches_setting(mirror_params)
-        update_params = { remote_mirrors_attributes: mirror_params }
+          result = service.execute(mirror)
 
-        result = ::Projects::UpdateService
-          .new(user_project, current_user, update_params)
-          .execute
+          render_api_error!(result.message, 400) if result.error?
 
-        if result[:status] == :success
-          present mirror.reset, with: Entities::RemoteMirror
+          present result.payload[:remote_mirror], with: Entities::RemoteMirror
         else
-          render_api_error!(result[:message], result[:http_status])
+          mirror_params = declared_params(include_missing: false)
+          mirror_params[:id] = mirror_params.delete(:mirror_id)
+
+          verify_mirror_branches_setting(mirror_params)
+          update_params = { remote_mirrors_attributes: mirror_params }
+
+          result = ::Projects::UpdateService
+                     .new(user_project, current_user, update_params)
+                     .execute
+
+          render_api_error!(result[:message], 400) unless result[:status] == :success
+
+          present mirror.reset, with: Entities::RemoteMirror
         end
       end
 
@@ -154,7 +176,7 @@ module API
         requires :mirror_id, type: String, desc: 'The ID of a remote mirror'
       end
       delete ':id/remote_mirrors/:mirror_id' do
-        mirror = user_project.remote_mirrors.find(params[:mirror_id])
+        mirror = find_remote_mirror
 
         destroy_conditionally!(mirror) do
           mirror_params = declared_params(include_missing: false).merge(_destroy: 1)

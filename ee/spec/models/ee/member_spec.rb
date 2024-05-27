@@ -172,119 +172,6 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#member_promotion_management_required?' do
-    let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
-
-    shared_examples_for 'member_promotion_management_required? returns false' do
-      before do
-        allow(::Gitlab::CurrentSettings).to receive(:enable_member_promotion_management?).and_return(promotion_setting)
-        allow(License).to receive(:current).and_return(license)
-        allow(user).to receive(:using_license_seat?).and_return(false)
-      end
-
-      subject { member.member_promotion_management_required?(new_access_level: ::Gitlab::Access::DEVELOPER) }
-
-      it { is_expected.to eq(false) }
-    end
-
-    context 'when enable_member_promotion FF is disabled' do
-      let(:promotion_setting) { false }
-
-      before do
-        stub_feature_flags(member_promotion_management: false)
-      end
-
-      it_behaves_like 'member_promotion_management_required? returns false'
-    end
-
-    context 'when enable_member_promotion_management? setting is enabled' do
-      context 'when saas', :saas do
-        let(:promotion_setting) { true }
-
-        it_behaves_like 'member_promotion_management_required? returns false'
-      end
-
-      context 'when self-managed' do
-        before do
-          allow(::Gitlab::CurrentSettings).to receive(:enable_member_promotion_management?).and_return(true)
-          allow(License).to receive(:current).and_return(license)
-          allow(user).to receive(:using_license_seat?).and_return(using_seat)
-        end
-
-        subject { member.member_promotion_management_required?(new_access_level: new_access_level, member_role_id: member_role_id) }
-
-        context 'without member_role_id' do
-          using RSpec::Parameterized::TableSyntax
-
-          where(:license_plan, :using_seat, :new_access_level, :member_role_id, :answer) do
-            nil                    | true  | ::Gitlab::Access::DEVELOPER | nil | false
-            nil                    | true  | ::Gitlab::Access::GUEST     | nil | false
-            nil                    | false | ::Gitlab::Access::DEVELOPER | nil | false
-            nil                    | false | ::Gitlab::Access::GUEST     | nil | false
-            License::STARTER_PLAN  | true  | ::Gitlab::Access::DEVELOPER | nil | false
-            License::STARTER_PLAN  | true  | ::Gitlab::Access::GUEST     | nil | false
-            License::STARTER_PLAN  | false | ::Gitlab::Access::DEVELOPER | nil | false
-            License::STARTER_PLAN  | false | ::Gitlab::Access::GUEST     | nil | false
-            License::ULTIMATE_PLAN | true  | ::Gitlab::Access::DEVELOPER | nil | false
-            License::ULTIMATE_PLAN | true  | ::Gitlab::Access::GUEST     | nil | false
-            License::ULTIMATE_PLAN | false | ::Gitlab::Access::DEVELOPER | nil | true
-            License::ULTIMATE_PLAN | false | ::Gitlab::Access::GUEST     | nil | false
-          end
-
-          with_them do
-            let(:license) { create(:license, plan: license_plan) if license_plan }
-
-            it { is_expected.to eq(answer) }
-          end
-        end
-
-        context 'with member_role_id' do
-          let(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
-          let(:using_seat) { false }
-
-          shared_examples 'with member_role_id' do |role_sym, non_billable_expected, billable_expected|
-            context 'when member_role is read_code' do
-              let(:non_billable_member_role) { create(:member_role, role_sym, namespace: nil, read_code: true) }
-              let(:member_role_id) { non_billable_member_role.id }
-
-              it { is_expected.to eq(non_billable_expected) }
-            end
-
-            context 'when member_role is read_vulnerability' do
-              let(:billable_member_role) do
-                create(:member_role, role_sym, namespace: nil, read_vulnerability: true)
-              end
-
-              let(:member_role_id) { billable_member_role.id }
-
-              it { is_expected.to eq(billable_expected) }
-            end
-          end
-
-          context 'when role is GUEST' do
-            let(:new_access_level) { ::Gitlab::Access::GUEST }
-            let(:role_sym) { :guest }
-
-            it_behaves_like 'with member_role_id', :guest, false, true
-          end
-
-          context 'when role is MINIMAL_ACCESS' do
-            let(:new_access_level) { ::Gitlab::Access::MINIMAL_ACCESS }
-            let(:role_sym) { :minimal_access }
-
-            it_behaves_like 'with member_role_id', :minimal_access, true, true
-          end
-        end
-      end
-    end
-
-    context 'when enable_member_promotion_management? setting is disabled' do
-      let(:promotion_setting) { false }
-
-      it_behaves_like 'member_promotion_management_required? returns false'
-    end
-  end
-
   describe '#queue_for_approval' do
     let(:member) { create(:group_member, source: group, user: user) }
     let(:new_access_level) { ::Gitlab::Access::DEVELOPER }
@@ -362,6 +249,14 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
         expect(user).to receive(:using_license_seat?).with(no_args).and_return true
         expect(user).not_to receive(:using_gitlab_com_seat?)
         expect(member.is_using_seat).to be_truthy
+      end
+
+      context 'when the member is nil' do
+        let_it_be(:member) { build(:group_member, :invited) }
+
+        it 'returns false' do
+          expect(member.is_using_seat).to be_falsey
+        end
       end
     end
   end
@@ -470,7 +365,7 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
       end
 
       context 'when project is nested in a personal namespace' do
-        let(:project) { create(:project, namespace: create(:user).namespace ) }
+        let_it_be(:project) { create(:project, namespace: create(:user).namespace) }
         let(:member) { create :project_member, source: project }
 
         it 'returns nothing' do
@@ -527,94 +422,74 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
       group.add_developer(create(:user))
     end
 
-    context 'when the :saas_user_caps feature flag is disabled' do
+    before do
+      stub_feature_flags(ramon: false)
+    end
+
+    context 'when the user cap has not been reached' do
       before do
-        stub_feature_flags(saas_user_caps: false)
+        group.namespace_settings.update!(new_user_signups_cap: 10)
       end
 
-      it 'sets the group member state to active' do
+      it 'sets the group member to active' do
         group.add_developer(user)
 
         expect(user.group_members.last).to be_active
       end
 
-      it 'sets the project member state to active' do
+      it 'sets the project member to active' do
         project.add_developer(user)
 
         expect(user.project_members.last).to be_active
       end
     end
 
-    context 'when the :saas_user_caps feature flag is enabled for the root group' do
-      before do
-        stub_feature_flags(saas_user_caps: group, ramon: false)
+    context 'when the user cap has been reached' do
+      it 'sets the group member to awaiting' do
+        group.add_developer(user)
+
+        expect(user.group_members.last).to be_awaiting
       end
 
-      context 'when the user cap has not been reached' do
-        before do
-          group.namespace_settings.update!(new_user_signups_cap: 10)
-        end
+      it 'sets the group member to awaiting when added to a subgroup' do
+        subgroup.add_developer(user)
 
+        expect(user.group_members.last).to be_awaiting
+      end
+
+      it 'sets the project member to awaiting' do
+        project.add_developer(user)
+
+        expect(user.project_members.last).to be_awaiting
+      end
+
+      context 'when the user is already an active root group member' do
         it 'sets the group member to active' do
-          group.add_developer(user)
+          create(:group_member, :active, group: group, user: user)
+
+          subgroup.add_owner(user)
 
           expect(user.group_members.last).to be_active
         end
+      end
 
-        it 'sets the project member to active' do
-          project.add_developer(user)
+      context 'when the user is already an active subgroup member' do
+        it 'sets the group member to active' do
+          other_subgroup = create(:group, parent: group)
+          create(:group_member, :active, group: other_subgroup, user: user)
 
-          expect(user.project_members.last).to be_active
+          subgroup.add_developer(user)
+
+          expect(user.group_members.last).to be_active
         end
       end
 
-      context 'when the user cap has been reached' do
-        it 'sets the group member to awaiting' do
-          group.add_developer(user)
+      context 'when the user is already an active project member' do
+        it 'sets the group member to active' do
+          create(:project_member, :active, project: project, user: user)
 
-          expect(user.group_members.last).to be_awaiting
-        end
-
-        it 'sets the group member to awaiting when added to a subgroup' do
-          subgroup.add_developer(user)
-
-          expect(user.group_members.last).to be_awaiting
-        end
-
-        it 'sets the project member to awaiting' do
-          project.add_developer(user)
-
-          expect(user.project_members.last).to be_awaiting
-        end
-
-        context 'when the user is already an active root group member' do
-          it 'sets the group member to active' do
-            create(:group_member, :active, group: group, user: user)
-
-            subgroup.add_owner(user)
-
-            expect(user.group_members.last).to be_active
-          end
-        end
-
-        context 'when the user is already an active subgroup member' do
-          it 'sets the group member to active' do
-            other_subgroup = create(:group, parent: group)
-            create(:group_member, :active, group: other_subgroup, user: user)
-
-            subgroup.add_developer(user)
-
-            expect(user.group_members.last).to be_active
-          end
-        end
-
-        context 'when the user is already an active project member' do
-          it 'sets the group member to active' do
-            create(:project_member, :active, project: project, user: user)
-
-            expect { subgroup.add_owner(user) }.to change { ::Member.with_state(:active).count }.by(1)
-            expect(user.group_members.last).to be_active
-          end
+          expect { subgroup.add_owner(user) }.to change { ::Member.with_state(:active).count }.by(1)
+          expect(user.group_members.last).to be_active
         end
       end
     end

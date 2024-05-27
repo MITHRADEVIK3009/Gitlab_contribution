@@ -10,6 +10,7 @@ import {
   renderDeleteSuccessToast,
   deleteParams,
   formatGroups,
+  timestampType,
 } from 'ee_else_ce/organizations/shared/utils';
 import groupsQuery from '../graphql/queries/groups.query.graphql';
 import { SORT_ITEM_NAME, SORT_DIRECTION_ASC } from '../constants';
@@ -30,8 +31,6 @@ export default {
       ),
     },
     group: __('Group'),
-    prev: __('Prev'),
-    next: __('Next'),
   },
   components: { GlLoadingIcon, GlEmptyState, GlKeysetPagination, GroupsList, NewGroupButton },
   inject: {
@@ -151,6 +150,9 @@ export default {
 
       return baseProps;
     },
+    timestampType() {
+      return timestampType(this.sortName);
+    },
   },
   methods: {
     onNext(endCursor) {
@@ -193,17 +195,12 @@ export default {
       :groups="nodes"
       show-group-icon
       :list-item-class="listItemClass"
+      :timestamp-type="timestampType"
       @delete="deleteGroup"
     />
 
     <div v-if="pageInfo.hasNextPage || pageInfo.hasPreviousPage" class="gl-text-center gl-mt-5">
-      <gl-keyset-pagination
-        v-bind="pageInfo"
-        :prev-text="$options.i18n.prev"
-        :next-text="$options.i18n.next"
-        @prev="onPrev"
-        @next="onNext"
-      />
+      <gl-keyset-pagination v-bind="pageInfo" @prev="onPrev" @next="onNext" />
     </div>
   </div>
   <gl-empty-state v-else v-bind="emptyStateProps">

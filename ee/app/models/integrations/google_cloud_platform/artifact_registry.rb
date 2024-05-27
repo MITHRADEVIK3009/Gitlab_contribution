@@ -32,18 +32,25 @@ module Integrations
         section: SECTION_TYPE_CONFIGURATION,
         title: -> { s_('GoogleCloud|Google Cloud project ID') },
         label_description: -> { s_('GoogleCloud|Project with the Artifact Registry repository.') },
+        description: -> { _('ID of the Google Cloud project.') },
         help: -> { artifact_registry_project_id_help }
 
       field :artifact_registry_repositories,
         required: true,
         section: SECTION_TYPE_CONFIGURATION,
         title: -> { s_('GoogleCloud|Repository name') },
-        help: -> { s_('GoogleCloud|Repository must be Docker format and Standard mode.') }
+        help: -> {
+          s_('GoogleCloud|Can be up to 63 lowercase letters, numbers, or hyphens. ' \
+             'Must start with a letter and end with a letter or number. ' \
+             'Repository must be Docker format and Standard mode.')
+        },
+        description: -> { _('Repository of Artifact Registry.') }
 
       field :artifact_registry_location,
         required: true,
         section: SECTION_TYPE_CONFIGURATION,
-        title: -> { s_('GoogleCloud|Repository location') }
+        title: -> { s_('GoogleCloud|Repository location') },
+        description: 'Location of the Artifact Registry repository.'
 
       alias_method :artifact_registry_repository, :artifact_registry_repositories
 
@@ -83,16 +90,8 @@ module Integrations
           "repositories/#{artifact_registry_repository}"
       end
 
-      def required_integration_activated?
-        !!project.google_cloud_platform_workload_identity_federation_integration&.activated?
-      end
-
-      def required_integration_class
-        ::Integrations::GoogleCloudPlatform::WorkloadIdentityFederation
-      end
-
       def ci_variables
-        return [] unless project.google_cloud_support_enabled? && activated?
+        return [] unless ::Gitlab::Saas.feature_available?(:google_cloud_support) && activated?
 
         [
           { key: 'GOOGLE_ARTIFACT_REGISTRY_PROJECT_ID', value: artifact_registry_project_id },
@@ -105,10 +104,14 @@ module Integrations
         url = 'https://cloud.google.com/resource-manager/docs/creating-managing-projects#identifying_projects'
 
         format(
-          s_('GoogleCloud|To improve security, use a dedicated project for resources, separate from ' \
-             'CI/CD and identity management projects. %{link_start}Where’s my project ID? %{icon}%{link_end}'),
+          s_('GoogleCloud|%{link_start}Where’s my project ID? %{icon}%{link_end} ' \
+             'Can be 6 to 30 lowercase letters, numbers, or hyphens. ' \
+             'Must start with a letter and end with a letter or number. ' \
+             'Example: %{code_start}my-sample-project-191923%{code_end}.'),
           link_start: format('<a target="_blank" rel="noopener noreferrer" href="%{url}">', url: url).html_safe, # rubocop:disable Rails/OutputSafety -- It is fine to call html_safe here
           link_end: '</a>'.html_safe,
+          code_start: '<code>'.html_safe,
+          code_end: '</code>'.html_safe,
           icon: ApplicationController.helpers.sprite_icon('external-link', aria_label: _('(external link)')).html_safe # rubocop:disable Rails/OutputSafety -- It is fine to call html_safe here
         )
       end

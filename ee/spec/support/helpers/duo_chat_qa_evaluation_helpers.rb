@@ -135,17 +135,17 @@ module DuoChatQaEvaluationHelpers
   end
 
   def evaluate_with_claude(user, test_prompt)
-    anthropic_response = Gitlab::Llm::Anthropic::Client.new(user).complete(prompt: test_prompt, temperature: 0.1,
-      timeout: ANTHROPIC_TIMEOUT)
+    anthropic_response = Gitlab::Llm::Anthropic::Client.new(user,
+      unit_primitive: 'duo_chat').complete(prompt: test_prompt, temperature: 0.1, timeout: ANTHROPIC_TIMEOUT)
 
     {
-      model: Gitlab::Llm::Anthropic::Client::DEFAULT_MODEL,
+      model: Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
       response: anthropic_response["completion"]
     }
   end
 
   def evaluate_with_vertex(user, test_prompt)
-    vertex_response = Gitlab::Llm::VertexAi::Client.new(user).text(content: test_prompt)
+    vertex_response = Gitlab::Llm::VertexAi::Client.new(user, unit_primitive: 'duo_chat').text(content: test_prompt)
 
     {
       model: Gitlab::Llm::VertexAi::ModelConfigurations::Text::NAME,

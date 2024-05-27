@@ -20,6 +20,7 @@ query getPackageDetails($id: PackagesPackageID!) {
     pypiSetupUrl
     composerUrl
     composerConfigRepositoryUrl
+    protectionRuleExists
     project {
       id
       path

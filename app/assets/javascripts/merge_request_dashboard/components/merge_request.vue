@@ -1,19 +1,30 @@
 <script>
 import { GlLink, GlSprintf, GlIcon, GlLabel, GlTooltipDirective } from '@gitlab/ui';
+import ApprovalCount from 'ee_component/merge_request_dashboard/components/approval_count.vue';
 import { __, sprintf } from '~/locale';
+import isShowingLabelsQuery from '~/graphql_shared/client/is_showing_labels.query.graphql';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
+import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 import { isScopedLabel } from '~/lib/utils/common_utils';
 
 export default {
+  apollo: {
+    isShowingLabels: {
+      query: isShowingLabelsQuery,
+      update: (data) => data.isShowingLabels,
+    },
+  },
   components: {
     GlLink,
     GlSprintf,
     GlIcon,
     GlLabel,
+    CiIcon,
     TimeAgoTooltip,
     UserAvatarLink,
+    ApprovalCount,
   },
   directives: {
     SafeHtml,
@@ -24,6 +35,11 @@ export default {
       type: Object,
       required: true,
     },
+  },
+  data() {
+    return {
+      isShowingLabels: true,
+    };
   },
   methods: {
     showScopedLabel(label) {
@@ -41,12 +57,15 @@ export default {
 
 <template>
   <div class="gl-bg-white gl-p-5 gl-rounded-base">
-    <div class="gl-display-flex gl-mb-2">
+    <div
+      class="gl-display-flex"
+      :class="{ 'gl-mb-2': mergeRequest.labels.length && isShowingLabels }"
+    >
       <div class="gl-display-flex gl-flex-direction-column">
         <h4 class="gl-mb-0 gl-mt-0 gl-font-base">
           <gl-link
             v-safe-html="mergeRequest.titleHtml"
-            href="#"
+            :href="mergeRequest.webUrl"
             class="gl-text-body gl-hover-text-gray-900"
           />
         </h4>
@@ -63,15 +82,20 @@ export default {
               </gl-link>
             </template>
             <template #milestone>
-              <gl-icon :size="16" class="gl-ml-2" name="milestone" />
-              {{ mergeRequest.milestone.title }}
+              <template v-if="mergeRequest.milestone">
+                <gl-icon :size="16" class="gl-ml-2" name="milestone" />
+                {{ mergeRequest.milestone.title }}
+              </template>
             </template>
           </gl-sprintf>
         </div>
       </div>
       <div class="gl-ml-auto gl-display-flex gl-flex-direction-column">
-        <ul class="gl-display-flex gl-justify-content-end gl-m-0 gl-p-0 gl-list-style-none">
-          <li v-if="mergeRequest.assignees.nodes.length">
+        <ul class="gl-display-flex gl-justify-content-end gl-m-0 gl-p-0 gl-list-none">
+          <li v-if="mergeRequest.headPipeline && mergeRequest.headPipeline.detailedStatus">
+            <ci-icon :status="mergeRequest.headPipeline.detailedStatus" use-link show-tooltip />
+          </li>
+          <li v-if="mergeRequest.assignees.nodes.length" class="gl-ml-4">
             <user-avatar-link
               v-for="(assignee, index) in mergeRequest.assignees.nodes"
               :key="`assignee_${assignee.id}`"
@@ -94,22 +118,31 @@ export default {
             />
           </li>
           <li
+            v-if="mergeRequest.approvalsRequired || mergeRequest.approved"
+            class="gl-ml-4 gl-display-flex gl-align-self-center"
+          >
+            <approval-count :merge-request="mergeRequest" />
+          </li>
+          <li
             v-if="mergeRequest.userDiscussionsCount"
             v-gl-tooltip="__('Comments')"
             class="gl-align-self-center gl-ml-4"
           >
-            <gl-icon name="comments" class="gl-vertical-align-middle!" />
+            <gl-icon name="comments" class="!gl-align-middle" />
             {{ mergeRequest.userDiscussionsCount }}
           </li>
         </ul>
-        <div v-if="mergeRequest.updatedAt" class="gl-font-sm gl-mt-2 gl-text-secondary">
+        <div
+          v-if="mergeRequest.updatedAt"
+          class="gl-font-sm gl-mt-2 gl-text-secondary gl-text-right"
+        >
           <gl-sprintf :message="__('Updated at %{updatedAt}')">
             <template #updatedAt><time-ago-tooltip :time="mergeRequest.updatedAt" /></template>
           </gl-sprintf>
         </div>
       </div>
     </div>
-    <div>
+    <div v-if="isShowingLabels">
       <gl-label
         v-for="label in mergeRequest.labels.nodes"
         :key="label.id"

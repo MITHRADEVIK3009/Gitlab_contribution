@@ -19,7 +19,7 @@ module Gitlab
 
           [To apply with caution] If you want to bypass the secrets check:
 
-          1. Add [skip secret detection] flag to the commit message.
+          1. Add [skip secret detection] flag to the commit message or add the following Git push option: `-o secret_detection.skip_all`.
           2. Commit and try pushing again.
         MESSAGE
 
@@ -35,9 +35,9 @@ module Gitlab
             blobs = changed_blobs(timeout: logger.time_left)
             blobs.reject! { |blob| blob.size > BLOB_BYTES_LIMIT || blob.binary }
 
-            response = project.git_guardian_integration.execute(blobs)
-
-            format_git_guardian_response(response)
+            format_git_guardian_response do
+              project.git_guardian_integration.execute(blobs)
+            end
           end
         end
 
@@ -56,7 +56,13 @@ module Gitlab
         end
 
         def skip_secret_detection?
-          changes_access.commits.any? { |commit| commit.safe_message =~ SPECIAL_COMMIT_FLAG }
+          return true if changes_access.commits.any? do |commit|
+            commit.safe_message =~ ::Gitlab::Checks::SecretsCheck::SPECIAL_COMMIT_FLAG
+          end
+
+          return true if changes_access.push_options&.get(:secret_detection, :skip_all)
+
+          false
         end
 
         def revisions
@@ -67,12 +73,16 @@ module Gitlab
                            .compact
         end
 
-        def format_git_guardian_response(response)
+        def format_git_guardian_response
+          response = yield
+
           return unless response.present?
 
           message = response.join("\n") << REMEDIATION_MESSAGE
 
           raise ::Gitlab::GitAccess::ForbiddenError, message
+        rescue Gitlab::GitGuardian::Client::RequestError => e
+          raise ::Gitlab::GitAccess::ForbiddenError, "GitGuardian API error: #{e.message}"
         end
       end
     end

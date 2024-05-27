@@ -26,15 +26,21 @@ module EE
         before_action only: :show do
           push_licensed_feature(:escalation_policies, project)
 
-          if can?(current_user, :summarize_notes, issue)
-            push_licensed_feature(:summarize_notes, project)
+          if can?(current_user, :summarize_comments, issue)
+            push_licensed_feature(:summarize_comments, project)
           end
         end
 
         before_action :redirect_if_test_case, only: [:show]
 
         before_action only: :index do
-          experiment(:issues_mrs_empty_state, type: :experiment, user: current_user, project: project).publish
+          experiment(:issues_mrs_empty_state,
+            type: :experiment,
+            user: current_user,
+            project: project,
+            namespace: project&.namespace
+          ).publish
+
           push_force_frontend_feature_flag(:okrs_mvc, project&.okrs_mvc_feature_flag_enabled?)
           push_licensed_feature(:okrs, project)
         end

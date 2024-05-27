@@ -1,7 +1,9 @@
-import { GlButton, GlSprintf } from '@gitlab/ui';
+import { GlAlert, GlButton, GlSprintf } from '@gitlab/ui';
 import { nextTick } from 'vue';
+import ApprovalPolicyNameUpdateBanner from 'ee/security_orchestration/components/policies/banners/approval_policy_name_update_banner.vue';
 import BreakingChangesBanner from 'ee/security_orchestration/components/policies/banners/breaking_changes_banner.vue';
 import ExperimentFeaturesBanner from 'ee/security_orchestration/components/policies/banners/experiment_features_banner.vue';
+import InvalidPoliciesBanner from 'ee/security_orchestration/components/policies/banners/invalid_policies_banner.vue';
 import ListHeader from 'ee/security_orchestration/components/policies/list_header.vue';
 import ProjectModal from 'ee/security_orchestration/components/policies/project_modal.vue';
 import { NEW_POLICY_BUTTON_TEXT } from 'ee/security_orchestration/components/constants';
@@ -23,7 +25,10 @@ describe('List Header Component', () => {
   const findNewPolicyButton = () => wrapper.findByTestId('new-policy-button');
   const findSubheader = () => wrapper.findByTestId('policies-subheader');
   const findExperimentFeaturesBanner = () => wrapper.findComponent(ExperimentFeaturesBanner);
+  const findApprovalPolicyNameUpdateBanner = () =>
+    wrapper.findComponent(ApprovalPolicyNameUpdateBanner);
   const findBreakingChangesBanner = () => wrapper.findComponent(BreakingChangesBanner);
+  const findInvalidPoliciesBanner = () => wrapper.findComponent(InvalidPoliciesBanner);
 
   const linkSecurityPoliciesProject = async () => {
     findScanNewPolicyModal().vm.$emit('project-updated', {
@@ -33,8 +38,12 @@ describe('List Header Component', () => {
     await nextTick();
   };
 
-  const createWrapper = ({ provide } = {}) => {
+  const createWrapper = ({ props = {}, provide = {} } = {}) => {
     wrapper = shallowMountExtended(ListHeader, {
+      propsData: {
+        hasInvalidPolicies: false,
+        ...props,
+      },
       provide: {
         documentationPath,
         newPolicyPath,
@@ -68,6 +77,7 @@ describe('List Header Component', () => {
       ${'does not'} | ${'view policy project button'} | ${findViewPolicyProjectButton} | ${false}
       ${'does not'} | ${'alert component'}            | ${findErrorAlert}              | ${false}
       ${'does'}     | ${'header'}                     | ${findHeader}                  | ${true}
+      ${'does not'} | ${'invalid policies banner'}    | ${findInvalidPoliciesBanner}   | ${false}
     `('$status display the $component', ({ findFn, exists }) => {
       expect(findFn().exists()).toBe(exists);
     });
@@ -112,21 +122,45 @@ describe('List Header Component', () => {
         expect(findErrorAlert().exists()).toBe(false);
       });
     });
+
+    describe('migration alert', () => {
+      it('shows the migration alert by default', () => {
+        expect(findApprovalPolicyNameUpdateBanner().exists()).toBe(true);
+      });
+
+      it('dismiss migration alert', async () => {
+        await findApprovalPolicyNameUpdateBanner().vm.$emit('dismiss', true);
+
+        expect(findApprovalPolicyNameUpdateBanner().findComponent(GlAlert).exists()).toBe(false);
+      });
+    });
   });
 
   describe('breaking changes alert', () => {
     beforeEach(() => {
-      createWrapper({
-        provide: {
-          glFeatures: {
-            securityPoliciesBreakingChanges: true,
-          },
-        },
-      });
+      createWrapper();
     });
 
     it('hides shows breaking change alert by default', () => {
       expect(findBreakingChangesBanner().exists()).toBe(true);
+      expect(findApprovalPolicyNameUpdateBanner().exists()).toBe(true);
+    });
+
+    it('shows migration alert when breaking changes are dismissed', async () => {
+      await findBreakingChangesBanner().vm.$emit('dismiss', true);
+
+      expect(findBreakingChangesBanner().findComponent(GlAlert).exists()).toBe(false);
+      expect(findApprovalPolicyNameUpdateBanner().exists()).toBe(true);
+    });
+  });
+
+  describe('invalid policies alert', () => {
+    beforeEach(() => {
+      createWrapper({ props: { hasInvalidPolicies: true } });
+    });
+
+    it('displays the invalid policies banner when there are invalid policies', () => {
+      expect(findInvalidPoliciesBanner().exists()).toBe(true);
     });
   });
 

@@ -29,6 +29,9 @@ module Banzai
           allowlist[:attributes]['pre'] = %w[data-canonical-lang data-lang-params
             data-math-style data-mermaid-style data-kroki-style]
 
+          # Allow data-escaped-chars span attribute
+          allowlist[:attributes]['span'].push('data-escaped-chars')
+
           # Allow html5 details/summary elements
           allowlist[:elements].push('details')
           allowlist[:elements].push('summary')
@@ -40,6 +43,8 @@ module Banzai
           # Disallow `name` attribute globally, allow on `a`
           allowlist[:attributes][:all].delete('name')
           allowlist[:attributes]['a'].push('name')
+
+          allowlist[:attributes]['a'].push('data-wikilink')
 
           allowlist[:attributes]['img'].push('data-diagram')
           allowlist[:attributes]['img'].push('data-diagram-src')

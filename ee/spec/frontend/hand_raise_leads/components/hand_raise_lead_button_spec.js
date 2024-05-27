@@ -1,31 +1,36 @@
 import { GlButton } from '@gitlab/ui';
-import { nextTick } from 'vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { mockTracking } from 'helpers/tracking_helper';
-import HandRaiseLeadModal from 'ee/hand_raise_leads/hand_raise_lead/components/hand_raise_lead_modal.vue';
 import HandRaiseLeadButton from 'ee/hand_raise_leads/hand_raise_lead/components/hand_raise_lead_button.vue';
-import { PQL_BUTTON_TEXT } from 'ee/hand_raise_leads/hand_raise_lead/constants';
-import { USER, CREATE_HAND_RAISE_LEAD_PATH } from './mock_data';
+import eventHub from 'ee/hand_raise_leads/hand_raise_lead/event_hub';
+import {
+  BUTTON_ATTRIBUTES,
+  BUTTON_TEXT,
+  GLM_CONTENT,
+  MODAL_ID,
+  PRODUCT_INTERACTION,
+} from './mock_data';
 
 describe('HandRaiseLeadButton', () => {
   let wrapper;
   let trackingSpy;
-  const ctaTracking = {};
+  const ctaTracking = { action: '_action_', label: '_label_' };
 
-  const createComponent = (providers = {}) => {
+  const createComponent = (props = {}) => {
     return shallowMountExtended(HandRaiseLeadButton, {
-      provide: {
-        small: false,
-        createHandRaiseLeadPath: CREATE_HAND_RAISE_LEAD_PATH,
-        user: USER,
+      propsData: {
+        modalId: MODAL_ID,
+        buttonText: BUTTON_TEXT,
+        buttonAttributes: BUTTON_ATTRIBUTES,
         ctaTracking,
-        ...providers,
+        glmContent: GLM_CONTENT,
+        productInteraction: PRODUCT_INTERACTION,
+        ...props,
       },
     });
   };
 
   const findButton = () => wrapper.findComponent(GlButton);
-  const findModal = () => wrapper.findComponent(HandRaiseLeadModal);
 
   describe('rendering', () => {
     beforeEach(() => {
@@ -33,47 +38,33 @@ describe('HandRaiseLeadButton', () => {
       trackingSpy = mockTracking(undefined, wrapper.element, jest.spyOn);
     });
 
-    it('does not have loading icon', () => {
-      expect(findButton().props('loading')).toBe(false);
-    });
-
-    it('has default medium button and the "Contact sales" text on the button', () => {
+    it('has default medium button', () => {
       const button = findButton();
 
       expect(button.props('variant')).toBe('default');
       expect(button.props('size')).toBe('medium');
-      expect(button.text()).toBe(PQL_BUTTON_TEXT);
-    });
-
-    it('renders the hand raise lead modal', () => {
-      expect(findModal().exists()).toBe(true);
-    });
-
-    it('has the correct modal props', () => {
-      expect(findModal().props('user')).toStrictEqual(USER);
-      expect(findModal().props('submitPath')).toStrictEqual(CREATE_HAND_RAISE_LEAD_PATH);
-      expect(findModal().props('ctaTracking')).toStrictEqual(ctaTracking);
+      expect(button.text()).toBe('_button_text_');
     });
 
     describe('sets button attributes', () => {
       it('has all the set properties on the button', () => {
-        const provide = {
+        const props = {
           buttonAttributes: {
             href: '#',
             size: 'small',
             variant: 'confirm',
             buttonTextClasses: 'gl-font-sm',
           },
-          buttonText: '_button_text_',
+          buttonText: '_other_button_text_',
         };
-        wrapper = createComponent(provide);
+        wrapper = createComponent(props);
         const button = findButton();
 
-        expect(button.props('variant')).toBe(provide.buttonAttributes.variant);
-        expect(button.props('size')).toBe(provide.buttonAttributes.size);
-        expect(button.props('buttonTextClasses')).toBe(provide.buttonAttributes.buttonTextClasses);
-        expect(button.attributes('href')).toBe(provide.buttonAttributes.href);
-        expect(button.text()).toBe(provide.buttonText);
+        expect(button.props('variant')).toBe(props.buttonAttributes.variant);
+        expect(button.props('size')).toBe(props.buttonAttributes.size);
+        expect(button.props('buttonTextClasses')).toBe(props.buttonAttributes.buttonTextClasses);
+        expect(button.attributes('href')).toBe(props.buttonAttributes.href);
+        expect(button.text()).toBe(props.buttonText);
       });
     });
   });
@@ -108,10 +99,6 @@ describe('HandRaiseLeadButton', () => {
           value,
           experiment,
         });
-      });
-
-      it('passes the ctaTracking to the modal', () => {
-        expect(findModal().props('ctaTracking')).toStrictEqual(localCtaTracking);
       });
     });
 
@@ -150,19 +137,23 @@ describe('HandRaiseLeadButton', () => {
     });
   });
 
-  describe('loading', () => {
-    it('changes the state of loading', async () => {
+  describe('clicking the button', () => {
+    let spy;
+
+    beforeEach(() => {
+      spy = jest.spyOn(eventHub, '$emit');
       wrapper = createComponent();
+    });
 
-      findModal().vm.$emit('loading', true);
-      await nextTick();
+    it('emits openModal from a named source', () => {
+      findButton().vm.$emit('click');
 
-      expect(findButton().props('loading')).toBe(true);
-
-      findModal().vm.$emit('loading', false);
-      await nextTick();
-
-      expect(findButton().props('loading')).toBe(false);
+      expect(spy).toHaveBeenCalledWith('openModal', {
+        productInteraction: PRODUCT_INTERACTION,
+        ctaTracking,
+        glmContent: GLM_CONTENT,
+        modalIdToOpen: MODAL_ID,
+      });
     });
   });
 });

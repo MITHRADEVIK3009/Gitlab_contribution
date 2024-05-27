@@ -454,6 +454,7 @@ export const pipelineSecurityReportFinding = {
   descriptionHtml: 'description <strong>html</strong>',
   severity: 'HIGH',
   solution: 'Some solution',
+  solutionHtml: 'Some solution <strong>html</strong>',
   reportType: 'reportType',
   falsePositive: false,
   dismissalReason: null,
@@ -580,6 +581,7 @@ export const pipelineSecurityReportFinding = {
   },
   userPermissions: {
     adminVulnerability: true,
+    createIssue: true,
   },
 };
 
@@ -614,6 +616,7 @@ export const securityFindingDismissMutationResponse = {
           id: 1,
           stateTransitions: {
             nodes: {
+              id: 'gid://gitlab/Vulnerabilities::StateTransition/1',
               author: null,
               comment: '',
               createdAt: '',
@@ -638,6 +641,7 @@ export const securityFindingRevertToDetectedMutationResponse = {
           id: 1,
           stateTransitions: {
             nodes: {
+              id: 'gid://gitlab/Vulnerabilities::StateTransition/1',
               author: null,
               comment: '',
               createdAt: '',

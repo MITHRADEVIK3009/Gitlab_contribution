@@ -6,14 +6,18 @@ fragment BaseGroup on Group {
     id
   }
   webUrl
+  organizationEditPath
   descriptionHtml
   avatarUrl
   descendantGroupsCount
   projectsCount
   groupMembersCount
   visibility
+  createdAt
+  updatedAt
   userPermissions {
     removeGroup
+    viewEditPage
   }
   maxAccessLevel {
     integerValue

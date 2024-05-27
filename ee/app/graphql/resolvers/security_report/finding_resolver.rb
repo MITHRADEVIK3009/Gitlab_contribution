@@ -8,11 +8,15 @@ module Resolvers
       alias_method :pipeline, :object
 
       argument :uuid, GraphQL::Types::String,
-               required: true,
-               description: 'UUID of the security report finding.'
+        required: true,
+        description: 'UUID of the security report finding.'
 
       def resolve(**args)
-        Security::FindingsFinder.new(pipeline, params: { uuid: args[:uuid], scope: 'all' }).execute&.findings&.first
+        if Feature.enabled?(:finding_resolver_use_pure_finder, pipeline.project)
+          Security::PureFindingsFinder.new(pipeline, params: { uuid: args[:uuid], scope: 'all' }).execute&.first
+        else
+          Security::FindingsFinder.new(pipeline, params: { uuid: args[:uuid], scope: 'all' }).execute&.findings&.first
+        end
       end
     end
   end

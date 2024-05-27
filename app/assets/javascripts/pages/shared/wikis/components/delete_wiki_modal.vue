@@ -1,5 +1,5 @@
 <script>
-import { GlButton, GlModal, GlModalDirective } from '@gitlab/ui';
+import { GlButton, GlIcon, GlDisclosureDropdownItem, GlModal, GlModalDirective } from '@gitlab/ui';
 import { escape } from 'lodash';
 import { s__, __, sprintf } from '~/locale';
 import { isTemplate } from '../utils';
@@ -8,22 +8,18 @@ export default {
   components: {
     GlModal,
     GlButton,
+    GlIcon,
+    GlDisclosureDropdownItem,
   },
   directives: {
     'gl-modal': GlModalDirective,
   },
+  inject: ['deleteWikiUrl', 'pageTitle', 'csrfToken', 'pagePersisted'],
   props: {
-    deleteWikiUrl: {
-      type: String,
-      required: true,
-    },
-    pageTitle: {
-      type: String,
-      required: true,
-    },
-    csrfToken: {
-      type: String,
-      required: true,
+    showAsDropdownItem: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   computed: {
@@ -63,6 +59,15 @@ export default {
         text: this.$options.i18n.cancelButtonText,
       };
     },
+    listItem() {
+      return {
+        text: this.deleteTemplateText,
+        extraAttrs: {
+          class: 'gl-text-red-500!',
+          'data-testid': 'page-delete-button',
+        },
+      };
+    },
   },
   methods: {
     onSubmit() {
@@ -86,8 +91,19 @@ export default {
 </script>
 
 <template>
-  <div class="d-inline-block">
+  <div v-if="pagePersisted">
+    <gl-disclosure-dropdown-item
+      v-if="showAsDropdownItem"
+      v-gl-modal="$options.modal.modalId"
+      :item="listItem"
+    >
+      <template #list-item>
+        <gl-icon name="remove" class="gl-mr-2 gl-text-red-500" />
+        {{ listItem.text }}
+      </template>
+    </gl-disclosure-dropdown-item>
     <gl-button
+      v-else
       v-gl-modal="$options.modal.modalId"
       category="secondary"
       variant="danger"

@@ -192,7 +192,7 @@ RSpec.describe User, feature_category: :system_access do
       end
     end
 
-    describe '.excluding_guests' do
+    describe '.excluding_guests_and_requests' do
       let!(:user_without_membership) { create(:user).id }
       let!(:project_guest_user)      { create(:project_member, :guest).user_id }
       let!(:project_reporter_user)   { create(:project_member, :reporter).user_id }
@@ -200,7 +200,7 @@ RSpec.describe User, feature_category: :system_access do
       let!(:group_reporter_user)     { create(:group_member, :reporter).user_id }
 
       it 'exclude users with a Guest role in a Project/Group' do
-        user_ids = described_class.excluding_guests.pluck(:id)
+        user_ids = described_class.excluding_guests_and_requests.pluck(:id)
 
         expect(user_ids).to include(project_reporter_user)
         expect(user_ids).to include(group_reporter_user)
@@ -1191,6 +1191,7 @@ RSpec.describe User, feature_category: :system_access do
     let_it_be(:guest_without_elevated_role) { create(:group_member, :guest, source: group, member_role: member_role_basic).user }
     let_it_be(:users_select) { 'SELECT "users".* FROM "users"' }
     let_it_be(:users_select_with_ignored_columns) { 'SELECT ("users"."\w+", )+("users"."\w+") FROM "users"' }
+    let_it_be(:user_with_access_request) { create(:group_member, :access_request, source: group).user }
 
     let(:expected_sql_regexp) do
       Regexp.new(
@@ -1220,6 +1221,7 @@ RSpec.describe User, feature_category: :system_access do
         expect(users).to include(regular_user)
         expect(users).to include(guest_with_elevated_role)
         expect(users).to include(guest_without_elevated_role)
+        expect(users).to include(user_with_access_request)
 
         expect(users).not_to include(bot_user)
         expect(users).not_to include(service_account)
@@ -1239,7 +1241,8 @@ RSpec.describe User, feature_category: :system_access do
            WHERE "members"."user_id" = "users"."id"
              AND \(members.access_level > 10
              OR "members"."access_level" = 10
-             AND "member_roles"."occupies_seat" = TRUE\)\)\)'.squish # allow_cross_joins_across_databases
+             AND "member_roles"."occupies_seat" = TRUE\)
+             AND "members"."requested_at" IS NULL\)\)'.squish # allow_cross_joins_across_databases
       end
 
       before do
@@ -1250,6 +1253,10 @@ RSpec.describe User, feature_category: :system_access do
       it 'validates the sql matches the specific index we have' do
         expect(users.to_sql.squish).to match(expected_sql_regexp),
           "query was changed. Please ensure query is covered with an index and adjust this test case"
+      end
+
+      it 'excludes users requesting access' do
+        expect(users).not_to include(user_with_access_request)
       end
 
       context 'with elevating role' do
@@ -3698,7 +3705,11 @@ RSpec.describe User, feature_category: :system_access do
 
         context 'when user has a duo pro seat' do
           before do
-            allow(user).to receive(:duo_pro_add_on_available?).and_return(true)
+            allow(::CloudConnector::AvailableServices)
+              .to receive_message_chain(:find_by_name, :allowed_for?)
+              .with(:duo_chat)
+              .with(user)
+              .and_return(true)
           end
 
           it { is_expected.to eq(result) }
@@ -3719,214 +3730,70 @@ RSpec.describe User, feature_category: :system_access do
           stub_feature_flags(duo_chat_requires_licensed_seat: false)
         end
 
-        context 'when GA feature flag is disabled' do
-          before do
-            stub_feature_flags(duo_chat_ga: false)
-          end
+        it { is_expected.to eq(result) }
 
-          context 'when ai features are enabled' do
-            include_context 'with ai features enabled for group'
+        it 'caches the result' do
+          group_with_ai_chat_enabled
 
-            it { is_expected.to eq(result) }
-
-            it 'caches the result' do
-              group_with_ai_chat_enabled
-
-              expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_chat_enabled'])).to eq(result)
-            end
-          end
-
-          context 'when ai features are not enabled' do
-            it { is_expected.to eq(false) }
-          end
-        end
-
-        context 'when ga feature flag is enabled' do
-          before do
-            stub_feature_flags(duo_chat_ga: true)
-          end
-
-          it { is_expected.to eq(result) }
-
-          it 'caches the result' do
-            group_with_ai_chat_enabled
-
-            expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_chat_enabled'])).to eq(result)
-          end
+          expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_chat_enabled'])).to eq(result)
         end
       end
     end
 
     context 'when member of a sub-group only' do
-      context 'when ga feature flag is disabled' do
+      context 'with eligible group' do
+        let(:group) { ultimate_group }
+
         before do
-          stub_feature_flags(duo_chat_ga: false)
+          ultimate_sub_group.add_guest(user)
         end
 
-        context 'with eligible group' do
-          include_context 'with ai features enabled for group'
-
-          context 'with eligible ultimate group' do
-            let(:group) { ultimate_group }
-
-            before do
-              ultimate_sub_group.add_guest(user)
-            end
-
-            it { is_expected.to eq(true) }
-          end
-
-          context 'with eligible group on premium' do
-            let(:group) { premium_group }
-
-            before do
-              premium_sub_group.add_guest(user)
-            end
-
-            it { is_expected.to eq(true) }
-          end
-        end
-
-        context 'with not eligible group' do
-          let(:group) { free_group }
-
-          before do
-            free_sub_group.add_guest(user)
-          end
-
-          it { is_expected.to eq(false) }
-        end
-
-        context 'with not eligible group on premium' do
-          let(:group) { premium_group }
-
-          before do
-            premium_sub_group.add_guest(user)
-          end
-
-          it { is_expected.to eq(false) }
-        end
+        it { is_expected.to eq(true) }
       end
 
-      context 'when ga feature flag is enabled' do
+      context 'with not eligible group' do
+        let(:group) { free_group }
+
         before do
-          stub_feature_flags(duo_chat_ga: true)
+          free_sub_group.add_guest(user)
         end
 
-        context 'with eligible group' do
-          let(:group) { ultimate_group }
-
-          before do
-            ultimate_sub_group.add_guest(user)
-          end
-
-          it { is_expected.to eq(true) }
-        end
-
-        context 'with not eligible group' do
-          let(:group) { free_group }
-
-          before do
-            free_sub_group.add_guest(user)
-          end
-
-          it { is_expected.to eq(false) }
-        end
+        it { is_expected.to eq(false) }
       end
     end
 
     context 'when member of a project only' do
-      context 'when ga feature flag is disabled' do
+      context 'with eligible group' do
+        let(:group) { ultimate_group }
+        let_it_be(:project) { create(:project, group: ultimate_group) }
+
         before do
-          stub_feature_flags(duo_chat_ga: false)
+          project.add_guest(user)
         end
 
-        context 'with eligible group' do
-          include_context 'with ai features enabled for group'
-
-          let(:group) { ultimate_group }
-          let_it_be(:project) { create(:project, group: ultimate_group) }
-
-          before do
-            project.add_guest(user)
-          end
-
-          it { is_expected.to eq(true) }
-        end
-
-        context 'with eligible premium group' do
-          include_context 'with ai features enabled for group'
-
-          let(:group) { premium_group }
-          let_it_be(:project) { create(:project, group: premium_group) }
-
-          before do
-            project.add_guest(user)
-          end
-
-          it { is_expected.to eq(true) }
-        end
-
-        context 'with non-eligible premium group' do
-          let(:group) { premium_group }
-          let_it_be(:project) { create(:project, group: premium_group) }
-
-          before do
-            project.add_guest(user)
-          end
-
-          it { is_expected.to eq(false) }
-        end
-
-        context 'with not eligible group' do
-          let(:group) { free_group }
-          let_it_be(:project) { create(:project, group: free_group) }
-
-          before do
-            project.add_guest(user)
-          end
-
-          it { is_expected.to eq(false) }
-        end
+        it { is_expected.to eq(true) }
       end
 
-      context 'when ga feature flag is enabled' do
+      context 'with eligible premium group' do
+        let(:group) { premium_group }
+        let_it_be(:project) { create(:project, group: premium_group) }
+
         before do
-          stub_feature_flags(duo_chat_ga: true)
+          project.add_guest(user)
         end
 
-        context 'with eligible group' do
-          let(:group) { ultimate_group }
-          let_it_be(:project) { create(:project, group: ultimate_group) }
+        it { is_expected.to eq(true) }
+      end
 
-          before do
-            project.add_guest(user)
-          end
+      context 'with not eligible group' do
+        let(:group) { free_group }
+        let_it_be(:project) { create(:project, group: free_group) }
 
-          it { is_expected.to eq(true) }
+        before do
+          project.add_guest(user)
         end
 
-        context 'with eligible premium group' do
-          let(:group) { premium_group }
-          let_it_be(:project) { create(:project, group: premium_group) }
-
-          before do
-            project.add_guest(user)
-          end
-
-          it { is_expected.to eq(true) }
-        end
-
-        context 'with not eligible group' do
-          let(:group) { free_group }
-          let_it_be(:project) { create(:project, group: free_group) }
-
-          before do
-            project.add_guest(user)
-          end
-
-          it { is_expected.to eq(false) }
-        end
+        it { is_expected.to eq(false) }
       end
     end
   end
@@ -4007,14 +3874,6 @@ RSpec.describe User, feature_category: :system_access do
 
             expect(Rails.cache.fetch(['users', user.id, 'group_ids_with_ai_chat_enabled'])).to eq(result)
           end
-        end
-
-        context 'when duo_chat_ga feature flag is disaabled and ai features are not enabled' do
-          before do
-            stub_feature_flags(duo_chat_ga: false)
-          end
-
-          it { is_expected.to eq([]) }
         end
       end
     end

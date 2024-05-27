@@ -1,5 +1,6 @@
 <script>
 import { GlBadge, GlButton, GlModalDirective, GlTooltipDirective, GlIcon } from '@gitlab/ui';
+import { InternalEvents } from '~/tracking';
 import { __, s__, sprintf } from '~/locale';
 import { isLoggedIn } from '~/lib/utils/common_utils';
 import {
@@ -16,6 +17,8 @@ import MergeRequestMenu from './merge_request_menu.vue';
 import UserMenu from './user_menu.vue';
 import SuperSidebarToggle from './super_sidebar_toggle.vue';
 import { SEARCH_MODAL_ID } from './global_search/constants';
+
+const trackingMixin = InternalEvents.mixin();
 
 export default {
   // "GitLab Next" is a proper noun, so don't translate "Next"
@@ -56,7 +59,7 @@ export default {
     GlTooltip: GlTooltipDirective,
     GlModal: GlModalDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
+  mixins: [glFeatureFlagsMixin(), trackingMixin],
   inject: ['isImpersonating'],
   props: {
     hasCollapseButton: {
@@ -80,6 +83,9 @@ export default {
   computed: {
     mergeRequestTotalCount() {
       return userCounts.assigned_merge_requests + userCounts.review_requested_merge_requests;
+    },
+    mergeRequestMenuComponent() {
+      return this.sidebarData.merge_request_menu ? 'merge-request-menu' : 'div';
     },
   },
   created() {
@@ -165,7 +171,8 @@ export default {
         data-track-label="issues_link"
         data-track-property="nav_core_menu"
       />
-      <merge-request-menu
+      <component
+        :is="mergeRequestMenuComponent"
         class="gl-flex-basis-third gl-display-block!"
         :items="sidebarData.merge_request_menu"
         @shown="mrMenuShown = true"
@@ -175,6 +182,7 @@ export default {
           v-gl-tooltip:super-sidebar.bottom="mrMenuShown ? '' : $options.i18n.mergeRequests"
           class="gl-w-full"
           icon="merge-request-open"
+          :href="sidebarData.merge_request_dashboard_path"
           :count="mergeRequestTotalCount"
           :label="$options.i18n.mergeRequests"
           data-testid="merge-requests-shortcut-button"
@@ -182,7 +190,7 @@ export default {
           data-track-label="merge_requests_menu"
           data-track-property="nav_core_menu"
         />
-      </merge-request-menu>
+      </component>
       <counter
         v-gl-tooltip:super-sidebar.bottom="$options.i18n.todoList"
         class="gl-flex-basis-third shortcuts-todos js-todos-count"
@@ -202,6 +210,7 @@ export default {
       v-gl-modal="$options.SEARCH_MODAL_ID"
       class="user-bar-button gl-display-block gl-py-3 gl-bg-gray-10 gl-rounded-base gl-text-gray-900 gl-border-none gl-line-height-1 gl-w-full"
       data-testid="super-sidebar-search-button"
+      @click="trackEvent('click_search_button_to_activate_command_palette')"
     >
       <gl-icon name="search" />
       {{ $options.i18n.searchBtnText }}

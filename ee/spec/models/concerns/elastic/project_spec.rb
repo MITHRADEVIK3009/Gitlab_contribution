@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe Project, :elastic_delete_by_query, feature_category: :global_search do
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    stub_feature_flags(search_uses_match_queries: false)
   end
 
   let(:schema_version) { 2402 }
@@ -116,22 +117,6 @@ RSpec.describe Project, :elastic_delete_by_query, feature_category: :global_sear
               options: { project_ids: :any }).total_count).to eq(expected_count)
           end
         end
-
-        context 'feature flag is enabled' do
-          before do
-            stub_feature_flags(elasticsearch_use_or_default_operator: true)
-          end
-
-          include_examples 'use correct default_operator', :or
-        end
-
-        context 'feature flag is disabled' do
-          before do
-            stub_feature_flags(elasticsearch_use_or_default_operator: false)
-          end
-
-          include_examples 'use correct default_operator', :and
-        end
       end
     end
   end
@@ -192,86 +177,65 @@ RSpec.describe Project, :elastic_delete_by_query, feature_category: :global_sear
   describe '.as_indexed_json' do
     let_it_be(:project) { create(:project) }
 
-    context 'when the migrate_projects_to_separate_index migration has not finished' do
-      before do
-        set_elasticsearch_migration_to(:migrate_projects_to_separate_index, including: false)
-        ensure_elasticsearch_index!
-      end
-
-      it 'returns json with all needed elements' do
-        expected_hash = project.attributes.extract!(
-          'id',
-          'name',
-          'path',
-          'description',
-          'namespace_id',
-          'created_at',
-          'archived',
-          'updated_at',
-          'visibility_level',
-          'last_activity_at'
-        ).merge({
-          'ci_catalog' => project.catalog_resource.present?,
-          'join_field' => project.es_type,
-          'type' => project.es_type,
-          'schema_version' => schema_version,
-          'traversal_ids' => project.elastic_namespace_ancestry,
-          'name_with_namespace' => project.full_name,
-          'path_with_namespace' => project.full_path
-        })
-
-        expected_hash.merge!(
-          project.project_feature.attributes.extract!(
-            'issues_access_level',
-            'merge_requests_access_level',
-            'snippets_access_level',
-            'wiki_access_level',
-            'repository_access_level'
-          )
-        )
-
-        expect(project.__elasticsearch__.as_indexed_json).to eq(expected_hash)
-      end
+    before do
+      ensure_elasticsearch_index!
     end
 
-    context 'when the migrate_projects_to_separate_index migration has finished' do
-      before do
-        set_elasticsearch_migration_to(:migrate_projects_to_separate_index, including: true)
-        ensure_elasticsearch_index!
-      end
+    it 'returns json with all needed elements' do
+      expected_hash = project.attributes.extract!(
+        'id',
+        'name',
+        'path',
+        'description',
+        'namespace_id',
+        'created_at',
+        'archived',
+        'updated_at',
+        'visibility_level',
+        'last_activity_at',
+        'mirror',
+        'star_count'
+      ).merge({
+        'ci_catalog' => project.catalog_resource.present?,
+        'type' => project.es_type,
+        'schema_version' => schema_version,
+        'traversal_ids' => project.elastic_namespace_ancestry,
+        'name_with_namespace' => project.full_name,
+        'path_with_namespace' => project.full_path,
+        'forked' => false,
+        'owner_id' => project.owner.id,
+        'repository_languages' => project.repository_languages.map(&:name),
+        'last_repository_updated_date' => project.last_repository_updated_at
+      })
 
-      it 'returns json with all needed elements' do
-        expected_hash = project.attributes.extract!(
-          'id',
-          'name',
-          'path',
-          'description',
-          'namespace_id',
-          'created_at',
-          'archived',
-          'updated_at',
-          'visibility_level',
-          'last_activity_at'
-        ).merge({
-          'ci_catalog' => project.catalog_resource.present?,
-          'type' => project.es_type,
-          'schema_version' => schema_version,
-          'traversal_ids' => project.elastic_namespace_ancestry,
-          'name_with_namespace' => project.full_name,
-          'path_with_namespace' => project.full_path
-        })
-
-        expect(project.__elasticsearch__.as_indexed_json).to eq(expected_hash)
-      end
+      expect(project.__elasticsearch__.as_indexed_json).to eq(expected_hash)
     end
 
-    context 'when the add_ci_catalog_to_project migration has not finished' do
+    context 'when add_count_fields_to_projects is not finished' do
       before do
-        set_elasticsearch_migration_to(:add_ci_catalog_to_project, including: false)
+        set_elasticsearch_migration_to(:add_count_fields_to_projects, including: false)
       end
 
       it 'does not include the ci_catalog field' do
-        expect(project.__elasticsearch__.as_indexed_json).not_to have_key('ci_catalog')
+        as_indexed_json = project.__elasticsearch__.as_indexed_json
+
+        expect(as_indexed_json).not_to have_key('star_count')
+        expect(as_indexed_json).not_to have_key('last_repository_updated_date')
+      end
+    end
+
+    context 'when add_fields_to_projects_index is not finished' do
+      before do
+        set_elasticsearch_migration_to(:add_fields_to_projects_index, including: false)
+      end
+
+      it 'does not include the ci_catalog field' do
+        as_indexed_json = project.__elasticsearch__.as_indexed_json
+
+        expect(as_indexed_json).not_to have_key('mirror')
+        expect(as_indexed_json).not_to have_key('forked')
+        expect(as_indexed_json).not_to have_key('owner_id')
+        expect(as_indexed_json).not_to have_key('repository_languages')
       end
     end
   end

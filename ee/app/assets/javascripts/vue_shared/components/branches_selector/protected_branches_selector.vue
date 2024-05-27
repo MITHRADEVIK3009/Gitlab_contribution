@@ -1,5 +1,10 @@
 <script>
-import { GlCollapsibleListbox, GlDropdownDivider, GlDropdownItem } from '@gitlab/ui';
+import {
+  GlCollapsibleListbox,
+  GlDropdownDivider,
+  GlDropdownItem,
+  GlTooltipDirective,
+} from '@gitlab/ui';
 import { debounce } from 'lodash';
 import Api from 'ee/api';
 import { __ } from '~/locale';
@@ -16,6 +21,9 @@ export default {
     GlCollapsibleListbox,
     GlDropdownDivider,
     GlDropdownItem,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
   },
   props: {
     projectId: {
@@ -227,6 +235,7 @@ export default {
 <template>
   <gl-collapsible-listbox
     ref="branches"
+    v-gl-tooltip
     :items="branchesItems"
     block
     :class="{ 'is-invalid': isInvalid }"
@@ -237,6 +246,7 @@ export default {
     searchable
     :searching="searching"
     :selected="selectedBranchName"
+    :title="toggleText"
     @search="handleSearch"
     @select="handleSelect"
   >
@@ -248,7 +258,7 @@ export default {
       <gl-dropdown-item
         v-if="allowAllBranchesOption"
         data-testid="all-branches-option"
-        class="gl-list-style-none"
+        class="gl-list-none"
         :is-check-item="true"
         :is-checked="isSelected($options.ALL_BRANCHES.name)"
         @click="handleFooterClick($options.ALL_BRANCHES.name)"
@@ -258,7 +268,7 @@ export default {
       <gl-dropdown-item
         v-if="allowAllProtectedBranchesOption"
         data-testid="all-protected-branches-option"
-        class="gl-list-style-none"
+        class="gl-list-none"
         :is-check-item="true"
         :is-checked="isSelected($options.ALL_PROTECTED_BRANCHES.name)"
         @click="handleFooterClick($options.ALL_PROTECTED_BRANCHES.name)"

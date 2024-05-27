@@ -25,11 +25,14 @@ module EE
         before_action :verify_namespace_plan_check_enabled, only: [:namespace_storage]
         before_action :indexing_status, only: [:advanced_search]
 
+        before_action :push_disable_private_profiles_feature, only: [:general]
+
         feature_category :sm_provisioning, [:seat_link_payload]
         feature_category :source_code_management, [:templates]
         feature_category :global_search, [:advanced_search]
         feature_category :software_composition_analysis, [:security_and_compliance]
         feature_category :consumables_cost_management, [:namespace_storage]
+        feature_category :product_analytics_data_management, [:analytics]
         urgency :low, [:advanced_search, :seat_link_payload]
 
         def elasticsearch_reindexing_task
@@ -118,7 +121,6 @@ module EE
           custom_file_templates: :file_template_project_id,
           default_project_deletion_protection: :default_project_deletion_protection,
           adjourned_deletion_for_projects_and_groups: :deletion_adjourned_period,
-          required_ci_templates: :required_instance_ci_template,
           disable_name_update_for_users: :updating_name_disabled_for_users,
           package_forwarding: [:npm_package_requests_forwarding,
                                :lock_npm_package_requests_forwarding,
@@ -176,6 +178,14 @@ module EE
         attrs << :new_user_signups_cap
         attrs << :namespace_storage_forks_cost_factor
 
+        if License.feature_available?(:code_owner_approval_required)
+          defaults = attrs.find do |item|
+            item.is_a?(Hash) && item.key?(:default_branch_protection_defaults)
+          end
+
+          defaults[:default_branch_protection_defaults] << :code_owner_approval_required
+        end
+
         attrs
       end
       # rubocop:enable Metrics/PerceivedComplexity
@@ -192,6 +202,15 @@ module EE
           end
           format.json { render json: data.to_json }
         end
+      end
+
+      def analytics
+        not_found if !::License.feature_available?(:product_analytics) ||
+          ::Feature.disabled?(:product_analytics_admin_settings)
+      end
+
+      def push_disable_private_profiles_feature
+        push_licensed_feature(:disable_private_profiles) if ::Feature.enabled?(:disallow_private_profiles)
       end
 
       private

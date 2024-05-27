@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature_category: :global_search do
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    stub_feature_flags(search_uses_match_queries: false)
   end
 
   let_it_be(:user) { create(:user) }
@@ -282,10 +283,6 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
     end
 
     context 'when blob is a group level result' do
-      before do
-        set_elasticsearch_migration_to(:migrate_wikis_to_separate_index, including: true)
-      end
-
       let_it_be(:group) { create(:group) }
       let_it_be(:source) do
         {
@@ -375,17 +372,16 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
       expect(count).to eq(2)
     end
 
-    context 'filtering' do
-      let!(:project) { create(:project, :public) }
-      let!(:closed_result) { create(:issue, :closed, project: project, title: 'foo closed') }
-      let!(:opened_result) { create(:issue, :opened, project: project, title: 'foo opened') }
-      let!(:confidential_result) { create(:issue, :confidential, project: project, title: 'foo confidential') }
+    context 'when filtering' do
+      let_it_be(:project) { create(:project, :public, developers: [user]) }
+      let_it_be(:closed_result) { create(:issue, :closed, project: project, title: 'foo closed') }
+      let_it_be(:opened_result) { create(:issue, :opened, project: project, title: 'foo opened') }
+      let_it_be(:confidential_result) { create(:issue, :confidential, project: project, title: 'foo confidential') }
 
       let(:results) { described_class.new(user, 'foo', [project.id], filters: filters) }
 
       before do
-        project.add_developer(user)
-
+        ::Elastic::ProcessInitialBookkeepingService.backfill_projects!(project)
         ensure_elasticsearch_index!
       end
 
@@ -395,13 +391,16 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
 
       context 'for projects' do
         let_it_be(:group) { create(:group) }
-        let!(:unarchived_result) { create(:project, :public, group: group) }
-        let!(:archived_result) { create(:project, :archived, :public, group: group) }
+        let_it_be(:unarchived_result) { create(:project, :public, group: group) }
+        let_it_be(:archived_result) { create(:project, :archived, :public, group: group) }
+
         let(:scope) { 'projects' }
         let(:results) { described_class.new(user, '*', [unarchived_result.id, archived_result.id], filters: filters) }
 
         it_behaves_like 'search results filtered by archived' do
           before do
+            ::Elastic::ProcessBookkeepingService.track!(unarchived_result)
+            ::Elastic::ProcessBookkeepingService.track!(archived_result)
             ensure_elasticsearch_index!
           end
         end
@@ -1197,7 +1196,6 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
       let_it_be(:group_project_wiki) { create(:project_wiki, project: group_project, user: user) }
 
       before do
-        set_elasticsearch_migration_to(:migrate_wikis_to_separate_index, including: true)
         [parent_group_wiki, sub_group_wiki, group_project_wiki].each do |wiki|
           wiki.create_page('index_page', 'term')
           wiki.index_wiki_blobs
@@ -1261,60 +1259,80 @@ RSpec.describe Gitlab::Elastic::SearchResults, :elastic_delete_by_query, feature
       private_project2.project_members.create!(user: user, access_level: ProjectMember::DEVELOPER)
     end
 
-    context 'issues' do
-      it 'finds right set of issues' do
-        issue_1 = create :issue, project: internal_project, title: "Internal project"
-        create :issue, project: private_project1, title: "Private project"
-        issue_3 = create :issue, project: private_project2, title: "Private project where I'm a member"
-        issue_4 = create :issue, project: public_project, title: "Public project"
+    context 'for issues' do
+      shared_examples 'issues respect visibility' do
+        it 'finds right set of issues' do
+          issue_1 = create :issue, project: internal_project, title: "Internal project"
+          create :issue, project: private_project1, title: "Private project"
+          issue_3 = create :issue, project: private_project2, title: "Private project where I'm a member"
+          issue_4 = create :issue, project: public_project, title: "Public project"
 
-        ensure_elasticsearch_index!
+          ensure_elasticsearch_index!
 
-        # Authenticated search
-        results = described_class.new(user, 'project', limit_project_ids)
-        issues = results.objects('issues')
+          # Authenticated search
+          results = described_class.new(user, 'project', limit_project_ids)
+          issues = results.objects('issues')
 
-        expect(issues).to include issue_1
-        expect(issues).to include issue_3
-        expect(issues).to include issue_4
-        expect(results.issues_count).to eq 3
+          expect(issues).to include issue_1
+          expect(issues).to include issue_3
+          expect(issues).to include issue_4
+          expect(results.issues_count).to eq 3
 
-        # Unauthenticated search
-        results = described_class.new(nil, 'project', [])
-        issues = results.objects('issues')
+          # Unauthenticated search
+          results = described_class.new(nil, 'project', [])
+          issues = results.objects('issues')
 
-        expect(issues).to include issue_4
-        expect(results.issues_count).to eq 1
+          expect(issues).to include issue_4
+          expect(results.issues_count).to eq 1
+        end
+
+        context 'when different issue descriptions', :aggregate_failures do
+          let(:examples) do
+            code_examples.merge(
+              'screen' => 'Screenshots or screen recordings',
+              'problem' => 'Problem to solve'
+            )
+          end
+
+          include_context 'with code examples' do
+            before do
+              examples.values.uniq.each do |description|
+                sha = Digest::SHA256.hexdigest(description)
+                create :issue, project: private_project2, title: sha, description: description
+              end
+
+              ensure_elasticsearch_index!
+            end
+
+            it 'finds all examples' do
+              examples.each do |search_term, description|
+                sha = Digest::SHA256.hexdigest(description)
+
+                results = described_class.new(user, search_term, limit_project_ids)
+                issues = results.objects('issues')
+                expect(issues.map(&:title)).to include(sha), "failed to find #{search_term}"
+              end
+            end
+          end
+        end
       end
 
-      context 'when different issue descriptions', :aggregate_failures do
-        let(:examples) do
-          code_examples.merge(
-            'screen' => 'Screenshots or screen recordings',
-            'problem' => 'Problem to solve'
-          )
+      it_behaves_like 'issues respect visibility'
+
+      context 'when search_uses_match_queries flag is false' do
+        before do
+          stub_feature_flags(search_uses_match_queries: false)
         end
 
-        include_context 'with code examples' do
-          before do
-            examples.values.uniq.each do |description|
-              sha = Digest::SHA256.hexdigest(description)
-              create :issue, project: private_project2, title: sha, description: description
-            end
+        it_behaves_like 'issues respect visibility'
+      end
 
-            ensure_elasticsearch_index!
-          end
-
-          it 'finds all examples' do
-            examples.each do |search_term, description|
-              sha = Digest::SHA256.hexdigest(description)
-
-              results = described_class.new(user, search_term, limit_project_ids)
-              issues = results.objects('issues')
-              expect(issues.map(&:title)).to include(sha), "failed to find #{search_term}"
-            end
-          end
+      context 'when search_query_builder feature flag is false' do
+        before do
+          stub_feature_flags(search_query_builder: false)
         end
+
+        it_behaves_like 'issues respect visibility'
       end
     end
 

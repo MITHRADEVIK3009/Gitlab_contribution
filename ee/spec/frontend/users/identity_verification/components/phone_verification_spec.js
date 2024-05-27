@@ -30,12 +30,7 @@ describe('Phone Verification component', () => {
   const DEFAULT_PROVIDE = {
     verificationStatePath: '/users/identity_verification/verification_state',
     offerPhoneNumberExemption: true,
-    phoneNumber: {
-      enableArkoseChallenge: true,
-      showArkoseChallenge: true,
-      showRecaptchaChallenge: true,
-    },
-    glFeatures: { autoRequestPhoneNumberVerificationExemption: true },
+    phoneNumber: undefined,
   };
 
   const findInternationalPhoneInput = () => wrapper.findComponent(InternationalPhoneInput);
@@ -43,7 +38,7 @@ describe('Phone Verification component', () => {
   const findPhoneExemptionLink = () =>
     wrapper.findByText(s__('IdentityVerification|Verify with a credit card instead?'));
 
-  const findCaptcha = () => wrapper.findComponent(Captcha);
+  const findCaptcha = () => findInternationalPhoneInput().findComponent(Captcha);
 
   const createComponent = (provide = {}, props = {}) => {
     wrapper = shallowMountExtended(PhoneVerification, {
@@ -51,7 +46,7 @@ describe('Phone Verification component', () => {
         ...DEFAULT_PROVIDE,
         ...provide,
       },
-      propsData: props,
+      propsData: { requireChallenge: true, ...props },
     });
   };
 
@@ -248,10 +243,18 @@ describe('Phone Verification component', () => {
       expect(findCaptcha().exists()).toBe(true);
 
       expect(findCaptcha().props()).toMatchObject({
-        enableArkoseChallenge: true,
         showArkoseChallenge: true,
-        showRecaptchaChallenge: true,
         verificationAttempts: 0,
+      });
+    });
+
+    describe('when requireChallenge prop is false', () => {
+      it('passes it as a prop to phone verification captcha component', () => {
+        createComponent({}, { requireChallenge: false });
+
+        expect(findCaptcha().props()).toMatchObject({
+          showArkoseChallenge: false,
+        });
       });
     });
 
@@ -392,16 +395,6 @@ describe('Phone Verification component', () => {
         expect(pollRequest).toHaveBeenCalledTimes(1);
         expect(pollStop).toHaveBeenCalledTimes(1);
         expect(wrapper.emitted('set-verification-state')).toBeUndefined();
-      });
-    });
-
-    describe('when autoRequestPhoneNumberVerificationExemption feature flag is disabled', () => {
-      it('does not start', () => {
-        setupComponent({ glFeatures: { autoRequestPhoneNumberVerificationExemption: false } });
-
-        jest.advanceTimersByTime(5000);
-
-        expect(pollRequest).not.toHaveBeenCalled();
       });
     });
   });

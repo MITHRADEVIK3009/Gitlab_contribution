@@ -19,7 +19,7 @@ module QA
       end
 
       let(:vulnerability_name) do
-        'Authentication Request Identified'
+        'Content-Security-Policy analysis'
       end
 
       let(:scan_name) do

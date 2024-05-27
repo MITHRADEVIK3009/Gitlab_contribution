@@ -40,6 +40,10 @@ export default {
     GlCountdown,
   },
   inject: {
+    phoneSendCodePath: {
+      type: String,
+      required: true,
+    },
     phoneNumber: {
       default: {
         country: DEFAULT_COUNTRY,
@@ -170,7 +174,7 @@ export default {
       const { countryId, internationalDialCode, inputPhoneNumber } = this;
 
       axios
-        .post(this.phoneNumber.sendCodePath, {
+        .post(this.phoneSendCodePath, {
           country: countryId,
           international_dial_code: internationalDialCode,
           phone_number: inputPhoneNumber,
@@ -259,7 +263,7 @@ export default {
         :items="filteredCountries"
         fluid-width
         :toggle-text="countryDropdownToggleText"
-        toggle-class="gl-inset-border-1-gray-400!"
+        toggle-class="!gl-shadow-inner-1-gray-400"
         data-testid="country-form-select"
         searchable
         block

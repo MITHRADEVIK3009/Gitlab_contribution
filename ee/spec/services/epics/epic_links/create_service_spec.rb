@@ -212,7 +212,7 @@ RSpec.describe Epics::EpicLinks::CreateService, feature_category: :portfolio_man
             context 'when total children count after adding would exceed limit' do
               let(:expected_error) do
                 "You cannot add any more epics. This epic already has maximum "\
-                "number of child epics."
+                "number of child issues & epics."
               end
 
               let(:expected_code) { 409 }
@@ -365,6 +365,34 @@ RSpec.describe Epics::EpicLinks::CreateService, feature_category: :portfolio_man
 
           include_examples 'returns success'
           include_examples 'system notes created'
+
+          context 'when parent has inherited dates' do
+            let_it_be(:other_parent) do
+              create(
+                :epic, group: group, start_date: 1.day.ago, due_date: 1.day.from_now,
+                start_date_is_fixed: false, due_date_is_fixed: false
+              )
+            end
+
+            let_it_be(:epic_to_add) do
+              create(:epic, group: group, start_date: 1.day.ago, due_date: 1.day.from_now, parent: other_parent)
+            end
+
+            before do
+              epic.update!(start_date: nil, due_date: nil, start_date_is_fixed: false, due_date_is_fixed: false)
+            end
+
+            it 'updates the parent dates' do
+              expect { subject }.to change { epic.reload.children.count }.by(1)
+                                .and change { epic.start_date }.from(nil).to(epic_to_add.start_date)
+                                .and change { epic.due_date }.from(nil).to(epic_to_add.due_date)
+                                .and change { epic.start_date_sourcing_epic_id }.from(nil).to(epic_to_add.id)
+                                .and change { epic.due_date_sourcing_epic_id }.from(nil).to(epic_to_add.id)
+                                .and change { other_parent.reload.children.count }.by(-1)
+                                .and change { other_parent.start_date }.from(epic_to_add.start_date).to(nil)
+                                .and change { other_parent.due_date }.from(epic_to_add.due_date).to(nil)
+            end
+          end
         end
 
         context 'when an epic from a subgroup is given' do
@@ -442,6 +470,28 @@ RSpec.describe Epics::EpicLinks::CreateService, feature_category: :portfolio_man
               ActiveRecord::QueryRecorder.new { add_epic(new_epics.map { |epic| epic.to_reference(full: true) }) }
             end.not_to exceed_query_limit(control).with_threshold(8)
           end
+
+          context 'when parent has inherited dates' do
+            let_it_be(:epic_to_add) do
+              create(:epic, group: group, start_date: 5.days.ago, due_date: 3.days.from_now)
+            end
+
+            let_it_be(:another_epic) do
+              create(:epic, group: group, start_date: 3.days.ago, due_date: 5.days.from_now)
+            end
+
+            before do
+              epic.update!(start_date: nil, due_date: nil, start_date_is_fixed: false, due_date_is_fixed: false)
+            end
+
+            it 'updates the parent dates' do
+              expect { subject }.to change { epic.reload.children.count }.by(2)
+                                .and change { epic.start_date }.from(nil).to(epic_to_add.start_date)
+                                .and change { epic.due_date }.from(nil).to(another_epic.due_date)
+                                .and change { epic.start_date_sourcing_epic_id }.from(nil).to(epic_to_add.id)
+                                .and change { epic.due_date_sourcing_epic_id }.from(nil).to(another_epic.id)
+            end
+          end
         end
 
         context 'when at least one epic is still not assigned to the parent epic' do
@@ -506,7 +556,8 @@ RSpec.describe Epics::EpicLinks::CreateService, feature_category: :portfolio_man
         let_it_be(:parent_epic) { create(:epic, group: group, issue_id: parent_work_item.id) }
         let_it_be(:child_epic) { create(:epic, group: group, issue_id: child_work_item.id, title: 'The child epic') }
 
-        let(:params) { { issuable_references: [child_epic.to_reference] } }
+        let(:synced_epic_param) { false }
+        let(:params) { { issuable_references: [child_epic.to_reference], synced_epic: synced_epic_param } }
 
         subject(:create_link) { described_class.new(parent_epic, user, params).execute }
 
@@ -636,17 +687,39 @@ RSpec.describe Epics::EpicLinks::CreateService, feature_category: :portfolio_man
           it_behaves_like 'rollback changes when creation fails'
         end
 
-        context 'when sync_epic_to_work_item feature flag is disabled' do
-          before do
-            stub_feature_flags(sync_epic_to_work_item: false)
+        context 'when synced_epic parameter is true' do
+          let(:synced_epic_param) { true }
+
+          it 'does not try to create a synced work item parent link' do
+            expect(::WorkItems::ParentLinks::CreateService).not_to receive(:new)
+
+            create_link
           end
 
-          it 'create relationship only for the epic' do
-            expect { create_link }.to change { parent_epic.children.count }.by(1)
-              .and(not_change { WorkItems::ParentLink.count })
+          it 'does not create system notes' do
+            expect(SystemNoteService).not_to receive(:change_epics_relation)
+            expect(SystemNoteService).not_to receive(:move_child_epic_to_new_parent)
 
-            expect(parent_epic.reload.children).to include(child_epic)
-            expect(parent_work_item.reload.work_item_children).to be_empty
+            create_link
+          end
+
+          it 'does not call Epics::UpdateDatesService' do
+            expect(Epics::UpdateDatesService).not_to receive(:new)
+
+            create_link
+          end
+
+          context 'when work_items_rolledup_dates feature flag is disabled' do
+            before do
+              allow(::Epics::UpdateDatesService).to receive(:new).and_call_original
+              stub_feature_flags(work_items_rolledup_dates: false)
+            end
+
+            it 'calls Epics::UpdateDatesService' do
+              expect(::Epics::UpdateDatesService).to receive(:new).with([parent_epic, child_epic])
+
+              create_link
+            end
           end
         end
       end

@@ -172,6 +172,14 @@ FactoryBot.define do
       manual
     end
 
+    trait :with_manual_confirmation do
+      options do
+        {
+          manual_confirmation: 'Please confirm. Do you want to proceed?'
+        }
+      end
+    end
+
     trait :retryable do
       success
     end
@@ -311,6 +319,20 @@ FactoryBot.define do
 
       after(:create) do |build|
         ::Ci::RunningBuild.upsert_build!(build)
+      end
+    end
+
+    trait :pages do
+      ref { "HEAD" }
+      name { 'pages' }
+
+      after(:create) do |build, _evaluator|
+        file = fixture_file_upload("spec/fixtures/pages.zip")
+        metadata = fixture_file_upload("spec/fixtures/pages.zip.meta")
+
+        create(:ci_job_artifact, :correct_checksum, file: file, job: build)
+        create(:ci_job_artifact, file_type: :metadata, file_format: :gzip, file: metadata, job: build)
+        build.reload
       end
     end
 

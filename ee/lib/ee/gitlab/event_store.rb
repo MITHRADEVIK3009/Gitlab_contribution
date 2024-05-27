@@ -26,18 +26,20 @@ module EE
           store.subscribe ::Security::Scans::PurgeByJobIdWorker, to: ::Ci::JobArtifactsDeletedEvent
           store.subscribe ::Geo::CreateRepositoryUpdatedEventWorker,
             to: ::Repositories::KeepAroundRefsCreatedEvent,
-            if: -> (_) { ::Gitlab::Geo.primary? }
+            if: ->(_) { ::Gitlab::Geo.primary? }
           store.subscribe ::MergeRequests::StreamApprovalAuditEventWorker, to: ::MergeRequests::ApprovedEvent
           store.subscribe ::MergeRequests::CreateApprovalsResetNoteWorker, to: ::MergeRequests::ApprovalsResetEvent
           store.subscribe ::PullMirrors::ReenableConfigurationWorker, to: ::GitlabSubscriptions::RenewedEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker,
             to: ::MergeRequests::ExternalStatusCheckPassedEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::UnblockedStateEvent
+          store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker,
+            to: ::MergeRequests::OverrideRequestedChangesStateEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::ApprovedEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::DraftStateChangeEvent
           store.subscribe ::Search::ElasticDefaultBranchChangedWorker,
             to: ::Repositories::DefaultBranchChangedEvent,
-            if: -> (_) { ::Gitlab::CurrentSettings.elasticsearch_indexing? }
+            if: ->(_) { ::Gitlab::CurrentSettings.elasticsearch_indexing? }
           store.subscribe ::Search::Zoekt::DefaultBranchChangedWorker, to: ::Repositories::DefaultBranchChangedEvent
           store.subscribe ::PackageMetadata::GlobalAdvisoryScanWorker, to: ::PackageMetadata::IngestedAdvisoryEvent
           store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::NamespaceSettings::AiRelatedSettingsChangedEvent
@@ -51,12 +53,17 @@ module EE
             to: ::ProjectAuthorizations::AuthorizationsAddedEvent
           store.subscribe ::Security::RefreshComplianceFrameworkSecurityPoliciesWorker,
             to: ::Projects::ComplianceFrameworkChangedEvent
+          store.subscribe ::AppSec::ContainerScanning::ScanImageWorker,
+            to: ::ContainerRegistry::ImagePushedEvent,
+            delay: 1.minute,
+            if: ->(event) { ::AppSec::ContainerScanning::ScanImageWorker.dispatch?(event) }
 
           register_threat_insights_subscribers(store)
 
           subscribe_to_epic_events(store)
           subscribe_to_external_issue_links_events(store)
           subscribe_to_work_item_events(store)
+          subscribe_to_milestone_events(store)
         end
 
         def register_threat_insights_subscribers(store)
@@ -73,15 +80,13 @@ module EE
           store.subscribe ::WorkItems::ValidateEpicWorkItemSyncWorker,
             to: ::Epics::EpicCreatedEvent,
             if: ->(event) {
-                  ::Feature.enabled?(:validate_epic_work_item_sync, ::Group.actor_from_id(event.data[:group_id])) &&
-                    ::Epic.has_work_item.id_in(event.data[:id]).exists?
-                }
+              ::Feature.enabled?(:validate_epic_work_item_sync, ::Group.actor_from_id(event.data[:group_id]))
+            }
           store.subscribe ::WorkItems::ValidateEpicWorkItemSyncWorker,
             to: ::Epics::EpicUpdatedEvent,
             if: ->(event) {
-                  ::Feature.enabled?(:validate_epic_work_item_sync, ::Group.actor_from_id(event.data[:group_id])) &&
-                    ::Epic.has_work_item.id_in(event.data[:id]).exists?
-                }
+              ::Feature.enabled?(:validate_epic_work_item_sync, ::Group.actor_from_id(event.data[:group_id]))
+            }
         end
 
         def subscribe_to_external_issue_links_events(store)
@@ -106,6 +111,31 @@ module EE
           store.subscribe ::WorkItems::RolledupDates::UpdateRolledupDatesEventHandler,
             to: ::WorkItems::WorkItemUpdatedEvent, if: ->(event) {
               ::WorkItems::RolledupDates::UpdateRolledupDatesEventHandler.can_handle_update?(event)
+            }
+
+          store.subscribe ::WorkItems::ValidateEpicWorkItemSyncWorker,
+            to: ::WorkItems::WorkItemCreatedEvent,
+            if: ->(event) {
+                  ::Namespace.find_by_id(event.data[:namespace_id])&.group_namespace? &&
+                    ::Feature.enabled?(:validate_epic_work_item_sync,
+                      ::Group.actor_from_id(event.data[:namespace_id])) &&
+                    ::Epic.find_by_issue_id(event.data[:id]).present?
+                }
+          store.subscribe ::WorkItems::ValidateEpicWorkItemSyncWorker,
+            to: ::WorkItems::WorkItemUpdatedEvent,
+            if: ->(event) {
+                  ::Namespace.find_by_id(event.data[:namespace_id])&.group_namespace? &&
+                    ::Feature.enabled?(:validate_epic_work_item_sync,
+                      ::Group.actor_from_id(event.data[:namespace_id])) &&
+                    ::Epic.find_by_issue_id(event.data[:id]).present?
+                }
+        end
+
+        def subscribe_to_milestone_events(store)
+          store.subscribe ::WorkItems::RolledupDates::UpdateMilestoneRelatedWorkItemDatesEventHandler,
+            to: ::Milestones::MilestoneUpdatedEvent,
+            if: ->(event) {
+              ::WorkItems::RolledupDates::UpdateMilestoneRelatedWorkItemDatesEventHandler.can_handle?(event)
             }
         end
       end

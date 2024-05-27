@@ -1,5 +1,6 @@
 import {
   WIDGET_TYPE_ASSIGNEES,
+  WIDGET_TYPE_DESIGNS,
   WIDGET_TYPE_HEALTH_STATUS,
   WIDGET_TYPE_HIERARCHY,
   WIDGET_TYPE_LABELS,
@@ -35,6 +36,9 @@ export const findHierarchyWidgetChildren = (workItem) =>
 export const findHierarchyWidgetAncestors = (workItem) =>
   findHierarchyWidgets(workItem?.widgets)?.ancestors?.nodes || [];
 
+export const findDesignWidget = (widgets) =>
+  widgets?.find((widget) => widget.type === WIDGET_TYPE_DESIGNS);
+
 export const getWorkItemIcon = (icon) => {
   if (icon === ISSUABLE_EPIC) return WORK_ITEMS_TYPE_MAP[WORK_ITEM_TYPE_ENUM_EPIC].icon;
   return icon;
@@ -65,7 +69,7 @@ export const autocompleteDataSources = ({ fullPath, iid, isGroup = false }) => (
 export const markdownPreviewPath = ({ fullPath, iid, isGroup = false }) => {
   const domain = gon.relative_url_root || '';
   const basePath = isGroup ? `groups/${fullPath}` : fullPath;
-  return `${domain}/${basePath}/preview_markdown?target_type=WorkItem&target_id=${iid}`;
+  return `${domain}/${basePath}/-/preview_markdown?target_type=WorkItem&target_id=${iid}`;
 };
 
 export const isReference = (input) => {

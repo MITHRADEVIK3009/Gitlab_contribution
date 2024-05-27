@@ -20,7 +20,19 @@ export default {
     Captcha,
   },
   mixins: [Tracking.mixin({ category: EVENT_CATEGORY })],
-  inject: ['creditCard', 'offerPhoneNumberExemption'],
+  inject: [
+    'creditCardVerifyPath',
+    'creditCardVerifyCaptchaPath',
+    'creditCard',
+    'offerPhoneNumberExemption',
+  ],
+  props: {
+    requireChallenge: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+  },
   data() {
     return {
       currentUserId: this.creditCard.userId,
@@ -31,6 +43,7 @@ export default {
       isRelatedToBannedUser: false,
       disableSubmitButton: false,
       isLoading: false,
+      verificationAttempts: 0,
       captchaData: {},
     };
   },
@@ -82,12 +95,15 @@ export default {
       this.isLoading = true;
 
       axios
-        .get(this.creditCard.verifyCreditCardPath)
+        .get(this.creditCardVerifyPath)
         .then(this.handleCheckForReuseResponse)
         .catch(this.handleCheckForReuseError)
         .finally(() => {
           this.isLoading = false;
         });
+    },
+    increaseVerificationAttempts() {
+      this.verificationAttempts += 1;
     },
     onCaptchaShown() {
       this.disableSubmitButton = true;
@@ -101,19 +117,25 @@ export default {
       this.captchaData = {};
     },
     submit() {
-      this.isLoading = true;
-      axios
-        .post(this.creditCard.verifyCaptchaPath, this.captchaData)
-        .then(() => {
-          this.alert?.dismiss();
-          this.$refs.zuora.submit();
-        })
-        .catch((error) => {
-          createAlert({ message: error.response?.data?.message || I18N_GENERIC_ERROR });
-        })
-        .finally(() => {
-          this.isLoading = false;
-        });
+      if (this.requireChallenge) {
+        this.isLoading = true;
+        axios
+          .post(this.creditCardVerifyCaptchaPath, this.captchaData)
+          .then(() => {
+            this.alert?.dismiss();
+            this.$refs.zuora.submit();
+          })
+          .catch((error) => {
+            createAlert({ message: error.response?.data?.message || I18N_GENERIC_ERROR });
+          })
+          .finally(() => {
+            this.increaseVerificationAttempts();
+            this.isLoading = false;
+          });
+      } else {
+        this.alert?.dismiss();
+        this.$refs.zuora.submit();
+      }
     },
   },
   i18n: {
@@ -146,7 +168,8 @@ export default {
     </div>
 
     <captcha
-      :show-recaptcha-challenge="creditCard.showRecaptchaChallenge"
+      :show-arkose-challenge="requireChallenge"
+      :verification-attempts="verificationAttempts"
       @captcha-shown="onCaptchaShown"
       @captcha-solved="onCaptchaSolved"
       @captcha-reset="onCaptchaReset"

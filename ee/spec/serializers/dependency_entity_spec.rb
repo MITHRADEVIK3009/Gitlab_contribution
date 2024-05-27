@@ -4,13 +4,13 @@ require 'spec_helper'
 
 RSpec.describe DependencyEntity, feature_category: :dependency_management do
   describe '#as_json' do
-    subject { described_class.represent(dependency, request: request).as_json }
-
     let_it_be(:user) { create(:user) }
-
     let(:project) { create(:project, :repository, :private) }
     let(:request) { double('request') }
     let(:dependency) { build(:dependency, :with_vulnerabilities, :with_licenses, :indirect) }
+    let(:params) { { request: request } }
+
+    subject { described_class.represent(dependency, params).as_json }
 
     before do
       allow(request).to receive(:project).and_return(project)
@@ -46,6 +46,20 @@ RSpec.describe DependencyEntity, feature_category: :dependency_management do
           it 'includes occurrence_id and vulnerability_count' do
             is_expected.to match(hash_including(:occurrence_id, :vulnerability_count))
           end
+
+          it 'does not include vulnerabilities' do
+            is_expected.not_to match(hash_including(:vulnerabilities))
+          end
+
+          context 'when include_vulnerabilities is set to true' do
+            before do
+              params.merge!({ include_vulnerabilities: true })
+            end
+
+            it 'does include vulnerabilities' do
+              is_expected.to match(hash_including(:vulnerabilities))
+            end
+          end
         end
       end
 
@@ -56,27 +70,6 @@ RSpec.describe DependencyEntity, feature_category: :dependency_management do
 
         it 'includes license info and not vulnerabilities' do
           is_expected.to eq(dependency.except(:vulnerabilities, :package_manager, :iid))
-        end
-      end
-
-      context 'with project' do
-        let(:project) { create(:project, :repository, :private, :in_group) }
-        let(:dependency) { build(:dependency, project: project) }
-
-        before do
-          allow(request).to receive(:project).and_return(nil)
-          allow(request).to receive(:group).and_return(project.group)
-        end
-
-        it 'includes project name and full_path' do
-          result = subject
-
-          expect(result.dig(:project, :full_path)).to eq(project.full_path)
-          expect(result.dig(:project, :name)).to eq(project.name)
-        end
-
-        it 'includes component_id' do
-          expect(subject.keys).to include(:component_id)
         end
       end
     end
@@ -122,20 +115,10 @@ RSpec.describe DependencyEntity, feature_category: :dependency_management do
           "name" => sbom_occurrence.name,
           "occurrence_count" => 1,
           "packager" => sbom_occurrence.packager,
-          "project" => {
-            "name" => project.name,
-            "full_path" => project.full_path
-          },
           "project_count" => 1,
           "version" => sbom_occurrence.version,
           "licenses" => sbom_occurrence.licenses,
           "component_id" => sbom_occurrence.component_version_id,
-          "location" => {
-            "ancestors" => sbom_occurrence.ancestors,
-            "blob_path" => sbom_occurrence.location[:blob_path],
-            "path" => sbom_occurrence.location[:path],
-            "top_level" => sbom_occurrence.location[:top_level]
-          },
           "vulnerability_count" => 0,
           "occurrence_id" => sbom_occurrence.id
         })

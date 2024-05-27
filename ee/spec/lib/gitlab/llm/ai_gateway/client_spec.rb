@@ -30,8 +30,9 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
     }
   end
 
-  let(:model) { described_class::DEFAULT_MODEL }
+  let(:model) { described_class::CLAUDE_3_SONNET }
   let(:provider) { 'anthropic' }
+  let(:prompt) { 'anything' }
 
   let(:default_body_params) do
     {
@@ -42,7 +43,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
           version: Gitlab.version_info.to_s
         },
         payload: {
-          content: "anything",
+          content: prompt,
           provider: provider,
           model: model
         }
@@ -51,9 +52,10 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
     }
   end
 
+  let(:response_text) { "Completion Response" }
   let(:expected_response) do
     {
-      "response" => "Completion Response",
+      "response" => response_text,
       "metadata" => {
         "provider" => "anthropic",
         "model" => model,
@@ -67,9 +69,12 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
   let(:response_body) { expected_response.to_json }
   let(:http_status) { 200 }
   let(:response_headers) { { 'Content-Type' => 'application/json' } }
+  let(:logger) { instance_double('Gitlab::Llm::Logger') }
 
   before do
-    stub_feature_flags(ai_claude_3_sonnet: false)
+    allow(Gitlab::Llm::Logger).to receive(:build).and_return(logger)
+    allow(logger).to receive(:info_or_debug)
+    allow(logger).to receive(:info)
 
     stub_request(:post, request_url)
       .with(
@@ -81,6 +86,33 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
         body: response_body,
         headers: response_headers
       )
+
+    allow(CloudConnector::AvailableServices).to receive_message_chain(:find_by_name,
+      :access_token).and_return(expected_access_token)
+  end
+
+  shared_examples 'tracks events with provider for AI requests' do |prompt_size, response_size, klass|
+    it 'tracks a snowplow event' do
+      subject
+
+      expect_snowplow_event(
+        category: klass.to_s,
+        action: 'tokens_per_user_request_prompt',
+        property: 'uuid',
+        label: 'chat',
+        user: user,
+        value: prompt_size
+      )
+
+      expect_snowplow_event(
+        category: klass.to_s,
+        action: 'tokens_per_user_request_response',
+        property: 'uuid',
+        label: 'chat',
+        user: user,
+        value: response_size
+      )
+    end
   end
 
   describe '#complete' do
@@ -120,11 +152,11 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
           stub_const("Gitlab::Llm::Concerns::ExponentialBackoff::INITIAL_DELAY", 0.0)
         end
 
-        it_behaves_like 'tracks events for AI requests', 2, 4
+        it_behaves_like 'tracks events with provider for AI requests', 2, 4, 'Gitlab::Llm::Anthropic::Client'
       end
     end
 
-    it_behaves_like 'tracks events for AI requests', 2, 4
+    it_behaves_like 'tracks events with provider for AI requests', 2, 4, 'Gitlab::Llm::Anthropic::Client'
 
     it 'returns response' do
       expect(Gitlab::HTTP).to receive(:post)
@@ -133,12 +165,21 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
       expect(complete.parsed_response).to eq(expected_response)
     end
 
-    context 'when ai_claude_3_sonnet feature flag is enabled' do
-      let(:model) { described_class::CLAUDE_3_SONNET }
+    it 'logs request and response' do
+      expect(Gitlab::HTTP).to receive(:post)
+                                .with(anything, hash_including(timeout: described_class::DEFAULT_TIMEOUT))
+                                .and_call_original
+      complete
 
-      before do
-        stub_feature_flags(ai_claude_3_sonnet: true)
-      end
+      expect(logger).to have_received(:info_or_debug)
+        .with(user, message: "Performing request to AI Gateway", options: options, prompt: prompt)
+      expect(logger).to have_received(:info_or_debug)
+        .with(user, message: "Received response from AI Gateway", response: response_text)
+    end
+
+    context 'when calling AI Gateway with Claude 2.1 model' do
+      let(:model) { Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1 }
+      let(:options) { { model: model } }
 
       it 'returns expected response' do
         expect(Gitlab::HTTP).to receive(:post)
@@ -198,6 +239,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
                                   .and_call_original
         expect(complete.parsed_response).to eq(expected_response)
       end
+
+      it_behaves_like 'tracks events with provider for AI requests', 2, 4, 'Gitlab::Llm::VertexAi::Client'
     end
 
     context 'when invalid model is passed' do
@@ -248,7 +291,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
           end
         end
 
-        it_behaves_like 'tracks events for AI requests', 2, 1
+        it_behaves_like 'tracks events with provider for AI requests', 2, 1, 'Gitlab::Llm::Anthropic::Client'
       end
 
       context 'when response contains multiple events' do
@@ -278,42 +321,88 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
         end
 
         context 'when additional params are passed in as options' do
-          let(:options) do
-            { temperature: 1, stop_sequences: %W[\n\nHuman Observation:], max_tokens_to_sample: 1024,
-              disallowed_param: 1 }
-          end
+          context 'for Anthropic' do
+            let(:options) do
+              { temperature: 1, stop_sequences: %W[\n\nHuman Observation:], max_tokens_to_sample: 1024,
+                disallowed_param: 1, topP: 1 }
+            end
 
-          let(:expected_response) { "Hello World" }
+            let(:expected_response) { "Hello World" }
 
-          before do
-            allow(Gitlab::HTTP).to receive(:post).and_return(success)
-              .and_yield("Hello").and_yield(" ").and_yield("World")
-          end
+            before do
+              allow(Gitlab::HTTP).to receive(:post).and_return(success)
+                .and_yield("Hello").and_yield(" ").and_yield("World")
+            end
 
-          it 'passes the allowed options as params' do
-            expect(described_class.new(user).stream(prompt: 'anything', **options)).to eq(expected_response)
+            it 'passes the allowed options as params' do
+              expect(described_class.new(user).stream(prompt: 'anything', **options)).to eq(expected_response)
 
-            expect(Gitlab::HTTP).to have_received(:post).with(
-              anything,
-              hash_including(
-                body: including(
-                  '"temperature":1',
-                  '"stop_sequences":["\n\nHuman","Observation:"]',
-                  '"max_tokens_to_sample":1024'
+              expect(Gitlab::HTTP).to have_received(:post).with(
+                anything,
+                hash_including(
+                  body: including(
+                    '"temperature":1',
+                    '"stop_sequences":["\n\nHuman","Observation:"]',
+                    '"max_tokens_to_sample":1024'
+                  )
                 )
               )
-            )
+            end
+
+            it 'does not pass the disallowed options as params' do
+              expect(described_class.new(user).stream(prompt: 'anything', **options)).to eq(expected_response)
+
+              expect(Gitlab::HTTP).to have_received(:post).with(
+                anything,
+                hash_excluding(
+                  body: include('disallowed_param', 'topP')
+                )
+              )
+            end
           end
 
-          it 'does not pass the disallowed options as params' do
-            expect(described_class.new(user).stream(prompt: 'anything', **options)).to eq(expected_response)
+          context 'for Vertex' do
+            let(:options) do
+              { temperature: 1, maxOutputTokens: 1024, topK: 10, topP: 10,
+                disallowed_param: 1, max_tokens_to_sample: 1024,
+                model: ::Gitlab::Llm::Concerns::AvailableModels::VERTEX_MODEL_CHAT }
+            end
 
-            expect(Gitlab::HTTP).to have_received(:post).with(
-              anything,
-              hash_excluding(
-                body: include('disallowed_param')
+            let(:expected_response) { "Hello World" }
+
+            before do
+              allow(Gitlab::HTTP).to receive(:post).and_return(success)
+                                                   .and_yield("Hello").and_yield(" ").and_yield("World")
+            end
+
+            it 'passes the allowed options as params' do
+              expect(described_class.new(user).stream(prompt: 'anything', **options)).to eq(expected_response)
+
+              expect(Gitlab::HTTP).to have_received(:post).with(
+                anything,
+                hash_including(
+                  body: including(
+                    '"temperature":1',
+                    '"topK":10',
+                    '"topP":10',
+                    '"maxOutputTokens":1024'
+                  )
+                )
               )
-            )
+            end
+
+            it 'does not pass the disallowed options as params' do
+              expect(described_class.new(user).stream(prompt: 'anything', **options)).to eq(expected_response)
+
+              expect(Gitlab::HTTP).to have_received(:post).with(
+                anything,
+                hash_excluding(
+                  body: include('disallowed_param', 'max_tokens_to_sample')
+                )
+              )
+            end
+
+            it_behaves_like 'tracks events with provider for AI requests', 2, 2, 'Gitlab::Llm::VertexAi::Client'
           end
         end
       end
@@ -331,11 +420,14 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
 
         before do
           allow(Gitlab::HTTP).to receive(:post).and_return(failure)
+          allow(logger).to receive(:error)
         end
 
         it 'raises error' do
           expect { described_class.new(user).stream(prompt: 'anything', **options) }
             .to raise_error(Gitlab::Llm::AiGateway::Client::ConnectionError)
+
+          expect(logger).to have_received(:error).with(message: "Received error from AI gateway", response: "")
         end
       end
     end

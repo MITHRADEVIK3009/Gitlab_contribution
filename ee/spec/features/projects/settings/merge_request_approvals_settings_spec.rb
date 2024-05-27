@@ -13,6 +13,8 @@ RSpec.describe 'Project settings > [EE] Merge Request Approvals', :js, feature_c
   let_it_be(:non_member) { create(:user) }
   let_it_be(:config_selector) { '[data-testid="mr-approval-rules"]' }
   let_it_be(:modal_selector) { '#project-settings-approvals-create-modal' }
+  let_it_be(:users_testid) { 'users-selector' }
+  let_it_be(:groups_testid) { 'groups-selector' }
 
   before do
     sign_in(user)
@@ -28,16 +30,16 @@ RSpec.describe 'Project settings > [EE] Merge Request Approvals', :js, feature_c
     visit project_settings_merge_requests_path(project)
 
     click_button('Add approval rule')
-    click_button 'Search users or groups'
+    search(user.name, users_testid)
 
     expect_listbox_item(user.name)
     expect_no_listbox_item(non_member.name)
 
     select_listbox_item(user.name)
 
-    expect(find('.content-list')).to have_content(user.name)
+    expect(find_by_testid(users_testid)).to have_content(user.name)
 
-    click_button 'Search users or groups'
+    search(user.name, users_testid)
 
     expect_no_listbox_item(user.name)
 
@@ -53,13 +55,13 @@ RSpec.describe 'Project settings > [EE] Merge Request Approvals', :js, feature_c
     visit project_settings_merge_requests_path(project)
 
     click_button('Add approval rule')
-    click_button 'Search users or groups'
+    search(group.name, groups_testid)
 
     expect_listbox_item(group.name)
 
     select_listbox_item(group.name)
 
-    expect(find('.content-list')).to have_content(group.name)
+    expect(find_by_testid(groups_testid)).to have_content(group.name)
 
     within('.gl-drawer') do
       click_button 'Save changes'
@@ -93,58 +95,6 @@ RSpec.describe 'Project settings > [EE] Merge Request Approvals', :js, feature_c
       wait_for_requests
 
       expect_avatar(find_by_testid('approvals-table-members'), [non_group_approver])
-    end
-  end
-
-  context 'with approval_rules_drawer feature flag disabled' do
-    before do
-      stub_feature_flags(approval_rules_drawer: false)
-    end
-
-    it 'adds approver' do
-      visit project_settings_merge_requests_path(project)
-
-      open_modal(text: 'Add approval rule', expand: false)
-      click_button 'Search users or groups'
-
-      expect_listbox_item(user.name)
-      expect_no_listbox_item(non_member.name)
-
-      select_listbox_item(user.name)
-
-      expect(find('.content-list')).to have_content(user.name)
-
-      click_button 'Search users or groups'
-
-      expect_no_listbox_item(user.name)
-
-      within('.modal-content') do
-        click_button 'Add approval rule'
-      end
-      wait_for_requests
-
-      expect_avatar(find_by_testid('approvals-table-members'), user)
-    end
-
-    it 'adds approver group' do
-      visit project_settings_merge_requests_path(project)
-
-      open_modal(text: 'Add approval rule', expand: false)
-      click_button 'Search users or groups'
-
-      expect_listbox_item(group.name)
-
-      select_listbox_item(group.name)
-
-      expect(find('.content-list')).to have_content(group.name)
-
-      within('.modal-content') do
-        click_button 'Add approval rule'
-      end
-      wait_for_requests
-
-      group_users = group.group_members.preload_users.map(&:user)
-      expect_avatar(find_by_testid('approvals-table-members'), group_users)
     end
   end
 end

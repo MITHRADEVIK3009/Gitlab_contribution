@@ -56,7 +56,6 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
 
     it_behaves_like 'it requires a signed in user'
     it_behaves_like 'it redirects to root_path when user is already verified'
-    it_behaves_like 'it loads reCAPTCHA'
 
     it 'renders show template with minimal layout' do
       do_request
@@ -98,6 +97,10 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
     end
 
     subject(:do_request) { post send_phone_verification_code_identity_verification_path(params) }
+
+    before do
+      mock_arkose_token_verification(success: true)
+    end
 
     describe 'before action hooks' do
       before do

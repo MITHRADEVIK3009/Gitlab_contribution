@@ -21,7 +21,6 @@ describe SetupWorkspace do
     stub_prompt(username, prompt_message)
 
     allow(GDK.config).to receive(:bury!).with('telemetry.username', username)
-    allow(GDK.config).to receive(:bury!).with('telemetry.platform', 'remote-development')
     allow(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
     allow(GDK.config).to receive(:save_yaml!)
     allow(GDK::Telemetry).to receive(:send_telemetry)
@@ -72,7 +71,6 @@ describe SetupWorkspace do
         context 'when telemetry is allowed' do
           it 'sends telemetry' do
             expect(GDK.config).to receive(:bury!).with('telemetry.username', username)
-            expect(GDK.config).to receive(:bury!).with('telemetry.platform', 'remote-development')
             expect(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
             expect(workspace).to receive(:send_telemetry).with(success, duration)
 
@@ -88,7 +86,6 @@ describe SetupWorkspace do
 
           it 'does not send telemetry' do
             expect(GDK.config).to receive(:bury!).with('telemetry.username', '')
-            expect(GDK.config).to receive(:bury!).with('telemetry.platform', 'remote-development')
             expect(GDK.config).to receive(:bury!).with('telemetry.enabled', false)
 
             expect(workspace).not_to receive(:send_telemetry)

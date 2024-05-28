@@ -51,8 +51,6 @@ class SetupWorkspace
   end
 
   def configure_telemetry
-    GDK.config.bury!('telemetry.platform', 'remote-development')
-
     username = GDK::Output.prompt(GDK::Telemetry::PROMPT_TEXT)
     GDK::Telemetry.update_settings(username)
   end

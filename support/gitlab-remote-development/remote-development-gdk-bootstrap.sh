@@ -30,6 +30,7 @@ configure_gdk() {
   gdk config set gitlab.rails.hostname "${GDK_URL}"
   gdk config set gitlab.rails.https.enabled true
   gdk config set gitlab.rails.port 443
+  gdk config set gitaly.skip_setup true
   gdk config set webpack.host "${MY_IP}"
   gdk config set webpack.live_reload false
   gdk config set webpack.static false

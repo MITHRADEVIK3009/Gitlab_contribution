@@ -10,7 +10,7 @@ To configure:
 
 1. Run `gdk config set gitlab_ai_gateway.enabled true`.
 1. After you have received [access to Anthropic and Google Cloud](https://docs.gitlab.com/ee/development/ai_features/#access),
-   add the following to the `.env.runit` file in the root of your GDK directory:
+   add the following to the `env.runit` file in the root of your GDK directory:
 
    ```shell
     export ANTHROPIC_API_KEY=$YOUR_API_KEY

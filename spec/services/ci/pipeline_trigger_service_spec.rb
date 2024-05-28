@@ -48,7 +48,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
       let(:trigger) { create(:ci_trigger, project: project, owner: user) }
 
       context 'when trigger belongs to a different project' do
-        let(:params) { { token: trigger.token, ref: 'master', variables: nil } }
+        let(:params) { { token: trigger.token, ref: 'master', strategy: nil, variables: nil } }
         let(:trigger) { create(:ci_trigger, project: create(:project), owner: user) }
 
         it 'does nothing' do
@@ -57,7 +57,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
       end
 
       context 'when trigger owner does not have a permission to read a project' do
-        let(:params) { { token: trigger.token, ref: 'master', variables: nil } }
+        let(:params) { { token: trigger.token, ref: 'master', strategy: nil, variables: nil } }
         let(:trigger) { create(:ci_trigger, project: project, owner: create(:user)) }
 
         it 'does nothing' do
@@ -67,7 +67,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
 
       context 'when params have an existing trigger token' do
         context 'when params have an existing ref' do
-          let(:params) { { token: trigger.token, ref: 'master', variables: nil } }
+          let(:params) { { token: trigger.token, ref: 'master', strategy: nil, variables: nil } }
 
           it 'triggers a pipeline' do
             expect { result }.to change { Ci::Pipeline.count }.by(1)
@@ -85,7 +85,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
             var = result[:pipeline].variables.first
 
             expect(var.key).to eq('TRIGGER_PAYLOAD')
-            expect(var.value).to eq('{"ref":"master","variables":null}')
+            expect(var.value).to eq('{"ref":"master","strategy":null,"variables":null}')
             expect(var.variable_type).to eq('file')
             expect(var.raw).to eq(true)
           end
@@ -102,7 +102,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
           end
 
           context 'when params have a variable' do
-            let(:params) { { token: trigger.token, ref: 'master', variables: variables } }
+            let(:params) { { token: trigger.token, ref: 'master', strategy: nil, variables: variables } }
             let(:variables) { { 'AAA' => 'AAA123' } }
 
             it 'has variables' do
@@ -114,7 +114,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
           end
 
           context 'when params have duplicate variables' do
-            let(:params) { { token: trigger.token, ref: 'master', variables: variables } }
+            let(:params) { { token: trigger.token, ref: 'master', strategy: nil, variables: variables } }
             let(:variables) { { 'TRIGGER_PAYLOAD' => 'duplicate value' } }
 
             it 'creates a failed pipeline without variables' do
@@ -128,7 +128,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
         end
 
         context 'when params have a non-existant ref' do
-          let(:params) { { token: trigger.token, ref: 'invalid-ref', variables: nil } }
+          let(:params) { { token: trigger.token, ref: 'invalid-ref', strategy: nil, variables: nil } }
 
           it 'does not trigger a pipeline' do
             expect { result }.not_to change { Ci::Pipeline.count }
@@ -139,7 +139,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
       end
 
       context 'when params have a non-existant trigger token' do
-        let(:params) { { token: 'invalid-token', ref: nil, variables: nil } }
+        let(:params) { { token: 'invalid-token', ref: nil, strategy: nil, variables: nil } }
 
         it 'does not trigger a pipeline' do
           expect { result }.not_to change { Ci::Pipeline.count }
@@ -153,7 +153,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
       let(:job) { create(:ci_build, :running, pipeline: pipeline, user: user) }
 
       context 'when job user does not have a permission to read a project' do
-        let(:params) { { token: job.token, ref: 'master', variables: nil } }
+        let(:params) { { token: job.token, ref: 'master', strategy: nil, variables: nil } }
         let(:job) { create(:ci_build, pipeline: pipeline, user: create(:user)) }
 
         it 'does nothing' do
@@ -162,7 +162,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
       end
 
       context 'when job is not running' do
-        let(:params) { { token: job.token, ref: 'master', variables: nil } }
+        let(:params) { { token: job.token, ref: 'master', strategy: nil, variables: nil } }
         let(:job) { create(:ci_build, :success, pipeline: pipeline, user: user) }
 
         it 'does nothing', :aggregate_failures do
@@ -173,7 +173,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
       end
 
       context 'when job does not have a project' do
-        let(:params) { { token: job.token, ref: 'master', variables: nil } }
+        let(:params) { { token: job.token, ref: 'master', strategy: nil, variables: nil } }
         let(:job) { create(:ci_build, status: :running, pipeline: pipeline, user: user) }
 
         it 'does nothing', :aggregate_failures do
@@ -187,7 +187,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
 
       context 'when params have an existsed job token' do
         context 'when params have an existsed ref' do
-          let(:params) { { token: job.token, ref: 'master', variables: nil } }
+          let(:params) { { token: job.token, ref: 'master', strategy: nil, variables: nil } }
 
           it 'triggers a pipeline' do
             expect { result }.to change { Ci::Pipeline.count }.by(1)
@@ -218,7 +218,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
           end
 
           context 'when params have a variable' do
-            let(:params) { { token: job.token, ref: 'master', variables: variables } }
+            let(:params) { { token: job.token, ref: 'master', strategy: nil, variables: variables } }
             let(:variables) { { 'AAA' => 'AAA123' } }
 
             it 'has variables' do
@@ -230,7 +230,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
           end
 
           context 'when params have duplicate variables' do
-            let(:params) { { token: job.token, ref: 'master', variables: variables } }
+            let(:params) { { token: job.token, ref: 'master', strategy: nil, variables: variables } }
             let(:variables) { { 'TRIGGER_PAYLOAD' => 'duplicate value' } }
 
             it 'creates a failed pipeline without variables' do
@@ -244,7 +244,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
         end
 
         context 'when params have a non-existant ref' do
-          let(:params) { { token: job.token, ref: 'invalid-ref', variables: nil } }
+          let(:params) { { token: job.token, ref: 'invalid-ref', strategy: nil, variables: nil } }
 
           it 'does not trigger a job in the pipeline' do
             expect { result }.not_to change { Ci::Pipeline.count }
@@ -255,11 +255,19 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
       end
 
       context 'when params have a non-existsed trigger token' do
-        let(:params) { { token: 'invalid-token', ref: nil, variables: nil } }
+        let(:params) { { token: 'invalid-token', ref: nil, strategy: nil, variables: nil } }
 
         it 'does not trigger a pipeline' do
           expect { result }.not_to change { Ci::Pipeline.count }
           expect(result).to be_nil
+        end
+      end
+
+      context 'when params have strategy depend' do
+        let(:params) { { token: job.token, ref: 'master', strategy: 'depend', variables: nil } }
+
+        it 'has strategy depend' do
+          expect(result[:status]).to eq(:success)
         end
       end
     end

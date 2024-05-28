@@ -57,7 +57,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
     end
 
     context 'with a trigger token' do
-      let(:params) { { token: trigger.token, ref: 'master', variables: nil } }
+      let(:params) { { token: trigger.token, ref: 'master', strategy: nil, variables: nil } }
 
       let(:trigger) { create(:ci_trigger, project: project, owner: user) }
 
@@ -67,7 +67,7 @@ RSpec.describe Ci::PipelineTriggerService, feature_category: :continuous_integra
     context 'with a job token' do
       let!(:pipeline) { create(:ci_empty_pipeline, project: project) }
       let(:job) { create(:ci_build, :running, pipeline: pipeline, user: user) }
-      let(:params) { { token: job.token, ref: 'master', variables: nil } }
+      let(:params) { { token: job.token, ref: 'master', strategy: nil, variables: nil } }
 
       include_examples 'with ip restriction'
     end

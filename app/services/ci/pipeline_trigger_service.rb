@@ -30,7 +30,7 @@ module Ci
       return unless can?(trigger.owner, :read_project, project)
 
       response = Ci::CreatePipelineService
-        .new(project, trigger.owner, ref: params[:ref], variables_attributes: variables)
+        .new(project, trigger.owner, ref: params[:ref], variables_attributes: variables, strategy: params[:strategy])
         .execute(:trigger, ignore_skip_ci: true) do |pipeline|
           pipeline.trigger_requests.build(trigger: trigger)
         end

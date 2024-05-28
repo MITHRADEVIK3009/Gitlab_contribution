@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Boards licensed features', :js, feature_category: :team_planning do
+RSpec.describe 'Boards licensed features', :js, feature_category: :portfolio_management do
   include BoardHelpers
 
   let_it_be(:user) { create(:user) }
@@ -48,9 +48,9 @@ RSpec.describe 'Boards licensed features', :js, feature_category: :team_planning
         enable_namespace_license_check!
         allow(License).to receive(:current).and_return(global_license)
         allow(global_license).to receive(:features).and_return([
-                                                                 :epics,
+          :epics,
                                                                  :iterations
-                                                               ])
+        ])
       end
 
       context "Public project under Free plan under group namespace" do

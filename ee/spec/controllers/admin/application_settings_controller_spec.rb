@@ -516,13 +516,13 @@ RSpec.describe Admin::ApplicationSettingsController do
     context 'advanced search settings' do
       it 'updates the advanced search settings' do
         settings = {
-            elasticsearch_url: URI.parse('http://my-elastic.search:9200'),
-            elasticsearch_indexing: false,
-            elasticsearch_aws: true,
-            elasticsearch_aws_access_key: 'elasticsearch_aws_access_key',
-            elasticsearch_aws_secret_access_key: 'elasticsearch_aws_secret_access_key',
-            elasticsearch_aws_region: 'elasticsearch_aws_region',
-            elasticsearch_search: true
+          elasticsearch_url: URI.parse('http://my-elastic.search:9200'),
+          elasticsearch_indexing: false,
+          elasticsearch_aws: true,
+          elasticsearch_aws_access_key: 'elasticsearch_aws_access_key',
+          elasticsearch_aws_secret_access_key: 'elasticsearch_aws_secret_access_key',
+          elasticsearch_aws_region: 'elasticsearch_aws_region',
+          elasticsearch_search: true
         }
 
         patch :advanced_search, params: { application_setting: settings }
@@ -606,7 +606,7 @@ RSpec.describe Admin::ApplicationSettingsController do
     end
   end
 
-  describe 'GET #seat_link_payload', feature_category: :sm_provisioning do
+  describe 'GET #seat_link_payload', feature_category: :plan_provisioning do
     context 'when a non-admin user attempts a request' do
       before do
         sign_in(create(:user))

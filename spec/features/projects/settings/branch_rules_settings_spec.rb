@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Projects > Settings > Repository > Branch rules settings', feature_category: :groups_and_projects do
+RSpec.describe 'Projects > Settings > Repository > Branch rules settings', feature_category: :source_code_management do
   include Spec::Support::Helpers::ModalHelpers
   let(:user) { create(:user) }
   let(:role) { :developer }
@@ -83,7 +83,7 @@ RSpec.describe 'Projects > Settings > Repository > Branch rules settings', featu
     end
 
     it 'renders breadcrumbs' do
-      page.within '.breadcrumbs' do
+      within_testid 'breadcrumb-links' do
         expect(page).to have_link('Repository Settings', href: project_settings_repository_path(project))
         expect(page).to have_link('Branch rules',
           href: project_settings_repository_path(project, anchor: 'branch-rules'))

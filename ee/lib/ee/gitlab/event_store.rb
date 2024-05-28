@@ -33,6 +33,8 @@ module EE
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker,
             to: ::MergeRequests::ExternalStatusCheckPassedEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::UnblockedStateEvent
+          store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker,
+            to: ::MergeRequests::OverrideRequestedChangesStateEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::ApprovedEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::DraftStateChangeEvent
           store.subscribe ::Search::ElasticDefaultBranchChangedWorker,
@@ -61,6 +63,7 @@ module EE
           subscribe_to_epic_events(store)
           subscribe_to_external_issue_links_events(store)
           subscribe_to_work_item_events(store)
+          subscribe_to_milestone_events(store)
         end
 
         def register_threat_insights_subscribers(store)
@@ -77,15 +80,13 @@ module EE
           store.subscribe ::WorkItems::ValidateEpicWorkItemSyncWorker,
             to: ::Epics::EpicCreatedEvent,
             if: ->(event) {
-                  ::Feature.enabled?(:validate_epic_work_item_sync, ::Group.actor_from_id(event.data[:group_id])) &&
-                    ::Epic.has_work_item.id_in(event.data[:id]).exists?
-                }
+              ::Feature.enabled?(:validate_epic_work_item_sync, ::Group.actor_from_id(event.data[:group_id]))
+            }
           store.subscribe ::WorkItems::ValidateEpicWorkItemSyncWorker,
             to: ::Epics::EpicUpdatedEvent,
             if: ->(event) {
-                  ::Feature.enabled?(:validate_epic_work_item_sync, ::Group.actor_from_id(event.data[:group_id])) &&
-                    ::Epic.has_work_item.id_in(event.data[:id]).exists?
-                }
+              ::Feature.enabled?(:validate_epic_work_item_sync, ::Group.actor_from_id(event.data[:group_id]))
+            }
         end
 
         def subscribe_to_external_issue_links_events(store)
@@ -128,6 +129,14 @@ module EE
                       ::Group.actor_from_id(event.data[:namespace_id])) &&
                     ::Epic.find_by_issue_id(event.data[:id]).present?
                 }
+        end
+
+        def subscribe_to_milestone_events(store)
+          store.subscribe ::WorkItems::RolledupDates::UpdateMilestoneRelatedWorkItemDatesEventHandler,
+            to: ::Milestones::MilestoneUpdatedEvent,
+            if: ->(event) {
+              ::WorkItems::RolledupDates::UpdateMilestoneRelatedWorkItemDatesEventHandler.can_handle?(event)
+            }
         end
       end
     end

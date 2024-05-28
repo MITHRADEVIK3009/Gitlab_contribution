@@ -29,7 +29,7 @@ export default {
   },
   data() {
     return {
-      headerHeight: '',
+      headerHeight: '0px',
     };
   },
   apollo: {
@@ -47,13 +47,12 @@ export default {
       'isShowingLabels',
     ]),
   },
-  mounted() {
-    this.$nextTick(() => {
-      const { offsetTop = 0 } = this.$root.$el;
-      const clientHeight = this.$parent.$refs?.roadmapFilters?.$el.clientHeight || 0;
-
-      this.headerHeight = `${offsetTop + clientHeight}px`;
-    });
+  watch: {
+    isOpen(newIsOpen) {
+      if (newIsOpen === true) {
+        this.setHeaderHeight();
+      }
+    },
   },
   methods: {
     setLocalSettings(settings) {
@@ -63,6 +62,12 @@ export default {
           input: settings,
         },
       });
+    },
+    setHeaderHeight() {
+      const { offsetTop = 0 } = this.$root.$el;
+      const clientHeight = this.$parent.$refs?.roadmapFilters?.$el.clientHeight || 0;
+
+      this.headerHeight = `${offsetTop + clientHeight}px`;
     },
   },
 };
@@ -77,7 +82,7 @@ export default {
     @close="$emit('toggleSettings', $event)"
   >
     <template #title>
-      <h2 class="gl-my-0 gl-font-size-h2 gl-line-height-24">{{ __('Roadmap settings') }}</h2>
+      <h2 class="gl-my-0 gl-font-size-h2 gl-leading-24">{{ __('Roadmap settings') }}</h2>
     </template>
     <template #default>
       <roadmap-daterange @setDateRange="setLocalSettings" />

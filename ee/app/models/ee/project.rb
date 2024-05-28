@@ -124,6 +124,7 @@ module EE
       has_many :protected_environments
       has_many :software_license_policies, inverse_of: :project, class_name: 'SoftwareLicensePolicy'
       has_many :software_licenses, through: :software_license_policies
+      has_many :custom_software_licenses, through: :software_license_policies
       accepts_nested_attributes_for :software_license_policies, allow_destroy: true
       # We should consider avoiding direct use of this relation and instead rely on MergeTrains::Train
       has_many :merge_train_cars, class_name: 'MergeTrains::Car', foreign_key: 'target_project_id', inverse_of: :target_project
@@ -500,7 +501,7 @@ module EE
 
       override :use_separate_indices?
       def use_separate_indices?
-        ::Elastic::DataMigrationService.migration_has_finished?(:migrate_projects_to_separate_index)
+        true
       end
 
       override :verification_state_table_class
@@ -926,7 +927,7 @@ module EE
 
       names << 'github' unless github_integration_enabled?
 
-      unless google_cloud_support_enabled?
+      unless ::Gitlab::Saas.feature_available?(:google_cloud_support)
         names << 'google_cloud_platform_artifact_registry'
         names << 'google_cloud_platform_workload_identity_federation'
       end
@@ -1259,10 +1260,6 @@ module EE
     override :supports_saved_replies?
     def supports_saved_replies?
       ::Feature.enabled?(:project_saved_replies_flag, self, type: :beta) && licensed_feature_available?(:project_saved_replies)
-    end
-
-    def google_cloud_support_enabled?
-      ::Feature.enabled?(:google_cloud_support_feature_flag, self.root_ancestor) && ::Gitlab::Saas.feature_available?(:google_cloud_support)
     end
 
     private

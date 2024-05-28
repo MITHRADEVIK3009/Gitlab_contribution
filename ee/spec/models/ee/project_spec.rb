@@ -86,6 +86,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::DashboardsPointer') }
     it { is_expected.to have_many(:targeting_dashboards_pointer_projects).through(:targeting_dashboards_pointers).source(:project) }
 
+    it { is_expected.to have_many(:software_licenses) }
+    it { is_expected.to have_many(:custom_software_licenses) }
+
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
         {
@@ -2052,14 +2055,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
       it { is_expected.not_to include('google_cloud_platform_artifact_registry') }
 
-      context 'when google_cloud_support_feature_flag FF is disabled' do
-        before do
-          stub_feature_flags(google_cloud_support_feature_flag: false)
-        end
-
-        it { is_expected.to include('google_cloud_platform_artifact_registry') }
-      end
-
       context 'when google artifact registry feature is unavailable' do
         before do
           stub_saas_features(google_cloud_support: false)
@@ -2071,14 +2066,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     context 'workload identity federation' do
       it { is_expected.to include('google_cloud_platform_workload_identity_federation') }
-
-      context 'when google_cloud_support_feature_flag FF is disabled' do
-        before do
-          stub_feature_flags(google_cloud_support_feature_flag: false)
-        end
-
-        it { is_expected.to include('google_cloud_platform_workload_identity_federation') }
-      end
 
       context 'when google artifact registry feature is available' do
         before do
@@ -4466,34 +4453,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           is_expected.to eq(on_demand_available)
         end
       end
-    end
-  end
-
-  describe '#google_cloud_support_enabled?' do
-    subject { project.google_cloud_support_enabled? }
-
-    let_it_be(:project) { build_stubbed(:project) }
-
-    before do
-      stub_saas_features(google_cloud_support: true)
-    end
-
-    it { is_expected.to eq(true) }
-
-    context 'when feature is unavailable' do
-      before do
-        stub_saas_features(google_cloud_support: false)
-      end
-
-      it { is_expected.to eq(false) }
-    end
-
-    context 'when google_cloud_support_feature_flag feature is disabled' do
-      before do
-        stub_feature_flags(google_cloud_support_feature_flag: false)
-      end
-
-      it { is_expected.to eq(false) }
     end
   end
 

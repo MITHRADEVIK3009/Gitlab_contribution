@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Subscriptions::TrialsController, feature_category: :purchase do
+RSpec.describe Subscriptions::TrialsController, feature_category: :plan_provisioning do
   let_it_be(:user, reload: true) { create(:user) }
   let(:glm_params) { { glm_source: '_glm_source_', glm_content: '_glm_content_' } }
   let(:subscriptions_trials_enabled) { true }
@@ -72,7 +72,8 @@ RSpec.describe Subscriptions::TrialsController, feature_category: :purchase do
     let(:trial_params) do
       {
         namespace_id: non_existing_record_id.to_s,
-        trial_entity: '_trial_entity_'
+        trial_entity: '_trial_entity_',
+        organization_id: nil
       }.with_indifferent_access
     end
 

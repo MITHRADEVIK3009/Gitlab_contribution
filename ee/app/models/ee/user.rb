@@ -665,8 +665,6 @@ module EE
     end
 
     def ai_chat_enabled_namespace_ids
-      return [] unless ::Feature.enabled?(:ai_chat_enabled_namespace_ids)
-
       Rails.cache.fetch(['users', id, GROUP_IDS_WITH_AI_CHAT_ENABLED_CACHE_KEY], expires_in: GROUP_WITH_AI_CHAT_ENABLED_CACHE_PERIOD) do
         groups = member_namespaces.with_ai_supported_plan(:ai_chat)
         groups.pluck(Arel.sql('DISTINCT traversal_ids[1]'))
@@ -679,7 +677,7 @@ module EE
         groups_that_require_licensed_seat_for_chat = groups.select { |group| ::Feature.enabled?(:duo_chat_requires_licensed_seat, group) }
 
         if groups.any? && groups_that_require_licensed_seat_for_chat.any?
-          duo_pro_add_on_available?
+          ::CloudConnector::AvailableServices.find_by_name(:duo_chat).allowed_for?(self)
         else
           groups.any?
         end

@@ -1,15 +1,26 @@
 # frozen_string_literal: true
 
-def mock_arkose_token_verification(success:, service_down: false)
+def mock_arkose_token_verification(success:, challenge_shown: true, service_down: false)
   allow(::Arkose::Settings).to receive(:enabled?).and_return(true)
 
-  success_response = ServiceResponse.success(
-    payload: {
-      response:
-        Arkose::VerifyResponse.new(
-          Gitlab::Json.parse(File.read(Rails.root.join('ee/spec/fixtures/arkose/successfully_solved_ec_response.json')))
-        )
-    })
+  response = Gitlab::Json.parse(
+    File.read(
+      Rails.root.join(
+        # Arkose can opt to not show a challenge ("Transparent mode") to the user if
+        # they are deemed safe. When this happens `solved` is still `true` even
+        # though the user didn't actually solve a challenge.
+        #
+        # Here, we default to a solved, shown challenge (suppressed field is
+        # false) and use "Transparent mode" response when challenge_shown param
+        # is false
+        #
+        # See Arkose::VerifyResponse#interactive_challenge_solved?
+        "ee/spec/fixtures/arkose/successfully_solved_#{challenge_shown ? '' : 'transparent_'}ec_response.json"
+      )
+    )
+  )
+
+  success_response = ServiceResponse.success(payload: { response: Arkose::VerifyResponse.new(response) })
   failed_response = ServiceResponse.error(message: "DENIED ACCESS")
 
   allow_next_instance_of(Arkose::TokenVerificationService) do |instance|
@@ -103,135 +114,6 @@ RSpec.shared_examples 'it requires a signed in user' do
   end
 end
 
-RSpec.shared_examples 'it loads reCAPTCHA' do
-  before do
-    allow(::Gitlab::ApplicationRateLimiter).to receive(:peek).and_call_original
-    allow(::Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_call_original
-
-    stub_feature_flags(arkose_labs_phone_verification_challenge: false)
-  end
-
-  context 'when reCAPTCHA is disabled' do
-    before do
-      allow(Gitlab::Recaptcha).to receive(:enabled?).and_return(false)
-    end
-
-    it 'does not load recaptcha configuration' do
-      expect(Gitlab::Recaptcha).not_to receive(:load_configurations!)
-
-      do_request
-    end
-  end
-
-  context 'when reCAPTCHA is enabled but daily limit has not been exceeded' do
-    before do
-      allow(Gitlab::Recaptcha).to receive(:enabled?).and_return(true)
-      mock_rate_limit(:soft_phone_verification_transactions_limit, :peek, false)
-    end
-
-    it 'does not load reCAPTCHA configuration' do
-      expect(Gitlab::Recaptcha).not_to receive(:load_configurations!)
-
-      do_request
-    end
-  end
-
-  context 'when reCAPTCHA is enabled and daily limit has been exceeded' do
-    before do
-      allow(Gitlab::Recaptcha).to receive(:enabled?).and_return(true)
-      mock_rate_limit(:soft_phone_verification_transactions_limit, :peek, true)
-    end
-
-    it 'loads reCAPTCHA configuration' do
-      expect(Gitlab::Recaptcha).to receive(:load_configurations!)
-
-      do_request
-    end
-  end
-end
-
-RSpec.shared_examples 'it verifies reCAPTCHA response' do
-  before do
-    stub_feature_flags(arkose_labs_phone_verification_challenge: false)
-  end
-
-  context 'when feature flag soft_limit_daily_phone_verifications is disabled' do
-    before do
-      stub_feature_flags(soft_limit_daily_phone_verifications: false)
-    end
-
-    it 'returns 200' do
-      do_request
-
-      expect(response).to have_gitlab_http_status(:ok)
-    end
-  end
-
-  context 'when reCAPTCHA is enabled' do
-    before do
-      allow(Gitlab::Recaptcha).to receive(:enabled?).and_return(true)
-      mock_rate_limit(:soft_phone_verification_transactions_limit, :peek, false)
-    end
-
-    it 'returns 200' do
-      do_request
-
-      expect(response).to have_gitlab_http_status(:ok)
-    end
-
-    context 'when daily limit has been reached' do
-      before do
-        mock_rate_limit(:soft_phone_verification_transactions_limit, :peek, true)
-      end
-
-      it_behaves_like 'logs and tracks the event', :phone, :recaptcha_shown
-
-      context 'and when reCAPTCHA has not been solved' do
-        before do
-          allow_next_instance_of(described_class) do |instance|
-            allow(instance).to receive(:verify_recaptcha).and_return(false)
-          end
-        end
-
-        it 'returns a 400 with an error message', :aggregate_failures do
-          do_request
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-          expect(response.body).to eq(
-            { message: s_('IdentityVerification|Complete verification to sign up.') }.to_json)
-        end
-      end
-
-      context 'and when reCAPTCHA is solved' do
-        before do
-          allow_next_instance_of(described_class) do |instance|
-            allow(instance).to receive(:verify_recaptcha).and_return(true)
-          end
-        end
-
-        it 'returns 200' do
-          do_request
-
-          expect(response).to have_gitlab_http_status(:ok)
-        end
-
-        context 'when arkose challenge is also enabled' do
-          before do
-            stub_feature_flags(arkose_labs_phone_verification_challenge: true)
-            mock_rate_limit(:phone_verification_challenge, :peek, true, scope: user)
-          end
-
-          it 'does not expect an arkose token and returns a 200' do
-            do_request
-
-            expect(response).to have_gitlab_http_status(:ok)
-          end
-        end
-      end
-    end
-  end
-end
-
 RSpec.shared_examples 'it ensures verification attempt is allowed' do |method|
   let(:target_user) { nil }
 
@@ -263,68 +145,92 @@ RSpec.shared_examples 'it ensures verification attempt is allowed' do |method|
   end
 end
 
-RSpec.shared_examples 'it verifies arkose token before phone verification' do
+RSpec.shared_examples 'sets arkose_challenge_solved session variable' do
+  describe 'arkose_shown_challenge_solved session variable' do
+    before do
+      mock_arkose_token_verification(success: true, challenge_shown: shown_challenge_solved)
+
+      do_request
+    end
+
+    subject { request.session[:arkose_challenge_solved] }
+
+    context 'when user solved a shown challenge' do
+      let(:shown_challenge_solved) { true }
+
+      it { is_expected.to eq true }
+    end
+
+    context 'when user solved a challenge that was not shown' do
+      let(:shown_challenge_solved) { false }
+
+      it { is_expected.to be_nil }
+    end
+  end
+end
+
+RSpec.shared_examples 'it verifies arkose token' do |method|
+  let(:target_user) { nil }
+
   before do
-    stub_feature_flags(soft_limit_daily_phone_verifications: false)
+    # This shared example tests ensure_phone_challenge_completed! and
+    # ensure_credit_card_challenge_completed! before action hooks depending on
+    # the passed `method` param. The following stubs ensure that these before
+    # action hooks don't return early by returning [method] from
+    # user.required_identity_verification_methods to make
+    # `arkose_challenge_required?(method: method)` return true.
+    if target_user
+      allow(target_user).to receive(:required_identity_verification_methods).and_return([method])
+    else
+      allow_next_found_instance_of(User) do |instance|
+        allow(instance).to receive(:required_identity_verification_methods).and_return([method])
+      end
+    end
   end
 
-  context 'when feature flag arkose_labs_phone_verification_challenge is disabled' do
-    before do
-      stub_feature_flags(arkose_labs_phone_verification_challenge: false)
+  context 'when verification fails' do
+    it 'returns a 400 with an error message', :aggregate_failures do
+      mock_arkose_token_verification(success: false)
+
+      do_request
+
+      expect(response).to have_gitlab_http_status(:bad_request)
+      expect(response.body).to eq(
+        { message: s_('IdentityVerification|Complete verification to proceed.') }.to_json)
+    end
+  end
+
+  context 'when verification succeeds' do
+    it 'returns a 200' do
+      mock_arkose_token_verification(success: true)
+
+      do_request
+
+      expect(response).to have_gitlab_http_status(:ok)
     end
 
-    it 'returns 200' do
+    it_behaves_like 'sets arkose_challenge_solved session variable'
+  end
+
+  context 'when Arkose is down' do
+    it 'returns a 200' do
+      mock_arkose_token_verification(success: false, service_down: true)
+
       do_request
 
       expect(response).to have_gitlab_http_status(:ok)
     end
   end
 
-  context 'when arkose is enabled' do
+  context 'when identity_verification_arkose_challenge is disabled' do
     before do
-      mock_rate_limit(:phone_verification_challenge, :peek, false, scope: user)
+      stub_feature_flags(identity_verification_arkose_challenge: false)
     end
 
-    it 'increases verification attempts' do
-      mock_rate_limit(:phone_verification_challenge, :throttled?, false, scope: user)
+    it 'skips verification' do
+      expect(Arkose::TokenVerificationService).not_to receive(:new)
 
       do_request
-    end
-
-    it 'returns 200' do
-      do_request
-
-      expect(response).to have_gitlab_http_status(:ok)
-    end
-
-    context 'when phone verification challenge rate-limit has been reached' do
-      before do
-        mock_rate_limit(:phone_verification_challenge, :peek, true, scope: user)
-      end
-
-      it_behaves_like 'logs and tracks the event', :phone, :arkose_challenge_shown
-
-      context 'when token verification fails' do
-        it 'returns a 400 with an error message', :aggregate_failures do
-          mock_arkose_token_verification(success: false)
-
-          do_request
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-          expect(response.body).to eq(
-            { message: s_('IdentityVerification|Complete verification to sign up.') }.to_json)
-        end
-      end
-
-      context 'when token verification succeeds' do
-        it 'returns a 200' do
-          mock_arkose_token_verification(success: true)
-
-          do_request
-
-          expect(response).to have_gitlab_http_status(:ok)
-        end
-      end
     end
   end
 end

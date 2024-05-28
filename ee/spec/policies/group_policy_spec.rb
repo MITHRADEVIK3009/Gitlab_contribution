@@ -3054,43 +3054,98 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe 'admin_service_accounts' do
-    context 'when the feature is not enabled' do
-      let(:current_user) { owner }
-
-      it { is_expected.to be_disallowed(:admin_service_accounts) }
-      it { is_expected.to be_disallowed(:admin_service_account_member) }
-    end
-
-    context 'when feature is enabled' do
-      before do
-        stub_licensed_features(service_accounts: true)
-      end
-
-      context 'when the user is a maintainer' do
-        let(:current_user) { maintainer }
+    context 'when self-managed' do
+      context 'when the feature is not enabled' do
+        let(:current_user) { owner }
 
         it { is_expected.to be_disallowed(:admin_service_accounts) }
         it { is_expected.to be_disallowed(:admin_service_account_member) }
+        it { is_expected.to be_disallowed(:create_service_account) }
       end
 
-      context 'when the user is an owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_allowed(:admin_service_accounts) }
-        it { is_expected.to be_allowed(:admin_service_account_member) }
-      end
-
-      context 'when the user is an instance admin' do
-        let(:current_user) { admin }
-
-        context 'when admin mode is enabled', :enable_admin_mode do
-          it { is_expected.to be_allowed(:admin_service_accounts) }
-          it { is_expected.to be_allowed(:admin_service_account_member) }
+      context 'when feature is enabled' do
+        before do
+          stub_licensed_features(service_accounts: true)
         end
 
-        context 'when admin mode is not enabled' do
+        context 'when the user is a maintainer' do
+          let(:current_user) { maintainer }
+
           it { is_expected.to be_disallowed(:admin_service_accounts) }
           it { is_expected.to be_disallowed(:admin_service_account_member) }
+          it { is_expected.to be_disallowed(:create_service_account) }
+        end
+
+        context 'when the user is an owner' do
+          let(:current_user) { owner }
+
+          it { is_expected.to be_allowed(:admin_service_accounts) }
+          it { is_expected.to be_allowed(:admin_service_account_member) }
+          it { is_expected.to be_disallowed(:create_service_account) }
+        end
+
+        context 'when the user is an instance admin' do
+          let(:current_user) { admin }
+
+          context 'when admin mode is enabled', :enable_admin_mode do
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_allowed(:create_service_account) }
+          end
+
+          context 'when admin mode is not enabled' do
+            it { is_expected.to be_disallowed(:admin_service_accounts) }
+            it { is_expected.to be_disallowed(:admin_service_account_member) }
+            it { is_expected.to be_disallowed(:create_service_account) }
+          end
+        end
+      end
+
+      context 'when on GitLab.com', :saas do
+        context 'when the feature is not enabled' do
+          let(:current_user) { owner }
+
+          it { is_expected.to be_disallowed(:admin_service_accounts) }
+          it { is_expected.to be_disallowed(:admin_service_account_member) }
+          it { is_expected.to be_disallowed(:create_service_account) }
+        end
+
+        context 'when feature is enabled' do
+          before do
+            stub_licensed_features(service_accounts: true)
+          end
+
+          context 'when the user is a maintainer' do
+            let(:current_user) { maintainer }
+
+            it { is_expected.to be_disallowed(:admin_service_accounts) }
+            it { is_expected.to be_disallowed(:admin_service_account_member) }
+            it { is_expected.to be_disallowed(:create_service_account) }
+          end
+
+          context 'when the user is an owner' do
+            let(:current_user) { owner }
+
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_allowed(:create_service_account) }
+          end
+
+          context 'when the user is an instance admin' do
+            let(:current_user) { admin }
+
+            context 'when admin mode is enabled', :enable_admin_mode do
+              it { is_expected.to be_allowed(:admin_service_accounts) }
+              it { is_expected.to be_allowed(:admin_service_account_member) }
+              it { is_expected.to be_allowed(:create_service_account) }
+            end
+
+            context 'when admin mode is not enabled' do
+              it { is_expected.to be_disallowed(:admin_service_accounts) }
+              it { is_expected.to be_disallowed(:admin_service_account_member) }
+              it { is_expected.to be_disallowed(:create_service_account) }
+            end
+          end
         end
       end
     end
@@ -3730,27 +3785,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       before do
         stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
         stub_application_setting(gitlab_dedicated_instance: dedicated_instance)
-      end
-
-      it { is_expected.to match_expected_result }
-    end
-  end
-
-  describe 'enable_container_scanning_for_registry' do
-    using RSpec::Parameterized::TableSyntax
-
-    where(:container_scanning_for_registry, :current_user, :match_expected_result) do
-      true  | ref(:owner)      | be_allowed(:enable_container_scanning_for_registry)
-      true  | ref(:maintainer) | be_allowed(:enable_container_scanning_for_registry)
-      true  | ref(:developer)  | be_disallowed(:enable_container_scanning_for_registry)
-      false | ref(:owner)      | be_disallowed(:enable_container_scanning_for_registry)
-      false | ref(:maintainer) | be_disallowed(:enable_container_scanning_for_registry)
-      false | ref(:developer)  | be_disallowed(:enable_container_scanning_for_registry)
-    end
-
-    with_them do
-      before do
-        stub_feature_flags(container_scanning_for_registry: container_scanning_for_registry)
       end
 
       it { is_expected.to match_expected_result }

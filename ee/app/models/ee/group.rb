@@ -978,10 +978,6 @@ module EE
       users_without_bots(members, merge_condition: merge_condition)
     end
 
-    def google_cloud_support_enabled?
-      ::Feature.enabled?(:google_cloud_support_feature_flag, self.root_ancestor) && ::Gitlab::Saas.feature_available?(:google_cloud_support)
-    end
-
     def assigning_role_too_high?(current_user, access_level)
       return false if current_user.can_admin_all_resources?
       return false unless access_level
@@ -992,7 +988,7 @@ module EE
     end
 
     def code_suggestions_purchased?
-      ::GitlabSubscriptions::AddOnPurchase.active.for_gitlab_duo_pro.exists?(namespace_id: id)
+      ::CloudConnector::AvailableServices.find_by_name(:code_suggestions).purchased?(self)
     end
 
     # Disable personal access tokens for enterprise users of this group

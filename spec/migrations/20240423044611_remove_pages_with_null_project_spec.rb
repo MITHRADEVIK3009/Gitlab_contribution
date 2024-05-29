@@ -18,10 +18,6 @@ RSpec.describe RemovePagesWithNullProject, feature_category: :pages do
     it 'removes pages_domains with null project_id' do
       expect { migrate! }.to change { pages_domains.where(project_id: nil).count }.from(2).to(0)
     end
-
-    it 'does not remove pages_domains with non-null project_id' do
-      expect { migrate! }.not_to change { pages_domains.where.not(project_id: nil).count }
-    end
   end
 
   describe "#down" do

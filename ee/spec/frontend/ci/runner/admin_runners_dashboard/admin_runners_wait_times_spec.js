@@ -11,12 +11,32 @@ import runnerWaitTimeHistoryQuery from 'ee/ci/runner/graphql/performance/runner_
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 
-import { runnersWaitTimes, runnerWaitTimeHistory } from '../mock_data';
+import { queuedDuration, timeSeries } from '../mock_data';
 
 jest.mock('~/alert');
 jest.mock('~/ci/runner/sentry_utils');
 
 Vue.use(VueApollo);
+
+const runnersWaitTimes = {
+  data: {
+    runners: {
+      jobsStatistics: {
+        queuedDuration,
+        __typename: 'CiJobsStatistics',
+      },
+      __typename: 'CiRunnerConnection',
+    },
+  },
+};
+
+const runnerWaitTimeHistory = {
+  data: {
+    ciQueueingHistory: {
+      timeSeries,
+    },
+  },
+};
 
 describe('RunnerActiveList', () => {
   let wrapper;
@@ -48,9 +68,11 @@ describe('RunnerActiveList', () => {
 
     it('shows loading state', () => {
       expect(findRunnerWaitTimes().props()).toEqual({
+        waitTimesPopoverDescription: expect.any(String),
         waitTimes: null,
         waitTimesLoading: true,
 
+        waitTimeHistoryEmptyStateDescription: expect.any(String),
         waitTimeHistory: [],
         waitTimeHistoryEnabled: true,
         waitTimeHistoryLoading: true,
@@ -81,10 +103,12 @@ describe('RunnerActiveList', () => {
 
     it('shows data', () => {
       expect(findRunnerWaitTimes().props()).toEqual({
-        waitTimes: runnersWaitTimes.data.runners.jobsStatistics.queuedDuration,
+        waitTimesPopoverDescription: expect.any(String),
+        waitTimes: queuedDuration,
         waitTimesLoading: false,
 
-        waitTimeHistory: runnerWaitTimeHistory.data.ciQueueingHistory.timeSeries,
+        waitTimeHistoryEmptyStateDescription: expect.any(String),
+        waitTimeHistory: timeSeries,
         waitTimeHistoryEnabled: true,
         waitTimeHistoryLoading: false,
       });

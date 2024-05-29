@@ -6575,7 +6575,7 @@ msgstr ""
 msgid "ApprovalRule|Increase quality and maintain standards."
 msgstr ""
 
-msgid "ApprovalRule|Learn more about merge request approval rules."
+msgid "ApprovalRule|Learn more about merge request approval rules"
 msgstr ""
 
 msgid "ApprovalRule|Less than"
@@ -8867,9 +8867,6 @@ msgstr ""
 msgid "Boards|Failed to fetch blocking %{issuableType}s"
 msgstr ""
 
-msgid "Boards|Got it"
-msgstr ""
-
 msgid "Boards|Move to end of list"
 msgstr ""
 
@@ -8885,13 +8882,7 @@ msgstr ""
 msgid "Boards|Retrieving blocking %{issuableType}s"
 msgstr ""
 
-msgid "Boards|The \"New list\" button has moved"
-msgstr ""
-
 msgid "Boards|View all blocking %{issuableType}s"
-msgstr ""
-
-msgid "Boards|You can add a new list to the board here"
 msgstr ""
 
 msgid "Board|Are you sure you want to delete this board?"
@@ -9630,9 +9621,6 @@ msgid "BulkImport|Import with projects"
 msgstr ""
 
 msgid "BulkImport|Import without projects"
-msgstr ""
-
-msgid "BulkImport|Importing projects is a %{docsLinkStart}Beta%{docsLinkEnd} feature."
 msgstr ""
 
 msgid "BulkImport|Importing the group failed."
@@ -14437,6 +14425,9 @@ msgstr ""
 msgid "Contribution analytics"
 msgstr ""
 
+msgid "Contribution type"
+msgstr ""
+
 msgid "ContributionAnalytics|%{createdCount} created, %{closedCount} closed."
 msgstr ""
 
@@ -18438,6 +18429,9 @@ msgid "DevOps adoption"
 msgstr ""
 
 msgid "Developer"
+msgstr ""
+
+msgid "Development widget is not enabled for this work item type"
 msgstr ""
 
 msgid "Devfile"
@@ -24349,6 +24343,9 @@ msgstr ""
 msgid "GoogleArtifactRegistry|Image"
 msgstr ""
 
+msgid "GoogleArtifactRegistry|Instructions"
+msgstr ""
+
 msgid "GoogleArtifactRegistry|Interact with them from your CI/CD pipeline. %{link_start}Learn more%{link_end}."
 msgstr ""
 
@@ -24374,9 +24371,6 @@ msgid "GoogleArtifactRegistry|Project ID"
 msgstr ""
 
 msgid "GoogleArtifactRegistry|Project ID: %{projectId}"
-msgstr ""
-
-msgid "GoogleArtifactRegistry|Replace %{codeStart}your_access_token%{codeEnd} with a new %{linkStart}personal access token%{linkEnd} with the %{strongStart}read_api%{strongEnd} scope. This token gets information from your Google Cloud IAM integration in GitLab."
 msgstr ""
 
 msgid "GoogleArtifactRegistry|Replace %{codeStart}your_google_cloud_project_id%{codeEnd} with your Google Cloud project ID."
@@ -25580,6 +25574,9 @@ msgid "Groups|Avatar will be removed. Are you sure?"
 msgstr ""
 
 msgid "Groups|Changing group URL can have unintended side effects."
+msgstr ""
+
+msgid "Groups|Changing group URL can have unintended side effects. %{linkStart}Learn more%{linkEnd}."
 msgstr ""
 
 msgid "Groups|Checking group URL availability..."
@@ -31906,8 +31903,16 @@ msgstr ""
 msgid "Members of a group may only view projects they have permission to access"
 msgstr ""
 
+msgid "MembersOverage|Continue with overages"
+msgstr ""
+
 msgid "MembersOverage|If you continue, the %{groupName} group will have %{quantity} seat in use and will be billed for the overage."
 msgid_plural "MembersOverage|If you continue, the %{groupName} group will have %{quantity} seats in use and will be billed for the overage."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "MembersOverage|If you continue, the %{groupName} group will have %{seatCount} seat in use and will be billed for the overage."
+msgid_plural "MembersOverage|If you continue, the %{groupName} group will have %{seatCount} seats in use and will be billed for the overage."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -33099,6 +33104,15 @@ msgstr ""
 msgid "MlExperimentTracking|Version"
 msgstr ""
 
+msgid "MlModelRegistry|# Create a model"
+msgstr ""
+
+msgid "MlModelRegistry|# Create a version"
+msgstr ""
+
+msgid "MlModelRegistry|# Log artifacts"
+msgstr ""
+
 msgid "MlModelRegistry|%d model"
 msgid_plural "MlModelRegistry|%d models"
 msgstr[0] ""
@@ -33217,6 +33231,9 @@ msgstr ""
 msgid "MlModelRegistry|ID"
 msgstr ""
 
+msgid "MlModelRegistry|Import your machine learning using GitLab directly or using the MLflow client:"
+msgstr ""
+
 msgid "MlModelRegistry|Info"
 msgstr ""
 
@@ -33230,6 +33247,9 @@ msgid "MlModelRegistry|Leave empty to auto increment."
 msgstr ""
 
 msgid "MlModelRegistry|Leave empty to skip version creation."
+msgstr ""
+
+msgid "MlModelRegistry|MLflow compatibility"
 msgstr ""
 
 msgid "MlModelRegistry|MLflow run ID"
@@ -33275,6 +33295,9 @@ msgid "MlModelRegistry|No logged metrics"
 msgstr ""
 
 msgid "MlModelRegistry|No logged parameters"
+msgstr ""
+
+msgid "MlModelRegistry|No models registered"
 msgstr ""
 
 msgid "MlModelRegistry|No registered versions"
@@ -34385,9 +34408,6 @@ msgid "No forks are available to you."
 msgstr ""
 
 msgid "No group provided"
-msgstr ""
-
-msgid "No grouping"
 msgstr ""
 
 msgid "No issues found"
@@ -40501,10 +40521,10 @@ msgstr ""
 msgid "ProjectList|Yours"
 msgstr ""
 
-msgid "ProjectMaintenance| To ensure that a full backup is available in case changes need to be restored, you should make an %{docs_link_start}export of the project%{docs_link_end}."
+msgid "ProjectMaintenance|Blob IDs to remove"
 msgstr ""
 
-msgid "ProjectMaintenance|Blob IDs to remove"
+msgid "ProjectMaintenance|Blobs removed"
 msgstr ""
 
 msgid "ProjectMaintenance|Cancel"
@@ -40514,6 +40534,12 @@ msgid "ProjectMaintenance|Enter a list of object IDs to be removed to reduce rep
 msgstr ""
 
 msgid "ProjectMaintenance|Enter multiple entries on separate lines."
+msgstr ""
+
+msgid "ProjectMaintenance|Enter the following to confirm:"
+msgstr ""
+
+msgid "ProjectMaintenance|Go to housekeeping"
 msgstr ""
 
 msgid "ProjectMaintenance|Housekeeping will need to be triggered manually afterwards to remove old versions of the file."
@@ -40532,6 +40558,15 @@ msgid "ProjectMaintenance|Remove blobs"
 msgstr ""
 
 msgid "ProjectMaintenance|Removing blobs by ID cannot be undone. Are you sure you want to continue?"
+msgstr ""
+
+msgid "ProjectMaintenance|Run housekeeping to remove old versions from repository."
+msgstr ""
+
+msgid "ProjectMaintenance|Something went wrong while removing blobs."
+msgstr ""
+
+msgid "ProjectMaintenance|To ensure that a full backup is available in case changes need to be restored, you should make an %{docs_link_start}export of the project%{docs_link_end}."
 msgstr ""
 
 msgid "ProjectMaintenance|Yes, remove blobs"
@@ -44808,6 +44843,9 @@ msgstr ""
 msgid "Runners|How do runners pick up jobs?"
 msgstr ""
 
+msgid "Runners|How is this calculated?"
+msgstr ""
+
 msgid "Runners|IP Address"
 msgstr ""
 
@@ -44950,6 +44988,9 @@ msgid "Runners|New runner"
 msgstr ""
 
 msgid "Runners|No description"
+msgstr ""
+
+msgid "Runners|No jobs have been run by group runners assigned to this group in the past 3 hours."
 msgstr ""
 
 msgid "Runners|No jobs have been run by instance runners in the past 3 hours."
@@ -45294,7 +45335,10 @@ msgid_plural "Runners|%d runners will be permanently deleted and no longer avail
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Runners|The time it takes for an instance runner to pick up a job. Jobs waiting for runners are in the pending state. %{linkStart}How is this calculated?%{linkEnd}"
+msgid "Runners|The time it takes for a group runner assigned to this group to pick up a job. Jobs waiting for runners are in the pending state."
+msgstr ""
+
+msgid "Runners|The time it takes for an instance runner to pick up a job. Jobs waiting for runners are in the pending state."
 msgstr ""
 
 msgid "Runners|The unique ID for each runner that uses this configuration."
@@ -45902,7 +45946,7 @@ msgstr ""
 msgid "ScanResultPolicy|Age is:"
 msgstr ""
 
-msgid "ScanResultPolicy|Allow the merge request to be merged"
+msgid "ScanResultPolicy|Allow the merge request to proceed, even if not all criteria are met"
 msgstr ""
 
 msgid "ScanResultPolicy|Attribute is:"
@@ -45935,7 +45979,13 @@ msgstr ""
 msgid "ScanResultPolicy|Fail closed"
 msgstr ""
 
+msgid "ScanResultPolicy|Fail closed: Block the merge request until all criteria are met"
+msgstr ""
+
 msgid "ScanResultPolicy|Fail open"
+msgstr ""
+
+msgid "ScanResultPolicy|Fail open: Allow the merge request to proceed, even if not all criteria are met"
 msgstr ""
 
 msgid "ScanResultPolicy|Failure cases:"
@@ -47090,6 +47140,9 @@ msgstr ""
 msgid "SecurityOrchestration|Failed to load images."
 msgstr ""
 
+msgid "SecurityOrchestration|Fallback behavior in case of policy failure"
+msgstr ""
+
 msgid "SecurityOrchestration|Fetching"
 msgstr ""
 
@@ -47372,6 +47425,9 @@ msgid "SecurityOrchestration|Select security policy project"
 msgstr ""
 
 msgid "SecurityOrchestration|Select users"
+msgstr ""
+
+msgid "SecurityOrchestration|Send a bot message when the conditions match."
 msgstr ""
 
 msgid "SecurityOrchestration|Send bot message"
@@ -55280,9 +55336,6 @@ msgstr ""
 msgid "Trial|Allowed characters: +, 0-9, -, and spaces."
 msgstr ""
 
-msgid "Trial|Continue"
-msgstr ""
-
 msgid "Trial|Cookie Policy"
 msgstr ""
 
@@ -55295,10 +55348,16 @@ msgstr ""
 msgid "Trial|Privacy Statement"
 msgstr ""
 
+msgid "Trial|Start free GitLab Ultimate trial"
+msgstr ""
+
 msgid "Trial|State/Province"
 msgstr ""
 
 msgid "Trial|To activate your trial, we need additional details from you."
+msgstr ""
+
+msgid "Trial|You don't need a credit card to start a trial. After the 30-day trial period, your account automatically becomes a GitLab Free account. You can use your GitLab Free account forever, or upgrade to a paid tier."
 msgstr ""
 
 msgid "Trial|Your GitLab Ultimate trial lasts for 30 days, but you can keep your free GitLab account forever. We just need some additional information to activate your trial."
@@ -57618,6 +57677,9 @@ msgstr ""
 msgid "Visibility level"
 msgstr ""
 
+msgid "Visibility level not allowed"
+msgstr ""
+
 msgid "Visibility level:"
 msgstr ""
 
@@ -57658,6 +57720,15 @@ msgid "VisibilityLevel|The project can be accessed by any logged in user except 
 msgstr ""
 
 msgid "VisibilityLevel|The project can be accessed without any authentication."
+msgstr ""
+
+msgid "VisibilityLevel|This visibility level has been restricted by your administrator."
+msgstr ""
+
+msgid "VisibilityLevel|This visibility level is not allowed because a child of %{group_name} has a less restrictive visibility level. %{learn_more_link_start}Learn more%{learn_more_link_end}."
+msgstr ""
+
+msgid "VisibilityLevel|This visibility level is not allowed because the parent group has a more restrictive visibility level."
 msgstr ""
 
 msgid "VisibilityLevel|Unknown"
@@ -59350,6 +59421,9 @@ msgid "WorkItem|Save and overwrite"
 msgstr ""
 
 msgid "WorkItem|Search existing items, paste URL, or enter reference ID"
+msgstr ""
+
+msgid "WorkItem|Select a project"
 msgstr ""
 
 msgid "WorkItem|Select type"

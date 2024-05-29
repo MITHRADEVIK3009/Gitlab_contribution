@@ -148,6 +148,18 @@ export const duplicateActionsScanResultManifest = zeroActionsScanResultManifest.
     approvals_required: 1
 `);
 
+export const enabledSendBotMessageActionScanResultManifest = zeroActionsScanResultManifest.concat(`
+actions:
+  - type: send_bot_message
+    enabled: true
+`);
+
+export const disabledSendBotMessageActionScanResultManifest = zeroActionsScanResultManifest.concat(`
+actions:
+  - type: send_bot_message
+    enabled: false
+`);
+
 export const mockDeprecatedScanResultObject = {
   type: 'scan_result_policy',
   name: 'critical vulnerability CS approvals',
@@ -443,6 +455,14 @@ export const mockProjectWithAllApproverTypesScanResultPolicy = {
     },
   },
 };
+
+export const mockProjectFallbackOpenScanResultManifest = mockDefaultBranchesScanResultManifest.concat(
+  `fallback_behavior:\n  fail: open`,
+);
+
+export const mockProjectFallbackClosedScanResultManifest = mockDefaultBranchesScanResultManifest.concat(
+  `fallback_behavior:\n  fail: closed`,
+);
 
 export const mockScanResultPoliciesResponse = [
   mockProjectScanResultPolicy,

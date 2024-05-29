@@ -37,7 +37,7 @@ class Shellout
 
     GDK::Output.debug("result: success?=[#{success?}], stdout=[#{read_stdout}], stderr=[#{read_stderr}], duration=[#{duration.round(2)} seconds]")
 
-    raise ExecuteCommandFailedError unless success?
+    raise ExecuteCommandFailedError, command unless success?
 
     if retried
       retry_success_message = "'#{command}' succeeded after retry."

@@ -1881,7 +1881,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   end
 
   describe '#visible_user_defined_inapplicable_rules' do
-    let_it_be(:project) { create(:project) }
+    let_it_be_with_refind(:project) { create(:project) }
 
     let!(:rule) { create(:approval_project_rule, project: project) }
     let!(:another_rule) { create(:approval_project_rule, project: project) }

@@ -63,8 +63,7 @@ module GDK
 
     attr_reader :claimed_ports_and_services
 
-    def initialize(config)
-      @config = config
+    def initialize
       @claimed_ports_and_services = {}
     end
 
@@ -95,7 +94,6 @@ module GDK
 
     private
 
-    attr_reader :config
     attr_writer :claimed_ports_and_services
   end
 end

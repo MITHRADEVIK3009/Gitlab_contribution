@@ -1,9 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::PortManager do
-  let(:config) { GDK.config }
-
-  subject { described_class.new(config) }
+  subject { described_class.new }
 
   describe '#claim' do
     context 'when port and service not already allocated' do

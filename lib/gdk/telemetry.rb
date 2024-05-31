@@ -66,6 +66,16 @@ module GDK
         config.breadcrumbs_logger = [:sentry_logger]
         config.traces_sample_rate = 1.0
         config.logger.level = Logger::WARN
+
+        config.before_send = lambda do |event, hint|
+          exception = hint[:exception]
+
+          # Workaround for using fingerprint to make certain errors distinct.
+          # See https://gitlab.com/gitlab-org/opstrace/opstrace/-/issues/2842#note_1927103517
+          event.transaction = exception.message if exception.is_a?(Shellout::ShelloutBaseError)
+
+          event
+        end
       end
 
       Sentry.set_user(username: GDK.config.telemetry.username)

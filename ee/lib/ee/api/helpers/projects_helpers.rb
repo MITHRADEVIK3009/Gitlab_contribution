@@ -39,6 +39,8 @@ module EE
             mutually_exclusive :only_mirror_protected_branches, :mirror_branch_regex
             optional :mirror_overwrites_diverged_branches, type: Grape::API::Boolean, desc: 'Pull mirror overwrites diverged branches'
             optional :import_url, type: String, desc: 'URL from which the project is imported'
+            optional :import_url_user, type: String, desc: 'The username used for authentication when a project is imported'
+            optional :import_url_password, type: String, desc: 'The password used for authentication when a project is imported'
             optional :fallback_approvals_required, type: Integer, desc: 'Overall approvals required when no rule is present'
             optional :issues_template, type: String, desc: 'Default description for Issues. Description is parsed with GitLab Flavored Markdown.'
             optional :merge_requests_template, type: String, desc: 'Default description for merge requests. Description is parsed with GitLab Flavored Markdown.'
@@ -65,6 +67,8 @@ module EE
               :external_authorization_classification_label,
               :fallback_approvals_required,
               :import_url,
+              :import_url_user,
+              :import_url_password,
               :issues_template,
               :mirror,
               :merge_requests_template,

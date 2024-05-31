@@ -20,15 +20,17 @@ vault:
 
 Then run `gdk reconfigure`.
 
-### Custom `listen_address`
+### Custom `listen_address` and `port`
 
-By default, Vault runs on port `8200` at the same address as your GDK. If you want it to run at a different address,
-you can configure it with `listen_address`:
+By default, Vault runs on port `8200` at the same address as your GDK.
+You can change both the `listen_address` and `port` by updating them in
+your `gdk.yml`:
 
 ```yaml
 vault:
   enabled: true
-  listen_address: 192.68.12.1 # Vault will always run on port 8200
+  listen_address: 192.68.12.1
+  port: 8201
 ```
 
 ### CI JWT signing key
@@ -69,7 +71,7 @@ test_secrets:
     VAULT_SERVER_URL: http://<vault_ip_address>:8200
   id_tokens:
     TEST_ID_TOKEN:
-      aud: <gdk_address>  # For example: https://gdk.test:3443
+      aud: <gdk_address> # For example: https://gdk.test:3443
   secrets:
     DATABASE_PASSWORD:
       vault: gitlab-test/db/password

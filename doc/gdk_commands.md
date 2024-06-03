@@ -97,8 +97,8 @@ gdk start postgresql redis
 
 ## Stop specific services
 
-GDK can stop specific services. For example, to stop the Rails app to save memory (useful when
-running tests), run:
+GDK can stop specific services. For example, to stop the Rails app to save memory (when
+running tests, for example), run:
 
 ```shell
 gdk stop rails

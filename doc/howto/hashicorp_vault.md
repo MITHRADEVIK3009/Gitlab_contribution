@@ -20,16 +20,15 @@ vault:
 
 Then run `gdk reconfigure`.
 
-### Custom `listen_address` and `port`
+### Custom port
 
 By default, Vault runs on port `8200` at the same address as your GDK.
-You can change both the `listen_address` and `port` by updating them in
-your `gdk.yml`:
+You can change the port it runs on by updating `vault.port` in your
+`gdk.yml`:
 
 ```yaml
 vault:
   enabled: true
-  listen_address: 192.68.12.1
   port: 8201
 ```
 

@@ -7,10 +7,14 @@ RSpec.describe RemovePagesWithNullProject, feature_category: :pages do
   let(:migration) { described_class.new }
   let(:pages_domains) { table(:pages_domains) }
 
+  let(:namespace) { table(:namespaces).create!(name: 'namespace', path: 'namespace') }
+  let(:project1) { table(:projects).create!(namespace_id: namespace.id, project_namespace_id: namespace.id) }
+  let(:project2) { table(:projects).create!(namespace_id: namespace.id, project_namespace_id: namespace.id) }
+
   before do
-    pages_domains.create!(project_id: 1, domain: 'example1.com', verification_code: 'code')
+    pages_domains.create!(project_id: project1.id, domain: 'example1.com', verification_code: 'code')
     pages_domains.create!(project_id: nil, domain: 'example2.com', verification_code: 'code')
-    pages_domains.create!(project_id: 2, domain: 'example3.com', verification_code: 'code')
+    pages_domains.create!(project_id: project2.id, domain: 'example3.com', verification_code: 'code')
     pages_domains.create!(project_id: nil, domain: 'example4.com', verification_code: 'code')
   end
 

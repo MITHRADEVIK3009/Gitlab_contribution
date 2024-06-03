@@ -31,7 +31,7 @@ module Mutations
         @project = authorized_find!(project_path)
 
         unless allowed?
-          raise Gitlab::Graphql::Errors::ResourceNotAvailable, 'FileLocks feature disabled'
+          raise_resource_not_available_error! 'FileLocks feature disabled'
         end
 
         if lock

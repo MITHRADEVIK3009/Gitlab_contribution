@@ -6,7 +6,7 @@ module Resolvers
       type ::Types::ProductAnalytics::VisualizationType, null: true
 
       def resolve
-        raise Gitlab::Graphql::Errors::ResourceNotAvailable, 'Visualization does not exist' unless object.visualization
+        raise_resource_not_available_error! 'Visualization does not exist' unless object.visualization
 
         object.visualization
       end

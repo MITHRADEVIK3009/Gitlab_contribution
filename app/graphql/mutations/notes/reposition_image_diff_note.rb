@@ -49,8 +49,7 @@ module Mutations
       # perform this check.
       def pre_update_checks!(note, _position)
         unless note.position&.on_image?
-          raise Gitlab::Graphql::Errors::ResourceNotAvailable,
-            'Resource is not an ImageDiffNote'
+          raise_resource_not_available_error! 'Resource is not an ImageDiffNote'
         end
       end
 

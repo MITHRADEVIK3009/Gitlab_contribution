@@ -119,6 +119,7 @@ RSpec.describe GDK::Telemetry do
   describe '.update_settings' do
     before do
       expect(FileUtils).to receive(:touch)
+      expect(GDK.config).to receive(:reload)
       expect(GDK.config).to receive(:save_yaml!)
     end
 

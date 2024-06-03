@@ -111,6 +111,10 @@ module GDK
       end
 
       FileUtils.touch(GDK::Config::FILE)
+      # We need to reload `gdk.yml` because it could have been modified in a separate GDK process
+      # leaving the current GDK config in-memory stale.
+      # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2109
+      GDK.config.reload
       GDK.config.bury!('telemetry.enabled', enabled)
       GDK.config.bury!('telemetry.username', username)
       GDK.config.save_yaml!

@@ -35,6 +35,9 @@ function gitLabUIUtilities({ addUtilities }) {
       'overflow-wrap': 'anywhere',
       'word-break': 'normal',
     },
+    '.wrap-anywhere': {
+      'overflow-wrap': 'anywhere',
+    },
   });
 }
 
@@ -64,10 +67,6 @@ module.exports = {
     We could also extend the theme, so that we use background: none in tailwind
      */
     backgroundImage: false,
-    /*
-    Our lineClamp also sets white-space: normal, which tailwind doesn't do, maybe we are okay?
-     */
-    lineClamp: false,
     /*
     outline-none in tailwind is 2px solid transparent, we have outline: none
 

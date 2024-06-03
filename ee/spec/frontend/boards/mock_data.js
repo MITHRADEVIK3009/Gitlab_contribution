@@ -446,6 +446,7 @@ export const rawEpic = {
   hasIssues: true,
   createdAt: '2023-01-20T02:21:29Z',
   closedAt: '2023-01-20T02:21:29Z',
+  color: '#ff0000',
   descendantCounts: {
     openedIssues: 3,
     closedIssues: 2,
@@ -670,7 +671,7 @@ export const mockGroupsResponse = (subGroups = [mockGroup1, mockGroup2]) => ({
   },
 });
 
-export const mockTokens = (fetchLabels, fetchIterations, fetchIterationCadences) => [
+export const mockTokens = (fetchLabels, fetchIterations) => [
   {
     icon: 'user',
     title: TOKEN_TITLE_ASSIGNEE,
@@ -774,8 +775,9 @@ export const mockTokens = (fetchLabels, fetchIterations, fetchIterationCadences)
     operators: OPERATORS_IS_NOT,
     unique: true,
     fetchIterations,
-    fetchIterationCadences,
     token: IterationToken,
+    fullPath: 'gitlab-org',
+    isProject: false,
   },
   {
     type: TOKEN_TYPE_WEIGHT,

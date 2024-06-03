@@ -188,29 +188,6 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
           subject
         end
       end
-
-      describe 'policy sync' do
-        context 'with feature enabled' do
-          it 'syncs policies' do
-            expect(Security::PersistSecurityPoliciesWorker).to receive(:perform_async).with(policy_configuration.id)
-            expect(Security::PersistSecurityPoliciesWorker).to receive(:perform_async).with(another_policy_configuration.id)
-
-            subject
-          end
-        end
-
-        context 'with feature disabled' do
-          before do
-            stub_feature_flags(security_policies_sync: false)
-          end
-
-          it 'syncs policies' do
-            expect(Security::PersistSecurityPoliciesWorker).not_to receive(:perform_async).with(policy_configuration.id)
-
-            subject
-          end
-        end
-      end
     end
 
     context 'when merge request is a blocker for other merge requests' do
@@ -230,7 +207,7 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
         subject
       end
 
-      context 'when additional_merge_when_checks_ready is enabled' do
+      context 'when merge_when_checks_pass is enabled' do
         it 'sends an unblocked event for the first blocked merge request' do
           expect { subject }.to publish_event(MergeRequests::UnblockedStateEvent).with({
             current_user_id: current_user.id,
@@ -253,9 +230,9 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
       end
     end
 
-    context 'when additional_merge_when_checks_ready is disabled' do
+    context 'when merge_when_checks_pass is disabled' do
       before do
-        stub_feature_flags(additional_merge_when_checks_ready: false)
+        stub_feature_flags(merge_when_checks_pass: false)
       end
 
       it 'does sends an unblocked events' do
@@ -292,6 +269,7 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
             entity_type: 'Project',
             details: {
               author_name: project_bot.name,
+              event_name: 'merge_request_merged_by_project_bot',
               target_id: merge_request.id,
               target_type: 'MergeRequest',
               target_details: {

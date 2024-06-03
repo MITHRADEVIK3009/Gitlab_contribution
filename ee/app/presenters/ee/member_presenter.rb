@@ -46,7 +46,13 @@ module EE
           member_role_id: member_role.id,
           name: member_role.name,
           description: member_role.description,
-          occupies_seat: member_role.occupies_seat
+          occupies_seat: member_role.occupies_seat,
+          permissions: member_role.enabled_permission_items.values.map do |permission|
+            {
+              name: permission[:name].humanize,
+              description: permission[:description]
+            }
+          end
         }
       end
     end
@@ -54,6 +60,12 @@ module EE
     delegator_override :member_role_description
     def member_role_description
       member_role&.description
+    end
+
+    def access_level_for_export
+      return human_access unless member_role
+
+      "#{member_role.name} (#{s_('Custom role')})"
     end
 
     private

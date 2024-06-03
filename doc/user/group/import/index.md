@@ -246,6 +246,10 @@ To ensure GitLab maps users and their contributions correctly:
 1. If users already exist on the destination instance and you use [SAML SSO for GitLab.com groups](../../group/saml_sso/index.md), all users must
    [link their SAML identity to their GitLab.com account](../../group/saml_sso/index.md#link-saml-to-your-existing-gitlabcom-account).
 
+There is no way in the GitLab UI or API to automatically set public email addresses for users. If you need to set
+a lot of user accounts to have public email addresses, see
+[issue 284495](https://gitlab.com/gitlab-org/gitlab/-/issues/284495#note_1910159855) for a potential workaround.
+
 ## Connect the source GitLab instance
 
 Create the group you want to import to and connect the source GitLab instance:
@@ -294,7 +298,7 @@ To view group import history:
 1. On the left sidebar, at the top, select **Create new** (**{plus}**) and **New group**.
 1. Select **Import group**.
 1. In the upper-right corner, select **History**.
-1. If there are any errors for a particular import, select **See failures** to see their details.
+1. If there are any errors for a particular import, select **Show errors** to see their details.
 
 ## Review results of the import
 
@@ -306,8 +310,8 @@ To view group import history:
 To review the results of an import:
 
 1. Go to the [Group import history page](#group-import-history).
-1. To see the details of a failed import, select the **See failures** link on any import with a **Failed** or **Partially completed** status.
-1. If the import has a **Partially completed** or **Complete** status, to see which items were and were not imported, select **Details**.
+1. To see the details of a failed import, select the **Show errors** link on any import with a **Failed** or **Partially completed** status.
+1. If the import has a **Partially completed** or **Complete** status, to see which items were and were not imported, select **View details**.
 
 You can also see that an item was imported when you see an **Imported** badge on some items in the GitLab UI.
 

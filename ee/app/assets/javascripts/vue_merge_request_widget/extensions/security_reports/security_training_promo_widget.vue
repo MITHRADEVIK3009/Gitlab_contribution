@@ -37,14 +37,14 @@ export default {
     :project-full-path="projectFullPath"
   >
     <template #default="{ buttonLink, buttonText, dismiss, trackCTAClick }">
-      <div class="gl-p-5 gl-bg-gray-50 gl-border-gray-100 gl-border-t gl-mx-n5 gl-display-flex">
+      <div class="gl-p-5 gl-bg-gray-50 gl-border-gray-100 gl-border-t -gl-mx-5 gl-display-flex">
         <gl-icon
           :size="16"
           name="bulb"
           class="gl-ml-2 gl-mr-4 gl-mt-1 gl-text-gray-600 gl-flex-shrink-0"
         />
         <div>
-          <div class="gl-font-weight-bold">{{ $options.i18n.title }}</div>
+          <div class="gl-font-bold">{{ $options.i18n.title }}</div>
           <p class="gl-mb-3">{{ $options.i18n.content }}</p>
           <div class="gl-display-inline-flex gl-flex-wrap gl-gap-3">
             <gl-button

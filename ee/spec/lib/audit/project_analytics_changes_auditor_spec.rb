@@ -23,12 +23,25 @@ RSpec.describe Audit::ProjectAnalyticsChangesAuditor, feature_category: :product
       it 'adds an audit event', :aggregate_failures do
         expect { auditor.execute }.to change { AuditEvent.count }.by(1)
         expect(AuditEvent.last.details)
-          .to include({ change: :encrypted_cube_api_key })
+          .to include({ change: :cube_api_key })
 
         # 'from' and 'to' should be nil, as their value is encrypted
         # and we should not expose it in the audit logs
         expect(AuditEvent.last.details[:from]).to be_nil
         expect(AuditEvent.last.details[:to]).to be_nil
+      end
+    end
+
+    context 'when the pointer project is changed' do
+      before do
+        project.build_analytics_dashboards_pointer
+        project.analytics_dashboards_pointer.update!(target_project_id: Project.last.id)
+      end
+
+      it 'adds an audit event', :aggregate_failures do
+        expect { auditor.execute }.to change { AuditEvent.count }.by(1)
+        expect(AuditEvent.last.details)
+          .to include({ change: :analytics_dashboards_pointer, from: nil, to: Project.last.id })
       end
     end
 
@@ -40,7 +53,7 @@ RSpec.describe Audit::ProjectAnalyticsChangesAuditor, feature_category: :product
       it 'adds an audit event', :aggregate_failures do
         expect { auditor.execute }.to change { AuditEvent.count }.by(1)
         expect(AuditEvent.last.details)
-          .to include({ change: :encrypted_product_analytics_configurator_connection_string })
+          .to include({ change: :product_analytics_configurator_connection_string })
 
         # 'from' and 'to' should be nil, as their value is encrypted
         # and we should not expose it in the audit logs

@@ -287,6 +287,7 @@ module EE
         enable :read_cluster_agent
         enable :read_dependency_proxy
         enable :read_wiki
+        enable :read_billable_member
 
         enable :read_group_all_available_runners
         enable :read_group_runners
@@ -442,7 +443,7 @@ module EE
         prevent :admin_group_member
       end
 
-      rule { service_accounts_available & (admin | (is_gitlab_com & owner)) }.policy do
+      rule { service_accounts_available & ~has_parent & (admin | (is_gitlab_com & owner)) }.policy do
         enable :create_service_account
       end
 

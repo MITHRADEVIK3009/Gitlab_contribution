@@ -220,6 +220,10 @@ module GDK
       enabled
     end
 
+    def reload
+      @yaml = load_yaml!
+    end
+
     def respond_to_missing?(method_name, include_private = false)
       !enabled_value(method_name).nil? || super
     end

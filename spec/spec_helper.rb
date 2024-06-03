@@ -103,7 +103,9 @@ def stub_env(var, return_value)
 end
 
 def stub_gdk_yaml(yaml)
-  allow(GDK).to receive(:config) { GDK::Config.new(yaml: yaml) }
+  config = GDK::Config.new(yaml: yaml)
+  config.send(:assign_mtime!)
+  allow(GDK).to receive(:config) { config }
 end
 
 def stub_raw_gdk_yaml(raw_yaml)

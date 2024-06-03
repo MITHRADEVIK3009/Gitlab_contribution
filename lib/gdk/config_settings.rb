@@ -11,6 +11,7 @@ module GDK
     SettingUndefined = Class.new(StandardError)
     UnsupportedConfiguration = Class.new(StandardError)
     LooseFile = Class.new(StandardError)
+    YamlModified = Class.new(StandardError)
 
     attr_reader :parent, :yaml, :key
 
@@ -178,8 +179,15 @@ module GDK
     end
 
     def save_yaml!
+      if file_defined_and_exists? && File.mtime(self.class::FILE) != @__yaml_mtime # rubocop:disable Style/IfUnlessModifier
+        raise YamlModified, "Config YAML has been modified since it was loaded. Reload it before saving"
+      end
+
       Backup.new(self.class::FILE).backup! if file_defined_and_exists?
       File.write(self.class::FILE, dump!(user_only: true).to_yaml)
+      assign_mtime!
+
+      nil
     end
 
     def config_file_protected?(target)
@@ -211,6 +219,10 @@ module GDK
 
     alias_method :value, :itself
 
+    def reload
+      @yaml = load_yaml!
+    end
+
     # Provide a shorter form for `config.setting.enabled` as `config.setting?`
     def method_missing(method_name, *args, &blk)
       enabled = enabled_value(method_name)
@@ -218,10 +230,6 @@ module GDK
       return super if enabled.nil?
 
       enabled
-    end
-
-    def reload
-      @yaml = load_yaml!
     end
 
     def respond_to_missing?(method_name, include_private = false)
@@ -261,8 +269,14 @@ module GDK
     def load_yaml!
       return {} unless file_defined_and_exists?
 
+      assign_mtime!
+
       raw_yaml = File.read(self.class::FILE)
       YAML.safe_load(raw_yaml) || {}
+    end
+
+    def assign_mtime!
+      @__yaml_mtime = File.mtime(self.class::FILE)
     end
 
     def file_defined_and_exists?

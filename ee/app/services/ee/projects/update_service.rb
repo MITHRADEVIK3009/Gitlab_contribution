@@ -12,6 +12,8 @@ module EE
         mirror
         mirror_user_id
         import_url
+        import_url_user
+        import_url_password
         username_only_import_url
         mirror_trigger_builds
         only_mirror_protected_branches

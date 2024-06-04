@@ -27,7 +27,7 @@ module API
         optional :dry_run_ref, type: String, desc: 'Branch or tag used as context when executing a dry run. Defaults to the default branch of the project. Only used when dry_run is true'
         mutually_exclusive :ref, :dry_run_ref
 
-        optional :source, type: String, values: ::Ci::Pipeline.sources.keys, default: 'push', desc: 'Set what will be the source of the simulated pipeline. Can be one of: push, web, schedule, api, external, chat, webide, merge_request_event, external_pull_request_event, parent_pipeline, trigger, or pipeline. Defaults to push'
+        optional :pipeline_source, type: String, values: ::Ci::Pipeline.sources.keys, default: 'push', desc: 'Set what kind of pipeline to simulate. Can be one of: push, web, schedule, api, external, chat, webide, merge_request_event, external_pull_request_event, parent_pipeline, trigger, or pipeline. Defaults to push'
         optional :variables, type: Array, default: [], desc: 'Array of variables available in the pipeline' do
           optional :key, type: String, desc: 'The key of the variable', documentation: { example: 'UPLOAD_TO_S3' }
           optional :value, type: String, desc: 'The value of the variable', documentation: { example: 'true' }
@@ -49,7 +49,7 @@ module API
         content = user_project.repository.blob_data_at(commit.sha, user_project.ci_config_path_or_default)
         result = Gitlab::Ci::Lint
           .new(project: user_project, current_user: current_user, sha: commit.sha)
-          .validate(content, dry_run: params[:dry_run], ref: dry_run_ref, source: params[:source], variables_attributes: params[:variables])
+          .validate(content, dry_run: params[:dry_run], ref: dry_run_ref, source: params[:pipeline_source], variables_attributes: params[:variables])
 
         present result, with: Entities::Ci::Lint::Result, current_user: current_user, include_jobs: params[:include_jobs]
       end
@@ -68,7 +68,7 @@ module API
         simulation should be included in the response. This is false by default'
         optional :ref, type: String, desc: 'When dry_run is true, sets the branch or tag to use. Defaults to the project’s default branch when not set'
 
-        optional :source, type: String, values: ::Ci::Pipeline.sources.keys, default: 'push', desc: 'Set what will be the source of the simulated pipeline. Can be one of: push, web, schedule, api, external, chat, webide, merge_request_event, external_pull_request_event, parent_pipeline, trigger, or pipeline. Defaults to push'
+        optional :pipeline_source, type: String, values: ::Ci::Pipeline.sources.keys, default: 'push', desc: 'Set what kind of pipeline to simulate. Can be one of: push, web, schedule, api, external, chat, webide, merge_request_event, external_pull_request_event, parent_pipeline, trigger, or pipeline. Defaults to push'
         optional :variables, type: Array, default: [], desc: 'Array of variables available in the pipeline' do
           optional :key, type: String, desc: 'The key of the variable', documentation: { example: 'UPLOAD_TO_S3' }
           optional :value, type: String, desc: 'The value of the variable', documentation: { example: 'true' }
@@ -81,7 +81,7 @@ module API
 
         result = Gitlab::Ci::Lint
           .new(project: user_project, current_user: current_user)
-          .validate(params[:content], dry_run: params[:dry_run], ref: params[:ref] || user_project.default_branch, source: params[:source], variables_attributes: params[:variables])
+          .validate(params[:content], dry_run: params[:dry_run], ref: params[:ref] || user_project.default_branch, source: params[:pipeline_source], variables_attributes: params[:variables])
 
         status 200
         present result, with: Entities::Ci::Lint::Result, current_user: current_user, include_jobs: params[:include_jobs]

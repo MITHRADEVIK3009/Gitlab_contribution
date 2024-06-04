@@ -91,13 +91,13 @@ class WebHookService
     )
 
     ServiceResponse.success(message: response.body, payload: { http_status: response.code })
-  rescue *Gitlab::HTTP::HTTP_ERRORS, JSON::ParserError,
+  rescue *Gitlab::HTTP::HTTP_ERRORS, JSON::ParserError, Gitlab::TemplateParser::Error,
          Gitlab::Json::LimitedEncoder::LimitExceeded, URI::InvalidURIError => e
     execution_duration = ::Gitlab::Metrics::System.monotonic_time - start_time
     error_message = e.to_s
 
     # An exception raised while rendering the custom template prevents us from calling `#request_payload`
-    request_data = e.instance_of?(JSON::ParserError) ? {} : request_payload
+    request_data = [JSON::ParserError, Gitlab::TemplateParser::Error].include?(e.class) ? {} : request_payload
 
     log_execution(
       response: InternalErrorResponse.new,
@@ -303,6 +303,11 @@ class WebHookService
   strong_memoize_attr :request_payload
 
   def render_custom_template(template, params)
-    template.gsub(CUSTOM_TEMPLATE_INTERPOLATION_REGEX) { params.dig(*Regexp.last_match(1).split('.')) }
+    parser = Gitlab::TemplateParser::Parser.new.parse_and_transform(template)
+    state = Gitlab::TemplateParser::EvalState.new
+
+    parser.evaluate(state, params)
+  rescue Gitlab::TemplateParser::Error => e
+    raise Gitlab::TemplateParser::Error, "Error while rendering custom webhook template: #{e.message}"
   end
 end

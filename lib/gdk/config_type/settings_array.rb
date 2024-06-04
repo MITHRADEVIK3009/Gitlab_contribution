@@ -5,6 +5,8 @@ module GDK
     class SettingsArray < Base
       extend ::Forwardable
 
+      ArrayAccessError = Class.new(StandardError)
+
       attr_accessor :size, :elems
       alias_method :value, :itself
       def_delegators :@elems, :[], :count, :each, :each_with_index, :fetch,
@@ -24,6 +26,22 @@ module GDK
                     else
                       raise ::ArgumentError, "size for #{key} must be a number or a proc"
                     end
+      end
+
+      def dig(*slugs)
+        slugs = slugs.first.to_s.split('.') if slugs.one?
+        index = Integer(slugs.shift, exception: false)
+
+        raise ArrayAccessError, "length on #{key} must be a positive number" if index.nil? || index.negative?
+        raise ArrayAccessError, "#{key} only has #{length} entries" if index >= length
+
+        return value[index] if slugs.empty?
+
+        value[index].dig(*slugs)
+      end
+
+      def to_s
+        dump!.to_yaml
       end
 
       def read_value

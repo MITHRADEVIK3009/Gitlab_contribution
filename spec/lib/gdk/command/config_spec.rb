@@ -31,6 +31,30 @@ RSpec.describe GDK::Command::Config do
           expect { subject.run(%w[get unknownkey]) }.to raise_error(SystemExit).and output(/Cannot get config for/).to_stderr
         end
       end
+
+      context 'accessing an array' do
+        it 'returns all values serialized as YAML' do
+          expect { subject.run(%w[get praefect.__nodes]) }.to output(%r{config_file: gitaly/gitaly-0.praefect.toml}).to_stdout
+        end
+
+        context 'with a non-numeric key' do
+          it 'abort execution and returns an error' do
+            expect { subject.run(%w[get praefect.__nodes.first]) }.to raise_error(SystemExit).and output(/length on __nodes must be a positive number/).to_stderr
+          end
+        end
+
+        context 'with an index out of bounds' do
+          it 'abort execution and returns an error' do
+            expect { subject.run(%w[get praefect.__nodes.100]) }.to raise_error(SystemExit).and output(/__nodes only has \d+ entries/).to_stderr
+          end
+        end
+      end
+
+      context 'accessing a value on an array' do
+        it 'returns the value' do
+          expect { subject.run(%w[get praefect.__nodes.0.config_file]) }.to output("gitaly/gitaly-0.praefect.toml\n").to_stdout
+        end
+      end
     end
   end
 

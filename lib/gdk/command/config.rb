@@ -41,7 +41,7 @@ module GDK
         true
       rescue GDK::ConfigSettings::SettingUndefined
         GDK::Output.abort("Cannot get config for #{name.join('.')}")
-      rescue GDK::ConfigSettings::UnsupportedConfiguration => e
+      rescue GDK::ConfigSettings::UnsupportedConfiguration, GDK::ConfigType::SettingsArray::ArrayAccessError => e
         GDK::Output.abort("#{e.message}.", e)
       end
 

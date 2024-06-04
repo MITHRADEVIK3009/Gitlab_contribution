@@ -365,7 +365,7 @@ module API
         attrs = add_import_params(attrs)
         filter_attributes_using_license!(attrs)
 
-        validate_git_import_url!(params[:import_url])
+        validate_git_import_url!(params[:import_url], params[:import_url_user], params[:import_url_password])
 
         project = ::Projects::CreateService.new(current_user, attrs).execute
 

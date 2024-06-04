@@ -955,9 +955,8 @@ module GDK
       bool(:enabled) { false }
       path(:bin) { find_executable!('vault') || '/usr/local/bin/vault' }
       string(:__server_command) { "#{bin} server --dev --dev-listen-address=#{__listen}" }
-      string(:__listen) { "#{listen_address}:#{port}" }
+      string(:__listen) { "#{config.hostname}:#{port}" }
       port(:port, 'vault')
-      string(:listen_address) { config.hostname }
     end
 
     settings :gitlab do

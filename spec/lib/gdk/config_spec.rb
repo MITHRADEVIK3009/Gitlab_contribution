@@ -3357,12 +3357,6 @@ RSpec.describe GDK::Config do
       end
     end
 
-    describe '#listen_address' do
-      it 'defaults to gdk hostname' do
-        expect(config.vault.listen_address).to eq(config.hostname)
-      end
-    end
-
     describe '#port' do
       it 'defaults to 8200' do
         expect(config.vault.port).to eq(8200)

@@ -29,18 +29,16 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
     context 'for project' do
       where(
         :product_analytics_enabled_setting,
-        :feature_flag_enabled,
         :licensed_feature_enabled,
         :user_has_permission,
         :user_can_admin_project,
         :enabled
       ) do
-        true  | true | true | true | true | true
-        true  | true | true | true | false | true
-        false | true | true | true | true | false
-        true  | false | true | true | true | false
-        true  | true | false | true | true | false
-        true  | true | true | false | true | false
+        true  | true | true | true | true
+        true  | true | true | false | true
+        false | true | true | true | false
+        true  | false | true | true | false
+        true  | true | false | true | false
       end
 
       with_them do
@@ -49,7 +47,6 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
 
           stub_application_setting(product_analytics_enabled: product_analytics_enabled_setting)
 
-          stub_feature_flags(product_analytics_dashboards: feature_flag_enabled)
           stub_licensed_features(product_analytics: licensed_feature_enabled)
 
           allow(helper).to receive(:can?).with(user, :read_product_analytics, project).and_return(user_has_permission)
@@ -70,7 +67,7 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
               name: pointer.target_project.name,
               default_branch: pointer.target_project.default_branch
             }.to_json,
-            can_configure_dashboards_project: user_can_admin_project.to_s,
+            can_configure_project_settings: user_can_admin_project.to_s,
             can_select_gitlab_managed_provider: 'false',
             managed_cluster_purchased: 'false',
             tracking_key: user_has_permission ? product_analytics_instrumentation_key : nil,
@@ -130,7 +127,7 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           is_group: 'true',
           namespace_id: sub_group.id,
           dashboard_project: nil,
-          can_configure_dashboards_project: 'false',
+          can_configure_project_settings: 'false',
           can_select_gitlab_managed_provider: 'false',
           managed_cluster_purchased: 'false',
           tracking_key: nil,
@@ -197,7 +194,7 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
             name: group_pointer.target_project.name,
             default_branch: group_pointer.target_project.default_branch
           }.to_json,
-          can_configure_dashboards_project: 'false',
+          can_configure_project_settings: 'false',
           can_select_gitlab_managed_provider: 'false',
           managed_cluster_purchased: 'false',
           tracking_key: nil,
@@ -267,7 +264,6 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
 
           stub_application_setting(product_analytics_configurator_connection_string: 'https://configurator.example.com')
           stub_application_setting(product_analytics_enabled: can_read_product_analytics)
-          stub_feature_flags(product_analytics_dashboards: can_read_product_analytics)
           stub_licensed_features(product_analytics: can_read_product_analytics)
           allow(helper).to receive(:can?).with(user, :read_product_analytics,
             project).and_return(can_read_product_analytics)
@@ -300,7 +296,6 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           project.project_setting.update!(product_analytics_instrumentation_key: 'snowplow-key')
           stub_application_setting(product_analytics_configurator_connection_string: 'https://configurator.example.com')
           stub_application_setting(product_analytics_enabled: true)
-          stub_feature_flags(product_analytics_dashboards: true)
           stub_licensed_features(product_analytics: true)
           allow(helper).to receive(:can?).with(user, :read_product_analytics,
             is_project ? project : group).and_return(true)
@@ -478,7 +473,6 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
 
         stub_application_setting(product_analytics_enabled: can_read_product_analytics)
 
-        stub_feature_flags(product_analytics_dashboards: can_read_product_analytics)
         stub_licensed_features(product_analytics: can_read_product_analytics)
 
         allow(helper).to receive(:can?).with(user, :read_product_analytics,

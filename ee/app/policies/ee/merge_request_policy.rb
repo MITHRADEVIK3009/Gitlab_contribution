@@ -16,7 +16,7 @@ module EE
         ::Feature.enabled?(:summarize_my_code_review, @user) &&
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: @subject.project,
-            feature_name: :summarize_my_mr_code_review
+            feature_name: :summarize_review
           ).allowed?
       end
 
@@ -54,11 +54,7 @@ module EE
       end
 
       condition(:role_enables_admin_merge_request) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: subject&.project,
-          ability: :admin_merge_request
-        ).has_ability?
+        ::Authz::CustomAbility.allowed?(@user, :admin_merge_request, subject&.project)
       end
 
       with_scope :subject

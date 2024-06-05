@@ -52,6 +52,11 @@ export default {
       type: Object,
       required: true,
     },
+    groupPath: {
+      type: String,
+      required: false,
+      default: '',
+    },
   },
   computed: {
     workItemType() {
@@ -207,6 +212,7 @@ export default {
         :due-date="workItemDueDate.dueDate"
         :start-date="workItemDueDate.startDate"
         :work-item-type="workItemType"
+        :full-path="fullPath"
         :work-item="workItem"
         @error="$emit('error', $event)"
       />
@@ -229,6 +235,7 @@ export default {
         :work-item-id="workItem.id"
         :work-item-iid="workItem.iid"
         :work-item-type="workItemType"
+        :full-path="fullPath"
         @error="$emit('error', $event)"
       />
     </template>
@@ -236,6 +243,7 @@ export default {
       <work-item-color
         class="gl-mb-5"
         :work-item="workItem"
+        :full-path="fullPath"
         :can-update="canUpdate"
         @error="$emit('error', $event)"
       />
@@ -247,6 +255,7 @@ export default {
         :work-item-id="workItem.id"
         :work-item-type="workItemType"
         :parent="workItemParent"
+        :group-path="groupPath"
         @error="$emit('error', $event)"
       />
     </template>

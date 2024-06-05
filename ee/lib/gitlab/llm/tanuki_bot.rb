@@ -41,33 +41,11 @@ module Gitlab
         return empty_response unless question.present?
         return empty_response unless self.class.enabled_for?(user: current_user)
 
-        if ::Feature.enabled?(:ai_gateway_docs_search, current_user)
-          search_documents = get_search_results(question)
+        search_documents = get_search_results(question)
 
-          return empty_response if search_documents.blank?
+        return empty_response if search_documents.blank?
 
-          return get_completions_ai_gateway(search_documents, &block)
-        end
-
-        unless ::Embedding::Vertex::GitlabDocumentation.table_exists?
-          logger.info_or_debug(current_user, message: "Embeddings database does not exist")
-
-          return unsupported_response
-        end
-
-        unless ::Embedding::Vertex::GitlabDocumentation.any?
-          logger.info_or_debug(current_user, message: "Need to query docs but no embeddings are found")
-
-          return empty_response
-        end
-
-        embedding = embedding_for_question(question)
-        return empty_response if embedding.nil?
-
-        search_documents = get_nearest_neighbors(embedding)
-        return empty_response if search_documents.empty?
-
-        get_completions(search_documents, &block)
+        get_completions_ai_gateway(search_documents, &block)
       end
 
       # Note: a Rake task is using this method to extract embeddings for a test fixture.
@@ -123,8 +101,9 @@ module Gitlab
           unit_primitive: 'documentation_search', tracking_context: tracking_context)
       end
 
-      def ai_gateway_client
-        @ai_gateway_client ||= ::Gitlab::Llm::AiGateway::Client.new(current_user, tracking_context: tracking_context)
+      def ai_gateway_request
+        @ai_gateway_request ||= ::Gitlab::Llm::Chain::Requests::AiGateway.new(current_user,
+          tracking_context: tracking_context)
       end
 
       def get_completions(search_documents, &block)
@@ -159,8 +138,8 @@ module Gitlab
         final_prompt = Gitlab::Llm::Anthropic::Templates::TanukiBot
           .final_prompt(current_user, question: question, documents: search_documents)
 
-        final_prompt_result = ai_gateway_client.stream(
-          prompt: final_prompt[:prompt], **final_prompt[:options]
+        final_prompt_result = ai_gateway_request.request(
+          prompt: final_prompt[:prompt], options: final_prompt[:options]
         ) do |data|
           yield data if block_given?
         end

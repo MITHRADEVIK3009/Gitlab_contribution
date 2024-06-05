@@ -17,7 +17,6 @@ RSpec.describe 'Project > Settings > Analytics -> Instrumentation instructions',
     before do
       allow(project.group.root_ancestor.namespace_settings).to receive(:experiment_settings_allowed?).and_return(true)
       stub_licensed_features(product_analytics: false)
-      stub_feature_flags(product_analytics_admin_settings: true, product_analytics_dashboards: true)
 
       visit project_settings_analytics_path(project)
     end
@@ -27,36 +26,12 @@ RSpec.describe 'Project > Settings > Analytics -> Instrumentation instructions',
     end
   end
 
-  context 'without correct feature flags enabled' do
-    where(:product_analytics_admin_settings, :product_analytics_dashboards) do
-      true | false
-      false | true
-      false | false
-    end
-
-    with_them do
-      before do
-        allow(project.group.root_ancestor.namespace_settings).to receive(:experiment_settings_allowed?).and_return(true)
-        stub_licensed_features(product_analytics: true)
-        stub_feature_flags(product_analytics_admin_settings: product_analytics_admin_settings,
-          product_analytics_dashboards: product_analytics_dashboards)
-
-        visit project_settings_analytics_path(project)
-      end
-
-      it 'does not show instrumentation instructions' do
-        expect(page).not_to have_content s_('View instrumentation instructions')
-      end
-    end
-  end
-
   context 'when product analytics toggle is disabled' do
     before do
       project.group.root_ancestor.namespace_settings.update!(
         product_analytics_enabled: false
       )
       stub_licensed_features(product_analytics: false)
-      stub_feature_flags(product_analytics_admin_settings: true, product_analytics_dashboards: true)
 
       visit project_settings_analytics_path(project)
     end
@@ -83,7 +58,6 @@ RSpec.describe 'Project > Settings > Analytics -> Instrumentation instructions',
       allow(Gitlab::CurrentSettings).to receive(:product_analytics_enabled?).and_return(true)
       allow(project.group.root_ancestor.namespace_settings).to receive(:experiment_settings_allowed?).and_return(true)
       stub_licensed_features(product_analytics: true)
-      stub_feature_flags(product_analytics_admin_settings: true, product_analytics_dashboards: true)
     end
 
     context 'when project is not yet onboarded' do

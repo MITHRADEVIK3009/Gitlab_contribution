@@ -17,27 +17,14 @@ class Groups::EpicsController < Groups::ApplicationController
   after_action :log_epic_show, only: :show
 
   before_action do
-    push_frontend_feature_flag(:epic_color_highlight, @group)
     push_frontend_feature_flag(:preserve_unchanged_markdown, @group)
     push_frontend_feature_flag(:notifications_todos_buttons, current_user)
-    push_frontend_feature_flag(:namespace_level_work_items, @group)
-  end
-
-  before_action only: :index do
     push_frontend_feature_flag(:namespace_level_work_items, @group)
   end
 
   feature_category :portfolio_management
   urgency :default, [:show, :new, :realtime_changes]
   urgency :low, [:discussions]
-
-  def index
-    if Feature.enabled?(:namespace_level_work_items, @group)
-      render 'work_items_index'
-    else
-      render 'index'
-    end
-  end
 
   def new
     @noteable = Epic.new
@@ -129,6 +116,6 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def set_summarize_notes_feature_flag
-    push_force_frontend_feature_flag(:summarize_comments, can?(current_user, :summarize_notes, epic))
+    push_force_frontend_feature_flag(:summarize_comments, can?(current_user, :summarize_comments, epic))
   end
 end

@@ -8,7 +8,9 @@ export default {
   i18n: {
     verificationLevelPopoverLink: s__('CiCatalog|Learn more about designated creators'),
   },
-  verificationHelpPagePath: helpPagePath('ci/components/index', { anchor: 'verified-components' }),
+  verificationHelpPagePath: helpPagePath('ci/components/index', {
+    anchor: 'verified-component-creators',
+  }),
   verificationLevelOptions: VERIFICATION_LEVELS,
   components: {
     GlIcon,
@@ -49,7 +51,7 @@ export default {
       <span
         v-if="showText"
         data-testid="verification-badge-text"
-        class="gl-text-blue-500 gl-font-weight-bold gl-cursor-default"
+        class="gl-text-blue-500 gl-font-bold gl-cursor-default"
       >
         {{ $options.verificationLevelOptions[verificationLevel].badgeText }}
       </span>

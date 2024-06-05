@@ -2,15 +2,11 @@
 
 exports[`DrawerLayout component enabled policy matches the snapshots 1`] = `
 <div>
-  <div
-    data-testid="policy-summary"
+  <span
+    data-testid="summary-text"
   >
-    <span
-      data-testid="summary-text"
-    >
-      Summary
-    </span>
-  </div>
+    Summary
+  </span>
   <info-row-stub
     data-testid="policy-type"
     label="Policy Type"
@@ -26,6 +22,9 @@ exports[`DrawerLayout component enabled policy matches the snapshots 1`] = `
       This policy enforces pipeline configuration to have a job with DAST scan
     </div>
   </info-row-stub>
+  <scope-info-row-stub
+    policyscope="[object Object]"
+  />
   <info-row-stub
     label="Source"
   >
@@ -48,6 +47,7 @@ exports[`DrawerLayout component enabled policy matches the snapshots 1`] = `
         class="gl-mr-3"
         name="check-circle-filled"
         size="16"
+        variant="current"
       />
       Enabled
     </div>
@@ -57,15 +57,11 @@ exports[`DrawerLayout component enabled policy matches the snapshots 1`] = `
 
 exports[`DrawerLayout component not enabled policy matches the snapshots 1`] = `
 <div>
-  <div
-    data-testid="policy-summary"
+  <span
+    data-testid="summary-text"
   >
-    <span
-      data-testid="summary-text"
-    >
-      Summary
-    </span>
-  </div>
+    Summary
+  </span>
   <info-row-stub
     data-testid="policy-type"
     label="Policy Type"
@@ -82,6 +78,9 @@ exports[`DrawerLayout component not enabled policy matches the snapshots 1`] = `
       No description
     </div>
   </info-row-stub>
+  <scope-info-row-stub
+    policyscope="[object Object]"
+  />
   <info-row-stub
     label="Source"
   >

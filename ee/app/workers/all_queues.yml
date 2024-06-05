@@ -14,7 +14,7 @@
   :tags: []
 - :name: cronjob:active_user_count_threshold
   :worker_name: ActiveUserCountThresholdWorker
-  :feature_category: :sm_provisioning
+  :feature_category: :plan_provisioning
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -327,6 +327,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: cronjob:gitlab_subscriptions_add_on_purchases_cleanup
+  :worker_name: GitlabSubscriptions::AddOnPurchases::CleanupWorker
+  :feature_category: :subscription_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:gitlab_subscriptions_add_on_purchases_schedule_bulk_refresh_user_assignments
   :worker_name: GitlabSubscriptions::AddOnPurchases::ScheduleBulkRefreshUserAssignmentsWorker
   :feature_category: :seat_cost_management
@@ -338,7 +347,7 @@
   :tags: []
 - :name: cronjob:gitlab_subscriptions_notify_seats_exceeded_batch
   :worker_name: GitlabSubscriptions::NotifySeatsExceededBatchWorker
-  :feature_category: :purchase
+  :feature_category: :subscription_management
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -446,7 +455,7 @@
   :tags: []
 - :name: cronjob:licenses_reset_submit_license_usage_data_banner
   :worker_name: Licenses::ResetSubmitLicenseUsageDataBannerWorker
-  :feature_category: :sm_provisioning
+  :feature_category: :plan_provisioning
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -507,6 +516,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: cronjob:search_elastic_index_embedding_bulk_cron
+  :worker_name: Search::ElasticIndexEmbeddingBulkCronWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: false
+  :tags: []
 - :name: cronjob:search_index_curation
   :worker_name: Search::IndexCurationWorker
   :feature_category: :global_search
@@ -554,7 +572,7 @@
   :tags: []
 - :name: cronjob:sync_seat_link
   :worker_name: SyncSeatLinkWorker
-  :feature_category: :sm_provisioning
+  :feature_category: :plan_provisioning
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1436,7 +1454,7 @@
   :tags: []
 - :name: gitlab_subscriptions_trials_apply_trial
   :worker_name: GitlabSubscriptions::Trials::ApplyTrialWorker
-  :feature_category: :purchase
+  :feature_category: :plan_provisioning
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -1695,15 +1713,6 @@
   :weight: 1
   :idempotent: true
   :tags: []
-- :name: merge_requests_process_approval_auto_merge
-  :worker_name: MergeRequests::ProcessApprovalAutoMergeWorker
-  :feature_category: :continuous_delivery
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
 - :name: merge_requests_remove_user_approval_rules
   :worker_name: MergeRequests::RemoveUserApprovalRulesWorker
   :feature_category: :code_review_workflow
@@ -1731,6 +1740,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: namespaces_cascade_duo_features_enabled
+  :worker_name: Namespaces::CascadeDuoFeaturesEnabledWorker
+  :feature_category: :ai_abstraction_layer
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :memory
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: namespaces_free_user_cap_group_over_limit_notification
   :worker_name: Namespaces::FreeUserCap::GroupOverLimitNotificationWorker
   :feature_category: :user_management
@@ -1751,7 +1769,7 @@
   :tags: []
 - :name: namespaces_sync_namespace_name
   :worker_name: Namespaces::SyncNamespaceNameWorker
-  :feature_category: :saas_provisioning
+  :feature_category: :plan_provisioning
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -2028,6 +2046,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_namespace_initial_indexing
+  :worker_name: Search::Zoekt::NamespaceInitialIndexingWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: search_zoekt_project_transfer
   :worker_name: Search::Zoekt::ProjectTransferWorker
   :feature_category: :global_search
@@ -2255,7 +2282,7 @@
   :tags: []
 - :name: sync_seat_link_request
   :worker_name: SyncSeatLinkRequestWorker
-  :feature_category: :sm_provisioning
+  :feature_category: :plan_provisioning
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -2381,15 +2408,6 @@
   :tags: []
 - :name: work_items_rolledup_dates_update_multiple_rolledup_dates
   :worker_name: WorkItems::RolledupDates::UpdateMultipleRolledupDatesWorker
-  :feature_category: :portfolio_management
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-- :name: work_items_rolledup_dates_update_parent_rolledup_dates_event_handler
-  :worker_name: WorkItems::RolledupDates::UpdateParentRolledupDatesEventHandler
   :feature_category: :portfolio_management
   :has_external_dependencies: false
   :urgency: :low

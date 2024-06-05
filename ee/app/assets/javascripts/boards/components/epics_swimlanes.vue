@@ -148,7 +148,7 @@ export default {
       return this.isUnassignedCollapsed ? 'chevron-right' : 'chevron-down';
     },
     epicButtonLabel() {
-      return this.isLoadingMoreEpics ? s__('Board|Loading epics') : s__('Board|Load more epics');
+      return this.isLoadingMoreEpics ? s__('Boards|Loading epics') : s__('Boards|Load more epics');
     },
     shouldShowLoadMoreUnassignedIssues() {
       return !this.isUnassignedCollapsed && this.hasMoreUnassignedIssues;
@@ -349,7 +349,7 @@ export default {
                   @click="toggleUnassignedLane"
                 />
                 <span
-                  class="gl-mr-3 gl-font-weight-bold gl-whitespace-nowrap gl-text-overflow-ellipsis gl-overflow-hidden"
+                  class="gl-mr-3 gl-font-bold gl-whitespace-nowrap gl-text-overflow-ellipsis gl-overflow-hidden"
                 >
                   {{ __('Issues with no epic assigned') }}
                 </span>
@@ -392,7 +392,7 @@ export default {
           data-testid="board-lane-load-more-issues-button"
           @click="fetchMoreUnassignedIssues()"
         >
-          {{ s__('Board|Load more issues') }}
+          {{ s__('Boards|Load more issues') }}
         </gl-button>
       </div>
       <!-- placeholder for some space below lane lists -->

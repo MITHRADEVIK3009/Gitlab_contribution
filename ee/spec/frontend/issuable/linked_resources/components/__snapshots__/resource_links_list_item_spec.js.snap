@@ -2,7 +2,7 @@
 
 exports[`ResourceLinkItem template matches the snapshot 1`] = `
 <div
-  class="d-flex gl-align-items-center gl-mx-n2 gl-pr-2 gl-px-3 item-body"
+  class="-gl-mx-2 d-flex gl-align-items-center gl-pr-2 gl-px-3 item-body"
 >
   <div
     class="flex-xl-nowrap gl-align-items-center gl-display-flex gl-flex-grow-1 gl-flex-wrap gl-min-h-7 item-contents"
@@ -12,7 +12,7 @@ exports[`ResourceLinkItem template matches the snapshot 1`] = `
     >
       <svg
         aria-hidden="true"
-        class="gl-icon gl-mr-3 gl-text-gray-500 ic-zoom s16"
+        class="gl-fill-current gl-icon gl-mr-3 gl-text-gray-500 ic-zoom s16"
         data-testid="brand-zoom-icon"
         role="img"
       >
@@ -21,7 +21,7 @@ exports[`ResourceLinkItem template matches the snapshot 1`] = `
         />
       </svg>
       <a
-        class="gl-font-weight-normal gl-link sortable-link"
+        class="gl-font-normal gl-link sortable-link"
         href="https://docs.gitlab.com/incident-info"
         rel="noopener noreferrer"
         target="_blank"
@@ -38,7 +38,7 @@ exports[`ResourceLinkItem template matches the snapshot 1`] = `
   >
     <svg
       aria-hidden="true"
-      class="gl-button-icon gl-icon s16"
+      class="gl-button-icon gl-fill-current gl-icon s16"
       data-testid="close-icon"
       role="img"
     >

@@ -94,7 +94,7 @@ export default {
     <template #header>
       <header class="gl-display-flex gl-align-items-baseline">
         <h1 class="gl-m-0 gl-mr-5 gl-font-lg">{{ s__('CICDAnalytics|Releases') }}</h1>
-        <h2 class="gl-m-0 gl-font-base gl-text-gray-500 gl-font-weight-normal">
+        <h2 class="gl-m-0 gl-font-base gl-text-gray-500 gl-font-normal">
           {{ s__('CICDAnalytics|All time') }}
         </h2>
       </header>
@@ -114,7 +114,7 @@ export default {
           <rect x="50" y="94" rx="3" ry="3" width="300" height="31" />
         </gl-skeleton-loader>
         <template v-else>
-          <span class="gl-font-size-h-display gl-line-height-42">{{ stat.stat }}</span>
+          <span class="gl-font-size-h-display gl-leading-42">{{ stat.stat }}</span>
           {{ stat.title }}
         </template>
       </div>

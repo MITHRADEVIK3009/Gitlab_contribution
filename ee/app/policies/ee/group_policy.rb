@@ -206,7 +206,7 @@ module EE
       MemberRole.all_customizable_group_permissions.each do |ability|
         desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
         condition("custom_role_enables_#{ability}".to_sym) do
-          ::Auth::MemberRoleAbilityLoader.allowed?(@user, @subject, ability)
+          ::Authz::CustomAbility.allowed?(@user, ability, @subject)
         end
       end
 
@@ -242,6 +242,10 @@ module EE
         @subject.licensed_feature_available?(:runner_performance_insights_for_namespace)
       end
 
+      condition(:clickhouse_main_database_available, scope: :global) do
+        ::Gitlab::ClickHouse.configured?
+      end
+
       rule { user_banned_from_namespace }.prevent_all
 
       rule { public_group | logged_in_viewable }.policy do
@@ -270,6 +274,7 @@ module EE
         enable :admin_wiki
         enable :modify_product_analytics_settings
         enable :read_jobs_statistics
+        enable :read_runner_usage
         enable :admin_push_rules
       end
 
@@ -287,6 +292,7 @@ module EE
         enable :read_cluster_agent
         enable :read_dependency_proxy
         enable :read_wiki
+        enable :read_billable_member
 
         enable :read_group_all_available_runners
         enable :read_group_runners
@@ -442,7 +448,7 @@ module EE
         prevent :admin_group_member
       end
 
-      rule { service_accounts_available & (admin | (is_gitlab_com & owner)) }.policy do
+      rule { service_accounts_available & ~has_parent & (admin | (is_gitlab_com & owner)) }.policy do
         enable :create_service_account
       end
 
@@ -547,6 +553,10 @@ module EE
 
       rule { custom_role_enables_admin_push_rules }.policy do
         enable :admin_push_rules
+      end
+
+      rule { custom_role_enables_admin_integrations }.policy do
+        enable :admin_integrations
       end
 
       rule { can?(:admin_group) | can?(:admin_compliance_framework) | can?(:manage_deploy_tokens) | can?(:manage_merge_request_settings) }.policy do
@@ -716,8 +726,11 @@ module EE
       end
 
       rule { ~runner_performance_insights_available }.policy do
+        prevent :read_runner_usage
         prevent :read_jobs_statistics
       end
+
+      rule { ~clickhouse_main_database_available }.prevent :read_runner_usage
 
       condition(:pre_receive_secret_detection_available) do
         ::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
@@ -735,15 +748,7 @@ module EE
         enable :admin_web_hook
       end
 
-      condition(:role_enables_admin_web_hook) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :admin_web_hook
-        ).has_ability?
-      end
-
-      rule { custom_roles_allowed & role_enables_admin_web_hook }.policy do
+      rule { custom_role_enables_admin_web_hook }.policy do
         enable :read_web_hook
         enable :admin_web_hook
       end

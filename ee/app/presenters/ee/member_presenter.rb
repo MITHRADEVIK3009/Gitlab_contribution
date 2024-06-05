@@ -31,8 +31,8 @@ module EE
     delegator_override :valid_member_roles
     def valid_member_roles
       source = member.source
-      member_roles = ::MemberRoles::RolesFinder.new(current_user,
-        { parent: source, instance_roles: true }).execute
+
+      member_roles = ::MemberRoles::RolesFinder.new(current_user, { parent: source }).execute
 
       if member.highest_group_member
         member_roles = member_roles.select do |role|
@@ -45,7 +45,14 @@ module EE
           base_access_level: member_role.base_access_level,
           member_role_id: member_role.id,
           name: member_role.name,
-          description: member_role.description
+          description: member_role.description,
+          occupies_seat: member_role.occupies_seat,
+          permissions: member_role.enabled_permission_items.values.map do |permission|
+            {
+              name: permission[:name].humanize,
+              description: permission[:description]
+            }
+          end
         }
       end
     end
@@ -53,6 +60,12 @@ module EE
     delegator_override :member_role_description
     def member_role_description
       member_role&.description
+    end
+
+    def access_level_for_export
+      return human_access unless member_role
+
+      "#{member_role.name} (#{s_('Custom role')})"
     end
 
     private

@@ -1,6 +1,6 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[`Buy Addons Shared App CI Minutes labels does not show labels if input is invalid 1`] = `
+exports[`Buy Addons Shared App Compute minutes labels does not show labels if input is invalid 1`] = `
 <step-order-app-stub
   data-testid="buy-addons-shared"
 >
@@ -91,6 +91,7 @@ exports[`Buy Addons Shared App CI Minutes labels does not show labels if input i
             class="gl-flex-shrink-0"
             name="chevron-right"
             size="16"
+            variant="current"
           />
           <span
             class="gl-ml-2"
@@ -113,12 +114,12 @@ exports[`Buy Addons Shared App CI Minutes labels does not show labels if input i
           class="gl-mt-6"
         >
           <div
-            class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+            class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
           >
             <div
               data-testid="selected-plan"
             >
-              CI minutes pack
+              Compute minutes pack
             </div>
             <div>
               -
@@ -167,7 +168,7 @@ exports[`Buy Addons Shared App CI Minutes labels does not show labels if input i
             </div>
           </div>
           <div
-            class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+            class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
           >
             <div>
               Total
@@ -193,12 +194,12 @@ exports[`Buy Addons Shared App CI Minutes labels does not show labels if input i
         class="gl-mt-6"
       >
         <div
-          class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+          class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
         >
           <div
             data-testid="selected-plan"
           >
-            CI minutes pack
+            Compute minutes pack
           </div>
           <div>
             -
@@ -247,7 +248,7 @@ exports[`Buy Addons Shared App CI Minutes labels does not show labels if input i
           </div>
         </div>
         <div
-          class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+          class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
         >
           <div>
             Total
@@ -264,7 +265,7 @@ exports[`Buy Addons Shared App CI Minutes labels does not show labels if input i
 </step-order-app-stub>
 `;
 
-exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 1 pack 1`] = `
+exports[`Buy Addons Shared App Compute minutes labels shows labels correctly for 1 pack 1`] = `
 <step-order-app-stub
   data-testid="buy-addons-shared"
 >
@@ -359,6 +360,7 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 1 pa
             class="gl-flex-shrink-0"
             name="chevron-right"
             size="16"
+            variant="current"
           />
           <span
             class="gl-ml-2"
@@ -382,12 +384,12 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 1 pa
           quantity-present="true"
         >
           <div
-            class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+            class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
           >
             <div
               data-testid="selected-plan"
             >
-              CI minutes pack
+              Compute minutes pack
               <span
                 data-testid="quantity"
               >
@@ -441,7 +443,7 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 1 pa
             </div>
           </div>
           <div
-            class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+            class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
           >
             <div>
               Total
@@ -468,12 +470,12 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 1 pa
         quantity-present="true"
       >
         <div
-          class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+          class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
         >
           <div
             data-testid="selected-plan"
           >
-            CI minutes pack
+            Compute minutes pack
             <span
               data-testid="quantity"
             >
@@ -527,7 +529,7 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 1 pa
           </div>
         </div>
         <div
-          class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+          class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
         >
           <div>
             Total
@@ -544,7 +546,7 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 1 pa
 </step-order-app-stub>
 `;
 
-exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 2 packs 1`] = `
+exports[`Buy Addons Shared App Compute minutes labels shows labels correctly for 2 packs 1`] = `
 <step-order-app-stub
   data-testid="buy-addons-shared"
 >
@@ -639,6 +641,7 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 2 pa
             class="gl-flex-shrink-0"
             name="chevron-right"
             size="16"
+            variant="current"
           />
           <span
             class="gl-ml-2"
@@ -662,12 +665,12 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 2 pa
           quantity-present="true"
         >
           <div
-            class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+            class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
           >
             <div
               data-testid="selected-plan"
             >
-              CI minutes pack
+              Compute minutes pack
               <span
                 data-testid="quantity"
               >
@@ -721,7 +724,7 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 2 pa
             </div>
           </div>
           <div
-            class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+            class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
           >
             <div>
               Total
@@ -748,12 +751,12 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 2 pa
         quantity-present="true"
       >
         <div
-          class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+          class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
         >
           <div
             data-testid="selected-plan"
           >
-            CI minutes pack
+            Compute minutes pack
             <span
               data-testid="quantity"
             >
@@ -807,7 +810,7 @@ exports[`Buy Addons Shared App CI Minutes labels shows labels correctly for 2 pa
           </div>
         </div>
         <div
-          class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+          class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
         >
           <div>
             Total
@@ -902,6 +905,7 @@ exports[`Buy Addons Shared App Storage labels does not show labels if input is i
             class="gl-flex-shrink-0"
             name="chevron-right"
             size="16"
+            variant="current"
           />
           <span
             class="gl-ml-2"
@@ -924,7 +928,7 @@ exports[`Buy Addons Shared App Storage labels does not show labels if input is i
           class="gl-mt-6"
         >
           <div
-            class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+            class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
           >
             <div
               data-testid="selected-plan"
@@ -955,6 +959,7 @@ exports[`Buy Addons Shared App Storage labels does not show labels if input is i
                 role="tooltip"
                 size="16"
                 title="Your storage subscription has the same term as your main subscription, and the price is prorated accordingly."
+                variant="current"
               />
             </div>
           </div>
@@ -991,7 +996,7 @@ exports[`Buy Addons Shared App Storage labels does not show labels if input is i
             </div>
           </div>
           <div
-            class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+            class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
           >
             <div>
               Total
@@ -1017,7 +1022,7 @@ exports[`Buy Addons Shared App Storage labels does not show labels if input is i
         class="gl-mt-6"
       >
         <div
-          class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+          class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
         >
           <div
             data-testid="selected-plan"
@@ -1048,6 +1053,7 @@ exports[`Buy Addons Shared App Storage labels does not show labels if input is i
               role="tooltip"
               size="16"
               title="Your storage subscription has the same term as your main subscription, and the price is prorated accordingly."
+              variant="current"
             />
           </div>
         </div>
@@ -1084,7 +1090,7 @@ exports[`Buy Addons Shared App Storage labels does not show labels if input is i
           </div>
         </div>
         <div
-          class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+          class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
         >
           <div>
             Total
@@ -1183,6 +1189,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 1 pack 
             class="gl-flex-shrink-0"
             name="chevron-right"
             size="16"
+            variant="current"
           />
           <span
             class="gl-ml-2"
@@ -1206,7 +1213,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 1 pack 
           quantity-present="true"
         >
           <div
-            class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+            class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
           >
             <div
               data-testid="selected-plan"
@@ -1242,6 +1249,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 1 pack 
                 role="tooltip"
                 size="16"
                 title="Your storage subscription has the same term as your main subscription, and the price is prorated accordingly."
+                variant="current"
               />
             </div>
           </div>
@@ -1278,7 +1286,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 1 pack 
             </div>
           </div>
           <div
-            class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+            class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
           >
             <div>
               Total
@@ -1305,7 +1313,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 1 pack 
         quantity-present="true"
       >
         <div
-          class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+          class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
         >
           <div
             data-testid="selected-plan"
@@ -1341,6 +1349,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 1 pack 
               role="tooltip"
               size="16"
               title="Your storage subscription has the same term as your main subscription, and the price is prorated accordingly."
+              variant="current"
             />
           </div>
         </div>
@@ -1377,7 +1386,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 1 pack 
           </div>
         </div>
         <div
-          class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+          class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
         >
           <div>
             Total
@@ -1476,6 +1485,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 2 packs
             class="gl-flex-shrink-0"
             name="chevron-right"
             size="16"
+            variant="current"
           />
           <span
             class="gl-ml-2"
@@ -1499,7 +1509,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 2 packs
           quantity-present="true"
         >
           <div
-            class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+            class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
           >
             <div
               data-testid="selected-plan"
@@ -1535,6 +1545,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 2 packs
                 role="tooltip"
                 size="16"
                 title="Your storage subscription has the same term as your main subscription, and the price is prorated accordingly."
+                variant="current"
               />
             </div>
           </div>
@@ -1571,7 +1582,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 2 packs
             </div>
           </div>
           <div
-            class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+            class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
           >
             <div>
               Total
@@ -1598,7 +1609,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 2 packs
         quantity-present="true"
       >
         <div
-          class="gl-display-flex gl-font-weight-bold gl-justify-content-space-between gl-mb-3"
+          class="gl-display-flex gl-font-bold gl-justify-content-space-between gl-mb-3"
         >
           <div
             data-testid="selected-plan"
@@ -1634,6 +1645,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 2 packs
               role="tooltip"
               size="16"
               title="Your storage subscription has the same term as your main subscription, and the price is prorated accordingly."
+              variant="current"
             />
           </div>
         </div>
@@ -1670,7 +1682,7 @@ exports[`Buy Addons Shared App Storage labels shows labels correctly for 2 packs
           </div>
         </div>
         <div
-          class="gl-display-flex gl-font-lg gl-font-weight-bold gl-justify-content-space-between"
+          class="gl-display-flex gl-font-bold gl-font-lg gl-justify-content-space-between"
         >
           <div>
             Total

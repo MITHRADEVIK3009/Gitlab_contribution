@@ -10,6 +10,7 @@ import {
   GlModal,
   GlModalDirective,
 } from '@gitlab/ui';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { sprintf, n__, s__ } from '~/locale';
 import {
   getParameterByName,
@@ -92,13 +93,13 @@ export default {
           projectPath: this.projectPath,
         };
       },
-      update({ project: { branchRules } }) {
+      update({ project: { branchRules, group } }) {
         const branchRule = branchRules.nodes.find((rule) => rule.name === this.branch);
         this.branchRule = branchRule;
         this.branchProtection = branchRule?.branchProtection;
         this.statusChecks = branchRule?.externalStatusChecks?.nodes || [];
         this.matchingBranchesCount = branchRule?.matchingBranchesCount;
-
+        this.groupId = getIdFromGraphQLId(group?.id) || '';
         if (!this.showApprovers) return;
         // The approval rules app uses a separate endpoint to fetch the list of approval rules.
         // In future, we will update the GraphQL request to include the approval rules data.
@@ -118,6 +119,7 @@ export default {
       branchProtection: {},
       statusChecks: [],
       branchRule: {},
+      groupId: null,
       matchingBranchesCount: null,
       isAllowedToMergeDrawerOpen: false,
       isRuleUpdating: false,
@@ -196,6 +198,9 @@ export default {
         this.branch === this.$options.i18n.allBranches ||
         this.branch === this.$options.i18n.allProtectedBranches
       );
+    },
+    hasPushAccessLevelSet() {
+      return this.pushAccessLevels?.total > 0;
     },
   },
   methods: {
@@ -321,19 +326,6 @@ export default {
             </gl-link>
           </template>
         </gl-sprintf>
-        <!-- Allowed to push -->
-        <protection
-          class="gl-mt-3"
-          :header="allowedToPushHeader"
-          :header-link-title="$options.i18n.manageProtectionsLinkTitle"
-          :header-link-href="protectedBranchesPath"
-          :roles="pushAccessLevels.roles"
-          :users="pushAccessLevels.users"
-          :groups="pushAccessLevels.groups"
-          :empty-state-copy="$options.i18n.allowedToPushEmptyState"
-          :help-text="$options.i18n.allowedToPushDescription"
-          data-testid="allowed-to-push-content"
-        />
 
         <!-- Allowed to merge -->
         <protection
@@ -355,6 +347,7 @@ export default {
           :users="mergeAccessLevels.users"
           :groups="mergeAccessLevels.groups"
           :is-loading="isRuleUpdating"
+          :group-id="groupId"
           :title="s__('BranchRules|Edit allowed to merge')"
           @editRule="
             editBranchRule({
@@ -365,9 +358,25 @@ export default {
           @close="closeAllowedToMergeDrawer"
         />
 
+        <!-- Allowed to push -->
+        <protection
+          class="gl-mt-3"
+          :header="allowedToPushHeader"
+          :header-link-title="$options.i18n.manageProtectionsLinkTitle"
+          :header-link-href="protectedBranchesPath"
+          :roles="pushAccessLevels.roles"
+          :users="pushAccessLevels.users"
+          :groups="pushAccessLevels.groups"
+          :empty-state-copy="$options.i18n.allowedToPushEmptyState"
+          :help-text="$options.i18n.allowedToPushDescription"
+          data-testid="allowed-to-push-content"
+        />
+
         <!-- Force push -->
         <protection-toggle
-          data-test-id="force-push"
+          v-if="hasPushAccessLevelSet"
+          data-testid="force-push-content"
+          data-test-id-prefix="force-push"
           :is-protected="branchProtection.allowForcePush"
           :label="$options.i18n.allowForcePushLabel"
           :icon-title="forcePushAttributes.title"
@@ -377,16 +386,16 @@ export default {
 
         <!-- EE start -->
         <!-- Code Owners -->
-        <div v-if="showCodeOwners">
-          <protection-toggle
-            data-test-id="code-owners"
-            :is-protected="branchProtection.codeOwnerApprovalRequired"
-            :label="$options.i18n.requiresCodeOwnerApprovalLabel"
-            :icon-title="codeOwnersApprovalAttributes.title"
-            :description="codeOwnersApprovalAttributes.description"
-            :description-link="$options.codeOwnersHelpDocLink"
-          />
-        </div>
+        <protection-toggle
+          v-if="showCodeOwners"
+          data-testid="code-owners-content"
+          data-test-id-prefix="code-owners"
+          :is-protected="branchProtection.codeOwnerApprovalRequired"
+          :label="$options.i18n.requiresCodeOwnerApprovalLabel"
+          :icon-title="codeOwnersApprovalAttributes.title"
+          :description="codeOwnersApprovalAttributes.description"
+          :description-link="$options.codeOwnersHelpDocLink"
+        />
       </section>
 
       <!-- Approvals -->
@@ -423,6 +432,7 @@ export default {
         </gl-sprintf>
 
         <protection
+          data-testid="status-checks-content"
           class="gl-mt-3"
           :header="statusChecksHeader"
           :header-link-title="$options.i18n.statusChecksLinkTitle"

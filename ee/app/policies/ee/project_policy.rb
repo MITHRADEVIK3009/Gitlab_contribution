@@ -234,7 +234,7 @@ module EE
       MemberRole.all_customizable_project_permissions.each do |ability|
         desc "Custom role on project that enables #{ability.to_s.tr('_', ' ')}"
         condition("custom_role_enables_#{ability}".to_sym) do
-          ::Auth::MemberRoleAbilityLoader.allowed?(@user, @subject, ability)
+          ::Authz::CustomAbility.allowed?(@user, ability, @subject)
         end
       end
 
@@ -312,6 +312,10 @@ module EE
 
       rule { custom_role_enables_admin_push_rules }.policy do
         enable :admin_push_rules
+      end
+
+      rule { custom_role_enables_admin_integrations }.policy do
+        enable :admin_integrations
       end
 
       condition(:ci_cancellation_maintainers_only, scope: :subject) do
@@ -525,7 +529,12 @@ module EE
         enable :modify_product_analytics_settings
         enable :admin_push_rules
         enable :manage_deploy_tokens
+        enable :read_runner_usage
       end
+
+      rule { ~runner_performance_insights_available }.prevent :read_runner_usage
+
+      rule { ~clickhouse_main_database_available }.prevent :read_runner_usage
 
       rule { license_scanning_enabled & can?(:maintainer_access) }.enable :admin_software_license_policy
 
@@ -912,17 +921,19 @@ module EE
         enable :enable_container_scanning_for_registry
       end
 
-      condition(:role_enables_admin_web_hook) do
-        ::Auth::MemberRoleAbilityLoader.new(
-          user: @user,
-          resource: @subject,
-          ability: :admin_web_hook
-        ).has_ability?
-      end
-
-      rule { custom_roles_allowed & role_enables_admin_web_hook }.policy do
+      rule { custom_role_enables_admin_web_hook }.policy do
         enable :read_web_hook
         enable :admin_web_hook
+      end
+
+      with_scope :subject
+      condition(:runner_performance_insights_available) do
+        @subject.group&.licensed_feature_available?(:runner_performance_insights_for_namespace)
+      end
+
+      with_scope :global
+      condition(:clickhouse_main_database_available) do
+        ::Gitlab::ClickHouse.configured?
       end
     end
 

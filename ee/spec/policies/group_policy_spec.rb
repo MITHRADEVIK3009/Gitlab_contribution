@@ -3082,6 +3082,16 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           it { is_expected.to be_allowed(:admin_service_accounts) }
           it { is_expected.to be_allowed(:admin_service_account_member) }
           it { is_expected.to be_disallowed(:create_service_account) }
+
+          context 'for subgroup' do
+            let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+            subject { described_class.new(current_user, subgroup) }
+
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_disallowed(:create_service_account) }
+          end
         end
 
         context 'when the user is an instance admin' do
@@ -3091,6 +3101,16 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             it { is_expected.to be_allowed(:admin_service_accounts) }
             it { is_expected.to be_allowed(:admin_service_account_member) }
             it { is_expected.to be_allowed(:create_service_account) }
+
+            context 'for subgroup' do
+              let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+              subject { described_class.new(current_user, subgroup) }
+
+              it { is_expected.to be_allowed(:admin_service_accounts) }
+              it { is_expected.to be_allowed(:admin_service_account_member) }
+              it { is_expected.to be_disallowed(:create_service_account) }
+            end
           end
 
           context 'when admin mode is not enabled' do
@@ -3129,6 +3149,16 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             it { is_expected.to be_allowed(:admin_service_accounts) }
             it { is_expected.to be_allowed(:admin_service_account_member) }
             it { is_expected.to be_allowed(:create_service_account) }
+
+            context 'for subgroup' do
+              let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+              subject { described_class.new(current_user, subgroup) }
+
+              it { is_expected.to be_allowed(:admin_service_accounts) }
+              it { is_expected.to be_allowed(:admin_service_account_member) }
+              it { is_expected.to be_disallowed(:create_service_account) }
+            end
           end
 
           context 'when the user is an instance admin' do
@@ -3138,6 +3168,16 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
               it { is_expected.to be_allowed(:admin_service_accounts) }
               it { is_expected.to be_allowed(:admin_service_account_member) }
               it { is_expected.to be_allowed(:create_service_account) }
+
+              context 'for subgroup' do
+                let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+                subject { described_class.new(current_user, subgroup) }
+
+                it { is_expected.to be_allowed(:admin_service_accounts) }
+                it { is_expected.to be_allowed(:admin_service_account_member) }
+                it { is_expected.to be_disallowed(:create_service_account) }
+              end
             end
 
             context 'when admin mode is not enabled' do
@@ -3630,6 +3670,16 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to be_allowed(:admin_merge_request_approval_settings) }
       end
     end
+
+    context 'for a custom role with the `admin_integrations` permission' do
+      let(:member_role_abilities) { { admin_integrations: true } }
+
+      let(:allowed_abilities) do
+        [:admin_integrations]
+      end
+
+      it_behaves_like 'custom roles abilities'
+    end
   end
 
   context 'for :read_limit_alert' do
@@ -3741,7 +3791,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     context 'when runner performance insights feature is available' do
       before do
-        stub_licensed_features(runner_performance_insights_for_namespace: [group])
+        stub_licensed_features(runner_performance_insights_for_namespace: true)
       end
 
       it { is_expected.to be_disallowed(:read_jobs_statistics) }
@@ -3750,6 +3800,35 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         let(:current_user) { maintainer }
 
         it { is_expected.to be_allowed(:read_jobs_statistics) }
+      end
+    end
+  end
+
+  describe 'read_runner_usage' do
+    where(:licensed, :current_user, :enable_admin_mode, :clickhouse_configured, :expected) do
+      true  | ref(:admin)      | true  | true  | true
+      false | ref(:maintainer) | false | true  | false
+      true  | ref(:maintainer) | false | false | false
+      true  | ref(:maintainer) | false | true  | true
+      true  | ref(:auditor)    | false | true  | false
+      true  | ref(:developer)  | false | true  | false
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(runner_performance_insights_for_namespace: licensed)
+
+        enable_admin_mode!(admin) if enable_admin_mode
+
+        allow(::Gitlab::ClickHouse).to receive(:configured?).and_return(clickhouse_configured)
+      end
+
+      it 'matches expectation' do
+        if expected
+          is_expected.to be_allowed(:read_runner_usage)
+        else
+          is_expected.to be_disallowed(:read_runner_usage)
+        end
       end
     end
   end

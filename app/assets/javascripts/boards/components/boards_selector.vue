@@ -8,7 +8,7 @@ import BoardForm from 'ee_else_ce/boards/components/board_form.vue';
 import { formType } from '~/boards/constants';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { isMetaKey } from '~/lib/utils/common_utils';
-import { updateHistory, visitUrl } from '~/lib/utils/url_utility';
+import { visitUrl } from '~/lib/utils/url_utility';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import { s__, __ } from '~/locale';
 
@@ -25,10 +25,10 @@ export default {
   name: 'BoardsSelector',
   i18n: {
     fetchBoardsError: s__('Boards|An error occurred while fetching boards. Please try again.'),
-    headerText: s__('IssueBoards|Switch board'),
-    noResultsText: s__('IssueBoards|No matching boards found'),
+    headerText: s__('Boards|Switch board'),
+    noResultsText: s__('Boards|No matching boards found'),
     hiddenBoardsText: s__(
-      'IssueBoards|Some of your boards are hidden, add a license to see them again.',
+      'Boards|Some of your boards are hidden, add a license to see them again.',
     ),
   },
   components: {
@@ -81,7 +81,7 @@ export default {
 
   computed: {
     boardName() {
-      return this.board?.name || s__('IssueBoards|Select board');
+      return this.board?.name || s__('Boards|Select board');
     },
     boardId() {
       return getIdFromGraphQLId(this.board.id) || '';
@@ -249,7 +249,6 @@ export default {
     switchBoardGroup(value) {
       // Epic board ID is supported in EE version of this file
       this.$emit('switchBoard', this.fullBoardId(value));
-      updateHistory({ url: `${this.boardBaseUrl}/${value}` });
     },
   },
   formType,
@@ -284,9 +283,7 @@ export default {
 
         <template #footer>
           <div v-if="hasMissingBoards" class="gl-border-t gl-font-sm gl-px-4 gl-pt-4 gl-pb-3">
-            {{
-              s__('IssueBoards|Some of your boards are hidden, add a license to see them again.')
-            }}
+            {{ s__('Boards|Some of your boards are hidden, add a license to see them again.') }}
           </div>
           <div v-if="canAdminBoard" class="gl-border-t gl-py-2 gl-px-2">
             <gl-button
@@ -301,7 +298,7 @@ export default {
               data-track-property="dropdown"
               @click="$emit('showBoardModal', $options.formType.new)"
             >
-              {{ s__('IssueBoards|Create new board') }}
+              {{ s__('Boards|Create new board') }}
             </gl-button>
           </div>
         </template>

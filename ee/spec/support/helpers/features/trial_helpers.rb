@@ -149,7 +149,7 @@ module Features
         )
       end
 
-      click_button 'Continue'
+      click_button 'Start free GitLab Ultimate trial'
 
       wait_for_requests
     end
@@ -214,7 +214,8 @@ module Features
       trial_user_params = {
         namespace_id: namespace_id,
         gitlab_com_trial: true,
-        sync_to_gl: true
+        sync_to_gl: true,
+        organization_id: anything
       }.merge(extra_params)
 
       service_params = {

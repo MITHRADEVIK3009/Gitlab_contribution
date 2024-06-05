@@ -86,6 +86,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::DashboardsPointer') }
     it { is_expected.to have_many(:targeting_dashboards_pointer_projects).through(:targeting_dashboards_pointers).source(:project) }
 
+    it { is_expected.to have_many(:software_licenses) }
+    it { is_expected.to have_many(:custom_software_licenses) }
+
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
         {
@@ -95,10 +98,12 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           'forward_deployment_rollback_allowed' => 'ci_',
           'keep_latest_artifact' => '',
           'restrict_user_defined_variables' => '',
+          'pipeline_variables_minimum_override_role' => 'ci_',
           'runner_token_expiration_interval' => '',
           'separated_caches' => 'ci_',
           'allow_fork_pipelines_to_run_in_parent_project' => 'ci_',
           'inbound_job_token_scope_enabled' => 'ci_',
+          'push_repository_for_job_token_allowed' => 'ci_',
           'job_token_scope_enabled' => 'ci_outbound_',
           # EE only
           'auto_rollback_enabled' => '',
@@ -1640,7 +1645,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     it { expect(project.any_online_runners?).to be_truthy }
 
-    context 'with used pipeline minutes' do
+    context 'with used compute minutes' do
       let(:namespace) { create(:namespace, :with_used_build_minutes_limit) }
       let(:project) do
         create(:project, namespace: namespace, shared_runners_enabled: true)
@@ -1655,7 +1660,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   describe '#shared_runners_available?' do
     subject { project.shared_runners_available? }
 
-    context 'with used pipeline minutes' do
+    context 'with used compute minutes' do
       let(:namespace) { create(:namespace, :with_used_build_minutes_limit) }
       let(:project) do
         create(:project, namespace: namespace, shared_runners_enabled: true)
@@ -1666,7 +1671,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
     end
 
-    context 'without used pipeline minutes' do
+    context 'without used compute minutes' do
       let(:namespace) { create(:namespace, :with_not_used_build_minutes_limit) }
       let(:project) do
         create(:project, namespace: namespace, shared_runners_enabled: true)
@@ -3544,7 +3549,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         .and_return(double('quota', minutes_used_up?: minutes_used_up))
     end
 
-    context 'when CI minutes are available for project' do
+    context 'when compute minutes are available for project' do
       let(:minutes_used_up) { false }
 
       it 'returns a list of shared runners' do
@@ -3552,7 +3557,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when out of CI minutes for project' do
+    context 'when out of compute minutes for project' do
       let(:minutes_used_up) { true }
 
       it 'returns a empty list' do
@@ -3577,7 +3582,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         .and_return(double('quota', minutes_used_up?: minutes_used_up))
     end
 
-    context 'when CI minutes are available for project' do
+    context 'when compute minutes are available for project' do
       let(:minutes_used_up) { false }
 
       it 'returns a list with all runners' do
@@ -3585,7 +3590,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when out of CI minutes for project' do
+    context 'when out of compute minutes for project' do
       let(:minutes_used_up) { true }
 
       it 'returns a list with non-instance runners' do

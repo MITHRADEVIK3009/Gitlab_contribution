@@ -62,9 +62,20 @@ RSpec.describe Geo::ContainerRepositorySyncService, :geo, feature_category: :geo
       expect(registry.reload.failed?).to be_truthy
     end
 
+    it 'fails registry record and saves the error if primary_api_url is not configured' do
+      allow_any_instance_of(Geo::ContainerRepositorySync)
+        .to receive(:execute).and_raise(::GitlabSettings::MissingSetting, "option 'primary_api_url' not defined")
+
+      described_class.new(registry.container_repository).execute
+
+      expect(registry.reload.failed?).to be_truthy
+      expect(registry.reload.last_sync_failure).to include("option 'primary_api_url' not defined")
+    end
+
     it 'tracks exception' do
       error = StandardError.new('Sync Error')
 
+      stub_registry_replication_config(enabled: true, primary_api_url: 'https://foo')
       allow_any_instance_of(Geo::ContainerRepositorySync)
         .to receive(:execute).and_raise(error)
 
@@ -73,7 +84,8 @@ RSpec.describe Geo::ContainerRepositorySyncService, :geo, feature_category: :geo
         {
           container_repository_name: container_repository.name,
           project_path: container_repository.project.full_path,
-          project_id: container_repository.project_id
+          project_id: container_repository.project_id,
+          primary_api_url: 'https://foo'
         }
       )
 

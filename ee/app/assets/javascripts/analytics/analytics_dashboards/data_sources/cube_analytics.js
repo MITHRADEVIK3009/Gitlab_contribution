@@ -87,19 +87,30 @@ const convertToSingleValue = (resultSet, query) => {
   return row[measure] ?? 0;
 };
 
-const getQueryTableKey = (query) => query.measures[0].split('.')[0].toLowerCase();
+const getTableName = (query) => query.measures[0].split('.')[0];
+const getQueryTableKey = (query) => getTableName(query).toLowerCase();
+
+const getDynamicSchemaDateRangeDimension = (query) => {
+  const tableName = getTableName(query);
+
+  return `${tableName}.date`;
+};
+
+const getDateRangeDimension = (query) => {
+  const tableKey = getQueryTableKey(query);
+
+  return DATE_RANGE_FILTER_DIMENSIONS[tableKey] ?? getDynamicSchemaDateRangeDimension(query);
+};
 
 const buildDateRangeFilter = (query, queryOverrides, { startDate, endDate }) => {
   if (!startDate && !endDate) return {};
-
-  const tableKey = getQueryTableKey(query);
 
   return {
     filters: [
       ...(query.filters ?? []),
       ...(queryOverrides.filters ?? []),
       {
-        member: DATE_RANGE_FILTER_DIMENSIONS[tableKey],
+        member: getDateRangeDimension(query),
         operator: 'inDateRange',
         values: [pikadayToString(startDate), pikadayToString(endDate)],
       },
@@ -149,33 +160,28 @@ export const createCubeApi = (projectId) =>
     }),
   });
 
-export default class CubeAnalyticsDataSource {
-  #cubeApi;
+export default async function fetch({
+  projectId,
+  visualizationType,
+  visualizationOptions,
+  query,
+  queryOverrides = {},
+  filters = {},
+  onRequestDelayed = () => {},
+}) {
+  const cubeApi = createCubeApi(projectId);
 
-  constructor({ projectId }) {
-    this.#cubeApi = createCubeApi(projectId);
-  }
+  const userQuery = buildCubeQuery(query, queryOverrides, filters);
+  const request = cubeApi.load(userQuery, {
+    castNumerics: true,
+    progressCallback: ({ progressResponse }) => {
+      if (progressResponse?.error === CUBE_CONTINUE_WAIT_ERROR) {
+        onRequestDelayed();
+      }
+    },
+  });
 
-  async fetch({
-    visualizationType,
-    visualizationOptions,
-    query,
-    queryOverrides = {},
-    filters = {},
-    onRequestDelayed = () => {},
-  }) {
-    const userQuery = buildCubeQuery(query, queryOverrides, filters);
-    const request = this.#cubeApi.load(userQuery, {
-      castNumerics: true,
-      progressCallback: ({ progressResponse }) => {
-        if (progressResponse?.error === CUBE_CONTINUE_WAIT_ERROR) {
-          onRequestDelayed();
-        }
-      },
-    });
-
-    return request.then((resultSet) =>
-      VISUALIZATION_PARSERS[visualizationType](resultSet, userQuery, visualizationOptions),
-    );
-  }
+  return request.then((resultSet) =>
+    VISUALIZATION_PARSERS[visualizationType](resultSet, userQuery, visualizationOptions),
+  );
 }

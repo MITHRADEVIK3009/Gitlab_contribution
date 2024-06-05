@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Trial lead form submission and validation', :saas, :js, feature_category: :purchase do
+RSpec.describe 'Trial lead form submission and validation', :saas, :js, feature_category: :acquisition do
   let_it_be(:user) { create(:user) }
 
   context 'with valid company information and without state' do
@@ -47,7 +47,7 @@ RSpec.describe 'Trial lead form submission and validation', :saas, :js, feature_
         expect(service).to receive(:execute).with(lead_params).and_return(ServiceResponse.success) # rubocop:disable RSpec/ExpectInHook
       end
 
-      click_button 'Continue'
+      click_button 'Start free GitLab Ultimate trial'
 
       expect(page).to have_content('Almost there')
       expect(page).to have_content('Who will be using GitLab?')

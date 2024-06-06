@@ -23,8 +23,11 @@ module GDK
                       parent.instance_exec(&size)
                     when Numeric
                       size
+                    when nil
+                      yaml_array = parent.yaml[key] ||= []
+                      yaml_array.length
                     else
-                      raise ::ArgumentError, "size for #{key} must be a number or a proc"
+                      raise ::ArgumentError, "size for #{key} must be a number, a proc, or nil (dynamic size)"
                     end
       end
 

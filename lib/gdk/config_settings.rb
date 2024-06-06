@@ -56,7 +56,7 @@ module GDK
         def_attribute(key, ConfigType::Settings, &blk)
       end
 
-      def settings_array(key, size:, &blk)
+      def settings_array(key, size: nil, &blk)
         def_attribute(key, ConfigType::SettingsArray, size: size, &blk)
       end
 

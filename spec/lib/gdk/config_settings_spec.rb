@@ -202,6 +202,34 @@ RSpec.describe GDK::ConfigSettings do
 
       expect(config.arrrr.map(&:buz)).to eq(['sub 0', 'sub 1', 'sub 2'])
     end
+
+    context 'with dynamic size' do
+      let(:yaml) { {} }
+      let(:config) do
+        Class.new(GDK::ConfigSettings) do
+          settings_array(:items) do |i|
+            string(:name) { "name #{i}" }
+          end
+        end.new(yaml: yaml)
+      end
+
+      it 'is empty' do
+        expect(config.items.map(&:name)).to eq([])
+      end
+
+      context 'when configured in yaml' do
+        let(:yaml) do
+          { "items" => [
+            { "name" => "test" },
+            {}
+          ] }
+        end
+
+        it 'has the configured size' do
+          expect(config.items.map(&:name)).to eq(["test", "name 1"])
+        end
+      end
+    end
   end
 
   describe '#validate!' do

@@ -53,6 +53,22 @@ module GDK
       end
     end
 
+    def bin_path_or_fallback
+      dir = begin
+        bin_path
+      rescue StandardError
+        # Fallback to whatever pg_config is in the PATH
+        pg_config_discover
+      end
+
+      unless dir
+        GDK::Output.warn 'Unable to determine PostgreSQL bin directory. Using fallback.'
+        return nil
+      end
+
+      dir
+    end
+
     def bin_path(version = target_version)
       raise "Invalid PostgreSQL version #{version}" unless available_versions.key?(version)
 
@@ -268,6 +284,12 @@ module GDK
 
     def run_in_tmp!(cmd)
       run!(cmd, config.gdk_root.join('tmp'))
+    end
+
+    def pg_config_discover
+      Shellout.new(%w[pg_config --bindir], chdir: GDK.root).run
+    rescue Errno::ENOENT
+      nil
     end
   end
 end

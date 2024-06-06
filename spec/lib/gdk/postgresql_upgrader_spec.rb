@@ -50,6 +50,27 @@ RSpec.describe GDK::PostgresqlUpgrader do
         end
       end
 
+      describe '#bin_path_or_fallback' do
+        it 'returns latest version' do
+          stub_env('ASDF_DATA_DIR', '/home/on/the/range/.asdf')
+
+          expect(subject.bin_path_or_fallback).to eq('/home/on/the/range/.asdf/installs/postgres/14.9/bin')
+        end
+
+        context 'when asdf fails' do
+          before do
+            shellout_err = instance_double(Shellout, try_run: 'something went wrong', exit_code: 1)
+            allow(Shellout).to receive(:new).with(%w[asdf list postgres]).and_return(shellout_err)
+            shellout_pg = instance_double(Shellout, run: '/home/on/the/range/.local/share/mise/installs/postgres/14.9/bin', exit_code: 0)
+            allow(Shellout).to receive(:new).with(%w[pg_config --bindir], chdir: GDK.root).and_return(shellout_pg)
+          end
+
+          it 'returns the output of `pg_config --bindir`' do
+            expect(subject.bin_path_or_fallback).to eq('/home/on/the/range/.local/share/mise/installs/postgres/14.9/bin')
+          end
+        end
+      end
+
       context 'when upgrade is needed' do
         it 'performs a successful upgrade' do
           expect { subject.upgrade! }.to output(/Upgraded/).to_stdout

@@ -112,9 +112,8 @@ def stub_raw_gdk_yaml(raw_yaml)
 end
 
 def stub_pg_bindir
-  fake_io = double('IO', read: '/usr/local/bin') # rubocop:todo RSpec/VerifiedDoubles
-  allow(IO).to receive(:popen).and_call_original
-  allow(IO).to receive(:popen).with(%w[support/pg_bindir], any_args).and_yield(fake_io)
+  allow_any_instance_of(GDK::PostgresqlUpgrader).to receive(:bin_path).and_return('/usr/local/bin')
+  stub_gdk_yaml({})
 end
 
 def stub_tty(state)

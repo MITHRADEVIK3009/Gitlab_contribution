@@ -28,7 +28,15 @@ module GDK
       private
 
       def load_yaml!
-        {}
+        # Override some settings which would otherwise be auto-detected
+        {
+          'username' => 'git',
+          'git_repositories' => [],
+          'restrict_cpu_count' => -1,
+          'postgresql' => {
+            'bin_dir' => '/usr/local/bin'
+          }
+        }
       end
 
       def sanitized_read!(_filename)
@@ -47,9 +55,5 @@ module GDK
 
     # Avoid messing up the superclass (i.e. `GDK::Config`)
     @attributes = superclass.attributes.dup
-
-    string(:username) { 'git' }
-    array(:git_repositories) { [] }
-    integer(:restrict_cpu_count) { -1 }
   end
 end

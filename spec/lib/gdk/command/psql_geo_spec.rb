@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::PsqlGeo do
+  before do
+    stub_pg_bindir
+  end
+
   context 'with no extra arguments' do
     it 'uses the development database by default' do
       expect_exec %w[psql-geo],

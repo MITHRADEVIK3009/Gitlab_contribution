@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 describe GDK::Services::PostgreSQLReplica do # rubocop:disable RSpec/FilePath
+  before do
+    stub_pg_bindir
+  end
+
   describe '#name' do
     it 'return postgresql-replica' do
       expect(subject.name).to eq('postgresql-replica')

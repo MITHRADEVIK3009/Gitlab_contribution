@@ -12,6 +12,8 @@ DETAILS:
 
 ## Validate the CI/CD configuration for a namespace
 
+> - `pipeline_source` and `variables` parameters [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/150840) in GitLab 17.1.
+
 Checks if CI/CD YAML configuration is valid. This endpoint has namespace
 specific context.
 
@@ -64,6 +66,7 @@ Example responses:
 
 > - `sha` attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/369212) in GitLab 16.5.
 > - `sha` and `ref` [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/143098) to `content_ref` and `dry_run_ref` in GitLab 16.10.
+> - `pipeline_source` and `variables` parameters [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/150840) in GitLab 17.1.
 
 Checks if a project's `.gitlab-ci.yml` configuration in a given ref (the
 `content_ref` parameter, by default `HEAD` of the project's default branch) is valid.

@@ -28,10 +28,10 @@ module API
         mutually_exclusive :ref, :dry_run_ref
 
         optional :pipeline_source,
-                 type: String,
-                 values: ::Ci::Pipeline.sources.keys,
-                 default: 'push',
-                 desc: "Set what kind of pipeline to simulate. Can be one of: #{::Ci::Pipeline.sources.keys.to_sentence(last_word_connector: ' or ')}. Defaults to push"
+          type: String,
+          values: ::Ci::Pipeline.sources.keys,
+          default: 'push',
+          desc: "Set what kind of pipeline to simulate. Can be one of: #{::Ci::Pipeline.sources.keys.to_sentence(last_word_connector: ' or ')}. Defaults to push"
         optional :variables, type: Array, default: [], desc: 'Array of variables available in the pipeline' do
           optional :key, type: String, desc: 'The key of the variable', documentation: { example: 'UPLOAD_TO_S3' }
           optional :value, type: String, desc: 'The value of the variable', documentation: { example: 'true' }
@@ -73,10 +73,10 @@ module API
         optional :ref, type: String, desc: 'When dry_run is true, sets the branch or tag to use. Defaults to the project’s default branch when not set'
 
         optional :pipeline_source,
-                 type: String,
-                 values: ::Ci::Pipeline.sources.keys,
-                 default: 'push',
-                 desc: "Set what kind of pipeline to simulate. Can be one of: #{::Ci::Pipeline.sources.keys.to_sentence(last_word_connector: ' or ')}. Defaults to push"
+          type: String,
+          values: ::Ci::Pipeline.sources.keys,
+          default: 'push',
+          desc: "Set what kind of pipeline to simulate. Can be one of: #{::Ci::Pipeline.sources.keys.to_sentence(last_word_connector: ' or ')}. Defaults to push"
         optional :variables, type: Array, default: [], desc: 'Array of variables available in the pipeline' do
           optional :key, type: String, desc: 'The key of the variable', documentation: { example: 'UPLOAD_TO_S3' }
           optional :value, type: String, desc: 'The value of the variable', documentation: { example: 'true' }

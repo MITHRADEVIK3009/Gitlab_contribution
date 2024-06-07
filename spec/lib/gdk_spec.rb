@@ -3,10 +3,6 @@
 RSpec.describe GDK do
   let(:hooks) { %w[date] }
 
-  before do
-    stub_pg_bindir
-  end
-
   def expect_exec(input, cmdline)
     expect(subject).to receive(:exec).with(*cmdline)
 

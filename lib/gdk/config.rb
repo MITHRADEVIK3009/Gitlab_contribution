@@ -665,7 +665,7 @@ module GDK
 
     settings :postgresql do
       port(:port, 'postgresql') { read!('postgresql_port') }
-      path(:bin_dir) { cmd!(%w[support/pg_bindir]) || '/usr/local/bin' }
+      path(:bin_dir) { GDK::PostgresqlUpgrader.new.bin_path_or_fallback || '/usr/local/bin' }
       path(:bin) { config.postgresql.bin_dir.join('postgres') }
       string(:replication_user) { 'gitlab_replication' }
       path(:dir) { config.gdk_root.join('postgresql') }

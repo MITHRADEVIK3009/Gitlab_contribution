@@ -5,6 +5,7 @@ RSpec.describe GDK::Command::ResetPraefectData do
   let(:prompt_response) { nil }
 
   before do
+    stub_pg_bindir
     allow(GDK).to receive(:root).and_return(gdk_root)
     allow(GDK::Output).to receive(:warn).with("We're about to remove Praefect PostgreSQL data.")
     allow(GDK::Output).to receive(:interactive?).and_return(true)

@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 describe GDK::Services::PostgreSQL do # rubocop:disable RSpec/FilePath
+  before do
+    stub_pg_bindir
+  end
+
   describe '#name' do
     it 'return postgresql' do
       expect(subject.name).to eq('postgresql')
@@ -43,7 +47,6 @@ describe GDK::Services::PostgreSQL do # rubocop:disable RSpec/FilePath
 
       before do
         stub_gdk_yaml(config)
-        stub_pg_bindir
       end
 
       it 'sets the max_connections configuration' do

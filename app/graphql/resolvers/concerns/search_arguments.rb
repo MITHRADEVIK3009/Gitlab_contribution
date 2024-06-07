@@ -48,9 +48,10 @@ module SearchArguments
       rate_limiter_key,
       scope: rate_limiter_scope
     )
-      raise_resource_not_available_error! <<~MESSAGE
-        This endpoint has been requested with the search argument too many times.
-        Try again later.
+      raise_resource_not_available_error!(
+        "This endpoint has been requested with the search argument too many times.Try again later."
+      )
+
       MESSAGE
     end
   end

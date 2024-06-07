@@ -48,9 +48,7 @@ module Mutations
       # In addition to accepting a `DiffNote` Global ID we also need to
       # perform this check.
       def pre_update_checks!(note, _position)
-        unless note.position&.on_image?
-          raise_resource_not_available_error! 'Resource is not an ImageDiffNote'
-        end
+        note.position&.on_image? && raise_resource_not_available_error!('Resource is not an ImageDiffNote')
       end
 
       def note_params(old_position, new_position)

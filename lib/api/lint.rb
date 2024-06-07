@@ -27,7 +27,11 @@ module API
         optional :dry_run_ref, type: String, desc: 'Branch or tag used as context when executing a dry run. Defaults to the default branch of the project. Only used when dry_run is true'
         mutually_exclusive :ref, :dry_run_ref
 
-        optional :pipeline_source, type: String, values: ::Ci::Pipeline.sources.keys, default: 'push', desc: 'Set what kind of pipeline to simulate. Can be one of: push, web, schedule, api, external, chat, webide, merge_request_event, external_pull_request_event, parent_pipeline, trigger, or pipeline. Defaults to push'
+        optional :pipeline_source,
+                 type: String,
+                 values: ::Ci::Pipeline.sources.keys,
+                 default: 'push',
+                 desc: "Set what kind of pipeline to simulate. Can be one of: #{::Ci::Pipeline.sources.keys.to_sentence(last_word_connector: ' or ')}. Defaults to push"
         optional :variables, type: Array, default: [], desc: 'Array of variables available in the pipeline' do
           optional :key, type: String, desc: 'The key of the variable', documentation: { example: 'UPLOAD_TO_S3' }
           optional :value, type: String, desc: 'The value of the variable', documentation: { example: 'true' }
@@ -68,7 +72,11 @@ module API
         simulation should be included in the response. This is false by default'
         optional :ref, type: String, desc: 'When dry_run is true, sets the branch or tag to use. Defaults to the project’s default branch when not set'
 
-        optional :pipeline_source, type: String, values: ::Ci::Pipeline.sources.keys, default: 'push', desc: 'Set what kind of pipeline to simulate. Can be one of: push, web, schedule, api, external, chat, webide, merge_request_event, external_pull_request_event, parent_pipeline, trigger, or pipeline. Defaults to push'
+        optional :pipeline_source,
+                 type: String,
+                 values: ::Ci::Pipeline.sources.keys,
+                 default: 'push',
+                 desc: "Set what kind of pipeline to simulate. Can be one of: #{::Ci::Pipeline.sources.keys.to_sentence(last_word_connector: ' or ')}. Defaults to push"
         optional :variables, type: Array, default: [], desc: 'Array of variables available in the pipeline' do
           optional :key, type: String, desc: 'The key of the variable', documentation: { example: 'UPLOAD_TO_S3' }
           optional :value, type: String, desc: 'The value of the variable', documentation: { example: 'true' }

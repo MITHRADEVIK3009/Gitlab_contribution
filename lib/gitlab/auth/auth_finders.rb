@@ -76,7 +76,8 @@ module Gitlab
       end
 
       def find_user_from_job_token
-        return unless route_authentication_setting[:job_token_allowed]
+        setting = route_authentication_setting[:job_token_allowed]
+        return unless setting
 
         user = find_user_from_job_token_basic_auth if can_authenticate_job_token_basic_auth?
         return user if user
@@ -212,7 +213,8 @@ module Gitlab
       end
 
       def find_user_from_job_bearer_token
-        return unless route_authentication_setting[:job_token_allowed]
+        setting = route_authentication_setting[:job_token_allowed]
+        return unless setting || Array.wrap(setting).include?(:request)
 
         token = parsed_oauth_token
         return unless token

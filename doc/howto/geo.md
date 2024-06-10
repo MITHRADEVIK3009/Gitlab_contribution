@@ -4,9 +4,9 @@ This document instructs you to set up GitLab Geo using GDK.
 
 Geo allows you to replicate a whole GitLab instance. Customers use this for
 Disaster Recovery, as well as to offload read-only requests to secondary
-instances. For more, see
-[GitLab Geo](https://about.gitlab.com/solutions/geo/) or
-[Replication (Geo)](https://docs.gitlab.com/ee/administration/geo/replication/).
+instances. For more information, see the
+[Geo solutions page](https://about.gitlab.com/solutions/geo/) or
+the [Geo documentation](https://docs.gitlab.com/ee/administration/geo).
 
 ## Easy installation
 

@@ -21,6 +21,7 @@ ARG GOMODCACHE
 ARG NODE_PATH
 ARG PUMA_SINGLE_MODE
 ARG GDK_DEBUG
+ARG GITLAB_CI_CACHE_GO_DIR
 
 RUN sudo mkdir -p ${BUNDLE_PATH} ${GEM_HOME} ${GEM_PATH} ${GOCACHE} ${GOMODCACHE} ${NODE_PATH}
 RUN sudo chown -R gdk:gdk ${GDK_INTERNAL_CACHE_FULL_DIR} || true
@@ -35,7 +36,10 @@ RUN echo "yarn-offline-mirror ${NODE_PATH}/.yarn-cache/" >> ${HOME}/.yarnrc
 RUN echo "yarn-offline-mirror-pruning true" >> ${HOME}/.yarnrc
 
 RUN curl --fail "${PROJECT_URL}/-/raw/${SHA}/support/install" | bash -s - gdk "${SHA}" && \
-  (cd gdk && GDK_KILL_CONFIRM=true gdk kill)
+  (cd gdk && GDK_KILL_CONFIRM=true gdk kill) && \
+  (du -smx ${GITLAB_CI_CACHE_DIR}/* || true) && \
+  (sudo rm -rf ${GITLAB_CI_CACHE_GO_DIR} || true) && \
+  (du -smx ${GITLAB_CI_CACHE_DIR}/* || true)
 
 WORKDIR /home/gdk/gdk
 
@@ -47,9 +51,3 @@ ARG GITLAB_CI_CACHE_DIR
 ARG GITLAB_CI_CACHE_GO_DIR
 
 WORKDIR /home/gdk
-
-RUN du -smx ${GITLAB_CI_CACHE_DIR}/* || true
-
-RUN sudo rm -rf ${GITLAB_CI_CACHE_GO_DIR} || true
-
-RUN du -smx ${GITLAB_CI_CACHE_DIR}/* || true

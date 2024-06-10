@@ -33,7 +33,7 @@ This installation method is a simpler alternative to
 
 1. Run `gdk start gitlab-ai-gateway`. (Or `gdk restart` for a completely fresh run of all applications.)
 
-1. To verify that the GitLab AI Gateway started, go to the GitLab AI Gateway API documentation page.
+1. To verify that the GitLab AI Gateway started, go to the OpenAPI playground in AI Gateway.
 
    To get the URL, run `gdk status`. The output includes the address of the AI Gateway. For example:
 

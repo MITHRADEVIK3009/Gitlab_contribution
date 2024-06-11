@@ -64,6 +64,38 @@ RSpec.describe PagesDomain, feature_category: :pages do
       end
     end
 
+    describe "hostname2" do
+      where(:domain, :expected) do
+        'my.domain.com'       | true
+        '123.456.789'         | true
+        '0x12345.com'         | true
+        '0123123'             | true
+        'a-reserved.com'      | true
+        'a.b-reserved.com'    | true
+        'reserved.com'        | true
+
+        '_foo.com'            | false
+        'a.reserved.com'      | false
+        'a.b.reserved.com'    | false
+        'example'             | false
+        'http://example'      | false
+        'http://example.com'  | false
+        'https://example'     | false
+        'https://example.com' | false
+        ''                    | false
+        nil                   | false
+      end
+
+      with_them do
+        before do
+          allow(Settings.pages).to receive(:host).and_return('reserved.com')
+        end
+
+        it { is_expected.to have_attributes(valid?: expected) }
+        # it { expect(pages_domain.valid?).to eq(expected) }
+      end
+    end
+
     describe "HTTPS-only" do
       using RSpec::Parameterized::TableSyntax
 

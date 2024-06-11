@@ -23,6 +23,7 @@ class PagesDomain < ApplicationRecord
   after_initialize :set_verification_code
   before_validation :clear_auto_ssl_failure, unless: :auto_ssl_enabled
 
+  # validates :domain, hostname: { allow_numeric_hostname: true, require_valid_tld: true }
   validates :domain, hostname: { allow_numeric_hostname: true }
   validates :domain, uniqueness: { case_sensitive: false }
   validates :certificate, :key, presence: true, if: :usage_serverless?
@@ -274,6 +275,11 @@ class PagesDomain < ApplicationRecord
 
   def validate_pages_domain
     return unless domain
+
+    # if domain.downcase.starts_with?("http://") || domain.downcase.starts_with?("https://")
+    #   error_template = _("Domain %{domain} is not valid. Please remove the protocol information.")
+    #   self.errors.add(:domain, error_template % { domain: domain })
+    # end
 
     if domain.downcase.ends_with?(".#{Settings.pages.host.downcase}")
       error_template = _("Subdomains of the Pages root domain %{root_domain} are reserved and cannot be used as custom Pages domains.")

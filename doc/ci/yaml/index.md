@@ -674,6 +674,7 @@ When no rules evaluate to true, the pipeline does not run.
 - [`rules: if`](#rulesif).
 - [`rules: changes`](#ruleschanges).
 - [`rules: exists`](#rulesexists).
+- [`rules: not_exists`](#rulesnot_exists).
 - [`when`](#when), can only be `always` or `never` when used with `workflow`.
 - [`variables`](#workflowrulesvariables).
 
@@ -4050,6 +4051,9 @@ depending on the configuration. If no rules match, the job is not added to the p
 - `if`
 - `changes`
 - `exists`
+- `not_exists`
+- `allow_failure`
+- `variables`
 - `when`
 
 Rules can also optionally be combined with:
@@ -4063,7 +4067,7 @@ You can combine multiple keywords together for [complex rules](../jobs/job_rules
 
 The job is added to the pipeline:
 
-- If an `if`, `changes`, or `exists` rule matches, and is configured with `when: on_success` (default if not defined),
+- If an `if`, `changes`, `not_exists`, or `exists` rule matches and also has `when: on_success` (default if not defined),
   `when: delayed`, or `when: always`.
 - If a rule is reached that is only `when: on_success`, `when: delayed`, or `when: always`.
 
@@ -4467,6 +4471,69 @@ In this example, `job1` is added to pipelines:
   when `when` is not defined.
 - For feature branches as a delayed job.
 - In all other cases as a manual job.
+
+#### `rules:not_exists`
+
+<!-- > - CI/CD variable support [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/283881) in GitLab 15.6. -->
+
+Use `not_exists` to run a job when certain files do not exist in the repository.
+
+**Keyword type**: Job keyword. You can use it as part of a job or an [`include`](#include).
+
+**Possible inputs**:
+
+- An array of file paths. Paths are relative to the project directory (`$CI_PROJECT_DIR`) and can't directly link outside it. File paths can use glob patterns and [CI/CD variables](../variables/where_variables_can_be_used.md#gitlab-ciyml-file).
+
+**Example of `rules:not_exists`**:
+
+```yaml
+job:
+  script: docker build -t my-image:$CI_COMMIT_REF_SLUG .
+  rules:
+    - not_exists:
+        - deployment.yaml
+```
+
+`job` runs if a `deployment.yaml` does not exist anywhere in the repository.
+
+##### `rules:not_exists:paths`
+
+<!-- > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/386040) in GitLab 16.11 [with a flag](../../administration/feature_flags.md) named `ci_support_rules_exists_paths_and_project`. Disabled by default. -->
+
+<!-- FLAG:
+On self-managed GitLab, by default this feature is not available.
+To make it available, an administrator can [enable the feature flag](../../administration/feature_flags.md) named `ci_support_rules_exists_paths_and_project`.
+On GitLab.com and GitLab Dedicated, this feature is not available. -->
+
+`rules:not_exists:paths` is the same as using [`rules:not_exists`](#rulesnot_exists) without
+any subkeys. All additional details are the same.
+
+**Keyword type**: Job keyword. You can use it as part of a job or an [`include`](#include).
+
+**Possible inputs**:
+
+- An array of file paths.
+
+**Example of `rules:not_exists:paths`**:
+
+```yaml
+docker-build-1:
+  script: docker build -t my-image:$CI_COMMIT_REF_SLUG .
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      not_exists:
+        - deployment.yaml
+
+docker-build-2:
+  script: docker build -t my-image:$CI_COMMIT_REF_SLUG .
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      not_exists:
+        paths:
+          - /values/prod-values.yaml
+```
+
+In this example, both jobs have the same behavior.
 
 #### `rules:allow_failure`
 

@@ -15,6 +15,8 @@
         = f.label :domain, _("Domain")
         .input-group
           = f.text_field :domain, required: true, autocomplete: "off", class: "form-control"
+        .form-text.text-muted
+          = _("Enter the domain name you want to use for your GitLab Pages site. For example, if you enter 'example.com', your pages site will be available at 'https://example.com'.")
 
 - if domain_presenter.persisted?
   = render 'dns'

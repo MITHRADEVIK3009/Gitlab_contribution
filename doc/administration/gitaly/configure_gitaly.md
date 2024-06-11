@@ -543,7 +543,7 @@ only where required.
 
 Disabling Gitaly on the GitLab instance makes sense only when you run GitLab in a custom cluster configuration, where
 Gitaly runs on a separate machine from the GitLab instance. Disabling Gitaly on all machines in the cluster is not
-a valid configuration (some machines much act as Gitaly servers).
+a valid configuration (some machines must act as Gitaly servers).
 
 Disable Gitaly on a GitLab server in one of two ways:
 

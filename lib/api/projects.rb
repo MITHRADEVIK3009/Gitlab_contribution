@@ -413,7 +413,7 @@ module API
         attrs = translate_params_for_compatibility(attrs)
         attrs = add_import_params(attrs)
         filter_attributes_using_license!(attrs)
-        validate_git_import_url!(params[:import_url])
+        validate_git_import_url!(params[:import_url], params[:import_url_user], params[:import_url_password])
 
         project = ::Projects::CreateService.new(user, attrs).execute
 

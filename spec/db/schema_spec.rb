@@ -9,167 +9,211 @@ RSpec.describe 'Database schema', feature_category: :database do
   let(:tables) { connection.tables }
   let(:columns_name_with_jsonb) { retrieve_columns_name_with_jsonb }
 
-  IGNORED_INDEXES_ON_FKS = {
-    application_settings: %w[instance_administration_project_id instance_administrators_group_id],
-    # `search_index_id index_type` is the composite foreign key configured for `search_namespace_index_assignments`,
-    # but in Search::NamespaceIndexAssignment model, only `search_index_id` is used as foreign key and indexed
-    search_namespace_index_assignments: [%w[search_index_id index_type]],
-    slack_integrations_scopes: [%w[slack_api_scope_id]],
-    notes: %w[namespace_id], # this index is added in an async manner, hence it needs to be ignored in the first phase.
-    users: [%w[accepted_term_id]],
-    ci_builds: [%w[partition_id stage_id], %w[partition_id execution_config_id]], # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142804#note_1745483081
-    p_ci_builds: [%w[partition_id stage_id], %w[partition_id execution_config_id]], # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142804#note_1745483081
-    ai_testing_terms_acceptances: %w[user_id], # testing terms only have 1 entry, and if the user is deleted the record should remain
-    snippets: %w[organization_id] # this index is added in an async manner, hence it needs to be ignored in the first phase.
-  }.with_indifferent_access.freeze
+  before do
+    stub_const('IGNORED_INDEXES_ON_FKS', {
+      application_settings: %w[instance_administration_project_id instance_administrators_group_id],
+      # `search_index_id index_type` is the composite foreign key configured for `search_namespace_index_assignments`,
+      # but in Search::NamespaceIndexAssignment model, only `search_index_id` is used as foreign key and indexed
+      search_namespace_index_assignments: [%w[search_index_id index_type]],
+      slack_integrations_scopes: [%w[slack_api_scope_id]],
+      notes: %w[namespace_id], # this index is added in an async manner, hence it needs to be ignored in the first phase.
+      users: [%w[accepted_term_id]],
+      ci_builds: [%w[partition_id stage_id], %w[partition_id execution_config_id]], # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142804#note_1745483081
+      p_ci_builds: [%w[partition_id stage_id], %w[partition_id execution_config_id]] # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142804#note_1745483081
+    }.with_indifferent_access.freeze)
 
-  TABLE_PARTITIONS = %w[ci_builds_metadata].freeze
+    stub_const('TABLE_PARTITIONS', %w[ci_builds_metadata].freeze)
 
-  # If splitting FK and table removal into two MRs as suggested in the docs, use this constant in the initial FK removal MR.
-  # In the subsequent table removal MR, remove the entries.
-  # See: https://docs.gitlab.com/ee/development/migration_style_guide.html#dropping-a-database-table
-  REMOVED_FKS = {
-    # example_table: %w[example_column]
-  }.with_indifferent_access.freeze
+    # If splitting FK and table removal into two MRs as suggested in the docs, use this constant in the initial FK removal MR.
+    # In the subsequent table removal MR, remove the entries.
+    # See: https://docs.gitlab.com/ee/development/migration_style_guide.html#dropping-a-database-table
+    stub_const('REMOVED_FKS', {
+      # example_table: %w[example_column]
+    }.with_indifferent_access.freeze)
 
-  # List of columns historically missing a FK, don't add more columns
-  # See: https://docs.gitlab.com/ee/development/database/foreign_keys.html#naming-foreign-keys
-  IGNORED_FK_COLUMNS = {
-    abuse_reports: %w[reporter_id user_id],
-    abuse_report_notes: %w[discussion_id],
-    application_settings: %w[performance_bar_allowed_group_id slack_app_id snowplow_app_id eks_account_id eks_access_key_id],
-    approvals: %w[user_id],
-    approver_groups: %w[target_id],
-    approvers: %w[target_id user_id],
-    analytics_cycle_analytics_aggregations: %w[last_full_issues_id last_full_merge_requests_id last_incremental_issues_id last_full_run_issues_id last_full_run_merge_requests_id last_incremental_merge_requests_id last_consistency_check_issues_stage_event_hash_id last_consistency_check_issues_issuable_id last_consistency_check_merge_requests_stage_event_hash_id last_consistency_check_merge_requests_issuable_id],
-    analytics_cycle_analytics_merge_request_stage_events: %w[author_id group_id merge_request_id milestone_id project_id stage_event_hash_id state_id],
-    analytics_cycle_analytics_issue_stage_events: %w[author_id group_id issue_id milestone_id project_id stage_event_hash_id state_id sprint_id],
-    audit_events: %w[author_id entity_id target_id],
-    user_audit_events: %w[author_id user_id target_id],
-    group_audit_events: %w[author_id group_id target_id],
-    project_audit_events: %w[author_id project_id target_id],
-    instance_audit_events: %w[author_id target_id],
-    award_emoji: %w[awardable_id user_id],
-    aws_roles: %w[role_external_id],
-    boards: %w[milestone_id iteration_id],
-    broadcast_messages: %w[namespace_id],
-    chat_names: %w[chat_id team_id user_id],
-    chat_teams: %w[team_id],
-    ci_builds: %w[project_id runner_id user_id erased_by_id trigger_request_id partition_id auto_canceled_by_partition_id execution_config_id],
-    ci_daily_build_group_report_results: %w[partition_id],
-    ci_job_artifacts: %w[partition_id project_id job_id],
-    ci_namespace_monthly_usages: %w[namespace_id],
-    ci_pipeline_artifacts: %w[partition_id],
-    ci_pipeline_chat_data: %w[partition_id],
-    ci_pipelines_config: %w[partition_id],
-    ci_pipeline_messages: %w[partition_id],
-    ci_pipeline_metadata: %w[partition_id],
-    ci_pipeline_variables: %w[partition_id],
-    ci_pipelines: %w[partition_id],
-    ci_runner_projects: %w[runner_id],
-    ci_sources_pipelines: %w[partition_id source_partition_id source_job_id],
-    ci_sources_projects: %w[partition_id],
-    ci_stages: %w[partition_id project_id pipeline_id],
-    ci_trigger_requests: %w[commit_id],
-    ci_job_artifact_states: %w[partition_id],
-    cluster_providers_aws: %w[security_group_id vpc_id access_key_id],
-    cluster_providers_gcp: %w[gcp_project_id operation_id],
-    compliance_management_frameworks: %w[group_id],
-    commit_user_mentions: %w[commit_id],
-    dep_ci_build_trace_sections: %w[build_id],
-    deploy_keys_projects: %w[deploy_key_id],
-    deployments: %w[deployable_id user_id],
-    draft_notes: %w[discussion_id commit_id],
-    epics: %w[updated_by_id last_edited_by_id state_id],
-    events: %w[target_id],
-    forked_project_links: %w[forked_from_project_id],
-    geo_event_log: %w[hashed_storage_attachments_event_id],
-    geo_node_statuses: %w[last_event_id cursor_last_event_id],
-    geo_nodes: %w[oauth_application_id],
-    geo_repository_deleted_events: %w[project_id],
-    ghost_user_migrations: %w[initiator_user_id],
-    gitlab_subscription_histories: %w[gitlab_subscription_id hosted_plan_id namespace_id],
-    identities: %w[user_id],
-    import_failures: %w[project_id],
-    issues: %w[last_edited_by_id state_id],
-    issue_emails: %w[email_message_id],
-    jira_tracker_data: %w[jira_issue_transition_id],
-    keys: %w[user_id],
-    label_links: %w[target_id],
-    ldap_group_links: %w[group_id],
-    members: %w[source_id created_by_id],
-    merge_requests: %w[last_edited_by_id state_id],
-    merge_requests_compliance_violations: %w[target_project_id],
-    merge_request_diffs: %w[project_id],
-    merge_request_diff_commits: %w[commit_author_id committer_id],
-    # merge_request_diff_commits_b5377a7a34 is the temporary table for the merge_request_diff_commits partitioning
-    # backfill. It will get foreign keys after the partitioning is finished.
-    merge_request_diff_commits_b5377a7a34: %w[merge_request_diff_id commit_author_id committer_id],
-    # merge_request_diff_files_99208b8fac is the temporary table for the merge_request_diff_commits partitioning
-    # backfill. It will get foreign keys after the partitioning is finished.
-    merge_request_diff_files_99208b8fac: %w[merge_request_diff_id],
-    namespaces: %w[owner_id parent_id],
-    namespace_descendants: %w[namespace_id],
-    notes: %w[author_id commit_id noteable_id updated_by_id resolved_by_id confirmed_by_id discussion_id namespace_id],
-    notification_settings: %w[source_id],
-    oauth_access_grants: %w[resource_owner_id application_id],
-    oauth_access_tokens: %w[resource_owner_id application_id],
-    oauth_applications: %w[owner_id],
-    p_ci_builds: %w[erased_by_id trigger_request_id partition_id auto_canceled_by_partition_id execution_config_id],
-    p_batched_git_ref_updates_deletions: %w[project_id partition_id],
-    p_catalog_resource_sync_events: %w[catalog_resource_id project_id partition_id],
-    p_catalog_resource_component_usages: %w[used_by_project_id], # No FK constraint because we want to preserve historical usage data
-    p_ci_finished_build_ch_sync_events: %w[build_id],
-    p_ci_job_artifacts: %w[partition_id project_id job_id],
-    p_ci_pipeline_variables: %w[partition_id],
-    p_ci_builds_execution_configs: %w[partition_id],
-    p_ci_stages: %w[partition_id project_id pipeline_id],
-    project_build_artifacts_size_refreshes: %w[last_job_artifact_id],
-    project_data_transfers: %w[project_id namespace_id],
-    project_error_tracking_settings: %w[sentry_project_id],
-    project_statistics: %w[namespace_id],
-    projects: %w[ci_id mirror_user_id],
-    redirect_routes: %w[source_id],
-    repository_languages: %w[programming_language_id],
-    routes: %w[source_id],
-    sent_notifications: %w[project_id noteable_id recipient_id commit_id in_reply_to_discussion_id],
-    slack_integrations: %w[team_id user_id bot_user_id], # these are external Slack IDs
-    snippets: %w[author_id],
-    spam_logs: %w[user_id],
-    status_check_responses: %w[external_approval_rule_id],
-    subscriptions: %w[user_id subscribable_id],
-    suggestions: %w[commit_id],
-    taggings: %w[tag_id taggable_id tagger_id],
-    timelogs: %w[user_id],
-    todos: %w[target_id commit_id],
-    uploads: %w[model_id],
-    user_agent_details: %w[subject_id],
-    users: %w[color_mode_id color_scheme_id created_by_id theme_id managing_group_id],
-    users_star_projects: %w[user_id],
-    vulnerability_identifiers: %w[external_id],
-    vulnerability_scanners: %w[external_id],
-    security_scans: %w[pipeline_id], # foreign key is not added as ci_pipeline table will be moved into different db soon
-    dependency_list_exports: %w[pipeline_id], # foreign key is not added as ci_pipeline table is in different db
-    vulnerability_reads: %w[cluster_agent_id],
-    # See: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/87584
-    # Fixes performance issues with the deletion of web-hooks with many log entries
-    web_hook_logs: %w[web_hook_id],
-    webauthn_registrations: %w[u2f_registration_id], # this column will be dropped
-    ml_candidates: %w[internal_id],
-    value_stream_dashboard_counts: %w[namespace_id],
-    vulnerability_export_parts: %w[start_id end_id],
-    zoekt_indices: %w[namespace_id], # needed for cells sharding key
-    zoekt_repositories: %w[namespace_id project_identifier], # needed for cells sharding key
-    zoekt_tasks: %w[project_identifier partition_id zoekt_repository_id], # needed for: cells sharding key, partitioning, and performance reasons
-    # TODO: To remove with https://gitlab.com/gitlab-org/gitlab/-/merge_requests/155256
-    approval_group_rules: %w[approval_policy_rule_id],
-    approval_project_rules: %w[approval_policy_rule_id],
-    approval_merge_request_rules: %w[approval_policy_rule_id],
-    scan_result_policy_violations: %w[approval_policy_rule_id],
-    software_license_policies: %w[approval_policy_rule_id],
-    ai_testing_terms_acceptances: %w[user_id], # testing terms only have 1 entry, and if the user is deleted the record should remain
-    namespace_settings: %w[early_access_program_joined_by_id] # isn't used inside product itself. Only through Snowflake
-  }.with_indifferent_access.freeze
+    # List of columns historically missing a FK, don't add more columns
+    # See: https://docs.gitlab.com/ee/development/database/foreign_keys.html#naming-foreign-keys
+    stub_const('IGNORED_FK_COLUMNS', {
+      abuse_reports: %w[reporter_id user_id],
+      application_settings: %w[performance_bar_allowed_group_id slack_app_id snowplow_app_id eks_account_id eks_access_key_id],
+      approvals: %w[user_id],
+      approver_groups: %w[target_id],
+      approvers: %w[target_id user_id],
+      analytics_cycle_analytics_aggregations: %w[last_full_issues_id last_full_merge_requests_id last_incremental_issues_id last_full_run_issues_id last_full_run_merge_requests_id last_incremental_merge_requests_id last_consistency_check_issues_stage_event_hash_id last_consistency_check_issues_issuable_id last_consistency_check_merge_requests_stage_event_hash_id last_consistency_check_merge_requests_issuable_id],
+      analytics_cycle_analytics_merge_request_stage_events: %w[author_id group_id merge_request_id milestone_id project_id stage_event_hash_id state_id],
+      analytics_cycle_analytics_issue_stage_events: %w[author_id group_id issue_id milestone_id project_id stage_event_hash_id state_id sprint_id],
+      audit_events: %w[author_id entity_id target_id],
+      user_audit_events: %w[author_id user_id target_id],
+      group_audit_events: %w[author_id group_id target_id],
+      project_audit_events: %w[author_id project_id target_id],
+      instance_audit_events: %w[author_id target_id],
+      award_emoji: %w[awardable_id user_id],
+      aws_roles: %w[role_external_id],
+      boards: %w[milestone_id iteration_id],
+      broadcast_messages: %w[namespace_id],
+      chat_names: %w[chat_id team_id user_id],
+      chat_teams: %w[team_id],
+      ci_builds: %w[project_id runner_id user_id erased_by_id trigger_request_id partition_id auto_canceled_by_partition_id execution_config_id],
+      ci_daily_build_group_report_results: %w[partition_id],
+      ci_job_artifacts: %w[partition_id project_id job_id],
+      ci_namespace_monthly_usages: %w[namespace_id],
+      ci_pipeline_artifacts: %w[partition_id],
+      ci_pipeline_chat_data: %w[partition_id],
+      ci_pipelines_config: %w[partition_id],
+      ci_pipeline_messages: %w[partition_id],
+      ci_pipeline_metadata: %w[partition_id],
+      ci_pipeline_variables: %w[partition_id],
+      ci_pipelines: %w[partition_id],
+      ci_runner_projects: %w[runner_id],
+      ci_sources_pipelines: %w[partition_id source_partition_id source_job_id],
+      ci_sources_projects: %w[partition_id],
+      ci_stages: %w[partition_id project_id pipeline_id],
+      ci_trigger_requests: %w[commit_id],
+      ci_job_artifact_states: %w[partition_id],
+      cluster_providers_aws: %w[security_group_id vpc_id access_key_id],
+      cluster_providers_gcp: %w[gcp_project_id operation_id],
+      compliance_management_frameworks: %w[group_id],
+      commit_user_mentions: %w[commit_id],
+      dep_ci_build_trace_sections: %w[build_id],
+      deploy_keys_projects: %w[deploy_key_id],
+      deployments: %w[deployable_id user_id],
+      draft_notes: %w[discussion_id commit_id],
+      epics: %w[updated_by_id last_edited_by_id state_id],
+      events: %w[target_id],
+      forked_project_links: %w[forked_from_project_id],
+      geo_event_log: %w[hashed_storage_attachments_event_id],
+      geo_node_statuses: %w[last_event_id cursor_last_event_id],
+      geo_nodes: %w[oauth_application_id],
+      geo_repository_deleted_events: %w[project_id],
+      ghost_user_migrations: %w[initiator_user_id],
+      gitlab_subscription_histories: %w[gitlab_subscription_id hosted_plan_id namespace_id],
+      identities: %w[user_id],
+      import_failures: %w[project_id],
+      issues: %w[last_edited_by_id state_id],
+      issue_emails: %w[email_message_id],
+      jira_tracker_data: %w[jira_issue_transition_id],
+      keys: %w[user_id],
+      label_links: %w[target_id],
+      ldap_group_links: %w[group_id],
+      members: %w[source_id created_by_id],
+      merge_requests: %w[last_edited_by_id state_id],
+      merge_requests_compliance_violations: %w[target_project_id],
+      merge_request_diffs: %w[project_id],
+      merge_request_diff_commits: %w[commit_author_id committer_id],
+      # merge_request_diff_commits_b5377a7a34 is the temporary table for the merge_request_diff_commits partitioning
+      # backfill. It will get foreign keys after the partitioning is finished.
+      merge_request_diff_commits_b5377a7a34: %w[merge_request_diff_id commit_author_id committer_id],
+      # merge_request_diff_files_99208b8fac is the temporary table for the merge_request_diff_commits partitioning
+      # backfill. It will get foreign keys after the partitioning is finished.
+      merge_request_diff_files_99208b8fac: %w[merge_request_diff_id],
+      namespaces: %w[owner_id parent_id],
+      namespace_descendants: %w[namespace_id],
+      notes: %w[author_id commit_id noteable_id updated_by_id resolved_by_id confirmed_by_id discussion_id namespace_id],
+      notification_settings: %w[source_id],
+      oauth_access_grants: %w[resource_owner_id application_id],
+      oauth_access_tokens: %w[resource_owner_id application_id],
+      oauth_applications: %w[owner_id],
+      p_ci_builds: %w[erased_by_id trigger_request_id partition_id auto_canceled_by_partition_id execution_config_id],
+      p_batched_git_ref_updates_deletions: %w[project_id partition_id],
+      p_catalog_resource_sync_events: %w[catalog_resource_id project_id partition_id],
+      p_catalog_resource_component_usages: %w[used_by_project_id], # No FK constraint because we want to preserve historical usage data
+      p_ci_finished_build_ch_sync_events: %w[build_id],
+      p_ci_job_artifacts: %w[partition_id project_id job_id],
+      p_ci_pipeline_variables: %w[partition_id],
+      p_ci_builds_execution_configs: %w[partition_id],
+      p_ci_stages: %w[partition_id project_id pipeline_id],
+      project_build_artifacts_size_refreshes: %w[last_job_artifact_id],
+      project_data_transfers: %w[project_id namespace_id],
+      project_error_tracking_settings: %w[sentry_project_id],
+      project_statistics: %w[namespace_id],
+      projects: %w[ci_id mirror_user_id],
+      redirect_routes: %w[source_id],
+      repository_languages: %w[programming_language_id],
+      routes: %w[source_id],
+      sent_notifications: %w[project_id noteable_id recipient_id commit_id in_reply_to_discussion_id],
+      slack_integrations: %w[team_id user_id bot_user_id], # these are external Slack IDs
+      snippets: %w[author_id],
+      spam_logs: %w[user_id],
+      status_check_responses: %w[external_approval_rule_id],
+      subscriptions: %w[user_id subscribable_id],
+      suggestions: %w[commit_id],
+      taggings: %w[tag_id taggable_id tagger_id],
+      timelogs: %w[user_id],
+      todos: %w[target_id commit_id],
+      uploads: %w[model_id],
+      user_agent_details: %w[subject_id],
+      users: %w[color_mode_id color_scheme_id created_by_id theme_id managing_group_id],
+      users_star_projects: %w[user_id],
+      vulnerability_identifiers: %w[external_id],
+      vulnerability_scanners: %w[external_id],
+      security_scans: %w[pipeline_id], # foreign key is not added as ci_pipeline table will be moved into different db soon
+      dependency_list_exports: %w[pipeline_id], # foreign key is not added as ci_pipeline table is in different db
+      vulnerability_reads: %w[cluster_agent_id],
+      # See: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/87584
+      # Fixes performance issues with the deletion of web-hooks with many log entries
+      web_hook_logs: %w[web_hook_id],
+      webauthn_registrations: %w[u2f_registration_id], # this column will be dropped
+      ml_candidates: %w[internal_id],
+      value_stream_dashboard_counts: %w[namespace_id],
+      zoekt_indices: %w[namespace_id], # needed for cells sharding key
+      zoekt_repositories: %w[namespace_id project_identifier], # needed for cells sharding key
+      zoekt_tasks: %w[project_identifier partition_id zoekt_repository_id], # needed for: cells sharding key, partitioning, and performance reasons
+      # TODO: To remove with https://gitlab.com/gitlab-org/gitlab/-/merge_requests/155256
+      approval_group_rules: %w[approval_policy_rule_id],
+      approval_project_rules: %w[approval_policy_rule_id],
+      approval_merge_request_rules: %w[approval_policy_rule_id],
+      scan_result_policy_violations: %w[approval_policy_rule_id],
+      software_license_policies: %w[approval_policy_rule_id],
+      namespace_settings: %w[early_access_program_joined_by_id] # isn't used inside product itself. Only through Snowflake
+    }.with_indifferent_access.freeze)
+
+    # These pre-existing enums have limits > 2 bytes
+    stub_const('IGNORED_LIMIT_ENUMS', {
+      'Analytics::CycleAnalytics::Stage' => %w[start_event_identifier end_event_identifier],
+      'Ci::Bridge' => %w[failure_reason],
+      'Ci::Build' => %w[failure_reason],
+      'Ci::BuildMetadata' => %w[timeout_source],
+      'Ci::BuildTraceChunk' => %w[data_store],
+      'Ci::DailyReportResult' => %w[param_type],
+      'Ci::JobArtifact' => %w[file_type],
+      'Ci::Pipeline' => %w[source config_source failure_reason],
+      'Ci::Processable' => %w[failure_reason],
+      'Ci::Runner' => %w[access_level executor_type],
+      'Ci::Stage' => %w[status],
+      'Clusters::Cluster' => %w[platform_type provider_type],
+      'CommitStatus' => %w[failure_reason],
+      'GenericCommitStatus' => %w[failure_reason],
+      'InternalId' => %w[usage],
+      'List' => %w[list_type],
+      'NotificationSetting' => %w[level],
+      'Project' => %w[auto_cancel_pending_pipelines],
+      'ProjectAutoDevops' => %w[deploy_strategy],
+      'PrometheusMetric' => %w[group],
+      'ResourceLabelEvent' => %w[action],
+      'User' => %w[layout dashboard project_view],
+      'Users::Callout' => %w[feature_name],
+      'PrometheusAlert' => %w[operator]
+    }.freeze)
+
+    # These pre-existing columns does not use a schema validation yet
+    stub_const('IGNORED_JSONB_COLUMNS', {
+      "ApplicationSetting" => %w[repository_storages_weighted],
+      "AlertManagement::Alert" => %w[payload],
+      "Ci::BuildMetadata" => %w[config_options config_variables],
+      "Ci::Runner" => %w[config],
+      "ExperimentSubject" => %w[context],
+      "ExperimentUser" => %w[context],
+      "Geo::Event" => %w[payload],
+      "GeoNodeStatus" => %w[status],
+      "Operations::FeatureFlagScope" => %w[strategies],
+      "Operations::FeatureFlags::Strategy" => %w[parameters],
+      "Organizations::OrganizationSetting" => %w[settings], # Custom validations
+      "Packages::Composer::Metadatum" => %w[composer_json],
+      "RawUsageData" => %w[payload], # Usage data payload changes often, we cannot use one schema
+      "Releases::Evidence" => %w[summary],
+      "Vulnerabilities::Finding::Evidence" => %w[data] # Validation work in progress
+    }.freeze)
+  end
 
   context 'for table' do
     Gitlab::Database::EachDatabase.each_connection do |connection, _|
@@ -276,34 +320,6 @@ RSpec.describe 'Database schema', feature_category: :database do
     end
   end
 
-  # These pre-existing enums have limits > 2 bytes
-  IGNORED_LIMIT_ENUMS = {
-    'Analytics::CycleAnalytics::Stage' => %w[start_event_identifier end_event_identifier],
-    'Ci::Bridge' => %w[failure_reason],
-    'Ci::Build' => %w[failure_reason],
-    'Ci::BuildMetadata' => %w[timeout_source],
-    'Ci::BuildTraceChunk' => %w[data_store],
-    'Ci::DailyReportResult' => %w[param_type],
-    'Ci::JobArtifact' => %w[file_type],
-    'Ci::Pipeline' => %w[source config_source failure_reason],
-    'Ci::Processable' => %w[failure_reason],
-    'Ci::Runner' => %w[access_level executor_type],
-    'Ci::Stage' => %w[status],
-    'Clusters::Cluster' => %w[platform_type provider_type],
-    'CommitStatus' => %w[failure_reason],
-    'GenericCommitStatus' => %w[failure_reason],
-    'InternalId' => %w[usage],
-    'List' => %w[list_type],
-    'NotificationSetting' => %w[level],
-    'Project' => %w[auto_cancel_pending_pipelines],
-    'ProjectAutoDevops' => %w[deploy_strategy],
-    'PrometheusMetric' => %w[group],
-    'ResourceLabelEvent' => %w[action],
-    'User' => %w[layout dashboard project_view],
-    'Users::Callout' => %w[feature_name],
-    'PrometheusAlert' => %w[operator]
-  }.freeze
-
   context 'for enums', :eager_load do
     # skip model if it is an abstract class as it would not have an associated DB table
     let(:models) { ApplicationRecord.descendants.reject(&:abstract_class?) }
@@ -317,25 +333,6 @@ RSpec.describe 'Database schema', feature_category: :database do
       end
     end
   end
-
-  # These pre-existing columns does not use a schema validation yet
-  IGNORED_JSONB_COLUMNS = {
-    "ApplicationSetting" => %w[repository_storages_weighted],
-    "AlertManagement::Alert" => %w[payload],
-    "Ci::BuildMetadata" => %w[config_options config_variables],
-    "Ci::Runner" => %w[config],
-    "ExperimentSubject" => %w[context],
-    "ExperimentUser" => %w[context],
-    "Geo::Event" => %w[payload],
-    "GeoNodeStatus" => %w[status],
-    "Operations::FeatureFlagScope" => %w[strategies],
-    "Operations::FeatureFlags::Strategy" => %w[parameters],
-    "Organizations::OrganizationSetting" => %w[settings], # Custom validations
-    "Packages::Composer::Metadatum" => %w[composer_json],
-    "RawUsageData" => %w[payload], # Usage data payload changes often, we cannot use one schema
-    "Releases::Evidence" => %w[summary],
-    "Vulnerabilities::Finding::Evidence" => %w[data] # Validation work in progress
-  }.freeze
 
   # We are skipping GEO models for now as it adds up complexity
   describe 'for jsonb columns' do

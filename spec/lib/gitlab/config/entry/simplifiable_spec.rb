@@ -24,9 +24,9 @@ RSpec.describe Gitlab::Config::Entry::Simplifiable do
     let(:unknown) { double('unknown strategy') }
 
     before do
-      entry::Something = first
-      entry::DifferentOne = second
-      entry::UnknownStrategy = unknown
+      stub_const('entry::Something', first)
+      stub_const('entry::DifferentOne', second)
+      stub_const('entry::UnknownStrategy', unknown)
     end
 
     context 'when first strategy should be used' do

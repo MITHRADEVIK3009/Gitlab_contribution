@@ -39,13 +39,15 @@ RSpec.describe BulkInsertSafe, feature_category: :database do
     end
   end
 
-  BulkInsertParentItem = Class.new(ActiveRecord::Base) do
-    self.table_name = :_test_bulk_insert_parent_items
-    self.inheritance_column = :_type_disabled
+  before do
+    stub_const('BulkInsertParentItem', Class.new(ActiveRecord::Base) do
+      self.table_name = :_test_bulk_insert_parent_items
+      self.inheritance_column = :_type_disabled
 
-    def self.name
-      table_name.singularize.camelcase
-    end
+      def self.name
+        table_name.singularize.camelcase
+      end
+    end)
   end
 
   let_it_be(:bulk_insert_parent_item) do

@@ -3,40 +3,42 @@
 require 'spec_helper'
 
 RSpec.describe 'Marginalia spec' do
-  class MarginaliaTestController < ApplicationController
-    skip_before_action :authenticate_user!, :check_two_factor_requirement
+  before do
+    stub_const('MarginaliaTestController', Class.new(ApplicationController) do
+      skip_before_action :authenticate_user!, :check_two_factor_requirement
 
-    def first_user
-      User.first
-      render body: nil
-    end
+      def first_user
+        User.first
+        render body: nil
+      end
 
-    def first_ci_pipeline
-      Ci::Pipeline.first
-      render body: nil
-    end
+      def first_ci_pipeline
+        Ci::Pipeline.first
+        render body: nil
+      end
 
-    private
+      private
 
-    [:auth_user, :current_user, :set_experimentation_subject_id_cookie, :signed_in?].each do |method|
-      define_method(method) {}
-    end
-  end
+      [:auth_user, :current_user, :set_experimentation_subject_id_cookie, :signed_in?].each do |method|
+        define_method(method) {}
+      end
+    end)
 
-  class MarginaliaTestJob
-    include Sidekiq::Worker
+    stub_const('MarginaliaTestJob', Class.new do
+      include Sidekiq::Worker
 
-    def perform
-      Gitlab::ApplicationContext.with_context(caller_id: self.class.name) do
+      def perform
+        Gitlab::ApplicationContext.with_context(caller_id: self.class.name) do
+          User.first
+        end
+      end
+    end)
+
+    stub_const('MarginaliaTestMailer', Class.new(ApplicationMailer) do
+      def first_user
         User.first
       end
-    end
-  end
-
-  class MarginaliaTestMailer < ApplicationMailer
-    def first_user
-      User.first
-    end
+    end)
   end
 
   describe 'For rails web requests' do

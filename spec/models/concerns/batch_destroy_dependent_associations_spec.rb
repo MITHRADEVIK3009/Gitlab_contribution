@@ -3,15 +3,17 @@
 require 'spec_helper'
 
 RSpec.describe BatchDestroyDependentAssociations do
-  class TestProject < ActiveRecord::Base
-    self.table_name = 'projects'
+  before do
+    stub_const('TestProject', Class.new(ActiveRecord::Base) do
+      self.table_name = 'projects'
 
-    has_many :builds
-    has_many :notification_settings, as: :source, dependent: :delete_all
-    has_many :pages_domains
-    has_many :todos, dependent: :destroy
+      has_many :builds
+      has_many :notification_settings, as: :source, dependent: :delete_all
+      has_many :pages_domains
+      has_many :todos, dependent: :destroy
 
-    include BatchDestroyDependentAssociations
+      include BatchDestroyDependentAssociations
+    end)
   end
 
   describe '#dependent_associations_to_destroy' do

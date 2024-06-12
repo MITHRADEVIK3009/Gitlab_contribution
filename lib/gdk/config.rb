@@ -657,6 +657,8 @@ module GDK
         [
           '/api/v\d/jobs/\d+/artifacts$',
           '\.git/git-receive-pack$',
+          '\.git/ssh-upload-pack$',
+          '\.git/ssh-receive-pack$',
           '\.git/gitlab-lfs/objects',
           '\.git/info/lfs/objects/batch$'
         ]

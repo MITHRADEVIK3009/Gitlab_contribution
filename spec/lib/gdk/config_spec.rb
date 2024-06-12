@@ -1980,6 +1980,8 @@ RSpec.describe GDK::Config do
         expected_routes = [
           '/api/v\d/jobs/\d+/artifacts$',
           '\.git/git-receive-pack$',
+          '\.git/ssh-upload-pack$',
+          '\.git/ssh-receive-pack$',
           '\.git/gitlab-lfs/objects',
           '\.git/info/lfs/objects/batch$'
         ]

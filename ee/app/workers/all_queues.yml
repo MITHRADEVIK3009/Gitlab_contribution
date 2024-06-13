@@ -12,6 +12,15 @@
   :weight: 3
   :idempotent: true
   :tags: []
+- :name: click_house_buffer_sync:click_house_dump_write_buffer
+  :worker_name: ClickHouse::DumpWriteBufferWorker
+  :feature_category: :database
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:active_user_count_threshold
   :worker_name: ActiveUserCountThresholdWorker
   :feature_category: :plan_provisioning
@@ -122,8 +131,17 @@
   :tags: []
 - :name: cronjob:click_house_code_suggestion_events_cron
   :worker_name: ClickHouse::CodeSuggestionEventsCronWorker
-  :feature_category: :value_stream_management
-  :has_external_dependencies: true
+  :feature_category: :database
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:click_house_dump_all_write_buffers_cron
+  :worker_name: ClickHouse::DumpAllWriteBuffersCronWorker
+  :feature_category: :database
+  :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
@@ -327,6 +345,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: cronjob:gitlab_subscriptions_add_on_purchases_cleanup
+  :worker_name: GitlabSubscriptions::AddOnPurchases::CleanupWorker
+  :feature_category: :subscription_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:gitlab_subscriptions_add_on_purchases_schedule_bulk_refresh_user_assignments
   :worker_name: GitlabSubscriptions::AddOnPurchases::ScheduleBulkRefreshUserAssignmentsWorker
   :feature_category: :seat_cost_management
@@ -506,6 +533,15 @@
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
+  :tags: []
+- :name: cronjob:search_elastic_index_embedding_bulk_cron
+  :worker_name: Search::ElasticIndexEmbeddingBulkCronWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: false
   :tags: []
 - :name: cronjob:search_index_curation
   :worker_name: Search::IndexCurationWorker
@@ -911,6 +947,15 @@
   :resource_boundary: :cpu
   :weight: 2
   :idempotent: false
+  :tags: []
+- :name: security_scans:security_store_security_reports_by_project
+  :worker_name: Security::StoreSecurityReportsByProjectWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :cpu
+  :weight: 2
+  :idempotent: true
   :tags: []
 - :name: security_scans:security_track_secure_scans
   :worker_name: Security::TrackSecureScansWorker
@@ -1398,6 +1443,24 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: export_segmented_export
+  :worker_name: Gitlab::Export::SegmentedExportWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: export_segmented_export_finalisation
+  :worker_name: Gitlab::Export::SegmentedExportFinalisationWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: gitlab_subscriptions_add_on_purchases_bulk_refresh_user_assignments
   :worker_name: GitlabSubscriptions::AddOnPurchases::BulkRefreshUserAssignmentsWorker
   :feature_category: :seat_cost_management
@@ -1695,15 +1758,6 @@
   :weight: 1
   :idempotent: true
   :tags: []
-- :name: merge_requests_process_approval_auto_merge
-  :worker_name: MergeRequests::ProcessApprovalAutoMergeWorker
-  :feature_category: :continuous_delivery
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
 - :name: merge_requests_remove_user_approval_rules
   :worker_name: MergeRequests::RemoveUserApprovalRulesWorker
   :feature_category: :code_review_workflow
@@ -1728,6 +1782,15 @@
   :has_external_dependencies: false
   :urgency: :high
   :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: namespaces_cascade_duo_features_enabled
+  :worker_name: Namespaces::CascadeDuoFeaturesEnabledWorker
+  :feature_category: :ai_abstraction_layer
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :memory
   :weight: 1
   :idempotent: true
   :tags: []
@@ -1775,6 +1838,15 @@
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
+  :tags: []
+- :name: onboarding_create_iterable_triggers
+  :worker_name: Onboarding::CreateIterableTriggersWorker
+  :feature_category: :onboarding
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: false
   :tags: []
 - :name: package_metadata_global_advisory_scan
   :worker_name: PackageMetadata::GlobalAdvisoryScanWorker
@@ -2021,6 +2093,15 @@
   :tags: []
 - :name: search_zoekt_namespace_indexer
   :worker_name: Search::Zoekt::NamespaceIndexerWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_namespace_initial_indexing
+  :worker_name: Search::Zoekt::NamespaceInitialIndexingWorker
   :feature_category: :global_search
   :has_external_dependencies: false
   :urgency: :low
@@ -2370,6 +2451,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: work_items_rolledup_dates_bulk_update_handler
+  :worker_name: WorkItems::RolledupDates::BulkUpdateHandler
+  :feature_category: :portfolio_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: work_items_rolledup_dates_update_milestone_related_work_item_dates_event_handler
   :worker_name: WorkItems::RolledupDates::UpdateMilestoneRelatedWorkItemDatesEventHandler
   :feature_category: :portfolio_management
@@ -2381,15 +2471,6 @@
   :tags: []
 - :name: work_items_rolledup_dates_update_multiple_rolledup_dates
   :worker_name: WorkItems::RolledupDates::UpdateMultipleRolledupDatesWorker
-  :feature_category: :portfolio_management
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-- :name: work_items_rolledup_dates_update_parent_rolledup_dates_event_handler
-  :worker_name: WorkItems::RolledupDates::UpdateParentRolledupDatesEventHandler
   :feature_category: :portfolio_management
   :has_external_dependencies: false
   :urgency: :low

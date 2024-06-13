@@ -18,7 +18,7 @@ module IdentityVerifiable
   MEDIUM_RISK_USER_METHODS = %w[email phone].freeze
   LOW_RISK_USER_METHODS = %w[email].freeze
   ACTIVE_USER_METHODS = %w[phone].freeze
-  IDENTITY_VERIFICATION_RELEASE_DATE = Date.new(2024, 6, 3)
+  IDENTITY_VERIFICATION_RELEASE_DATE = Date.new(2024, 5, 30)
   UNVERIFIED_USER_CREATED_GROUP_LIMIT = 2
 
   def signup_identity_verification_enabled?
@@ -58,7 +58,7 @@ module IdentityVerifiable
 
   def identity_verification_enabled?
     return false unless ::Gitlab::Saas.feature_available?(:identity_verification)
-    return false unless ::Feature.enabled?(:opt_in_identity_verification, self, type: :wip)
+    return false unless ::Feature.enabled?(:opt_in_identity_verification, self, type: :gitlab_com_derisk)
 
     # When no verification methods are available i.e. both phone number and
     # credit card verifications are disabled
@@ -69,14 +69,13 @@ module IdentityVerifiable
 
   def identity_verified?
     return true unless identity_verification_enabled?
-    return false unless active_user?
-    return true if created_at < IDENTITY_VERIFICATION_RELEASE_DATE
+    return true unless created_after_require_identity_verification_release_day?
 
     # Allow an existing credit card validation to override the identity verification state if
     # credit_card is not a required verification method.
     return true if identity_verification_state.exclude?(VERIFICATION_METHODS[:CREDIT_CARD]) && credit_card_verified?
 
-    identity_verification_state.values.all?
+    identity_verification_state.values.all? || identity_verification_exempt?
   end
 
   def identity_verification_state
@@ -136,7 +135,7 @@ module IdentityVerifiable
     identity_verification_exemption_attribute&.destroy
   end
 
-  def signup_identity_verification_exempt?
+  def identity_verification_exempt?
     return true if identity_verification_exemption_attribute.present?
     return true if enterprise_user?
     return true if belongs_to_paid_namespace?(exclude_trials: true)
@@ -243,7 +242,7 @@ module IdentityVerifiable
   end
 
   def new_user_required_methods
-    return SIGNUP_IDENTITY_VERIFICATION_EXEMPT_METHODS if signup_identity_verification_exempt?
+    return SIGNUP_IDENTITY_VERIFICATION_EXEMPT_METHODS if identity_verification_exempt?
     return PHONE_NUMBER_EXEMPT_METHODS if exempt_from_phone_number_verification?
     return ASSUMED_HIGH_RISK_USER_METHODS if assumed_high_risk? || affected_by_phone_verifications_limit?
     return HIGH_RISK_USER_METHODS if high_risk?
@@ -292,5 +291,11 @@ module IdentityVerifiable
     return false if identity_verified?
 
     created_top_level_group_count >= UNVERIFIED_USER_CREATED_GROUP_LIMIT
+  end
+
+  def created_after_require_identity_verification_release_day?
+    return true if ::Feature.enabled?(:require_identity_verification_for_old_users, self)
+
+    created_at >= IDENTITY_VERIFICATION_RELEASE_DATE
   end
 end

@@ -16,6 +16,11 @@ module EE
             super(params, parent_id)
           end
 
+          override :allowable_find_params
+          def allowable_find_params
+            super + [:repository_storage, :marked_for_deletion_on]
+          end
+
           override :create_group
           def create_group
             ldap_link_attrs = {

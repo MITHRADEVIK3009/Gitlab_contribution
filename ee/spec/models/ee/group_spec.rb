@@ -125,6 +125,23 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
     end
 
+    describe '.by_marked_for_deletion_on' do
+      let_it_be(:group_marked_for_deletion) { create(:group_with_deletion_schedule, marked_for_deletion_on: Date.parse('2024-01-01')) }
+      let_it_be(:group_not_marked_for_deletion) { create(:group) }
+
+      context 'when marked_for_deletion_on is present' do
+        it 'returns groups marked for deletion on the specified date' do
+          expect(described_class.by_marked_for_deletion_on(Date.parse('2024-01-01'))).to contain_exactly(group_marked_for_deletion)
+        end
+      end
+
+      context 'when marked_for_deletion_on is not present' do
+        it 'does not return any groups marked for deletion' do
+          expect(described_class.by_marked_for_deletion_on(nil)).to be_empty
+        end
+      end
+    end
+
     describe '.for_epics' do
       let_it_be(:epic1) { create(:epic) }
       let_it_be(:epic2) { create(:epic) }
@@ -171,8 +188,8 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         create(:group_member, :minimal_access, user: user, source: minimal_access_group)
       end
 
-      it 'returns only groups where user is direct or indirect member ignoring inheritance and minimal access level' do
-        expect(described_class.user_is_member(user)).to match_array([shared_group, direct_group])
+      it 'returns only groups where user is direct or indirect member ignoring minimal access level' do
+        expect(described_class.user_is_member(user)).to match_array([shared_group, direct_group, inherited_group])
       end
     end
 

@@ -15,10 +15,12 @@ import {
   TRACKING_CATEGORY_SHOW,
   EPIC_COLORS,
   DEFAULT_EPIC_COLORS,
+  NEW_WORK_ITEM_GID,
 } from '~/work_items/constants';
 import SidebarColorView from '~/sidebar/components/sidebar_color_view.vue';
 import SidebarColorPicker from '~/sidebar/components/sidebar_color_picker.vue';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
+import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
 import Tracking from '~/tracking';
 
 export default {
@@ -45,6 +47,10 @@ export default {
     },
     workItem: {
       type: Object,
+      required: true,
+    },
+    fullPath: {
+      type: String,
       required: true,
     },
   },
@@ -126,6 +132,22 @@ export default {
 
       this.isUpdating = true;
 
+      if (this.workItemId === NEW_WORK_ITEM_GID) {
+        this.$apollo.mutate({
+          mutation: updateNewWorkItemMutation,
+          variables: {
+            input: {
+              isGroup: this.isGroup,
+              fullPath: this.fullPath,
+              color: this.currentColor,
+            },
+          },
+        });
+        this.isUpdating = false;
+        this.isEditing = false;
+        return;
+      }
+
       try {
         const {
           data: {
@@ -192,7 +214,7 @@ export default {
         >{{ __('Edit') }}</gl-button
       >
     </div>
-    <gl-form v-if="isEditing" class="work-item-dropdown">
+    <gl-form v-if="isEditing">
       <div class="gl-display-flex gl-align-items-center">
         <label :for="$options.inputId" class="gl-mb-0">{{ $options.i18n.colorLabel }}</label>
         <gl-loading-icon v-if="isUpdating" size="sm" inline class="gl-ml-3" />
@@ -219,7 +241,7 @@ export default {
           >
             <span
               data-testid="color-header-title"
-              class="gl-flex-grow-1 gl-font-weight-bold gl-font-sm gl-pr-2 gl-leading-normal"
+              class="gl-flex-grow-1 gl-font-bold gl-font-sm gl-pr-2 gl-leading-normal"
             >
               {{ __('Select a color') }}
             </span>

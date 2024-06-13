@@ -4,12 +4,11 @@ module RemoteDevelopment
   module Workspaces
     module Reconcile
       module Persistence
-        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
         class WorkspacesFromAgentInfosUpdater
-          # @param [Hash] value
+          # @param [Hash] context
           # @return [Hash]
-          def self.update(value)
-            value => {
+          def self.update(context)
+            context => {
               agent: agent, # Skip type checking to avoid coupling to Rails monolith
               workspace_agent_infos_by_name: Hash => workspace_agent_infos_by_name,
             }
@@ -27,7 +26,7 @@ module RemoteDevelopment
               )
             end
 
-            value.merge(
+            context.merge(
               workspaces_from_agent_infos: workspaces_from_agent_infos
             )
           end
@@ -66,6 +65,7 @@ module RemoteDevelopment
 
             nil
           end
+          private_class_method :update_persisted_workspace_with_latest_info
         end
       end
     end

@@ -31,7 +31,7 @@ class GraphqlController < ApplicationController
 
   # must come first: current_user is set up here
   before_action(only: [:execute]) do
-    if Feature.enabled? :graphql_minimal_auth_methods
+    if Feature.enabled? :graphql_minimal_auth_methods # rubocop:disable Gitlab/FeatureFlagWithoutActor -- reverting MR
       authenticate_graphql
     else
       authenticate_sessionless_user!(:api)

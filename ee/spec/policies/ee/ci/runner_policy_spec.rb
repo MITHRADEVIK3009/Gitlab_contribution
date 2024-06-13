@@ -46,4 +46,55 @@ RSpec.describe Ci::RunnerPolicy, feature_category: :runner do
       end
     end
   end
+
+  describe 'Custom Roles' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:user, reload: true) { create(:user) }
+    let_it_be(:group, reload: true) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:group_runner) { create(:ci_runner, :group, groups: [group]) }
+    let_it_be(:project_runner) { create(:ci_runner, :project, projects: [project]) }
+
+    before do
+      stub_licensed_features(custom_roles: true)
+    end
+
+    where(:custom_permission, :abilities) do
+      :admin_runners | [:assign_runner, :read_runner, :update_runner, :delete_runner]
+    end
+
+    with_them do
+      [:group_runner, :project_runner].each do |runner_type|
+        context "with a #{runner_type}" do
+          subject(:policy) { described_class.new(user, public_send(runner_type)) }
+
+          it { expect_disallowed(*abilities) }
+
+          context "when the user has the `#{params[:custom_permission]}` permission" do
+            let!(:role) { create(:member_role, :guest, custom_permission, namespace: group) }
+            let!(:membership) { create(:group_member, :guest, member_role: role, user: user, source: group) }
+
+            it { expect_allowed(*abilities) }
+
+            context "with the feature flag disabled" do
+              before do
+                stub_feature_flags("custom_ability_#{custom_permission}": false)
+              end
+
+              it { expect_disallowed(*abilities) }
+            end
+
+            context "with the custom roles feature disabled" do
+              before do
+                stub_licensed_features(custom_roles: false)
+              end
+
+              it { expect_disallowed(*abilities) }
+            end
+          end
+        end
+      end
+    end
+  end
 end

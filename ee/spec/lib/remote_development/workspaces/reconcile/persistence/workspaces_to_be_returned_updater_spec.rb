@@ -2,7 +2,6 @@
 
 require 'spec_helper'
 
-# noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
 RSpec.describe RemoteDevelopment::Workspaces::Reconcile::Persistence::WorkspacesToBeReturnedUpdater, feature_category: :remote_development do
   let_it_be(:user) { create(:user) }
   let_it_be(:agent) { create(:ee_cluster_agent, :with_remote_development_agent_config) }
@@ -42,7 +41,7 @@ RSpec.describe RemoteDevelopment::Workspaces::Reconcile::Persistence::Workspaces
 
   let(:workspaces_to_be_returned) { [workspace1, workspace2, workspace3] }
 
-  let(:value) do
+  let(:context) do
     {
       agent: agent,
       workspaces_to_be_returned: workspaces_to_be_returned
@@ -50,7 +49,7 @@ RSpec.describe RemoteDevelopment::Workspaces::Reconcile::Persistence::Workspaces
   end
 
   subject(:returned_value) do
-    described_class.update(value) # rubocop:disable Rails/SaveBang -- This is not an ActiveRecord method
+    described_class.update(context) # rubocop:disable Rails/SaveBang -- This is not an ActiveRecord method
   end
 
   before do
@@ -70,14 +69,17 @@ RSpec.describe RemoteDevelopment::Workspaces::Reconcile::Persistence::Workspaces
   context "for update_type FULL" do
     it "updates all workspaces", :unlimited_max_formatted_output_length do
       returned_value
+      # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       expect(workspace1.reload.responded_to_agent_at).to be > 1.minute.ago
+      # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       expect(workspace2.reload.responded_to_agent_at).to be > 1.minute.ago
+      # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       expect(workspace3.reload.responded_to_agent_at).to be > 1.minute.ago
     end
 
-    it "preserves existing value entries" do
+    it "preserves existing context entries" do
       returned_value
-      expect(returned_value).to eq(value.merge(workspaces_to_be_returned: [workspace1.reload, workspace2.reload,
+      expect(returned_value).to eq(context.merge(workspaces_to_be_returned: [workspace1.reload, workspace2.reload,
         workspace3.reload]))
     end
 

@@ -1,6 +1,27 @@
 # frozen_string_literal: true
 
 FactoryBot.define do
+  FactoryBot.define do
+    trait :with_policy_scope do
+      policy_scope do
+        {
+          compliance_frameworks: [
+            { id: 1 },
+            { id: 2 }
+          ],
+          projects: {
+            including: [
+              { id: 1 }
+            ],
+            excluding: [
+              { id: 2 }
+            ]
+          }
+        }
+      end
+    end
+  end
+
   factory :security_policy, class: 'Security::Policy' do
     security_orchestration_policy_configuration
     sequence(:name) { |n| "security-policy-#{n}" }
@@ -17,6 +38,10 @@ FactoryBot.define do
 
     trait :require_approval do
       actions { [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[owner] }] }
+    end
+
+    trait :scan_execution_policy do
+      type { Security::Policy.types[:scan_execution_policy] }
     end
   end
 
@@ -54,45 +79,28 @@ FactoryBot.define do
       rules { [{ type: 'schedule', agents: { agent.name => { namespaces: namespaces } }, cadence: '30 2 * * *' }] }
       actions { [{ scan: 'container_scanning' }] }
     end
-
-    trait :with_policy_scope do
-      policy_scope do
-        {
-          compliance_frameworks: [
-            { id: 1 },
-            { id: 2 }
-          ],
-          projects: {
-            including: [
-              { id: 1 }
-            ],
-            excluding: [
-              { id: 2 }
-            ]
-          }
-        }
-      end
-    end
   end
 
   factory :pipeline_execution_policy,
-    class: Struct.new(:name, :description, :enabled, :content, :policy_scope) do
+    class: Struct.new(:name, :description, :enabled, :pipeline_config_strategy, :content, :policy_scope) do
     skip_create
 
     initialize_with do
       name = attributes[:name]
       description = attributes[:description]
       enabled = attributes[:enabled]
+      pipeline_config_strategy = attributes[:pipeline_config_strategy]
       content = attributes[:content]
       policy_scope = attributes[:policy_scope]
 
-      new(name, description, enabled, content, policy_scope).to_h
+      new(name, description, enabled, pipeline_config_strategy, content, policy_scope).to_h
     end
 
     sequence(:name) { |n| "test-pipeline-execution-policy-#{n}" }
     description { 'This policy enforces execution of custom CI in the pipeline' }
     enabled { true }
     content { {} }
+    pipeline_config_strategy { 'inject_ci' }
     policy_scope { {} }
 
     trait :with_policy_scope do
@@ -240,8 +248,14 @@ FactoryBot.define do
       approval_policy = attributes[:approval_policy]
       pipeline_execution_policy = attributes[:pipeline_execution_policy]
 
-      YAML.dump(new(scan_execution_policy, scan_result_policy, approval_policy,
-        pipeline_execution_policy).to_h.compact.deep_stringify_keys)
+      YAML.dump(
+        new(
+          scan_execution_policy,
+          scan_result_policy,
+          approval_policy,
+          pipeline_execution_policy
+        ).to_h.compact.deep_stringify_keys
+      )
     end
   end
 end

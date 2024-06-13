@@ -4,12 +4,13 @@ require 'spec_helper'
 
 RSpec.describe GitlabSubscriptions::AddOnPurchases::BaseService, feature_category: :plan_provisioning do
   describe '#execute' do
-    let_it_be(:namespace) { create(:namespace) }
+    let_it_be(:namespace) { create(:group, :with_organization) }
     let_it_be(:add_on) { create(:gitlab_subscription_add_on) }
 
     let(:params) do
       {
         quantity: 10,
+        started_on: Date.current.to_s,
         expires_on: (Date.current + 1.year).to_s,
         purchase_xid: 'S-A00000001',
         trial: false
@@ -56,8 +57,10 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::BaseService, feature_categor
           def add_on_purchase
             @add_on_purchase ||= GitlabSubscriptions::AddOnPurchase.new(
               namespace: namespace,
+              organization: namespace.organization,
               add_on: add_on,
               quantity: quantity,
+              started_at: started_at,
               expires_on: expires_on,
               purchase_xid: purchase_xid,
               trial: trial

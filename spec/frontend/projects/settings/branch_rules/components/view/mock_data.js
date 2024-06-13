@@ -36,10 +36,13 @@ export const usersMock = [
   },
 ];
 
-const accessLevelsMock = [
-  { accessLevelDescription: 'Maintainers' },
-  { accessLevelDescription: 'Maintainers + Developers' },
-];
+const accessLevelsMock = [30, 40];
+
+export const protectionMockProps = {
+  headerLinkHref: 'protected/branches',
+  headerLinkTitle: 'Manage in protected branches',
+  roles: accessLevelsMock,
+};
 
 const approvalsRequired = 3;
 
@@ -158,6 +161,39 @@ export const branchProtectionsMockResponse = {
   },
 };
 
+export const branchProtectionsNoPushAccessMockResponse = {
+  data: {
+    project: {
+      id: 'gid://gitlab/Project/1',
+      __typename: 'Project',
+      branchRules: {
+        __typename: 'BranchRuleConnection',
+        nodes: [
+          {
+            __typename: 'BranchRule',
+            name: '*-test',
+            isDefault: false,
+            id: 'gid://gitlab/Projects/BranchRule/2',
+            matchingBranchesCount,
+            branchProtection: {
+              __typename: 'BranchProtection',
+              allowForcePush: false,
+              mergeAccessLevels: {
+                __typename: 'MergeAccessLevelConnection',
+                edges: accessLevelsMockResponse,
+              },
+              pushAccessLevels: {
+                __typename: 'PushAccessLevelConnection',
+                edges: [],
+              },
+            },
+          },
+        ],
+      },
+    },
+  },
+};
+
 export const predefinedBranchRulesMockResponse = {
   data: {
     project: {
@@ -247,3 +283,7 @@ export const allowedToMergeDrawerProps = {
   title: 'Edit allowed to merge',
   roles: accessLevelsMock,
 };
+
+export const editRuleData = [{ accessLevel: 60 }, { accessLevel: 40 }, { accessLevel: 30 }];
+
+export const editRuleDataNoOne = [{ accessLevel: 0 }];

@@ -213,6 +213,35 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       end
     end
 
+    context 'when using the marked_for_deletion_on filter' do
+      let_it_be(:group_with_deletion_on) { create(:group_with_deletion_schedule, name: "group_with_deletion_on", marked_for_deletion_on: Date.parse('2024-01-01'), owners: user) }
+      let_it_be(:group_without_deletion) { create(:group, name: "group_without_deletion", owners: user) }
+      let(:response_groups) { json_response.map { |group| group['id'] } }
+
+      before do
+        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+      end
+
+      it 'returns groups marked for deletion on the specified date' do
+        get api("/groups", user), params: { marked_for_deletion_on: Date.parse('2024-01-01') }
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to include_pagination_headers
+        expect(json_response).to be_an Array
+        expect(response_groups).to contain_exactly(group_with_deletion_on.id)
+        expect(json_response.map { |group| group["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').strftime('%Y-%m-%d'))
+      end
+
+      it 'returns all groups when marked_for_deletion_on is not specified' do
+        get api("/groups", user)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to include_pagination_headers
+        expect(json_response).to be_an Array
+        expect(response_groups).to contain_exactly(group.id, group_with_deletion_on.id, group_without_deletion.id)
+      end
+    end
+
     context 'file_template_project_id is a private project' do
       let_it_be(:private_project) { create(:project, :private, group: group) }
 
@@ -1278,14 +1307,14 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
 
                 context 'when full_path param is not passed' do
                   it_behaves_like 'does not immediately enqueues the job to delete the group',
-                                  '`full_path` is incorrect. You must enter the complete path for the subgroup.'
+                    '`full_path` is incorrect. You must enter the complete path for the subgroup.'
                 end
 
                 context 'when full_path param is not equal to full_path' do
                   let(:params) { { permanently_remove: true, full_path: subgroup.path } }
 
                   it_behaves_like 'does not immediately enqueues the job to delete the group',
-                                  '`full_path` is incorrect. You must enter the complete path for the subgroup.'
+                    '`full_path` is incorrect. You must enter the complete path for the subgroup.'
                 end
 
                 context 'when the full_path param is passed and it matches the full path of subgroup' do
@@ -1412,8 +1441,8 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
   describe "POST /groups/:id/restore" do
     let(:group) do
       create(:group_with_deletion_schedule,
-      marked_for_deletion_on: 1.day.ago,
-      deleting_user: user)
+        marked_for_deletion_on: 1.day.ago,
+        deleting_user: user)
     end
 
     subject { post api("/groups/#{group.id}/restore", user) }

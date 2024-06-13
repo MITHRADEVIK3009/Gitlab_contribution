@@ -62,14 +62,16 @@ FactoryBot.define do
     end
 
     trait :with_read do
-      after(:create) do |vulnerability|
+      after(:create) do |vulnerability, _|
         create(
           :vulnerability_read,
           vulnerability: vulnerability,
           project: vulnerability.project,
           report_type: vulnerability.report_type,
           severity: vulnerability.severity,
-          state: vulnerability.state
+          state: vulnerability.state,
+          namespace_id: vulnerability.project&.namespace_id,
+          traversal_ids: vulnerability.project&.namespace&.traversal_ids
         )
       end
     end

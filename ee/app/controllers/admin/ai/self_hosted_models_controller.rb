@@ -8,10 +8,12 @@ module Admin
       feature_category :custom_models
       urgency :low
 
+      before_action :ensure_registration!
       before_action :ensure_feature_enabled!
 
       def index
         @self_hosted_models = ::Ai::SelfHostedModel.all
+        @custom_models_json = @self_hosted_models.to_json(only: [:id, :name, :model, :api_token, :endpoint])
       end
 
       def new
@@ -54,14 +56,19 @@ module Admin
 
       private
 
+      def ensure_registration!
+        return if ::Ai::TestingTermsAcceptance.has_accepted?
+
+        redirect_to admin_ai_terms_and_conditions_url
+      end
+
       def self_hosted_models_params
         params.require(:self_hosted_model).permit(:name, :model, :endpoint, :api_token)
       end
 
       def ensure_feature_enabled!
-        render_404 if gitlab_com_subscription?
-        render_404 unless License.current&.paid? && gitlab_duo_available?
         render_404 unless Feature.enabled?(:ai_custom_model) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- The feature flag is global
+        render_404 unless Ability.allowed?(current_user, :manage_ai_settings)
       end
     end
   end

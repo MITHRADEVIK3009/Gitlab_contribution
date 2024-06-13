@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require_relative './shared'
 
 RSpec.describe 'Query.namespace.remote_development_cluster_agents(filter: AVAILABLE)',
   feature_category: :remote_development do
@@ -8,7 +9,6 @@ RSpec.describe 'Query.namespace.remote_development_cluster_agents(filter: AVAILA
   include StubFeatureFlags
 
   let_it_be(:user) { create(:user) }
-  let(:stub_finder_response) { [agent] }
   let_it_be(:current_user) { user }
   # Setup cluster and user such that the user has the bare minimum permissions
   # to be able to receive the agent when calling the API i.e. the user has Developer access
@@ -64,29 +64,8 @@ RSpec.describe 'Query.namespace.remote_development_cluster_agents(filter: AVAILA
     end
   end
 
-  context 'when remote_development feature is unlicensed' do
-    before do
-      stub_licensed_features(remote_development: false)
-    end
-
-    it 'returns an error' do
-      post_graphql(query, current_user: current_user)
-
-      expect_graphql_errors_to_include "'remote_development' licensed feature is not available"
-    end
-  end
-
-  context 'when the feature flag is disabled' do
-    before do
-      stub_feature_flags(remote_development_namespace_agent_authorization: false)
-    end
-
-    it 'returns an error' do
-      post_graphql(query, current_user: current_user)
-
-      expect_graphql_errors_to_include "'remote_development_namespace_agent_authorization' feature flag is disabled"
-    end
-  end
+  include_examples "checks for remote_development licensed feature"
+  include_examples "checks whether the feature flag is enabled"
 
   context 'when the provided namespace is not a group namespace' do
     let(:namespace) { agent.project.project_namespace }

@@ -24,8 +24,10 @@ module GitlabSubscriptions
       def add_on_purchase
         @add_on_purchase ||= GitlabSubscriptions::AddOnPurchase.new(
           namespace: namespace,
+          organization_id: namespace&.organization_id || Organizations::Organization.first.id,
           add_on: add_on,
           quantity: quantity,
+          started_at: started_at,
           expires_on: expires_on,
           purchase_xid: purchase_xid,
           trial: trial.presence || false

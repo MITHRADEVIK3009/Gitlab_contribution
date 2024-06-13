@@ -54,7 +54,7 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
           expect(Gitlab::HTTP).to receive(:post)
                                     .with(URI.parse(url.to_s), {
                                       allow_local_requests: true,
-                                      body: /\"previous_name\":\"completed_purchase\"/
+                                      body: /\"previous_name\":\"example1\"/
                                     }).once
                                     .and_return(instance_double("HTTParty::Response", body: { result: 'success' }))
         end
@@ -158,7 +158,12 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
       context 'with single pointer project' do
         before do
           Analytics::DashboardsPointer.create!(project: other_project_1, target_project: project)
-          other_project_1.project_setting.update!(product_analytics_configurator_connection_string: "http://test:test@localhost:4567")
+          other_project_1.project_setting.update!(
+            product_analytics_configurator_connection_string: 'http://test:test@localhost:4567',
+            product_analytics_data_collector_host: 'http://test.net',
+            cube_api_base_url: 'https://test.com:3000',
+            cube_api_key: 'helloworld'
+          )
           other_project_1.reload
         end
 
@@ -177,9 +182,19 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
 
         context "when projects are using the same configurator" do
           before do
-            other_project_1.project_setting.update!(product_analytics_configurator_connection_string: "http://test:test@localhost:4567")
+            other_project_1.project_setting.update!(
+              product_analytics_configurator_connection_string: 'http://test:test@localhost:4567',
+              product_analytics_data_collector_host: 'http://test.net',
+              cube_api_base_url: 'https://test.com:3000',
+              cube_api_key: 'helloworld'
+            )
             other_project_1.reload
-            other_project_2.project_setting.update!(product_analytics_configurator_connection_string: "http://test:test@localhost:4567")
+            other_project_2.project_setting.update!(
+              product_analytics_configurator_connection_string: 'http://test:test@localhost:4567',
+              product_analytics_data_collector_host: 'http://test.net',
+              cube_api_base_url: 'https://test.com:3000',
+              cube_api_key: 'helloworld'
+            )
             other_project_2.reload
           end
 
@@ -192,8 +207,18 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
 
         context "when projects are using different configurators" do
           before do
-            other_project_1.project_setting.update!(product_analytics_configurator_connection_string: "http://test:test@localhost:4567")
-            other_project_2.project_setting.update!(product_analytics_configurator_connection_string: "http://test:test@anotherhost:4567")
+            other_project_1.project_setting.update!(
+              product_analytics_configurator_connection_string: 'http://test:test@localhost:4567',
+              product_analytics_data_collector_host: 'http://test.net',
+              cube_api_base_url: 'https://test.com:3000',
+              cube_api_key: 'helloworld'
+            )
+            other_project_2.project_setting.update!(
+              product_analytics_configurator_connection_string: 'http://test:test@anotherhost:4567',
+              product_analytics_data_collector_host: 'http://test.net',
+              cube_api_base_url: 'https://test.com:3000',
+              cube_api_key: 'helloworld'
+            )
             other_project_1.reload
             other_project_2.reload
           end
@@ -236,10 +261,11 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
   def rename_funnel
     project.repository.update_file(
       project.creator,
-      '.gitlab/analytics/funnels/example1.yml',
-      File.read(Rails.root.join('ee/spec/fixtures/product_analytics/funnel_example_renamed.yaml')),
-      message: 'Update funnel',
-      branch_name: 'master'
+      '.gitlab/analytics/funnels/example2.yml',
+      File.read(Rails.root.join('ee/spec/fixtures/product_analytics/funnel_example_changed.yaml')),
+      message: 'Rename funnel',
+      branch_name: 'master',
+      previous_path: '.gitlab/analytics/funnels/example1.yml'
     )
   end
 
@@ -256,7 +282,7 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
   def delete_funnel
     project.repository.delete_file(
       project.creator,
-      '.gitlab/analytics/funnels/example1.yml',
+      '.gitlab/analytics/funnels/example2.yml',
       message: 'delete funnel',
       branch_name: 'master'
     )

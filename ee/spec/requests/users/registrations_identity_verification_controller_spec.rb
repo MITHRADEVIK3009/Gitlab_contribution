@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab_redis_sessions,
-  :clean_gitlab_redis_rate_limiting, feature_category: :system_access do
+  :clean_gitlab_redis_rate_limiting, feature_category: :instance_resiliency do
   include SessionHelpers
   using RSpec::Parameterized::TableSyntax
 
@@ -167,29 +167,22 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
     context 'with a banned user' do
       let_it_be_with_reload(:user) { unconfirmed_user }
 
-      where(:dot_com, :error_message) do
-        true  | "Your account has been blocked. Contact #{EE::CUSTOMER_SUPPORT_URL} for assistance."
-        false | "Your account has been blocked. Contact your GitLab administrator for assistance."
+      before do
+        stub_session(session_data: { verification_user_id: user.id })
+        user.ban
+
+        do_request
       end
 
-      with_them do
-        before do
-          allow(Gitlab).to receive(:com?).and_return(dot_com)
-          stub_session(session_data: { verification_user_id: user.id })
-          user.ban
+      it 'redirects to the sign-in page with an error message', :aggregate_failures do
+        expect(response).to have_gitlab_http_status(:redirect)
+        expect(response).to redirect_to(new_user_session_path)
+        expect(flash[:alert])
+          .to eq("Your account has been blocked. Contact #{EE::CUSTOMER_SUPPORT_URL} for assistance.")
+      end
 
-          do_request
-        end
-
-        it 'redirects to the sign-in page with an error message', :aggregate_failures do
-          expect(response).to have_gitlab_http_status(:redirect)
-          expect(response).to redirect_to(new_user_session_path)
-          expect(flash[:alert]).to eq(error_message)
-        end
-
-        it 'deletes the verification_user_id from the session' do
-          expect(request.session.has_key?(:verification_user_id)).to eq(false)
-        end
+      it 'deletes the verification_user_id from the session' do
+        expect(request.session.has_key?(:verification_user_id)).to eq(false)
       end
     end
   end
@@ -230,7 +223,7 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
         stub_session(session_data: { verification_user_id: user.id })
       end
 
-      it 'returns verification methods and state' do
+      it 'returns verification methods and state', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/463198' do
         do_request
 
         expect(json_response).to eq({
@@ -506,6 +499,19 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
           expect(response).to render_template('arkose_labs_challenge')
         end
 
+        context 'with tracking' do
+          before do
+            mock_arkose_token_verification(success: false)
+          end
+
+          it_behaves_like 'internal event tracking' do
+            let(:event) { 'fail_arkose_challenge_during_registration' }
+            let(:category) { described_class.name }
+
+            subject { do_request }
+          end
+        end
+
         context 'when Arkose is down' do
           it 'marks the user as Arkose-verified' do
             mock_arkose_token_verification(success: false, service_down: true)
@@ -660,10 +666,6 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
       stub_session(session_data: { verification_user_id: user.id })
     end
 
-    it_behaves_like 'it ensures verification attempt is allowed', 'credit_card' do
-      let_it_be(:cc) { create(:credit_card_validation, user: user) }
-    end
-
     it_behaves_like 'it verifies presence of credit_card_validation record for the user'
   end
 
@@ -675,6 +677,10 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
     end
 
     subject(:do_request) { post verify_credit_card_captcha_signup_identity_verification_path }
+
+    it_behaves_like 'it ensures verification attempt is allowed', 'credit_card' do
+      let_it_be(:cc) { create(:credit_card_validation, user: user) }
+    end
 
     it_behaves_like 'it verifies arkose token', 'credit_card'
   end

@@ -24,7 +24,7 @@ import { createAlert } from '~/alert';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import editBranchRuleMutation from 'ee_else_ce/projects/settings/branch_rules/mutations/edit_branch_rule.mutation.graphql';
 import deleteBranchRuleMutation from '../../mutations/branch_rule_delete.mutation.graphql';
-import { getAccessLevels } from '../../../utils';
+import { getAccessLevels, getAccessLevelInputFromEdges } from '../../../utils';
 import BranchRuleModal from '../../../components/branch_rule_modal.vue';
 import Protection from './protection.vue';
 import RuleDrawer from './rule_drawer.vue';
@@ -123,6 +123,8 @@ export default {
       matchingBranchesCount: null,
       isAllowedToMergeDrawerOpen: false,
       isRuleUpdating: false,
+      isAllowForcePushLoading: false,
+      isCodeOwnersLoading: false,
     };
   },
   computed: {
@@ -199,10 +201,14 @@ export default {
         this.branch === this.$options.i18n.allProtectedBranches
       );
     },
+    hasPushAccessLevelSet() {
+      return this.pushAccessLevels?.total > 0;
+    },
   },
   methods: {
     ...mapActions(['setRulesFilter', 'fetchRules']),
     getAccessLevels,
+    getAccessLevelInputFromEdges,
     deleteBranchRule() {
       this.$apollo
         .mutate({
@@ -239,8 +245,36 @@ export default {
     closeAllowedToMergeDrawer() {
       this.isAllowedToMergeDrawerOpen = false;
     },
-    editBranchRule({ name = this.branchRule.name, branchProtection = null, toastMessage = '' }) {
+    onEnableForcePushToggle(isChecked) {
+      this.isAllowForcePushLoading = true;
+      const toastMessage = isChecked
+        ? this.$options.i18n.allowForcePushEnabled
+        : this.$options.i18n.allowForcePushDisabled;
+
+      this.editBranchRule({
+        branchProtection: { allowForcePush: isChecked },
+        toastMessage,
+      });
+    },
+    onEnableCodeOwnersToggle(isChecked) {
+      this.isCodeOwnersLoading = true;
+      const toastMessage = isChecked
+        ? this.$options.i18n.codeOwnerApprovalEnabled
+        : this.$options.i18n.codeOwnerApprovalDisabled;
+
+      this.editBranchRule({
+        branchProtection: { codeOwnerApprovalRequired: isChecked },
+        toastMessage,
+      });
+    },
+    onEditAllowedToMerge(allowedToMerge) {
       this.isRuleUpdating = true;
+      this.editBranchRule({
+        branchProtection: { mergeAccessLevels: allowedToMerge },
+        toastMessage: s__('BranchRules|Allowed to merge updated'),
+      });
+    },
+    editBranchRule({ name = this.branchRule.name, branchProtection = null, toastMessage = '' }) {
       this.$apollo
         .mutate({
           mutation: editBranchRuleMutation,
@@ -248,7 +282,17 @@ export default {
             input: {
               id: this.branchRule.id,
               name,
-              ...(branchProtection && { branchProtection }),
+              branchProtection: {
+                allowForcePush: this.branchProtection.allowForcePush,
+                codeOwnerApprovalRequired: this.branchProtection.codeOwnerApprovalRequired,
+                pushAccessLevels: this.getAccessLevelInputFromEdges(
+                  this.branchProtection.pushAccessLevels.edges,
+                ),
+                mergeAccessLevels: this.getAccessLevelInputFromEdges(
+                  this.branchProtection.mergeAccessLevels.edges,
+                ),
+                ...(branchProtection || {}),
+              },
             },
           },
         })
@@ -266,6 +310,8 @@ export default {
         })
         .finally(() => {
           this.isRuleUpdating = false;
+          this.isAllowForcePushLoading = false;
+          this.isCodeOwnersLoading = false;
         });
     },
   },
@@ -323,19 +369,6 @@ export default {
             </gl-link>
           </template>
         </gl-sprintf>
-        <!-- Allowed to push -->
-        <protection
-          class="gl-mt-3"
-          :header="allowedToPushHeader"
-          :header-link-title="$options.i18n.manageProtectionsLinkTitle"
-          :header-link-href="protectedBranchesPath"
-          :roles="pushAccessLevels.roles"
-          :users="pushAccessLevels.users"
-          :groups="pushAccessLevels.groups"
-          :empty-state-copy="$options.i18n.allowedToPushEmptyState"
-          :help-text="$options.i18n.allowedToPushDescription"
-          data-testid="allowed-to-push-content"
-        />
 
         <!-- Allowed to merge -->
         <protection
@@ -359,37 +392,52 @@ export default {
           :is-loading="isRuleUpdating"
           :group-id="groupId"
           :title="s__('BranchRules|Edit allowed to merge')"
-          @editRule="
-            editBranchRule({
-              branchProtection: { mergeAccessLevels: $event },
-              toastMessage: s__('BranchRules|Allowed to merge updated'),
-            })
-          "
+          @editRule="onEditAllowedToMerge"
           @close="closeAllowedToMergeDrawer"
+        />
+
+        <!-- Allowed to push -->
+        <protection
+          class="gl-mt-3"
+          :header="allowedToPushHeader"
+          :header-link-title="$options.i18n.manageProtectionsLinkTitle"
+          :header-link-href="protectedBranchesPath"
+          :roles="pushAccessLevels.roles"
+          :users="pushAccessLevels.users"
+          :groups="pushAccessLevels.groups"
+          :empty-state-copy="$options.i18n.allowedToPushEmptyState"
+          :help-text="$options.i18n.allowedToPushDescription"
+          data-testid="allowed-to-push-content"
         />
 
         <!-- Force push -->
         <protection-toggle
-          data-test-id="force-push"
+          v-if="hasPushAccessLevelSet"
+          data-testid="force-push-content"
+          data-test-id-prefix="force-push"
           :is-protected="branchProtection.allowForcePush"
           :label="$options.i18n.allowForcePushLabel"
           :icon-title="forcePushAttributes.title"
           :description="forcePushAttributes.description"
           :description-link="$options.pushRulesHelpDocLink"
+          :is-loading="isAllowForcePushLoading"
+          @toggle="onEnableForcePushToggle"
         />
 
         <!-- EE start -->
         <!-- Code Owners -->
-        <div v-if="showCodeOwners">
-          <protection-toggle
-            data-test-id="code-owners"
-            :is-protected="branchProtection.codeOwnerApprovalRequired"
-            :label="$options.i18n.requiresCodeOwnerApprovalLabel"
-            :icon-title="codeOwnersApprovalAttributes.title"
-            :description="codeOwnersApprovalAttributes.description"
-            :description-link="$options.codeOwnersHelpDocLink"
-          />
-        </div>
+        <protection-toggle
+          v-if="showCodeOwners"
+          data-testid="code-owners-content"
+          data-test-id-prefix="code-owners"
+          :is-protected="branchProtection.codeOwnerApprovalRequired"
+          :label="$options.i18n.requiresCodeOwnerApprovalLabel"
+          :icon-title="codeOwnersApprovalAttributes.title"
+          :description="codeOwnersApprovalAttributes.description"
+          :description-link="$options.codeOwnersHelpDocLink"
+          :is-loading="isCodeOwnersLoading"
+          @toggle="onEnableCodeOwnersToggle"
+        />
       </section>
 
       <!-- Approvals -->
@@ -403,12 +451,14 @@ export default {
           </template>
         </gl-sprintf>
 
+        <!-- eslint-disable-next-line vue/no-undef-components -->
         <approval-rules-app
           :is-mr-edit="false"
           :is-branch-rules-edit="true"
           @submitted="$apollo.queries.project.refetch()"
         >
           <template #rules>
+            <!-- eslint-disable-next-line vue/no-undef-components -->
             <project-rules :is-branch-rules-edit="true" />
           </template>
         </approval-rules-app>
@@ -426,6 +476,7 @@ export default {
         </gl-sprintf>
 
         <protection
+          data-testid="status-checks-content"
           class="gl-mt-3"
           :header="statusChecksHeader"
           :header-link-title="$options.i18n.statusChecksLinkTitle"

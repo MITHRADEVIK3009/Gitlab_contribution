@@ -1,9 +1,9 @@
 <script>
-import { GlLink, GlSprintf, GlButton } from '@gitlab/ui';
+import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
 import isString from 'lodash/isString';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { isEmptyPanelData } from 'ee/vue_shared/components/customizable_dashboard/utils';
-import { VARIANT_DANGER, VARIANT_WARNING, VARIANT_INFO } from '~/alert';
+import { VARIANT_DANGER, VARIANT_INFO, VARIANT_WARNING } from '~/alert';
 import { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
 import { __, s__, sprintf } from '~/locale';
 import PanelsBase from 'ee/vue_shared/components/customizable_dashboard/panels_base.vue';
@@ -74,12 +74,12 @@ export default {
     const validationErrors = this.visualization?.errors;
 
     return {
-      dataSource: null,
       errors: [],
       warnings: [],
-      alertVariant: null,
+      alerts: [],
       alertTitle: '',
       alertDescription: '',
+      alertDescriptionLink: '',
       validationErrors,
       canRetryError: false,
       data: null,
@@ -103,6 +103,12 @@ export default {
     showEmptyState() {
       return !this.showAlertState && isEmptyPanelData(this.visualization.type, this.data);
     },
+    alertVariant() {
+      if (this.errors.length > 0) return VARIANT_DANGER;
+      if (this.warnings.length > 0) return VARIANT_WARNING;
+      if (this.alerts.length > 0 || this.alertDescription.length) return VARIANT_INFO;
+      return null;
+    },
     isErrorAlert() {
       return this.alertVariant === VARIANT_DANGER;
     },
@@ -113,9 +119,7 @@ export default {
       return Boolean(this.alertMessages.length > 0 || this.alertDescription.length);
     },
     alertMessages() {
-      if (this.errors.length > 0) return this.errors.filter(isString);
-      if (this.warnings.length > 0) return this.warnings.filter(isString);
-      return [];
+      return [...this.errors, ...this.warnings, ...this.alerts].filter(this.isValidAlertMessage);
     },
     namespace() {
       return this.namespaceFullPath;
@@ -139,15 +143,14 @@ export default {
     filters: 'fetchData',
   },
   methods: {
-    importModule(dataType) {
-      return dataSources[dataType]();
+    async importDataSourceModule(dataType) {
+      const module = await dataSources[dataType]();
+      return module.default;
     },
-    async initDataSource(dataType) {
-      const module = await this.importModule(dataType);
-      const DataSource = module.default;
-      return new DataSource({ projectId: this.namespaceId });
+    isValidAlertMessage(message) {
+      return isString(message) || (isString(message.link) && isString(message.description));
     },
-    async onVisualizationChange(newViz, oldViz) {
+    async onVisualizationChange() {
       if (this.hasValidationErrors) {
         this.setAlerts({
           errors: this.validationErrors,
@@ -160,24 +163,20 @@ export default {
         return;
       }
 
-      const dataSourceChanged = oldViz && newViz.data.type !== oldViz.data.type;
-      if (!this.dataSource || dataSourceChanged) {
-        this.loading = true;
-        this.dataSource = await this.initDataSource(newViz.data.type);
-        this.loading = false;
-      }
       this.fetchData();
     },
     async fetchData() {
       const { queryOverrides, filters } = this;
-      const { query } = this.visualization.data;
+      const { type: dataType, query } = this.visualization.data;
       this.loading = true;
       this.clearAlerts();
       const requestNumber = this.currentRequestNumber + 1;
       this.currentRequestNumber = requestNumber;
 
       try {
-        const data = await this.dataSource.fetch({
+        const fetch = await this.importDataSourceModule(dataType);
+
+        const data = await fetch({
           title: this.title,
           projectId: this.namespaceId,
           namespace: this.namespace,
@@ -195,15 +194,18 @@ export default {
           this.data = data;
         }
       } catch (error) {
+        const isCubeJsBadRequest = this.isCubeJsBadRequest(error);
+        const additionalErrorDetails = isCubeJsBadRequest ? error.response?.message : null;
+
         this.setAlerts({
-          errors: [error],
+          errors: [error, additionalErrorDetails].filter(Boolean),
           title: s__('Analytics|Failed to fetch data'),
           description: s__(
             'Analytics|Something went wrong while connecting to your data source. See %{linkStart}troubleshooting documentation%{linkEnd}.',
           ),
 
           // bad or malformed CubeJS query, retry won't fix
-          canRetry: !this.isCubeJsBadRequest(error),
+          canRetry: !isCubeJsBadRequest,
         });
       } finally {
         this.loading = false;
@@ -213,28 +215,32 @@ export default {
     clearAlerts() {
       this.errors = [];
       this.warnings = [];
-      this.alertVariant = null;
+      this.alerts = [];
       this.alertDescription = '';
+      this.descriptionLink = '';
       this.alertTitle = '';
     },
-    setAlerts({ errors = [], warnings = [], title = '', description = '', canRetry = true }) {
+    setAlerts({
+      errors = [],
+      warnings = [],
+      alerts = [],
+      title = '',
+      description = '',
+      descriptionLink = '',
+      canRetry = true,
+    }) {
       this.canRetryError = canRetry;
 
       this.errors = errors;
       this.warnings = warnings;
+      this.alerts = alerts;
 
-      if (errors.length > 0) {
-        this.alertVariant = VARIANT_DANGER;
-        // Only capture in sentry when we are using the error/danger variant
-        // Warning / Info variants do no correlate to errors
-        errors.forEach((alert) => Sentry.captureException(alert));
-      } else if (warnings.length > 0) {
-        this.alertVariant = VARIANT_WARNING;
-      } else {
-        this.alertVariant = VARIANT_INFO;
-      }
+      // Only capture in sentry when we are using the error/danger variant
+      // Warning / Info variants do no correlate to errors
+      errors.forEach((alert) => Sentry.captureException(alert));
 
       this.alertDescription = description;
+      this.alertDescriptionLink = descriptionLink || this.$options.PANEL_TROUBLESHOOTING_URL;
       this.alertTitle = title;
     },
     isCubeJsBadRequest(error) {
@@ -283,15 +289,22 @@ export default {
     <template #alert-popover>
       <gl-sprintf :message="alertDescription">
         <template #link="{ content }">
-          <gl-link :href="$options.PANEL_TROUBLESHOOTING_URL" class="gl-font-sm">{{
-            content
-          }}</gl-link>
+          <gl-link :href="alertDescriptionLink" class="gl-font-sm">{{ content }}</gl-link>
         </template>
       </gl-sprintf>
-      <ul v-if="alertMessages.length" data-testid="alert-messages">
-        <li v-for="message in alertMessages" :key="message">{{ message }}</li>
+      <ul v-if="alertMessages.length" data-testid="alert-messages" class="gl-mb-0">
+        <li v-for="(message, i) in alertMessages" :key="`alert-message-${i}`">
+          <span v-if="message.link && message.description">
+            <gl-sprintf :message="message.description">
+              <template #link="{ content }">
+                <gl-link :href="message.link" class="gl-font-sm">{{ content }}</gl-link>
+              </template>
+            </gl-sprintf>
+          </span>
+          <span v-else>{{ message }}</span>
+        </li>
       </ul>
-      <gl-button v-if="canRetryError" class="gl-display-block gl-mt-3" @click="fetchData">{{
+      <gl-button v-if="canRetryError" class="gl-block gl-mt-3" @click="fetchData">{{
         __('Retry')
       }}</gl-button>
     </template>

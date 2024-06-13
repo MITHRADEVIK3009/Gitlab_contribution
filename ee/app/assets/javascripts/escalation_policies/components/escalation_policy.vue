@@ -160,7 +160,7 @@ export default {
             <gl-icon :size="12" :name="policyVisibleChevronIcon" />
           </gl-button>
 
-          <h3 class="gl-font-weight-bold gl-font-lg gl-m-0">{{ policy.name }}</h3>
+          <h3 class="gl-font-bold gl-font-lg gl-m-0">{{ policy.name }}</h3>
           <gl-button-group class="gl-ml-auto">
             <gl-button
               v-gl-modal="editPolicyModalId"
@@ -207,7 +207,7 @@ export default {
                     {{ $options.ALERT_STATUSES[rule.status].toLowerCase() }}
                   </template>
                   <template #minutes>
-                    <span class="gl-font-weight-bold">
+                    <span class="gl-font-bold">
                       {{ rule.elapsedTimeMinutes }}&nbsp;{{ $options.i18n.minutes }}
                     </span>
                   </template>
@@ -215,7 +215,7 @@ export default {
               </span>
 
               <span
-                class="right-arrow gl-relative gl-min-w-7 gl-bg-gray-900 gl-display-none gl-lg-display-block gl-flex-shrink-0 gl-mx-5"
+                class="right-arrow gl-relative gl-min-w-7 gl-bg-gray-900 gl-hidden lg:gl-block gl-flex-shrink-0 gl-mx-5"
                 :style="{ width: getArrowLength(ruleIndex) }"
               >
                 <i class="right-arrow-head gl-absolute gl-p-1 gl-border-solid"></i>
@@ -231,7 +231,7 @@ export default {
                       {{ getActionName(rule) }}
                     </template>
                     <template #forScheduleOrUser>
-                      <span v-if="hasEscalationSchedule(rule)" class="gl-font-weight-bold">
+                      <span v-if="hasEscalationSchedule(rule)" class="gl-font-bold">
                         {{ rule.oncallSchedule.name }}
                       </span>
                       <gl-token

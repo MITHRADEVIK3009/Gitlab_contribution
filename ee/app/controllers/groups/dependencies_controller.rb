@@ -6,6 +6,7 @@ module Groups
     include Gitlab::Utils::StrongMemoize
 
     before_action only: :index do
+      push_frontend_feature_flag(:group_level_dependencies_filtering_by_packager, group)
       push_frontend_feature_flag(:group_level_dependencies_filtering_by_component, group)
     end
 
@@ -77,6 +78,7 @@ module Groups
         ::DependencyManagement::AggregationsFinder.new(group, params: dependencies_finder_params).execute
           .with_component
           .with_version
+          .keyset_paginate(cursor: params[:cursor], per_page: per_page)
       else
         ::Sbom::DependenciesFinder.new(group, params: dependencies_finder_params).execute
           .with_component
@@ -87,20 +89,25 @@ module Groups
     end
 
     def dependencies_finder_params
-      if below_group_limit?
-        params.permit(
-          :page,
-          :per_page,
-          :sort,
-          :sort_by,
-          component_names: [],
-          licenses: [],
-          package_managers: [],
-          project_ids: []
-        )
-      else
-        params.permit(:page, :per_page, :sort, :sort_by)
-      end
+      finder_params = if below_group_limit?
+                        params.permit(
+                          :cursor,
+                          :page,
+                          :per_page,
+                          :sort,
+                          :sort_by,
+                          component_names: [],
+                          licenses: [],
+                          package_managers: [],
+                          project_ids: []
+                        )
+                      else
+                        params.permit(:cursor, :page, :per_page, :sort, :sort_by)
+                      end
+
+      finder_params[:sort_by] = map_sort_by(finder_params[:sort_by]) if using_new_query?
+
+      finder_params
     end
 
     def dependencies_serializer
@@ -126,6 +133,23 @@ module Groups
           render json: { message: message }, status: status
         end
       end
+    end
+
+    def map_sort_by(sort_by)
+      case sort_by
+      when 'name'
+        :component_name
+      when 'packager'
+        :package_manager
+      when 'severity'
+        :highest_severity
+      else
+        sort_by&.to_sym
+      end
+    end
+
+    def per_page
+      params[:per_page]&.to_i || DependencyManagement::AggregationsFinder::DEFAULT_PAGE_SIZE
     end
 
     def set_below_group_limit

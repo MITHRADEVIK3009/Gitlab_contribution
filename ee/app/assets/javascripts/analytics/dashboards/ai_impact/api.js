@@ -1,3 +1,4 @@
+import { __ } from '~/locale';
 import { AI_METRICS } from '~/analytics/shared/constants';
 import { calculateCodeSuggestionsUsageRate } from './utils';
 
@@ -34,10 +35,11 @@ export const extractGraphqlAiData = ({
     codeSuggestionsContributorsCount,
     codeContributorsCount,
   });
-  const tooltip =
-    codeSuggestionsUsageRate !== null
-      ? `${codeSuggestionsContributorsCount}/${codeContributorsCount}`
-      : '';
+
+  let tooltip = __('No data');
+  if (codeSuggestionsUsageRate !== null) {
+    tooltip = `${codeSuggestionsContributorsCount}/${codeContributorsCount}`;
+  }
 
   return {
     [AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE]: {

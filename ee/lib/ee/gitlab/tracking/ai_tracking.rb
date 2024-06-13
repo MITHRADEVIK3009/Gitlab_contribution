@@ -8,10 +8,14 @@ module EE
 
         override :track_event
         def track_event(event_name, context_hash = {})
-          return unless ::Feature.enabled?(:ai_tracking_data_gathering) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- this is an ops flag.
           return unless ::Gitlab::ClickHouse.globally_enabled_for_analytics?
 
-          Ai::CodeSuggestionsUsage.new(**context_hash.merge(event: event_name)).store
+          attributes = context_hash
+            .with_indifferent_access
+            .slice(*Ai::CodeSuggestionsUsage.attribute_names)
+            .merge(event: event_name)
+
+          Ai::CodeSuggestionsUsage.new(attributes).store
         end
 
         override :track_via_code_suggestions?

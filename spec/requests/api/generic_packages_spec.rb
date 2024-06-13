@@ -413,6 +413,20 @@ RSpec.describe API::GenericPackages, feature_category: :package_registry do
             end
           end
         end
+
+        context 'when there is + sign is in filename' do
+          it 'creates a package and package file with filename' do
+            headers = workhorse_headers.merge(auth_header)
+
+            upload_file(params, headers, file_name: 'my+file.tar.gz')
+
+            aggregate_failures do
+              package = project.packages.generic.last
+              expect(response).to have_gitlab_http_status(:created)
+              expect(package.package_files.last.file_name).to eq('my+file.tar.gz')
+            end
+          end
+        end
       end
 
       context 'when valid personal access token is used' do
@@ -767,6 +781,37 @@ RSpec.describe API::GenericPackages, feature_category: :package_registry do
         download_file(personal_access_token_header, file_name: file_path)
 
         expect(response).to have_gitlab_http_status(:success)
+      end
+    end
+
+    context 'when there is + sign is in filename' do
+      let(:file_name) { 'my+file.tar.gz' }
+
+      before do
+        project.add_developer(user)
+        package_file.update_column(:file_name, file_name)
+      end
+
+      it 'responds with 200 OK' do
+        download_file(personal_access_token_header, file_name: file_name)
+
+        expect(response).to have_gitlab_http_status(:success)
+      end
+    end
+
+    context 'when object storage is enabled' do
+      let(:package_file) { create(:package_file, :generic, :object_storage, package: package) }
+
+      before do
+        stub_package_file_object_storage(enabled: true)
+        project.add_developer(user)
+      end
+
+      it 'includes response-content-disposition and filename in the redirect file URL' do
+        download_file(personal_access_token_header)
+
+        expect(response.parsed_body).to include("response-content-disposition=attachment%3B%20filename%3D%22#{package_file.file_name}")
+        expect(response).to have_gitlab_http_status(:redirect)
       end
     end
 

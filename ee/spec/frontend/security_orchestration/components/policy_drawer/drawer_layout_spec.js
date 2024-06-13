@@ -45,6 +45,7 @@ describe('DrawerLayout component', () => {
       },
       scopedSlots: {
         summary: `<span data-testid="summary-text">Summary</span>`,
+        additionalDetails: `<span data-testid="additional-details">More</span>`,
       },
       stubs: {
         GlSprintf,
@@ -137,26 +138,20 @@ describe('DrawerLayout component', () => {
 
   describe('policy scope', () => {
     it.each`
-      namespaceType              | securityPoliciesPolicyScopeProject | expectedResult
-      ${NAMESPACE_TYPES.PROJECT} | ${true}                            | ${true}
-      ${NAMESPACE_TYPES.PROJECT} | ${false}                           | ${false}
-      ${NAMESPACE_TYPES.GROUP}   | ${true}                            | ${true}
-      ${NAMESPACE_TYPES.GROUP}   | ${false}                           | ${true}
-    `(
-      `renders policy scope for $namespaceType $expectedResult`,
-      ({ namespaceType, securityPoliciesPolicyScopeProject, expectedResult }) => {
-        factory({
-          propsData: {
-            policy: mockProjectScanExecutionPolicy,
-          },
-          provide: {
-            glFeatures: { securityPoliciesPolicyScopeProject },
-            namespaceType,
-          },
-        });
+      namespaceType
+      ${NAMESPACE_TYPES.PROJECT}
+      ${NAMESPACE_TYPES.GROUP}
+    `(`renders policy scope for $namespaceType`, ({ namespaceType }) => {
+      factory({
+        propsData: {
+          policy: mockProjectScanExecutionPolicy,
+        },
+        provide: {
+          namespaceType,
+        },
+      });
 
-        expect(findScopeInfoRow().exists()).toBe(expectedResult);
-      },
-    );
+      expect(findScopeInfoRow().exists()).toBe(true);
+    });
   });
 });

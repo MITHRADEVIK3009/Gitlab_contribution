@@ -23,7 +23,12 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  inject: ['newUrl', 'history', 'templatesUrl', 'cloneLinkClass', 'pagePersisted'],
+  inject: {
+    newUrl: { default: null },
+    historyUrl: { default: null },
+    templatesUrl: { default: null },
+    pagePersisted: { default: null },
+  },
   i18n: {
     wikiActions: s__('Wiki|Wiki actions'),
   },
@@ -46,7 +51,7 @@ export default {
     historyItem() {
       return {
         text: this.isTemplate ? s__('Wiki|Template history') : s__('Wiki|Page history'),
-        href: this.history,
+        href: this.historyUrl,
         extraAttrs: {
           'data-testid': 'page-history-button',
         },
@@ -75,7 +80,7 @@ export default {
       return !this.isDropdownVisible ? this.$options.i18n.wikiActions : '';
     },
     showPrintItem() {
-      return !this.isTemplate;
+      return !this.isTemplate && this.pagePersisted;
     },
   },
   methods: {
@@ -99,7 +104,7 @@ export default {
     v-gl-tooltip="showDropdownTooltip"
     icon="ellipsis_v"
     category="tertiary"
-    placement="right"
+    placement="bottom-end"
     no-caret
     data-testid="wiki-more-dropdown"
     @shown="showDropdown"
@@ -121,8 +126,8 @@ export default {
 
     <clone-wiki-modal show-as-dropdown-item />
 
-    <gl-disclosure-dropdown-group v-if="history || showPrintItem" bordered>
-      <gl-disclosure-dropdown-item v-if="history" :item="historyItem">
+    <gl-disclosure-dropdown-group v-if="historyUrl || showPrintItem" bordered>
+      <gl-disclosure-dropdown-item v-if="historyUrl" :item="historyItem">
         <template #list-item>
           <gl-icon name="history" class="gl-mr-2 gl-text-secondary" />
           {{ historyItem.text }}

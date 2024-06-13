@@ -24,6 +24,7 @@ import {
   WIDGET_TYPE_LINKED_ITEMS,
   WIDGET_TYPE_DESIGNS,
   LINKED_ITEMS_ANCHOR,
+  WORK_ITEM_REFERENCE_CHAR,
 } from '../constants';
 
 import workItemUpdatedSubscription from '../graphql/work_item_updated.subscription.graphql';
@@ -78,7 +79,7 @@ export default {
     WorkItemLoading,
   },
   mixins: [glFeatureFlagMixin()],
-  inject: ['fullPath', 'isGroup', 'reportAbusePath'],
+  inject: ['fullPath', 'isGroup', 'reportAbusePath', 'groupPath'],
   props: {
     isModal: {
       type: Boolean,
@@ -125,7 +126,7 @@ export default {
       },
       variables() {
         return {
-          fullPath: this.modalWorkItemFullPath || this.fullPath,
+          fullPath: this.workItemFullPath,
           iid: this.workItemIid,
         };
       },
@@ -152,7 +153,7 @@ export default {
             ? ` · ${this.workItem.namespace.fullPath}`
             : '';
 
-          document.title = `${this.workItem.title} · ${this.workItem?.workItemType?.name}${path}`;
+          document.title = `${this.workItem.title} (${WORK_ITEM_REFERENCE_CHAR}${this.workItem.iid}) · ${this.workItem?.workItemType?.name}${path}`;
         }
       },
       subscribeToMore: {
@@ -169,6 +170,9 @@ export default {
     },
   },
   computed: {
+    workItemFullPath() {
+      return this.modalWorkItemFullPath || this.fullPath;
+    },
     workItemLoading() {
       return isEmpty(this.workItem) && this.$apollo.queries.workItem.loading;
     },
@@ -265,21 +269,27 @@ export default {
     },
     titleClassHeader() {
       return {
-        'gl-sm-display-none! gl-mt-3': this.parentWorkItem,
-        'gl-sm-display-block!': !this.parentWorkItem,
+        'sm:!gl-hidden gl-mt-3': this.parentWorkItem,
+        'sm:!gl-block': !this.parentWorkItem,
         'gl-w-full': !this.parentWorkItem && !this.editMode,
         'editable-wi-title': this.editMode && !this.parentWorkItem,
       };
     },
     titleClassComponent() {
       return {
-        'gl-sm-display-block!': !this.parentWorkItem,
-        'gl-display-none gl-sm-display-block! gl-mt-3': this.parentWorkItem,
+        'sm:!gl-block': !this.parentWorkItem,
+        'gl-display-none sm:!gl-block gl-mt-3': this.parentWorkItem,
         'editable-wi-title': this.workItemsMvc2Enabled,
       };
     },
     shouldShowEditButton() {
       return !this.editMode && this.canUpdate;
+    },
+    modalCloseButtonClass() {
+      return {
+        'sm:gl-hidden': !this.error,
+        'gl-display-flex': true,
+      };
     },
   },
   mounted() {
@@ -360,9 +370,13 @@ export default {
         this.$emit('update-modal', event, modalWorkItem);
         return;
       }
+
       this.modalWorkItemId = modalWorkItem.id;
       this.modalWorkItemIid = modalWorkItem.iid;
-      this.modalWorkItemNamespaceFullPath = modalWorkItem.namespace?.fullPath;
+      this.modalWorkItemNamespaceFullPath = modalWorkItem?.reference?.replace(
+        `#${modalWorkItem.iid}`,
+        '',
+      );
       this.$refs.modal.show();
     },
     openReportAbuseDrawer(reply) {
@@ -439,7 +453,7 @@ export default {
       :show-work-item-current-user-todos="showWorkItemCurrentUserTodos"
       :parent-work-item-confidentiality="parentWorkItemConfidentiality"
       :update-in-progress="updateInProgress"
-      :full-path="fullPath"
+      :full-path="workItemFullPath"
       :is-modal="isModal"
       :work-item="workItem"
       :is-sticky-header-showing="isStickyHeaderShowing"
@@ -459,21 +473,28 @@ export default {
         </gl-alert>
       </section>
       <section :class="workItemBodyClass">
+        <div :class="modalCloseButtonClass">
+          <gl-button
+            v-if="isModal"
+            class="gl-ml-auto"
+            category="tertiary"
+            data-testid="work-item-close"
+            icon="close"
+            :aria-label="__('Close')"
+            @click="$emit('close')"
+          />
+        </div>
         <work-item-loading v-if="workItemLoading" />
-        <template v-else>
-          <div class="gl-sm-display-none! gl-display-flex">
-            <gl-button
-              v-if="isModal"
-              class="gl-ml-auto"
-              category="tertiary"
-              data-testid="work-item-close"
-              icon="close"
-              :aria-label="__('Close')"
-              @click="$emit('close')"
-            />
-          </div>
+        <gl-empty-state
+          v-else-if="error"
+          :title="$options.i18n.fetchErrorTitle"
+          :description="error"
+          :svg-path="noAccessSvgPath"
+          :svg-height="null"
+        />
+        <div v-else data-testid="detail-wrapper">
           <div
-            class="gl-display-block gl-sm-display-flex! gl-align-items-flex-start gl-flex-direction-row gl-gap-3 gl-pt-3"
+            class="gl-block sm:!gl-flex gl-align-items-flex-start gl-flex-direction-row gl-gap-3 gl-pt-3"
           >
             <work-item-ancestors v-if="parentWorkItem" :work-item="workItem" class="gl-mb-1" />
             <div v-if="!error" :class="titleClassHeader" data-testid="work-item-type">
@@ -501,20 +522,20 @@ export default {
                 v-if="showWorkItemCurrentUserTodos"
                 :work-item-id="workItem.id"
                 :work-item-iid="workItemIid"
-                :work-item-fullpath="fullPath"
+                :work-item-fullpath="workItemFullPath"
                 :current-user-todos="currentUserTodos"
                 @error="updateError = $event"
               />
               <work-item-notifications-widget
                 v-if="newTodoAndNotificationsEnabled"
-                :full-path="fullPath"
+                :full-path="workItemFullPath"
                 :work-item-id="workItem.id"
                 :subscribed-to-notifications="workItemNotificationsSubscribed"
                 :can-update="canUpdate"
                 @error="updateError = $event"
               />
               <work-item-actions
-                :full-path="fullPath"
+                :full-path="workItemFullPath"
                 :work-item-id="workItem.id"
                 :hide-subscribe="newTodoAndNotificationsEnabled"
                 :subscribed-to-notifications="workItemNotificationsSubscribed"
@@ -539,7 +560,7 @@ export default {
             </div>
             <gl-button
               v-if="isModal"
-              class="gl-display-none gl-sm-display-block!"
+              class="gl-display-none sm:!gl-block"
               category="tertiary"
               data-testid="work-item-close"
               icon="close"
@@ -560,7 +581,7 @@ export default {
             />
             <work-item-created-updated
               v-if="!editMode"
-              :full-path="fullPath"
+              :full-path="workItemFullPath"
               :work-item-iid="workItemIid"
               :update-in-progress="updateInProgress"
             />
@@ -570,7 +591,7 @@ export default {
               <work-item-description
                 v-if="hasDescriptionWidget"
                 :edit-mode="editMode"
-                :full-path="fullPath"
+                :full-path="workItemFullPath"
                 :work-item-id="workItem.id"
                 :work-item-iid="workItem.iid"
                 :update-in-progress="updateInProgress"
@@ -582,7 +603,7 @@ export default {
               <work-item-award-emoji
                 v-if="workItemAwardEmoji"
                 :work-item-id="workItem.id"
-                :work-item-fullpath="fullPath"
+                :work-item-fullpath="workItemFullPath"
                 :award-emoji="workItemAwardEmoji.awardEmoji"
                 :work-item-iid="workItemIid"
                 @error="updateError = $event"
@@ -596,15 +617,16 @@ export default {
               :class="{ 'is-modal': isModal }"
             >
               <work-item-attributes-wrapper
-                :full-path="fullPath"
+                :full-path="workItemFullPath"
                 :work-item="workItem"
+                :group-path="groupPath"
                 @error="updateError = $event"
               />
             </aside>
 
             <work-item-tree
               v-if="showWorkItemTree"
-              :full-path="fullPath"
+              :full-path="workItemFullPath"
               :work-item-type="workItemType"
               :parent-work-item-type="workItem.workItemType.name"
               :work-item-id="workItem.id"
@@ -619,13 +641,13 @@ export default {
               v-if="workItemLinkedItems"
               :work-item-id="workItem.id"
               :work-item-iid="workItemIid"
-              :work-item-full-path="fullPath"
+              :work-item-full-path="workItemFullPath"
               :work-item-type="workItem.workItemType.name"
               @showModal="openInModal"
             />
             <work-item-notes
               v-if="workItemNotes"
-              :full-path="fullPath"
+              :full-path="workItemFullPath"
               :work-item-id="workItem.id"
               :work-item-iid="workItem.iid"
               :work-item-type="workItemType"
@@ -641,15 +663,8 @@ export default {
               @has-notes="updateHasNotes"
               @openReportAbuse="openReportAbuseDrawer"
             />
-            <gl-empty-state
-              v-if="error"
-              :title="$options.i18n.fetchErrorTitle"
-              :description="error"
-              :svg-path="noAccessSvgPath"
-              :svg-height="null"
-            />
           </div>
-        </template>
+        </div>
       </section>
     </section>
     <work-item-detail-modal

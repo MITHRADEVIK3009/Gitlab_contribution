@@ -120,6 +120,11 @@ module EE
       scope :with_deletion_schedule, -> { preload(deletion_schedule: :deleting_user) }
       scope :with_deletion_schedule_only, -> { preload(:deletion_schedule) }
 
+      scope :by_marked_for_deletion_on, ->(marked_for_deletion_on) do
+        joins(:deletion_schedule)
+          .where(group_deletion_schedules: { marked_for_deletion_on: marked_for_deletion_on })
+      end
+
       scope :with_saml_provider, -> { preload(:saml_provider) }
       scope :with_saml_group_links, -> { joins(:saml_group_links) }
 
@@ -254,6 +259,10 @@ module EE
       def work_item_sync_to_epic_enabled?
         ::Feature.enabled?(:sync_work_item_to_epic, self, type: :wip)
       end
+    end
+
+    def epic_and_work_item_labels_unification_enabled?
+      ::Feature.enabled?(:epic_and_work_item_labels_unification, self, type: :wip)
     end
 
     override :supports_saved_replies?

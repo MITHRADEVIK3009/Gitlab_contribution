@@ -9,7 +9,7 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
     let(:current_user) { build_stubbed(:user) }
 
     let(:event_context) { { user: current_user } }
-    let(:event_name) { 'code_suggestions_requested' }
+    let(:event_name) { 'code_suggestion_shown_in_ide' }
 
     before do
       stub_application_setting(use_clickhouse_for_analytics: true)
@@ -27,13 +27,12 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
       track_event
     end
 
-    context 'when :ai_tracking_data_gathering feature flag is disabled' do
-      before do
-        stub_feature_flags(ai_tracking_data_gathering: false)
-      end
+    context 'when extra arguments are present in the context' do
+      let(:event_context) { { user: current_user, extra1: 'bar', extra2: 'baz' } }
 
-      it 'does not create new events' do
-        expect(Ai::CodeSuggestionsUsage).not_to receive(:new)
+      it 'ignores extra arguments' do
+        expect(Ai::CodeSuggestionsUsage).to receive(:new).with({ event: event_name, user: current_user })
+                                                         .once.and_call_original
 
         track_event
       end

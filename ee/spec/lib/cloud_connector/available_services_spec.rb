@@ -5,12 +5,57 @@ require 'spec_helper'
 RSpec.describe CloudConnector::AvailableServices, feature_category: :cloud_connector do
   before do
     described_class.clear_memoization(:access_data_reader)
+    described_class.clear_memoization(:available_services)
   end
 
   context 'when .com', :saas do
-    it 'includes GitlabCom::AccessDataReader' do
+    it 'includes SelfSigned::AccessDataReader' do
       expect(described_class.access_data_reader)
-        .to be_a_kind_of(CloudConnector::GitlabCom::AccessDataReader)
+        .to be_a_kind_of(CloudConnector::SelfSigned::AccessDataReader)
+    end
+  end
+
+  context 'when the ai gateway service is self hosted' do
+    it 'includes SelfManaged::AccessDataReader if the feature is used after the cut-off date' do
+      travel_to(Ai::SelfHostedModel::CUTOFF_DATE + 1.day) do
+        expect(described_class.access_data_reader)
+          .to be_a_kind_of(CloudConnector::SelfManaged::AccessDataReader)
+      end
+    end
+
+    context 'when the feature is used before the cut-off date' do
+      around do |example|
+        travel_to(Ai::SelfHostedModel::CUTOFF_DATE - 1.day) do
+          example.run
+        end
+      end
+
+      it 'includes SelfManaged::AccessDataReader if CLOUD_CONNECTOR_SELF_SIGN_TOKENS is disabled' do
+        expect(described_class.access_data_reader)
+          .to be_a_kind_of(CloudConnector::SelfManaged::AccessDataReader)
+      end
+
+      context 'when CLOUD_CONNECTOR_SELF_SIGN_TOKENS is enabled' do
+        before do
+          stub_env('CLOUD_CONNECTOR_SELF_SIGN_TOKENS', '1')
+        end
+
+        it 'includes SelfSigned::AccessDataReader' do
+          expect(described_class.access_data_reader)
+            .to be_a_kind_of(CloudConnector::SelfSigned::AccessDataReader)
+        end
+
+        context 'when ai_custom_model is disabled' do
+          before do
+            stub_feature_flags(ai_custom_model: false)
+          end
+
+          it 'returns false' do
+            expect(described_class.access_data_reader)
+              .to be_a_kind_of(CloudConnector::SelfManaged::AccessDataReader)
+          end
+        end
+      end
     end
   end
 
@@ -21,7 +66,7 @@ RSpec.describe CloudConnector::AvailableServices, feature_category: :cloud_conne
     end
   end
 
-  describe '.find_by_name', :redis do
+  describe '.find_by_name' do
     it 'reads available service' do
       available_services = { duo_chat: CloudConnector::BaseAvailableServiceData.new(:duo_chat, nil, nil) }
       expect(described_class.access_data_reader).to receive(:read_available_services).and_return(available_services)
@@ -43,7 +88,7 @@ RSpec.describe CloudConnector::AvailableServices, feature_category: :cloud_conne
     end
   end
 
-  describe '#available_services', :redis do
+  describe '#available_services' do
     subject(:available_services) { described_class.available_services }
 
     it 'caches the available services' do

@@ -47,6 +47,9 @@ class Project < ApplicationRecord
   include CrossDatabaseIgnoredTables
   include UseSqlFunctionForPrimaryKeyLookups
   include Importable
+  include SafelyChangeColumnDefault
+
+  columns_changing_default :organization_id
 
   ignore_column :emails_disabled, remove_with: '16.3', remove_after: '2023-08-22'
 
@@ -367,10 +370,18 @@ class Project < ApplicationRecord
 
   has_many :users, -> { allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/422405") },
     through: :project_members
+
   has_many :maintainers,
     -> do
       allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/422405")
         .where(members: { access_level: Gitlab::Access::MAINTAINER })
+    end,
+    through: :project_members,
+    source: :user
+
+  has_many :owners_and_maintainers,
+    -> do
+      where(members: { access_level: [Gitlab::Access::OWNER, Gitlab::Access::MAINTAINER] })
     end,
     through: :project_members,
     source: :user
@@ -539,6 +550,8 @@ class Project < ApplicationRecord
     delegate :job_token_scope_enabled, :job_token_scope_enabled=, prefix: :ci_outbound
 
     with_options prefix: :ci do
+      delegate :pipeline_variables_minimum_override_role, :pipeline_variables_minimum_override_role=
+      delegate :push_repository_for_job_token_allowed, :push_repository_for_job_token_allowed=
       delegate :default_git_depth, :default_git_depth=
       delegate :forward_deployment_enabled, :forward_deployment_enabled=
       delegate :forward_deployment_rollback_allowed, :forward_deployment_rollback_allowed=
@@ -651,6 +664,8 @@ class Project < ApplicationRecord
   # Sometimes queries (e.g. using CTEs) require explicit disambiguation with table name
   scope :projects_order_id_asc, -> { reorder(self.arel_table['id'].asc) }
   scope :projects_order_id_desc, -> { reorder(self.arel_table['id'].desc) }
+  scope :sorted_by_storage_size_asc, -> { order_by_storage_size(:asc) }
+  scope :sorted_by_storage_size_desc, -> { order_by_storage_size(:desc) }
   scope :order_by_storage_size, ->(direction) do
     build_keyset_order_on_joined_column(
       scope: joins(:statistics),
@@ -989,10 +1004,10 @@ class Project < ApplicationRecord
 
     def sort_by_attribute(method)
       case method.to_s
+      when 'storage_size_asc'
+        sorted_by_storage_size_asc
       when 'storage_size_desc'
-        # storage_size is a joined column so we need to
-        # pass a string to avoid AR adding the table name
-        reorder('project_statistics.storage_size DESC, projects.id DESC')
+        sorted_by_storage_size_desc
       when 'latest_activity_desc'
         sorted_by_updated_desc
       when 'latest_activity_asc'
@@ -2387,6 +2402,8 @@ class Project < ApplicationRecord
       :started
     elsif export_file_exists?
       :finished
+    elsif export_failed?
+      :failed
     else
       :none
     end
@@ -2401,6 +2418,12 @@ class Project < ApplicationRecord
   def export_enqueued?
     strong_memoize(:export_enqueued) do
       ::Projects::ExportJobFinder.new(self, { status: :queued }).execute.present?
+    end
+  end
+
+  def export_failed?
+    strong_memoize(:export_failed) do
+      ::Projects::ExportJobFinder.new(self, { status: :failed }).execute.present?
     end
   end
 
@@ -3096,6 +3119,18 @@ class Project < ApplicationRecord
     return false unless ci_cd_settings
 
     ci_cd_settings.restrict_user_defined_variables?
+  end
+
+  def override_pipeline_variables_allowed?(access_level)
+    return false unless ci_cd_settings
+
+    ci_cd_settings.override_pipeline_variables_allowed?(access_level)
+  end
+
+  def ci_push_repository_for_job_token_allowed?
+    return false unless ci_cd_settings
+
+    ci_cd_settings.push_repository_for_job_token_allowed?
   end
 
   def keep_latest_artifacts_available?

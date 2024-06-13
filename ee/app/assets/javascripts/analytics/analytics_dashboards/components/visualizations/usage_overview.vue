@@ -1,6 +1,7 @@
 <script>
 import { compact } from 'lodash';
 import { GlAvatar, GlIcon, GlTooltipDirective } from '@gitlab/ui';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import { s__, __, sprintf } from '~/locale';
 import dateFormat, { masks } from '~/lib/dateformat';
 import SingleStat from './single_stat.vue';
@@ -50,6 +51,16 @@ export default {
     const { tooltip, lastUpdated } = this.$options.i18n;
     const text = `${tooltip}${recordedAt ? sprintf(lastUpdated, { recordedAt }) : ''}`;
     this.$emit('showTooltip', text);
+
+    if (!this.overviewCountsAggregationEnabled) {
+      const { description, descriptionLink, backgroundAggregationNoData } = this.$options.i18n;
+      this.$emit('set-alerts', {
+        title: this.$options.i18n.backgroundAggregationWarningTitle,
+        description: backgroundAggregationNoData,
+        warnings: [{ description, link: descriptionLink }],
+        canRetry: false,
+      });
+    }
   },
   methods: {
     displayValue(value) {
@@ -62,6 +73,14 @@ export default {
       'Analytics|Statistics on namespace usage. Usage data is a cumulative count, and updated monthly.',
     ),
     lastUpdated: s__('Analytics| Last updated: %{recordedAt}'),
+    backgroundAggregationWarningTitle: s__('DORA4Metrics|Background aggregation not enabled'),
+    description: s__(
+      'DORA4Metrics|To see usage overview, you must %{linkStart}enable background aggregation%{linkEnd}.',
+    ),
+    descriptionLink: helpPagePath('user/analytics/value_streams_dashboard.html', {
+      anchor: 'enable-or-disable-overview-background-aggregation',
+    }),
+    backgroundAggregationNoData: __('No data available'),
   },
 };
 </script>
@@ -83,12 +102,11 @@ export default {
       />
 
       <div class="gl-leading-20">
-        <span
-          class="gl-display-block gl-mb-1 gl-font-base gl-font-weight-normal gl-text-gray-700"
-          >{{ data.namespace.namespaceType }}</span
-        >
+        <span class="gl-block gl-mb-1 gl-font-base gl-font-normal gl-text-gray-700">{{
+          data.namespace.namespaceType
+        }}</span>
         <div class="gl-display-flex gl-align-items-center gl-gap-2">
-          <span class="gl-font-size-h2 gl-font-weight-bold gl-text-gray-900 gl-truncate-end">{{
+          <span class="gl-font-size-h2 gl-font-bold gl-text-gray-900 gl-truncate-end">{{
             data.namespace.fullName
           }}</span>
           <gl-icon

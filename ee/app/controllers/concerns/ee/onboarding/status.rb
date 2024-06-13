@@ -25,6 +25,13 @@ module EE
         subscription: 'subscription'
       }.freeze
 
+      REGISTRATION_KLASSES = {
+        REGISTRATION_TYPE[:free] => ::Onboarding::FreeRegistration,
+        REGISTRATION_TYPE[:trial] => ::Onboarding::TrialRegistration,
+        REGISTRATION_TYPE[:invite] => ::Onboarding::InviteRegistration,
+        REGISTRATION_TYPE[:subscription] => ::Onboarding::SubscriptionRegistration
+      }.freeze
+
       module ClassMethods
         def enabled?
           ::Gitlab::Saas.feature_available?(:onboarding)
@@ -33,6 +40,16 @@ module EE
 
       def self.prepended(base)
         base.singleton_class.prepend ClassMethods
+      end
+
+      attr_reader :registration_type
+
+      delegate :redirect_to_company_form?, to: :registration_type
+
+      def initialize(*)
+        super
+
+        @registration_type = calculate_registration_type_klass
       end
 
       def continue_full_onboarding?
@@ -44,10 +61,6 @@ module EE
 
       def joining_a_project?
         ::Gitlab::Utils.to_boolean(params[:joining_project], default: false)
-      end
-
-      def redirect_to_company_form?
-        trial? || converted_to_automatic_trial?
       end
 
       def convert_to_automatic_trial?
@@ -63,8 +76,6 @@ module EE
       end
 
       def trial?
-        # TODO: As the next step in https://gitlab.com/gitlab-org/gitlab/-/issues/435746, we can remove the
-        # the params and stored location considerations as we will be fully driving off the db registration_type.
         return false unless enabled?
 
         user.onboarding_status_registration_type == REGISTRATION_TYPE[:trial]
@@ -94,29 +105,14 @@ module EE
       end
 
       def group_creation_tracking_label
-        return TRACKING_LABEL[:trial] if trial_onboarding_flow? || trial?
+        return TRACKING_LABEL[:trial] if trial?
 
         TRACKING_LABEL[:free]
-      end
-
-      def onboarding_tracking_label
-        return TRACKING_LABEL[:trial] if trial_onboarding_flow?
-
-        TRACKING_LABEL[:free]
-      end
-
-      def trial_onboarding_flow?
-        # This only comes from the submission of the company form.
-        # It is then passed around to creating group/project
-        # and then back to welcome controller for the
-        # continuous getting started action.
-        ::Gitlab::Utils.to_boolean(params[:trial_onboarding_flow], default: false)
       end
 
       def setup_for_company?
         ::Gitlab::Utils.to_boolean(params.dig(:user, :setup_for_company), default: false)
       end
-      alias_method :converted_to_automatic_trial?, :setup_for_company?
 
       def enabled?
         self.class.enabled?
@@ -137,7 +133,7 @@ module EE
       end
 
       def company_lead_product_interaction
-        if trial? && trial_from_the_beginning?
+        if initial_trial?
           PRODUCT_INTERACTION[:trial]
         else
           # Due to this only being called in an area where only trials reach,
@@ -146,7 +142,7 @@ module EE
         end
       end
 
-      def trial_from_the_beginning?
+      def initial_trial?
         user.onboarding_status_initial_registration_type == REGISTRATION_TYPE[:trial]
       end
 
@@ -172,6 +168,10 @@ module EE
       private
 
       attr_reader :params, :session
+
+      def calculate_registration_type_klass
+        REGISTRATION_KLASSES.fetch(user&.onboarding_status_registration_type, ::Onboarding::FreeRegistration)
+      end
 
       def subscription_from_stored_location?
         base_stored_user_location_path == ::Gitlab::Routing.url_helpers.new_subscriptions_path

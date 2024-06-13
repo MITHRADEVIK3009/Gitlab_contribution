@@ -55,7 +55,7 @@ export default {
     },
 
     time() {
-      return this.state === 'detected'
+      return this.state === 'detected' && !this.isVulnerabilityScanner
         ? this.vulnerability.pipeline?.createdAt
         : this.vulnerability[`${this.state}At`];
     },
@@ -63,6 +63,9 @@ export default {
     statusText() {
       switch (this.state) {
         case 'detected':
+          if (this.isVulnerabilityScanner) {
+            return s__('VulnerabilityManagement|%{statusStart}Detected%{statusEnd} · %{timeago}');
+          }
           return s__(
             'VulnerabilityManagement|%{statusStart}Detected%{statusEnd} · %{timeago} in pipeline %{pipelineLink}',
           );
@@ -99,6 +102,9 @@ export default {
     dismissalReasonText() {
       return DISMISSAL_REASONS[this.dismissalReason];
     },
+    isVulnerabilityScanner() {
+      return this.vulnerability.scanner?.isVulnerabilityScanner;
+    },
   },
 };
 </script>
@@ -109,12 +115,10 @@ export default {
     <!-- there are cases in which `time` is undefined (e.g.: manually submitted vulnerabilities in "needs triage" state) -->
     <gl-sprintf v-else-if="time" :message="statusText">
       <template #status="{ content }">
-        <span :class="{ 'gl-font-weight-bold': isStatusBolded }" data-testid="status">{{
-          content
-        }}</span>
+        <span :class="{ 'gl-font-bold': isStatusBolded }" data-testid="status">{{ content }}</span>
       </template>
       <template #dismissalReason>
-        <span :class="{ 'gl-font-weight-bold': isStatusBolded }" data-testid="dismissal-reason">{{
+        <span :class="{ 'gl-font-bold': isStatusBolded }" data-testid="dismissal-reason">{{
           dismissalReasonText
         }}</span>
       </template>
@@ -128,7 +132,7 @@ export default {
           :href="user.web_url"
           :data-user-id="user.id"
           :data-username="user.username"
-          class="js-user-link gl-font-weight-bold gl-ml-2"
+          class="js-user-link gl-font-bold gl-ml-2"
         >
           <gl-avatar-labeled :src="user.avatar_url" :label="user.name" :size="24" />
         </gl-avatar-link>

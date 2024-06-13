@@ -13,7 +13,7 @@ module Analytics
         is_project: is_project.to_s,
         is_group: is_group.to_s,
         dashboard_project: analytics_dashboard_pointer_project(namespace)&.to_json,
-        can_configure_dashboards_project: can_configure_dashboards_project?(namespace).to_s,
+        can_configure_project_settings: can_configure_project_settings?(namespace).to_s,
         can_select_gitlab_managed_provider: can_select_gitlab_managed_provider?(namespace).to_s,
         managed_cluster_purchased: managed_cluster_purchased?(namespace).to_s,
         tracking_key: can_read_product_analytics && is_project ? tracking_key(namespace) : nil,
@@ -76,7 +76,6 @@ module Analytics
 
     def product_analytics_enabled?(project)
       ::ProductAnalytics::Settings.for_project(project).enabled? &&
-        ::Feature.enabled?(:product_analytics_dashboards, project) &&
         project.licensed_feature_available?(:product_analytics) &&
         can?(current_user, :read_product_analytics, project)
     end
@@ -88,7 +87,7 @@ module Analytics
       false
     end
 
-    def can_configure_dashboards_project?(namespace)
+    def can_configure_project_settings?(namespace)
       return false unless project?(namespace)
 
       can?(current_user, :admin_project, namespace)
@@ -96,9 +95,7 @@ module Analytics
 
     def can_select_gitlab_managed_provider?(project)
       return false unless project?(project)
-
-      return false unless ::Feature.enabled?(:product_analytics_billing, project.root_ancestor) &&
-        ::Feature.disabled?(:product_analytics_billing_override, project.root_ancestor)
+      return false unless ::Feature.enabled?(:product_analytics_billing, project.root_ancestor)
 
       # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- GitLab-managed provider is currently ONLY available on .com
       Gitlab::CurrentSettings.should_check_namespace_plan?
@@ -108,10 +105,8 @@ module Analytics
     def managed_cluster_purchased?(project)
       return false unless project?(project)
 
-      return false unless ::Feature.enabled?(:product_analytics_billing, project.root_ancestor) &&
-        ::Feature.disabled?(:product_analytics_billing_override, project.root_ancestor)
-
-      ::GitlabSubscriptions::AddOnPurchase.active.for_product_analytics.by_namespace_id(project.root_ancestor.id).any?
+      ::Feature.enabled?(:product_analytics_billing_override, project.root_ancestor) ||
+        ::GitlabSubscriptions::AddOnPurchase.active.for_product_analytics.by_namespace_id(project.root_ancestor.id).any?
     end
 
     def project_dashboard_pointer(project)

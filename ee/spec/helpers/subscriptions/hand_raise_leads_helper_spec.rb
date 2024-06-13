@@ -28,9 +28,8 @@ RSpec.describe Subscriptions::HandRaiseLeadsHelper, feature_category: :acquisiti
       result = {
         glm_content: 'trial_discover_page',
         cta_tracking: {
-          track_action: 'click_contact_sales',
-          track_label: 'trial_expired',
-          track_experiment: :trial_discover_page
+          action: 'click_contact_sales',
+          label: 'trial_expired'
         }.to_json,
         button_attributes: {
           variant: 'confirm',
@@ -40,6 +39,54 @@ RSpec.describe Subscriptions::HandRaiseLeadsHelper, feature_category: :acquisiti
       }
 
       expect(helper.discover_page_hand_raise_lead_data(build_stubbed(:group))).to eq(result)
+    end
+  end
+
+  describe '#free_plan_billing_hand_raise_lead_data' do
+    it 'provides the expected dataset' do
+      result = {
+        glm_content: 'billing-group',
+        button_text: s_("BillingPlans|Talk to an expert"),
+        cta_tracking: { action: 'click_button' }.to_json,
+        button_attributes: {
+          category: 'secondary',
+          class: 'gl-vertical-align-text-bottom'
+        }.to_json
+      }
+
+      expect(helper.free_plan_billing_hand_raise_lead_data).to eq(result)
+    end
+  end
+
+  describe '#code_suggestions_billing_card_hand_raise_lead_data' do
+    it 'provides the expected dataset' do
+      result = {
+        glm_content: 'code-suggestions',
+        product_interaction: 'Requested Contact-Duo Pro Add-On',
+        cta_tracking: {
+          action: 'click_button',
+          label: 'code_suggestions_hand_raise_lead_form'
+        }.to_json,
+        button_attributes: {
+          'data-testid': 'code-suggestions-hand-raise-lead-button',
+          category: 'tertiary',
+          variant: 'confirm'
+        }.to_json
+      }
+
+      expect(helper.code_suggestions_billing_card_hand_raise_lead_data).to eq(result)
+    end
+  end
+
+  describe '#billing_action_hand_raise_lead_data' do
+    it 'provides the expected dataset' do
+      result = {
+        glm_content: 'billing-group',
+        cta_tracking: { action: 'click_link', property: 'code' }.to_json,
+        button_attributes: {}.to_json
+      }
+
+      expect(helper.billing_action_hand_raise_lead_data('code')).to eq(result)
     end
   end
 end

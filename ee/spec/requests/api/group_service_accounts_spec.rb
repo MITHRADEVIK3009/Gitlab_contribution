@@ -6,6 +6,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
   let_it_be(:organization) { create(:organization) }
   let_it_be(:user) { create(:user) }
   let(:group) { create(:group, organization: organization) }
+  let(:subgroup) { create(:group, :private, parent: group) }
   let(:service_account_user) { create(:user, :service_account) }
 
   before do
@@ -13,10 +14,172 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
     service_account_user.save!
   end
 
+  RSpec.shared_examples "service account user deletion" do
+    it "marks user for deletion", :sidekiq_inline do
+      perform_enqueued_jobs { delete api(path, admin, admin_mode: true) }
+
+      expect(response).to have_gitlab_http_status(:no_content)
+      expect(Users::GhostUserMigration.where(user: service_account_user, initiator_user: admin)).to exist
+    end
+
+    context "when sole owner of a group" do
+      let!(:new_group) { create(:group, owners: service_account_user) }
+
+      context "when hard delete disabled" do
+        it "does not mark  user for deletion" do
+          perform_enqueued_jobs { delete api(path, admin, admin_mode: true) }
+          expect(service_account_user.blocked?).to eq(false)
+          expect(Users::GhostUserMigration.where(user: service_account_user, initiator_user: admin,
+            hard_delete: false)).not_to exist
+          expect(response).to have_gitlab_http_status(:conflict)
+        end
+      end
+
+      context "when hard delete enabled" do
+        let!(:another_group) { create(:group, owners: service_account_user) }
+
+        it "marks user for deletion and group is deleted", :sidekiq_inline do
+          perform_enqueued_jobs do
+            delete api("/groups/#{group_id}/service_accounts/#{service_account_user.id}?hard_delete=true", admin,
+              admin_mode: true)
+          end
+          expect(response).to have_gitlab_http_status(:no_content)
+          expect(Users::GhostUserMigration.where(user: service_account_user, initiator_user: admin,
+            hard_delete: true)).to exist
+          expect(service_account_user.reload.blocked?).to eq(true)
+          expect(Group.exists?(another_group.id)).to eq(false)
+        end
+
+        context "when there is a subgroup" do
+          let(:parent_group) { create(:group) }
+          let(:subgroup) { create(:group, parent: parent_group) }
+
+          before do
+            parent_group.add_owner(create(:user))
+            subgroup.add_owner(user)
+          end
+
+          it "marks only user for deletion and group is not deleted", :sidekiq_inline do
+            perform_enqueued_jobs do
+              delete api("/groups/#{group_id}/service_accounts/#{service_account_user.id}?hard_delete=true", admin,
+                admin_mode: true)
+            end
+            expect(response).to have_gitlab_http_status(:no_content)
+            expect(Group.exists?(subgroup.id)).to eq(true)
+            expect(Users::GhostUserMigration.where(user: service_account_user, initiator_user: admin,
+              hard_delete: true)).to exist
+            expect(service_account_user.reload.blocked?).to eq(true)
+          end
+        end
+      end
+    end
+
+    it "fails for unauthenticated user" do
+      perform_enqueued_jobs { delete api(path) }
+      expect(service_account_user.reload.blocked?).to eq(false)
+      expect(response).to have_gitlab_http_status(:unauthorized)
+    end
+
+    it "returns 404 for non-existing user" do
+      perform_enqueued_jobs do
+        delete api("/groups/#{group_id}/service_accounts/#{non_existing_record_id}", admin, admin_mode: true)
+      end
+
+      expect(response).to have_gitlab_http_status(:not_found)
+      expect(json_response['message']).to eq('404 User Not Found')
+    end
+
+    it "returns a 400 for invalid ID" do
+      perform_enqueued_jobs { delete api("/groups/#{group_id}/service_accounts/ASDF", admin, admin_mode: true) }
+
+      expect(response).to have_gitlab_http_status(:bad_request)
+    end
+
+    context "when hard delete disabled" do
+      it "moves contributions to the ghost user", :sidekiq_might_not_need_inline do
+        perform_enqueued_jobs { delete api(path, admin, admin_mode: true) }
+
+        expect(response).to have_gitlab_http_status(:no_content)
+        expect(issue.reload).to be_persisted
+        expect(Users::GhostUserMigration.where(user: service_account_user, initiator_user: admin,
+          hard_delete: false)).to exist
+        expect(service_account_user.reload.blocked?).to eq(true)
+      end
+    end
+
+    context "when hard delete enabled" do
+      it "removes contributions", :sidekiq_might_not_need_inline do
+        perform_enqueued_jobs do
+          delete api("/groups/#{group_id}/service_accounts/#{service_account_user.id}?hard_delete=true", admin,
+            admin_mode: true)
+        end
+
+        expect(response).to have_gitlab_http_status(:no_content)
+        expect(Users::GhostUserMigration.where(user: service_account_user, initiator_user: admin,
+          hard_delete: true)).to exist
+      end
+    end
+  end
+
   describe "POST /groups/:id/service_accounts" do
     subject(:perform_request) { post api("/groups/#{group_id}/service_accounts", user), params: params }
 
     let_it_be(:params) { {} }
+
+    context 'when Self-managed' do
+      before do
+        stub_licensed_features(service_accounts: true)
+        allow(License).to receive(:current).and_return(license)
+      end
+
+      context 'when the feature is licensed' do
+        let(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+
+        context 'when current user is an admin', :enable_admin_mode do
+          let_it_be(:user) { create(:admin) }
+
+          context 'when the group exists' do
+            let(:group_id) { group.id }
+
+            it "creates user with service_account user type" do
+              perform_request
+
+              expect(response).to have_gitlab_http_status(:created)
+              expect(json_response.keys).to match_array(%w[id name username])
+
+              user = User.find(json_response['id'])
+
+              expect(user.username).to start_with("service_account_group_#{group_id}")
+              expect(user.namespace.organization).to eq(organization)
+              expect(user.user_type).to eq('service_account')
+            end
+
+            context 'for subgroup' do
+              let(:group_id) { subgroup.id }
+
+              it 'returns error' do
+                perform_request
+
+                expect(response).to have_gitlab_http_status(:bad_request)
+                expect(json_response['message']).to include(
+                  s_('ServiceAccount|User does not have permission to create a service account in this namespace.')
+                )
+              end
+            end
+          end
+
+          context 'when the group does not exist' do
+            let(:group_id) { non_existing_record_id }
+
+            it "returns error" do
+              perform_request
+
+              expect(response).to have_gitlab_http_status(:not_found)
+            end
+          end
+        end
+      end
+    end
 
     context 'when on GitLab.com', :saas do
       before do
@@ -36,13 +199,17 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
           context 'when the group exists' do
             let(:group_id) { group.id }
 
-            it "creates user with user type service_account_user" do
+            it "creates user with service_account user type" do
               perform_request
 
               expect(response).to have_gitlab_http_status(:created)
-              expect(json_response['username']).to start_with("service_account_group_#{group_id}")
               expect(json_response.keys).to match_array(%w[id name username])
-              expect(User.find(json_response['id']).namespace.organization).to eq(organization)
+
+              user = User.find(json_response['id'])
+
+              expect(user.username).to start_with("service_account_group_#{group_id}")
+              expect(user.namespace.organization).to eq(organization)
+              expect(user.user_type).to eq('service_account')
             end
 
             context 'when params are provided' do
@@ -86,6 +253,19 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
               perform_request
 
               expect(response).to have_gitlab_http_status(:bad_request)
+            end
+
+            context 'for subgroup' do
+              let(:group_id) { subgroup.id }
+
+              it 'returns error' do
+                perform_request
+
+                expect(response).to have_gitlab_http_status(:bad_request)
+                expect(json_response['message']).to include(
+                  s_('ServiceAccount|User does not have permission to create a service account in this namespace.')
+                )
+              end
             end
           end
 
@@ -136,6 +316,195 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
 
         it "returns error" do
           perform_request
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+    end
+  end
+
+  describe "GET /groups/:id/service_accounts" do
+    let(:group_id) { group.id }
+    let(:path) { "/groups/#{group_id}/service_accounts" }
+    let(:params) { {} }
+
+    subject(:perform_request) { get api(path, user), params: params }
+
+    before do
+      stub_licensed_features(service_accounts: true)
+    end
+
+    context 'when request is correct' do
+      let(:service_account_user2) { create(:user, :service_account) }
+      let(:regular_user) { create(:user) }
+
+      before do
+        service_account_user2.provisioned_by_group_id = group.id
+        regular_user.provisioned_by_group_id = group.id
+
+        regular_user.save!
+        service_account_user2.save!
+
+        group.add_owner(user)
+      end
+
+      it 'returns 200 status and service account users list' do
+        perform_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+
+        expect(response).to match_response_schema('public_api/v4/user/safes')
+        expect(json_response.size).to eq(2)
+
+        expect(json_response.pluck("id")).not_to include(regular_user.id)
+      end
+
+      context 'when order by is specified' do
+        let(:params) { { order_by: "username" } }
+        let(:username1) { "Auser" }
+        let(:username2) { "Buser" }
+
+        before do
+          service_account_user.username = username1
+          service_account_user2.username = username2
+          service_account_user.save!
+        end
+
+        it "returns ordered list by username in desc order" do
+          perform_request
+
+          expect(response).to match_response_schema('public_api/v4/user/safes')
+          expect(json_response.size).to eq(2)
+          expect_paginated_array_response(service_account_user2.id, service_account_user.id)
+        end
+
+        context "when sort order_by is specified" do
+          let(:params) { { order_by: "username", sort: "asc" } }
+
+          it "follows sorting order" do
+            perform_request
+
+            expect(response).to match_response_schema('public_api/v4/user/safes')
+            expect(json_response.size).to eq(2)
+            expect_paginated_array_response(service_account_user.id, service_account_user2.id)
+          end
+
+          it 'does not order by any other column than username and id' do
+            get api(path, user), params: { order_by: "name" }
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+          end
+        end
+      end
+
+      it_behaves_like 'an endpoint with keyset pagination', invalid_order: nil do
+        let(:first_record) { service_account_user2 }
+        let(:second_record) { service_account_user }
+        let(:api_call) { api(path, user) }
+      end
+    end
+
+    context 'when group does not exist' do
+      let(:group_id) { non_existing_record_id }
+
+      it "returns error" do
+        perform_request
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'when user is not group owner' do
+      before do
+        group.add_maintainer(user)
+      end
+
+      it "throws forbidden error" do
+        perform_request
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+
+    context 'when feature is not licensed' do
+      before do
+        stub_licensed_features(service_accounts: false)
+        group.add_owner(user)
+      end
+
+      it 'returns error' do
+        perform_request
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+  end
+
+  describe "DELETE /groups/:id/service_accounts/:user_id" do
+    let(:issue) { create(:issue, author: service_account_user) }
+    let(:group_id) { group.id }
+    let(:path) { "/groups/#{group_id}/service_accounts/#{service_account_user.id}" }
+    let(:admin) { create(:admin) }
+
+    before do
+      stub_licensed_features(service_accounts: true)
+    end
+
+    it_behaves_like 'DELETE request permissions for admin mode'
+
+    context 'when self-managed' do
+      it_behaves_like "service account user deletion"
+
+      it "is not available for non admin users" do
+        perform_enqueued_jobs { delete api(path, user) }
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+
+      context 'when feature is not licensed' do
+        let(:group_id) { group.id }
+
+        before do
+          stub_licensed_features(service_accounts: false)
+          group.add_owner(user)
+        end
+
+        it 'returns error' do
+          perform_enqueued_jobs { delete api(path, service_account_user) }
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+    end
+
+    context 'when .com', :saas do
+      it_behaves_like "service account user deletion"
+
+      it "is available for group owners", :sidekiq_inline do
+        group.add_owner(user)
+
+        perform_enqueued_jobs { delete api(path, user) }
+        expect(response).to have_gitlab_http_status(:no_content)
+        expect(Users::GhostUserMigration.where(user: service_account_user, initiator_user: user)).to exist
+      end
+
+      it "is not available to non group owners" do
+        group.add_maintainer(user)
+
+        perform_enqueued_jobs { delete api(path, user) }
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+
+      context 'when feature is not licensed' do
+        let(:group_id) { group.id }
+
+        before do
+          stub_licensed_features(service_accounts: false)
+          group.add_owner(user)
+        end
+
+        it 'returns error' do
+          perform_enqueued_jobs { delete api(path, service_account_user) }
 
           expect(response).to have_gitlab_http_status(:forbidden)
         end

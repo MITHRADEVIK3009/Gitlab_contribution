@@ -12,7 +12,7 @@ import { isEmpty, isNumber } from 'lodash';
 // eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
 
-import ItemWeight from 'ee/boards/components/issue_card_weight.vue';
+import ItemWeight from 'ee_component/issues/components/issue_weight.vue';
 import ItemDueDate from '~/boards/components/issue_due_date.vue';
 import { __ } from '~/locale';
 import { isScopedLabel } from '~/lib/utils/common_utils';
@@ -213,7 +213,7 @@ export default {
 <template>
   <div class="sortable-row gl-flex-grow-1">
     <div
-      class="item-body gl-display-flex gl-align-items-center gl-pl-3 gl-pr-2 gl-py-2 gl-mx-n2"
+      class="item-body gl-display-flex gl-align-items-center gl-pl-3 gl-pr-2 gl-py-2 -gl-mx-2"
       :class="{
         'item-logged-out': !userSignedIn,
         'item-closed': isClosed,
@@ -224,7 +224,7 @@ export default {
           <div class="item-title gl-display-flex gl-mb-0 gl-py-1">
             <gl-icon
               ref="stateIconMd"
-              class="gl-display-block gl-mr-3"
+              class="gl-block gl-mr-3"
               :class="stateIconClass"
               :name="stateIconName"
               :aria-label="stateText"
@@ -250,7 +250,7 @@ export default {
               :aria-label="item.title"
               :title="item.title"
               :href="computedPath"
-              class="sortable-link ws-normal gl-font-weight-bold"
+              class="sortable-link ws-normal gl-font-bold"
               >{{ item.title }}</gl-link
             >
           </div>
@@ -260,9 +260,9 @@ export default {
           >
             <span class="gl-mr-4 gl-mb-1">{{ itemHierarchy }}</span>
             <gl-tooltip v-if="isEpic" :target="() => $refs.countBadge">
-              <p v-if="allowSubEpics" class="gl-font-weight-bold gl-m-0">
+              <p v-if="allowSubEpics" class="gl-font-bold gl-m-0">
                 {{ __('Epics') }} &#8226;
-                <span class="gl-text-gray-400 gl-font-weight-normal"
+                <span class="gl-text-gray-400 gl-font-normal"
                   >{{
                     sprintf(__('%{openedEpics} open, %{closedEpics} closed'), {
                       openedEpics: item.descendantCounts && item.descendantCounts.openedEpics,
@@ -271,9 +271,9 @@ export default {
                   }}
                 </span>
               </p>
-              <p class="gl-font-weight-bold gl-m-0">
+              <p class="gl-font-bold gl-m-0">
                 {{ __('Issues') }} &#8226;
-                <span class="gl-text-gray-400 gl-font-weight-normal"
+                <span class="gl-text-gray-400 gl-font-normal"
                   >{{
                     sprintf(__('%{openedIssues} open, %{closedIssues} closed'), {
                       openedIssues: item.descendantCounts && item.descendantCounts.openedIssues,
@@ -319,8 +319,7 @@ export default {
             <item-weight
               v-if="hasWeight"
               :weight="item.weight"
-              class="item-weight gl-display-flex gl-align-items-center gl-mr-4! gl-mb-1"
-              tag-name="span"
+              class="item-weight gl-flex gl-items-center !gl-mr-4 gl-mb-1"
             />
 
             <item-assignees

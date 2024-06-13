@@ -1,6 +1,10 @@
 import { cloneDeep } from 'lodash';
 import { TEST_HOST } from 'helpers/test_constants';
 import { WORKSPACE_DESIRED_STATES, WORKSPACE_STATES } from 'ee/workspaces/common/constants';
+import {
+  AGENT_MAPPING_STATUS_MAPPED,
+  AGENT_MAPPING_STATUS_UNMAPPED,
+} from 'ee/workspaces/agent_mapping/constants';
 
 export const WORKSPACE = {
   __typename: 'Workspace',
@@ -338,10 +342,9 @@ export const GET_REMOTE_DEVELOPMENT_CLUSTER_AGENTS_QUERY_RESULT_TWO_AGENTS = {
 
 export const GET_AGENTS_WITH_MAPPING_STATUS_QUERY_RESULT = {
   data: {
-    group: {
+    namespace: {
       id: 'gid://gitlab/Group/81',
-      fullPath: 'gitlab-org/subgroup',
-      clusterAgents: {
+      mappedAgents: {
         nodes: [
           {
             id: 'gid://gitlab/Clusters::Agent/1',
@@ -351,24 +354,16 @@ export const GET_AGENTS_WITH_MAPPING_STATUS_QUERY_RESULT = {
               nameWithNamespace: 'GitLab Org / GitLab Agent One',
             },
           },
+        ],
+      },
+      unmappedAgents: {
+        nodes: [
           {
             id: 'gid://gitlab/Clusters::Agent/2',
             name: 'rootgroup-agent-2',
             project: {
               id: 'gid://gitlab/Project/102',
               nameWithNamespace: 'GitLab Org / GitLab Agent Two',
-            },
-          },
-        ],
-      },
-      remoteDevelopmentClusterAgents: {
-        nodes: [
-          {
-            id: 'gid://gitlab/Clusters::Agent/1',
-            name: 'rootgroup-agent',
-            project: {
-              id: 'gid://gitlab/Project/101',
-              nameWithNamespace: 'GitLab Org / GitLab Agent One',
             },
           },
         ],
@@ -402,3 +397,53 @@ export const WORKSPACE_UPDATE_MUTATION_RESULT = {
     },
   },
 };
+
+export const CREATE_CLUSTER_AGENT_MAPPING_MUTATION_RESULT = {
+  data: {
+    namespaceCreateRemoteDevelopmentClusterAgentMapping: {
+      clientMutationId: null,
+      errors: [],
+    },
+  },
+};
+
+export const CREATE_CLUSTER_AGENT_MAPPING_MUTATION_WITH_ERROR_RESULT = {
+  data: {
+    namespaceCreateRemoteDevelopmentClusterAgentMapping: {
+      clientMutationId: null,
+      errors: ['Namespace cluster agent mapping already exists'],
+    },
+  },
+};
+
+export const DELETE_CLUSTER_AGENT_MAPPING_MUTATION_RESULT = {
+  data: {
+    namespaceDeleteRemoteDevelopmentClusterAgentMapping: {
+      clientMutationId: null,
+      errors: [],
+    },
+  },
+};
+
+export const DELETE_CLUSTER_AGENT_MAPPING_MUTATION_WITH_ERROR_RESULT = {
+  data: {
+    namespaceDeleteRemoteDevelopmentClusterAgentMapping: {
+      clientMutationId: null,
+      errors: ['Namespace cluster agent mapping not found'],
+    },
+  },
+};
+
+export const MAPPED_CLUSTER_AGENT = {
+  id: 'gid://gitlab/Clusters::Agent/1',
+  name: 'rootgroup-agent',
+  mappingStatus: AGENT_MAPPING_STATUS_MAPPED,
+};
+
+export const UNMAPPED_CLUSTER_AGENT = {
+  id: 'gid://gitlab/Clusters::Agent/2',
+  name: 'rootgroup-agent-2',
+  mappingStatus: AGENT_MAPPING_STATUS_UNMAPPED,
+};
+
+export const NAMESPACE_ID = 'gid://gitlab/Group/81';

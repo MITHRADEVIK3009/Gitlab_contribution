@@ -289,6 +289,11 @@ module EE
           extension ::Gitlab::Graphql::Limit::FieldCallCount, limit: 1
         end
 
+        field :product_analytics_settings,
+          description: 'Project-level settings for product analytics.',
+          null: true,
+          resolver: ::Resolvers::Analytics::ProductAnalytics::ProjectSettingsResolver
+
         field :tracking_key, GraphQL::Types::String,
           null: true,
           description: 'Tracking key assigned to the project.',
@@ -412,6 +417,12 @@ module EE
           description: 'Saved reply in the project. Available only when feature flag ' \
                        '`group_saved_replies_flag` is enabled.',
           alpha: { milestone: '16.11' }
+
+        field :merge_trains,
+          ::Types::MergeTrains::TrainType.connection_type,
+          resolver: ::Resolvers::MergeTrains::TrainsResolver,
+          description: 'Merge trains available to the project. ',
+          alpha: { milestone: '17.1' }
       end
 
       def tracking_key

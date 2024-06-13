@@ -2,7 +2,6 @@
 
 require 'spec_helper'
 
-# noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
 RSpec.describe ::RemoteDevelopment::AgentConfig::Updater, feature_category: :remote_development do
   include ResultMatchers
 
@@ -99,7 +98,9 @@ RSpec.describe ::RemoteDevelopment::AgentConfig::Updater, feature_category: :rem
           .to eq(default_resources_per_workspace_container)
         expect(config_instance.max_resources_per_workspace.deep_symbolize_keys)
           .to eq(max_resources_per_workspace)
+        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
         expect(config_instance.workspaces_quota).to eq(saved_quota)
+        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
         expect(config_instance.workspaces_per_user_quota).to eq(saved_quota)
 
         expect(result)
@@ -116,7 +117,7 @@ RSpec.describe ::RemoteDevelopment::AgentConfig::Updater, feature_category: :rem
       context 'when enabled is not present in the config passed' do
         let(:config) { { remote_development: { dns_zone: dns_zone } } }
 
-        it 'creates a config record with a default value of enabled as false' do
+        it 'creates a config record with a default context of enabled as false' do
           expect { result }.to change { RemoteDevelopment::RemoteDevelopmentAgentConfig.count }
           expect(result).to be_ok_result
           expect(agent.reload.remote_development_agent_config.enabled).to eq(false)
@@ -305,7 +306,7 @@ RSpec.describe ::RemoteDevelopment::AgentConfig::Updater, feature_category: :rem
               expect { result }.not_to change { RemoteDevelopment::RemoteDevelopmentAgentConfig.count }
               expect(result).to be_err_result do |message|
                 expect(message).to be_a(RemoteDevelopment::Messages::AgentConfigUpdateFailed)
-                message.context => { details: String => details }
+                message.content => { details: String => details }
                 expect(details).to eq(
                   "Error updating associated workspaces with update_all: SOME ERROR"
                 )
@@ -327,7 +328,7 @@ RSpec.describe ::RemoteDevelopment::AgentConfig::Updater, feature_category: :rem
 
           expect(result).to be_err_result do |message|
             expect(message).to be_a(RemoteDevelopment::Messages::AgentConfigUpdateFailed)
-            message.context => { errors: ActiveModel::Errors => errors }
+            message.content => { errors: ActiveModel::Errors => errors }
             expect(errors.full_messages.join(', ')).to match(/dns zone/i)
           end
         end

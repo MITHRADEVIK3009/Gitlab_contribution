@@ -50,6 +50,18 @@ GitLab-managed rules.
 - [`phpcs-security-audit`](https://gitlab.com/gitlab-org/security-products/analyzers/phpcs-security-audit) (PHP CS security-audit)
 - [`security-code-scan`](https://gitlab.com/gitlab-org/security-products/analyzers/security-code-scan) (Security Code Scan (.NET)); [End of Support](https://gitlab.com/gitlab-org/gitlab/-/issues/390416) in GitLab 16.0.
 
+## GitLab Advanced SAST analyzer
+
+DETAILS:
+**Tier:** Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+**Status:** Experiment
+
+The GitLab Advanced SAST analyzer offers a broader and more accurate static analysis for Python,
+particularly by providing cross-function and cross-file taint analysis.
+
+It is not enabled by default. To enable it, please follow the instructions on the [GitLab Advanced SAST page](gitlab_advanced_sast.md).
+
 ## SAST analyzer features
 
 For an analyzer to be considered generally available, it is expected to minimally
@@ -65,16 +77,15 @@ support the following features:
 
 ## Post analyzers
 
+DETAILS:
+**Tier:** Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+
 Post analyzers enrich the report output by an analyzer. A post analyzer doesn't modify report
 content directly. Instead, it enhances the results with additional properties, including:
 
 - CWEs.
 - Location tracking fields.
-- A means of identifying false positives or insignificant findings.
-
-DETAILS:
-**Tier:** Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
 ## Transition to Semgrep-based scanning
 

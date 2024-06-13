@@ -61,13 +61,16 @@ export default {
         :package-type="packageType"
       >
         <template v-if="showImportArtifactZone" #upload="{ refetch }">
+          <h3 data-testid="uploadHeader" class="gl-text-lg gl-mt-5">
+            {{ __('Upload artifacts') }}
+          </h3>
           <import-artifact-zone :path="importPath" @change="refetch" />
         </template>
       </package-files>
     </template>
 
     <div class="gl-mt-5">
-      <span class="gl-font-weight-bold">{{ $options.i18n.MLFLOW_ID_LABEL }}:</span>
+      <span class="gl-font-bold">{{ $options.i18n.MLFLOW_ID_LABEL }}:</span>
       {{ candidate.info.eid }}
     </div>
 

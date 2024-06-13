@@ -16,8 +16,10 @@ import {
   I18N_WORK_ITEM_ADD_MULTIPLE_BUTTON_LABEL,
   I18N_WORK_ITEM_CONFIDENTIALITY_CHECKBOX_LABEL,
   I18N_WORK_ITEM_CONFIDENTIALITY_CHECKBOX_TOOLTIP,
+  WORK_ITEM_TYPE_VALUE_EPIC,
   sprintfWorkItem,
 } from '../../constants';
+import WorkItemProjectsListbox from './work_item_projects_listbox.vue';
 
 export default {
   components: {
@@ -28,6 +30,7 @@ export default {
     GlFormCheckbox,
     GlTooltip,
     WorkItemTokenInput,
+    WorkItemProjectsListbox,
   },
   inject: ['hasIterationsFeature', 'isGroup'],
   props: {
@@ -101,21 +104,36 @@ export default {
       workItemsToAdd: [],
       error: null,
       search: '',
+      selectedProject: null,
       childToCreateTitle: null,
       confidential: this.parentConfidential,
     };
   },
   computed: {
+    workItemChildIsEpic() {
+      return this.childrenTypeName === WORK_ITEM_TYPE_VALUE_EPIC;
+    },
     workItemInput() {
       let workItemInput = {
         title: this.search?.title || this.search,
-        projectPath: this.fullPath,
         workItemTypeId: this.childWorkItemType,
         hierarchyWidget: {
           parentId: this.issuableGid,
         },
         confidential: this.parentConfidential || this.confidential,
       };
+
+      if (this.selectedProject) {
+        workItemInput = {
+          ...workItemInput,
+          namespacePath: this.selectedProject.fullPath,
+        };
+      } else {
+        workItemInput = {
+          ...workItemInput,
+          projectPath: this.fullPath,
+        };
+      }
 
       if (this.parentMilestoneId) {
         workItemInput = {
@@ -183,11 +201,14 @@ export default {
     parentMilestoneId() {
       return this.parentMilestone?.id;
     },
-    isSubmitButtonDisabled() {
+    canSubmitForm() {
       if (this.isCreateForm) {
-        return this.search.length === 0;
+        if (this.isGroup && !this.workItemChildIsEpic) {
+          return this.search.length > 0 && this.selectedProject !== null;
+        }
+        return this.search.length > 0;
       }
-      return this.workItemsToAdd.length === 0 || !this.areWorkItemsToAddValid;
+      return this.workItemsToAdd.length > 0 && this.areWorkItemsToAddValid;
     },
     invalidWorkItemsToAdd() {
       return this.parentConfidential
@@ -251,6 +272,9 @@ export default {
         });
     },
     createChild() {
+      if (!this.canSubmitForm) {
+        return;
+      }
       this.$apollo
         .mutate({
           mutation: createWorkItemMutation,
@@ -284,15 +308,17 @@ export default {
     },
   },
   i18n: {
-    inputLabel: __('Title'),
+    titleInputLabel: __('Title'),
+    projectInputLabel: __('Project'),
     addChildErrorMessage: s__(
       'WorkItem|Something went wrong when trying to add a child. Please try again.',
     ),
     createChildErrorMessage: s__(
       'WorkItem|Something went wrong when trying to create a child. Please try again.',
     ),
-    createPlaceholder: s__('WorkItem|Add a title'),
-    fieldValidationMessage: __('Maximum of 255 characters'),
+    titleInputPlaceholder: s__('WorkItem|Add a title'),
+    projectInputPlaceholder: s__('WorkItem|Select a project'),
+    titleInputValidationMessage: __('Maximum of 255 characters'),
   },
 };
 </script>
@@ -304,20 +330,35 @@ export default {
     @submit.prevent="addOrCreateMethod"
   >
     <template v-if="isCreateForm">
-      <gl-form-group
-        :label="$options.i18n.inputLabel"
-        :description="$options.i18n.fieldValidationMessage"
-        :invalid-feedback="error"
-      >
-        <gl-form-input
-          ref="wiTitleInput"
-          v-model="search"
-          :placeholder="$options.i18n.createPlaceholder"
-          maxlength="255"
-          class="gl-mb-3"
-          autofocus
-        />
-      </gl-form-group>
+      <div class="gl-display-flex gl-gap-x-3">
+        <gl-form-group
+          class="gl-w-full"
+          :label="$options.i18n.titleInputLabel"
+          :description="$options.i18n.titleInputValidationMessage"
+        >
+          <gl-form-input
+            ref="wiTitleInput"
+            v-model="search"
+            :placeholder="$options.i18n.titleInputPlaceholder"
+            maxlength="255"
+            class="gl-mb-3"
+            autofocus
+          />
+        </gl-form-group>
+        <gl-form-group
+          v-if="!workItemChildIsEpic"
+          class="gl-w-full"
+          :label="$options.i18n.projectInputLabel"
+          :description="$options.i18n.projectValidationMessage"
+        >
+          <work-item-projects-listbox
+            v-model="selectedProject"
+            class="gl-w-full"
+            :full-path="fullPath"
+            :is-group="isGroup"
+          />
+        </gl-form-group>
+      </div>
       <gl-form-checkbox
         ref="confidentialityCheckbox"
         v-model="confidential"
@@ -359,7 +400,7 @@ export default {
       variant="confirm"
       size="small"
       type="submit"
-      :disabled="isSubmitButtonDisabled"
+      :disabled="!canSubmitForm"
       data-testid="add-child-button"
       class="gl-mr-2"
     >

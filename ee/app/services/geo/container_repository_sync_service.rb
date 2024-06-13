@@ -54,15 +54,21 @@ module Geo
     def fail_registry_sync!(message, error)
       log_error(message, error)
 
-      Gitlab::ErrorTracking.track_exception(error,
-        {
-          container_repository_name: container_repository.name,
-          project_path: container_repository.project.full_path,
-          project_id: container_repository.project_id
-        }
-      )
+      extra = {
+        container_repository_name: container_repository.name,
+        project_path: container_repository.project.full_path,
+        project_id: container_repository.project_id,
+        primary_api_url: primary_api_url_for_log
+      }
+
+      Gitlab::ErrorTracking.track_exception(error, extra)
 
       registry.failed!(message: message, error: error)
+    end
+
+    def primary_api_url_for_log
+      Gitlab.config&.geo&.registry_replication&.primary_api_url
+    rescue StandardError
     end
 
     def lease_key

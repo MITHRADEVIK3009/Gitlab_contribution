@@ -43,16 +43,18 @@ class Gitlab::Seeder::AiUsageStats # rubocop:disable Style/ClassAndModuleChildre
       AI_EVENT_COUNT_SAMPLE.times do
         event_data = {
           user_id: user.id,
-          event: Gitlab::Tracking::AiTracking::EVENTS['code_suggestions_requested'],
+          event: Gitlab::Tracking::AiTracking::EVENTS['code_suggestion_shown_in_ide'],
           timestamp: rand(TIME_PERIOD_DAYS).days.ago
         }
-        ClickHouse::WriteBuffer.write_event(event_data)
+        ClickHouse::WriteBuffer.add(Ai::CodeSuggestionsUsage.table_name, event_data)
       end
     end
   end
 
   def sync_to_click_house
-    ClickHouse::CodeSuggestionEventsCronWorker.new.perform
+    ClickHouse::DumpAllWriteBuffersCronWorker.new.buffered_tables.each do |table_name|
+      ClickHouse::DumpWriteBufferWorker.perform_inline(table_name)
+    end
 
     # Re-sync data with ClickHouse
     ClickHouse::SyncCursor.update_cursor_for('events', 0)
@@ -63,8 +65,7 @@ class Gitlab::Seeder::AiUsageStats # rubocop:disable Style/ClassAndModuleChildre
 end
 
 Gitlab::Seeder.quiet do
-  feature_available = ::Gitlab::ClickHouse.globally_enabled_for_analytics? &&
-    Feature.enabled?(:code_suggestion_events_in_click_house)
+  feature_available = ::Gitlab::ClickHouse.globally_enabled_for_analytics?
 
   unless feature_available
     puts "
@@ -77,8 +78,6 @@ Gitlab::Seeder.quiet do
     In a Rails console session, enable ClickHouse for analytics and the feature flags:
 
     Gitlab::CurrentSettings.current_application_settings.update(use_clickhouse_for_analytics: true)
-
-    Feature.enable(:code_suggestion_events_in_click_house)
     "
     break
   end

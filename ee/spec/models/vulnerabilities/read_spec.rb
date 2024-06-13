@@ -349,6 +349,13 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
       it { expect(with_owasp_top_10).to contain_exactly(vuln_read_with_owasp_top_10) }
     end
 
+    context 'when owasp_top_10 is nil' do
+      let_it_be(:vuln_read_with_nil_owasp_top_10) { create(:vulnerability_read, owasp_top_10: nil) }
+      let_it_be(:owasp_top_10_value) { nil }
+
+      it { expect(with_owasp_top_10).to contain_exactly(vuln_read_with_nil_owasp_top_10) }
+    end
+
     context 'without owasp_top_10' do
       let_it_be(:vuln_read_without_owasp_top_10) { create(:vulnerability_read) }
 
@@ -497,6 +504,53 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
 
     it 'returns vulnerabilities as list' do
       is_expected.to contain_exactly(vulnerability_1, vulnerability_2, vulnerability_3)
+    end
+  end
+
+  describe '.count_by_severity' do
+    let!(:high_severity_vulns) { create_list(:vulnerability, 2, :with_read, :high) }
+    let!(:low_severity_vulns) { create_list(:vulnerability, 3, :with_read, :low) }
+
+    subject { described_class.count_by_severity }
+
+    it 'returns the count of vulnerabilities grouped by severity' do
+      is_expected.to eq({ 'high' => high_severity_vulns.count, 'low' => low_severity_vulns.count })
+    end
+  end
+
+  describe '.capped_count_by_severity' do
+    let(:test_limit) { 2 }
+    let(:vulnerabilities) { described_class }
+
+    subject(:count) { vulnerabilities.capped_count_by_severity }
+
+    before_all do
+      create_list(:vulnerability, 3, :with_read, :high, :confirmed)
+      create_list(:vulnerability, 1, :with_read, :low, :detected)
+    end
+
+    before do
+      stub_const("#{described_class}::SEVERITY_COUNT_LIMIT", test_limit)
+    end
+
+    it { is_expected.to eq({ 'high' => test_limit, 'low' => 1 }) }
+
+    context 'with state scope' do
+      let(:vulnerabilities) { described_class.with_states([:detected]) }
+
+      it { is_expected.to eq({ 'low' => 1 }) }
+    end
+
+    context 'with severitiy scope' do
+      let(:vulnerabilities) { described_class.with_severities(:high) }
+
+      it { is_expected.to eq({ 'high' => test_limit }) }
+    end
+
+    context 'when scope is none' do
+      let(:vulnerabilities) { described_class.none }
+
+      it { is_expected.to be_empty }
     end
   end
 
@@ -734,6 +788,53 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
         vulnerability_read_3_1,
         vulnerability_read_3_2
       ])
+    end
+  end
+
+  describe '.by_group_using_nested_loop' do
+    let_it_be(:parent_group) { create(:group) }
+    let_it_be(:child_group) { create(:group, parent: parent_group) }
+    let_it_be(:project_on_parent) { create(:project, group: parent_group) }
+    let_it_be(:project_on_child) { create(:project, group: child_group) }
+    let_it_be(:vulnerability_read_on_parent) { create(:vulnerability_read, project: project_on_parent) }
+    let_it_be(:vulnerability_read_on_child) { create(:vulnerability_read, project: project_on_child) }
+
+    context 'when the parent group is given' do
+      subject(:vulnerability_reads) { described_class.by_group_using_nested_loop(parent_group) }
+
+      it 'returns all the vulnerability read records associated with the groups in hierarchy' do
+        expect(vulnerability_reads).to match_array([vulnerability_read_on_parent, vulnerability_read_on_child])
+      end
+    end
+
+    context 'when the child group is given' do
+      subject(:vulnerability_reads) { described_class.by_group_using_nested_loop(child_group) }
+
+      it 'returns all the vulnerability read records associated with the group' do
+        expect(vulnerability_reads).to match_array([vulnerability_read_on_child])
+      end
+    end
+  end
+
+  describe '.all_vulnerable_traversal_ids_for' do
+    let(:parent_group) { create(:group) }
+    let(:child_group_1) { create(:group, parent: parent_group) }
+    let(:child_group_2) { create(:group, parent: parent_group) }
+    let(:project_on_parent) { create(:project, group: parent_group) }
+    let(:project_on_child_1) { create(:project, group: child_group_1) }
+    let(:project_on_child_2) { create(:project, :archived, group: child_group_2) }
+
+    subject(:traversal_ids) { described_class.all_vulnerable_traversal_ids_for(parent_group).pluck(:traversal_ids) }
+
+    before do
+      create(:vulnerability_read, project: project_on_parent)
+      create(:vulnerability_read, project: project_on_child_1)
+      create(:vulnerability_read, project: project_on_child_1)
+      create(:vulnerability_read, project: project_on_child_2)
+    end
+
+    it 'returns all the traversal IDs for non-archived records' do
+      expect(traversal_ids).to match_array([parent_group.traversal_ids, child_group_1.traversal_ids])
     end
   end
 

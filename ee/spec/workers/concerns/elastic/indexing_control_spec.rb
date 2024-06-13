@@ -34,13 +34,13 @@ RSpec.describe Elastic::IndexingControl, feature_category: :global_search do
       end
     end
 
-    it 'includes all workers with Elastic::IndexingControl enabled' do
+    it 'includes all workers with Elastic::IndexingControl enabled', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444965' do
       workers = ObjectSpace.each_object(::Class).select { |klass| klass < described_class }
 
       expect(described_class::WORKERS).to match_array(workers)
     end
 
-    it 'includes all workers with feature_category :global_search and without pause_control' do
+    it 'includes all workers with feature_category :global_search and without pause_control', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444966' do
       exceptions = [
         ConcurrencyLimit::ResumeWorker,
         Elastic::MigrationWorker,
@@ -50,6 +50,8 @@ RSpec.describe Elastic::IndexingControl, feature_category: :global_search do
         ElasticIndexingControlWorker,
         ElasticNamespaceRolloutWorker,
         PauseControl::ResumeWorker,
+        Search::ElasticIndexEmbeddingBulkCronWorker,
+        Search::Elastic::TriggerIndexingWorker,
         Search::Zoekt::DefaultBranchChangedWorker
       ]
 

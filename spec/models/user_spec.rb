@@ -1377,37 +1377,6 @@ RSpec.describe User, feature_category: :user_profile do
       end
     end
 
-    describe '.with_expiring_and_not_notified_personal_access_tokens' do
-      let_it_be(:user1) { create(:user) }
-      let_it_be(:user2) { create(:user) }
-      let_it_be(:user3) { create(:user) }
-
-      let_it_be(:expired_token) { create(:personal_access_token, user: user1, expires_at: 2.days.ago) }
-      let_it_be(:revoked_token) { create(:personal_access_token, user: user1, revoked: true) }
-      let_it_be(:impersonation_token) { create(:personal_access_token, :impersonation, user: user1, expires_at: 2.days.from_now) }
-      let_it_be(:valid_token_and_notified) { create(:personal_access_token, user: user2, expires_at: 2.days.from_now, expire_notification_delivered: true) }
-      let_it_be(:valid_token1) { create(:personal_access_token, user: user2, expires_at: 2.days.from_now) }
-      let_it_be(:valid_token2) { create(:personal_access_token, user: user2, expires_at: 2.days.from_now) }
-
-      let(:users) { described_class.with_expiring_and_not_notified_personal_access_tokens(from) }
-
-      context 'in one day' do
-        let(:from) { 1.day.from_now }
-
-        it "doesn't include an user" do
-          expect(users).to be_empty
-        end
-      end
-
-      context 'in three days' do
-        let(:from) { 3.days.from_now }
-
-        it 'only includes user2' do
-          expect(users).to contain_exactly(user2)
-        end
-      end
-    end
-
     describe '.with_personal_access_tokens_expired_today' do
       let_it_be(:user1) { create(:user) }
       let_it_be(:expired_today) { create(:personal_access_token, user: user1, expires_at: Date.current) }
@@ -1482,6 +1451,18 @@ RSpec.describe User, feature_category: :user_profile do
 
       it 'returns all active users but ghost users' do
         expect(described_class.active_without_ghosts).to match_array([user1, user4])
+      end
+    end
+
+    describe '.all_without_ghosts' do
+      let_it_be(:user1) { create(:user, :external) }
+      let_it_be(:user2) { create(:user, state: 'blocked') }
+      let_it_be(:user3) { create(:user, :ghost) }
+      let_it_be(:user4) { create(:user) }
+      let_it_be(:user5) { create(:user, :deactivated) }
+
+      it 'returns all users but ghost users' do
+        expect(described_class.all_without_ghosts).to match_array([user1, user2, user4, user5])
       end
     end
 
@@ -3058,7 +3039,8 @@ RSpec.describe User, feature_category: :user_profile do
     let(:user) { double }
 
     where(:scope, :filter_name) do
-      :active_without_ghosts    | nil
+      :all_without_ghosts       | nil
+      :active_without_ghosts    | 'active'
       :admins                   | 'admins'
       :blocked                  | 'blocked'
       :banned                   | 'banned'
@@ -3464,20 +3446,62 @@ RSpec.describe User, feature_category: :user_profile do
       end
 
       context 'with private emails search' do
+        let(:options) { { with_private_emails: true } }
+
         it 'returns users with matching private primary email' do
-          expect(described_class.search(user.email, with_private_emails: true)).to match_array([user])
+          expect(described_class.search(user.email, **options)).to match_array([user])
         end
 
         it 'returns users with matching private unconfirmed primary email' do
-          expect(described_class.search(unconfirmed_user.email, with_private_emails: true)).to match_array([unconfirmed_user])
+          expect(described_class.search(unconfirmed_user.email, **options)).to match_array([unconfirmed_user])
         end
 
         it 'returns users with matching private confirmed secondary email' do
-          expect(described_class.search(confirmed_secondary_email.email, with_private_emails: true)).to match_array([user])
+          expect(described_class.search(confirmed_secondary_email.email, **options)).to match_array([user])
         end
 
         it 'does not return users with matching private unconfirmed secondary email' do
-          expect(described_class.search(unconfirmed_secondary_email.email, with_private_emails: true)).to be_empty
+          expect(described_class.search(unconfirmed_secondary_email.email, **options)).to be_empty
+        end
+
+        context 'with partial email search' do
+          let(:options) { super().merge(partial_email_search: true) }
+
+          before do
+            user.emails.each { |email| email.update! confirmed_at: nil }
+          end
+
+          it 'returns users with partially matching private primary email' do
+            expect(described_class.search(user.email[1...-1], **options)).to match_array([user, user2])
+          end
+
+          it 'returns users with partially matching private unconfirmed primary email' do
+            expect(described_class.search(unconfirmed_user.email[1...-1], **options)).to match_array([unconfirmed_user])
+          end
+
+          it 'returns users with partially matching private confirmed secondary email' do
+            expect(described_class.search(confirmed_secondary_email.email[1...-1], **options)).to match_array([user])
+          end
+
+          context 'when search is less than minimum char limit' do
+            subject(:users) { described_class.search(user.public_email[1..2], **options) }
+
+            context 'and use_minimum_char_limit is false' do
+              let(:options) { super().merge(use_minimum_char_limit: false) }
+
+              it 'ignores minimum char limit and returns users with a partially matching public email' do
+                expect(users).to match_array([user])
+              end
+            end
+
+            context 'and use_minimum_char_limit is true' do
+              let(:options) { super().merge(use_minimum_char_limit: true) }
+
+              it 'respects minimum char limit and does not return any users' do
+                expect(users).to be_empty
+              end
+            end
+          end
         end
       end
     end
@@ -4867,7 +4891,17 @@ RSpec.describe User, feature_category: :user_profile do
 
     subject { user.authorized_groups }
 
-    it { is_expected.to contain_exactly private_group, project_group }
+    it { is_expected.to contain_exactly private_group, child_group, project_group }
+
+    context 'when include_subgroups_in_authorized_groups is disabled' do
+      before do
+        stub_feature_flags(include_subgroups_in_authorized_groups: false)
+      end
+
+      it 'omits subgroups with inherited membership' do
+        is_expected.to contain_exactly private_group, project_group
+      end
+    end
 
     context 'with shared memberships' do
       let_it_be(:shared_group) { create(:group) }

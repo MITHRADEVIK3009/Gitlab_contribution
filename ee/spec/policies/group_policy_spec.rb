@@ -2399,52 +2399,104 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
     end
 
-    describe 'custom roles administration' do
-      using RSpec::Parameterized::TableSyntax
+    describe 'custom roles' do
+      describe ':admin_member_role' do
+        using RSpec::Parameterized::TableSyntax
 
-      let(:permissions) { [:read_member_role, :admin_member_role] }
+        let(:permissions) { [:admin_member_role] }
 
-      where(:role, :allowed) do
-        :guest      | false
-        :reporter   | false
-        :developer  | false
-        :maintainer | false
-        :auditor    | false
-        :owner      | true
-        :admin      | true
-      end
-
-      with_them do
-        let(:current_user) { public_send(role) }
-
-        before do
-          enable_admin_mode!(current_user) if role == :admin
+        where(:role, :allowed) do
+          :guest      | false
+          :reporter   | false
+          :developer  | false
+          :maintainer | false
+          :auditor    | false
+          :owner      | true
+          :admin      | true
         end
 
-        context 'when custom_roles feature is enabled' do
+        with_them do
+          let(:current_user) { public_send(role) }
+
           before do
-            stub_licensed_features(custom_roles: true)
+            enable_admin_mode!(current_user) if role == :admin
           end
 
-          it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
-
-          context 'when memberships are locked to LDAP' do
+          context 'when custom_roles feature is enabled' do
             before do
-              allow(group).to receive(:ldap_synced?).and_return(true)
-              stub_application_setting(allow_group_owners_to_manage_ldap: true)
-              stub_application_setting(lock_memberships_to_ldap: true)
+              stub_licensed_features(custom_roles: true)
             end
 
             it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
+
+            context 'when memberships are locked to LDAP' do
+              before do
+                allow(group).to receive(:ldap_synced?).and_return(true)
+                stub_application_setting(allow_group_owners_to_manage_ldap: true)
+                stub_application_setting(lock_memberships_to_ldap: true)
+              end
+
+              it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
+            end
+          end
+
+          context 'when custom_roles feature is disabled' do
+            before do
+              stub_licensed_features(custom_roles: false)
+            end
+
+            it { is_expected.to be_disallowed(*permissions) }
           end
         end
+      end
 
-        context 'when custom_roles feature is disabled' do
+      describe ':read_member_role' do
+        using RSpec::Parameterized::TableSyntax
+
+        let(:permissions) { [:read_member_role] }
+
+        where(:role, :allowed) do
+          :guest      | true
+          :reporter   | true
+          :developer  | true
+          :maintainer | true
+          :auditor    | false
+          :owner      | true
+          :admin      | true
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
           before do
-            stub_licensed_features(custom_roles: false)
+            enable_admin_mode!(current_user) if role == :admin
           end
 
-          it { is_expected.to be_disallowed(*permissions) }
+          context 'when custom_roles feature is enabled' do
+            before do
+              stub_licensed_features(custom_roles: true)
+            end
+
+            it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
+
+            context 'when memberships are locked to LDAP' do
+              before do
+                allow(group).to receive(:ldap_synced?).and_return(true)
+                stub_application_setting(allow_group_owners_to_manage_ldap: true)
+                stub_application_setting(lock_memberships_to_ldap: true)
+              end
+
+              it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
+            end
+          end
+
+          context 'when custom_roles feature is disabled' do
+            before do
+              stub_licensed_features(custom_roles: false)
+            end
+
+            it { is_expected.to be_disallowed(*permissions) }
+          end
         end
       end
     end
@@ -3061,6 +3113,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to be_disallowed(:admin_service_accounts) }
         it { is_expected.to be_disallowed(:admin_service_account_member) }
         it { is_expected.to be_disallowed(:create_service_account) }
+        it { is_expected.to be_disallowed(:delete_service_account) }
       end
 
       context 'when feature is enabled' do
@@ -3074,6 +3127,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           it { is_expected.to be_disallowed(:admin_service_accounts) }
           it { is_expected.to be_disallowed(:admin_service_account_member) }
           it { is_expected.to be_disallowed(:create_service_account) }
+          it { is_expected.to be_disallowed(:delete_service_account) }
         end
 
         context 'when the user is an owner' do
@@ -3082,6 +3136,18 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           it { is_expected.to be_allowed(:admin_service_accounts) }
           it { is_expected.to be_allowed(:admin_service_account_member) }
           it { is_expected.to be_disallowed(:create_service_account) }
+          it { is_expected.to be_disallowed(:delete_service_account) }
+
+          context 'for subgroup' do
+            let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+            subject { described_class.new(current_user, subgroup) }
+
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_disallowed(:create_service_account) }
+            it { is_expected.to be_disallowed(:delete_service_account) }
+          end
         end
 
         context 'when the user is an instance admin' do
@@ -3091,12 +3157,25 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             it { is_expected.to be_allowed(:admin_service_accounts) }
             it { is_expected.to be_allowed(:admin_service_account_member) }
             it { is_expected.to be_allowed(:create_service_account) }
+            it { is_expected.to be_allowed(:delete_service_account) }
+
+            context 'for subgroup' do
+              let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+              subject { described_class.new(current_user, subgroup) }
+
+              it { is_expected.to be_allowed(:admin_service_accounts) }
+              it { is_expected.to be_allowed(:admin_service_account_member) }
+              it { is_expected.to be_disallowed(:create_service_account) }
+              it { is_expected.to be_disallowed(:delete_service_account) }
+            end
           end
 
           context 'when admin mode is not enabled' do
             it { is_expected.to be_disallowed(:admin_service_accounts) }
             it { is_expected.to be_disallowed(:admin_service_account_member) }
             it { is_expected.to be_disallowed(:create_service_account) }
+            it { is_expected.to be_disallowed(:delete_service_account) }
           end
         end
       end
@@ -3108,6 +3187,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           it { is_expected.to be_disallowed(:admin_service_accounts) }
           it { is_expected.to be_disallowed(:admin_service_account_member) }
           it { is_expected.to be_disallowed(:create_service_account) }
+          it { is_expected.to be_disallowed(:delete_service_account) }
         end
 
         context 'when feature is enabled' do
@@ -3121,6 +3201,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             it { is_expected.to be_disallowed(:admin_service_accounts) }
             it { is_expected.to be_disallowed(:admin_service_account_member) }
             it { is_expected.to be_disallowed(:create_service_account) }
+            it { is_expected.to be_disallowed(:delete_service_account) }
           end
 
           context 'when the user is an owner' do
@@ -3129,6 +3210,18 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             it { is_expected.to be_allowed(:admin_service_accounts) }
             it { is_expected.to be_allowed(:admin_service_account_member) }
             it { is_expected.to be_allowed(:create_service_account) }
+            it { is_expected.to be_allowed(:delete_service_account) }
+
+            context 'for subgroup' do
+              let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+              subject { described_class.new(current_user, subgroup) }
+
+              it { is_expected.to be_allowed(:admin_service_accounts) }
+              it { is_expected.to be_allowed(:admin_service_account_member) }
+              it { is_expected.to be_disallowed(:create_service_account) }
+              it { is_expected.to be_disallowed(:delete_service_account) }
+            end
           end
 
           context 'when the user is an instance admin' do
@@ -3138,12 +3231,25 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
               it { is_expected.to be_allowed(:admin_service_accounts) }
               it { is_expected.to be_allowed(:admin_service_account_member) }
               it { is_expected.to be_allowed(:create_service_account) }
+              it { is_expected.to be_allowed(:delete_service_account) }
+
+              context 'for subgroup' do
+                let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+                subject { described_class.new(current_user, subgroup) }
+
+                it { is_expected.to be_allowed(:admin_service_accounts) }
+                it { is_expected.to be_allowed(:admin_service_account_member) }
+                it { is_expected.to be_disallowed(:create_service_account) }
+                it { is_expected.to be_disallowed(:delete_service_account) }
+              end
             end
 
             context 'when admin mode is not enabled' do
               it { is_expected.to be_disallowed(:admin_service_accounts) }
               it { is_expected.to be_disallowed(:admin_service_account_member) }
               it { is_expected.to be_disallowed(:create_service_account) }
+              it { is_expected.to be_disallowed(:delete_service_account) }
             end
           end
         end
@@ -3427,7 +3533,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     context 'for a member role with admin_group_member true' do
       let(:member_role_abilities) { { admin_group_member: true } }
-      let(:allowed_abilities) { [:admin_group_member, :admin_member_role, :read_member_role] }
+      let(:allowed_abilities) { [:admin_group_member, :admin_member_role] }
 
       it_behaves_like 'custom roles abilities'
 
@@ -3630,6 +3736,37 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to be_allowed(:admin_merge_request_approval_settings) }
       end
     end
+
+    context 'for a member role with `admin_runners` true' do
+      let(:member_role_abilities) { { admin_runners: true } }
+      let(:allowed_abilities) do
+        [
+          :admin_runner,
+          :create_runner,
+          :read_group_all_available_runners,
+          :read_group_runners
+        ]
+      end
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a custom role with the `admin_integrations` permission' do
+      let(:member_role_abilities) { { admin_integrations: true } }
+
+      let(:allowed_abilities) do
+        [:admin_integrations]
+      end
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a member role with read_crm_contact true' do
+      let(:member_role_abilities) { { read_crm_contact: true } }
+      let(:allowed_abilities) { [:read_crm_contact] }
+
+      it_behaves_like 'custom roles abilities'
+    end
   end
 
   context 'for :read_limit_alert' do
@@ -3741,7 +3878,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     context 'when runner performance insights feature is available' do
       before do
-        stub_licensed_features(runner_performance_insights_for_namespace: [group])
+        stub_licensed_features(runner_performance_insights_for_namespace: true)
       end
 
       it { is_expected.to be_disallowed(:read_jobs_statistics) }
@@ -3750,6 +3887,35 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         let(:current_user) { maintainer }
 
         it { is_expected.to be_allowed(:read_jobs_statistics) }
+      end
+    end
+  end
+
+  describe 'read_runner_usage' do
+    where(:licensed, :current_user, :enable_admin_mode, :clickhouse_configured, :expected) do
+      true  | ref(:admin)      | true  | true  | true
+      false | ref(:maintainer) | false | true  | false
+      true  | ref(:maintainer) | false | false | false
+      true  | ref(:maintainer) | false | true  | true
+      true  | ref(:auditor)    | false | true  | false
+      true  | ref(:developer)  | false | true  | false
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(runner_performance_insights_for_namespace: licensed)
+
+        enable_admin_mode!(admin) if enable_admin_mode
+
+        allow(::Gitlab::ClickHouse).to receive(:configured?).and_return(clickhouse_configured)
+      end
+
+      it 'matches expectation' do
+        if expected
+          is_expected.to be_allowed(:read_runner_usage)
+        else
+          is_expected.to be_disallowed(:read_runner_usage)
+        end
       end
     end
   end

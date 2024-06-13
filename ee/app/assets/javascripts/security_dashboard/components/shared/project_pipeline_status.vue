@@ -55,11 +55,11 @@ export default {
 
 <template>
   <div
-    class="gl-lg-display-flex gl-align-items-center gl-border-solid gl-border-1 gl-border-gray-100 gl-p-6"
+    class="lg:gl-flex gl-align-items-center gl-border-solid gl-border-1 gl-border-gray-100 gl-p-6"
   >
     <div class="gl-display-flex gl-align-items-center" data-testid="pipeline">
       <div class="gl-mr-3">
-        <span class="gl-font-weight-bold gl-mr-3">{{ $options.i18n.lastUpdated }}</span
+        <span class="gl-font-bold gl-mr-3">{{ $options.i18n.lastUpdated }}</span
         ><span class="gl-whitespace-nowrap">
           <time-ago-tooltip class="gl-pr-3" :time="pipeline.createdAt" /><gl-link
             :href="pipeline.path"
@@ -70,7 +70,7 @@ export default {
       </div>
       <div
         v-if="parsingStatusMessage"
-        class="gl-ml-2 gl-text-orange-400 gl-font-weight-bold"
+        class="gl-ml-2 gl-text-orange-400 gl-font-bold"
         data-testid="parsing-status-notice"
       >
         <gl-icon name="warning" class="gl-mr-3" />{{ parsingStatusMessage }}
@@ -78,16 +78,11 @@ export default {
     </div>
 
     <template v-if="showSbomPipelineStatus">
-      <div class="gl-mx-3 gl-display-none gl-lg-display-block" data-testid="pipeline-divider">
-        •
-      </div>
+      <div class="gl-mx-3 gl-hidden lg:gl-block" data-testid="pipeline-divider">•</div>
 
-      <div
-        class="gl-md-display-flex gl-align-items-center gl-mt-5 gl-lg-mt-0"
-        data-testid="sbom-pipeline"
-      >
+      <div class="md:fl-flex gl-align-items-center gl-mt-5 gl-lg-mt-0" data-testid="sbom-pipeline">
         <div>
-          <span class="gl-font-weight-bold gl-mr-3">{{ $options.i18n.sbomLastUpdated }}</span
+          <span class="gl-font-bold gl-mr-3">{{ $options.i18n.sbomLastUpdated }}</span
           ><span class="gl-whitespace-nowrap">
             <time-ago-tooltip class="gl-pr-3" :time="sbomPipeline.createdAt" /><gl-link
               :href="sbomPipeline.path"
@@ -98,7 +93,7 @@ export default {
         </div>
         <div
           v-if="sbomParsingStatusMessage"
-          class="gl-mr-3 gl-ml-2 gl-mt-5 gl-md-mt-0 gl-text-orange-400 gl-font-weight-bold"
+          class="gl-mr-3 gl-ml-2 gl-mt-5 gl-md-mt-0 gl-text-orange-400 gl-font-bold"
           data-testid="parsing-status-notice"
         >
           <gl-icon name="warning" class="gl-mr-3" />{{ sbomParsingStatusMessage }}

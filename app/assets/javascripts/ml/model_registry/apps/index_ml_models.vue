@@ -4,9 +4,10 @@ import MetadataItem from '~/vue_shared/components/registry/metadata_item.vue';
 import TitleArea from '~/vue_shared/components/registry/title_area.vue';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import EmptyState from '../components/empty_state.vue';
+import { s__ } from '~/locale';
+import EmptyState from '../components/model_list_empty_state.vue';
 import * as i18n from '../translations';
-import { BASE_SORT_FIELDS, MODEL_ENTITIES } from '../constants';
+import { BASE_SORT_FIELDS, MODEL_CREATION_MODAL_ID } from '../constants';
 import ModelRow from '../components/model_row.vue';
 import ModelCreate from '../components/model_create.vue';
 import ActionsDropdown from '../components/actions_dropdown.vue';
@@ -30,6 +31,7 @@ export default {
     return {
       mlflowTrackingUrl: this.mlflowTrackingUrl,
       projectPath: this.projectPath,
+      maxAllowedFileSize: this.maxAllowedFileSize,
     };
   },
   props: {
@@ -46,6 +48,10 @@ export default {
       type: String,
       required: false,
       default: '',
+    },
+    maxAllowedFileSize: {
+      type: Number,
+      required: true,
     },
   },
   apollo: {
@@ -110,7 +116,14 @@ export default {
   i18n,
   sortableFields: BASE_SORT_FIELDS,
   docHref: helpPagePath('user/project/ml/model_registry/index.md'),
-  modelEntity: MODEL_ENTITIES.model,
+  emptyState: {
+    title: s__('MlModelRegistry|Import your machine learning models'),
+    description: s__(
+      'MlModelRegistry|Create your machine learning using GitLab directly or using the MLflow client',
+    ),
+    primaryText: s__('MlModelRegistry|Create model'),
+    modalId: MODEL_CREATION_MODAL_ID,
+  },
 };
 </script>
 
@@ -120,7 +133,7 @@ export default {
       <template #title>
         <div class="gl-flex-grow-1 gl-display-flex gl-align-items-center">
           <span>{{ $options.i18n.TITLE_LABEL }}</span>
-          <gl-experiment-badge :help-page-url="$options.docHref" />
+          <gl-experiment-badge :help-page-url="$options.docHref" type="beta" />
         </div>
       </template>
       <template #metadata-models-count>
@@ -142,7 +155,12 @@ export default {
       @fetch-page="fetchPage"
     >
       <template #empty-state>
-        <empty-state :entity-type="$options.modelEntity" />
+        <empty-state
+          :title="$options.emptyState.title"
+          :description="$options.emptyState.description"
+          :primary-text="$options.emptyState.primaryText"
+          :modal-id="$options.emptyState.modalId"
+        />
       </template>
 
       <template #item="{ item }">

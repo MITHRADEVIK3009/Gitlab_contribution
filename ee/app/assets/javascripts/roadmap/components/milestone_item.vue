@@ -118,16 +118,16 @@ export default {
         smallClass,
       ]"
       :style="timelineBarStyles(milestone)"
-      class="milestone-item-details d-inline-block position-absolute"
+      class="milestone-item-details gl-inline-block position-absolute"
       data-testid="milestone-item-wrapper"
     >
-      <a :href="milestone.webPath" class="milestone-url d-block">
+      <a :href="milestone.webPath" class="milestone-url gl-block">
         <span
           :id="`milestone-item-${milestone.id}`"
           class="milestone-item-title str-truncated-100 bold position-sticky"
           >{{ milestone.title }}</span
         >
-        <span class="timeline-bar position-relative d-block"></span>
+        <span class="timeline-bar position-relative gl-block"></span>
       </a>
       <div class="milestone-start-and-end position-relative" :style="hoverStyles"></div>
       <gl-popover
@@ -138,7 +138,7 @@ export default {
       >
         <div class="milestone-item-type gl-leading-normal">
           <gl-icon :name="typeIcon" class="gl-align-middle" />
-          <span class="d-inline-block gl-align-middle">{{ milestoneType }}</span>
+          <span class="gl-inline-block gl-align-middle">{{ milestoneType }}</span>
         </div>
         <div class="milestone-item-date">{{ timeframeString(milestone) }}</div>
       </gl-popover>

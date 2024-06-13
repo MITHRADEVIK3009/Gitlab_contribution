@@ -242,6 +242,7 @@ module GitlabSubscriptions
       runner_upgrade_management
       runner_upgrade_management_for_namespace
       sast
+      sast_advanced
       sast_iac
       sast_custom_rulesets
       sast_fp_reduction
@@ -264,6 +265,7 @@ module GitlabSubscriptions
       tracing
       unique_project_download_limit
       vulnerability_finding_signatures
+      container_scanning_for_registry
     ].freeze
 
     STARTER_FEATURES_WITH_USAGE_PING = %i[

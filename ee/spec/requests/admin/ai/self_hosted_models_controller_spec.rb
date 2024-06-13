@@ -9,9 +9,26 @@ RSpec.describe Admin::Ai::SelfHostedModelsController, :enable_admin_mode, featur
   before do
     sign_in(admin)
     stub_ee_application_setting(duo_features_enabled: duo_features_enabled)
+    stub_feature_flags(custom_models_vue_app: false) # disables vue app while running test suite
+
+    allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
   end
 
-  shared_examples 'returns 404 when feature is disabled' do
+  shared_examples 'must accept terms and conditions' do
+    context 'when terms have not been accepted' do
+      before do
+        allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(false)
+      end
+
+      it 'redirects to terms page' do
+        perform_request
+
+        expect(response).to redirect_to(admin_ai_terms_and_conditions_url)
+      end
+    end
+  end
+
+  shared_examples 'returns 404' do
     context 'when ai_custom_model feature flag is disabled' do
       before do
         stub_feature_flags(ai_custom_model: false)
@@ -24,36 +41,11 @@ RSpec.describe Admin::Ai::SelfHostedModelsController, :enable_admin_mode, featur
       end
     end
 
-    context 'when on gitlab.com' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: true)
-      end
+    context 'when the user is not authorized' do
+      it 'performs the right authorization correctly' do
+        allow(Ability).to receive(:allowed?).and_call_original
+        expect(Ability).to receive(:allowed?).with(admin, :manage_ai_settings).and_return(false)
 
-      it 'returns 404' do
-        perform_request
-
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-
-    context 'when self_managed_code_suggestions is disabled' do
-      before do
-        stub_feature_flags(self_managed_code_suggestions: false)
-      end
-
-      it 'returns 404' do
-        perform_request
-
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-
-    context 'when current licences is not paid' do
-      before do
-        allow(License).to receive_message_chain(:current, :paid?).and_return(false)
-      end
-
-      it 'returns 404' do
         perform_request
 
         expect(response).to have_gitlab_http_status(:not_found)
@@ -98,7 +90,8 @@ RSpec.describe Admin::Ai::SelfHostedModelsController, :enable_admin_mode, featur
       end
     end
 
-    it_behaves_like 'returns 404 when feature is disabled'
+    it_behaves_like 'returns 404'
+    it_behaves_like 'must accept terms and conditions'
   end
 
   describe 'GET #edit' do
@@ -145,7 +138,8 @@ RSpec.describe Admin::Ai::SelfHostedModelsController, :enable_admin_mode, featur
       end
     end
 
-    it_behaves_like 'returns 404 when feature is disabled'
+    it_behaves_like 'returns 404'
+    it_behaves_like 'must accept terms and conditions'
   end
 
   describe 'POST #create' do
@@ -174,7 +168,8 @@ RSpec.describe Admin::Ai::SelfHostedModelsController, :enable_admin_mode, featur
       expect(response).to redirect_to(admin_ai_self_hosted_models_url)
     end
 
-    it_behaves_like 'returns 404 when feature is disabled'
+    it_behaves_like 'returns 404'
+    it_behaves_like 'must accept terms and conditions'
   end
 
   describe 'PATCH #update' do
@@ -210,7 +205,8 @@ RSpec.describe Admin::Ai::SelfHostedModelsController, :enable_admin_mode, featur
       expect(response).to redirect_to(admin_ai_self_hosted_models_url)
     end
 
-    it_behaves_like 'returns 404 when feature is disabled'
+    it_behaves_like 'returns 404'
+    it_behaves_like 'must accept terms and conditions'
   end
 
   describe 'DELETE #destroy' do
@@ -227,6 +223,7 @@ RSpec.describe Admin::Ai::SelfHostedModelsController, :enable_admin_mode, featur
       expect(response).to redirect_to(admin_ai_self_hosted_models_url)
     end
 
-    it_behaves_like 'returns 404 when feature is disabled'
+    it_behaves_like 'returns 404'
+    it_behaves_like 'must accept terms and conditions'
   end
 end

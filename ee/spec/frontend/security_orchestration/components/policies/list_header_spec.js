@@ -1,11 +1,11 @@
-import { GlAlert, GlButton, GlSprintf } from '@gitlab/ui';
+import { GlButton, GlSprintf } from '@gitlab/ui';
 import { nextTick } from 'vue';
-import ApprovalPolicyNameUpdateBanner from 'ee/security_orchestration/components/policies/banners/approval_policy_name_update_banner.vue';
 import BreakingChangesBanner from 'ee/security_orchestration/components/policies/banners/breaking_changes_banner.vue';
 import ExperimentFeaturesBanner from 'ee/security_orchestration/components/policies/banners/experiment_features_banner.vue';
 import InvalidPoliciesBanner from 'ee/security_orchestration/components/policies/banners/invalid_policies_banner.vue';
 import ListHeader from 'ee/security_orchestration/components/policies/list_header.vue';
 import ProjectModal from 'ee/security_orchestration/components/policies/project_modal.vue';
+import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import { NEW_POLICY_BUTTON_TEXT } from 'ee/security_orchestration/components/constants';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 
@@ -25,8 +25,6 @@ describe('List Header Component', () => {
   const findNewPolicyButton = () => wrapper.findByTestId('new-policy-button');
   const findSubheader = () => wrapper.findByTestId('policies-subheader');
   const findExperimentFeaturesBanner = () => wrapper.findComponent(ExperimentFeaturesBanner);
-  const findApprovalPolicyNameUpdateBanner = () =>
-    wrapper.findComponent(ApprovalPolicyNameUpdateBanner);
   const findBreakingChangesBanner = () => wrapper.findComponent(BreakingChangesBanner);
   const findInvalidPoliciesBanner = () => wrapper.findComponent(InvalidPoliciesBanner);
 
@@ -50,6 +48,7 @@ describe('List Header Component', () => {
         assignedPolicyProject: null,
         disableScanPolicyUpdate: false,
         disableSecurityPolicyProject: false,
+        namespaceType: NAMESPACE_TYPES.PROJECT,
         ...provide,
       },
       stubs: {
@@ -92,13 +91,6 @@ describe('List Header Component', () => {
       expect(findScanNewPolicyModal().props().visible).toBe(true);
     });
 
-    it('displays the subheader', () => {
-      expect(findSubheader().text()).toMatchInterpolatedText(
-        'Enforce security policies for this project.',
-      );
-      expect(findMoreInformationLink().attributes('href')).toBe(documentationPath);
-    });
-
     describe('linking security policies project', () => {
       beforeEach(async () => {
         await linkSecurityPoliciesProject();
@@ -122,44 +114,28 @@ describe('List Header Component', () => {
         expect(findErrorAlert().exists()).toBe(false);
       });
     });
+  });
 
-    describe('migration alert', () => {
-      it('shows the migration alert by default', () => {
-        expect(findApprovalPolicyNameUpdateBanner().exists()).toBe(true);
-      });
-
-      it('dismiss migration alert', async () => {
-        await findApprovalPolicyNameUpdateBanner().vm.$emit('dismiss', true);
-
-        expect(findApprovalPolicyNameUpdateBanner().findComponent(GlAlert).exists()).toBe(false);
-      });
+  describe('subheader', () => {
+    it.each`
+      namespaceType              | expectedText
+      ${NAMESPACE_TYPES.GROUP}   | ${'Enforce security policies for this group.'}
+      ${NAMESPACE_TYPES.PROJECT} | ${'Enforce security policies for this project.'}
+    `('displays the subheader for $namespaceType', ({ namespaceType, expectedText }) => {
+      createWrapper({ provide: { namespaceType } });
+      expect(findSubheader().text()).toMatchInterpolatedText(expectedText);
+      expect(findMoreInformationLink().attributes('href')).toBe(documentationPath);
     });
   });
 
-  describe('breaking changes alert', () => {
-    beforeEach(() => {
+  describe('alerts', () => {
+    it('hides breaking change alert by default', () => {
       createWrapper();
-    });
-
-    it('hides shows breaking change alert by default', () => {
-      expect(findBreakingChangesBanner().exists()).toBe(true);
-      expect(findApprovalPolicyNameUpdateBanner().exists()).toBe(true);
-    });
-
-    it('shows migration alert when breaking changes are dismissed', async () => {
-      await findBreakingChangesBanner().vm.$emit('dismiss', true);
-
-      expect(findBreakingChangesBanner().findComponent(GlAlert).exists()).toBe(false);
-      expect(findApprovalPolicyNameUpdateBanner().exists()).toBe(true);
-    });
-  });
-
-  describe('invalid policies alert', () => {
-    beforeEach(() => {
-      createWrapper({ props: { hasInvalidPolicies: true } });
+      expect(findBreakingChangesBanner().exists()).toBe(false);
     });
 
     it('displays the invalid policies banner when there are invalid policies', () => {
+      createWrapper({ props: { hasInvalidPolicies: true } });
       expect(findInvalidPoliciesBanner().exists()).toBe(true);
     });
   });

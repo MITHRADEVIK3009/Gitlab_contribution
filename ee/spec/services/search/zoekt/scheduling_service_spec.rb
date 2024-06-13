@@ -108,13 +108,9 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     end
 
     context 'when on .com', :saas do
-      let_it_be_with_reload(:group) { create(:group) }
+      let_it_be(:group) { create(:group) }
       let_it_be(:subscription) { create(:gitlab_subscription, namespace: group) }
       let_it_be(:root_storage_statistics) { create(:namespace_root_storage_statistics, namespace: group) }
-
-      before do
-        group.update!(experiment_features_enabled: true)
-      end
 
       it 'returns false if there are unassigned namespaces' do
         create(:zoekt_enabled_namespace)
@@ -156,7 +152,6 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
           create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
 
           group2 = create(:group)
-          group2.update!(experiment_features_enabled: true)
           ns2 = create(:zoekt_enabled_namespace, search: false, namespace: group2,
             created_at: rollout_cutoff, updated_at: rollout_cutoff)
           create(:zoekt_index, :ready, zoekt_enabled_namespace: ns2)
@@ -172,68 +167,6 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
         create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
 
         expect { execute_task }.not_to change { ns.reload.search }
-      end
-
-      context 'when namespace_settings.experiment_features_enabled is true' do
-        before do
-          group.update!(experiment_features_enabled: true)
-        end
-
-        context 'when enabled_namespace record created before the DOT_COM_ROLLOUT_CUTOFF_DATE' do
-          it 'enables search for the enabled namespaces' do
-            rollout_cutoff = described_class::DOT_COM_ROLLOUT_CUTOFF_DATE - 1.week
-            ns = create(:zoekt_enabled_namespace, namespace: group, search: false,
-              created_at: rollout_cutoff, updated_at: rollout_cutoff)
-            create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
-
-            expect { execute_task }.to change { ns.reload.search }
-          end
-        end
-
-        context 'when enabled_namespace record created after the DOT_COM_ROLLOUT_CUTOFF_DATE' do
-          it 'enables search for the enabled namespaces' do
-            travel_to(described_class::DOT_COM_ROLLOUT_CUTOFF_DATE + 1.week) do
-              created_date = described_class::DOT_COM_ROLLOUT_CUTOFF_DATE + 3.days
-
-              ns = create(:zoekt_enabled_namespace, namespace: group, search: false,
-                created_at: created_date, updated_at: created_date)
-              create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
-
-              expect { execute_task }.to change { ns.reload.search }
-            end
-          end
-        end
-      end
-
-      context 'when namespace_settings.experiment_features_enabled is false' do
-        before do
-          group.update!(experiment_features_enabled: false)
-        end
-
-        context 'when enabled_namespace record created before the DOT_COM_ROLLOUT_CUTOFF_DATE' do
-          it 'enables search for the enabled namespaces' do
-            rollout_cutoff = described_class::DOT_COM_ROLLOUT_CUTOFF_DATE - 1.week
-            ns = create(:zoekt_enabled_namespace, namespace: group, search: false,
-              created_at: rollout_cutoff, updated_at: rollout_cutoff)
-            create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
-
-            expect { execute_task }.to change { ns.reload.search }
-          end
-        end
-
-        context 'when enabled_namespace record created after the DOT_COM_ROLLOUT_CUTOFF_DATE' do
-          it 'skips the enabled namespaces' do
-            travel_to(described_class::DOT_COM_ROLLOUT_CUTOFF_DATE + 1.week) do
-              created_date = described_class::DOT_COM_ROLLOUT_CUTOFF_DATE + 3.days
-
-              ns = create(:zoekt_enabled_namespace, namespace: group, search: false,
-                created_at: created_date, updated_at: created_date)
-              create(:zoekt_index, :ready, zoekt_enabled_namespace: ns)
-
-              expect { execute_task }.not_to change { ns.reload.search }
-            end
-          end
-        end
       end
 
       it 'assigns namespaces to a node' do
@@ -438,6 +371,71 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
         )
         execute_task
         expect([idx, idx2, idx3, idx4].map { |i| i.reload.state }).to eq(%w[initializing ready initializing pending])
+      end
+    end
+  end
+
+  describe '#initial_indexing' do
+    let(:task) { :initial_indexing }
+
+    context 'when feature flag zoekt_initial_indexing_task is disabled' do
+      before do
+        stub_feature_flags(zoekt_initial_indexing_task: false)
+      end
+
+      it 'returns false' do
+        expect(execute_task).to eq(false)
+      end
+    end
+
+    context 'when there are no zoekt_indices in_progress' do
+      let_it_be(:index) { create(:zoekt_index, state: :pending) }
+
+      it 'does not moves the index to initializing and calls NamespaceInitialIndexingWorker on the index' do
+        expect(Search::Zoekt::NamespaceInitialIndexingWorker).to receive(:bulk_perform_in_with_contexts)
+          .with(anything, [index], hash_including(:arguments_proc, :context_proc))
+        expect { execute_task }.not_to change { index.reload.state }
+      end
+    end
+
+    context 'when all zoekt_indices are already in progress' do
+      let_it_be(:idx_in_progress) { create(:zoekt_index, state: :in_progress) }
+      let_it_be(:namespace) { idx_in_progress.zoekt_enabled_namespace.namespace }
+
+      context 'when there are no pending indices' do
+        context 'when zoekt_repositories count is less than all the projects within the namespace' do
+          before do
+            create(:project, namespace: namespace)
+          end
+
+          it 'does not moves the index to initializing' do
+            expect { execute_task }.not_to change { idx_in_progress.reload.state }
+          end
+        end
+
+        context 'when zoekt_repositories count is equal to all the projects within the namespace' do
+          let(:logger) { instance_double(::Search::Zoekt::Logger) }
+          let_it_be(:project) { create(:project, namespace: namespace) }
+
+          before do
+            allow(Search::Zoekt::Logger).to receive(:build).and_return(logger)
+            create(:zoekt_repository, zoekt_index: idx_in_progress, project_id: project.id,
+              project_identifier: project.id)
+          end
+
+          it 'moves the index to initializing and do the logging' do
+            node = idx_in_progress.node
+            expect(logger).to receive(:info).with({ 'class' => described_class.to_s, 'namespace_id' => namespace.id,
+                                                    'message' => 'index moved to initializing',
+                                                    'meta' => { 'zoekt.index_id' => idx_in_progress.id,
+                                                                'zoekt.node_id' => node.id,
+                                                                'zoekt.node_name' => node.metadata['name'] },
+                                                    'repo_count' => idx_in_progress.zoekt_repositories.count,
+                                                    'project_count' => namespace.all_projects.count, 'task' => task }
+            )
+            expect { execute_task }.to change { idx_in_progress.reload.state }.from('in_progress').to('initializing')
+          end
+        end
       end
     end
   end

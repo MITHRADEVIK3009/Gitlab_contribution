@@ -108,8 +108,8 @@ module EE
 
       scope :with_feature_available_in_plan, ->(feature) do
         plans = GitlabSubscriptions::Features.saas_plans_with_feature(feature)
-        matcher = ::Plan.where(name: plans)
-          .joins(:hosted_subscriptions)
+        matcher = ::Plan.by_name(plans)
+          .with_subscriptions
           .where("gitlab_subscriptions.namespace_id = namespaces.id")
           .select('1')
         where("EXISTS (?)", matcher)
@@ -129,6 +129,10 @@ module EE
           .where(
             plans: { name: plan_names }
           ).allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
+      end
+
+      scope :with_group_wiki_repositories, -> do
+        joins('INNER JOIN group_wiki_repositories ON namespaces.id = group_wiki_repositories.group_id')
       end
 
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
@@ -162,6 +166,7 @@ module EE
         :experiment_features_enabled=,
         :product_analytics_enabled,
         :product_analytics_enabled=,
+        :early_access_program_participant,
         to: :namespace_settings,
         allow_nil: true
       )
@@ -546,11 +551,6 @@ module EE
     def exclude_guests?
       false
     end
-
-    def delete_redundant_policy_projects?
-      ::Feature.enabled?(:security_policies_unassign_redundant_policy_projects, self)
-    end
-    strong_memoize_attr :delete_redundant_policy_projects?
 
     def all_security_orchestration_policy_configurations(include_invalid: false)
       return Array.wrap(security_orchestration_policy_configuration) if self_and_ancestor_ids.blank?

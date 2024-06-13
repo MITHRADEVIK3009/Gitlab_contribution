@@ -17,7 +17,7 @@ export const mockCiMinutesPlans = [
     code: 'ci_minutes',
     isAddon: true,
     pricePerYear: 10,
-    name: 'CI minutes pack',
+    name: 'Compute minutes pack',
     __typename: PLAN_TYPE,
   },
 ];
@@ -97,7 +97,7 @@ export const stateData = {
   isSetupForCompany: true,
   stepList: STEPS,
   activeStep: STEPS[0],
-  furthestAccessedStep: STEPS[0],
+  furthestAccessedStep: STEPS[1],
 };
 
 export const mockChargeItem = {

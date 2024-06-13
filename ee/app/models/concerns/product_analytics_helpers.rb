@@ -11,11 +11,9 @@ module ProductAnalyticsHelpers
 
     return false unless is_a?(Project)
     return false unless licensed_feature_available?(:product_analytics)
-    return false unless ::Feature.enabled?(:product_analytics_dashboards, self)
 
     root_group = group&.root_ancestor
     return false unless root_group.present?
-    return false unless Feature.enabled?(:product_analytics_beta_optin, root_group)
 
     true
   end
@@ -104,8 +102,7 @@ module ProductAnalyticsHelpers
 
   def product_analytics_billing_enabled?
     root_ancestor.present? &&
-      ::Feature.enabled?(:product_analytics_billing, root_ancestor, type: :development) &&
-      ::Feature.disabled?(:product_analytics_billing_override, root_ancestor, type: :wip)
+      ::Feature.enabled?(:product_analytics_billing, root_ancestor, type: :development)
   end
 
   def connected_to_cluster?
@@ -129,7 +126,8 @@ module ProductAnalyticsHelpers
   private
 
   def product_analytics_add_on_purchased?
-    ::GitlabSubscriptions::AddOnPurchase.active.for_product_analytics.by_namespace_id(root_ancestor.id).any?
+    ::Feature.enabled?(:product_analytics_billing_override, root_ancestor) ||
+      ::GitlabSubscriptions::AddOnPurchase.active.for_product_analytics.by_namespace_id(root_ancestor.id).any?
   end
 
   def self_managed_product_analytics_cluster?

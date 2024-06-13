@@ -10,7 +10,7 @@ jest.mock('ee/google_tag_manager');
 describe('CompanyForm', () => {
   let wrapper;
 
-  const createComponent = (propsData = {}) => {
+  const createComponent = (provideData = {}) => {
     return shallowMountExtended(CompanyForm, {
       provide: {
         submitPath: SUBMIT_PATH,
@@ -18,9 +18,7 @@ describe('CompanyForm', () => {
           firstName: 'Joe',
           lastName: 'Doe',
         },
-      },
-      propsData: {
-        ...propsData,
+        ...provideData,
       },
     });
   };
@@ -50,9 +48,9 @@ describe('CompanyForm', () => {
     });
   });
 
-  describe('when trial prop true', () => {
+  describe('when initialTrial is true', () => {
     beforeEach(() => {
-      wrapper = createComponent({ trial: true });
+      wrapper = createComponent({ initialTrial: true });
     });
 
     it('displays correct description text', () => {
@@ -62,11 +60,13 @@ describe('CompanyForm', () => {
     });
 
     it('displays correct text on submit button', () => {
-      expect(findSubmitButton().text()).toBe('Continue');
+      expect(findSubmitButton().text()).toBe('Start free GitLab Ultimate trial');
     });
 
-    it('displays correct footer text', () => {
-      expect(findFooterDescriptionText().exists()).toBe(false);
+    it('displays correct subtext under submit button', () => {
+      expect(findFooterDescriptionText().text()).toBe(
+        "You don't need a credit card to start a trial. After the 30-day trial period, your account automatically becomes a GitLab Free account. You can use your GitLab Free account forever, or upgrade to a paid tier.",
+      );
     });
   });
 

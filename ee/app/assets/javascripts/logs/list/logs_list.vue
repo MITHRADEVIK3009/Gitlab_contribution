@@ -1,12 +1,14 @@
 <script>
-import { GlLoadingIcon, GlInfiniteScroll, GlSprintf } from '@gitlab/ui';
+import { GlLoadingIcon, GlInfiniteScroll, GlSprintf, GlLink } from '@gitlab/ui';
 import { throttle } from 'lodash';
 import { s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { contentTop } from '~/lib/utils/common_utils';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
-import { queryToObject } from '~/lib/utils/url_utility';
+import axios from '~/lib/utils/axios_utils';
+import { queryToObject, DOCS_URL_IN_EE_DIR } from '~/lib/utils/url_utility';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import LogsTable from './logs_table.vue';
 import LogsDrawer from './logs_drawer.vue';
 import LogsFilteredSearch from './filter_bar/logs_filtered_search.vue';
@@ -19,6 +21,7 @@ const OPEN_DRAWER_QUERY_PARAM = 'drawerOpen';
 
 export default {
   components: {
+    PageHeading,
     GlLoadingIcon,
     LogsTable,
     LogsDrawer,
@@ -27,10 +30,17 @@ export default {
     LogsFilteredSearch,
     UrlSync,
     LogsVolume,
+    GlLink,
   },
   i18n: {
     infiniteScrollLegend: s__(`ObservabilityLogs|Showing %{count} logs`),
+    pageTitle: s__(`ObservabilityLogs|Logs`),
+    description: s__(
+      `ObservabilityLogs|Monitor log events captured from your systems. Send log data to this project using OpenTelemetry. %{docsLink}`,
+    ),
+    docsLinkText: s__(`ObservabilityLogs|Learn more.`),
   },
+  docsLink: `${DOCS_URL_IN_EE_DIR}/operations/logs`,
   props: {
     observabilityClient: {
       required: true,
@@ -42,6 +52,8 @@ export default {
     return {
       loadingLogs: false,
       loadingMetadata: false,
+      fetchLogsAbortController: null,
+      fetchMetatadataAbortController: null,
       logs: [],
       metadata: {},
       filters: queryToFilterObj(window.location.search),
@@ -85,17 +97,25 @@ export default {
   },
   methods: {
     async fetchLogs() {
-      this.loadingLogs = true;
+      if (this.fetchLogsAbortController) {
+        this.fetchLogsAbortController.abort();
+        this.fetchLogsAbortController = null;
+      }
       try {
+        this.loadingLogs = true;
+        this.fetchLogsAbortController = new AbortController();
         const { logs, nextPageToken } = await this.observabilityClient.fetchLogs({
           pageToken: this.nextPageToken,
           pageSize: PAGE_SIZE,
           filters: this.filters,
+          abortController: this.fetchLogsAbortController,
         });
         this.logs = [...this.logs, ...logs];
         if (nextPageToken) {
           this.nextPageToken = nextPageToken;
         }
+        this.fetchLogsAbortController = null;
+        this.loadingLogs = false;
         if (this.shouldOpenDrawer) {
           this.shouldOpenDrawer = false;
           const [selectedFingerprint] = this.filters.attributes?.fingerprint || [];
@@ -103,26 +123,36 @@ export default {
             this.selectLog(selectedFingerprint?.value);
           }
         }
-      } catch {
-        createAlert({
-          message: s__('ObservabilityLogs|Failed to load logs.'),
-        });
-      } finally {
-        this.loadingLogs = false;
+      } catch (e) {
+        if (!axios.isCancel(e)) {
+          this.loadingLogs = false;
+          createAlert({
+            message: s__('ObservabilityLogs|Failed to load logs.'),
+          });
+        }
       }
     },
     async fetchMetadata() {
-      this.loadingMetadata = true;
+      if (this.fetchMetatadataAbortController) {
+        this.fetchMetatadataAbortController.abort();
+        this.fetchMetatadataAbortController = null;
+      }
       try {
+        this.loadingMetadata = true;
+        this.fetchMetatadataAbortController = new AbortController();
         this.metadata = await this.observabilityClient.fetchLogsSearchMetadata({
           filters: this.filters,
+          abortController: this.fetchMetatadataAbortController,
         });
-      } catch {
-        createAlert({
-          message: s__('ObservabilityLogs|Failed to load metadata.'),
-        });
-      } finally {
+        this.fetchMetatadataAbortController = null;
         this.loadingMetadata = false;
+      } catch (e) {
+        if (!axios.isCancel(e)) {
+          this.loadingMetadata = false;
+          createAlert({
+            message: s__('ObservabilityLogs|Failed to load metadata.'),
+          });
+        }
       }
     },
     onToggleDrawer({ fingerprint }) {
@@ -172,6 +202,20 @@ export default {
 <template>
   <div class="gl-px-4">
     <url-sync :query="query" />
+
+    <header>
+      <page-heading :heading="$options.i18n.pageTitle">
+        <template #description>
+          <gl-sprintf :message="$options.i18n.description">
+            <template #docsLink>
+              <gl-link target="_blank" :href="$options.docsLink">
+                <span>{{ $options.i18n.docsLinkText }}</span>
+              </gl-link>
+            </template>
+          </gl-sprintf>
+        </template>
+      </page-heading>
+    </header>
 
     <logs-filtered-search
       ref="filteredSearch"

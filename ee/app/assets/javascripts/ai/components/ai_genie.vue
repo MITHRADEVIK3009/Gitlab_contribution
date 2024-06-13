@@ -152,7 +152,7 @@ export default {
 };
 </script>
 <template>
-  <div class="gl-absolute gl-z-9999 gl-mx-n3" :style="rootStyle">
+  <div class="gl-absolute gl-z-9999 -gl-mx-3" :style="rootStyle">
     <gl-button
       v-show="shouldShowButton"
       v-gl-tooltip
@@ -162,7 +162,7 @@ export default {
       variant="default"
       icon="question"
       size="small"
-      class="gl-p-0! gl-display-block gl-bg-white! explain-the-code gl-rounded-full!"
+      class="gl-p-0! gl-block gl-bg-white! explain-the-code gl-rounded-full!"
       @click="requestCodeExplanation"
     />
   </div>

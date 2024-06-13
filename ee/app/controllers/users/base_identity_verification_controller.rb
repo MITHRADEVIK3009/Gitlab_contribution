@@ -10,7 +10,14 @@ module Users
 
     EVENT_CATEGORIES = %i[email phone credit_card error toggle_phone_exemption].freeze
     PHONE_VERIFICATION_ACTIONS = %i[send_phone_verification_code verify_phone_verification_code].freeze
-    CREDIT_CARD_VERIFICATION_ACTIONS = %i[verify_credit_card].freeze
+    # ensure_verification_method_attempt_allowed! is called before
+    # verify_credit_card_captcha instead of verify_credit_card because when
+    # verify_credit_card is hit the credit card verification process is already
+    # done and User#verification_method_allowed?(method: 'credit_card') will
+    # return false causing the hook to return a 400 error.
+    # verify_credit_card_captcha, on the other hand, is hit before the actual
+    # credit card verification process starts.
+    CREDIT_CARD_VERIFICATION_ACTIONS = %i[verify_credit_card_captcha].freeze
 
     before_action :require_verification_user!, except: [:restricted]
     before_action :redirect_banned_user, only: [:show]
@@ -151,7 +158,7 @@ module Users
 
     def ensure_challenge_completed!
       if verify_arkose_labs_token
-        session[:arkose_challenge_solved] = true if arkose_challenge_solved?
+        track_arkose_challenge_result
       else
         message = s_('IdentityVerification|Complete verification to proceed.')
         render status: :bad_request, json: { message: message }
@@ -160,7 +167,11 @@ module Users
 
     def arkose_challenge_required?(method:)
       return false unless Feature.enabled?(:identity_verification_arkose_challenge, @user, type: :gitlab_com_derisk)
-      return false if session[:arkose_challenge_solved]
+
+      if Feature.enabled?(:skip_arkose_challenge_when_previously_solved, @user, type: :gitlab_com_derisk) &&
+          session[:arkose_challenge_solved]
+        return false
+      end
 
       # Require the user to solve Arkose challenge before allowing phone number
       # or credit card verification (happens after email verification).

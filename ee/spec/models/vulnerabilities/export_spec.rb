@@ -8,6 +8,7 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
   describe 'associations' do
     it { is_expected.to belong_to(:project) }
     it { is_expected.to belong_to(:group) }
+    it { is_expected.to belong_to(:organization) }
     it { is_expected.to belong_to(:author).class_name('User').required }
   end
 
@@ -207,6 +208,32 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
       subject { build(:vulnerability_export, :failed) }
 
       it { is_expected.to be_completed }
+    end
+  end
+
+  describe '#export_service' do
+    let(:export) { build(:vulnerability_export) }
+
+    subject(:export_service) { export.export_service }
+
+    it 'instantiates a export service for the instance' do
+      expect(::VulnerabilityExports::ExportService).to receive(:new).with(export).and_call_original
+
+      expect(export_service.class).to eq(::VulnerabilityExports::ExportService)
+    end
+  end
+
+  describe '#retrive_upload' do
+    subject(:export) { create(:vulnerability_export) }
+
+    before do
+      file = Tempfile.new
+      file.print "Hello World!"
+      export.update!(file: file)
+    end
+
+    it 'retrieves the file associated with the vulnerability export' do
+      expect(export.file.read).to eq("Hello World!")
     end
   end
 end

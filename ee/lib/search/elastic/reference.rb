@@ -12,6 +12,7 @@ module Search
       attr_accessor :database_record, :database_id
 
       InvalidError = Class.new(StandardError)
+      ReferenceFailure = Class.new(StandardError)
 
       def serialize
         raise NotImplementedError
@@ -30,6 +31,10 @@ module Search
       end
 
       def as_indexed_json
+        raise NotImplementedError
+      end
+
+      def index_name
         raise NotImplementedError
       end
 
@@ -77,10 +82,6 @@ module Search
           end
 
           refs
-        end
-
-        def index_name
-          raise NotImplementedError
         end
 
         def instantiate(_)

@@ -323,6 +323,13 @@ RSpec.describe AutoMerge::MergeTrainService, feature_category: :merge_trains do
       subject
     end
 
+    it 'updates the merge request train position indicator' do
+      expect(GraphqlTriggers)
+        .to receive(:merge_request_merge_status_updated).with(merge_request)
+
+      subject
+    end
+
     it 'generates new todos', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/324122' do
       todos = merge_request.author.reload.todos
       expect { subject }.to change { todos.count }
@@ -460,14 +467,6 @@ RSpec.describe AutoMerge::MergeTrainService, feature_category: :merge_trains do
       context 'when "Pipelines must succeed" is enabled' do
         before do
           allow(merge_request).to receive(:only_allow_merge_if_pipeline_succeeds?) { true }
-        end
-
-        it { is_expected.to be_falsy }
-      end
-
-      context 'when FF auto_merge_when_incomplete_pipeline_succeeds is disabled' do
-        before do
-          stub_feature_flags(auto_merge_when_incomplete_pipeline_succeeds: false)
         end
 
         it { is_expected.to be_falsy }

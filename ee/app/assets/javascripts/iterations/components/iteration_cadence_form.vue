@@ -356,7 +356,6 @@ export default {
         {{ i18n[page].title }}
       </h1>
     </div>
-    <hr class="gl-mt-0" />
 
     <gl-form>
       <gl-alert v-if="errorMessage" class="gl-mb-5" variant="danger" @dismiss="errorMessage = ''">{{
@@ -478,7 +477,7 @@ export default {
         <gl-form-group
           class="gl-pt-3"
           :label="i18n.rollOver.label"
-          label-class="gl-font-weight-bold"
+          label-class="gl-font-bold"
           label-for="cadence-rollover-issues"
           data-testid="cadence-rollover-group"
         >

@@ -51,6 +51,12 @@ module Mutations
           required: true,
           description: 'Project repo git path containing the devfile used to configure the workspace.'
 
+        argument :variables, [::Types::RemoteDevelopment::WorkspaceVariableInput],
+          required: false,
+          default_value: [],
+          replace_null_with_default: true,
+          description: 'Variables to inject into the workspace.'
+
         def resolve(args)
           unless License.feature_available?(:remote_development)
             raise_resource_not_available_error!("'remote_development' licensed feature is not available")
@@ -84,12 +90,10 @@ module Mutations
                 .filter_valid_namespace_cluster_agent_mappings(namespace_cluster_agent_mappings: relevant_mappings.to_a)
 
             unless valid_relevant_mappings.present?
-              # rubocop:disable Layout/LineEndStringConcatenationIndentation -- This is being changed in https://gitlab.com/gitlab-org/ruby/gems/gitlab-styles/-/merge_requests/212
               raise ::Gitlab::Graphql::Errors::ArgumentError,
                 "#{relevant_mappings.size} mapping(s) exist between the provided agent and the ancestor namespaces " \
                   "of the workspaces's project, but the agent does not reside within the hierarchy of any of the " \
                   "mapped ancestor namespaces."
-              # rubocop:enable Layout/LineEndStringConcatenationIndentation
             end
           else
             # NOTE: We only do the common-root-namespace check in the create mutation, because if we did it in the
@@ -108,11 +112,17 @@ module Mutations
             end
           end
 
-          # noinspection RubyNilAnalysis
+          # noinspection RubyNilAnalysis - This is because the superclass #current_user uses #[], which can return nil
           track_usage_event(:users_creating_workspaces, current_user.id)
 
           service = ::RemoteDevelopment::Workspaces::CreateService.new(current_user: current_user)
-          params = args.merge(agent: agent, user: current_user, project: project)
+          variables = args.fetch(:variables, []).map(&:to_h)
+          params = args.merge(
+            agent: agent,
+            user: current_user,
+            project: project,
+            variables: variables
+          )
           response = service.execute(params: params)
 
           response_object = response.success? ? response.payload[:workspace] : nil

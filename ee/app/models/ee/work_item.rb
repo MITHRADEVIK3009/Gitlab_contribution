@@ -8,8 +8,11 @@ module EE
     prepended do
       include FilterableByTestReports
 
-      has_one :progress, class_name: 'WorkItems::Progress', foreign_key: 'issue_id', inverse_of: :work_item
+      # we'd need to make sure these override the existing associations so we prepend this.
+      include ::WorkItems::EpicAsWorkItem
 
+      has_one :sync_object, class_name: 'Epic', foreign_key: 'issue_id', inverse_of: :sync_object
+      has_one :progress, class_name: 'WorkItems::Progress', foreign_key: 'issue_id', inverse_of: :work_item
       has_one :color, class_name: 'WorkItems::Color', foreign_key: 'issue_id', inverse_of: :work_item
 
       delegate :reminder_frequency, to: :progress, allow_nil: true
@@ -32,6 +35,13 @@ module EE
         )
       end
       scope :grouped_by_work_item, -> { group(:id) }
+      scope :preload_for_indexing, -> { includes(:namespace, :labels, project: :project_feature) }
+    end
+
+    class_methods do
+      def with_api_entity_associations
+        super.preload(:sync_object)
+      end
     end
 
     def widgets
@@ -60,8 +70,25 @@ module EE
       super || epic_work_item?
     end
 
+    override :use_elasticsearch?
+    def use_elasticsearch?
+      elasticsearch_available = ::Feature.enabled?(:elastic_index_work_items) && # rubocop:disable Gitlab/FeatureFlagWithoutActor -- We do not need an actor here
+        ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
+      return super unless elasticsearch_available
+
+      namespace.use_elasticsearch?
+    end
+
     def epic_work_item?
       work_item_type.epic?
+    end
+
+    def es_parent
+      "group_#{namespace.root_ancestor.id}"
+    end
+
+    def elastic_reference
+      ::Search::Elastic::References::WorkItem.serialize(self)
     end
 
     private

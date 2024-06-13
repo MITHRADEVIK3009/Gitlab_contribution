@@ -7,12 +7,14 @@ import {
   GlFormInput,
   GlFormTextarea,
   GlModal,
+  GlModalDirective,
 } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import { visitUrl } from '~/lib/utils/url_utility';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { uploadModel } from '../services/upload_model';
 import createModelVersionMutation from '../graphql/mutations/create_model_version.mutation.graphql';
+import { emptyArtifactFile, MODEL_VERSION_CREATION_MODAL_ID } from '../constants';
 
 export default {
   name: 'ModelVersionCreate',
@@ -26,7 +28,10 @@ export default {
     GlFormTextarea,
     ImportArtifactZone: () => import('./import_artifact_zone.vue'),
   },
-  inject: ['projectPath'],
+  directives: {
+    GlModal: GlModalDirective,
+  },
+  inject: ['projectPath', 'maxAllowedFileSize'],
   props: {
     modelGid: {
       type: String,
@@ -37,49 +42,63 @@ export default {
     return {
       version: null,
       description: null,
-      modalVisible: false,
       errorMessage: null,
-      selectedFile: null,
+      selectedFile: emptyArtifactFile,
+      versionData: null,
     };
   },
   methods: {
-    async createModelVersion($event) {
+    async createModelVersion() {
+      const { data } = await this.$apollo.mutate({
+        mutation: createModelVersionMutation,
+        variables: {
+          projectPath: this.projectPath,
+          modelId: this.modelGid,
+          version: this.version,
+          description: this.description,
+        },
+      });
+
+      return data;
+    },
+    async create($event) {
       $event.preventDefault();
 
       this.errorMessage = '';
       try {
-        const { data } = await this.$apollo.mutate({
-          mutation: createModelVersionMutation,
-          variables: {
-            projectPath: this.projectPath,
-            modelId: this.modelGid,
-            version: this.version,
-            description: this.description,
-          },
-        });
-        const errors = data?.mlModelVersionCreate?.errors || [];
+        if (!this.versionData) {
+          this.versionData = await this.createModelVersion();
+        }
+        const errors = this.versionData?.mlModelVersionCreate?.errors || [];
 
         if (errors.length) {
           this.errorMessage = errors.join(', ');
+          this.versionData = null;
         } else {
-          const { importPath } = data.mlModelVersionCreate.modelVersion._links;
+          const { importPath } = this.versionData.mlModelVersionCreate.modelVersion._links;
 
-          await uploadModel({ importPath, file: this.selectedFile });
-          const versionShowPath = data.mlModelVersionCreate.modelVersion._links.showPath;
-          visitUrl(versionShowPath);
+          await uploadModel({
+            importPath,
+            file: this.selectedFile.file,
+            subfolder: this.selectedFile.subfolder,
+            maxAllowedFileSize: this.maxAllowedFileSize,
+            onUploadProgress: this.$refs.importArtifactZoneRef.onUploadProgress,
+          });
+          const { showPath } = this.versionData.mlModelVersionCreate.modelVersion._links;
+          visitUrl(showPath);
         }
       } catch (error) {
         Sentry.captureException(error);
-        this.errorMessage = s__(
-          'MlModelRegistry|Error creating model version and uploading artifacts. Please try again.',
-        );
+        this.errorMessage = error;
+        this.selectedFile = emptyArtifactFile;
       }
     },
-    showCreateModal() {
-      this.modalVisible = true;
-    },
-    cancelModal() {
-      this.modalVisible = false;
+    resetModal() {
+      this.version = null;
+      this.description = null;
+      this.errorMessage = null;
+      this.selectedFile = emptyArtifactFile;
+      this.versionData = null;
     },
     hideAlert() {
       this.errorMessage = null;
@@ -87,15 +106,15 @@ export default {
   },
   i18n: {},
   modal: {
-    id: 'ml-experiments-delete-modal',
+    id: MODEL_VERSION_CREATION_MODAL_ID,
     actionPrimary: {
       text: s__('MlModelRegistry|Create & import'),
       attributes: { variant: 'confirm' },
     },
-    actionCancel: {
+    actionSecondary: {
       text: __('Cancel'),
     },
-    versionDescription: s__('MlModelRegistry|Leave empty to auto increment.'),
+    versionDescription: s__('MlModelRegistry|Enter a semver version.'),
     versionPlaceholder: s__('MlModelRegistry|For example 1.0.0'),
     descriptionPlaceholder: s__('MlModelRegistry|Enter some description'),
     buttonTitle: s__('MlModelRegistry|Create model version'),
@@ -106,16 +125,15 @@ export default {
 
 <template>
   <div>
-    <gl-button @click="showCreateModal">{{ $options.modal.buttonTitle }}</gl-button>
+    <gl-button v-gl-modal="$options.modal.id">{{ $options.modal.buttonTitle }}</gl-button>
     <gl-modal
-      v-model="modalVisible"
-      modal-id="create-model-version-modal"
+      :modal-id="$options.modal.id"
       :title="$options.modal.title"
       :action-primary="$options.modal.actionPrimary"
-      :action-cancel="$options.modal.actionCancel"
+      :action-secondary="$options.modal.actionSecondary"
       size="sm"
-      @primary="createModelVersion"
-      @cancel="cancelModal"
+      @primary="create"
+      @secondary="resetModal"
     >
       <gl-form>
         <gl-form-group
@@ -129,6 +147,7 @@ export default {
             data-testid="versionId"
             type="text"
             :placeholder="$options.modal.versionPlaceholder"
+            autocomplete="off"
           />
         </gl-form-group>
         <gl-form-group label="Description" label-for="descriptionId">
@@ -139,10 +158,17 @@ export default {
             :placeholder="$options.modal.descriptionPlaceholder"
           />
         </gl-form-group>
-        <gl-form-group label="Import" label-for="versionImportArtifactZone">
+        <gl-form-group
+          id="uploadArtifactsHeader"
+          data-testid="uploadArtifactsHeader"
+          label="Upload artifacts"
+          label-for="versionImportArtifactZone"
+        >
           <import-artifact-zone
             id="versionImportArtifactZone"
+            ref="importArtifactZoneRef"
             v-model="selectedFile"
+            class="gl-px-3 gl-py-0"
             :submit-on-select="false"
           />
         </gl-form-group>

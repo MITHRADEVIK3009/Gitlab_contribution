@@ -1,6 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlModal, GlCard, GlCollapsibleListbox } from '@gitlab/ui';
+import { GlModal, GlCard, GlCollapsibleListbox, GlToast } from '@gitlab/ui';
 import { sprintf } from '~/locale';
 import * as util from '~/lib/utils/url_utility';
 import createMockApollo from 'helpers/mock_apollo_helper';
@@ -30,10 +30,12 @@ import {
   editBranchRuleMockResponse,
   deleteBranchRuleMockResponse,
   branchProtectionsMockResponse,
+  branchProtectionsNoPushAccessMockResponse,
   predefinedBranchRulesMockResponse,
   matchingBranchesCount,
   protectableBranchesMockResponse,
   allowedToMergeDrawerProps,
+  protectionMockProps,
 } from 'ee_else_ce_jest/projects/settings/branch_rules/components/view/mock_data';
 
 jest.mock('~/lib/utils/url_utility', () => ({
@@ -49,16 +51,8 @@ jest.mock('~/lib/utils/url_utility', () => ({
 jest.mock('~/alert');
 
 Vue.use(VueApollo);
+Vue.use(GlToast);
 useMockLocationHelper();
-
-const protectionMockProps = {
-  headerLinkHref: 'protected/branches',
-  headerLinkTitle: I18N.manageProtectionsLinkTitle,
-};
-const roles = [
-  { accessLevelDescription: 'Maintainers' },
-  { accessLevelDescription: 'Maintainers + Developers' },
-];
 
 describe('View branch rules', () => {
   let wrapper;
@@ -76,7 +70,7 @@ describe('View branch rules', () => {
     .fn()
     .mockResolvedValue(protectableBranchesMockResponse);
   const errorHandler = jest.fn().mockRejectedValue('error');
-  const toastMock = { show: jest.fn() };
+  const showToast = jest.fn();
 
   const createComponent = async ({
     glFeatures = { editBranchRules: true },
@@ -108,7 +102,9 @@ describe('View branch rules', () => {
         GlModal: stubComponent(GlModal, { template: RENDER_ALL_SLOTS_TEMPLATE }),
       },
       mocks: {
-        $toast: toastMock,
+        $toast: {
+          show: showToast,
+        },
       },
       directives: { GlModal: createMockDirective('gl-modal') },
     });
@@ -118,11 +114,17 @@ describe('View branch rules', () => {
 
   beforeEach(() => createComponent());
 
+  afterEach(() => {
+    fakeApollo = null;
+    showToast.mockReset();
+  });
+
   const findBranchName = () => wrapper.findByTestId('branch');
   const findAllBranches = () => wrapper.findByTestId('all-branches');
   const findBranchProtectionTitle = () => wrapper.findByText(I18N.protectBranchTitle);
-  const findBranchProtections = () => wrapper.findAllComponents(Protection);
-  const findProtectionToggles = () => wrapper.findAllComponents(ProtectionToggle);
+  const findAllowedToMerge = () => wrapper.findByTestId('allowed-to-merge-content');
+  const findAllowedToPush = () => wrapper.findByTestId('allowed-to-push-content');
+  const findAllowForcePushToggle = () => wrapper.findByTestId('force-push-content');
   const findApprovalsTitle = () => wrapper.findByText(I18N.approvalsTitle);
   const findpageTitle = () => wrapper.findByText(I18N.pageTitle);
   const findStatusChecksTitle = () => wrapper.findByText(I18N.statusChecksTitle);
@@ -173,7 +175,7 @@ describe('View branch rules', () => {
   });
 
   it('renders a branch protection component for push rules', () => {
-    expect(findBranchProtections().at(0).props()).toMatchObject({
+    expect(findAllowedToPush().props()).toMatchObject({
       header: sprintf(I18N.allowedToPushHeader, {
         total: 2,
       }),
@@ -182,14 +184,17 @@ describe('View branch rules', () => {
   });
 
   it('passes expected roles for push rules via props', () => {
-    findBranchProtections()
-      .at(0)
-      .props()
-      .roles.forEach((role, i) => {
-        expect(role).toMatchObject({
-          accessLevelDescription: roles[i].accessLevelDescription,
-        });
-      });
+    expect(findAllowedToPush().props('roles')).toEqual(protectionMockProps.roles);
+  });
+
+  it('does not render Allow force push toggle if there are no push rules set', async () => {
+    await createComponent({
+      branchRulesQueryHandler: jest
+        .fn()
+        .mockResolvedValue(branchProtectionsNoPushAccessMockResponse),
+    });
+
+    expect(findAllowForcePushToggle().exists()).toBe(false);
   });
 
   it.each`
@@ -206,13 +211,13 @@ describe('View branch rules', () => {
         branchRulesQueryHandler: jest.fn().mockResolvedValue(mockResponse),
       });
 
-      expect(findProtectionToggles().at(0).props('iconTitle')).toEqual(iconTitle);
-      expect(findProtectionToggles().at(0).props('description')).toEqual(description);
+      expect(findAllowForcePushToggle().props('iconTitle')).toEqual(iconTitle);
+      expect(findAllowForcePushToggle().props('description')).toEqual(description);
     },
   );
 
   it('renders a branch protection component for merge rules', () => {
-    expect(findBranchProtections().at(1).props()).toMatchObject({
+    expect(findAllowedToMerge().props()).toMatchObject({
       header: sprintf(I18N.allowedToMergeHeader, {
         total: 2,
       }),
@@ -221,14 +226,7 @@ describe('View branch rules', () => {
   });
 
   it('passes expected roles form merge rules via props', () => {
-    findBranchProtections()
-      .at(1)
-      .props()
-      .roles.forEach((role, i) => {
-        expect(role).toMatchObject({
-          accessLevelDescription: roles[i].accessLevelDescription,
-        });
-      });
+    expect(findAllowedToMerge().props('roles')).toEqual(protectionMockProps.roles);
   });
 
   it('does not render a branch protection component for approvals', () => {
@@ -271,21 +269,20 @@ describe('View branch rules', () => {
       findBranchRuleModal().vm.$emit('primary', 'main');
       await nextTick();
       await waitForPromises();
-      expect(editBranchRuleSuccessHandler).toHaveBeenCalledWith({
-        input: {
-          id: 'gid://gitlab/Projects/BranchRule/1',
-          name: 'main',
-        },
-      });
+      expect(editBranchRuleSuccessHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: {
+            id: 'gid://gitlab/Projects/BranchRule/1',
+            name: 'main',
+            branchProtection: expect.anything(),
+          },
+        }),
+      );
       await waitForPromises();
       expect(util.setUrlParams).toHaveBeenCalledWith({ branch: 'main' });
       expect(util.visitUrl).toHaveBeenCalledWith(
         '/project/Project/-/settings/repository/branch_rules?branch=main',
       );
-    });
-
-    it('renders force push section with the correct toggle label and description', () => {
-      expect(findProtectionToggles().at(0).props('label')).toEqual('Allow force push');
     });
   });
 
@@ -380,18 +377,55 @@ describe('View branch rules', () => {
     it('when save button is clicked it calls edit rule mutation', async () => {
       findRuleDrawer().vm.$emit('editRule', { accessLevel: 30 });
       await nextTick();
+      expect(findRuleDrawer().props('isLoading')).toEqual(true);
       await waitForPromises();
-      expect(editBranchRuleSuccessHandler).toHaveBeenCalledWith({
-        input: {
-          branchProtection: {
-            mergeAccessLevels: {
-              accessLevel: 30,
-            },
+      expect(editBranchRuleSuccessHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: {
+            branchProtection: expect.objectContaining({
+              mergeAccessLevels: {
+                accessLevel: 30,
+              },
+            }),
+            id: 'gid://gitlab/Projects/BranchRule/1',
+            name: 'main',
           },
-          id: 'gid://gitlab/Projects/BranchRule/1',
-          name: 'main',
-        },
-      });
+        }),
+      );
+      expect(findRuleDrawer().props('isLoading')).toEqual(false);
+    });
+  });
+
+  describe('Allow force push editing', () => {
+    it('renders force push section with the correct toggle label and description', () => {
+      expect(findAllowForcePushToggle().props('label')).toEqual('Allow force push');
+    });
+
+    it('when a toggle is triggered, it goes into a loading state, then shows a toast message', async () => {
+      findAllowForcePushToggle().vm.$emit('toggle', false);
+      await nextTick();
+      expect(findAllowForcePushToggle().props('isLoading')).toEqual(true);
+      await waitForPromises();
+      expect(showToast).toHaveBeenCalledTimes(1);
+      expect(showToast).toHaveBeenCalledWith('Allowed force push disabled');
+      expect(findAllowForcePushToggle().props('isLoading')).toEqual(false);
+    });
+
+    it('when a toggle is triggered it calls edit rule mutation', async () => {
+      findAllowForcePushToggle().vm.$emit('toggle', false);
+      await nextTick();
+      await waitForPromises();
+      expect(editBranchRuleSuccessHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: {
+            branchProtection: expect.objectContaining({
+              allowForcePush: false,
+            }),
+            id: 'gid://gitlab/Projects/BranchRule/1',
+            name: 'main',
+          },
+        }),
+      );
     });
   });
 
@@ -434,8 +468,8 @@ describe('View branch rules', () => {
           branchRulesQueryHandler: jest.fn().mockResolvedValue(mockResponse),
         });
 
-        expect(findProtectionToggles().at(0).props('iconTitle')).toEqual(title);
-        expect(findProtectionToggles().at(0).props('description')).toEqual(description);
+        expect(findAllowForcePushToggle().props('iconTitle')).toEqual(title);
+        expect(findAllowForcePushToggle().props('description')).toEqual(description);
       },
     );
   });

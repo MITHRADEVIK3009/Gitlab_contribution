@@ -26,12 +26,19 @@ module CodeSuggestions
 
         super.merge({
           model_name: self_hosted_model.model,
-          model_endpoint: self_hosted_model.endpoint
+          model_endpoint: self_hosted_model.endpoint,
+          model_api_key: self_hosted_model.api_token
         })
       end
 
       def prompt
-        CodeSuggestions::Prompts::CodeGeneration::MistralMessages.new(params)
+        model_name = feature_setting.self_hosted_model.model.to_sym
+        case model_name
+        when :mistral, :mixtral, :codegemma
+          CodeSuggestions::Prompts::CodeGeneration::MistralMessages.new(params)
+        else
+          raise "Unknown model: #{model_name}"
+        end
       end
       strong_memoize_attr :prompt
     end

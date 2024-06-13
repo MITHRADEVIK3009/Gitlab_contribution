@@ -13,7 +13,9 @@ module Subscriptions
       layout 'minimal'
 
       skip_before_action :set_confirm_warning
+
       before_action :check_feature_available!
+      before_action :check_trial_eligibility!
 
       feature_category :subscription_management
       urgency :low
@@ -61,15 +63,27 @@ module Subscriptions
       def eligible_namespaces
         @eligible_namespaces = Users::DuoProTrialEligibleNamespacesFinder.new(current_user).execute
       end
+      strong_memoize_attr :eligible_namespaces
 
       def check_feature_available!
         if Feature.enabled?(:duo_pro_trials, current_user, type: :wip) &&
-            ::Gitlab::Saas.feature_available?(:subscriptions_trials) &&
-            eligible_namespaces.any?
+            ::Gitlab::Saas.feature_available?(:subscriptions_trials)
           return
         end
 
         render_404
+      end
+
+      def check_trial_eligibility!
+        return if eligible_namespaces_exist?
+
+        render :access_denied, layout: 'errors', status: :forbidden
+      end
+
+      def eligible_namespaces_exist?
+        return false if eligible_namespaces.none?
+
+        GitlabSubscriptions::Trials::DuoPro.eligible_namespace?(params[:namespace_id], eligible_namespaces)
       end
 
       def namespace

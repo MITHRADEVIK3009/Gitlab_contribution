@@ -49,7 +49,18 @@ RSpec.describe RemoteDevelopment::Workspaces::Reconcile::Output::ResponsePayload
     ]
   end
 
-  let(:value) do
+  let(:expected_observability_for_rails_infos) do
+    {
+      workspace1: {
+        config_to_apply_resources_included: "no_resources_included"
+      },
+      workspace2: {
+        config_to_apply_resources_included: "partial_resources_included"
+      }
+    }
+  end
+
+  let(:context) do
     {
       agent: agent,
       update_type: update_type,
@@ -60,12 +71,13 @@ RSpec.describe RemoteDevelopment::Workspaces::Reconcile::Output::ResponsePayload
           partial_reconciliation_interval_seconds: 10
         }
       },
+      observability_for_rails_infos: expected_observability_for_rails_infos,
       logger: logger
     }
   end
 
   subject(:returned_value) do
-    described_class.observe(value)
+    described_class.observe(context)
   end
 
   it "logs workspace_rails_infos", :unlimited_max_formatted_output_length do
@@ -80,9 +92,10 @@ RSpec.describe RemoteDevelopment::Workspaces::Reconcile::Output::ResponsePayload
           full_reconciliation_interval_seconds: 3600,
           partial_reconciliation_interval_seconds: 10
         }
-      }
+      },
+      observability_for_rails_infos: expected_observability_for_rails_infos
     )
 
-    expect(returned_value).to eq(value)
+    expect(returned_value).to eq(context)
   end
 end

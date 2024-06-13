@@ -12,10 +12,12 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Ci::PipelineCreatedEvent,
         ::Repositories::KeepAroundRefsCreatedEvent,
         ::MergeRequests::ApprovedEvent,
+        ::MergeRequests::JiraTitleDescriptionUpdateEvent,
         ::MergeRequests::ApprovalsResetEvent,
         ::MergeRequests::DraftStateChangeEvent,
         ::MergeRequests::UnblockedStateEvent,
         ::MergeRequests::OverrideRequestedChangesStateEvent,
+        ::MergeRequests::DiscussionsResolvedEvent,
         ::GitlabSubscriptions::RenewedEvent,
         ::Repositories::DefaultBranchChangedEvent,
         ::NamespaceSettings::AiRelatedSettingsChangedEvent,
@@ -40,7 +42,8 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         Packages::PackageCreatedEvent,
         Projects::ProjectCreatedEvent,
         Projects::ProjectDeletedEvent,
-        ::Milestones::MilestoneUpdatedEvent
+        ::Milestones::MilestoneUpdatedEvent,
+        ::WorkItems::BulkUpdatedEvent
       ])
     end
   end

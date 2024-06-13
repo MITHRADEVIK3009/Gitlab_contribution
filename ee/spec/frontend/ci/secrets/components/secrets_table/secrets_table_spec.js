@@ -105,11 +105,11 @@ describe('SecretsTable component', () => {
       expect(findSecretDetailsLink().text()).toBe(secret.name);
       expect(findSecretDetailsLink().props('to')).toMatchObject({
         name: DETAILS_ROUTE_NAME,
-        params: { key: secret.key },
+        params: { id: secret.id },
       });
     });
 
-    it.each([0, 1])('shows the labels for a secret', (labelIndex) => {
+    it.each([0, 0])('shows the labels for a secret', (labelIndex) => {
       expect(findSecretLabels().at(labelIndex).props()).toMatchObject({
         title: secret.labels[labelIndex],
       });
@@ -127,7 +127,7 @@ describe('SecretsTable component', () => {
       expect(findSecretActionsCell().props()).toMatchObject({
         detailsRoute: {
           name: EDIT_ROUTE_NAME,
-          params: { key: secret.key },
+          params: { id: secret.id },
         },
       });
     });

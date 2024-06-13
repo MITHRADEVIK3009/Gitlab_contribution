@@ -2,8 +2,11 @@
 
 FactoryBot.define do
   factory :code_suggestions_usage, class: '::Ai::CodeSuggestionsUsage' do
-    event { 'code_suggestions_shown' }
+    event { 'code_suggestion_shown_in_ide' }
     user { build_stubbed(:user) }
+    language { 'ruby' }
+    suggestion_size { 1 }
+    unique_tracking_id { SecureRandom.hex.slice(0, 20) }
 
     to_create(&:store)
 
@@ -13,7 +16,7 @@ FactoryBot.define do
         puts "ClickHouse is not enabled globally for analytics. Your factory won't be saved"
       end
 
-      ClickHouse::CodeSuggestionEventsCronWorker.perform_inline
+      ClickHouse::DumpWriteBufferWorker.perform_inline(::Ai::CodeSuggestionsUsage.table_name)
     end
 
     trait :requested do
@@ -21,15 +24,15 @@ FactoryBot.define do
     end
 
     trait :shown do
-      event { 'code_suggestions_shown' }
+      event { 'code_suggestion_shown_in_ide' }
     end
 
     trait :accepted do
-      event { 'code_suggestions_accepted' }
+      event { 'code_suggestion_accepted_in_ide' }
     end
 
     trait :rejected do
-      event { 'code_suggestions_rejected' }
+      event { 'code_suggestion_rejected_in_ide' }
     end
   end
 end

@@ -20,9 +20,7 @@ DETAILS:
 > - Enabled in GitLab 16.7 as a [beta](../../policy/experiment-beta-support.md#beta) feature.
 > - `product_analytics_dashboards` [enabled](https://gitlab.com/gitlab-org/gitlab/-/issues/398653) by default in GitLab 16.11.
 > - [Enabled on self-managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/444345) in GitLab 16.11.
-
-FLAG:
-The availability of this feature is controlled by feature flags. For more information, see the history.
+> - Feature flag `product_analytics_dashboards` [removed](https://gitlab.com/gitlab-org/gitlab/-/issues/454059) in GitLab 17.1.
 
 The product analytics feature empowers you to track user behavior and gain insights into how your
 applications are used and how users interact with your product.
@@ -32,7 +30,7 @@ products that drive user engagement and business growth.
 
 <i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
 For an overview of the product analytics setup and functionality,
-watch the [Product Analytics walkthrough videos](https://youtube.com/playlist?list=PL05JrBw4t0Kqfb4oLOFKkXxNrBJzDQ3sL&feature=shared).
+watch the [Product Analytics walkthrough videos](https://www.youtube.com/playlist?list=PL05JrBw4t0Kqfb4oLOFKkXxNrBJzDQ3sL&feature=shared).
 
 For more information about the vision and development of product analytics, see the [group direction page](https://about.gitlab.com/direction/monitor/product-analytics/).
 To leave feedback about product analytics bugs or functionality:
@@ -81,6 +79,7 @@ accDescr: How data is collected, processed, and visualized in dashboards.
 > - Feature flag `cube_api_proxy` removed and replaced with `product_analytics_internal_preview` in GitLab 15.10.
 > - Feature flag `product_analytics_internal_preview` replaced with `product_analytics_dashboards` in GitLab 15.11.
 > - Feature flag `product_analytics_admin_settings` [enabled](https://gitlab.com/gitlab-org/gitlab/-/issues/385602) by default in GitLab 16.11.
+> - Feature flag `product_analytics_admin_settings` [removed](https://gitlab.com/gitlab-org/gitlab/-/issues/454342) in GitLab 17.1.
 
 To track events in your project's applications,
 you must enable and configure product analytics.
@@ -169,9 +168,11 @@ Prerequisites:
 
 ## Onboard a GitLab project
 
+> - Minimum required role [changed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/154089/) in GitLab 17.1.
+
 Prerequisites:
 
-- You must have at least the Developer role for the project or group the project belongs to.
+- You must have at least the Maintainer role for the project or group the project belongs to.
 
 Onboarding a GitLab project means preparing it to receive events that are used for product analytics.
 
@@ -266,12 +267,18 @@ users drop out of a predefined flow (for example, a checkout process or ticket p
 Each product can also define an unlimited number of funnels.
 Like dashboards, funnels are defined with the GitLab YAML schema
 and stored in the `.gitlab/analytics/funnels/` directory of a project repository.
+If a repository has a custom dashboards pointer project that points to another repository,
+funnels must be defined in the pointer project.
 
-Funnel definitions must include the keys `name` and `seconds_to_convert`, and an array of `steps`.
+### Create a funnel dashboard
+
+1. In the `.gitlab/analytics/` directory, create a directory named `funnels`.
+1. In the new `.gitlab/analytics/funnels` directory, create a funnel definition YAML file.
+
+Funnel definitions must include the key `seconds_to_convert` and an array of `steps`.
 
 | Key                  | Description                                              |
 |----------------------|----------------------------------------------------------|
-| `name`               | The name of the funnel.                                  |
 | `seconds_to_convert` | The number of seconds a user has to complete the funnel. |
 | `steps`              | An array of funnel steps.                                |
 
@@ -283,12 +290,11 @@ Each step must include the keys `name`, `target`, and `action`.
 | `action` | The action performed. (Only `pageview` is supported.)                          |
 | `target` | The target of the step. (Because only `pageview` is supported, this should be a path.) |
 
-### Example funnel definition
+#### Example funnel definition
 
 The following example defines a funnel that tracks users who completed a purchase within one hour by going through three target pages:
 
 ```yaml
-name: completed_purchase
 seconds_to_convert: 3600
 steps:
   - name: view_page_1
@@ -302,10 +308,17 @@ steps:
     action: 'pageview'
 ```
 
-### Query a funnel
+#### Query a funnel
 
 You can [query the funnel data with the REST API](../../api/product_analytics.md#send-query-request-to-cube).
 To do this, you can use the example query body below, where you need to replace `FUNNEL_NAME` with your funnel's name.
+
+NOTE:
+The name of a funnel is generated from the filename of the funnel definition YAML file,
+by separating words with underscores and removing special characters.
+For example, for a funnel definition file in `.gitlab/analytics/funnels/Successful Conversions.yaml`
+the funnel name is `successful_conversions`.
+This funnel name can be referenced in visualization definitions.
 
 NOTE:
 The `afterDate` filter is not supported. Use `beforeDate` or `inDateRange`.
@@ -317,7 +330,7 @@ The `afterDate` filter is not supported. Use `beforeDate` or `inDateRange`.
         "FUNNEL_NAME.count"
       ],
       "order": {
-        "completed_purchase.count": "desc"
+        "FUNNEL_NAME.count": "desc"
       },
       "filters": [
         {
@@ -334,6 +347,36 @@ The `afterDate` filter is not supported. Use `beforeDate` or `inDateRange`.
     }
 }
 ```
+
+To create funnel visualizations, follow the steps for [defining a chart visualization](../analytics/analytics_dashboards.md#define-a-chart-visualization).
+Each funnel must have a custom visualization defined for it.
+Funnel visualizations support the measure `count` and the dimension `step`.
+
+The following example defines a column chart that visualizes the number of users who reached different steps in a funnel:
+
+```yaml
+version: 1
+type: ColumnChart
+data:
+  type: cube_analytics
+  query:
+    measures:
+      - FUNNEL_NAME.count
+    dimensions:
+      - FUNNEL_NAME.step
+    limit: 100
+    timezone: UTC
+    timeDimensions: []
+options:
+  xAxis:
+    name: Step
+    type: category
+  yAxis:
+    name: Total
+    type: value
+```
+
+When funnel definitions and visualizations are ready, you can [create a custom dashboard](../analytics/analytics_dashboards.md#create-a-custom-dashboard) to visualize funnel analysis behavior.
 
 ## Raw data export
 

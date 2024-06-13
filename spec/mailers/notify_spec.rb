@@ -361,8 +361,8 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
           it 'has the correct subject and body' do
             aggregate_failures do
               is_expected.to have_referable_subject(issue, reply: true)
-              is_expected.to have_body_text("Issue was closed by #{current_user_sanitized} via #{closing_commit.id}")
-              is_expected.to have_plain_text_content("Issue was closed by #{current_user_sanitized} via #{closing_commit.id}")
+              is_expected.to have_body_text("Issue was closed by #{current_user_sanitized} with #{closing_commit.id}")
+              is_expected.to have_plain_text_content("Issue was closed by #{current_user_sanitized} with #{closing_commit.id}")
             end
           end
         end
@@ -385,9 +385,9 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
             aggregate_failures do
               url = project_merge_request_url(project, closing_merge_request)
               is_expected.to have_referable_subject(issue, reply: true)
-              is_expected.to have_body_text("Issue was closed by #{current_user_sanitized} via merge request " +
+              is_expected.to have_body_text("Issue was closed by #{current_user_sanitized} with merge request " +
                                             %(<a href="#{url}">#{closing_merge_request.to_reference}</a>))
-              is_expected.to have_plain_text_content("Issue was closed by #{current_user_sanitized} via merge request " \
+              is_expected.to have_plain_text_content("Issue was closed by #{current_user_sanitized} with merge request " \
                                                      "#{closing_merge_request.to_reference} (#{url})")
             end
           end
@@ -1318,7 +1318,12 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
       shared_examples 'a discussion note email' do |model|
         it_behaves_like 'it should have Gmail Actions links'
 
-        it 'is sent to the given recipient as the author' do
+        # Two tests with flakiness:1 are coming from this test:
+        #
+        # 1. https://gitlab.com/gitlab-org/gitlab/-/issues/464578
+        # 2. https://gitlab.com/gitlab-org/gitlab/-/issues/464577
+        it 'is sent to the given recipient as the author',
+          quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/464578' do
           aggregate_failures do
             expect_sender(note_author)
             expect(subject).to deliver_to(recipient.notification_email_or_default)
@@ -1484,7 +1489,12 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
 
         it_behaves_like 'it should have Gmail Actions links'
 
-        it 'is sent to the given recipient as the author' do
+        # Two tests with flakiness:1 are coming from this test:
+        #
+        # 1. https://gitlab.com/gitlab-org/gitlab/-/issues/464579
+        # 2. https://gitlab.com/gitlab-org/gitlab/-/issues/464580
+        it 'is sent to the given recipient as the author',
+          quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/464579' do
           aggregate_failures do
             expect_sender(note_author)
             expect(subject).to deliver_to(recipient.notification_email_or_default)
@@ -2492,6 +2502,41 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
         is_expected.to have_subject "Re: #{project.name} | #{merge_request.title} (#{merge_request.to_reference})"
 
         is_expected.to have_body_text project_merge_request_path(project, merge_request)
+      end
+    end
+  end
+
+  describe 'rate limiting', :freeze_time, :clean_gitlab_redis_rate_limiting do
+    before do
+      allow(Gitlab::ApplicationRateLimiter).to receive(:rate_limits)
+        .and_return(notification_emails: { threshold: 1, interval: 1.minute })
+    end
+
+    it 'stops sending notifications and notifies the user of the rate limit only once', :aggregate_failures do
+      perform_enqueued_jobs do
+        3.times { described_class.new_issue_email(issue.assignees.first.id, issue.id).deliver }
+      end
+
+      expect(ActionMailer::Base.deliveries.count).to eq(2)
+
+      allowed_notification, rate_limit_notification = ActionMailer::Base.deliveries
+
+      expect(allowed_notification).to have_referable_subject(issue)
+      expect(rate_limit_notification).to have_subject(/Notifications temporarily disabled/)
+    end
+
+    context 'when rate_limit_notification_emails is disabled' do
+      before do
+        stub_feature_flags(rate_limit_notification_emails: false)
+      end
+
+      it 'does not stop sending of notifications' do
+        perform_enqueued_jobs do
+          3.times { described_class.new_issue_email(issue.assignees.first.id, issue.id).deliver }
+        end
+
+        expect(ActionMailer::Base.deliveries.count).to eq(3)
+        expect(ActionMailer::Base.deliveries).to all(have_referable_subject(issue))
       end
     end
   end

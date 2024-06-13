@@ -34,7 +34,8 @@ RSpec.describe CodeSuggestions::Tasks::SelfHostedCodeGeneration, feature_categor
       current_file: current_file,
       generation_type: 'empty_function',
       model_endpoint: code_generations_feature_setting.self_hosted_model.endpoint,
-      model_name: code_generations_feature_setting.self_hosted_model.model
+      model_name: code_generations_feature_setting.self_hosted_model.model,
+      model_api_key: nil
     }
   end
 
@@ -77,6 +78,28 @@ RSpec.describe CodeSuggestions::Tasks::SelfHostedCodeGeneration, feature_categor
         expect(CodeSuggestions::Prompts::CodeGeneration::MistralMessages).to have_received(:new).with(params)
       end
     end
+
+    context 'with a model api key present' do
+      let(:params) do
+        {
+          current_file: current_file,
+          generation_type: 'empty_function',
+          model_endpoint: code_generations_feature_setting.self_hosted_model.endpoint,
+          model_name: code_generations_feature_setting.self_hosted_model.model,
+          model_api_key: 'api_token_123'
+        }
+      end
+
+      before do
+        code_generations_feature_setting.self_hosted_model.update!(api_token: 'api_token_123')
+      end
+
+      it 'calls Mistral with the api key' do
+        task.body
+
+        expect(CodeSuggestions::Prompts::CodeGeneration::MistralMessages).to have_received(:new).with(params)
+      end
+    end
   end
 
   describe '#prompt' do
@@ -90,6 +113,35 @@ RSpec.describe CodeSuggestions::Tasks::SelfHostedCodeGeneration, feature_categor
       task.body
 
       expect(CodeSuggestions::Prompts::CodeGeneration::MistralMessages).to have_received(:new).with(params)
+    end
+  end
+
+  describe 'prompt selection per model name' do
+    let(:self_hosted_model) { create(:ai_self_hosted_model, model: model_name) }
+    let(:code_generations_feature_setting) { create(:ai_feature_setting, self_hosted_model: self_hosted_model) }
+
+    where(:model_name) do
+      %w[codegemma mistral mixtral]
+    end
+
+    with_them do
+      it 'returns an instance of MistralMessages' do
+        expect(
+          CodeSuggestions::Prompts::CodeGeneration::MistralMessages
+        ).to receive(:new).with(any_args).and_call_original
+
+        task.body
+      end
+    end
+
+    context 'when model name is unknown' do
+      let(:self_hosted_model) { create(:ai_self_hosted_model) }
+
+      it 'raises an error' do
+        allow(self_hosted_model).to receive(:model).and_return('unknown')
+
+        expect { task.body }.to raise_error("Unknown model: unknown")
+      end
     end
   end
 end

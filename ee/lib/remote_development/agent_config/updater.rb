@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
 module RemoteDevelopment
   module AgentConfig
     class Updater
       include Messages
+
       UNLIMITED_QUOTA = -1
       NETWORK_POLICY_EGRESS_DEFAULT = [
         {
@@ -15,10 +15,10 @@ module RemoteDevelopment
       DEFAULT_RESOURCES_PER_WORKSPACE_CONTAINER_DEFAULT = {}.freeze
       MAX_RESOURCES_PER_WORKSPACE_DEFAULT = {}.freeze
 
-      # @param [Hash] value
+      # @param [Hash] context
       # @return [Result]
-      def self.update(value)
-        value => { agent: Clusters::Agent => agent, config: Hash => config }
+      def self.update(context)
+        context => { agent: Clusters::Agent => agent, config: Hash => config }
         config_from_agent_config_file = config[:remote_development]
 
         unless config_from_agent_config_file
@@ -47,6 +47,7 @@ module RemoteDevelopment
 
           workspaces_update_fields = { force_include_all_resources: true }
 
+          # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
           if remote_development_agent_config.dns_zone_previously_was
             workspaces_update_fields[:dns_zone] = remote_development_agent_config.dns_zone
           end
@@ -93,6 +94,7 @@ module RemoteDevelopment
 
         model_instance
       end
+      private_class_method :find_or_initialize_remote_development_agent_config
     end
   end
 end

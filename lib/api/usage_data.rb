@@ -53,7 +53,7 @@ module API
       end
       params do
         requires :event, type: String, desc: 'The event name that should be tracked',
-                         documentation: { example: 'i_quickactions_page' }
+          documentation: { example: 'i_quickactions_page' }
       end
       post 'increment_counter' do
         event_name = params[:event]
@@ -73,7 +73,7 @@ module API
       end
       params do
         requires :event, type: String, desc: 'The event name that should be tracked',
-                         documentation: { example: 'i_quickactions_page' }
+          documentation: { example: 'i_quickactions_page' }
       end
       post 'increment_unique_users', urgency: :low do
         event_name = params[:event]
@@ -108,7 +108,9 @@ module API
           .fetch(:additional_properties, Gitlab::InternalEvents::DEFAULT_ADDITIONAL_PROPERTIES)
           .symbolize_keys
 
-        unless Gitlab::Tracking::AiTracking.track_via_code_suggestions?(event_name, current_user)
+        if Feature.enabled?(:track_ai_metrics_in_usage_data) && # rubocop:disable Gitlab/FeatureFlagWithoutActor -- beta
+            !Gitlab::Tracking::AiTracking.track_via_code_suggestions?(event_name, current_user)
+
           Gitlab::Tracking::AiTracking.track_event(event_name, additional_properties.merge(user: current_user))
         end
 

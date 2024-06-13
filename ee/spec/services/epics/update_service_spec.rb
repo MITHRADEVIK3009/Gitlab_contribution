@@ -991,6 +991,28 @@ RSpec.describe Epics::UpdateService, feature_category: :portfolio_management do
                   expect(work_item.reload.description).to eq('- [ ] Task')
                 end
               end
+
+              context 'when params are different than the epic attributes' do
+                before do
+                  epic.update!(title: "Outdated title")
+                end
+
+                let(:opts) do
+                  {
+                    description: 'New description'
+                  }
+                end
+
+                it 'only applies the changed params and updated_at' do
+                  subject
+
+                  expect(epic.reload.description).to eq('New description')
+                  expect(work_item.reload.description).to eq('New description')
+                  expect(work_item.updated_by).to eq(epic.updated_by)
+                  expect(work_item.updated_at).to eq(epic.updated_at)
+                  expect(work_item.title).not_to eq('Outdated title')
+                end
+              end
             end
           end
 

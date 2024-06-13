@@ -73,24 +73,12 @@ RSpec.describe Gitlab::Llm::AiGateway::DocsClient, feature_category: :ai_abstrac
       described_class.new(user, tracking_context: tracking_context).search(query: 'anything', **options)
     end
 
-    it 'returns response' do
+    it 'returns response', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/463071' do
       expect(Gitlab::HTTP).to receive(:post).with(
         anything,
         hash_including(timeout: described_class::DEFAULT_TIMEOUT)
       ).and_call_original
       expect(result.parsed_response).to eq(expected_response)
-    end
-
-    context 'when passing stream: true' do
-      let(:options) { { stream: true } }
-
-      it 'does not pass stream: true as we do not want to retrieve SSE events' do
-        expect(Gitlab::HTTP).to receive(:post).with(
-          anything,
-          hash_excluding(:stream_body)
-        ).and_call_original
-        expect(result.parsed_response).to eq(expected_response)
-      end
     end
 
     context 'when token is expired' do

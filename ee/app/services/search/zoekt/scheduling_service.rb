@@ -11,6 +11,7 @@ module Search
         remove_expired_subscriptions
         node_assignment
         mark_indices_as_ready
+        initial_indexing
       ].freeze
 
       BUFFER_FACTOR = ::Gitlab::Saas.feature_available?(:exact_code_search) ? 2 : 3
@@ -21,9 +22,12 @@ module Search
       DOT_COM_ROLLOUT_LIMIT = 2000
       DOT_COM_ROLLOUT_SEARCH_LIMIT = 100
       DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER = 72.hours
-      DOT_COM_ROLLOUT_CUTOFF_DATE = Date.parse('2024-04-25')
 
       attr_reader :task
+
+      def self.execute(task)
+        new(task).execute
+      end
 
       def initialize(task)
         @task = task.to_sym
@@ -34,10 +38,6 @@ module Search
         raise NotImplementedError unless respond_to?(task, true)
 
         send(task) # rubocop:disable GitlabSecurity/PublicSend -- We control the list of tasks in the source code
-      end
-
-      def self.execute(task)
-        new(task).execute
       end
 
       private
@@ -139,20 +139,9 @@ module Search
         return false if EnabledNamespace.with_missing_indices.exists?
 
         execute_every 2.hours, cache_key: :dot_com_rollout do
-          join_sql = <<~SQL
-            INNER JOIN namespace_settings
-            ON namespace_settings.namespace_id = zoekt_enabled_namespaces.root_namespace_id
-          SQL
-          where_sql = <<~SQL
-            namespace_settings.experiment_features_enabled = :experiment_features_enabled
-            OR zoekt_enabled_namespaces.created_at <= :created_before
-          SQL
-
           Search::Zoekt::EnabledNamespace
             .where(search: false)
-            .where('zoekt_enabled_namespaces.updated_at < ?', DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER.ago)
-            .joins(join_sql)
-            .where(where_sql, experiment_features_enabled: true, created_before: DOT_COM_ROLLOUT_CUTOFF_DATE)
+            .where('created_at < ?', DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER.ago)
             .order(:id)
             .limit(DOT_COM_ROLLOUT_SEARCH_LIMIT)
             .update_all(search: true, updated_at: Time.zone.now)
@@ -262,6 +251,38 @@ module Search
           count += records.update_all(state: :ready)
         end
         logger.info(build_structured_payload(task: :mark_indices_as_ready, message: 'Set indices ready', count: count))
+      end
+
+      def initial_indexing
+        return false if Feature.disabled?(:zoekt_initial_indexing_task)
+
+        Index.in_progress.preload_zoekt_enabled_namespace_and_namespace.preload_node.find_each do |index|
+          namespace = index.zoekt_enabled_namespace&.namespace
+          next unless namespace
+
+          count = namespace.all_project_ids.count
+          repo_count = index.zoekt_repositories.count
+          if repo_count >= count
+            index.initializing!
+            node = index.node
+            log_data = build_structured_payload(
+              meta: {
+                'zoekt.node_name' => node.metadata['name'], 'zoekt.node_id' => node.id, 'zoekt.index_id' => index.id
+              },
+              namespace_id: namespace.id, message: 'index moved to initializing',
+              repo_count: repo_count, project_count: count, task: :initial_indexing
+            )
+            logger.info(log_data)
+          end
+        end
+
+        Index.pending.each_batch do |batch, i|
+          NamespaceInitialIndexingWorker.bulk_perform_in_with_contexts(
+            i * 5.minutes, batch.preload_zoekt_enabled_namespace_and_namespace,
+            arguments_proc: ->(zoekt_index) { zoekt_index.id },
+            context_proc: ->(zoekt_index) { { namespace: zoekt_index.zoekt_enabled_namespace&.namespace } }
+          )
+        end
       end
     end
   end

@@ -1,4 +1,4 @@
-import { GlLoadingIcon, GlInfiniteScroll } from '@gitlab/ui';
+import { GlLoadingIcon, GlInfiniteScroll, GlSprintf } from '@gitlab/ui';
 import { filterObjToFilterToken } from 'ee/metrics/list/filters';
 import MetricsTable from 'ee/metrics/list/metrics_table.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -10,6 +10,7 @@ import setWindowLocation from 'helpers/set_window_location_helper';
 import { createMockClient } from 'helpers/mock_observability_client';
 import FilteredSearch from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { mockMetrics } from './mock_data';
 
 jest.mock('~/alert');
@@ -18,8 +19,11 @@ describe('MetricsComponent', () => {
   let wrapper;
   let observabilityClientMock;
 
+  const mockAvailableAttributes = ['attr-1', 'attr-2', 'attr-3'];
+
   const mockResponse = {
     metrics: [...mockMetrics],
+    all_available_attributes: mockAvailableAttributes,
   };
 
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
@@ -39,6 +43,9 @@ describe('MetricsComponent', () => {
     wrapper = shallowMountExtended(MetricsList, {
       propsData: {
         observabilityClient: observabilityClientMock,
+      },
+      stubs: {
+        GlSprintf,
       },
     });
     await waitForPromises();
@@ -87,6 +94,13 @@ describe('MetricsComponent', () => {
         expect(findMetricsTable().exists()).toBe(true);
         expect(findMetricsTable().props('metrics')).toEqual(mockResponse.metrics);
       });
+
+      it('renders the header', () => {
+        expect(wrapper.findComponent(PageHeading).props('heading')).toBe('Metrics');
+        expect(wrapper.find('header').text()).toBe(
+          'Track health data from your systems. Send metric data to this project using OpenTelemetry. Learn more.',
+        );
+      });
     });
   });
 
@@ -112,10 +126,9 @@ describe('MetricsComponent', () => {
 
       expect(tokens).toBeDefined();
       expect(tokens.options).toEqual([
-        { title: 'attribute_a', value: 'attribute_a' },
-        { title: 'attribute_b', value: 'attribute_b' },
-        { title: 'attribute_c', value: 'attribute_c' },
-        { title: 'attribute_d', value: 'attribute_d' },
+        { title: 'attr-1', value: 'attr-1' },
+        { title: 'attr-2', value: 'attr-2' },
+        { title: 'attr-3', value: 'attr-3' },
       ]);
     });
 

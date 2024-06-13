@@ -18,7 +18,6 @@ RSpec.describe RemoteDevelopment::GroupPolicy, feature_category: :remote_develop
   describe ':admin_remote_development_cluster_agent_mapping' do
     let(:ability) { :admin_remote_development_cluster_agent_mapping }
 
-    # rubocop:disable Layout/LineLength -- TableSyntax should not be split across lines
     where(:policy_class, :user, :result) do
       # In the future, there is a possibility that a common policy module may have to be mixed in to multiple
       # target policy types for ex. ProjectNamespacePolicy or UserNamespacePolicy. As a result, the policy_class
@@ -33,9 +32,42 @@ RSpec.describe RemoteDevelopment::GroupPolicy, feature_category: :remote_develop
       GroupPolicy | ref(:maintainer)              | false
       GroupPolicy | ref(:owner)                   | true
       GroupPolicy | ref(:admin_in_admin_mode)     | true
-      GroupPolicy | ref(:admin_in_non_admin_mode) | true # Even though admin_mode is false, admins are still considered group owners due to: `condition(:owner) { access_level >= GroupMember::OWNER }`
+      GroupPolicy | ref(:admin_in_non_admin_mode) | false
     end
-    # rubocop:enable Layout/LineLength
+
+    with_them do
+      subject(:policy) { policy_class.new(user, group) }
+
+      before do
+        enable_admin_mode!(admin_in_admin_mode) if user == admin_in_admin_mode
+
+        debug = false # Set to true to enable debugging of policies, but change back to false before committing
+        debug_policies(user, group, policy_class, ability) if debug
+      end
+
+      it { expect(policy.allowed?(ability)).to eq(result) }
+    end
+  end
+
+  describe ':read_remote_development_cluster_agent_mapping' do
+    let(:ability) { :read_remote_development_cluster_agent_mapping }
+
+    where(:policy_class, :user, :result) do
+      # In the future, there is a possibility that a common policy module may have to be mixed in to multiple
+      # target policy types for ex. ProjectNamespacePolicy or UserNamespacePolicy. As a result, the policy_class
+      # has been parameterized to accommodate different values that may exist in the future
+      #
+      # See the following issues for more details:
+      #   - https://gitlab.com/gitlab-org/gitlab/-/issues/417894
+      #   - https://gitlab.com/gitlab-org/gitlab/-/issues/454934#note_1867678918
+      GroupPolicy | ref(:guest)                   | false
+      GroupPolicy | ref(:reporter)                | false
+      GroupPolicy | ref(:developer)               | false
+      GroupPolicy | ref(:maintainer)              | true
+      GroupPolicy | ref(:owner)                   | true
+      GroupPolicy | ref(:admin_in_admin_mode)     | true
+      GroupPolicy | ref(:admin_in_non_admin_mode) | false
+    end
 
     with_them do
       subject(:policy) { policy_class.new(user, group) }

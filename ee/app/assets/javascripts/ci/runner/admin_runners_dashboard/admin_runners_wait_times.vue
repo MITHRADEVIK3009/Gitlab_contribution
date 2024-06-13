@@ -65,8 +65,16 @@ export default {
 </script>
 <template>
   <runner-wait-times
+    :wait-times-popover-description="
+      s__(
+        'Runners|The time it takes for an instance runner to pick up a job. Jobs waiting for runners are in the pending state.',
+      )
+    "
     :wait-times="waitTimes"
     :wait-times-loading="waitTimesLoading"
+    :wait-time-history-empty-state-description="
+      s__('Runners|No jobs have been run by instance runners in the past 3 hours.')
+    "
     :wait-time-history-enabled="isHistoryFeatureEnabled"
     :wait-time-history="waitTimeHistory"
     :wait-time-history-loading="waitTimeHistoryLoading"

@@ -10,6 +10,7 @@ RSpec.describe Gitlab::Llm::Chain::Tools::RefactorCode::Executor, feature_catego
   let(:options) { { input: input } }
   let(:stream_response_handler) { nil }
   let(:command) { nil }
+  let(:command_name) { '/refactor' }
 
   let(:context) do
     Gitlab::Llm::Chain::GitlabContext.new(
@@ -109,6 +110,8 @@ RSpec.describe Gitlab::Llm::Chain::Tools::RefactorCode::Executor, feature_catego
       context 'when error is raised during a request' do
         it 'returns error answer' do
           allow(tool).to receive(:request).and_raise(StandardError)
+
+          expect(Gitlab::ErrorTracking).to receive(:track_exception).with(instance_of(StandardError))
 
           expect(tool.execute.content).to eq('Unexpected error')
         end

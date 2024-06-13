@@ -1,10 +1,14 @@
 import { GlButton } from '@gitlab/ui';
+import { GROUP_TYPE, STATUS_ONLINE, STATUS_OFFLINE } from '~/ci/runner/constants';
 
 import GroupRunnersDashboardApp from 'ee/ci/runner/group_runners_dashboard/group_runners_dashboard_app.vue';
 
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 
+import RunnerDashboardStatStatus from 'ee/ci/runner/components/runner_dashboard_stat_status.vue';
+import RunnerUsage from 'ee/ci/runner/components/runner_usage.vue';
 import GroupRunnersActiveList from 'ee/ci/runner/group_runners_dashboard/group_runners_active_list.vue';
+import GroupRunnersWaitTimes from 'ee/ci/runner/group_runners_dashboard/group_runners_wait_times.vue';
 
 const mockGroupPath = 'group';
 const mockGroupRunnersPath = '/group/-/runners';
@@ -12,6 +16,9 @@ const mockNewRunnerPath = '/runners/new';
 
 describe('GroupRunnersDashboardApp', () => {
   let wrapper;
+
+  const findGroupRunnersActiveList = () => wrapper.findComponent(GroupRunnersActiveList);
+  const findGroupRunnersWaitTimes = () => wrapper.findComponent(GroupRunnersWaitTimes);
 
   const createComponent = (options) => {
     wrapper = shallowMountExtended(GroupRunnersDashboardApp, {
@@ -39,8 +46,49 @@ describe('GroupRunnersDashboardApp', () => {
   });
 
   it('shows dashboard panels', () => {
-    expect(wrapper.findComponent(GroupRunnersActiveList).props()).toEqual({
+    expect(wrapper.findAllComponents(RunnerDashboardStatStatus).at(0).props()).toEqual({
+      scope: GROUP_TYPE,
+      status: STATUS_ONLINE,
+      variables: { groupFullPath: mockGroupPath },
+    });
+    expect(wrapper.findAllComponents(RunnerDashboardStatStatus).at(1).props()).toEqual({
+      scope: GROUP_TYPE,
+      status: STATUS_OFFLINE,
+      variables: { groupFullPath: mockGroupPath },
+    });
+
+    expect(findGroupRunnersActiveList().props()).toEqual({
       groupFullPath: mockGroupPath,
+    });
+    expect(findGroupRunnersWaitTimes().props()).toEqual({
+      groupFullPath: mockGroupPath,
+    });
+  });
+
+  describe('when clickhouse is available', () => {
+    beforeEach(() => {
+      createComponent({
+        provide: { clickhouseCiAnalyticsAvailable: true },
+      });
+    });
+
+    it('shows runner usage', () => {
+      expect(wrapper.findComponent(RunnerUsage).props()).toEqual({
+        groupFullPath: mockGroupPath,
+        scope: GROUP_TYPE,
+      });
+    });
+  });
+
+  describe('when clickhouse is not available', () => {
+    beforeEach(() => {
+      createComponent({
+        provide: { clickhouseCiAnalyticsAvailable: false },
+      });
+    });
+
+    it('does not runner usage', () => {
+      expect(wrapper.findComponent(RunnerUsage).exists()).toBe(false);
     });
   });
 });

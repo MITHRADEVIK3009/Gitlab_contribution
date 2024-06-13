@@ -13,16 +13,7 @@ import { mockPanel, invalidVisualization } from '../mock_data';
 
 const mockFetch = jest.fn().mockResolvedValue([]);
 jest.mock('ee/analytics/analytics_dashboards/data_sources', () => ({
-  cube_analytics: jest.fn().mockReturnValue({
-    default: jest.fn().mockImplementation(() => ({
-      fetch: mockFetch,
-    })),
-  }),
-  value_stream: jest.fn().mockReturnValue({
-    default: jest.fn().mockImplementation(() => ({
-      fetch: jest.fn(),
-    })),
-  }),
+  cube_analytics: jest.fn().mockImplementation(() => Promise.resolve({ default: mockFetch })),
 }));
 
 describe('AnalyticsDashboardPanel', () => {
@@ -32,7 +23,7 @@ describe('AnalyticsDashboardPanel', () => {
   const findPanelsBase = () => wrapper.findComponent(PanelsBase);
   const findPanelRetryButton = () => wrapper.findComponent(GlButton);
   const findAlertMessages = () => wrapper.findByTestId('alert-messages').findAll('li');
-  const findErrorLink = () => wrapper.findComponent(GlLink);
+  const findAlertDescriptionLink = () => wrapper.findComponent(GlLink);
   const findAlertBody = () => wrapper.findByTestId('alert-body');
   const findVisualization = () => wrapper.findComponent(LineChart);
 
@@ -100,22 +91,6 @@ describe('AnalyticsDashboardPanel', () => {
     it('fetches from the data source', () => {
       expect(dataSources.cube_analytics).toHaveBeenCalled();
     });
-
-    describe('when the visualization changes to a different data type', () => {
-      beforeEach(() => {
-        wrapper.setProps({
-          visualization: {
-            data: {
-              type: 'value_stream',
-            },
-          },
-        });
-      });
-
-      it('should create a new data source', () => {
-        expect(dataSources.value_stream).toHaveBeenCalled();
-      });
-    });
   });
 
   describe('when editing', () => {
@@ -168,7 +143,7 @@ describe('AnalyticsDashboardPanel', () => {
     });
 
     it('renders a link to the help docs', () => {
-      expect(findErrorLink().attributes('href')).toBe(
+      expect(findAlertDescriptionLink().attributes('href')).toBe(
         '/help/user/analytics/analytics_dashboards#troubleshooting',
       );
     });
@@ -250,8 +225,9 @@ describe('AnalyticsDashboardPanel', () => {
             beforeEach(() => {
               findVisualization().vm.$emit('set-alerts', {
                 errors: [error],
+                warnings: [error],
+                alerts: [error],
                 canRetry: false,
-                alertVariant: VARIANT_DANGER,
               });
             });
 
@@ -280,6 +256,7 @@ describe('AnalyticsDashboardPanel', () => {
             beforeEach(() => {
               findVisualization().vm.$emit('set-alerts', {
                 warnings: [error],
+                alerts: [error],
                 canRetry: false,
               });
             });
@@ -305,7 +282,36 @@ describe('AnalyticsDashboardPanel', () => {
             });
           });
 
-          describe('with no errors or warnings', () => {
+          describe('with alerts', () => {
+            beforeEach(() => {
+              findVisualization().vm.$emit('set-alerts', {
+                alerts: [error],
+                canRetry: false,
+              });
+            });
+
+            it('sets the alert state on the panels base component', () => {
+              expect(findPanelsBase().props()).toMatchObject({
+                loading: false,
+                showAlertState: true,
+                alertVariant: VARIANT_INFO,
+              });
+            });
+
+            it('shows visualization', () => {
+              expect(findVisualization().exists()).toBe(true);
+            });
+
+            it('does not show the error body', () => {
+              expect(findAlertBody().exists()).toBe(false);
+            });
+
+            it('does not log to Sentry', () => {
+              expect(captureExceptionSpy).not.toHaveBeenCalled();
+            });
+          });
+
+          describe('with only alert description', () => {
             beforeEach(() => {
               findVisualization().vm.$emit('set-alerts', {
                 description: 'This is just information',
@@ -330,6 +336,33 @@ describe('AnalyticsDashboardPanel', () => {
 
             it('does not log to Sentry', () => {
               expect(captureExceptionSpy).not.toHaveBeenCalled();
+            });
+          });
+
+          describe('with an alert description containing link placeholders', () => {
+            it('sets the default if there is no set', async () => {
+              findVisualization().vm.$emit('set-alerts', {
+                description: 'This is just information, %{linkStart}learn more%{linkEnd}',
+              });
+
+              await nextTick();
+
+              expect(findAlertDescriptionLink().attributes('href')).toBe(
+                '/help/user/analytics/analytics_dashboards#troubleshooting',
+              );
+            });
+
+            it('can override the default link', async () => {
+              findVisualization().vm.$emit('set-alerts', {
+                description: 'This is just information, %{linkStart}learn more%{linkEnd}',
+                descriptionLink: 'https://en.wikipedia.org/wiki/Macross_Plus',
+              });
+
+              await nextTick();
+
+              expect(findAlertDescriptionLink().attributes('href')).toBe(
+                'https://en.wikipedia.org/wiki/Macross_Plus',
+              );
             });
           });
 
@@ -430,6 +463,13 @@ describe('AnalyticsDashboardPanel', () => {
         expectPanelErrored();
       });
 
+      it('renders a popover message with details of the bad request', () => {
+        const messages = findAlertMessages();
+
+        expect(messages).toHaveLength(1);
+        expect(messages.at(0).text()).toBe('Some specific CubeJS error');
+      });
+
       it('does not render the retry button', () => {
         expect(findPanelRetryButton().exists()).toBe(false);
       });
@@ -463,6 +503,8 @@ describe('AnalyticsDashboardPanel', () => {
       await nextTick();
       wrapper.setProps({ filters: { startDate: new Date() } });
       await nextTick();
+
+      await waitForPromises();
 
       // resolve the requests out of order
       requests[2](secondRequestData);

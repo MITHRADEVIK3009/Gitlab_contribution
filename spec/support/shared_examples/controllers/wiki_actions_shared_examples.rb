@@ -93,11 +93,6 @@ RSpec.shared_examples 'wiki controller actions' do
       expect(assigns(:page)).to be_nil
     end
 
-    it 'does not load the sidebar' do
-      expect(assigns(:sidebar_wiki_entries)).to be_nil
-      expect(assigns(:sidebar_limited)).to be_nil
-    end
-
     context 'when the request is of non-html format' do
       it 'returns a 404 error' do
         get :pages, params: routing_params.merge(format: 'json')
@@ -206,30 +201,6 @@ RSpec.shared_examples 'wiki controller actions' do
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to render_template('shared/wikis/show')
         expect(assigns(:page).title).to eq(wiki_title)
-        expect(assigns(:sidebar_wiki_entries)).to contain_exactly(an_instance_of(WikiPage))
-        expect(assigns(:sidebar_limited)).to be(false)
-      end
-
-      context 'the sidebar fails to load' do
-        before do
-          allow(Wiki).to receive(:for_container).and_return(wiki)
-          wiki.create_wiki_repository
-          expect(wiki).to receive(:find_sidebar) do
-            raise ::Gitlab::Git::CommandTimedOut, 'Deadline Exceeded'
-          end
-        end
-
-        it 'renders the page, and marks the sidebar as failed' do
-          request
-
-          expect(response).to have_gitlab_http_status(:ok)
-          expect(response).to render_template('shared/wikis/_sidebar')
-          expect(assigns(:page).title).to eq(wiki_title)
-          expect(assigns(:sidebar_page)).to be_nil
-          expect(assigns(:sidebar_wiki_entries)).to be_nil
-          expect(assigns(:sidebar_limited)).to be_nil
-          expect(assigns(:sidebar_error)).to be_a_kind_of(::Gitlab::Git::CommandError)
-        end
       end
 
       context 'page view tracking' do
@@ -342,7 +313,7 @@ RSpec.shared_examples 'wiki controller actions' do
             request
 
             expect(response).to redirect_to_wiki(wiki, 'PageB', redirected_from: 'PageA')
-            expect(flash[:notice]).to eq('The page at "PageA" has been moved to "PageB".')
+            expect(flash[:notice]).to eq('The page at <code>PageA</code> has been moved to <code>PageB</code>.')
           end
         end
 
@@ -353,7 +324,7 @@ RSpec.shared_examples 'wiki controller actions' do
             request
 
             expect(response).to redirect_to_wiki(wiki, 'LoopA', redirect_limit_reached: true)
-            expect(flash[:notice]).to eq('The page at "LoopA" redirected too many times. You are now editing the page at "LoopA".')
+            expect(flash[:notice]).to eq('The page at <code>LoopA</code> redirected too many times. You are now editing the page at <code>LoopA</code>.')
           end
         end
 
@@ -364,7 +335,7 @@ RSpec.shared_examples 'wiki controller actions' do
             request
 
             expect(response).to redirect_to_wiki(wiki, 'Page0', redirect_limit_reached: true)
-            expect(flash[:notice]).to eq('The page at "Page0" redirected too many times. You are now editing the page at "Page0".')
+            expect(flash[:notice]).to eq('The page at <code>Page0</code> redirected too many times. You are now editing the page at <code>Page0</code>.')
           end
         end
 
@@ -388,16 +359,21 @@ RSpec.shared_examples 'wiki controller actions' do
           let(:redirected_from) { 'PageA' }
           let(:id) { 'PageB' }
 
+          render_views
+
           before do
             routing_params[:redirected_from] = redirected_from
           end
 
-          it 'renders the edit page with a notice' do
+          it 'renders the edit page for redirect with a notice and a link to edit the original page' do
             request
 
             expect(response).to have_gitlab_http_status(:ok)
             expect(response).to render_template('shared/wikis/edit')
-            expect(flash[:notice]).to eq('The page at "PageA" tried to redirect to "PageB", but it does not exist. You are now editing the page at "PageB".')
+
+            expect(response.body).to include("The page at <code>PageA</code> tried to redirect to <code>PageB</code>, but it does not exist. You are now editing the page at <code>PageB</code>. <a href=\"#{controller.wiki_page_path(wiki, 'PageA')}?no_redirect=true\">Edit page at <code>PageA</code> instead.</a>")
+
+            expect(flash[:notice]).to be_nil
           end
         end
       end
@@ -502,7 +478,7 @@ RSpec.shared_examples 'wiki controller actions' do
         request
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(response.body).to include(s_('Wiki|Edit page'))
+        expect(response.body).to include('Edit · page title test')
       end
     end
   end

@@ -11,7 +11,7 @@
 import { POLICY_SCOPE_MOCK } from 'ee_jest/security_orchestration/mocks/mock_apollo';
 import { actionId, ruleId } from './mock_data';
 
-export const mockDefaultBranchesScanResultManifest = `type: approval_policy
+export const mockNoFallbackScanResultManifest = `type: approval_policy
 name: critical vulnerability CS approvals
 description: This policy enforces critical vulnerability CS approvals
 enabled: true
@@ -30,9 +30,11 @@ actions:
     approvals_required: 1
     user_approvers:
       - the.one
-fallback_behavior:
-  fail: open
 `;
+
+export const mockDefaultBranchesScanResultManifest = mockNoFallbackScanResultManifest.concat(`fallback_behavior:
+  fail: open
+`);
 
 export const mockDefaultBranchesScanResultObject = {
   type: 'approval_policy',
@@ -146,6 +148,18 @@ export const duplicateActionsScanResultManifest = zeroActionsScanResultManifest.
     approvals_required: 1
   - type: require_approval
     approvals_required: 1
+`);
+
+export const enabledSendBotMessageActionScanResultManifest = zeroActionsScanResultManifest.concat(`
+actions:
+  - type: send_bot_message
+    enabled: true
+`);
+
+export const disabledSendBotMessageActionScanResultManifest = zeroActionsScanResultManifest.concat(`
+actions:
+  - type: send_bot_message
+    enabled: false
 `);
 
 export const mockDeprecatedScanResultObject = {
@@ -443,6 +457,14 @@ export const mockProjectWithAllApproverTypesScanResultPolicy = {
     },
   },
 };
+
+export const mockProjectFallbackOpenScanResultManifest = mockDefaultBranchesScanResultManifest.concat(
+  `fallback_behavior:\n  fail: open`,
+);
+
+export const mockProjectFallbackClosedScanResultManifest = mockDefaultBranchesScanResultManifest.concat(
+  `fallback_behavior:\n  fail: closed`,
+);
 
 export const mockScanResultPoliciesResponse = [
   mockProjectScanResultPolicy,

@@ -71,6 +71,9 @@ export default {
           iid: String(this.iid),
         };
       },
+      skip() {
+        return !this.iid;
+      },
       update(data) {
         return data.workspace?.issuable || {};
       },
@@ -214,7 +217,7 @@ export default {
     <template #collapsed>
       <div class="gl-display-flex gl-align-items-center hide-collapsed">
         <span
-          :class="hasWeight ? 'gl-text-gray-900 gl-font-weight-bold' : 'gl-text-gray-500'"
+          :class="hasWeight ? 'gl-text-gray-900 gl-font-bold' : 'gl-text-gray-500'"
           data-testid="sidebar-weight-value"
         >
           {{ weightLabel }}

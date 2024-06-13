@@ -29,16 +29,17 @@ exports[`EscalationPolicy renders a policy with rules 1`] = `
               class="gl-mr-3"
               name="clock"
               size="16"
+              variant="current"
             />
             IF alert is not acknowledged in
             <span
-              class="gl-font-weight-bold"
+              class="gl-font-bold"
             >
               1 mins
             </span>
           </span>
           <span
-            class="gl-bg-gray-900 gl-display-none gl-flex-shrink-0 gl-lg-display-block gl-min-w-7 gl-mx-5 gl-relative right-arrow"
+            class="gl-bg-gray-900 gl-flex-shrink-0 gl-hidden gl-min-w-7 gl-mx-5 gl-relative lg:gl-block right-arrow"
             style="width: 4%;"
           >
             <i
@@ -56,10 +57,11 @@ exports[`EscalationPolicy renders a policy with rules 1`] = `
                 class="gl-mr-3"
                 name="notifications"
                 size="16"
+                variant="current"
               />
               THEN email on-call user in schedule
               <span
-                class="gl-font-weight-bold"
+                class="gl-font-bold"
               >
                 Schedule to fill in
               </span>
@@ -76,16 +78,17 @@ exports[`EscalationPolicy renders a policy with rules 1`] = `
               class="gl-mr-3"
               name="clock"
               size="16"
+              variant="current"
             />
             IF alert is not resolved in
             <span
-              class="gl-font-weight-bold"
+              class="gl-font-bold"
             >
               2 mins
             </span>
           </span>
           <span
-            class="gl-bg-gray-900 gl-display-none gl-flex-shrink-0 gl-lg-display-block gl-min-w-7 gl-mx-5 gl-relative right-arrow"
+            class="gl-bg-gray-900 gl-flex-shrink-0 gl-hidden gl-min-w-7 gl-mx-5 gl-relative lg:gl-block right-arrow"
             style="width: 8%;"
           >
             <i
@@ -103,6 +106,7 @@ exports[`EscalationPolicy renders a policy with rules 1`] = `
                 class="gl-mr-3"
                 name="notifications"
                 size="16"
+                variant="current"
               />
               THEN email user
               <gl-token-stub
@@ -134,16 +138,17 @@ exports[`EscalationPolicy renders a policy with rules 1`] = `
               class="gl-mr-3"
               name="clock"
               size="16"
+              variant="current"
             />
             IF alert is not resolved in
             <span
-              class="gl-font-weight-bold"
+              class="gl-font-bold"
             >
               4 mins
             </span>
           </span>
           <span
-            class="gl-bg-gray-900 gl-display-none gl-flex-shrink-0 gl-lg-display-block gl-min-w-7 gl-mx-5 gl-relative right-arrow"
+            class="gl-bg-gray-900 gl-flex-shrink-0 gl-hidden gl-min-w-7 gl-mx-5 gl-relative lg:gl-block right-arrow"
             style="width: 12%;"
           >
             <i
@@ -161,6 +166,7 @@ exports[`EscalationPolicy renders a policy with rules 1`] = `
                 class="gl-mr-3"
                 name="notifications"
                 size="16"
+                variant="current"
               />
               THEN email user
               <gl-token-stub

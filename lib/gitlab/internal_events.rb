@@ -14,6 +14,7 @@ module Gitlab
       value: [Integer, Float]
     }.freeze
     DEFAULT_ADDITIONAL_PROPERTIES = {}.freeze
+    KEY_EXPIRY_LENGTH = Gitlab::UsageDataCounters::HLLRedisCounter::KEY_EXPIRY_LENGTH
 
     class << self
       include Gitlab::Tracking::Helpers
@@ -33,14 +34,12 @@ module Gitlab
         project = kwargs[:project]
         kwargs[:namespace] ||= project.namespace if project
 
-        update_redis_values(event_name, additional_properties)
-        update_unique_counters(event_name, kwargs)
-
+        update_redis_values(event_name, additional_properties, kwargs)
         trigger_snowplow_event(event_name, category, additional_properties, kwargs) if send_snowplow_event
         send_application_instrumentation_event(event_name, additional_properties, kwargs) if send_snowplow_event
 
         if Feature.enabled?(:early_access_program, kwargs[:user], type: :wip)
-          create_early_access_program_event(event_name, category, additional_properties[:label], kwargs[:user])
+          create_early_access_program_event(event_name, category, additional_properties[:label], kwargs)
         end
       rescue StandardError => e
         extra = {}
@@ -54,19 +53,6 @@ module Gitlab
           kwargs: extra
         )
         nil
-      end
-
-      def convert_event_selection_rule_to_path_part(event_selection_rule)
-        path = event_selection_rule[:name]
-
-        if event_selection_rule[:filter].present?
-          filter = event_selection_rule[:filter]
-          sorted_filter_keys = filter.keys.sort
-          serialized_filter = sorted_filter_keys.map { |key| "#{key}:#{filter[key]}" }.join(',')
-          path = "#{path}-filter:[#{serialized_filter}]"
-        end
-
-        path
       end
 
       private
@@ -102,47 +88,50 @@ module Gitlab
         end
       end
 
-      def update_redis_values(event_name, additional_properties)
+      def update_redis_values(event_name, additional_properties, kwargs)
         event_definition = Gitlab::Tracking::EventDefinition.find(event_name)
 
         return unless event_definition
 
         event_definition.event_selection_rules.each do |event_selection_rule|
-          matches_filter = event_selection_rule[:filter].all? do |property_name, value|
+          matches_filter = event_selection_rule.filter.all? do |property_name, value|
             additional_properties[property_name] == value
           end
 
           next unless matches_filter
 
-          event_specific_part_of_path = convert_event_selection_rule_to_path_part(event_selection_rule)
-
-          if event_selection_rule[:time_framed?]
-            redis_key = Gitlab::Usage::Metrics::Instrumentations::TotalCountMetric.redis_key(
-              event_specific_part_of_path,
-              Date.today
-            )
-            increment(redis_key, expiry: 6.weeks)
+          if event_selection_rule.total_counter?
+            update_total_counter(event_selection_rule)
           else
-            increment(Gitlab::Usage::Metrics::Instrumentations::TotalCountMetric.redis_key(event_specific_part_of_path))
+            update_unique_counter(event_selection_rule, kwargs)
           end
         end
       end
 
-      def update_unique_counters(event_name, kwargs)
-        unique_properties = EventDefinitions.unique_properties(event_name)
-        return if unique_properties.empty?
+      def update_total_counter(event_selection_rule)
+        expiry = event_selection_rule.time_framed? ? KEY_EXPIRY_LENGTH : nil
 
-        unique_properties.each do |property_name|
-          unless kwargs[property_name]
-            message = "#{event_name} should be triggered with a named parameter '#{property_name}'."
-            Gitlab::AppJsonLogger.warn(message: message)
-            next
-          end
+        # Overrides for legacy keys of total counters are handled in `increment`
+        increment(event_selection_rule.redis_key_for_date, expiry: expiry)
+      end
 
-          unique_value = kwargs[property_name].id
+      def update_unique_counter(event_selection_rule, kwargs)
+        identifier_name = event_selection_rule.unique_identifier_name
 
-          UsageDataCounters::HLLRedisCounter.track_event(event_name, values: unique_value, property_name: property_name)
+        unless kwargs[identifier_name]
+          message = "#{event_selection_rule.name} should be triggered with a named parameter '#{identifier_name}'."
+          Gitlab::AppJsonLogger.warn(message: message)
+          return
         end
+
+        unique_value = kwargs[identifier_name].id
+
+        # Overrides for legacy keys of unique counters are handled in `event_selection_rule.redis_key_for_date`
+        Gitlab::Redis::HLL.add(
+          key: event_selection_rule.redis_key_for_date,
+          value: unique_value,
+          expiry: KEY_EXPIRY_LENGTH
+        )
       end
 
       def trigger_snowplow_event(event_name, category, additional_properties, kwargs)
@@ -189,8 +178,9 @@ module Gitlab
         gitlab_sdk_client.track(event_name, tracked_attributes)
       end
 
-      def create_early_access_program_event(event_name, category, event_label, user)
-        return if user.nil? || !user.user_preference.early_access_event_tracking?
+      def create_early_access_program_event(event_name, category, event_label, kwargs)
+        user, namespace = kwargs.values_at(:user, :namespace)
+        return if user.nil? || !namespace&.namespace_settings&.early_access_program_participant?
 
         ::EarlyAccessProgram::TrackingEvent.create(
           user: user, event_name: event_name.to_s, event_label: event_label, category: category

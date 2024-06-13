@@ -14,6 +14,8 @@ module API
     MAX_BODY_SIZE = 500_000
     MAX_CONTENT_SIZE = 400_000
 
+    MAX_CONTEXT_NAME_SIZE = 255
+
     allow_access_with_scope :ai_features
 
     before do
@@ -26,7 +28,6 @@ module API
     helpers do
       def model_gateway_headers(headers, gateway_token)
         {
-          'X-Gitlab-Authentication-Type' => 'oidc',
           # Forward the request time on to the model gateway to calculate latency
           'X-Gitlab-Rails-Send-Start' => Time.now.to_f.to_s,
           'Authorization' => "Bearer #{gateway_token}",
@@ -37,7 +38,7 @@ module API
       end
 
       def connector_public_headers
-        cloud_connector_headers(current_user).merge(saas_headers)
+        cloud_connector_headers(current_user).merge(saas_headers).merge('X-Gitlab-Authentication-Type' => 'oidc')
       end
 
       def saas_headers
@@ -49,16 +50,6 @@ module API
                                                      .duo_pro_add_on_available_namespace_ids
                                                      .join(',')
         }
-      end
-
-      def token_expiration_time
-        # Because we temporarily use selfissued or instance JWT (not ready for production use) which doesn't expose
-        # expiration time, expiration time is taken directly from the token record. This helper method is temporary and
-        # should be removed with
-        # https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/issues/429
-        return ::CloudConnector::ServiceAccessToken.active.last&.expires_at&.to_i unless Gitlab.org_or_com?
-
-        Time.now.to_i + ::Gitlab::CloudConnector::SelfIssuedToken::EXPIRES_IN
       end
     end
 
@@ -81,6 +72,17 @@ module API
           optional :stream, type: Boolean, default: false, desc: 'The option to stream code completion response'
           optional :project_path, type: String, desc: 'The path of the project',
             documentation: { example: 'namespace/project' }
+          optional :user_instruction, type: String, limit: MAX_BODY_SIZE,
+            desc: 'Additional instructions provided by a user'
+          optional :context, type: Array, allow_blank: false, desc: 'List of related context parts' do
+            requires :type, type: String,
+              values: ::CodeSuggestions::Prompts::CodeGeneration::AnthropicMessages::CONTENT_TYPES.values,
+              desc: 'The type of a related part of context'
+            requires :name, type: String, limit: MAX_CONTEXT_NAME_SIZE, allow_blank: false,
+              desc: 'The name of a related part of context'
+            requires :content, type: String, limit: MAX_BODY_SIZE, allow_blank: false,
+              desc: 'The content of a part of context'
+          end
         end
         post do
           token = ::CloudConnector::AvailableServices.find_by_name(:code_suggestions).access_token(current_user)
@@ -147,13 +149,18 @@ module API
             render_api_error!({ error: _('This endpoint has been requested too many times. Try again later.') }, 429)
           end
 
+          result = Gitlab::Llm::AiGateway::CodeSuggestionsClient.new(current_user).direct_access_token
+          service_unavailable!(result[:message]) if result[:status] == :error
+
+          Gitlab::Tracking::AiTracking.track_event('code_suggestion_direct_access_token_refresh', user: current_user)
+
           access = {
             base_url: ::Gitlab::AiGateway.url,
             # for development purposes we just return instance JWT, this should not be used in production
             # until we generate a short-term token for user
             # https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/issues/429
-            token: ::CloudConnector::AvailableServices.find_by_name(:code_suggestions).access_token(current_user),
-            expires_at: token_expiration_time,
+            token: result[:token],
+            expires_at: result[:expires_at],
             headers: connector_public_headers
           }
           present access, with: Grape::Presenters::Presenter

@@ -1,5 +1,4 @@
 <script>
-import Vue from 'vue';
 import { isEmpty, uniqBy } from 'lodash';
 import { GlAlert, GlEmptyState, GlButton } from '@gitlab/ui';
 import { joinPaths, visitUrl, setUrlFragment } from '~/lib/utils/url_utility';
@@ -33,7 +32,6 @@ import { CLOSED } from './constants';
 
 import {
   ACTION_LISTBOX_ITEMS,
-  ANY_MERGE_REQUEST,
   buildAction,
   buildSettingsList,
   createPolicyObject,
@@ -191,10 +189,7 @@ export default {
       return isProject(this.namespaceType);
     },
     settings() {
-      return buildSettingsList({
-        settings: this.policy.approval_settings,
-        hasAnyMergeRequestRule: this.hasMergeRequestRule,
-      });
+      return buildSettingsList({ settings: this.policy.approval_settings });
     },
     originalName() {
       return this.existingPolicy?.name;
@@ -233,9 +228,6 @@ export default {
       return this.policy.actions?.some(
         ({ type, enabled }) => type === BOT_MESSAGE_TYPE && !enabled,
       );
-    },
-    hasMergeRequestRule() {
-      return this.policy.rules?.some(({ type }) => type === ANY_MERGE_REQUEST);
     },
     isActiveRuleMode() {
       return this.mode === EDITOR_MODE_RULE && !this.hasParsingError;
@@ -306,7 +298,10 @@ export default {
     oldUpdateAction(actionIndex, values) {
       // TODO: Remove with the approvalPolicyDisableBotComment feature flag
       this.policy.actions.splice(actionIndex, 1, values);
-      this.$set(this.errors, 'action', []);
+      this.errors = {
+        ...this.errors,
+        action: [],
+      };
       this.updateYamlEditorValue(this.policy);
     },
     addAction(type) {
@@ -347,7 +342,10 @@ export default {
     },
     updateSettings(values) {
       if (!this.policy.approval_settings) {
-        Vue.set(this.policy, 'approval_settings', values);
+        this.policy = {
+          ...this.policy,
+          approval_settings: values,
+        };
       } else {
         this.policy.approval_settings = values;
       }

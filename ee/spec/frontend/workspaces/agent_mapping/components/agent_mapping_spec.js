@@ -1,16 +1,19 @@
 import { nextTick } from 'vue';
-import { GlAlert, GlTabs, GlTab, GlBadge } from '@gitlab/ui';
+import { GlTabs, GlTab, GlBadge } from '@gitlab/ui';
+import { createAlert } from '~/alert';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-
-import {
-  AGENT_MAPPING_STATUS_MAPPED,
-  AGENT_MAPPING_STATUS_UNMAPPED,
-} from 'ee/workspaces/agent_mapping/constants';
 import AgentMapping from 'ee_component/workspaces/agent_mapping/components/agent_mapping.vue';
 import GetAgentsWithMappingStatusQuery from 'ee_component/workspaces/agent_mapping/components/get_agents_with_mapping_status_query.vue';
+import {
+  AGENT_MAPPING_STATUS_MAPPED,
+  ALERT_CONTAINER_SELECTOR,
+} from 'ee/workspaces/agent_mapping/constants';
 import { stubComponent } from 'helpers/stub_component';
+import { NAMESPACE_ID, MAPPED_CLUSTER_AGENT, UNMAPPED_CLUSTER_AGENT } from '../../mock_data';
 
-describe('workspaces/agent_mapping/components/agent_mapping.vue', () => {
+jest.mock('~/alert');
+
+describe('workspaces/agent_mapping/components/agent_mapping', () => {
   let wrapper;
   const NAMESPACE = 'foo/bar';
 
@@ -35,17 +38,23 @@ describe('workspaces/agent_mapping/components/agent_mapping.vue', () => {
     wrapper.findComponent(GetAgentsWithMappingStatusQuery);
   const findAllowedAgentsTable = () => wrapper.findByTestId('allowed-agents-table');
   const findAllAgentsTable = () => wrapper.findByTestId('all-agents-table');
-  const findErrorAlert = () => wrapper.findComponent(GlAlert);
+  const findAlertContainer = () => wrapper.find(ALERT_CONTAINER_SELECTOR);
   const findAllowedAgentsTab = () => wrapper.findByTestId('allowed-agents-tab');
   const findAllAgentsTab = () => wrapper.findByTestId('all-agents-tab');
+  const triggerQueryResultEvent = (result) => {
+    findGetAgentsWithMappingStatusQuery().vm.$emit('result', {
+      namespaceId: NAMESPACE_ID,
+      ...result,
+    });
+  };
 
   describe('default', () => {
     beforeEach(() => {
       buildWrapper();
     });
 
-    it('does not display an error alert', () => {
-      expect(findErrorAlert().exists()).toBe(false);
+    it('has alert container', () => {
+      expect(findAlertContainer().exists()).toBe(true);
     });
   });
 
@@ -64,26 +73,18 @@ describe('workspaces/agent_mapping/components/agent_mapping.vue', () => {
         buildWrapper();
 
         agents = [
+          MAPPED_CLUSTER_AGENT,
+          UNMAPPED_CLUSTER_AGENT,
           {
-            id: 'agent-1',
-            name: 'agent one',
-            mappingStatus: AGENT_MAPPING_STATUS_MAPPED,
-          },
-          {
-            id: 'agent-2',
-            name: 'agent two',
-            mappingStatus: AGENT_MAPPING_STATUS_UNMAPPED,
-          },
-          {
+            ...UNMAPPED_CLUSTER_AGENT,
             id: 'agent-3',
             name: 'agent three',
-            mappingStatus: AGENT_MAPPING_STATUS_UNMAPPED,
           },
         ];
         allowedAgents = agents.filter(
           (agent) => agent.mappingStatus === AGENT_MAPPING_STATUS_MAPPED,
         );
-        findGetAgentsWithMappingStatusQuery().vm.$emit('result', { agents });
+        triggerQueryResultEvent({ agents });
         await nextTick();
       });
 
@@ -97,6 +98,11 @@ describe('workspaces/agent_mapping/components/agent_mapping.vue', () => {
         expect(findAllAgentsTab().findComponent(GlBadge).text()).toContain(
           agents.length.toString(),
         );
+      });
+
+      it('passes namespaceId to all tables', () => {
+        expect(findAllowedAgentsTable().props('namespaceId')).toEqual(NAMESPACE_ID);
+        expect(findAllAgentsTable().props('namespaceId')).toEqual(NAMESPACE_ID);
       });
 
       it('passes allowed agents to the allowed agents table', () => {
@@ -116,18 +122,14 @@ describe('workspaces/agent_mapping/components/agent_mapping.vue', () => {
           buildWrapper();
 
           agents = [
+            UNMAPPED_CLUSTER_AGENT,
             {
-              id: 'agent-2',
-              name: 'agent two',
-              mappingStatus: AGENT_MAPPING_STATUS_UNMAPPED,
-            },
-            {
+              ...UNMAPPED_CLUSTER_AGENT,
               id: 'agent-3',
               name: 'agent three',
-              mappingStatus: AGENT_MAPPING_STATUS_UNMAPPED,
             },
           ];
-          findGetAgentsWithMappingStatusQuery().vm.$emit('result', { agents });
+          triggerQueryResultEvent({ agents });
           await nextTick();
         });
 
@@ -143,7 +145,7 @@ describe('workspaces/agent_mapping/components/agent_mapping.vue', () => {
           buildWrapper();
 
           agents = [];
-          findGetAgentsWithMappingStatusQuery().vm.$emit('result', { agents });
+          triggerQueryResultEvent({ agents });
           await nextTick();
         });
 
@@ -166,7 +168,10 @@ describe('workspaces/agent_mapping/components/agent_mapping.vue', () => {
       });
 
       it('displays error as a danger alert', () => {
-        expect(findErrorAlert().text()).toContain('Could not load available agents');
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'Could not load available agents. Refresh the page to try again.',
+          containerSelector: ALERT_CONTAINER_SELECTOR,
+        });
       });
 
       it('does not render any table', () => {

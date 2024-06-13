@@ -6,9 +6,7 @@ include:
   - template: Security/Dependency-Scanning.gitlab-ci.yml
   - project: gitlab-org/frontend/untamper-my-lockfile
     file: templates/merge_request_pipelines.yml
-  - project: 'gitlab-org/quality/pipeline-common'
-    file:
-      - '/ci/danger-review.yml'
+  - component: ${CI_SERVER_FQDN}/gitlab-org/components/danger-review/danger-review@1.2.0
 
 danger-review:
   stage: analyze

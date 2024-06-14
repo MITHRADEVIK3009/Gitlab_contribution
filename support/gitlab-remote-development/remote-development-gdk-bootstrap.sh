@@ -30,6 +30,7 @@ configure_gdk() {
   gdk config set gitlab.rails.hostname "${GDK_URL}"
   gdk config set gitlab.rails.https.enabled true
   gdk config set gitlab.rails.port 443
+  gdk config set gitlab_shell.skip_setup true
   gdk config set gitaly.skip_setup true
   gdk config set webpack.host "${MY_IP}"
   gdk config set webpack.live_reload false
@@ -71,7 +72,7 @@ copy_items_from_bootstrap() {
     "gitaly" ".gitlab-bundle" ".gitlab-lefthook" "gitlab-pages" "gitlab-runner-config.toml"
     "gitlab-shell" ".gitlab-shell-bundle" ".gitlab-translations" ".gitlab-yarn" 
     "localhost.crt" "localhost.key" "log" "pgbouncers" "postgresql" "Procfile"
-    "registry" "registry_host.crt" "registry_host.key" "secrets.yml" "services" "sv"
+    "registry" "registry_host.crt" "registry_host.key" "services" "sv"
   )
   
   for item in "${interesting_items[@]}"; do

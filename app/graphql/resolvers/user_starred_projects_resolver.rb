@@ -8,11 +8,11 @@ module Resolvers
       required: false,
       description: 'Search query.'
 
-    argument :sort, GraphQL::Types::String,
+    argument :sort, Types::Projects::ProjectSortEnum,
       required: false,
       description: "Sort order of results. Format: `<field_name>_<sort_direction (asc/desc)>`, " \
         "for example: `id_desc` or `name_asc`",
-      default_value: 'name_asc'
+      default_value: :name_asc
 
     alias_method :user, :object
 

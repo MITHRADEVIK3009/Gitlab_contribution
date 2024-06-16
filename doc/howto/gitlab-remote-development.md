@@ -6,7 +6,7 @@ Follow [these steps](https://gitlab.com/gitlab-org/remote-development/gitlab-rem
 
 ## Develop GitLab with GitLab remote development workspaces
 
-GDK supports [GitLab remote development workspaces (beta)](https://about.gitlab.com/releases/2023/05/22/gitlab-16-0-released/#remote-development-workspaces-available-in-beta-for-public-projects). You can use the integration to code directly in a cloud environment, which can reduce the time you spend troubleshooting issues in your local development setups.
+GDK supports [GitLab remote development workspaces](https://docs.gitlab.com/ee/user/workspace/). You can use the integration to code directly in a cloud environment, which can reduce the time you spend troubleshooting issues in your local development setups.
 
 This guide shows you how to create and connect a workspace from the GDK repository.
 

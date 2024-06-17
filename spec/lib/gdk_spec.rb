@@ -3,13 +3,6 @@
 RSpec.describe GDK do
   let(:hooks) { %w[date] }
 
-  def expect_exec(input, cmdline)
-    expect(subject).to receive(:exec).with(*cmdline)
-
-    ARGV.replace(input)
-    subject.main
-  end
-
   def expect_output(level, message: nil)
     expect(GDK::Output).to receive(level).with(message || no_args)
   end

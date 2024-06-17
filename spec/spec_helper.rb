@@ -57,7 +57,7 @@ RSpec.configure do |config|
       allow(GDK::Telemetry).to receive(:with_telemetry).and_wrap_original do |_method, *_args, &block|
         block.call
       end
-      allow(GDK::Telemetry).to receive(:capture_exception)
+      allow(GDK::Telemetry).to receive(:capture_exception).with(anything)
     end
   end
 

@@ -162,33 +162,41 @@ RSpec.describe GDK::Telemetry do
     end
   end
 
-  describe '.capture_exception' do
+  describe '.capture_exception', :with_telemetry do
     let(:telemetry_enabled) { true }
 
     before do
-      expect(described_class).to receive_messages(telemetry_enabled?: telemetry_enabled)
+      GDK.config.bury!('telemetry.enabled', telemetry_enabled)
 
-      allow(described_class).to receive(:capture_exception).and_call_original
       allow(described_class).to receive(:init_sentry)
+      allow(Sentry).to receive(:capture_exception)
     end
 
     context 'when telemetry is not enabled' do
       let(:telemetry_enabled) { false }
 
       it 'does not capture the exception' do
-        expect(Sentry).not_to receive(:capture_exception)
-
         described_class.capture_exception('Test error')
+
+        expect(Sentry).not_to have_received(:capture_exception)
       end
     end
 
     context 'when given an exception' do
-      let(:exception) { StandardError.new('Test error') }
+      let(:raised) do
+        raise 'boom'
+      rescue RuntimeError => e
+        e.freeze
+      end
 
       it 'captures the given exception' do
-        expect(Sentry).to receive(:capture_exception).with(exception)
+        described_class.capture_exception(raised)
 
-        described_class.capture_exception(exception)
+        expect(Sentry).to have_received(:capture_exception) do |exception|
+          expect(exception).to be_a(RuntimeError)
+          expect(exception.message).to eq(raised.message)
+          expect(exception.backtrace.first).not_to include(__FILE__)
+        end
       end
     end
 
@@ -196,13 +204,13 @@ RSpec.describe GDK::Telemetry do
       let(:message) { 'Test error message' }
 
       it 'captures a new exception with the given message' do
-        expect(Sentry).to receive(:capture_exception) do |exception|
+        described_class.capture_exception(message)
+
+        expect(Sentry).to have_received(:capture_exception) do |exception|
           expect(exception).to be_a(StandardError)
           expect(exception.message).to eq(message)
-          expect(exception.backtrace).not_to be_empty
+          expect(exception.backtrace.first).not_to include(__FILE__)
         end
-
-        described_class.capture_exception(message)
       end
     end
   end

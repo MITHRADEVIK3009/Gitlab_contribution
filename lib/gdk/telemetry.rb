@@ -85,11 +85,14 @@ module GDK
       return unless telemetry_enabled?
 
       if message.is_a?(Exception)
-        exception = message
+        exception = message.dup
       else
         exception = StandardError.new(message)
         exception.set_backtrace(caller)
       end
+
+      # Drop the caller GDK::Telemetry.capture_exception to make errors distinct.
+      exception.set_backtrace(exception.backtrace.drop(1)) if exception.backtrace
 
       init_sentry
       Sentry.capture_exception(exception)

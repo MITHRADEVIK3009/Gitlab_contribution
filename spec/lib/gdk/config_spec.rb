@@ -92,7 +92,7 @@ RSpec.describe GDK::Config do
     context 'on a Linux system' do
       let(:fake_platform) { 'linux' }
 
-      it 'returns the location of the pathed openssl as a string' do
+      it 'returns the location of the pathed openssl as a string', :hide_output do
         allow(Utils).to receive(:find_executable).and_return('/usr/bin/openssl')
 
         expect(config.__openssl_bin_path.to_s).to eq('/usr/bin/openssl')

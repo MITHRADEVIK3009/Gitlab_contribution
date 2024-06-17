@@ -54,7 +54,7 @@ RSpec.describe GDK do
       described_class.instance_variable_set(:@config, nil)
     end
 
-    context 'with valid YAML' do
+    context 'with valid YAML', :hide_output do
       let(:raw_yaml) { "---\ngdk:\n  debug: true" }
 
       it 'returns nil' do

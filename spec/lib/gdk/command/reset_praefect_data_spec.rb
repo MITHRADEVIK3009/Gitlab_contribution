@@ -26,6 +26,8 @@ RSpec.describe GDK::Command::ResetPraefectData do
     let(:prompt_response) { 'yes' }
 
     it 'runs' do
+      stub_tool_versions
+
       expect(Runit).to receive(:stop).with(quiet: true).and_return(true)
       expect(subject).to receive(:sleep).with(2).and_return(true).ordered
       expect(Runit).to receive(:start).with('postgresql', quiet: true).and_return(true)

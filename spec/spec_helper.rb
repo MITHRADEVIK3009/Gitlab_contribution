@@ -154,6 +154,10 @@ def stub_tool_versions
   allow_any_instance_of(Asdf::ToolVersions).to receive(:tool_versions).and_return(tools)
 end
 
+def expect_no_error_report
+  expect(GDK::Telemetry).not_to have_received(:capture_exception)
+end
+
 def create_dummy_executable(name)
   path = File.join(tmp_path, name)
   FileUtils.touch(path)

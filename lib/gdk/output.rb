@@ -123,14 +123,14 @@ module GDK
         icon(:error) + wrap_in_color('ERROR', COLOR_CODE_RED) + ": #{message}"
       end
 
-      def error(message, exception = nil)
-        Telemetry.capture_exception(exception || message)
+      def error(message, exception = nil, report_error: true)
+        Telemetry.capture_exception(exception || message) if report_error
 
         puts(format_error(message), stderr: true)
       end
 
-      def abort(message, exception = nil)
-        Telemetry.capture_exception(exception || message)
+      def abort(message, exception = nil, report_error: true)
+        Telemetry.capture_exception(exception || message) if report_error
 
         Kernel.abort(format_error(message))
       end

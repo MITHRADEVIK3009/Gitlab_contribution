@@ -4,6 +4,8 @@ RSpec.describe GDK::Command::Rails do
   context 'with no extra arguments' do
     it 'aborts execution and returns usage instructions' do
       expect { subject.run([]) }.to raise_error(SystemExit).and output(/Usage:/).to_stderr
+
+      expect_no_error_report
     end
   end
 

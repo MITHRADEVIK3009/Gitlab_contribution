@@ -21,14 +21,24 @@ RSpec.describe GDK::Command::Config do
   end
 
   context 'get' do
+    context 'with a missing key' do
+      it 'aborts execution and returns an error' do
+        expect { subject.run(%w[get]) }.to raise_error(SystemExit).and output(/Usage:/).to_stderr
+
+        expect_no_error_report
+      end
+    end
+
     context 'with valid extra arguments' do
       it 'returns values retrieved from configuration store' do
         expect { subject.run(%w[get port]) }.to output(/3000/).to_stdout
       end
 
       context 'with nonexistent configuration keys' do
-        it 'abort execution and returns an error' do
+        it 'aborts execution and returns an error' do
           expect { subject.run(%w[get unknownkey]) }.to raise_error(SystemExit).and output(/Cannot get config for/).to_stderr
+
+          expect_no_error_report
         end
       end
 
@@ -40,6 +50,8 @@ RSpec.describe GDK::Command::Config do
         context 'with a non-numeric key' do
           it 'abort execution and returns an error' do
             expect { subject.run(%w[get praefect.__nodes.first]) }.to raise_error(SystemExit).and output(/length on __nodes must be a positive number/).to_stderr
+
+            expect_no_error_report
           end
         end
 
@@ -74,12 +86,16 @@ RSpec.describe GDK::Command::Config do
     context 'with an invalid key' do
       it 'issues the usage warning' do
         expect { subject.run(%w[set invalidkey value]) }.to raise_error(SystemExit).and output(/ERROR: Cannot get config for 'invalidkey'/).to_stderr
+
+        expect_no_error_report
       end
     end
 
     context 'with an invalid value' do
       it 'issues the usage warning' do
         expect { subject.run(%w[set port a]) }.to raise_error(SystemExit).and output(/ERROR: Value 'a' for setting 'port' is not a valid port/).to_stderr
+
+        expect_no_error_report
       end
     end
 

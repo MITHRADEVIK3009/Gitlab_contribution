@@ -20,10 +20,6 @@ module TaskFormat
 end
 
 RSpec.configure do |config|
-  config.before(:all, type: :task) do
-    Dir.glob('lib/tasks/*.rake').each { |r| Rake::DefaultLoader.new.load r }
-  end
-
   config.define_derived_metadata(file_path: %r{/spec/tasks}) do |metadata|
     metadata[:type] = :task
   end

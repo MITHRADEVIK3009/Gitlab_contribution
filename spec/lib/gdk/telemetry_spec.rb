@@ -93,7 +93,7 @@ RSpec.describe GDK::Telemetry do
       allow(Sentry).to receive(:set_user)
       allow(GDK).to receive_message_chain(:config, :telemetry, :username).and_return('testuser')
 
-      expect(config).to receive(:dsn=).with('https://glet_1a56990d202783685f3708b129fde6c0@observe.gitlab.com:443/errortracking/api/v1/projects/48924931')
+      expect(config).to receive(:dsn=).with('https://glet_d59ce9a0092b7f3e0dcecc954e4d1666@observe.gitlab.com:443/errortracking/api/v1/projects/74823')
       expect(config).to receive(:breadcrumbs_logger=).with([:sentry_logger])
       expect(config).to receive(:traces_sample_rate=).with(1.0)
       expect(config).to receive_message_chain(:logger, :level=).with(Logger::WARN)

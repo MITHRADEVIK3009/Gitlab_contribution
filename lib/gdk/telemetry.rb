@@ -11,7 +11,7 @@ module GDK
   module Telemetry
     ANALYTICS_APP_ID = 'e2e967c0-785f-40ae-9b45-5a05f729a27f'
     ANALYTICS_BASE_URL = 'https://collector.prod-1.gl-product-analytics.com'
-    SENTRY_DSN = 'https://glet_1a56990d202783685f3708b129fde6c0@observe.gitlab.com:443/errortracking/api/v1/projects/48924931'
+    SENTRY_DSN = 'https://glet_d59ce9a0092b7f3e0dcecc954e4d1666@observe.gitlab.com:443/errortracking/api/v1/projects/74823'
     PROMPT_TEXT = <<-TEXT
       To improve GDK, GitLab would like to collect basic error and usage data. Please choose one of the following options:
 

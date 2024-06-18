@@ -29,6 +29,16 @@ RSpec.describe GDK::Project::GitWorktree do
         expect(subject.update).to be_truthy
       end
 
+      it 'stash saves, fetches, updates, and stash pops fails' do
+        expect_update(stash_result: stash_saved_something, shallow_clone: shallow_clone)
+        expect(GDK::Output).to receive(:success).with("Successfully forced checked out '#{revision}' for '#{short_worktree_path}'")
+        expect(GDK::Output).to receive(:error).with("Failed to run `git stash pop` for '#{short_worktree_path}', forcing a checkout to #{revision}. Changes are stored in `git stash`.", "")
+        auto_rebase ? expect_auto_rebase : expect_checkout_and_pull
+        expect_shellout('git stash pop', success: false)
+        expect_shellout("git checkout -f #{revision}")
+        expect(subject.update).to be_truthy
+      end
+
       it 'fetch fails, but stash pops' do
         expect_update(stash_result: stash_saved_something, fetch_success: false, shallow_clone: shallow_clone)
         expect(GDK::Output).to receive(:puts).with("fetch_success: false", stderr: true)

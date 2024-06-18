@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-describe GDK::Services::Vault do
+RSpec.describe GDK::Services::Vault do
   describe '#name' do
     it 'returns vault' do
       expect(subject.name).to eq('vault')

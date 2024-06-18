@@ -129,6 +129,7 @@
 /services/
 /sitespeed-result/
 /snowplow
+/spec/examples.txt
 /sv/
 /webpack_port
 /zoekt-data/

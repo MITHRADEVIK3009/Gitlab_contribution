@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module MeasureHelper
-  shared_examples 'it checks if Docker and GDK are running' do |args|
+  RSpec.shared_examples 'it checks if Docker and GDK are running' do |args|
     context "when Docker isn't installed or running" do
       let(:docker_running) { false }
 
@@ -25,7 +25,7 @@ module MeasureHelper
     end
   end
 
-  shared_context 'Docker and GDK are running' do
+  RSpec.shared_context 'Docker and GDK are running' do
     let(:docker_running) { true }
 
     before do
@@ -34,7 +34,7 @@ module MeasureHelper
     end
   end
 
-  shared_examples 'runs sitespeed via Docker' do |platform, args_type, args|
+  RSpec.shared_examples 'runs sitespeed via Docker' do |platform, args_type, args|
     let(:branch_name) { 'some-branch-name' }
     let(:is_linux) { platform == 'linux' }
 

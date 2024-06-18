@@ -2,7 +2,7 @@
 
 require_relative '../../../lib/git/configure'
 
-describe Git::Configure, :hide_stdout do
+RSpec.describe Git::Configure, :hide_stdout do
   describe '#run!' do
     it 'validates an incorrect value' do
       allow($stdin).to receive(:gets).and_return("bleep\n")

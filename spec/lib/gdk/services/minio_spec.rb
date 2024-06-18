@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-describe GDK::Services::Minio do
+RSpec.describe GDK::Services::Minio do
   subject(:minio_service) { described_class.new }
 
   describe '#name' do

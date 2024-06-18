@@ -360,8 +360,6 @@ RSpec.describe GDK::ConfigSettings do
     context 'with foo.yml' do
       before do
         stub_backup
-
-        FileUtils.touch(test_klass::FILE)
       end
 
       after do
@@ -377,9 +375,32 @@ RSpec.describe GDK::ConfigSettings do
       subject(:config) { test_klass.new }
 
       it 'saves to file' do
-        expect(File).to receive(:write)
+        expect(File).to receive(:write).and_call_original
 
         config.save_yaml!
+      end
+
+      it 'returns nil' do
+        expect(config.save_yaml!).to be_nil
+      end
+
+      it 'saves config twices without errors' do
+        config.save_yaml!
+
+        expect { config.save_yaml! }.not_to raise_error
+      end
+
+      context 'when YAML was modified out of band' do
+        let(:other_config) { test_klass.new }
+
+        before do
+          config # load the config
+          other_config.save_yaml!
+        end
+
+        it 'raises an error' do
+          expect { config.save_yaml! }.to raise_error(described_class::YamlModified)
+        end
       end
     end
   end

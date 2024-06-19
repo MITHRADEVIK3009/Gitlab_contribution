@@ -384,7 +384,7 @@ RSpec.describe GDK::ConfigSettings do
         expect(config.save_yaml!).to be_nil
       end
 
-      it 'saves config twices without errors' do
+      it 'saves config twice without errors' do
         config.save_yaml!
 
         expect { config.save_yaml! }.not_to raise_error

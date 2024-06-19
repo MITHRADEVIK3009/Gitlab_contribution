@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-describe GDK::Services::Redis do
+RSpec.describe GDK::Services::Redis do
   describe '#name' do
     it 'return redis' do
       expect(subject.name).to eq('redis')

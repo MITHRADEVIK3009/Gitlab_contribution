@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-describe GDK::Services::GitLabWorkhorse do # rubocop:disable RSpec/FilePath
+RSpec.describe GDK::Services::GitLabWorkhorse do # rubocop:disable RSpec/FilePath
   describe '#name' do
     it 'return gitlab-workhorse' do
       expect(subject.name).to eq('gitlab-workhorse')

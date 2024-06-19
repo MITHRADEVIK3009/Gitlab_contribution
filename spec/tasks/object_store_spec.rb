@@ -1,7 +1,11 @@
 # frozen_string_literal: true
 
-RSpec.describe 'rake object_store:setup', type: :task do
+RSpec.describe 'rake object_store:setup' do
   let(:minio_service) { GDK::Services::Minio.new }
+
+  before(:all) do
+    Rake.application.rake_require('tasks/object_store')
+  end
 
   before do
     minio_service.data_dir.rmtree if minio_service.data_dir.exist?

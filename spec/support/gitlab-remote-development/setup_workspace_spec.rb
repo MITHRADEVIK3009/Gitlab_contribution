@@ -2,7 +2,7 @@
 
 require_relative '../../../support/gitlab-remote-development/setup_workspace'
 
-describe SetupWorkspace do
+RSpec.describe SetupWorkspace do
   let(:duration) { 10 }
   let(:success) { true }
   let(:username) { SecureRandom.hex }

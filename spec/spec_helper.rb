@@ -22,6 +22,14 @@ require "active_support/concern"
 Dir['spec/spec_support/**/*.rb'].each { |f| load f }
 
 RSpec.configure do |config|
+  # Allow running `:focus` examples locally, run everything on CI.
+  config.filter_run_when_matching :focus unless ENV['CI']
+
+  config.example_status_persistence_file_path = 'spec/examples.txt'
+  config.disable_monkey_patching!
+  config.order = :random
+  Kernel.srand config.seed
+
   config.before do |example|
     if example.metadata[:hide_stdout]
       allow(GDK::Output).to receive(:print)
@@ -60,8 +68,6 @@ RSpec.configure do |config|
       allow(GDK::Telemetry).to receive(:capture_exception).with(anything)
     end
   end
-
-  config.disable_monkey_patching
 end
 
 def utc_now

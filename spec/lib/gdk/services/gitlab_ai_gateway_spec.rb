@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-describe GDK::Services::GitLabAiGateway do # rubocop:disable RSpec/FilePath
+RSpec.describe GDK::Services::GitLabAiGateway do # rubocop:disable RSpec/FilePath
   describe '#name' do
     it 'returns gitlab-ai-gateway' do
       expect(subject.name).to eq('gitlab-ai-gateway')

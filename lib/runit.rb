@@ -165,7 +165,7 @@ module Runit
     expanded_services = expanded_services.filter { |es| !es.to_s.include?('redis-cluster') } unless GDK.config.redis_cluster.enabled?
     return true if expanded_services.empty? # silent skip assuming successful
 
-    command = ['sv', '-w', config.gdk.runit_wait_secs.to_s, cmd, *expanded_services.map(&:to_s)]
+    command = ['sv', '-w', GDK.config.gdk.runit_wait_secs.to_s, cmd, *expanded_services.map(&:to_s)]
 
     sh = Shellout.new(command, chdir: GDK.root)
     quiet ? sh.run : sh.stream
@@ -284,9 +284,5 @@ module Runit
       Process.kill('TERM', pid)
     rescue SystemCallError
     end
-  end
-
-  def self.config
-    @config ||= GDK::Config.new
   end
 end

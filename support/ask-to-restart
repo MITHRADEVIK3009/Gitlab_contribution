@@ -6,7 +6,7 @@ require_relative '../lib/gdk'
 PROMPT_TIMEOUT = 5
 
 def ask_to_restart?
-  GDK::Config.new.gdk.ask_to_restart_after_update
+  GDK.config.gdk.ask_to_restart_after_update
 end
 
 def display_banner

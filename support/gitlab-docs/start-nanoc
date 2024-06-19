@@ -3,7 +3,7 @@
 
 require_relative '../../lib/gdk'
 
-gitlab_docs_settings = GDK::Config.new.gitlab_docs
+gitlab_docs_settings = GDK.config.gitlab_docs
 
 GDK::Output.abort('GitLab Docs not configured. See doc/howto/gitlab_docs.md') unless gitlab_docs_settings.enabled?
 

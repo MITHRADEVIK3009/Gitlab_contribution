@@ -54,7 +54,7 @@ module Git
     end
 
     def gdk_repositories
-      @gdk_repositories ||= GDK::Config.new.git_repositories
+      @gdk_repositories ||= GDK.config.git_repositories
     end
 
     def set_config(key, value)

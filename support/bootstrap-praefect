@@ -5,15 +5,11 @@
 require_relative '../lib/gdk'
 
 def postgresql
-  @postgresql ||= config.geo.secondary? ? GDK::PostgresqlGeo.new : GDK::Postgresql.new
-end
-
-def config
-  @config ||= GDK::Config.new
+  @postgresql ||= GDK.config.geo.secondary? ? GDK::PostgresqlGeo.new : GDK::Postgresql.new
 end
 
 def db_name
-  @db_name ||= config.praefect.database.dbname
+  @db_name ||= GDK.config.praefect.database.dbname
 end
 
 def main

@@ -40,7 +40,7 @@ module GDK
       end
 
       def config
-        @config ||= GDK::Config.new
+        GDK.config
       end
 
       def remove_socket_file(path)

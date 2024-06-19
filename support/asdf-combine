@@ -51,7 +51,7 @@ def gdk_root
 end
 
 def config
-  @config ||= GDK::Config.new
+  GDK.config
 end
 
 def http_get(url)

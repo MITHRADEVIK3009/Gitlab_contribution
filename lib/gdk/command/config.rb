@@ -34,15 +34,15 @@ module GDK
       end
 
       def config_get(*name)
-        GDK::Output.abort('Usage: gdk config get <name>') if name.empty?
+        GDK::Output.abort('Usage: gdk config get <name>', report_error: false) if name.empty?
 
         GDK::Output.puts(config.dig(*name))
 
         true
       rescue GDK::ConfigSettings::SettingUndefined
-        GDK::Output.abort("Cannot get config for #{name.join('.')}")
+        GDK::Output.abort("Cannot get config for #{name.join('.')}", report_error: false)
       rescue GDK::ConfigSettings::UnsupportedConfiguration, GDK::ConfigType::SettingsArray::ArrayAccessError => e
-        GDK::Output.abort("#{e.message}.", e)
+        GDK::Output.abort("#{e.message}.", e, report_error: false)
       end
 
       def config_set(slug, value)
@@ -66,9 +66,9 @@ module GDK
 
         true
       rescue GDK::ConfigSettings::SettingUndefined => e
-        GDK::Output.abort("Cannot get config for '#{slug}'.", e)
+        GDK::Output.abort("Cannot get config for '#{slug}'.", e, report_error: false)
       rescue TypeError => e
-        GDK::Output.abort(e.message, e)
+        GDK::Output.abort(e.message, e, report_error: false)
       rescue StandardError => e
         GDK::Output.error(e.message, e)
         abort

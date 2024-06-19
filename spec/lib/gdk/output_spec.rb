@@ -243,6 +243,25 @@ RSpec.describe GDK::Output do
         end
       end
     end
+
+    it 'reports message to telemetry', :hide_stdout do
+      described_class.error('test')
+
+      expect(GDK::Telemetry).to have_received(:capture_exception).with('test')
+    end
+
+    it 'reports exception to telemetry', :hide_stdout do
+      exception = StandardError.new
+      described_class.error('test', exception)
+
+      expect(GDK::Telemetry).to have_received(:capture_exception).with(exception)
+    end
+
+    it 'skips report if disabled', :hide_stdout do
+      described_class.error('test', report_error: false)
+
+      expect_no_error_report
+    end
   end
 
   describe '.abort' do
@@ -270,6 +289,31 @@ RSpec.describe GDK::Output do
           expect { described_class.abort('test') }.to raise_error(/test/).and output("ERROR: test\n").to_stderr
         end
       end
+    end
+
+    it 'reports message to telemetry' do
+      message = 'test'
+      expect { described_class.abort(message) }
+        .to raise_error(SystemExit).and output.to_stderr
+
+      expect(GDK::Telemetry).to have_received(:capture_exception).with(message)
+    end
+
+    it 'reports exception to telemetry' do
+      message = 'test'
+      exception = StandardError.new
+
+      expect { described_class.abort(message, exception) }
+        .to raise_error(SystemExit).and output.to_stderr
+
+      expect(GDK::Telemetry).to have_received(:capture_exception).with(exception)
+    end
+
+    it 'skips report if disabled' do
+      expect { described_class.abort('test', report_error: false) }
+        .to raise_error(SystemExit).and output.to_stderr
+
+      expect_no_error_report
     end
   end
 

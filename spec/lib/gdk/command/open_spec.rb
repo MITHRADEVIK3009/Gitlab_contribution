@@ -45,6 +45,7 @@ RSpec.describe GDK::Command::Open do
           result = nil
           expect { result = subject.run(%w[--wait-until-ready]) }.to output(/GDK is not up. Please run `gdk start` and try again./).to_stderr
           expect(result).to be_falsey
+          expect_no_error_report
         end
       end
 

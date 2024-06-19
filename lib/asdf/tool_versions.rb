@@ -77,7 +77,7 @@ module Asdf
     private
 
     def config
-      @config ||= GDK.config
+      GDK.config
     end
 
     def asdf_opt_out?

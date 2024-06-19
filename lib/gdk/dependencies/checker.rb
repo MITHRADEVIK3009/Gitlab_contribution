@@ -208,7 +208,7 @@ module GDK
       private
 
       def config
-        @config ||= GDK.config
+        GDK.config
       end
     end
   end

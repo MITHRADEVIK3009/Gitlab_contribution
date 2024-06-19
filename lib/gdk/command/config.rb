@@ -29,10 +29,6 @@ module GDK
 
       private
 
-      def config
-        @config ||= GDK.config
-      end
-
       def config_get(*name)
         GDK::Output.abort('Usage: gdk config get <name>', report_error: false) if name.empty?
 

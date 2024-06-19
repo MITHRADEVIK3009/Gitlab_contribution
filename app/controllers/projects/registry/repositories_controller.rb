@@ -25,7 +25,10 @@ module Projects
 
       # The show action renders index to allow frontend routing to work on page refresh
       def show
-        render :index
+        respond_to do |format|
+          format.html { render :index }
+          format.json { render_404 }
+        end
       end
 
       def destroy

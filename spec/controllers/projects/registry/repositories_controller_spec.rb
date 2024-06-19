@@ -19,17 +19,16 @@ RSpec.describe Projects::Registry::RepositoriesController, feature_category: :co
 
     shared_examples 'renders 200 for html and 404 for json' do
       it 'successfully renders container repositories', :snowplow do
-        go_to_index
+        is_expected.to have_gitlab_http_status(:ok)
 
-        expect(response).to have_gitlab_http_status(:ok)
         # event tracked in GraphQL API: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/44926
         expect_no_snowplow_event
       end
 
-      it 'returns 404 for request in json format' do
-        go_to_index(format: :json)
+      context 'with format "json"' do
+        let(:format) { :json }
 
-        expect(response).to have_gitlab_http_status(:not_found)
+        it { is_expected.to have_gitlab_http_status(:not_found) }
       end
 
       [ContainerRegistry::Path::InvalidRegistryPathError, Faraday::Error].each do |error_class|
@@ -37,9 +36,7 @@ RSpec.describe Projects::Registry::RepositoriesController, feature_category: :co
           it 'displays a connection error message' do
             expect(::ContainerRegistry::Client).to receive(:registry_info).and_raise(error_class, nil, nil)
 
-            go_to_index
-
-            expect(response).to have_gitlab_http_status(:ok)
+            is_expected.to have_gitlab_http_status(:ok)
           end
         end
       end
@@ -52,7 +49,7 @@ RSpec.describe Projects::Registry::RepositoriesController, feature_category: :co
         end
 
         it 'does not create root container repository' do
-          expect { go_to_index }.not_to change { ContainerRepository.all.count }
+          expect { subject }.not_to change { ContainerRepository.all.count }
         end
       end
 
@@ -63,7 +60,7 @@ RSpec.describe Projects::Registry::RepositoriesController, feature_category: :co
           end
 
           it 'creates a root container repository' do
-            expect { go_to_index }.to change { ContainerRepository.all.count }.by(1)
+            expect { subject }.to change { ContainerRepository.all.count }.by(1)
             expect(ContainerRepository.first).to be_root_repository
           end
 
@@ -76,7 +73,7 @@ RSpec.describe Projects::Registry::RepositoriesController, feature_category: :co
           end
 
           it 'does not ensure root container repository' do
-            expect { go_to_index }.not_to change { ContainerRepository.all.count }
+            expect { subject }.not_to change { ContainerRepository.all.count }
           end
 
           it_behaves_like 'renders 200 for html and 404 for json'
@@ -85,10 +82,26 @@ RSpec.describe Projects::Registry::RepositoriesController, feature_category: :co
     end
 
     describe 'GET #index' do
+      let(:format) { :html }
+
+      subject do
+        go_to_index(format: format)
+        response
+      end
+
       it_behaves_like 'renders a list of repositories'
     end
 
     describe 'GET #show' do
+      let_it_be(:container_repository) { create(:container_repository, :root, project: project) }
+
+      let(:format) { :html }
+
+      subject do
+        go_to_show(format: format)
+        response
+      end
+
       it_behaves_like 'renders a list of repositories'
     end
 
@@ -133,13 +146,17 @@ RSpec.describe Projects::Registry::RepositoriesController, feature_category: :co
     end
   end
 
+  def go_to_show(format: :html, params: {})
+    get :show,
+      params: params.merge({ namespace_id: project.namespace, project_id: project, id: container_repository }),
+      format: format
+  end
+
   def go_to_index(format: :html, params: {})
     get :index, params: params.merge({ namespace_id: project.namespace, project_id: project }), format: format
   end
 
   def delete_repository(repository)
-    delete :destroy, params: {
-      namespace_id: project.namespace, project_id: project, id: repository
-    }, format: :json
+    delete :destroy, params: { namespace_id: project.namespace, project_id: project, id: repository }, format: :json
   end
 end

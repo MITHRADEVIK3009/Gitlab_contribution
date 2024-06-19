@@ -51,10 +51,12 @@ module GDK
         checkout_revision && pull_ff_only
       end
 
-      def checkout_revision
-        sh = execute_command("git checkout #{revision}")
+      def checkout_revision(force: false)
+        checkout_flags = force ? '-f ' : ''
+        action = force ? 'forced checked out' : 'fetched and checked out'
+        sh = execute_command("git checkout #{checkout_flags}#{revision}")
         if sh.success?
-          GDK::Output.success("Successfully fetched and checked out '#{revision}' for '#{short_worktree_path}'")
+          GDK::Output.success("Successfully #{action} '#{revision}' for '#{short_worktree_path}'")
           true
         else
           GDK::Output.puts(sh.read_stderr, stderr: true)
@@ -91,7 +93,16 @@ module GDK
       end
 
       def stash_pop
-        execute_command('git stash pop').success?
+        sh = execute_command('git stash pop')
+
+        if sh.success?
+          true
+        else
+          GDK::Output.puts(sh.read_stderr, stderr: true)
+          GDK::Output.error("Failed to run `git stash pop` for '#{short_worktree_path}', forcing a checkout to #{revision}. Changes are stored in `git stash`.", sh.read_stderr)
+          checkout_revision(force: true)
+          false
+        end
       end
 
       def fetch_cmd

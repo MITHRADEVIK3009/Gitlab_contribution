@@ -28,7 +28,7 @@ module GDK
         return open_exec if test_url.check_url_oneshot
 
         unless test_url.wait(verbose: false)
-          GDK::Output.error('GDK is not up. Please run `gdk start` and try again.')
+          GDK::Output.error('GDK is not up. Please run `gdk start` and try again.', report_error: false)
           return false
         end
 

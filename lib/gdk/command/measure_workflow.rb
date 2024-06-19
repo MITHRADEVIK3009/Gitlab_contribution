@@ -16,7 +16,7 @@ module GDK
       attr_reader :workflows
 
       def check!
-        GDK::Output.abort('Please add a valid workflow(s) as an argument (e.g. repo_browser)') if workflow_script_paths.empty?
+        GDK::Output.abort('Please add a valid workflow(s) as an argument (e.g. repo_browser)', report_error: false) if workflow_script_paths.empty?
 
         super
       end

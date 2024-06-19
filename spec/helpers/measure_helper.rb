@@ -9,6 +9,7 @@ module MeasureHelper
         expected_error = 'ERROR: Docker is not installed or running!'
 
         expect { subject.run(args) }.to raise_error(expected_error).and output("#{expected_error}\n").to_stderr
+        expect_no_error_report
       end
     end
 
@@ -21,6 +22,7 @@ module MeasureHelper
         expected_error = 'ERROR: GDK is not running locally on http://127.0.0.1:3000!'
 
         expect { subject.run(args) }.to raise_error(expected_error).and output("#{expected_error}\n").to_stderr
+        expect_no_error_report
       end
     end
   end

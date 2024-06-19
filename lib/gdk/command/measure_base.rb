@@ -30,8 +30,8 @@ module GDK
       end
 
       def check!
-        GDK::Output.abort('Docker is not installed or running!') unless docker_running?
-        GDK::Output.abort("GDK is not running locally on #{config.__uri}!") unless gdk_ok?
+        GDK::Output.abort('Docker is not installed or running!', report_error: false) unless docker_running?
+        GDK::Output.abort("GDK is not running locally on #{config.__uri}!", report_error: false) unless gdk_ok?
       end
 
       def use_git_branch_name?

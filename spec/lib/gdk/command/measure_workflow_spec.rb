@@ -22,6 +22,7 @@ RSpec.describe GDK::Command::MeasureWorkflow do
         workflows = []
 
         expect { subject.run(workflows) }.to raise_error(expected_error).and output("#{expected_error}\n").to_stderr
+        expect_no_error_report
       end
     end
 

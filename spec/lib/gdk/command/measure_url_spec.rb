@@ -23,6 +23,7 @@ RSpec.describe GDK::Command::MeasureUrl do
         urls = []
 
         expect { subject.run(urls) }.to raise_error(expected_error).and output("#{expected_error}\n").to_stderr
+        expect_no_error_report
       end
     end
 

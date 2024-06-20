@@ -19,6 +19,8 @@ module Runit
     # User read write and execute, group and global read and execute
     PERMISSION_EXECUTION = 0o755
 
+    TEMPLATE_PATH = 'support/templates'
+
     # @param [Pathname] gdk_root
     def initialize(gdk_root)
       @gdk_root = gdk_root
@@ -233,7 +235,7 @@ module Runit
     # @param [Hash] locals any local variable that needs to be exposed in the template
     # @return [String] rendered content
     def render_template(template_path, **locals)
-      template_fullpath = GDK.template_root.join(template_path)
+      template_fullpath = gdk_root.join(TEMPLATE_PATH).join(template_path)
       raise ArgumentError, "file not found in: #{template_path}" unless File.exist?(template_fullpath)
 
       template = File.read(template_fullpath)

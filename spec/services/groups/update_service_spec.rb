@@ -374,6 +374,16 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
     end
   end
 
+  context 'when updating #archived' do
+    let(:service) { described_class.new(internal_group, user, archived: true) }
+
+    it 'updates the attribute' do
+      internal_group.add_member(user, Gitlab::Access::OWNER)
+
+      expect { service.execute }.to change { internal_group.archived }.to(true)
+    end
+  end
+
   context 'when updating #emails_enabled' do
     let(:service) { described_class.new(internal_group, user, emails_enabled: false) }
 

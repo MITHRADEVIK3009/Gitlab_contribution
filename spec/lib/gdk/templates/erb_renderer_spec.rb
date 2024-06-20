@@ -25,8 +25,14 @@ RSpec.describe GDK::Templates::ErbRenderer do
 
   before do
     allow(GDK).to receive(:config) { config }
+  end
 
-    FileUtils.rm_f(out_file)
+  around do |example|
+    out_file.parent.mkpath
+
+    example.run
+  ensure
+    out_file.parent.rmtree
   end
 
   describe '#safe_render!' do

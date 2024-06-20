@@ -3,7 +3,7 @@
 # See https://docs.gitlab.com/ee/development/migration_style_guide.html
 # for more information on how to write migrations for GitLab.
 
-class AddArchivedToNamespaceSettings < Gitlab::Database::Migration[2.2]
+class AddArchivedToNamespaces < Gitlab::Database::Migration[2.2]
   # When using the methods "add_concurrent_index" or "remove_concurrent_index"
   # you must disable the use of transactions
   # as these methods can not run in an existing transaction.
@@ -26,6 +26,8 @@ class AddArchivedToNamespaceSettings < Gitlab::Database::Migration[2.2]
   milestone '17.2'
 
   def change
-    add_column :namespace_settings, :archived, :boolean, default: false, null: false
+    # rubocop:disable Migration/AddColumnsToWideTables -- archived will be queried everywhere we display groups - including for performance reasons
+    add_column :namespaces, :archived, :boolean, default: false, null: false
+    # rubocop:enable Migration/AddColumnsToWideTables
   end
 end

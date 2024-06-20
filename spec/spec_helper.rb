@@ -30,6 +30,10 @@ RSpec.configure do |config|
   config.order = :random
   Kernel.srand config.seed
 
+  config.before(:suite) do
+    temp_path.glob('*').each(&:rmtree)
+  end
+
   config.before do |example|
     if example.metadata[:hide_stdout]
       allow(GDK::Output).to receive(:print)

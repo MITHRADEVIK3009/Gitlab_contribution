@@ -490,10 +490,10 @@ RSpec.describe GDK::Config do
     end
 
     context 'when looking up a single slug' do
-      let(:raw_yaml) { "---\ngdk_root: /tmp/gdk" }
+      let(:raw_yaml) { "---\nrestrict_cpu_count: 4" }
 
       it 'returns the value' do
-        expect(described_class.new['gdk_root'].to_s).to eq('/tmp/gdk')
+        expect(described_class.new['restrict_cpu_count'].to_s).to eq('4')
       end
     end
 

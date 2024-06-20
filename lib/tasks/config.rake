@@ -178,7 +178,7 @@ end
 
 desc 'Show all the claimed ports'
 task :claimed_ports do
-  config = GDK::Config.new.tap(&:validate!)
+  config = GDK.config.tap(&:validate!)
 
   printf("\n| %5s | %-20s |\n", 'Port', 'Service')
   printf("| %5s | %20s |\n", '-' * 5, '-' * 20)

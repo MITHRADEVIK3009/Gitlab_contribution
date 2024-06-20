@@ -93,7 +93,7 @@ module GDK
       end
 
       def data_dir_version_filename
-        @data_dir_version_filename ||= File.join(GDK::Config.new.postgresql.data_dir, 'PG_VERSION')
+        @data_dir_version_filename ||= File.join(config.postgresql.data_dir, 'PG_VERSION')
       end
 
       def invalid_ldflags_message
@@ -157,7 +157,7 @@ module GDK
       end
 
       def config
-        @config ||= GDK.config
+        GDK.config
       end
     end
   end

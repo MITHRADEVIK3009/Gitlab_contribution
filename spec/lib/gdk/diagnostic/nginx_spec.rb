@@ -7,7 +7,7 @@ RSpec.describe GDK::Diagnostic::Nginx do
   let(:shellout) { instance_double(Shellout) }
 
   before do
-    allow(GDK::Config).to receive(:new).and_return(config)
+    allow(GDK).to receive(:config).and_return(config)
     allow(Shellout).to receive(:new).and_return(shellout)
     allow(config).to receive_messages(
       find_executable!: 'nginx',

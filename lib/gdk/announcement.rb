@@ -45,7 +45,7 @@ module GDK
     end
 
     def config
-      @config ||= GDK.config
+      GDK.config
     end
 
     def display

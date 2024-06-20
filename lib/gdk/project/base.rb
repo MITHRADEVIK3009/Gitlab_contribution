@@ -25,7 +25,7 @@ module GDK
       attr_reader :name, :worktree_path, :default_branch
 
       def config
-        @config ||= GDK.config
+        GDK.config
       end
 
       def component_config

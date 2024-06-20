@@ -85,7 +85,7 @@ module Support
     end
 
     def config
-      @config ||= GDK::Config.new
+      GDK.config
     end
 
     def test_gitaly_up!

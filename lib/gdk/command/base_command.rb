@@ -22,7 +22,7 @@ module GDK
       protected
 
       def config
-        @config ||= GDK.config
+        GDK.config
       end
 
       def print_help(args)

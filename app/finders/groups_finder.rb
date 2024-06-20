@@ -108,6 +108,7 @@ class GroupsFinder < UnionFinder
   end
 
   def filter_groups(groups)
+    groups = by_archived(groups)
     groups = by_organization(groups)
     groups = by_parent(groups)
     groups = by_custom_attributes(groups)
@@ -115,6 +116,22 @@ class GroupsFinder < UnionFinder
     groups = exclude_group_ids(groups)
     groups = by_visibility(groups)
     by_search(groups)
+  end
+
+  def by_archived(groups)
+    if params[:non_archived]
+      groups.non_archived
+    elsif params.key?(:archived)
+      if params[:archived] == 'only'
+        groups.archived
+      elsif Gitlab::Utils.to_boolean(params[:archived])
+        groups
+      else
+        groups.non_archived
+      end
+    else
+      groups
+    end
   end
 
   def by_organization(groups)

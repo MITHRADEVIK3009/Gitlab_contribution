@@ -456,5 +456,30 @@ RSpec.describe GroupsFinder, feature_category: :groups_and_projects do
         it { is_expected.to eq(sorted_groups) }
       end
     end
+
+    describe 'filter by archived' do
+      subject { described_class.new(nil, params).execute.to_a }
+
+      let_it_be(:archived_group) { create(:group, :public, archived: true) }
+      let_it_be(:group) { create(:group, :public) }
+
+      context 'non_archived=true' do
+        let(:params) { { non_archived: true } }
+
+        it { is_expected.to match_array([group]) }
+      end
+
+      context 'non_archived=false' do
+        let(:params) { { non_archived: false } }
+
+        it { is_expected.to match_array([group, archived_group]) }
+      end
+
+      describe 'filter by archived only' do
+        let(:params) { { archived: 'only' } }
+
+        it { is_expected.to eq([archived_group]) }
+      end
+    end
   end
 end

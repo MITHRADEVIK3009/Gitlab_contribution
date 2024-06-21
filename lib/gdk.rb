@@ -30,7 +30,6 @@ module GDK
 
   PROGNAME = 'gdk'
   MAKE = RUBY_PLATFORM.include?('bsd') ? 'gmake' : 'make'
-  SUBCOMMANDS_NOT_REQUIRING_YAML_VALIDATION = %w[version].freeze
 
   DIFFABLE_FILES = %w[
     clickhouse/config.d/data-paths.xml
@@ -80,14 +79,14 @@ module GDK
   # This function is called from bin/gdk. It must return true/false or
   # an exit code.
   def self.main
-    subcommand = ARGV.shift
-    validate_yaml! unless SUBCOMMANDS_NOT_REQUIRING_YAML_VALIDATION.include?(subcommand)
+    name = ARGV.shift
+    command = ::GDK::Command::COMMANDS[name]
 
-    if ::GDK::Command::COMMANDS.key?(subcommand)
-      exit(run(subcommand))
+    if command
+      exit(run(name, command))
     else
-      suggestions = DidYouMean::SpellChecker.new(dictionary: ::GDK::Command::COMMANDS.keys).correct(subcommand)
-      message = ["#{subcommand} is not a GDK command"]
+      suggestions = DidYouMean::SpellChecker.new(dictionary: ::GDK::Command::COMMANDS.keys).correct(name)
+      message = ["#{name} is not a GDK command"]
 
       if suggestions.any?
         message << ', did you mean - '
@@ -139,7 +138,9 @@ module GDK
     abort('')
   end
 
-  def self.run(subcommand)
-    Telemetry.with_telemetry(subcommand) { ::GDK::Command::COMMANDS[subcommand].call.new.run(ARGV) }
+  def self.run(subcommand, command)
+    klass = command.call
+    validate_yaml! if klass.validate_config?
+    Telemetry.with_telemetry(subcommand) { klass.new.run(ARGV) }
   end
 end

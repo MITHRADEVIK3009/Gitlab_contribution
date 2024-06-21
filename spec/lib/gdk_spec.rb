@@ -8,14 +8,41 @@ RSpec.describe GDK do
   end
 
   describe '.main' do
-    GDK::Command::COMMANDS.each do |command, command_class_proc|
-      context "when invoking 'gdk #{command}' from command-line" do
-        it "delegates execution to #{command_class_proc.call}" do
-          stub_const('ARGV', [command])
+    commands = GDK::Command::COMMANDS
+    validated, not_validated = commands.values.map(&:call).partition(&:validate_config?)
 
-          expect_any_instance_of(command_class_proc.call).to receive(:run).and_return(true)
+    describe 'command invokation' do
+      commands.each do |command, command_class_proc|
+        command_klass = command_class_proc.call
 
-          expect { described_class.main }.to raise_error(SystemExit)
+        context "when invoking 'gdk #{command}' from command-line" do
+          before do
+            stub_const('ARGV', [command])
+          end
+
+          def run_command(command_klass)
+            expect_any_instance_of(command_klass).to receive(:run).and_return(true)
+
+            expect { described_class.main }.to raise_error(SystemExit)
+          end
+
+          it "delegates execution to #{command_klass}" do
+            run_command(command_klass)
+          end
+
+          if validated.include?(command_klass)
+            it 'validates gdk.yml' do
+              expect(described_class).to receive(:validate_yaml!).and_call_original
+
+              run_command(command_klass)
+            end
+          else
+            it 'does not validate gdk.yml' do
+              expect(described_class).not_to receive(:validate_yaml!)
+
+              run_command(command_klass)
+            end
+          end
         end
       end
     end

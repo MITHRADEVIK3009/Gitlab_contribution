@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Config do
-  let(:tmp_path) { Dir.mktmpdir('gdk-path') }
+  let(:tmp_path) { Dir.mktmpdir('gdk-path', temp_path) }
   let(:gdk_basepath) { Pathname.new('/home/git/gdk/') }
   let(:nginx_enabled) { false }
   let(:group_saml_enabled) { false }

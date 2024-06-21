@@ -46,5 +46,48 @@ module GDK
       '-version' => -> { GDK::Command::Version },
       '--version' => -> { GDK::Command::Version }
     }.freeze
+
+    # Entry point for gem/bin/gdk.
+    #
+    # It must return true/false or an exit code.
+    def self.run(argv)
+      name = argv.shift
+      command = ::GDK::Command::COMMANDS[name]
+
+      if command
+        klass = command.call
+
+        validate_yaml! if klass.validate_config?
+        result = GDK::Telemetry.with_telemetry(name) { klass.new.run(argv) }
+
+        exit result
+      else
+        suggestions = DidYouMean::SpellChecker.new(dictionary: ::GDK::Command::COMMANDS.keys).correct(name)
+        message = ["#{name} is not a GDK command"]
+
+        if suggestions.any?
+          message << ', did you mean - '
+          message << suggestions.map { |suggestion| "'gdk #{suggestion}'" }.join(' or ')
+          message << '?'
+        else
+          message << '.'
+        end
+
+        GDK::Output.warn message.join
+        GDK::Output.puts
+
+        GDK::Output.info "See 'gdk help' for more detail."
+        false
+      end
+    end
+
+    def self.validate_yaml!
+      GDK.config.validate!
+      nil
+    rescue StandardError => e
+      GDK::Output.error("Your gdk.yml is invalid.\n\n", e)
+      GDK::Output.puts(e.message, stderr: true)
+      abort('')
+    end
   end
 end

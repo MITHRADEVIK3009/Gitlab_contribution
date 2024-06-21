@@ -76,32 +76,11 @@ module GDK
     support/makefiles/Makefile.config.mk
   ].freeze
 
-  # This function is called from bin/gdk. It must return true/false or
-  # an exit code.
+  # Deprecated entry point for old GDK binaries to run new code.
+  #
+  # Remove in the next release.
   def self.main
-    name = ARGV.shift
-    command = ::GDK::Command::COMMANDS[name]
-
-    if command
-      exit(run(name, command))
-    else
-      suggestions = DidYouMean::SpellChecker.new(dictionary: ::GDK::Command::COMMANDS.keys).correct(name)
-      message = ["#{name} is not a GDK command"]
-
-      if suggestions.any?
-        message << ', did you mean - '
-        message << suggestions.map { |suggestion| "'gdk #{suggestion}'" }.join(' or ')
-        message << '?'
-      else
-        message << '.'
-      end
-
-      GDK::Output.warn message.join
-      GDK::Output.puts
-
-      GDK::Output.info "See 'gdk help' for more detail."
-      false
-    end
+    Command.run(ARGV)
   end
 
   def self.config
@@ -127,20 +106,5 @@ module GDK
     sh = Shellout.new(MAKE, targets, chdir: GDK.root, env: env)
     sh.stream
     sh
-  end
-
-  def self.validate_yaml!
-    config.validate!
-    nil
-  rescue StandardError => e
-    GDK::Output.error("Your gdk.yml is invalid.\n\n", e)
-    GDK::Output.puts(e.message, stderr: true)
-    abort('')
-  end
-
-  def self.run(subcommand, command)
-    klass = command.call
-    validate_yaml! if klass.validate_config?
-    Telemetry.with_telemetry(subcommand) { klass.new.run(ARGV) }
   end
 end

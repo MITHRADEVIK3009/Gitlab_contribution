@@ -183,7 +183,8 @@ These variables are available when:
 | `CI_MERGE_REQUEST_SOURCE_BRANCH_NAME`       | 11.6   | all    | The source branch name of the merge request. |
 | `CI_MERGE_REQUEST_SOURCE_BRANCH_PROTECTED`  | 16.4   | all    | `true` when the source branch of the merge request is [protected](../../user/project/protected_branches.md). |
 | `CI_MERGE_REQUEST_SOURCE_BRANCH_SHA`        | 11.9   | all    | The HEAD SHA of the source branch of the merge request. The variable is empty in merge request pipelines. The SHA is present only in [merged results pipelines](../pipelines/merged_results_pipelines.md). |
-| `CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE` | 17.2 | all  | The commit message of the HEAD commit of the source branch of the merge request. The variable is empty in merge request pipelines. The source commit message is present only in [merged results pipelines](../pipelines/merged_results_pipelines.md). |
+| `CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE` | 17.2 | all  | The commit message of the HEAD commit of the source branch of the merge request. If the commit message is more than 2700 characters long, only the first 2700 characters are stored in the variable. The variable is empty in merge request pipelines. The source commit message is present only in [merged results pipelines](../pipelines/merged_results_pipelines.md). |
+| `CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_IS_TRUNCATED`  | 17.2 | all | `true` if `CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE` is truncated down to 2700 characters because the commit message is too long. |
 | `CI_MERGE_REQUEST_SOURCE_PROJECT_ID`        | 11.6   | all    | The ID of the source project of the merge request. |
 | `CI_MERGE_REQUEST_SOURCE_PROJECT_PATH`      | 11.6   | all    | The path of the source project of the merge request. |
 | `CI_MERGE_REQUEST_SOURCE_PROJECT_URL`       | 11.6   | all    | The URL of the source project of the merge request. |

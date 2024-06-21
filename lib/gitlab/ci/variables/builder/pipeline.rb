@@ -73,16 +73,33 @@ module Gitlab
           end
           strong_memoize_attr :predefined_commit_tag_variables
 
+          def truncate_commit_message(message)
+            if message && message.length > MergeRequest::CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_MAX_LENGTH
+              [message.truncate(CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_MAX_LENGTH), 'true']
+            else
+              [message, 'false']
+            end
+          end
+
+          def append_source_branch_variables(pipeline, variables)
+            message = pipeline.merge_request&.source_project&.commit(pipeline.source_sha)&.message
+
+            return variables unless message
+
+            processed_message, truncated = truncate_commit_message(message.to_s)
+            variables.append(key: 'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE', \
+              value: processed_message)
+            variables.append(key: 'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_IS_TRUNCATED', \
+              value: truncated)
+          end
+
           def predefined_merge_request_variables
             Gitlab::Ci::Variables::Collection.new.tap do |variables|
               variables.append(key: 'CI_MERGE_REQUEST_EVENT_TYPE', value: pipeline.merge_request_event_type.to_s)
               variables.append(key: 'CI_MERGE_REQUEST_SOURCE_BRANCH_SHA', value: pipeline.source_sha.to_s)
               variables.append(key: 'CI_MERGE_REQUEST_TARGET_BRANCH_SHA', value: pipeline.target_sha.to_s)
 
-              if pipeline.source_sha.present?
-                variables.append(key: 'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE', \
-                  value: pipeline.merge_request&.source_project&.commit(pipeline.source_sha)&.message.to_s)
-              end
+              append_source_branch_variables(pipeline, variables) if pipeline.source_sha.present?
 
               if merge_request_diff.present?
                 variables.append(key: 'CI_MERGE_REQUEST_DIFF_ID', value: merge_request_diff.id.to_s)

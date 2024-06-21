@@ -40,6 +40,7 @@ class MergeRequest < ApplicationRecord
 
   SORTING_PREFERENCE_FIELD = :merge_requests_sort
   CI_MERGE_REQUEST_DESCRIPTION_MAX_LENGTH = 2700
+  CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_MAX_LENGTH = 2700
 
   belongs_to :target_project, class_name: "Project"
   belongs_to :source_project, class_name: "Project"

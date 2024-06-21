@@ -58,6 +58,16 @@ You do not need to be assigned to the issue to get started.
 
 For details, see [the issues workflow](issue_workflow.md).
 
+## Join the community
+
+[Request access to the community forks](https://gitlab.com/groups/gitlab-community/community-members/-/group_members/request_access),
+a set of forks mirrored from GitLab repositories in order to improve the contributor experience.
+For more information, read about the community forks in the [Meta repository README](https://gitlab.com/gitlab-community/meta#why).
+
+Additionally, we recommend you join the [GitLab Discord server](https://discord.com/invite/gitlab),
+where GitLab team members and the wider community are ready and waiting to answer your questions
+and offer support for making contributions.
+
 ## Choose a development environment
 
 To write and test your code locally, choose a local development environment.

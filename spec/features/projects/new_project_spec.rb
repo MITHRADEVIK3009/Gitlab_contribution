@@ -47,7 +47,7 @@ RSpec.describe 'New project', :js, feature_category: :groups_and_projects do
       click_link 'Create blank project'
 
       page.within('#blank-project-pane') do
-        expect(page).not_to have_content(description_label)
+        expect(page).to have_content(description_label)
       end
 
       visit new_project_path

@@ -1,10 +1,16 @@
 # frozen_string_literal: true
 
 RSpec.describe Runit::Config do
-  let(:tmp_root) { File.expand_path('../../../tmp', __dir__) }
-  let(:gdk_root) { Pathname.new(Dir.mktmpdir(nil, tmp_root)) }
+  let(:gdk_root) { Pathname.new(Dir.mktmpdir(nil, temp_path)) }
+  let(:templates_path) { gdk_root.join('support/templates') }
+  let(:real_templates_path) { temp_path.parent.join('support/templates') }
 
   subject { described_class.new(gdk_root) }
+
+  before do
+    templates_path.mkpath
+    FileUtils.cp_r(real_templates_path, templates_path.parent)
+  end
 
   after do
     FileUtils.rm_rf(gdk_root)

@@ -58,6 +58,23 @@ You do not need to be assigned to the issue to get started.
 
 For details, see [the issues workflow](issue_workflow.md).
 
+## Choose a development environment
+
+To write and test your code locally, choose a local development environment.
+
+- [GitLab Development Kit (GDK)](https://gitlab.com/gitlab-org/gitlab-development-kit), is a local
+development environment that includes an installation of self-managed GitLab, sample projects,
+and administrator access with which you can test functionality.
+
+- [GDK-in-a-box](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/gdk_in_a_box.md),
+packages GDK into a pre-configured virtual machine image that you can connect to with VS Code.
+Follow [Configure GDK-in-a-box](first_contribution/configure-dev-env-gdk-in-a-box.md) to set up GDK-in-a-box.
+
+  To install GDK and its dependencies, follow the steps in [Install the GDK development environment](first_contribution/configure-dev-env-gdk.md).
+
+- Use [Gitpod](first_contribution/configure-dev-env-gitpod.md) for an in-browser remote development environment that runs
+  regardless of your local hardware, operating system, or software.
+
 ## Join the community
 
 [Request access to the community forks](https://gitlab.com/groups/gitlab-community/community-members/-/group_members/request_access),

@@ -145,7 +145,6 @@ If you need to, find a
 [merge request coach](https://handbook.gitlab.com/handbook/marketing/developer-relations/contributor-success/merge-request-coach-lifecycle/#current-merge-request-coaches)
 who specializes in the type of code you have written and mention them in the merge request.
 For example, if you have written some frontend code, you should mention the frontend merge request coach.
-
 If your code has multiple disciplines, you can mention multiple merge request coaches.
 
 For details about timelines and how you can request help or escalate a merge request,

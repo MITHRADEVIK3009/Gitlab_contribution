@@ -565,7 +565,7 @@ module GDK
     settings :pgvector do
       bool(:enabled) { false }
       string(:repo) { 'https://github.com/pgvector/pgvector.git' }
-      string(:version) { 'v0.4.1' }
+      string(:version) { 'v0.7.2' }
       bool(:auto_update) { false }
     end
 

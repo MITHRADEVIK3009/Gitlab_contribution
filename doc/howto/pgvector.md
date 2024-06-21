@@ -27,7 +27,7 @@ You can change this by setting `repo` and/or `version`:
 pgvector:
   enabled: true
   repo: https://github.com/MyFork/pgvector.git
-  version: v0.4.2
+  version: v0.7.2
 ```
 
 Here, `repo` is any valid repository URL that can be cloned, and `version` is

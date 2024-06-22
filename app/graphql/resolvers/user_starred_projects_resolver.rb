@@ -10,8 +10,7 @@ module Resolvers
 
     argument :sort, Types::Projects::ProjectSortEnum,
       required: false,
-      description: "Sort order of results. Format: `<field_name>_<sort_direction (asc/desc)>`, " \
-        "for example: `id_desc` or `name_asc`",
+      description: "List starred projects by sort order.",
       default_value: :name_asc
 
     alias_method :user, :object

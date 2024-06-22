@@ -32,9 +32,9 @@ RSpec.describe 'Getting starredProjects of the user', feature_category: :groups_
     user.toggle_star(project_b)
     user.toggle_star(project_c)
 
-    travel_to(2.hours.from_now) { create(:push_event, project: project_a, author: user) }
-    travel_to(3.hours.from_now) { create(:push_event, project: project_b, author: user) }
-    travel_to(4.hours.from_now) { create(:push_event, project: project_c, author: user) }
+    # travel_to(2.hours.from_now) { create(:push_event, project: project_a, author: user) }
+    # travel_to(3.hours.from_now) { create(:push_event, project: project_b, author: user) }
+    # travel_to(4.hours.from_now) { create(:push_event, project: project_c, author: user) }
   end
 
   context 'anonymous access' do
@@ -157,6 +157,12 @@ RSpec.describe 'Getting starredProjects of the user', feature_category: :groups_
       end
 
       context 'when sort parameter for latest activity is provided' do
+        before do
+          project_a.update!(last_activity_at: 2.hours.from_now)
+          project_b.update!(last_activity_at: 3.hours.from_now)
+          project_c.update!(last_activity_at: 4.hours.from_now)
+        end
+
         context 'when LATEST_ACTIVITY_ASC is provided' do
           let(:sort_parameter) { 'LATEST_ACTIVITY_ASC' }
 

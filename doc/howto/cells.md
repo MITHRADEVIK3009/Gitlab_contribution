@@ -16,13 +16,11 @@ To configure:
 
 1. Set up a [local interface](local_network.md#local-interface)
 1. Run `gdk config set gitlab_http_router.enabled true`
-1. Run `gdk update`
+1. Run `gdk reconfigure`
 1. Run `gdk start gitlab-http-router`
 
-Note that the router currently only runs as a HTTP service, and HTTPS is not
-currently supported.
-See the [related issue](https://gitlab.com/gitlab-org/gitlab/-/issues/461913).
-`relative_url_root` is also not supported.
+The router service currently supports HTTP and HTTPS.
+`relative_url_root` is not supported.
 
 By default, the HTTP router listens to the GDK port (which is by default port `3000`). You can
 configure the router to use a distinct port with the following config:

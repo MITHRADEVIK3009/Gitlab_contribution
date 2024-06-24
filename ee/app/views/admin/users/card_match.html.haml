@@ -33,6 +33,12 @@
               = link_to(user.username, admin_user_path(user))
               - if user == @user
                 = _('(this user)')
+              - if user.banned?
+                %span.gl-text-red-500
+                  = _('(banned)')
+              - elsif user.blocked?
+                %span.gl-text-red-500
+                  = _('(blocked)')
             %td
               = user.name
             %td.gl-text-right
@@ -46,5 +52,3 @@
                 = link_to sprite_icon('earth'), "https://api.hostip.info/country.php?ip=#{user.current_sign_in_ip}", target: '_blank', rel: 'noreferrer'
       %p.gl-mt-5= _('* All times are in UTC unless specified')
       = paginate @similar_credit_card_validations, theme: 'gitlab'
-
-

@@ -32,7 +32,7 @@ pgvector-update:
 endif
 
 .PHONY: pgvector-update-run
-pgvector-update-run: pgvector/.git/pull pgvector-clean pgvector-installed-lib
+pgvector-update-run: pgvector/.git/pull pgvector-clean pgvector-installed-lib pgvector-update-extension
 
 pgvector/.git:
 	$(Q)GIT_REVISION="${pgvector_version}" CLONE_DIR=pgvector support/component-git-clone ${git_params} ${pgvector_repo} pgvector
@@ -51,7 +51,12 @@ $(PGVECTOR_INSTALLED_LIB): pgvector/vector.so
 	@echo "Installing pgvector ${pgvector_version} in $@"
 	@echo "${DIVIDER}"
 	$(Q)support/asdf-exec pgvector $(MAKE) install ${QQ}
-	$(Q)gdk psql -c "ALTER EXTENSION vector UPDATE";
+
+.PHONY: pgvector-update-extension
+pgvector-update-extension:
+ifeq ($(embedding), true)
+	$(Q)gdk psql -c "ALTER EXTENSION vector UPDATE" -d "embedding";
+endif
 
 pgvector/vector.so: pgvector/.git
 	@echo

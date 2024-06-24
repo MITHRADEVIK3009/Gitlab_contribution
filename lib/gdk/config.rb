@@ -34,7 +34,10 @@ module GDK
       end
     end
 
-    path(:gdk_root) { self.class::GDK_ROOT }
+    def gdk_root
+      Pathname.new(self.class::GDK_ROOT)
+    end
+
     path(:__data_dir) { gdk_root.join('data') }
     path(:__cache_dir) { gdk_root.join('.cache') }
     integer(:restrict_cpu_count) { Etc.nprocessors }

@@ -51,7 +51,7 @@ $(PGVECTOR_INSTALLED_LIB): pgvector/vector.so
 	@echo "Installing pgvector ${pgvector_version} in $@"
 	@echo "${DIVIDER}"
 	$(Q)support/asdf-exec pgvector $(MAKE) install ${QQ}
-	$(Q) gdk psql -c "ALTER EXTENSION vector UPDATE";
+	$(Q)gdk psql -c "ALTER EXTENSION vector UPDATE";
 
 pgvector/vector.so: pgvector/.git
 	@echo

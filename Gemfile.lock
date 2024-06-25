@@ -87,7 +87,7 @@ GEM
     i18n (1.14.1)
       concurrent-ruby (~> 1.0)
     io-console (0.7.2)
-    irb (1.13.1)
+    irb (1.13.2)
       rdoc (>= 4.0.0)
       reline (>= 0.4.2)
     json (2.6.3)
@@ -96,7 +96,7 @@ GEM
     kramdown-parser-gfm (1.1.0)
       kramdown (~> 2.0)
     language_server-protocol (3.17.0.3)
-    lefthook (1.6.15)
+    lefthook (1.6.18)
     method_source (1.0.0)
     mini_mime (1.1.5)
     minitest (5.21.2)
@@ -131,7 +131,7 @@ GEM
     rdoc (6.6.3.1)
       psych (>= 4.0.0)
     regexp_parser (2.8.2)
-    reline (0.5.5)
+    reline (0.5.9)
       io-console (~> 0.5)
     resolv (0.4.0)
     rexml (3.2.6)
@@ -199,7 +199,7 @@ GEM
     simplecov-html (0.12.3)
     simplecov_json_formatter (0.1.4)
     snowplow-tracker (0.8.0)
-    stringio (3.1.0)
+    stringio (3.1.1)
     terminal-table (3.0.2)
       unicode-display_width (>= 1.1.1, < 3)
     tzinfo (2.0.6)
@@ -215,8 +215,8 @@ DEPENDENCIES
   gitlab-dangerfiles (~> 4.7.0)
   gitlab-development-kit!
   gitlab-styles (~> 11.0.0)
-  irb (~> 1.13.1)
-  lefthook (~> 1.6.15)
+  irb (~> 1.13.2)
+  lefthook (~> 1.6.18)
   pry-byebug
   resolv (~> 0.4.0)
   rspec (~> 3.13.0)
@@ -227,4 +227,4 @@ DEPENDENCIES
   yard (~> 0.9.36)
 
 BUNDLED WITH
-   2.5.11
+   2.5.14

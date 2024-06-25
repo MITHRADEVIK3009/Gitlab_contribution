@@ -39,7 +39,10 @@ RUN curl --fail "${PROJECT_URL}/-/raw/${SHA}/support/install" | bash -s - gdk "$
   (cd gdk && GDK_KILL_CONFIRM=true gdk kill) && \
   (du -smx ${GITLAB_CI_CACHE_DIR}/* || true) && \
   (sudo rm -rf ${GITLAB_CI_CACHE_GO_DIR} || true) && \
-  (du -smx ${GITLAB_CI_CACHE_DIR}/* || true)
+  (du -smx ${GITLAB_CI_CACHE_DIR}/* || true) && \
+  (du -smx /home/gdk/.cache/* || true) && \
+  (sudo rm -rf /home/gdk/.cache/yarn || true) && \
+  (du -smx /home/gdk/.cache/* || true)
 
 WORKDIR /home/gdk/gdk
 

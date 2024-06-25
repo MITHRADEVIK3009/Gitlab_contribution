@@ -7,7 +7,7 @@ parent_path=$(dirname "$0")
 # shellcheck source=support/bootstrap-common.sh
 source "${parent_path}"/bootstrap-common.sh
 
-ASDF_AVAILABLE="$("${ROOT_PATH}"/bin/gdk config get asdf.__available\?)"
+ASDF_AVAILABLE=$("${ROOT_PATH}/support/asdf-available")
 
 asdf_update() {
   header_print "Configuring asdf with $HOME/.default-gems"

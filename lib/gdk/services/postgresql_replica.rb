@@ -3,7 +3,7 @@
 module GDK
   module Services
     # PostgreSQL server replica
-    class PostgreSQLReplica < Base
+    class PostgresqlReplica < Base
       def name
         'postgresql-replica'
       end

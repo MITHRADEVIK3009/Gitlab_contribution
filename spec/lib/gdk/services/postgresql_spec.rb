@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe GDK::Services::PostgreSQL do # rubocop:disable RSpec/FilePath
+RSpec.describe GDK::Services::Postgresql do
   before do
     stub_pg_bindir
   end

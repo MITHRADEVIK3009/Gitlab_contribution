@@ -2,7 +2,7 @@
 
 module GDK
   module Services
-    class GitLabAiGateway < Base
+    class GitlabAiGateway < Base
       def name
         'gitlab-ai-gateway'
       end

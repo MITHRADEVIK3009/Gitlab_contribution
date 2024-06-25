@@ -2,7 +2,7 @@
 
 module GDK
   module Diagnostic
-    class PostgreSQL < Base
+    class Postgresql < Base
       TITLE = 'PostgreSQL'
 
       def success?
@@ -35,7 +35,7 @@ module GDK
       end
 
       def can_create_postgres_socket?
-        return true if Postgresql.new.use_tcp?
+        return true if GDK::Postgresql.new.use_tcp?
 
         # use a temporary file the same character length as 'postgresql/.s.PGSQL.port'
         # port max is 65535, so assume 5 characters for the port number

@@ -3,7 +3,7 @@
 module GDK
   module Services
     # GitLab Workhorse service
-    class GitLabWorkhorse < Required
+    class GitlabWorkhorse < Required
       def name
         'gitlab-workhorse'
       end

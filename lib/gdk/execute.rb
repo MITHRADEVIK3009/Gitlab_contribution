@@ -6,6 +6,5 @@ module GDK
   # Instead of relying on Shellout directly, we wrap those dependencies
   # into a more reusable API
   module Execute
-    autoload :Rake, 'gdk/execute/rake'
   end
 end

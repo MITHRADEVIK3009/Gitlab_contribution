@@ -3,7 +3,7 @@
 module GDK
   module Services
     # PostgreSQL server
-    class PostgreSQL < Required
+    class Postgresql < Required
       def name
         'postgresql'
       end

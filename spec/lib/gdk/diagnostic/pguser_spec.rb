@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe GDK::Diagnostic::PGUser do # rubocop:disable RSpec/FilePath
+RSpec.describe GDK::Diagnostic::Pguser do
   describe '#success?' do
     context 'when PGUSER env var is set' do
       before do

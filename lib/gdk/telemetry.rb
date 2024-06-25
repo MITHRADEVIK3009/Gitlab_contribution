@@ -1,9 +1,6 @@
 # frozen_string_literal: true
 
-require 'gitlab-sdk'
-
-autoload :FileUtils, 'fileutils'
-autoload :Logger, 'logger'
+autoload :GitlabSDK, 'gitlab-sdk'
 autoload :Sentry, 'sentry-ruby'
 autoload :SnowplowTracker, 'snowplow-tracker'
 
@@ -106,7 +103,7 @@ module GDK
       enabled = true
       username = username.to_s
 
-      if username.blank?
+      if username.empty?
         username = SecureRandom.hex
       elsif username == '.'
         username = ''

@@ -7,7 +7,7 @@ ROOT_PATH="$(cd "$(dirname "${BASH_SOURCE[${#BASH_SOURCE[@]} - 1]}")/.." || exit
 
 GDK_QUIET="${GDK_QUIET:-false}"
 ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
-ASDF_AVAILABLE="$("${ROOT_PATH}"/bin/gdk config get asdf.__available\?)"
+ASDF_AVAILABLE=$("${ROOT_PATH}/support/asdf-available")
 
 asdf_exec() {
   local dir="${1}"

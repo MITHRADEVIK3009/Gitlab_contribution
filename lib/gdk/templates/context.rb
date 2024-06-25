@@ -23,7 +23,7 @@ module GDK
       #
       # @return [GDK::Services::Base|nil]
       def service(name)
-        GDK::Services.fetch(name)
+        GDK::Services.fetch(name) || raise("No service named #{name} found")
       end
 
       def context_bindings

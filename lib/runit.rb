@@ -5,8 +5,6 @@ require_relative 'shellout'
 require_relative 'utils'
 
 module Runit
-  autoload :Config, 'runit/config'
-
   SERVICE_SHORTCUTS = {
     'rails' => 'rails-*',
     'tunnel' => 'tunnel_*',

@@ -4,8 +4,7 @@ require 'pathname'
 
 module GDK
   module Services
-    # HTTP Router service
-    class GitLabHttpRouter < Base
+    class GitlabHttpRouter < Base
       def name
         'gitlab-http-router'
       end

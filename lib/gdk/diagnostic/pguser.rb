@@ -2,7 +2,7 @@
 
 module GDK
   module Diagnostic
-    class PGUser < Base
+    class Pguser < Base
       TITLE = 'PGUSER environment variable'
 
       def success?

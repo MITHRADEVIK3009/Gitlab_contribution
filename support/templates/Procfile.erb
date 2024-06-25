@@ -89,11 +89,11 @@ gitaly: exec /usr/bin/env <% config.gitaly.env.each do |k, v| %><%= k %>=<%= v %
 
 # Gitlab AI Gateway
 #
-<%= service(:GitLabAiGateway).procfile_entry %>
+<%= service(:GitlabAiGateway).procfile_entry %>
 
 # Gitlab Http Router
 #
-<%= service(:GitLabHttpRouter).procfile_entry %>
+<%= service(:GitlabHttpRouter).procfile_entry %>
 
 # Mattermost
 #

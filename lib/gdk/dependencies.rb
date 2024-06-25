@@ -3,9 +3,6 @@
 module GDK
   # Utility functions related to GDK dependencies
   module Dependencies
-    autoload :Checker, 'gdk/dependencies/checker'
-    autoload :GitlabVersions, 'gdk/dependencies/gitlab_versions'
-
     MissingDependency = Class.new(StandardError)
 
     # Is Homebrew available?

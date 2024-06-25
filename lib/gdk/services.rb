@@ -6,21 +6,6 @@ module GDK
   # if the service should in fact be executed.
   #
   module Services
-    autoload :Base, 'gdk/services/base'
-    autoload :Clickhouse, 'gdk/services/clickhouse'
-    autoload :GitLabAiGateway, 'gdk/services/gitlab_ai_gateway'
-    autoload :GitLabHttpRouter, 'gdk/services/gitlab_http_router'
-    autoload :GitLabWorkhorse, 'gdk/services/gitlab_workhorse'
-    autoload :Minio, 'gdk/services/minio'
-    autoload :OpenLDAP, 'gdk/services/openldap'
-    autoload :PostgreSQL, 'gdk/services/postgresql'
-    autoload :PostgreSQLReplica, 'gdk/services/postgresql_replica'
-    autoload :RailsWeb, 'gdk/services/rails_web'
-    autoload :Redis, 'gdk/services/redis'
-    autoload :RedisCluster, 'gdk/services/redis_cluster'
-    autoload :Required, 'gdk/services/required'
-    autoload :Vault, 'gdk/services/vault'
-
     # This are the classes in Services modules that are used as base classes for services
     SERVICE_BASE_CLASSES = %i[
       Base

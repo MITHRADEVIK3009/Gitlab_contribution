@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe GDK::Services::GitLabHttpRouter do # rubocop:disable RSpec/FilePath
+RSpec.describe GDK::Services::GitlabHttpRouter do
   describe '#name' do
     it { expect(subject.name).to eq('gitlab-http-router') }
   end

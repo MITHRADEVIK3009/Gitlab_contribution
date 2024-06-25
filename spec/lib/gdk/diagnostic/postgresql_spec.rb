@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe GDK::Diagnostic::PostgreSQL do # rubocop:disable RSpec/FilePath
+RSpec.describe GDK::Diagnostic::Postgresql do
   let(:tmp_path) { Dir.mktmpdir('gdk-path') }
   let(:pg_bin_dir) { tmp_path }
   let(:psql) { File.join(pg_bin_dir, 'psql') }

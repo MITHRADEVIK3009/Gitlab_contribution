@@ -6,13 +6,13 @@ RSpec.describe GDK::Services do
   let(:known_services) do
     %i[
       Clickhouse
-      GitLabAiGateway
-      GitLabHttpRouter
-      GitLabWorkhorse
+      GitlabAiGateway
+      GitlabHttpRouter
+      GitlabWorkhorse
       Minio
       OpenLDAP
-      PostgreSQL
-      PostgreSQLReplica
+      Postgresql
+      PostgresqlReplica
       RailsWeb
       Redis
       RedisCluster
@@ -45,8 +45,8 @@ RSpec.describe GDK::Services do
   describe '.enabled' do
     it 'contains enabled Service classes' do
       service_classes = [
-        GDK::Services::GitLabWorkhorse,
-        GDK::Services::PostgreSQL,
+        GDK::Services::GitlabWorkhorse,
+        GDK::Services::Postgresql,
         GDK::Services::RailsWeb,
         GDK::Services::Redis
       ]

@@ -9,10 +9,19 @@ $LOAD_PATH.unshift(__dir__)
 
 require 'pathname'
 require 'securerandom'
-require_relative 'runit'
+require 'zeitwerk'
 
-autoload :Asdf, 'asdf'
-autoload :Shellout, 'shellout'
+loader = Zeitwerk::Loader.new
+loader.tag = File.basename(__FILE__, '.rb')
+loader.inflector.inflect(
+  {
+    'gdk' => 'GDK',
+    'http_helper' => 'HTTPHelper',
+    'open_ldap' => 'OpenLDAP',
+    'test_url' => 'TestURL'
+  })
+loader.push_dir(__dir__)
+loader.setup
 
 # GitLab Development Kit
 module GDK
@@ -67,39 +76,6 @@ module GDK
     registry/config.yml
     support/makefiles/Makefile.config.mk
   ].freeze
-
-  # dependencies are always declared via autoload
-  # this allows for any dependent project require only `lib/gdk`
-  # and load only what it really needs
-  autoload :Announcement, 'gdk/announcement'
-  autoload :Announcements, 'gdk/announcements'
-  autoload :Backup, 'gdk/backup'
-  autoload :Clickhouse, 'gdk/clickhouse'
-  autoload :Command, 'gdk/command'
-  autoload :Config, 'gdk/config'
-  autoload :ConfigType, 'gdk/config_type'
-  autoload :ConfigSettings, 'gdk/config_settings'
-  autoload :Dependencies, 'gdk/dependencies'
-  autoload :Diagnostic, 'gdk/diagnostic'
-  autoload :Env, 'gdk/env'
-  autoload :Execute, 'gdk/execute'
-  autoload :Templates, 'gdk/templates'
-  autoload :Hooks, 'gdk/hooks'
-  autoload :HTTPHelper, 'gdk/http_helper'
-  autoload :Logo, 'gdk/logo'
-  autoload :Machine, 'gdk/machine'
-  autoload :Output, 'gdk/output'
-  autoload :OutputBuffered, 'gdk/output_buffered'
-  autoload :PortManager, 'gdk/port_manager'
-  autoload :Postgresql, 'gdk/postgresql'
-  autoload :PostgresqlUpgrader, 'gdk/postgresql_upgrader'
-  autoload :Project, 'gdk/project'
-  autoload :PostgresqlGeo, 'gdk/postgresql_geo'
-  autoload :Redis, 'gdk/redis'
-  autoload :Services, 'gdk/services'
-  autoload :Shellout, 'shellout'
-  autoload :Telemetry, 'gdk/telemetry'
-  autoload :TestURL, 'gdk/test_url'
 
   # This function is called from bin/gdk. It must return true/false or
   # an exit code.

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe GDK::Command::RedisCLI do
+RSpec.describe GDK::Command::RedisCli do
   context 'with no extra arguments' do
     it 'uses the development database by default' do
       expect_exec %w[redis-cli],

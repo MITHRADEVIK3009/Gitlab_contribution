@@ -76,9 +76,8 @@ module GDK
     support/makefiles/Makefile.config.mk
   ].freeze
 
-  # Deprecated entry point for old GDK binaries to run new code.
-  #
-  # Remove in the next release.
+  # @deprecated Deprecated entry point for old GDK binaries to run new code.
+  # @todo Remove in the next release.
   def self.main
     Command.run(ARGV)
   end

@@ -3416,6 +3416,14 @@ RSpec.describe GDK::Config do
     end
   end
 
+  describe 'gitlab_topology_service' do
+    describe '#enabled' do
+      it 'defaults to false' do
+        expect(config.gitlab_topology_service.enabled).to be(false)
+      end
+    end
+  end
+
   def create_dummy_executable(name)
     path = File.join(tmp_path, name)
     FileUtils.touch(path)

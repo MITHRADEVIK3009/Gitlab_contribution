@@ -61,6 +61,11 @@ module GDK
       port(:port, 'gitlab_http_router')
     end
 
+    settings :gitlab_topology_service do
+      bool(:enabled) { false }
+      bool(:auto_update) { true }
+    end
+
     settings :telemetry do
       string(:username) { '' }
       bool(:enabled) { false }
@@ -80,6 +85,7 @@ module GDK
       string(:gitlab_pages) { 'https://gitlab.com/gitlab-org/gitlab-pages.git' }
       string(:gitlab_shell) { 'https://gitlab.com/gitlab-org/gitlab-shell.git' }
       string(:gitlab_spamcheck) { 'https://gitlab.com/gitlab-org/spamcheck.git' }
+      string(:gitlab_topology_service) { 'https://gitlab.com/gitlab-org/cells/topology-service.git' }
       string(:gitlab_runner) { 'https://gitlab.com/gitlab-org/gitlab-runner.git' }
       string(:gitlab_ui) { 'https://gitlab.com/gitlab-org/gitlab-ui.git' }
       string(:gitlab_zoekt_indexer) { 'https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git' }

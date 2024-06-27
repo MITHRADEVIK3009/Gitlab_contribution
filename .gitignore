@@ -55,6 +55,7 @@
 /gitlab-docs
 /gitlab-elasticsearch-indexer
 /gitlab-http-router/
+/gitlab-topology-service/
 /gitlab-k8s-agent-config.yml
 /gitlab-k8s-agent/
 /gitlab-last-verified-sha.json

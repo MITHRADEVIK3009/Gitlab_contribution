@@ -198,6 +198,9 @@ gitlab_spamcheck:
   monitor_mode: false
   output: stdout
   port: 8001
+gitlab_topology_service:
+  auto_update: true
+  enabled: false
 gitlab_ui:
   auto_update: true
   enabled: false
@@ -413,6 +416,7 @@ repositories:
   gitlab_runner: https://gitlab.com/gitlab-org/gitlab-runner.git
   gitlab_shell: https://gitlab.com/gitlab-org/gitlab-shell.git
   gitlab_spamcheck: https://gitlab.com/gitlab-org/spamcheck.git
+  gitlab_topology_service: https://gitlab.com/gitlab-org/cells/topology-service.git
   gitlab_ui: https://gitlab.com/gitlab-org/gitlab-ui.git
   gitlab_zoekt_indexer: https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git
   omnibus_gitlab: https://gitlab.com/gitlab-org/omnibus-gitlab.git

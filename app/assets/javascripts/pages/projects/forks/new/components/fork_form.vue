@@ -28,6 +28,7 @@ import {
 } from '~/visibility_level/constants';
 import { START_RULE, CONTAINS_RULE } from '~/projects/project_name_rules';
 import ProjectNamespace from './project_namespace.vue';
+import ForkFormVisibilityLevelPopover from './fork_form_visibility_level_popover.vue';
 
 const feedbackMap = {
   valueMissing: {
@@ -64,6 +65,7 @@ export default {
     GlFormRadio,
     GlFormRadioGroup,
     ProjectNamespace,
+    ForkFormVisibilityLevelPopover,
   },
   directives: {
     validation: validation(feedbackMap),
@@ -430,6 +432,12 @@ export default {
               :data-qa-privacy-level="`${value}`"
             />
             <span>{{ text }}</span>
+            <fork-form-visibility-level-popover
+              v-if="disabled"
+              :identif="`radio-${value}`"
+              :visibility-level="value"
+              :visibility-levels-restricted-by-admin="restrictedVisibilityLevels"
+            />
           </div>
           <template #help>{{ help }}</template>
         </gl-form-radio>

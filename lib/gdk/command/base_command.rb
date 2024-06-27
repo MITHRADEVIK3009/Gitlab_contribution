@@ -6,6 +6,11 @@ module GDK
     class BaseCommand
       attr_reader :stdout, :stderr
 
+      # Ensure that gdk.yml is valid by default.
+      def self.validate_config?
+        true
+      end
+
       def initialize(stdout: GDK::Output, stderr: GDK::Output)
         @stdout = stdout
         @stderr = stderr

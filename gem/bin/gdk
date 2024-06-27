@@ -27,7 +27,7 @@ module GDK
 
         if gdk_root
           require(gdk_root.join('lib/gdk.rb'))
-          GDK.main
+          GDK::Command.run(args)
         else
           warn_not_gdk_dir
           false

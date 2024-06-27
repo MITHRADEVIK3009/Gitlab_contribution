@@ -4,6 +4,11 @@ module GDK
   module Command
     # Handles `gdk version` command execution
     class Version < BaseCommand
+      # Allow invalid gdk.yml.
+      def self.validate_config?
+        false
+      end
+
       def run(_ = [])
         GDK::Output.puts("#{GDK::VERSION} (#{git_revision})")
 

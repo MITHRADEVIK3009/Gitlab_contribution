@@ -784,6 +784,7 @@ Gitlab/BoundedContexts:
     - 'app/models/board.rb'
     - 'app/models/board_group_recent_visit.rb'
     - 'app/models/board_project_recent_visit.rb'
+    - 'app/models/bounties/bounty.rb'
     - 'app/models/bulk_import.rb'
     - 'app/models/bulk_imports/batch_tracker.rb'
     - 'app/models/bulk_imports/configuration.rb'

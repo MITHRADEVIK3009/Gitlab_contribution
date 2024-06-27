@@ -315,6 +315,8 @@ class User < MainClusterwide::ApplicationRecord
 
   has_many :broadcast_message_dismissals, class_name: 'Users::BroadcastMessageDismissal'
 
+  has_many :bounties, class_name: 'Bounties::Bounty'
+
   #
   # Validations
   #

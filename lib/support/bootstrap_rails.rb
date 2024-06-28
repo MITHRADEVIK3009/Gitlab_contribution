@@ -20,7 +20,7 @@ module Support
       GDK::Output.abort('Cannot connect to PostgreSQL.') unless postgresql.ready?
       FileUtils.rm_f(LOG_FILE)
 
-      bootstrap_main_db && bootstrap_ci_db && bootstrap_embedding_db
+      bootstrap_main_db && bootstrap_ci_db && bootstrap_sec_db && bootstrap_embedding_db
     end
 
     private
@@ -47,6 +47,14 @@ module Support
 
       if_db_not_found('gitlabhq_development_ci') do
         run_tasks('dev:copy_db:ci')
+      end
+    end
+
+    def bootstrap_sec_db
+      return if !config.gitlab.rails.databases.sec.__enabled || config.gitlab.rails.databases.sec.__use_main_database
+
+      if_db_not_found('gitlabhq_development_sec') do
+        run_tasks('dev:copy_db:sec')
       end
     end
 

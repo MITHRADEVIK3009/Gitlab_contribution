@@ -62,6 +62,35 @@ development:
         use_tcp: true
     <%- end -%>
 <%- end -%>
+<%- if config.gitlab.rails.databases.sec.__enabled -%>
+  sec:
+    adapter: postgresql
+    encoding: unicode
+  <%- if config.gitlab.rails.databases.sec.__use_main_database -%>
+    database: gitlabhq_development
+    database_tasks: false
+  <%- else -%>
+    database: gitlabhq_development_sec
+  <%- end -%>
+    host: <%= config.postgresql.host %>
+    port: <%= config.postgresql.port %>
+    pool: 10
+    gssencmode: disable
+    prepared_statements: false
+    variables:
+      statement_timeout: 120s
+    <%- if config.load_balancing.discover? -%>
+    username: <%= config.__whoami %>
+    password: gitlab
+    load_balancing:
+      discover:
+        record: replica.pgbouncer.service.consul
+        nameserver: 127.0.0.1
+        port: 8600
+        record_type: SRV
+        use_tcp: true
+    <%- end -%>
+<%- end -%>
 <%- if config.gitlab.rails.databases.embedding.enabled -%>
   embedding:
     adapter: postgresql
@@ -114,6 +143,29 @@ test: &test
     database_tasks: false
   <%- else -%>
     database: gitlabhq_test_ci
+  <%- end -%>
+  <%- if config.geo? && config.geo.secondary? -%>
+    host: <%= config.postgresql.geo.host %>
+    port: <%= config.postgresql.geo.port %>
+  <%- else -%>
+    host: <%= config.postgresql.host %>
+    port: <%= config.postgresql.port %>
+  <%- end -%>
+    pool: 10
+    gssencmode: disable
+    prepared_statements: false
+    variables:
+      statement_timeout: 120s
+<%- end -%>
+<%- if config.gitlab.rails.databases.sec.__enabled -%>
+  sec:
+    adapter: postgresql
+    encoding: unicode
+  <%- if config.gitlab.rails.databases.sec.__use_main_database -%>
+    database: gitlabhq_test
+    database_tasks: false
+  <%- else -%>
+    database: gitlabhq_test_sec
   <%- end -%>
   <%- if config.geo? && config.geo.secondary? -%>
     host: <%= config.postgresql.geo.host %>

@@ -1473,116 +1473,242 @@ RSpec.describe GDK::Config do
               expect(config.gitlab.rails.databases.ci.use_main_database).to be(false)
             end
           end
-        end
 
-        describe '__enabled' do
-          it 'is enabled by default' do
-            expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
-          end
-
-          context 'when config.gitlab.rails.multiple_databases is true' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'multiple_databases' => true
-                }
-              }
-            end
-
-            it 'is enabled' do
+          describe '__enabled' do
+            it 'is enabled by default' do
               expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
             end
-          end
 
-          context 'when config.gitlab.rails.databases.ci.enabled is true' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'databases' => {
-                    'ci' => {
-                      'enabled' => true
+            context 'when config.gitlab.rails.multiple_databases is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'multiple_databases' => true
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.ci.enabled is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'ci' => {
+                        'enabled' => true
+                      }
                     }
                   }
                 }
-              }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
+              end
             end
 
-            it 'is enabled' do
-              expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
-            end
-          end
-
-          context 'when config.gitlab.rails.databases.ci.enabled is false' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'databases' => {
-                    'ci' => {
-                      'enabled' => false
+            context 'when config.gitlab.rails.databases.ci.enabled is false' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'ci' => {
+                        'enabled' => false
+                      }
                     }
                   }
                 }
-              }
-            end
+              end
 
-            it 'is disabled' do
-              expect(config.gitlab.rails.databases.ci.__enabled).to be(false)
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(false)
+              end
             end
           end
-        end
 
-        describe '__use_main_database' do
-          it 'is disabled by default' do
-            expect(config.gitlab.rails.databases.ci.__use_main_database).to be(false)
-          end
-
-          context 'when config.gitlab.rails.multiple_databases is true' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'multiple_databases' => 'true'
-                }
-              }
-            end
-
-            it 'is disabled' do
+          describe '__use_main_database' do
+            it 'is disabled by default' do
               expect(config.gitlab.rails.databases.ci.__use_main_database).to be(false)
             end
-          end
 
-          context 'when config.gitlab.rails.databases.ci.enabled is true' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'databases' => {
-                    'ci' => {
-                      'enabled' => true
+            context 'when config.gitlab.rails.multiple_databases is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'multiple_databases' => 'true'
+                  }
+                }
+              end
+
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.ci.__use_main_database).to be(false)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.ci.enabled is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'ci' => {
+                        'enabled' => true
+                      }
                     }
                   }
                 }
-              }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
+              end
             end
 
-            it 'is enabled' do
-              expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
-            end
-          end
-
-          context 'when config.gitlab.rails.databases.ci.enabled is false' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'databases' => {
-                    'ci' => {
-                      'enabled' => false
+            context 'when config.gitlab.rails.databases.ci.enabled is false' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'ci' => {
+                        'enabled' => false
+                      }
                     }
                   }
                 }
-              }
+              end
+
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(false)
+              end
+            end
+          end
+        end
+
+        describe 'sec' do
+          describe 'enabled' do
+            it 'is disabled by default' do
+              expect(config.gitlab.rails.databases.sec.enabled).to be(false)
+            end
+          end
+
+          describe 'use_main_database' do
+            it 'is enabled by default' do
+              expect(config.gitlab.rails.databases.sec.use_main_database).to be(true)
+            end
+          end
+
+          describe '__enabled' do
+            it 'is disabled by default' do
+              expect(config.gitlab.rails.databases.sec.__enabled).to be(false)
             end
 
-            it 'is disabled' do
-              expect(config.gitlab.rails.databases.ci.__enabled).to be(false)
+            context 'when config.gitlab.rails.multiple_databases is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'multiple_databases' => true
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.sec.enabled is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'sec' => {
+                        'enabled' => true
+                      }
+                    }
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.sec.enabled is false' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'sec' => {
+                        'enabled' => false
+                      }
+                    }
+                  }
+                }
+              end
+
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(false)
+              end
+            end
+          end
+
+          describe '__use_main_database' do
+            it 'is enabled by default' do
+              expect(config.gitlab.rails.databases.sec.__use_main_database).to be(true)
+            end
+
+            context 'when config.gitlab.rails.multiple_databases is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'multiple_databases' => 'true'
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.sec.__use_main_database).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.sec.enabled is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'sec' => {
+                        'enabled' => true
+                      }
+                    }
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.sec.enabled is false' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'sec' => {
+                        'enabled' => false
+                      }
+                    }
+                  }
+                }
+              end
+
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(false)
+              end
             end
           end
         end

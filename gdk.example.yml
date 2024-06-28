@@ -113,6 +113,9 @@ gitlab:
         use_main_database: false
       embedding:
         enabled: false
+      sec:
+        enabled: false
+        use_main_database: true
     hostname: 127.0.0.1
     https:
       enabled: false

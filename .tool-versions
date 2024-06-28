@@ -4,10 +4,10 @@
 # Do not modify this file directly.
 #
 # golang:
-#   1.22.3:
+#   1.22.4:
 #     - https://gitlab.com/gitlab-org/gitlab-runner/-/raw/main/.tool-versions
 #
-golang 1.22.3
+golang 1.22.4
 
 # minio:
 #   2022-07-15T03-44-22Z:

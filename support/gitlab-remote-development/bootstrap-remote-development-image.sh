@@ -31,7 +31,6 @@ configure_gdk() {
   source "${ASDF_DIR}/asdf.sh"
 
   configure_rails
-  configure_webpack
   cat gdk.yml
 }
 
@@ -42,13 +41,6 @@ configure_rails() {
   gdk config set gitlab.rails.bootsnap false
   gdk config set gitlab.rails.port 443
   gdk config set gitlab.rails.https.enabled true
-}
-
-configure_webpack() {
-  echo "# --- Configure Webpack settings ---"
-  gdk config set webpack.host 127.0.0.1
-  gdk config set webpack.live_reload false
-  gdk config set webpack.sourcemaps false
 }
 
 install_gdk() {

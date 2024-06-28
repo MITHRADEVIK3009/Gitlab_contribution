@@ -18,8 +18,8 @@ components:
           targetPort: 3005
         - name: pages-3010
           targetPort: 3010
-        - name: webpack-3808
-          targetPort: 3808
+        - name: vite-3038
+          targetPort: 3038
         - name: registry-5000
           targetPort: 5000
         - name: jaeger-5778

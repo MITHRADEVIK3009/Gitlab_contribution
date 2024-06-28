@@ -1043,6 +1043,25 @@ module GDK
             end
           end
 
+          settings :sec do
+            bool(:enabled) { false }
+            bool(:use_main_database) { true }
+
+            bool(:__enabled) do
+              config.gitlab.rails.multiple_databases || config.gitlab.rails.databases.sec.enabled
+            end
+
+            bool(:__use_main_database) do
+              if config.gitlab.rails.multiple_databases
+                true
+              elsif config.gitlab.rails.databases.sec.enabled
+                config.gitlab.rails.databases.sec.use_main_database
+              else
+                true
+              end
+            end
+          end
+
           settings :embedding do
             bool(:enabled) { false }
           end

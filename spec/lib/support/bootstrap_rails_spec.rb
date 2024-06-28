@@ -22,7 +22,7 @@ RSpec.describe Support::BootstrapRails do
         allow_any_instance_of(GDK::Config).to receive_message_chain('gitlab.rails.databases.embedding.enabled').and_return(embedding_enabled)
         allow_any_instance_of(GDK::Postgresql).to receive(:ready?).and_return(true)
         allow(instance).to receive(:try_connect!)
-        allow(instance).to receive_messages(bootstrap_main_db: true, bootstrap_ci_db: true)
+        allow(instance).to receive_messages(bootstrap_main_db: true, bootstrap_ci_db: true, bootstrap_sec_db: true)
       end
 
       context 'is not enabled' do
@@ -42,6 +42,61 @@ RSpec.describe Support::BootstrapRails do
 
           expect_any_instance_of(GDK::Postgresql).to receive(:db_exists?).with('gitlabhq_development_embedding')
           expect { subject }.not_to raise_error
+        end
+      end
+    end
+
+    context 'sec db' do
+      let(:sec_enabled) { nil }
+      let(:use_main_database) { nil }
+
+      before do
+        allow_any_instance_of(GDK::Config).to receive_message_chain('gitlab.rails.databases.sec.__enabled').and_return(sec_enabled)
+        allow_any_instance_of(GDK::Config).to receive_message_chain('gitlab.rails.databases.sec.__use_main_database').and_return(use_main_database)
+        allow_any_instance_of(GDK::Postgresql).to receive(:ready?).and_return(true)
+        allow(instance).to receive(:try_connect!)
+        allow(instance).to receive_messages(bootstrap_main_db: true, bootstrap_ci_db: true, bootstrap_embedding_db: true)
+      end
+
+      context 'is not enabled' do
+        it 'skips bootstrapping' do
+          stub_rake_tasks('dev:copy_db:sec', success: false, retry_attempts: 3)
+
+          expect_any_instance_of(GDK::Postgresql).not_to receive(:db_exists?).with('gitlabhq_development_sec')
+          expect { subject }.not_to raise_error
+        end
+      end
+
+      context 'is use_main_database enabled' do
+        let(:use_main_database) { true }
+
+        it 'skips bootstrapping' do
+          stub_rake_tasks('dev:copy_db:sec', success: false, retry_attempts: 3)
+
+          expect_any_instance_of(GDK::Postgresql).not_to receive(:db_exists?).with('gitlabhq_development_sec')
+          expect { subject }.not_to raise_error
+        end
+      end
+
+      context 'when enabled' do
+        let(:sec_enabled) { true }
+
+        it 'tries to run bootstrapping' do
+          stub_rake_tasks('dev:copy_db:sec', success: true, retry_attempts: 3)
+
+          expect_any_instance_of(GDK::Postgresql).to receive(:db_exists?).with('gitlabhq_development_sec')
+          expect { subject }.not_to raise_error
+        end
+
+        context 'when use_main_database enabled' do
+          let(:use_main_database) { true }
+
+          it 'skips bootstrapping' do
+            stub_rake_tasks('dev:copy_db:sec', success: false, retry_attempts: 3)
+
+            expect_any_instance_of(GDK::Postgresql).not_to receive(:db_exists?).with('gitlabhq_development_sec')
+            expect { subject }.not_to raise_error
+          end
         end
       end
     end

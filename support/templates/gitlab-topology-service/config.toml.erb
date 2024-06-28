@@ -2,19 +2,13 @@
 [[cells]]
 id = 100
 name = "cell-1"
-address = "<%= [config.hostname, config.port].join(':') %>"
+address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>"
 session_prefix = "cell-1"
 
 [[serve]]
 address = ":9095"
-certificate_file = "tmp/certs/server-cert.pem"
-key_file = "tmp/certs/server-key.pem"
-client_certificate_files = ["tmp/certs/client-cert.pem"]
 features = ["*_grpc"]
 
 [[serve]]
 address = ":9096"
-certificate_file = "tmp/certs/server-cert.pem"
-key_file = "tmp/certs/server-key.pem"
-client_certificate_files = ["tmp/certs/client-cert.pem"]
 features = ["*_rest"]

@@ -2776,6 +2776,12 @@ RSpec.describe GDK::Config do
         expect(config.prometheus.gitlab_shell_exporter_port).to eq(9122)
       end
     end
+
+    describe '#gitlab_ai_gateway_exporter_port' do
+      it 'defaults to 8082' do
+        expect(config.prometheus.gitlab_ai_gateway_exporter_port).to eq(8082)
+      end
+    end
   end
 
   describe 'grafana' do

@@ -924,6 +924,7 @@ module GDK
       port(:praefect_exporter_port, 'praefect_exporter')
       port(:workhorse_exporter_port, 'workhorse_exporter')
       port(:gitlab_shell_exporter_port, 'gitlab_shell_exporter')
+      port(:gitlab_ai_gateway_exporter_port, 'gitlab_ai_gateway_exporter')
     end
 
     settings :openldap do

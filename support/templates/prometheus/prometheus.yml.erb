@@ -42,3 +42,8 @@ scrape_configs:
     metrics_path: '/metrics'
     static_configs:
       - targets: ['<%= config.hostname %>:<%= config.gitlab.rails_background_jobs.sidekiq_exporter_port %>']
+  - job_name: 'gitlab-ai-gateway'
+    scrape_interval: 5s
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['<%= config.hostname %>:<%= config.prometheus.gitlab_ai_gateway_exporter_port %>']

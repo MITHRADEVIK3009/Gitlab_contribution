@@ -46,6 +46,7 @@ module GDK
       8065 => 'mattermost',
       8080 => 'nginx',
       8081 => 'gitlab_spamcheck_external', # was 8080
+      8082 => 'gitlab_ai_gateway_exporter',
       8123 => 'clickhouse_http',
       8200 => 'vault',
       9000 => 'object_store',

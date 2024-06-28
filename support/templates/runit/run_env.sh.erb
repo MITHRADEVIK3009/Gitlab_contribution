@@ -1,12 +1,12 @@
-export host=<%= GDK.config.hostname %>
-export port=<%= GDK.config.port %>
-export relative_url_root=<%= GDK.config.relative_url_root %>
-export cache_classes=<%= GDK.config.gitlab.cache_classes %>
-export bundle_gemfile=<%= GDK.config.gitlab.rails.bundle_gemfile %>
-export CUSTOMER_PORTAL_URL=<%= GDK.config.license.customer_portal_url %>
-export GITLAB_LICENSE_MODE=<%= GDK.config.license.license_mode %>
+export host=<%= config.hostname %>
+export port=<%= config.port %>
+export relative_url_root=<%= config.relative_url_root %>
+export cache_classes=<%= config.gitlab.cache_classes %>
+export bundle_gemfile=<%= config.gitlab.rails.bundle_gemfile %>
+export CUSTOMER_PORTAL_URL=<%= config.license.customer_portal_url %>
+export GITLAB_LICENSE_MODE=<%= config.license.license_mode %>
 
-<% if GDK.config.tracer.jaeger? %>
-export GITLAB_TRACING='<%= GDK.config.tracer.jaeger.__tracer_url %>'
-export GITLAB_TRACING_URL='<%= GDK.config.tracer.jaeger.__search_url %>'
+<% if config.tracer.jaeger? %>
+export GITLAB_TRACING='<%= config.tracer.jaeger.__tracer_url %>'
+export GITLAB_TRACING_URL='<%= config.tracer.jaeger.__search_url %>'
 <% end %>

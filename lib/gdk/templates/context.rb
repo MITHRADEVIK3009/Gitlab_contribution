@@ -12,6 +12,13 @@ module GDK
         @locals = locals
       end
 
+      # Return path to GDK root directory
+      #
+      # @return [String] root path
+      def gdk_root
+        GDK.root
+      end
+
       # Return config data structure
       #
       # @return [GDK::Config] config data

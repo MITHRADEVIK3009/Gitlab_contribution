@@ -246,8 +246,18 @@ RSpec.describe GDK::Config do
     end
 
     describe '#__listen_address' do
-      it 'is set to ip and port' do
-        expect(config.workhorse.__listen_address).to eq('gdk.example.com:3000')
+      it 'is set to ip and default port' do
+        expect(config.workhorse.__listen_address).to eq('gdk.example.com:3333')
+      end
+
+      context 'when gitlab_http_router is disabled' do
+        before do
+          yaml['gitlab_http_router'] = { 'enabled' => false }
+        end
+
+        it 'is set to ip and port' do
+          expect(config.workhorse.__listen_address).to eq('gdk.example.com:3000')
+        end
       end
     end
 
@@ -269,19 +279,16 @@ RSpec.describe GDK::Config do
   end
 
   describe '#__active_port' do
-    context 'when gitlab_http_router is enabled' do
-      before do
-        yaml['gitlab_http_router'] = {
-          'enabled' => true
-        }
-      end
-
-      it 'returns 3333' do
-        expect(config.workhorse.__active_port).to eq(3333)
-      end
+    it 'returns 3333' do
+      expect(config.workhorse.__active_port).to eq(3333)
     end
 
     context 'when neither nginx nor gitlab_http_router is enabled' do
+      before do
+        yaml['gitlab_http_router'] = { 'enabled' => false }
+        yaml['nginx'] = { 'enabled' => false }
+      end
+
       it 'returns 3000' do
         expect(config.workhorse.__active_port).to eq(3000)
       end
@@ -1801,8 +1808,18 @@ RSpec.describe GDK::Config do
     end
 
     describe '__gitlab_address' do
-      it 'is http://gdk.example.com:3000 by default' do
-        expect(config.gitlab_k8s_agent.__gitlab_address).to eq('http://gdk.example.com:3000')
+      it 'is http://gdk.example.com:3333 by default' do
+        expect(config.gitlab_k8s_agent.__gitlab_address).to eq('http://gdk.example.com:3333')
+      end
+
+      context 'when gitlab_http_router is disabled' do
+        before do
+          yaml['gitlab_http_router'] = { 'enabled' => false }
+        end
+
+        it 'is http://gdk.example.com:3000 by default' do
+          expect(config.gitlab_k8s_agent.__gitlab_address).to eq('http://gdk.example.com:3000')
+        end
       end
     end
 
@@ -1850,16 +1867,38 @@ RSpec.describe GDK::Config do
         context 'but https is not enabled' do
           let(:https_enabled) { false }
 
-          it 'is ws://127.0.0.1:3000/-/kubernetes-agent' do
-            expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('ws://127.0.0.1:3000/-/kubernetes-agent')
+          it 'is ws://127.0.0.1:8080/-/kubernetes-agent' do
+            expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('ws://127.0.0.1:8080/-/kubernetes-agent')
           end
         end
 
         context 'and https is enabled' do
           let(:https_enabled) { true }
 
-          it 'is wss://127.0.0.1:3000/-/kubernetes-agent' do
-            expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('wss://127.0.0.1:3000/-/kubernetes-agent')
+          it 'is wss://127.0.0.1:8080/-/kubernetes-agent' do
+            expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('wss://127.0.0.1:8080/-/kubernetes-agent')
+          end
+        end
+
+        context 'when gitlab_http_router is disabled' do
+          before do
+            yaml['gitlab_http_router'] = { 'enabled' => false }
+          end
+
+          context 'but https is not enabled' do
+            let(:https_enabled) { false }
+
+            it 'is ws://127.0.0.1:3000/-/kubernetes-agent' do
+              expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('ws://127.0.0.1:3000/-/kubernetes-agent')
+            end
+          end
+
+          context 'and https is enabled' do
+            let(:https_enabled) { true }
+
+            it 'is wss://127.0.0.1:3000/-/kubernetes-agent' do
+              expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('wss://127.0.0.1:3000/-/kubernetes-agent')
+            end
           end
         end
       end
@@ -1925,16 +1964,38 @@ RSpec.describe GDK::Config do
         context 'but https is not enabled' do
           let(:https_enabled) { false }
 
-          it 'is http://127.0.0.1:3000/-/k8s-proxy/' do
-            expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('http://127.0.0.1:3000/-/k8s-proxy/')
+          it 'is http://127.0.0.1:8080/-/k8s-proxy/' do
+            expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('http://127.0.0.1:8080/-/k8s-proxy/')
           end
         end
 
         context 'and https is enabled' do
           let(:https_enabled) { true }
 
-          it 'is https://127.0.0.1:3000/-/k8s-proxy/' do
-            expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('https://127.0.0.1:3000/-/k8s-proxy/')
+          it 'is https://127.0.0.1:8080/-/k8s-proxy/' do
+            expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('https://127.0.0.1:8080/-/k8s-proxy/')
+          end
+        end
+
+        context 'when gitlab_http_router is disabled' do
+          before do
+            yaml['gitlab_http_router'] = { 'enabled' => false }
+          end
+
+          context 'but https is not enabled' do
+            let(:https_enabled) { false }
+
+            it 'is http://127.0.0.1:3000/-/k8s-proxy/' do
+              expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('http://127.0.0.1:3000/-/k8s-proxy/')
+            end
+          end
+
+          context 'and https is enabled' do
+            let(:https_enabled) { true }
+
+            it 'is https://127.0.0.1:3000/-/k8s-proxy/' do
+              expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('https://127.0.0.1:3000/-/k8s-proxy/')
+            end
           end
         end
       end
@@ -1970,8 +2031,18 @@ RSpec.describe GDK::Config do
         }
       end
 
-      it 'is set to ip and port' do
-        expect(config.nginx.__listen_address).to eq('localhost:1234')
+      it 'is set to ip and default nginx port' do
+        expect(config.nginx.__listen_address).to eq('localhost:8080')
+      end
+
+      context 'when gitlab_http_router is disabled' do
+        before do
+          yaml['gitlab_http_router'] = { 'enabled' => false }
+        end
+
+        it 'is set to ip and port' do
+          expect(config.nginx.__listen_address).to eq('localhost:1234')
+        end
       end
     end
 
@@ -3398,8 +3469,8 @@ RSpec.describe GDK::Config do
 
   describe 'gitlab_http_router' do
     describe '#enabled' do
-      it 'defaults to false' do
-        expect(config.gitlab_http_router.enabled).to be(false)
+      it 'defaults to true' do
+        expect(config.gitlab_http_router.enabled).to be(true)
       end
     end
 

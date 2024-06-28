@@ -6,18 +6,17 @@ The Cells services are under active development.
 
 Please refer to <https://gitlab.com/gitlab-org/cells/http-router/-/blob/main/README.md> for more information.
 
-### Enabling the HTTP router
+### Using the HTTP router
 
-You can configure the [HTTP router](https://gitlab.com/gitlab-org/cells/http-router)
-to run locally in GDK.
+The [HTTP router](https://gitlab.com/gitlab-org/cells/http-router) is now enabled by default in GDK, and can be
+disabled if needed.
 The HTTP router sits in front of Workhorse, and NGINX (if enabled).
 
-To configure:
+To disable:
 
-1. Set up a [local interface](local_network.md#local-interface)
-1. Run `gdk config set gitlab_http_router.enabled true`
+1. Run `gdk config set gitlab_http_router.enabled false`
 1. Run `gdk reconfigure`
-1. Run `gdk start gitlab-http-router`
+1. Run `gdk restart`
 
 The router service currently supports HTTP and HTTPS.
 `relative_url_root` is not supported.

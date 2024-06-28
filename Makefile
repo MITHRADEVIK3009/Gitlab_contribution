@@ -138,6 +138,7 @@ gitaly-update \
 ensure-databases-setup \
 gitlab-shell-update \
 unlock-dependency-installers \
+gitlab-http-router-update \
 gitlab-docs-update \
 gitlab-elasticsearch-indexer-update \
 gitlab-k8s-agent-update \
@@ -172,6 +173,7 @@ registry-setup \
 elasticsearch-setup \
 runner-setup \
 geo-config \
+gitlab-http-router-setup \
 gitlab-docs-setup \
 gitlab-elasticsearch-indexer-setup \
 gitlab-k8s-agent-setup \

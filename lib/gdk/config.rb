@@ -55,7 +55,7 @@ module GDK
     end
 
     settings :gitlab_http_router do
-      bool(:enabled) { false }
+      bool(:enabled) { true }
       bool(:auto_update) { true }
       bool(:use_distinct_port) { false }
       port(:port, 'gitlab_http_router')

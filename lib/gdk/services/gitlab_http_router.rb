@@ -10,7 +10,7 @@ module GDK
       end
 
       def command
-        base_command = "support/exec-cd gitlab-http-router npx wrangler dev -e dev --port #{active_port} --var GITLAB_PROXY_HOST:#{gitlab_host}"
+        base_command = "support/exec-cd gitlab-http-router npx wrangler dev -e dev --ip #{config.hostname} --port #{active_port} --var GITLAB_PROXY_HOST:#{gitlab_host}"
 
         return base_command unless config.https?
 

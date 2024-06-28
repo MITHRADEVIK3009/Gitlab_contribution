@@ -150,7 +150,7 @@ gitlab_elasticsearch_indexer:
   auto_update: true
 gitlab_http_router:
   auto_update: true
-  enabled: false
+  enabled: true
   port: 9393
   use_distinct_port: false
 gitlab_k8s_agent:

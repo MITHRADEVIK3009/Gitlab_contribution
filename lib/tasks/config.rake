@@ -119,6 +119,8 @@ else
   tasks.add_template(name: 'gitlab/config/redis.rate_limiting.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :rate_limiting })
 end
 
+tasks.add_template(name: 'gitlab-topology-service/config.toml', template: 'support/templates/gitlab-topology-service/config.toml.erb') if GDK.config.gitlab_topology_service.enabled?
+
 tasks.add_template(name: 'gitlab/config/vite.gdk.json')
 tasks.add_template(name: 'gitlab/workhorse/config.toml')
 tasks.add_template(name: 'gitlab-k8s-agent-config.yml')

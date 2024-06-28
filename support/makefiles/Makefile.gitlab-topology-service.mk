@@ -2,7 +2,7 @@ gitlab_topology_service_dir = ${gitlab_development_root}/gitlab-topology-service
 
 .PHONY: gitlab-topology-service-setup
 ifeq ($(gitlab_topology_service_enabled),true)
-gitlab-topology-service-setup: gitlab-topology-service-setup-timed
+gitlab-topology-service-setup: gitlab-topology-service-setup-timed gitlab-topology-service/config.toml
 else
 gitlab-topology-service-setup:
 	@true
@@ -34,7 +34,7 @@ gitlab-topology-service-update:
 endif
 
 .PHONY: gitlab-topology-service-update-run
-gitlab-topology-service-update-run: gitlab-topology-service/.git/pull gitlab-topology-service-common-setup
+gitlab-topology-service-update-run: gitlab-topology-service/.git/pull gitlab-topology-service-common-setup gitlab-topology-service/config.toml
 
 .PHONY: gitlab-topology-service/.git/pull
 gitlab-topology-service/.git/pull: gitlab-topology-service/.git

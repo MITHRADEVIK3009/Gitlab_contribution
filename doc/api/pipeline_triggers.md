@@ -154,6 +154,8 @@ curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://git
 
 ## Trigger a pipeline with a token
 
+> - `strategy` attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/31566) in GitLab 17.1
+
 Trigger a pipeline by using a [pipeline trigger token](../ci/triggers/index.md#create-a-pipeline-trigger-token)
 or a [CI/CD job token](../ci/jobs/ci_job_token.md) for authentication.
 
@@ -175,7 +177,7 @@ Supported attributes:
 | `ref`       | string         | Yes      | The branch or tag to run the pipeline on. |
 | `token`     | string         | Yes      | The trigger token or CI/CD job token. |
 | `variables` | hash           | No       | A map of key-valued strings containing the pipeline variables. For example: `{ VAR1: "value1", VAR2: "value2" }`. |
-| `strategy`  | string         | No       | The strategy to trigger the pipeline |
+| `strategy`  | string         | No       | The [strategy](../ci/yaml/index.md#triggerstrategy) to use when triggering the pipeline. |
 
 Example request:
 

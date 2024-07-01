@@ -246,8 +246,18 @@ RSpec.describe GDK::Config do
     end
 
     describe '#__listen_address' do
-      it 'is set to ip and port' do
-        expect(config.workhorse.__listen_address).to eq('gdk.example.com:3000')
+      it 'is set to ip and default port' do
+        expect(config.workhorse.__listen_address).to eq('gdk.example.com:3333')
+      end
+
+      context 'when gitlab_http_router is disabled' do
+        before do
+          yaml['gitlab_http_router'] = { 'enabled' => false }
+        end
+
+        it 'is set to ip and port' do
+          expect(config.workhorse.__listen_address).to eq('gdk.example.com:3000')
+        end
       end
     end
 
@@ -269,19 +279,16 @@ RSpec.describe GDK::Config do
   end
 
   describe '#__active_port' do
-    context 'when gitlab_http_router is enabled' do
-      before do
-        yaml['gitlab_http_router'] = {
-          'enabled' => true
-        }
-      end
-
-      it 'returns 3333' do
-        expect(config.workhorse.__active_port).to eq(3333)
-      end
+    it 'returns 3333' do
+      expect(config.workhorse.__active_port).to eq(3333)
     end
 
     context 'when neither nginx nor gitlab_http_router is enabled' do
+      before do
+        yaml['gitlab_http_router'] = { 'enabled' => false }
+        yaml['nginx'] = { 'enabled' => false }
+      end
+
       it 'returns 3000' do
         expect(config.workhorse.__active_port).to eq(3000)
       end
@@ -1473,116 +1480,242 @@ RSpec.describe GDK::Config do
               expect(config.gitlab.rails.databases.ci.use_main_database).to be(false)
             end
           end
-        end
 
-        describe '__enabled' do
-          it 'is enabled by default' do
-            expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
-          end
-
-          context 'when config.gitlab.rails.multiple_databases is true' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'multiple_databases' => true
-                }
-              }
-            end
-
-            it 'is enabled' do
+          describe '__enabled' do
+            it 'is enabled by default' do
               expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
             end
-          end
 
-          context 'when config.gitlab.rails.databases.ci.enabled is true' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'databases' => {
-                    'ci' => {
-                      'enabled' => true
+            context 'when config.gitlab.rails.multiple_databases is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'multiple_databases' => true
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.ci.enabled is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'ci' => {
+                        'enabled' => true
+                      }
                     }
                   }
                 }
-              }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
+              end
             end
 
-            it 'is enabled' do
-              expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
-            end
-          end
-
-          context 'when config.gitlab.rails.databases.ci.enabled is false' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'databases' => {
-                    'ci' => {
-                      'enabled' => false
+            context 'when config.gitlab.rails.databases.ci.enabled is false' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'ci' => {
+                        'enabled' => false
+                      }
                     }
                   }
                 }
-              }
-            end
+              end
 
-            it 'is disabled' do
-              expect(config.gitlab.rails.databases.ci.__enabled).to be(false)
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(false)
+              end
             end
           end
-        end
 
-        describe '__use_main_database' do
-          it 'is disabled by default' do
-            expect(config.gitlab.rails.databases.ci.__use_main_database).to be(false)
-          end
-
-          context 'when config.gitlab.rails.multiple_databases is true' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'multiple_databases' => 'true'
-                }
-              }
-            end
-
-            it 'is disabled' do
+          describe '__use_main_database' do
+            it 'is disabled by default' do
               expect(config.gitlab.rails.databases.ci.__use_main_database).to be(false)
             end
-          end
 
-          context 'when config.gitlab.rails.databases.ci.enabled is true' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'databases' => {
-                    'ci' => {
-                      'enabled' => true
+            context 'when config.gitlab.rails.multiple_databases is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'multiple_databases' => 'true'
+                  }
+                }
+              end
+
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.ci.__use_main_database).to be(false)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.ci.enabled is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'ci' => {
+                        'enabled' => true
+                      }
                     }
                   }
                 }
-              }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
+              end
             end
 
-            it 'is enabled' do
-              expect(config.gitlab.rails.databases.ci.__enabled).to be(true)
-            end
-          end
-
-          context 'when config.gitlab.rails.databases.ci.enabled is false' do
-            before do
-              yaml['gitlab'] = {
-                'rails' => {
-                  'databases' => {
-                    'ci' => {
-                      'enabled' => false
+            context 'when config.gitlab.rails.databases.ci.enabled is false' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'ci' => {
+                        'enabled' => false
+                      }
                     }
                   }
                 }
-              }
+              end
+
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.ci.__enabled).to be(false)
+              end
+            end
+          end
+        end
+
+        describe 'sec' do
+          describe 'enabled' do
+            it 'is disabled by default' do
+              expect(config.gitlab.rails.databases.sec.enabled).to be(false)
+            end
+          end
+
+          describe 'use_main_database' do
+            it 'is enabled by default' do
+              expect(config.gitlab.rails.databases.sec.use_main_database).to be(true)
+            end
+          end
+
+          describe '__enabled' do
+            it 'is disabled by default' do
+              expect(config.gitlab.rails.databases.sec.__enabled).to be(false)
             end
 
-            it 'is disabled' do
-              expect(config.gitlab.rails.databases.ci.__enabled).to be(false)
+            context 'when config.gitlab.rails.multiple_databases is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'multiple_databases' => true
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.sec.enabled is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'sec' => {
+                        'enabled' => true
+                      }
+                    }
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.sec.enabled is false' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'sec' => {
+                        'enabled' => false
+                      }
+                    }
+                  }
+                }
+              end
+
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(false)
+              end
+            end
+          end
+
+          describe '__use_main_database' do
+            it 'is enabled by default' do
+              expect(config.gitlab.rails.databases.sec.__use_main_database).to be(true)
+            end
+
+            context 'when config.gitlab.rails.multiple_databases is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'multiple_databases' => 'true'
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.sec.__use_main_database).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.sec.enabled is true' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'sec' => {
+                        'enabled' => true
+                      }
+                    }
+                  }
+                }
+              end
+
+              it 'is enabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(true)
+              end
+            end
+
+            context 'when config.gitlab.rails.databases.sec.enabled is false' do
+              before do
+                yaml['gitlab'] = {
+                  'rails' => {
+                    'databases' => {
+                      'sec' => {
+                        'enabled' => false
+                      }
+                    }
+                  }
+                }
+              end
+
+              it 'is disabled' do
+                expect(config.gitlab.rails.databases.sec.__enabled).to be(false)
+              end
             end
           end
         end
@@ -1801,8 +1934,18 @@ RSpec.describe GDK::Config do
     end
 
     describe '__gitlab_address' do
-      it 'is http://gdk.example.com:3000 by default' do
-        expect(config.gitlab_k8s_agent.__gitlab_address).to eq('http://gdk.example.com:3000')
+      it 'is http://gdk.example.com:3333 by default' do
+        expect(config.gitlab_k8s_agent.__gitlab_address).to eq('http://gdk.example.com:3333')
+      end
+
+      context 'when gitlab_http_router is disabled' do
+        before do
+          yaml['gitlab_http_router'] = { 'enabled' => false }
+        end
+
+        it 'is http://gdk.example.com:3000 by default' do
+          expect(config.gitlab_k8s_agent.__gitlab_address).to eq('http://gdk.example.com:3000')
+        end
       end
     end
 
@@ -1850,16 +1993,38 @@ RSpec.describe GDK::Config do
         context 'but https is not enabled' do
           let(:https_enabled) { false }
 
-          it 'is ws://127.0.0.1:3000/-/kubernetes-agent' do
-            expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('ws://127.0.0.1:3000/-/kubernetes-agent')
+          it 'is ws://127.0.0.1:8080/-/kubernetes-agent' do
+            expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('ws://127.0.0.1:8080/-/kubernetes-agent')
           end
         end
 
         context 'and https is enabled' do
           let(:https_enabled) { true }
 
-          it 'is wss://127.0.0.1:3000/-/kubernetes-agent' do
-            expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('wss://127.0.0.1:3000/-/kubernetes-agent')
+          it 'is wss://127.0.0.1:8080/-/kubernetes-agent' do
+            expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('wss://127.0.0.1:8080/-/kubernetes-agent')
+          end
+        end
+
+        context 'when gitlab_http_router is disabled' do
+          before do
+            yaml['gitlab_http_router'] = { 'enabled' => false }
+          end
+
+          context 'but https is not enabled' do
+            let(:https_enabled) { false }
+
+            it 'is ws://127.0.0.1:3000/-/kubernetes-agent' do
+              expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('ws://127.0.0.1:3000/-/kubernetes-agent')
+            end
+          end
+
+          context 'and https is enabled' do
+            let(:https_enabled) { true }
+
+            it 'is wss://127.0.0.1:3000/-/kubernetes-agent' do
+              expect(config.gitlab_k8s_agent.__url_for_agentk).to eq('wss://127.0.0.1:3000/-/kubernetes-agent')
+            end
           end
         end
       end
@@ -1925,16 +2090,38 @@ RSpec.describe GDK::Config do
         context 'but https is not enabled' do
           let(:https_enabled) { false }
 
-          it 'is http://127.0.0.1:3000/-/k8s-proxy/' do
-            expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('http://127.0.0.1:3000/-/k8s-proxy/')
+          it 'is http://127.0.0.1:8080/-/k8s-proxy/' do
+            expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('http://127.0.0.1:8080/-/k8s-proxy/')
           end
         end
 
         context 'and https is enabled' do
           let(:https_enabled) { true }
 
-          it 'is https://127.0.0.1:3000/-/k8s-proxy/' do
-            expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('https://127.0.0.1:3000/-/k8s-proxy/')
+          it 'is https://127.0.0.1:8080/-/k8s-proxy/' do
+            expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('https://127.0.0.1:8080/-/k8s-proxy/')
+          end
+        end
+
+        context 'when gitlab_http_router is disabled' do
+          before do
+            yaml['gitlab_http_router'] = { 'enabled' => false }
+          end
+
+          context 'but https is not enabled' do
+            let(:https_enabled) { false }
+
+            it 'is http://127.0.0.1:3000/-/k8s-proxy/' do
+              expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('http://127.0.0.1:3000/-/k8s-proxy/')
+            end
+          end
+
+          context 'and https is enabled' do
+            let(:https_enabled) { true }
+
+            it 'is https://127.0.0.1:3000/-/k8s-proxy/' do
+              expect(config.gitlab_k8s_agent.__k8s_api_url).to eq('https://127.0.0.1:3000/-/k8s-proxy/')
+            end
           end
         end
       end
@@ -1970,8 +2157,18 @@ RSpec.describe GDK::Config do
         }
       end
 
-      it 'is set to ip and port' do
-        expect(config.nginx.__listen_address).to eq('localhost:1234')
+      it 'is set to ip and default nginx port' do
+        expect(config.nginx.__listen_address).to eq('localhost:8080')
+      end
+
+      context 'when gitlab_http_router is disabled' do
+        before do
+          yaml['gitlab_http_router'] = { 'enabled' => false }
+        end
+
+        it 'is set to ip and port' do
+          expect(config.nginx.__listen_address).to eq('localhost:1234')
+        end
       end
     end
 
@@ -3398,8 +3595,8 @@ RSpec.describe GDK::Config do
 
   describe 'gitlab_http_router' do
     describe '#enabled' do
-      it 'defaults to false' do
-        expect(config.gitlab_http_router.enabled).to be(false)
+      it 'defaults to true' do
+        expect(config.gitlab_http_router.enabled).to be(true)
       end
     end
 

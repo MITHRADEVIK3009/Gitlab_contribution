@@ -32,9 +32,9 @@ configure_gdk() {
   gdk config set gitlab.rails.port 443
   gdk config set gitlab_shell.skip_setup true
   gdk config set gitaly.skip_setup true
-  gdk config set webpack.host "${MY_IP}"
-  gdk config set webpack.live_reload false
-  gdk config set webpack.static false
+  gdk config set vite.enabled true
+  gdk config set vite.hot_module_reloading false
+  gdk config set webpack.enabled false
   gdk config set telemetry.platform 'remote-development'
 }
 
@@ -68,15 +68,37 @@ clone_gitlab() {
 }
 
 copy_items_from_bootstrap() {
-  interesting_items=(".cache" "clickhouse" "consul" "gdk-config.mk"
-    "gitaly" ".gitlab-bundle" ".gitlab-lefthook" "gitlab-pages" "gitlab-runner-config.toml"
-    "gitlab-shell" ".gitlab-shell-bundle" ".gitlab-translations" ".gitlab-yarn" 
-    "localhost.crt" "localhost.key" "log" "pgbouncers" "postgresql" "Procfile"
-    "registry" "registry_host.crt" "registry_host.key" "services" "sv"
+  interesting_items=(
+    ".cache"
+    "clickhouse"
+    "consul"
+    "gdk-config.mk"
+    "gitaly"
+    ".gitlab-bundle"
+    ".gitlab-lefthook"
+    "gitlab-pages"
+    "gitlab-runner-config.toml"
+    "gitlab-shell"
+    ".gitlab-shell-bundle"
+    ".gitlab-translations"
+    ".gitlab-yarn" 
+    "localhost.crt"
+    "localhost.key"
+    "log"
+    "pgbouncers"
+    "postgresql"
+    "Procfile"
+    "registry"
+    "registry_host.crt"
+    "registry_host.key"
+    "repositories"
+    "services"
+    "sv"
   )
   
   for item in "${interesting_items[@]}"; do
     echo "Moving bootstrapped GDK item: ${item}"
+    rm -rf "${PROJECT_PATH}/${item}" || true
     [ -e "${WORKSPACE_DIR_NAME}/gitlab-development-kit/${item}" ] && mv "${WORKSPACE_DIR_NAME}/gitlab-development-kit/${item}" .
   done
 }

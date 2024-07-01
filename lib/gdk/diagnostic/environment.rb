@@ -6,7 +6,7 @@ module GDK
       TITLE = 'Environment variables'
 
       def success?
-        ENV['RUBY_CONFIGURE_OPTS'].blank?
+        ENV['RUBY_CONFIGURE_OPTS'].to_s.empty?
       end
 
       def detail
@@ -23,12 +23,6 @@ module GDK
           Check your dotfiles (such as ~/.zshrc) and remove any lines that set
           this variable.
         MESSAGE
-      end
-
-      private
-
-      def checker
-        @checker ||= GDK::Dependencies::Checker.new.tap(&:check_all)
       end
     end
   end

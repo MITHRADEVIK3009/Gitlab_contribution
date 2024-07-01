@@ -179,7 +179,17 @@ advanced features.
 
 ### Enable runners
 
-You can create a runner with a Docker executor or a shell executor. You can also create multiple runners with different executors.
+You can create a runner with a Docker executor or a shell executor. You can also create multiple runners with different executors. 
+
+Ensure that you're using the 3000 port and that it's set to public. To change the port from private to public:
+
+- In the GitPod UI:
+  1. On the **Remote Explorer** tab, find the port name.
+  1. Select the lock icon.
+- In the GitPod VSCode UI:
+  1. Select the **Ports** tab. The tab is usually at the bottom of the window.
+  1. Find port 3000.
+  1. Right-click **open (private)** and select **Make public**.
 
 #### Option 1: Docker executor
 
@@ -210,8 +220,6 @@ You can create a runner with a Docker executor or a shell executor. You can also
 1. On the left sidebar, expand the top-most chevron (**{chevron-down}**).
 1. Select **Admin Area**.
 1. On the left sidebar, select **CI/CD > Runners**.
-1. Ensure that you're using the 3000 port and that it's set to public. You can change the port from private to public by going to the
-   **Remote Explorer** tab in Gitpod UI and select the lock icon next to the port name.
 1. Select **New instance runner** and be sure to check **Run untagged jobs** if you don't specify a tag list. Optionally fill out the rest of the form.
 1. In the next screen, copy the command.
 1. In the terminal, switch to the GDK directory `cd /workspace/gitlab-development-kit`.

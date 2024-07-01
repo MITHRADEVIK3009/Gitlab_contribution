@@ -55,7 +55,7 @@ module GDK
     end
 
     settings :gitlab_http_router do
-      bool(:enabled) { false }
+      bool(:enabled) { true }
       bool(:auto_update) { true }
       bool(:use_distinct_port) { false }
       port(:port, 'gitlab_http_router')
@@ -1045,6 +1045,25 @@ module GDK
                 config.gitlab.rails.databases.ci.use_main_database
               else
                 false
+              end
+            end
+          end
+
+          settings :sec do
+            bool(:enabled) { false }
+            bool(:use_main_database) { true }
+
+            bool(:__enabled) do
+              config.gitlab.rails.multiple_databases || config.gitlab.rails.databases.sec.enabled
+            end
+
+            bool(:__use_main_database) do
+              if config.gitlab.rails.multiple_databases
+                true
+              elsif config.gitlab.rails.databases.sec.enabled
+                config.gitlab.rails.databases.sec.use_main_database
+              else
+                true
               end
             end
           end

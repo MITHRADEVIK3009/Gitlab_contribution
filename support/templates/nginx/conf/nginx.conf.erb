@@ -178,7 +178,7 @@ http {
   }
 <%- end -%>
 
-<%- if config.https? -%>
+<%- if config.https? && !config.gitlab_http_router? -%>
 
   server {
     listen <%= config.nginx.listen %>:<%= config.nginx.http.port %>;

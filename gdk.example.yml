@@ -148,6 +148,9 @@ gitlab_docs:
   port_https: 3030
 gitlab_elasticsearch_indexer:
   auto_update: true
+gitlab_eli5:
+  auto_update: true
+  enabled: false
 gitlab_http_router:
   auto_update: true
   enabled: true
@@ -409,6 +412,7 @@ repositories:
   gitlab_ai_gateway: https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist.git
   gitlab_docs: https://gitlab.com/gitlab-org/gitlab-docs.git
   gitlab_elasticsearch_indexer: https://gitlab.com/gitlab-org/gitlab-elasticsearch-indexer.git
+  gitlab_eli5: https://gitlab.com/gitlab-org/ai-powered/eli5.git
   gitlab_http_router: https://gitlab.com/gitlab-org/cells/http-router.git
   gitlab_k8s_agent: https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent.git
   gitlab_operator: https://gitlab.com/gitlab-org/cloud-native/gitlab-operator.git

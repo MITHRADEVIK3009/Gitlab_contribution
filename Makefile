@@ -108,6 +108,7 @@ gitlab-ui-setup \
 gitlab-workhorse-setup \
 gitlab-zoekt-indexer-setup \
 gitlab-ai-gateway-setup \
+gitlab-eli5-setup \
 grafana-setup \
 object-storage-setup \
 openldap-setup \
@@ -149,6 +150,7 @@ gitlab-ui-update \
 gitlab-workhorse-update \
 gitlab-zoekt-indexer-update \
 gitlab-ai-gateway-update \
+gitlab-eli5-update \
 grafana-update \
 jaeger-update \
 object-storage-update \

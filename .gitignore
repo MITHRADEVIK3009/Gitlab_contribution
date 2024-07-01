@@ -54,6 +54,7 @@
 /gitlab-development-kit/**
 /gitlab-docs
 /gitlab-elasticsearch-indexer
+/gitlab-eli5
 /gitlab-http-router/
 /gitlab-k8s-agent-config.yml
 /gitlab-k8s-agent/

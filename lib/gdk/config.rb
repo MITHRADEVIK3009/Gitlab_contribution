@@ -54,6 +54,11 @@ module GDK
       string(:__service_command) { 'support/exec-cd gitlab-ai-gateway poetry run ai_gateway' }
     end
 
+    settings :gitlab_eli5 do
+      bool(:enabled) { false }
+      bool(:auto_update) { true }
+    end
+
     settings :gitlab_http_router do
       bool(:enabled) { true }
       bool(:auto_update) { true }
@@ -72,6 +77,7 @@ module GDK
       string(:gitaly) { 'https://gitlab.com/gitlab-org/gitaly.git' }
       string(:gitlab) { 'https://gitlab.com/gitlab-org/gitlab.git' }
       string(:gitlab_ai_gateway) { 'https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist.git' }
+      string(:gitlab_eli5) { 'https://gitlab.com/gitlab-org/ai-powered/eli5.git' }
       string(:gitlab_http_router) { 'https://gitlab.com/gitlab-org/cells/http-router.git' }
       string(:gitlab_docs) { 'https://gitlab.com/gitlab-org/gitlab-docs.git' }
       string(:gitlab_elasticsearch_indexer) { 'https://gitlab.com/gitlab-org/gitlab-elasticsearch-indexer.git' }

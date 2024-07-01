@@ -25,6 +25,7 @@ AllCops:
     - 'gitlab-ai-gateway/**/*'
     - 'gitlab-docs/**/*'
     - 'gitlab-elasticsearch-indexer/**/*'
+    - 'gitlab-eli5/**/*'
     - 'gitlab-k8s-agent/**/*'
     - 'gitlab-operator/**/*'
     - 'gitlab-pages/**/*'

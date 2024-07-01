@@ -34,7 +34,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
     expect(Runit).to receive(:start).with('postgresql', quiet: true)
     expect(subject).to receive(:sleep).with(2)
 
-    subject.run
+    expect(subject.run).to be(true)
   end
 
   context 'with passing diagnostics' do
@@ -43,13 +43,13 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
     it 'runs all diagnosis' do
       expect(successful_diagnostic).to receive(:success?).twice
 
-      subject.run
+      expect(subject.run).to be(true)
     end
 
     it 'prints GDK is ready.' do
       expect(GDK::Output).to receive(:success).with('Your GDK is healthy.')
 
-      subject.run
+      expect(subject.run).to be(true)
     end
   end
 
@@ -59,7 +59,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
     it 'runs all diagnosis' do
       expect(failing_diagnostic).to receive(:success?).twice
 
-      subject.run
+      expect(subject.run).to be(false)
     end
 
     it 'prints a warning' do
@@ -67,7 +67,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(GDK::Output).to receive(:warn).with('Your GDK may need attention.').ordered
       expect(GDK::Output).to receive(:puts).with('check failed').ordered.twice
 
-      subject.run
+      expect(subject.run).to be(false)
     end
   end
 
@@ -78,7 +78,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(failing_diagnostic).to receive(:success?).twice
       expect(successful_diagnostic).to receive(:success?).once
 
-      subject.run
+      expect(subject.run).to be(false)
     end
 
     it 'prints a message from failed diagnostics' do
@@ -87,13 +87,33 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(GDK::Output).to receive(:warn).with('Your GDK may need attention.').ordered
       expect(GDK::Output).to receive(:puts).with('check failed').ordered.twice
 
-      subject.run
+      expect(subject.run).to be(false)
     end
 
     it 'does not print a message from successful diagnostics' do
       expect(successful_diagnostic).not_to receive(:message)
 
-      subject.run
+      expect(subject.run).to be(false)
+    end
+  end
+
+  context 'with diagnostic that raises an unexpected error' do
+    let(:diagnostics) { [successful_diagnostic, failing_diagnostic] }
+
+    it 'prints a message from failed diagnostics' do
+      expect(failing_diagnostic).to receive(:success?).and_raise(StandardError, 'some error occurred')
+      expect(GDK::Output).to receive(:puts).with("\n").ordered
+      expect(GDK::Output).to receive(:warn).with('Your GDK may need attention.').ordered
+      expect(GDK::Output).to receive(:puts).with('check failed').ordered.once
+      expect(failing_diagnostic).to receive(:message).with(/some error occurred/).once
+
+      expect(subject.run).to be(2)
+    end
+
+    it 'returns code 2' do
+      expect(failing_diagnostic).to receive(:success?).and_raise(StandardError, 'some error occurred')
+
+      expect(subject.run).to be(2)
     end
   end
 end

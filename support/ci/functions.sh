@@ -171,7 +171,14 @@ doctor() {
   cd_into_checkout_path
 
   echo "> Running gdk doctor.."
-  gdk doctor || true
+  set +e
+  gdk doctor
+  code=$?
+  set -e
+  # code 2 is for Ruby errors, so we wanna fail the job
+  if [ $code -eq 2 ]; then
+    return 1
+  fi
 }
 
 test_url() {

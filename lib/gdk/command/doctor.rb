@@ -5,6 +5,7 @@ module GDK
     class Doctor < BaseCommand
       def initialize(diagnostics: GDK::Diagnostic.all, **args)
         @diagnostics = diagnostics
+        @unexpected_error = false
 
         super(**args)
       end
@@ -23,6 +24,8 @@ module GDK
           true
         else
           show_results
+
+          return 2 if @unexpected_error
 
           false
         end
@@ -54,6 +57,7 @@ module GDK
       def perform_diagnosis_for(diagnostic)
         diagnostic.message unless diagnostic.success?
       rescue StandardError => e
+        @unexpected_error = true
         diagnostic.message(([e.message] + e.backtrace).join("\n"))
       end
 

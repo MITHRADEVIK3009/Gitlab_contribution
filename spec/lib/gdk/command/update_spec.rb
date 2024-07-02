@@ -14,7 +14,8 @@ RSpec.describe GDK::Command::Update do
     context 'when self-update is enabled' do
       it 'runs self-update and update' do
         expect(GDK).to receive(:make).with('self-update')
-        expect(GDK).to receive(:make).with('update', env: env)
+        task = instance_double(Rake::Task, invoke: nil)
+        expect(Rake::Task).to receive(:[]).and_return(task)
 
         subject.run
       end
@@ -27,7 +28,9 @@ RSpec.describe GDK::Command::Update do
 
       it 'only runs update' do
         expect(GDK).not_to receive(:make).with('self-update')
-        expect(GDK).to receive(:make).with('update', env: env)
+        task = instance_double(Rake::Task, invoke: nil)
+        expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
+        expect(task).to receive(:invoke)
 
         subject.run
       end
@@ -36,9 +39,12 @@ RSpec.describe GDK::Command::Update do
     context 'when update fails' do
       it 'displays an error message' do
         stub_no_color_env('true')
-        allow(subject).to receive(:update!)
+        expect(GDK).to receive(:make).with('self-update')
+        task = instance_double(Rake::Task)
+        expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
+        expect(task).to receive(:invoke).and_raise('test error')
 
-        expect { subject.run }.to output(/ERROR: Failed to update/).to_stderr.and output(/You can try the following that may be of assistance/).to_stdout
+        expect { subject.run }.to output(/ERROR: test error\nERROR: Failed to update/).to_stderr.and output(/You can try the following that may be of assistance/).to_stdout
       end
     end
 

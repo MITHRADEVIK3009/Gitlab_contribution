@@ -4474,7 +4474,6 @@ In this example, `job1` is added to pipelines:
 
 #### `rules:not_exists`
 
-<!-- > - CI/CD variable support [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/283881) in GitLab 15.6. -->
 
 Use `not_exists` to run a job when certain files do not exist in the repository.
 

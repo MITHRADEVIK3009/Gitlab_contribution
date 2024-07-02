@@ -25,8 +25,8 @@ By default, the HTTP router listens to the GDK port (which is by default port `3
 configure the router to use a distinct port with the following config:
 
 ```shell
-gdk config set gitlab_http_router.use_distinct_port true`
-gdk config set gitlab_http_router.port 9393`
+gdk config set gitlab_http_router.use_distinct_port true
+gdk config set gitlab_http_router.port 9393
 ```
 
 ## Install another GDK to act as a cell using support/cells-add-secondary (deprecated)

@@ -4493,7 +4493,7 @@ job:
         - deployment.yaml
 ```
 
-`job` runs if a `deployment.yaml` does not exist anywhere in the repository.
+`job` runs if a `deployment.yaml` does not exist in the root directory of the repository.
 
 ##### `rules:not_exists:paths`
 

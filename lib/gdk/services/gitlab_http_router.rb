@@ -46,11 +46,11 @@ module GDK
       end
 
       def key_path
-        config.gdk_root.join(config.nginx.ssl.key)
+        File.expand_path(config.nginx.ssl.key)
       end
 
       def certificate_path
-        config.gdk_root.join(config.nginx.ssl.certificate)
+        File.expand_path(config.nginx.ssl.certificate)
       end
 
       def active_port

@@ -15,13 +15,7 @@ of 2GB. The options are defined in `<gdk root directory>/elasticsearch/config/jv
 
 To enable the service and make it run as part of `gdk start`:
 
-1. Add these lines to your [`gdk.yml`](../configuration.md):
-
-   ```yaml
-   elasticsearch:
-     enabled: true
-   ```
-
+1. Run `gdk config set elasticsearch.enabled true`
 1. Run `gdk reconfigure`.
 
 ### Using other search engines

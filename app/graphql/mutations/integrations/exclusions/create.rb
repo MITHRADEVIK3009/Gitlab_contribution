@@ -6,6 +6,7 @@ module Mutations
       class Create < BaseMutation
         graphql_name 'IntegrationExclusionCreate'
         include ResolvesIds
+
         MAX_PROJECT_IDS = 100
 
         field :exclusions, [::Types::Integrations::ExclusionType],

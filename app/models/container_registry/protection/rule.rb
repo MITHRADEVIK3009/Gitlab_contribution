@@ -4,6 +4,7 @@ module ContainerRegistry
   module Protection
     class Rule < ApplicationRecord
       include IgnorableColumns
+
       ignore_columns %i[push_protected_up_to_access_level delete_protected_up_to_access_level],
         remove_with: '17.2', remove_after: '2024-06-22'
 

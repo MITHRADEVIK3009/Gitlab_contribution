@@ -3,6 +3,7 @@
 module Resolvers
   class ProjectPipelineStatisticsResolver < BaseResolver
     include Gitlab::Graphql::Authorize::AuthorizeResource
+
     type Types::Ci::AnalyticsType, null: true
 
     authorizes_object!

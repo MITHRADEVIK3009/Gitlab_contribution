@@ -397,6 +397,29 @@ RSpec.describe API::Terraform::State, :snowplow, feature_category: :infrastructu
         expect(response).to have_gitlab_http_status(:forbidden)
       end
     end
+
+    context 'with JOB-TOKEN auth' do
+      let(:job) { create(:ci_build, :running, project: project, user: current_user) }
+      let(:deletion_service) { instance_double(Terraform::States::TriggerDestroyService) }
+
+      subject(:request) { delete api(state_path), headers: { 'JOB-TOKEN' => job.token } }
+
+      context 'with maintainer permissions' do
+        let(:current_user) { maintainer }
+
+        it_behaves_like 'schedules the state for deletion'
+      end
+
+      context 'with developer permissions' do
+        let(:current_user) { developer }
+
+        it 'returns forbidden' do
+          expect { request }.to change { Terraform::State.count }.by(0)
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+    end
   end
 
   describe 'POST /projects/:id/terraform/state/:name/lock' do

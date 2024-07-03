@@ -29,6 +29,16 @@ gdk config set gitlab_http_router.use_distinct_port true
 gdk config set gitlab_http_router.port 9393
 ```
 
+## Enabling the Topology Service
+
+You can configure the [Topology Service](https://gitlab.com/gitlab-org/cells/topology-service) to run locally in GDK.
+
+To configure:
+
+1. Run `gdk config set gitlab_topology_service.enabled true`
+1. Run `gdk update`
+1. Run `gdk start gitlab-topology-service`
+
 ## Install another GDK to act as a cell using support/cells-add-secondary (deprecated)
 
 The script `support/cells-add-secondary` was

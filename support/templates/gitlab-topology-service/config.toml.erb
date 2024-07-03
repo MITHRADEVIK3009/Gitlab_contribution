@@ -1,0 +1,14 @@
+# Example Gitlab Topology Service configuration file
+[[cells]]
+id = 100
+name = "cell-1"
+address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>"
+session_prefix = "cell-1"
+
+[[serve]]
+address = ":9095"
+features = ["*_grpc"]
+
+[[serve]]
+address = ":9096"
+features = ["*_rest"]

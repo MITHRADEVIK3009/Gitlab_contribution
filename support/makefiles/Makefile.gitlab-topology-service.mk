@@ -1,0 +1,45 @@
+gitlab_topology_service_dir = ${gitlab_development_root}/gitlab-topology-service
+
+.PHONY: gitlab-topology-service-setup
+ifeq ($(gitlab_topology_service_enabled),true)
+gitlab-topology-service-setup: gitlab-topology-service-setup-timed gitlab-topology-service/config.toml
+else
+gitlab-topology-service-setup:
+	@true
+endif
+
+.PHONY: gitlab-topology-service-setup-run
+gitlab-topology-service-setup-run: gitlab-topology-service/.git gitlab-topology-service-common-setup
+
+gitlab-topology-service/.git:
+	$(Q)support/component-git-clone ${git_params} ${gitlab_topology_service_repo} gitlab-topology-service
+
+.PHONY: gitlab-topology-service-common-setup
+gitlab-topology-service-common-setup: gitlab-topology-service-make-deps-install
+
+.PHONY: gitlab-topology-service-make-deps-install
+gitlab-topology-service-make-deps-install:
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Performing make deps steps for ${gitlab_topology_service_dir}"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_topology_service_dir} && make deps
+
+.PHONY: gitlab-topology-service-update
+ifeq ($(gitlab_topology_service_enabled),true)
+gitlab-topology-service-update: gitlab-topology-service-update-timed
+else
+gitlab-topology-service-update:
+	@true
+endif
+
+.PHONY: gitlab-topology-service-update-run
+gitlab-topology-service-update-run: gitlab-topology-service/.git/pull gitlab-topology-service-common-setup gitlab-topology-service/config.toml
+
+.PHONY: gitlab-topology-service/.git/pull
+gitlab-topology-service/.git/pull: gitlab-topology-service/.git
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Updating ${gitlab_topology_service_dir}"
+	@echo "${DIVIDER}"
+	$(Q)support/component-git-update gitlab_topology_service gitlab-topology-service main main

@@ -87,6 +87,7 @@ module GDK
         notices << "A container registry is available at #{config.registry.__listen}." if config.registry?
 
         notices << GDK::Services::GitlabHttpRouter.new.ready_message if config.gitlab_http_router?
+        notices << GDK::Services::GitlabTopologyService.new.ready_message if config.gitlab_topology_service?
 
         notices
       end

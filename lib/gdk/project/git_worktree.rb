@@ -106,7 +106,9 @@ module GDK
       end
 
       def fetch_cmd
-        if shallow_clone?
+        if gitlab_repo?
+          "git fetch origin #{revision}"
+        elsif shallow_clone?
           "git fetch --depth 1 origin #{revision}"
         else
           'git fetch --all --tags --prune'
@@ -134,6 +136,10 @@ module GDK
       def shallow_clone?
         sh = execute_command("git rev-parse --is-shallow-repository")
         sh.success? && sh.read_stdout.chomp == 'true'
+      end
+
+      def gitlab_repo?
+        worktree_path.to_s == GDK.root.join('gitlab').to_s
       end
     end
   end

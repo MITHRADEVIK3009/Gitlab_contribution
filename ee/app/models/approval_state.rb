@@ -198,17 +198,6 @@ class ApprovalState
     !merge_request.merge_requests_disable_committers_approval?
   end
 
-  # TODO: remove after #1979 is closed
-  # This is a temporary method for backward compatibility
-  # before introduction of approval rules.
-  # This avoids re-queries.
-  # https://gitlab.com/gitlab-org/gitlab/issues/33329
-  def first_regular_rule
-    strong_memoize(:first_regular_rule) do
-      user_defined_rules.first
-    end
-  end
-
   def user_defined_rules
     strong_memoize(:user_defined_rules) do
       if approval_rules_overwritten? || (merge_request.merged? && user_defined_merge_request_rules.any?)

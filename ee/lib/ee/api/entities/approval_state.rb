@@ -29,28 +29,6 @@ module EE
             approval_state.suggested_approvers(current_user: options[:current_user])
           end
 
-        # @deprecated, reads from first regular rule instead
-        expose :approvers do |approval_state|
-          if rule = approval_state.first_regular_rule
-            rule.users.map do |user|
-              { user: ::API::Entities::UserBasic.represent(user) }
-            end
-          else
-            []
-          end
-        end
-        # @deprecated, reads from first regular rule instead
-        expose :approver_groups do |approval_state|
-          if rule = approval_state.first_regular_rule
-            presenter = ::ApprovalRulePresenter.new(rule, current_user: options[:current_user])
-            presenter.groups.map do |group|
-              { group: ::API::Entities::Group.represent(group) }
-            end
-          else
-            []
-          end
-        end
-
         expose :user_has_approved, documentation: { type: 'boolean' } do |approval_state, options|
           approval_state.merge_request.approved_by?(options[:current_user])
         end

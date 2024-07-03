@@ -117,9 +117,8 @@ module Runit
     # Create runit `run` executable
     def create_runit_service(service)
       run = render_template('runit/run.sh.erb',
-        gdk_root: gdk_root,
         run_env: run_env,
-        service: service)
+        service_instance: service)
 
       run_path = sv_dir(service).join('run')
       write_executable_file(run_path, run)
@@ -175,7 +174,7 @@ module Runit
         log_prefix: log_prefix,
         log_label: log_label,
         reset_color: reset_color,
-        service: service)
+        service_instance: service)
 
       log_config_path = log_dir.join(service.name, 'config')
       write_readonly_file(log_config_path, log_config)
@@ -236,13 +235,7 @@ module Runit
     # @return [String] rendered content
     def render_template(template_path, **locals)
       template_fullpath = gdk_root.join(TEMPLATE_PATH).join(template_path)
-      raise ArgumentError, "file not found in: #{template_path}" unless File.exist?(template_fullpath)
-
-      template = File.read(template_fullpath)
-
-      erb = ERB.new(template)
-      erb.location = template_fullpath.to_s # define the file location so errors can point to the right file
-      erb.result_with_hash(locals)
+      GDK::Templates::ErbRenderer.new(template_fullpath, **locals).render_to_string
     end
   end
 end

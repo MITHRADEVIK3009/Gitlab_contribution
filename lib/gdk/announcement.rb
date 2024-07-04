@@ -10,6 +10,11 @@ module GDK
 
     FilenameInvalidError = Class.new(StandardError)
 
+    def self.from_file(filepath)
+      yaml = YAML.safe_load(filepath.read)
+      new(filepath, yaml['header'], yaml['body'])
+    end
+
     def initialize(filepath, header, body)
       @filepath = Pathname.new(filepath)
       raise FilenameInvalidError unless filename_valid?
@@ -17,11 +22,6 @@ module GDK
       @header = header
       @body = body
       @cache_file_contents = read_cache_file_contents
-    end
-
-    def self.from_file(filepath)
-      yaml = YAML.safe_load(filepath.read)
-      new(filepath, yaml['header'], yaml['body'])
     end
 
     def render?

@@ -4,7 +4,7 @@ RSpec.describe GDK::Command do
   commands = described_class::COMMANDS
 
   context 'with declared available command classes' do
-    commands.each do |_, command_class_proc|
+    commands.each_value do |command_class_proc|
       it "expects #{command_class_proc.call} to inherit from GDK::Command::BaseCommand directly or indirectly" do
         command_class = command_class_proc.call
 

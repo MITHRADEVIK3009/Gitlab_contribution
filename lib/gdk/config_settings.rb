@@ -34,7 +34,7 @@ module GDK
 
       def bool(key, &blk)
         def_attribute(key, ConfigType::Bool, &blk)
-        alias_method "#{key}?", key
+        alias_method :"#{key}?", key
       end
 
       def integer(key, &blk)

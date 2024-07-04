@@ -5,6 +5,9 @@ module GDK
     class StaleServices < Base
       TITLE = 'Stale Services'
 
+      StaleProcess = Struct.new(:pid, :service)
+      private_constant :StaleProcess
+
       def success?
         @success ||= ps_command_success? && stale_processes.empty?
       end
@@ -16,8 +19,6 @@ module GDK
       end
 
       private
-
-      StaleProcess = Struct.new(:pid, :service)
 
       def ps_command_success?
         # For this particular command, pgrep will return a 0 if there are matches

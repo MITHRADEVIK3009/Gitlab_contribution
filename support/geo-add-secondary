@@ -241,10 +241,10 @@ class GeoSecondaryAdder
     # up Unified URL in GDK requires us to overwrite some GeoNode attrs anyway.
     rails_set_as_primary_with_unified_url_cmd =
       'n = GeoNode.find_or_initialize_by(name: GeoNode.current_node_name); ' \
-      'n.primary = true; ' \
-      "n.url = '#{unified_url}'; " \
-      'n.internal_url = GeoNode.current_node_url; ' \
-      'n.save!'
+        'n.primary = true; ' \
+        "n.url = '#{unified_url}'; " \
+        'n.internal_url = GeoNode.current_node_url; ' \
+        'n.save!'
 
     run_rails_command(primary_gitlab, rails_set_as_primary_with_unified_url_cmd)
   end
@@ -255,9 +255,9 @@ class GeoSecondaryAdder
 
     rails_create_secondary_node_cmd =
       "n = GeoNode.find_or_initialize_by(name: '#{secondary_node_name}'); " \
-      'n.primary = false; ' \
-      "n.url = '#{unified_url}'; " \
-      'n.save!'
+        'n.primary = false; ' \
+        "n.url = '#{unified_url}'; " \
+        'n.save!'
 
     run_rails_command(primary_gitlab, rails_create_secondary_node_cmd)
   end

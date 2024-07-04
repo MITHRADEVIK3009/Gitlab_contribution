@@ -5,7 +5,7 @@ namespace :object_store do
   task :setup do
     next unless GDK.config.object_store.enabled?
 
-    GDK.config.object_store.objects.each do |_, data|
+    GDK.config.object_store.objects.each_value do |data|
       minio = GDK::Services::Minio.new
       bucket_directory = minio.data_dir.join(data['bucket'])
 

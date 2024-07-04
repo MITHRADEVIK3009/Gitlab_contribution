@@ -13,7 +13,7 @@ group :development do
 end
 
 group :test do
-  gem 'gitlab-styles', '~> 11.0.0', require: false
+  gem 'gitlab-styles', '~> 12.0.1', require: false
   gem 'irb', '~> 1.13.2', require: false
   gem 'rspec', '~> 3.13.0', require: false
   gem 'rspec_junit_formatter', '~> 0.6.0', require: false

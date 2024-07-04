@@ -37,8 +37,8 @@ end
 # e.g. support/redis-cluster-signal-wrapper redis-cluster 127.0.0.01 6000:6001:6002 6003:6004:6005
 dir = (ARGV[0] || 'redis-cluster').to_s
 hostname = (ARGV[1] || '127.0.0.1').to_s
-dev_ports = (ARGV[2] || '6000:6001:6002')
-test_ports = (ARGV[3] || '6003:6004:6005')
+dev_ports = ARGV[2] || '6000:6001:6002'
+test_ports = ARGV[3] || '6003:6004:6005'
 
 require 'resolv'
 require 'fileutils'

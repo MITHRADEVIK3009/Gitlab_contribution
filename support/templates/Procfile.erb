@@ -110,3 +110,7 @@ gitaly: exec /usr/bin/env <% config.gitaly.env.each do |k, v| %><%= k %>=<%= v %
 # Vault
 #
 <%= '#' unless config.vault? %>vault: exec vault server -dev -dev-listen-address=<%=config.vault.__listen %>
+
+# OpenBao
+#
+<%= '#' unless config.openbao.__safe_enabled? %>openbao: exec bao server -dev -dev-root-token-id=<%=config.openbao.dev_token %>

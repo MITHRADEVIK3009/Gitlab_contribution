@@ -52,6 +52,9 @@ gitlab_http_router_enabled = <%= config.gitlab_http_router.enabled %>
 gitlab_topology_service_repo = <%= config.repositories.gitlab_topology_service %>
 gitlab_topology_service_enabled = <%= config.gitlab_topology_service.enabled %>
 <%-# -%>
+openbao_repo = <%= config.repositories.openbao %>
+openbao_enabled = <%= config.openbao.enabled %>
+<%-# -%>
 zoekt_enabled = <%= config.zoekt.enabled? %>
 zoekt_repo = <%= config.repositories.zoekt %>
 zoekt_version = <%= config.zoekt.version %>

@@ -299,6 +299,12 @@ omniauth:
 omnibus_gitlab:
   auto_update: true
   enabled: false
+openbao:
+  auto_update: true
+  bin: "/usr/local/bin/bao"
+  dev_token: dev-only-token
+  enabled: false
+  port: 8200
 openldap:
   alt:
     host: 127.0.0.1
@@ -428,6 +434,7 @@ repositories:
   gitlab_ui: https://gitlab.com/gitlab-org/gitlab-ui.git
   gitlab_zoekt_indexer: https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git
   omnibus_gitlab: https://gitlab.com/gitlab-org/omnibus-gitlab.git
+  openbao: https://github.com/openbao/openbao.git
   zoekt: https://github.com/sourcegraph/zoekt.git
 repositories_root: "/home/git/gdk/repositories"
 repository_storages: "/home/git/gdk/repository_storages"

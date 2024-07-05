@@ -66,17 +66,17 @@ RSpec.describe UsersHelper, feature_category: :user_management do
     end
   end
 
-  describe '#profile_tabs' do
-    subject(:tabs) { helper.profile_tabs }
+  describe '#user_has_profile_actions?' do
+    subject(:user_has_profile_actions?) { helper.user_has_profile_actions? }
 
     before do
       allow(helper).to receive(:current_user).and_return(user)
-      allow(helper).to receive(:can?).and_return(true)
+      allow(helper).to receive(:can?).with(user, :read_user_profile, nil).and_return(true)
     end
 
     context 'with public profile' do
-      it 'includes all the expected tabs' do
-        expect(tabs).to include(:activity, :groups, :contributed, :projects, :starred, :snippets)
+      it 'allows access to profile actions' do
+        expect(user_has_profile_actions?).to be true
       end
     end
 
@@ -86,7 +86,7 @@ RSpec.describe UsersHelper, feature_category: :user_management do
       end
 
       it 'is empty' do
-        expect(tabs).to be_empty
+        expect(user_has_profile_actions?).to be false
       end
     end
   end

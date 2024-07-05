@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe GDK::Announcements, :gdk_root do
+RSpec.describe GDK::Announcements do
   let(:header) { 'the header' }
   let(:body) { 'the body' }
   let(:first_announcement) { instance_double(GDK::Announcement, render?: true) }

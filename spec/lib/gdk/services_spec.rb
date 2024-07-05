@@ -11,6 +11,7 @@ RSpec.describe GDK::Services do
       GitlabTopologyService
       GitlabWorkhorse
       Minio
+      OpenBao
       OpenLDAP
       Postgresql
       PostgresqlReplica

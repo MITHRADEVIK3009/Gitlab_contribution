@@ -96,6 +96,7 @@ module GDK
       string(:gitlab_ui) { 'https://gitlab.com/gitlab-org/gitlab-ui.git' }
       string(:gitlab_zoekt_indexer) { 'https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git' }
       string(:omnibus_gitlab) { 'https://gitlab.com/gitlab-org/omnibus-gitlab.git' }
+      string(:openbao) { 'https://github.com/openbao/openbao.git' }
       string(:zoekt) { 'https://github.com/sourcegraph/zoekt.git' }
     end
 
@@ -937,6 +938,30 @@ module GDK
       port(:workhorse_exporter_port, 'workhorse_exporter')
       port(:gitlab_shell_exporter_port, 'gitlab_shell_exporter')
       port(:gitlab_ai_gateway_exporter_port, 'gitlab_ai_gateway_exporter')
+    end
+
+    settings :openbao do
+      bool(:enabled) { false }
+      bool(:auto_update) { true }
+      path(:bin) { find_executable!('bao') || '/usr/local/bin/bao' }
+      string(:__server_command) { "#{bin} server -dev -dev-root-token-id=#{dev_token}" }
+      string(:dev_token) { 'dev-only-token' }
+      string(:__listen) { "#{config.hostname}:#{port}" }
+      port(:port, 'vault')
+      bool(:__safe_enabled) do
+        if config.openbao?
+          if config.vault?
+            raise UnsupportedConfiguration, <<~MSG.strip
+              Running openbao and vault at the same time is unsupported.
+              Consider running `gdk config set vault.enabled false` to disable vault
+            MSG
+          end
+
+          true
+        else
+          false
+        end
+      end
     end
 
     settings :openldap do

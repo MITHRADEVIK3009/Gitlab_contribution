@@ -98,6 +98,7 @@
 /object_store_enabled
 /object_store_port
 /omnibus-gitlab
+/openbao
 /openssh/*.pub
 /openssh/*_key
 /openssh/sshd_config

@@ -158,6 +158,7 @@ jaeger-update \
 object-storage-update \
 pgvector-update \
 zoekt-update \
+openbao-update \
 post-update-task
 
 # This is used by `gdk reconfigure`
@@ -195,7 +196,8 @@ prom-setup \
 snowplow-micro-setup \
 zoekt-setup \
 postgresql-replica-setup \
-postgresql-replica-2-setup
+postgresql-replica-2-setup \
+openbao-setup
 
 .PHONY: start-task
 start-task:

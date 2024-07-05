@@ -39,8 +39,8 @@ DB = <%= config.redis.databases[:development][:shared_state] %>
   network = "tcp"
   addr = "<%= config.workhorse.__listen_address %>"
 [listeners.tls]
-  certificate = "<%= config.gdk_root.join(config.nginx.ssl.certificate) %>"
-  key = "<%= config.gdk_root.join(config.nginx.ssl.key) %>"
+  certificate = "<%= gdk_root.join(config.nginx.ssl.certificate) %>"
+  key = "<%= gdk_root.join(config.nginx.ssl.key) %>"
   min_version = "tls1.2"
   max_version = "tls1.3"
 <%- end -%>

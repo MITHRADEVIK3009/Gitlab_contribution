@@ -75,7 +75,7 @@ dir = "<%= node.log_dir %>"
 # grpc_latency_buckets = [0.001, 0.005, 0.025, 0.1, 0.5, 1.0, 10.0, 30.0, 60.0, 300.0, 1500.0]
 
 [hooks]
-custom_hooks_dir = "<%= config.gdk_root.join('gitaly-custom-hooks') %>"
+custom_hooks_dir = "<%= gdk_root.join('gitaly-custom-hooks') %>"
 
 [gitlab]
 url = "<%= config.__uri %>"
@@ -86,7 +86,7 @@ secret_file = "<%= config.gitlab_shell.dir.join('.gitlab_shell_secret') %>"
 ca_path = "<%= config.common.ca_path %>"
 <%- end -%>
 <%- if config.https? -%>
-ca_file = "<%= config.gdk_root.join('localhost.crt') %>"
+ca_file = "<%= gdk_root.join('localhost.crt') %>"
 <%- end -%>
 self_signed_cert = false
 

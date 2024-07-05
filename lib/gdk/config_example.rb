@@ -34,10 +34,6 @@ module GDK
           }
         }
       end
-
-      def sanitized_read!(_filename)
-        raise Errno::ENOENT
-      end
     end
 
     # Environment stubbed GDK::ConfigSettings subclass

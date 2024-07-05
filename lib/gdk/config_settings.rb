@@ -274,9 +274,5 @@ module GDK
     def file_defined_and_exists?
       defined?(self.class::FILE) && File.exist?(self.class::FILE)
     end
-
-    def from_yaml(slug, default: nil)
-      yaml.has_slug?(slug) ? yaml[slug] : default
-    end
   end
 end

@@ -7,10 +7,6 @@ module GDK
   class ConfigExample < Config
     # Module that stubs reading from the environment
     module Stubbed
-      def cmd!(_cmd)
-        nil
-      end
-
       def find_executable!(_bin)
         nil
       end

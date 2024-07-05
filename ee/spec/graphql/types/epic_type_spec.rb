@@ -8,7 +8,7 @@ RSpec.describe GitlabSchema.types['Epic'], feature_category: :portfolio_manageme
 
   let(:fields) do
     %i[
-      id iid title titleHtml description descriptionHtml confidential state group
+      id iid title titleHtml description description_html confidential state group
       parent author labels start_date start_date_is_fixed start_date_fixed
       start_date_from_milestones start_date_from_inherited_source due_date
       due_date_is_fixed due_date_fixed due_date_from_milestones due_date_from_inherited_source

@@ -11,6 +11,7 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
    - **System > RAM**: `16384` MB.
 1. Follow the [standard VM build steps](#standard-build).
 1. Zip `gdk.utm`.
+1. If the zipped image is greater than 10 GB, try to [reduce the disk size](#reducing-the-diskimage-size).
 1. [Publish](#publish) the new image.
 
 ## Build on Linux and Windows
@@ -28,6 +29,7 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
 1. Mount the installation ISO and start the virtual machine.
 1. Follow the [standard VM build steps](#standard-build).
 1. Zip `gdk.vbox` and `gdk.vdi`.
+1. If the zipped image is greater than 10 GB, try to [reduce the disk size](#reducing-the-diskimage-size).
 1. [Publish](#publish) the new image.
 
 ## Standard build
@@ -98,12 +100,40 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
    1. Start GDK: ```gdk start```.
 1. Sign in to GDK in your web browser: [http://gdk.local:3000](http://gdk.local:3000).
    When prompted to set a new password, enter `5iveL!fe` to keep the existing credentials.
-1. Shutdown the VM.
+1. Run `bin/rspec spec/services/releases/create_service_spec.rb`.
+   This ensures all dependencies are downloaded, compiled, and installed.
+1. Shutdown the virtual machine: `sudo shutdown -h now`.
 
 ## Publish
 
 1. Upload the zip file to [GCP](https://console.cloud.google.com/storage/browser/contributor-success-public).
 1. Update the short links in [campaign manager](https://campaign-manager.gitlab.com/campaigns/view/94).
+
+## Updating an existing image
+
+To save building each release from scratch, we update the latest image:
+
+1. Download the latest image (do not update one you've been working with as it will contain logs, configure details etc).
+1. Boot the virtual machine.
+1. Change into the GDK directory: `cd gitlab-development-kit`.
+1. Run `gdk update`.
+1. Run `gdk cleanup`.
+1. cd `gitlab`.
+1. Run `bin/rspec spec/services/releases/create_service_spec.rb`.
+   This ensures all dependencies are downloaded, compiled, and installed.
+1. Shutdown the virtual machine: `sudo shutdown -h now`.
+1. If the zipped image is greater than 10 GB, try to [reduce the disk size](#reducing-the-diskimage-size).
+1. [Publish](#publish) the new image, remembering to update the campaign manager redirect.
+
+## Reducing the disk/image size
+
+Over time, the disk and image will grow in size.
+Remove the `gitlab-development-kit` folder,
+then follow the [standard build](#standard-build) process,
+starting from the `one-line installation`.
+
+The VirtualBox disk size can be shrunk considerably by cloning the disk using [CloneVDI](https://forums.virtualbox.org/viewtopic.php?t=22422).
+Be sure **NOT** to select the option to change the UUID.
 
 ## Potential future housekeeping
 

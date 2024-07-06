@@ -49572,6 +49572,9 @@ msgstr ""
 msgid "Set milestone"
 msgstr ""
 
+msgid "Set notification limit:"
+msgstr ""
+
 msgid "Set parent epic to an epic"
 msgstr ""
 

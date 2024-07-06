@@ -81,7 +81,7 @@ export default {
                 ...this.trackingAttrs('gitlab_documentation'),
               },
             },
-            {
+            !this.sidebarData.hide_third_party_offers && {
               text: this.$options.i18n.plans,
               href: `${PROMO_URL}/pricing`,
               extraAttrs: {

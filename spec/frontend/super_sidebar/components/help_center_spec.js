@@ -114,6 +114,18 @@ describe('HelpCenter component', () => {
       });
     });
 
+    describe('If hide_third_party_offers is set', () => {
+      beforeEach(() => {
+        createWrapper({ ...sidebarData, hide_third_party_offers: true });
+      });
+
+      it('do not show compare plans', () => {
+        expect(findDropdownGroup(0).props('group').items).toEqual(
+          DEFAULT_HELP_ITEMS.filter((item) => item.text !== HelpCenter.i18n.plans),
+        );
+      });
+    });
+
     describe('showKeyboardShortcuts', () => {
       let button;
 

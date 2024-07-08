@@ -33,7 +33,7 @@ RSpec.describe 'OpenID Connect requests', feature_category: :system_access do
       'name' => 'Alice',
       'nickname' => 'alice',
       'preferred_username' => 'alice',
-      'namespace_path' => 'alice',
+      'namespace_path' => 'alice-namespace',
       'email' => 'public@example.com',
       'email_verified' => true,
       'website' => 'https://example.com',

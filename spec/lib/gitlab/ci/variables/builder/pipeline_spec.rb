@@ -260,6 +260,33 @@ RSpec.describe Gitlab::Ci::Variables::Builder::Pipeline, feature_category: :secr
               'CI_MERGE_REQUEST_DIFF_ID' => merge_request.merge_request_diff.id.to_s,
               'CI_MERGE_REQUEST_DIFF_BASE_SHA' => merge_request.merge_request_diff.base_commit_sha)
         end
+
+        context 'when source branch commit message hits the limit' do
+          # Mock value of MergeRequest::CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_MAX_LENGTH for linter
+          let(:src_commit_message) { 'a' * (2700 + 1) }
+
+          it 'truncates the exposed source branch commit message' do
+            truncated_message = pipeline.truncate_commit_message(merge_request.source_branch_head.message.to_s)
+            expect(subject.to_hash)
+              .to include(
+                'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE' => truncated_message,
+                'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_IS_TRUNCATED' => 'true'
+              )
+          end
+        end
+
+        context 'when source branch commit message fits the length limit' do
+          # Mock value of MergeRequest::CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_MAX_LENGTH for linter
+          let(:src_commit_message) { 'a' * (2700 - 1) }
+
+          it 'does not truncate the exposed source branch commit message' do
+            expect(subject.to_hash)
+              .to include(
+                'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE' => merge_request.source_branch_head.message.to_s,
+                'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_IS_TRUNCATED' => 'false'
+              )
+          end
+        end
       end
     end
 

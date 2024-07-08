@@ -107,7 +107,7 @@ module GDK
 
       def fetch_cmd
         if gitlab_repo?
-          "git fetch origin #{revision}"
+          "git fetch --tags --prune origin #{revision}"
         elsif shallow_clone?
           "git fetch --depth 1 origin #{revision}"
         else

@@ -152,7 +152,7 @@ RSpec.describe GDK::Project::GitWorktree do
 
       command = case expected_fetch_type
                 when :fast
-                  "git fetch origin #{revision}"
+                  "git fetch --tags --prune origin #{revision}"
                 when :shallow
                   "git fetch --depth 1 origin #{revision}"
                 when :all

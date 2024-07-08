@@ -7,10 +7,6 @@ module GDK
   class ConfigExample < Config
     # Module that stubs reading from the environment
     module Stubbed
-      def cmd!(_cmd)
-        nil
-      end
-
       def find_executable!(_bin)
         nil
       end
@@ -37,10 +33,6 @@ module GDK
             'bin_dir' => '/usr/local/bin'
           }
         }
-      end
-
-      def sanitized_read!(_filename)
-        raise Errno::ENOENT
       end
     end
 

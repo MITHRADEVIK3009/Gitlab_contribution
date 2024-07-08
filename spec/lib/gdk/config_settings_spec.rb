@@ -316,12 +316,6 @@ RSpec.describe GDK::ConfigSettings do
     end
   end
 
-  describe '#cmd!' do
-    it 'executes command with the chdir being GDK.root' do
-      expect(config.cmd!(%w[pwd])).to eql(GDK.root.to_s)
-    end
-  end
-
   describe '#bury!' do
     it 'assigns value in the yaml' do
       key = 'foo'

@@ -17,7 +17,7 @@ This installation method is a simpler alternative to
    AI_GATEWAY_URL=URL
    ```
 
-After the installation, continue [the rest of the setup](https://docs.gitlab.com/ee/development/ai_features/index.html#local-setup).
+After the installation, continue [the rest of the setup](https://docs.gitlab.com/ee/development/ai_features/index.html).
 
 ## Start server
 

@@ -131,9 +131,9 @@ install: start-task all post-install-task start
 # Pull `gitlab` directory first, since its dependencies are linked from there.
 .PHONY: update
 update:
-	@echo -e '\033[0;31mDEPRECATION WARNING\033[0m:'
-	@echo -e '\033[0;31mDEPRECATION WARNING\033[0m: `make update` is deprecated, use `gdk update` instead.'
-	@echo -e '\033[0;31mDEPRECATION WARNING\033[0m:'
+	@echo -e '\033[0;33mDEPRECATION WARNING\033[0m:'
+	@echo -e '\033[0;33mDEPRECATION WARNING\033[0m: `make update` is deprecated, use `gdk update` instead.'
+	@echo -e '\033[0;33mDEPRECATION WARNING\033[0m:'
 	GDK_SELF_UPDATE=0 gdk update
 
 # This is used by `gdk reconfigure`

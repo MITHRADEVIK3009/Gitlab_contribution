@@ -15,7 +15,7 @@ RSpec.describe GDK::Command::Update do
       it 'runs self-update and update' do
         expect(GDK).to receive(:make).with('self-update')
         task = instance_double(Rake::Task, invoke: nil)
-        expect(Rake::Task).to receive(:[]).and_return(task)
+        expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
 
         subject.run
       end

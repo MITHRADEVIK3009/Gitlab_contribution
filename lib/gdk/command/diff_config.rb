@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 require 'fileutils'
+require 'rake'
 
 module GDK
   module Command
     class DiffConfig < BaseCommand
       def run(_ = [])
         Shellout.new(GDK::MAKE, 'touch-examples').run
+        Rake.application.rake_require 'tasks/config'
 
         # Iterate over each file from files Array and print any output to
         # stderr that may have come from running `make <file>`.
@@ -69,7 +71,7 @@ module GDK
         end
 
         def update_config_file
-          run('rake', "generate-file-at[#{file},#{temporary_diff_file}]")
+          Rake::Task[file].execute(destination: temporary_diff_file.to_s)
         end
 
         def diff_with_unchanged

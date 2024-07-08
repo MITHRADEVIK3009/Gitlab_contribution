@@ -335,7 +335,7 @@ production: &base
     external_https: true # enable TLS for custom domains
     <%- end -%>
     admin:
-      address: unix:<%= config.gdk_root %>/gitlab/tmp/sockets/private/pages-admin.socket # TCP connections are supported too (e.g. tcp://host:port)
+      address: unix:<%= gdk_root %>/gitlab/tmp/sockets/private/pages-admin.socket # TCP connections are supported too (e.g. tcp://host:port)
     secret_file: <%= config.gitlab_pages.secret_file %>
     <%- unless config.object_store.consolidated_form? -%>
     object_store:
@@ -421,8 +421,8 @@ production: &base
     host: <%= config.registry.host %>
     port: <%= config.registry.port %>
     api_url: http://<%= config.registry.api_host %>:<%= config.registry.port %>
-    key: <%= config.gdk_root %>/localhost.key
-    path: <%= config.gdk_root %>/registry/storage/
+    key: <%= gdk_root %>/localhost.key
+    path: <%= gdk_root %>/registry/storage/
     issuer: gitlab-issuer
     notification_secret: notifications_secret # Notification secret, use the same secret you use in registry/config.yml
 
@@ -830,7 +830,7 @@ production: &base
   ## GitLab Shell settings
   gitlab_shell:
     path: <%= config.gitlab_shell.dir %>
-    authorized_keys_file: <%= config.gdk_root.join(".ssh", "authorized_keys") %>
+    authorized_keys_file: <%= gdk_root.join(".ssh", "authorized_keys") %>
 
     # Git over HTTP
     upload_pack: true
@@ -959,7 +959,7 @@ development:
     enabled: true
 
     # Path to a file containing a CA certificate
-    ca_file: <%= config.gdk_root.join(config.smartcard.ssl.client_cert_ca) %>
+    ca_file: <%= gdk_root.join(config.smartcard.ssl.client_cert_ca) %>
 
     # Host and port where the client side certificate is requested by the
     # webserver (NGINX/Apache)
@@ -971,7 +971,7 @@ development:
   <%- end -%>
 
   elasticsearch:
-    indexer_path: <%= config.gdk_root %>/gitlab-elasticsearch-indexer/bin/gitlab-elasticsearch-indexer
+    indexer_path: <%= gdk_root %>/gitlab-elasticsearch-indexer/bin/gitlab-elasticsearch-indexer
 
 test:
   <<: *base

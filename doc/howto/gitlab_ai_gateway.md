@@ -13,7 +13,7 @@ This installation method is a simpler alternative to
 1. If you are running a self-managed instance and intend to use self-hosted models, make sure that you have the following environment variables configured:
 
    ```bash
-   CLOUD_CONNECTOR_SELF_SIGN_TOKENS=1
+   CLOUD_CONNECTOR_SELF_SIGN_TOKENS=1 # Avoid setting up CDot for receiving a token for Cloud Connector features
    AI_GATEWAY_URL=URL
    ```
 

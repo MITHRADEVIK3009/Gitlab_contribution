@@ -266,7 +266,7 @@ RSpec.describe Gitlab::Ci::Variables::Builder::Pipeline, feature_category: :secr
           let(:src_commit_message) { 'a' * (2700 + 1) }
 
           it 'truncates the exposed source branch commit message' do
-            truncated_message = pipeline.truncate_commit_message(merge_request.source_branch_head.message.to_s)
+            truncated_message = Gitlab::Ci::Variables::Builder::Pipeline.truncate_commit_message(src_commit_message)
             expect(subject.to_hash)
               .to include(
                 'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE' => truncated_message,
@@ -282,7 +282,7 @@ RSpec.describe Gitlab::Ci::Variables::Builder::Pipeline, feature_category: :secr
           it 'does not truncate the exposed source branch commit message' do
             expect(subject.to_hash)
               .to include(
-                'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE' => merge_request.source_branch_head.message.to_s,
+                'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE' => src_commit_message,
                 'CI_MERGE_REQUEST_SOURCE_BRANCH_COMMIT_MESSAGE_IS_TRUNCATED' => 'false'
               )
           end

@@ -16,6 +16,18 @@ RSpec.describe 'User with manage_deploy_tokens custom role', feature_category: :
     sign_in(user)
   end
 
+  describe GroupsController do
+    let_it_be(:membership) { create(:group_member, :guest, user: user, source: group, member_role: role) }
+
+    it 'cannot update the group', :aggregate_failures do
+      expect do
+        put group_path(group), params: { group: { name: 'new-name' } }
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end.to not_change { group.reload.name }
+    end
+  end
+
   describe 'manage project deploy tokens' do
     let_it_be(:membership) { create(:project_member, :guest, user: user, source: project, member_role: role) }
     let_it_be(:deploy_token) { create(:deploy_token, projects: [project]) }

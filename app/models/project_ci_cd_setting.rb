@@ -18,7 +18,11 @@ class ProjectCiCdSetting < ApplicationRecord
     owner: OWNER_ROLE
   }, _prefix: true
 
+  after_initialize :set_id_token_sub_claim_components
   before_create :set_default_git_depth
+
+  validates :id_token_sub_claim_components, length: { minimum: 1 }, allow_nil: false
+  validate :sub_claim_starts_with_project_path
 
   validates :default_git_depth,
     numericality: {
@@ -63,6 +67,16 @@ class ProjectCiCdSetting < ApplicationRecord
 
   def set_default_git_depth
     self.default_git_depth ||= DEFAULT_GIT_DEPTH
+  end
+
+  def set_id_token_sub_claim_components
+    self.id_token_sub_claim_components = %w[project_path ref_type ref] if id_token_sub_claim_components.nil?
+  end
+
+  def sub_claim_starts_with_project_path
+    return if id_token_sub_claim_components[0] == 'project_path'
+
+    errors.add(:id_token_sub_claim_components, 'project_path must be the first element of the sub claim')
   end
 end
 

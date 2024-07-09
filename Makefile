@@ -130,36 +130,11 @@ install: start-task all post-install-task start
 #
 # Pull `gitlab` directory first, since its dependencies are linked from there.
 .PHONY: update
-update: start-task \
-gdk_bundle_install \
-gitlab-update \
-platform-update \
-preflight-checks \
-preflight-update-checks \
-gitaly-update \
-ensure-databases-setup \
-gitlab-shell-update \
-unlock-dependency-installers \
-gitlab-http-router-update \
-gitlab-topology-service-update \
-gitlab-docs-update \
-gitlab-elasticsearch-indexer-update \
-gitlab-k8s-agent-update \
-gitlab-pages-update \
-gitlab-spamcheck-update \
-gitlab-translations-unlock \
-gitlab-ui-update \
-gitlab-workhorse-update \
-gitlab-zoekt-indexer-update \
-gitlab-ai-gateway-update \
-gitlab-eli5-update \
-grafana-update \
-jaeger-update \
-object-storage-update \
-pgvector-update \
-zoekt-update \
-openbao-update \
-post-update-task
+update:
+	@echo -e '\033[0;33mDEPRECATION WARNING\033[0m:'
+	@echo -e '\033[0;33mDEPRECATION WARNING\033[0m: `make update` is deprecated, use `gdk update` instead.'
+	@echo -e '\033[0;33mDEPRECATION WARNING\033[0m:'
+	GDK_SELF_UPDATE=0 gdk update
 
 # This is used by `gdk reconfigure`
 #

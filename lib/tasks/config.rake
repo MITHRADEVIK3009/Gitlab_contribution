@@ -39,15 +39,6 @@ file GDK::Config::FILE do |t|
   FileUtils.touch(t.name)
 end
 
-desc nil
-task 'generate-file-at', [:file, :destination] do |_, args|
-  file = args[:file]
-  destination = args[:destination]
-  source = Rake::Task[file].source
-
-  GDK::Templates::ErbRenderer.new(source).safe_render!(destination)
-end
-
 # Define as a task instead of a file, so it's built unconditionally
 desc nil
 task 'gdk-config.mk' => 'support/templates/makefiles/gdk-config.mk.erb' do |t|
@@ -163,8 +154,9 @@ tasks.add_make_task(name: 'gitaly/praefect.config.toml')
 # Generate a file task for each template we manage
 tasks.template_tasks.each do |task|
   desc "Generate #{task.name}"
-  file task.name => [task.template, GDK::Config::FILE] do |t, _args|
-    GDK::Templates::ErbRenderer.new(t.source, **task.erb_extra_args).safe_render!(t.name)
+  file task.name => [task.template, GDK::Config::FILE] do |t, args|
+    destination = args[:destination] || t.name
+    GDK::Templates::ErbRenderer.new(t.source, **task.erb_extra_args).safe_render!(destination)
     task.post_render&.call(t)
   end
 end

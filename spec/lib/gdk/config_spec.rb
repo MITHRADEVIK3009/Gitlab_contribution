@@ -2420,7 +2420,7 @@ RSpec.describe GDK::Config do
     describe '#image' do
       context 'when no image is specified' do
         it 'returns the default image' do
-          expect(config.registry.image).to eq('registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v3.88.0-gitlab')
+          expect(config.registry.image).to eq('registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v4.6.0-gitlab')
         end
       end
     end

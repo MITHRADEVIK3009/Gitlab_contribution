@@ -2,7 +2,7 @@
 
 RSpec.describe GDK::Command::Config do
   before do
-    stub_gdk_yaml({})
+    stub_persisted_gdk_yaml({})
     stub_pg_bindir
     stub_no_color_env('true')
     stub_backup
@@ -107,8 +107,6 @@ RSpec.describe GDK::Command::Config do
           it 'advises the new value has been set' do
             new_port = 3001
 
-            # stub_gdk_yaml('port' => current_port)
-
             expect_set("---\nport: #{new_port}\n")
             expect(GDK::Output).to receive(:success).with("'port' is now set to '#{new_port}' (previously using default '#{current_port}').")
 
@@ -120,7 +118,7 @@ RSpec.describe GDK::Command::Config do
           it 'advises the new value has been set' do
             new_port = 3001
 
-            stub_gdk_yaml('port' => current_port)
+            stub_persisted_gdk_yaml('port' => current_port)
 
             expect_set("---\nport: #{new_port}\n")
             expect(GDK::Output).to receive(:success).with("'port' is now set to '#{new_port}' (previously '#{current_port}').")
@@ -142,7 +140,7 @@ RSpec.describe GDK::Command::Config do
 
         context 'and the gdk.yml already contains the same value' do
           it 'advises the current value is already set' do
-            stub_gdk_yaml('port' => current_port)
+            stub_persisted_gdk_yaml('port' => current_port)
 
             expect_gdk_write(nil, negate: true)
             expect(GDK::Output).to receive(:warn).with("'port' is already set to '#{current_port}'")

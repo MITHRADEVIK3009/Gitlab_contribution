@@ -114,7 +114,12 @@ end
 
 def stub_gdk_yaml(yaml)
   config = GDK::Config.new(yaml: yaml)
-  config.send(:assign_mtime!)
+  allow(GDK).to receive(:config) { config }
+end
+
+def stub_persisted_gdk_yaml(yaml)
+  config = GDK::Config.load_from_file
+  config.instance_variable_set(:@yaml, yaml)
   allow(GDK).to receive(:config) { config }
 end
 
@@ -125,7 +130,6 @@ end
 
 def stub_pg_bindir
   allow_any_instance_of(GDK::PostgresqlUpgrader).to receive(:bin_path).and_return('/usr/local/bin')
-  stub_gdk_yaml({})
 end
 
 def stub_tty(state)

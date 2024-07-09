@@ -20,20 +20,6 @@ module GDK
       def settings_klass
         ::GDK::ConfigExample::Settings
       end
-
-      private
-
-      def load_yaml!
-        # Override some settings which would otherwise be auto-detected
-        {
-          'username' => 'git',
-          'git_repositories' => [],
-          'restrict_cpu_count' => -1,
-          'postgresql' => {
-            'bin_dir' => '/usr/local/bin'
-          }
-        }
-      end
     end
 
     # Environment stubbed GDK::ConfigSettings subclass
@@ -47,5 +33,19 @@ module GDK
 
     # Avoid messing up the superclass (i.e. `GDK::Config`)
     @attributes = superclass.attributes.dup
+
+    def initialize
+      # Override some settings which would otherwise be auto-detected
+      yaml = {
+        'username' => 'git',
+        'git_repositories' => [],
+        'restrict_cpu_count' => -1,
+        'postgresql' => {
+          'bin_dir' => '/usr/local/bin'
+        }
+      }
+
+      super(yaml: yaml)
+    end
   end
 end

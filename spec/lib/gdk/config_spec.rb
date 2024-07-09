@@ -478,7 +478,7 @@ RSpec.describe GDK::Config do
       let(:raw_yaml) { "---\ngdk:\n  debug" }
 
       it 'raises an exception' do
-        expect { described_class.new.gdk.validate! }.to raise_error(/undefined method `fetch' for "debug":String/)
+        expect { described_class.load_from_file.gdk.validate! }.to raise_error(/undefined method `fetch' for "debug":String/)
       end
     end
 
@@ -486,7 +486,7 @@ RSpec.describe GDK::Config do
       let(:raw_yaml) { "---\ngdk:\n  debug: fals" }
 
       it 'raises an exception' do
-        expect { described_class.new.gdk.validate! }.to raise_error(/Value 'fals' for setting 'gdk.debug' is not a valid bool/)
+        expect { described_class.load_from_file.gdk.validate! }.to raise_error(/Value 'fals' for setting 'gdk.debug' is not a valid bool/)
       end
     end
   end
@@ -500,7 +500,7 @@ RSpec.describe GDK::Config do
       let(:raw_yaml) { "---\nrestrict_cpu_count: 4" }
 
       it 'returns the value' do
-        expect(described_class.new['restrict_cpu_count'].to_s).to eq('4')
+        expect(described_class.load_from_file['restrict_cpu_count'].to_s).to eq('4')
       end
     end
 
@@ -508,7 +508,7 @@ RSpec.describe GDK::Config do
       let(:raw_yaml) { "---\ngdk:\n  debug: true" }
 
       it 'is not designed to return a value' do
-        expect(described_class.new['gdk.debug'].to_s).to eq('')
+        expect(described_class.load_from_file['gdk.debug'].to_s).to eq('')
       end
     end
   end

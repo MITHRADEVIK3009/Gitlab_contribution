@@ -20,6 +20,10 @@ module GDK
     class << self
       attr_accessor :attributes
 
+      def load_from_file
+        Persisted.new(self)
+      end
+
       def anything(key, &blk)
         def_attribute(key, ConfigType::Anything, &blk)
       end
@@ -74,10 +78,10 @@ module GDK
       end
     end
 
-    def initialize(key: nil, parent: nil, yaml: nil)
+    def initialize(yaml: {}, key: nil, parent: nil)
+      @yaml = yaml
       @key = key
       @parent = parent
-      @yaml = yaml || load_yaml!
     end
 
     def validate!
@@ -170,18 +174,6 @@ module GDK
       end
     end
 
-    def save_yaml!
-      if file_defined_and_exists? && File.mtime(self.class::FILE) != @__yaml_mtime # rubocop:disable Style/IfUnlessModifier
-        raise YamlModified, "Config YAML has been modified since it was loaded. Reload it before saving"
-      end
-
-      Backup.new(self.class::FILE).backup! if file_defined_and_exists?
-      File.write(self.class::FILE, dump!(user_only: true).to_yaml)
-      assign_mtime!
-
-      nil
-    end
-
     def config_file_protected?(target)
       return false if gdk.overwrite_changes
 
@@ -210,10 +202,6 @@ module GDK
     end
 
     alias_method :value, :itself
-
-    def reload
-      @yaml = load_yaml!
-    end
 
     # Provide a shorter form for `config.setting.enabled` as `config.setting?`
     def method_missing(method_name, *args, &blk)
@@ -258,21 +246,49 @@ module GDK
       fetch(chopped_name, nil)&.fetch(:enabled, nil)
     end
 
-    def load_yaml!
-      return {} unless file_defined_and_exists?
+    # This module contains methods to read and write a config file.
+    module Persisted
+      def self.new(klass)
+        config = klass.new
+        config.extend Persisted
+        config.load_yaml!
+        config
+      end
 
-      assign_mtime!
+      def load_yaml!
+        return unless file_exist?
 
-      raw_yaml = File.read(self.class::FILE)
-      YAML.safe_load(raw_yaml) || {}
-    end
+        assign_mtime!
 
-    def assign_mtime!
-      @__yaml_mtime = File.mtime(self.class::FILE)
-    end
+        raw_yaml = File.read(self.class::FILE)
+        @yaml = YAML.safe_load(raw_yaml) || {}
+      end
 
-    def file_defined_and_exists?
-      defined?(self.class::FILE) && File.exist?(self.class::FILE)
+      def reload
+        load_yaml!
+      end
+
+      def save_yaml!
+        if file_exist? && File.mtime(self.class::FILE) != @__yaml_mtime # rubocop:disable Style/IfUnlessModifier
+          raise YamlModified, "Config YAML has been modified since it was loaded. Reload it before saving"
+        end
+
+        Backup.new(self.class::FILE).backup! if file_exist?
+        File.write(self.class::FILE, dump!(user_only: true).to_yaml)
+        assign_mtime! if file_exist?
+
+        nil
+      end
+
+      private
+
+      def assign_mtime!
+        @__yaml_mtime = File.mtime(self.class::FILE)
+      end
+
+      def file_exist?
+        File.exist?(self.class::FILE)
+      end
     end
   end
 end

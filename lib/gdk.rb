@@ -88,14 +88,6 @@ module GDK
     @config ||= GDK::Config.new
   end
 
-  def self.puts_separator(msg = nil)
-    GDK::Output.puts('-------------------------------------------------------')
-    return unless msg
-
-    GDK::Output.puts(msg)
-    puts_separator
-  end
-
   # Return the path to the GDK base path
   #
   # @return [Pathname] path to GDK base directory

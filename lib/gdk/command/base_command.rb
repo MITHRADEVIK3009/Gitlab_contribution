@@ -39,7 +39,8 @@ module GDK
       end
 
       def display_help_message
-        GDK.puts_separator <<~HELP_MESSAGE
+        GDK::Output.divider(length: 55)
+        GDK::Output.puts <<~HELP_MESSAGE
           You can try the following that may be of assistance:
 
           - Run 'gdk doctor'.
@@ -52,6 +53,7 @@ module GDK
           - Run 'gdk reset-data' if appropriate.
           - Run 'gdk pristine' which will restore your GDK to a pristine state.
         HELP_MESSAGE
+        GDK::Output.divider(length: 55)
       end
 
       def print_ready_message

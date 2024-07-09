@@ -1,6 +1,8 @@
 ---
 include:
   - local: .gitlab/ci/cng/main.gitlab-ci.yml
+    inputs:
+      cng_path: 'build/CNG-mirror'
   - project: 'gitlab-org/quality/pipeline-common'
     ref: master
     file: ci/base.gitlab-ci.yml

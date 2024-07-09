@@ -85,7 +85,7 @@ module GDK
   end
 
   def self.config
-    @config ||= GDK::Config.new
+    @config ||= GDK::Config.load_from_file
   end
 
   # Return the path to the GDK base path

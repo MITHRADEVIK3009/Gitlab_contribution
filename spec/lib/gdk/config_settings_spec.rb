@@ -146,7 +146,7 @@ RSpec.describe GDK::ConfigSettings do
       end
     end
 
-    subject(:config) { test_klass.new }
+    subject(:config) { test_klass.load_from_file }
 
     it 'can read a setting' do
       expect(config.bar).to eq('hello')
@@ -366,7 +366,7 @@ RSpec.describe GDK::ConfigSettings do
         end
       end
 
-      subject(:config) { test_klass.new }
+      subject(:config) { test_klass.load_from_file }
 
       it 'saves to file' do
         expect(File).to receive(:write).and_call_original
@@ -385,7 +385,7 @@ RSpec.describe GDK::ConfigSettings do
       end
 
       context 'when YAML was modified out of band' do
-        let(:other_config) { test_klass.new }
+        let(:other_config) { test_klass.load_from_file }
 
         before do
           config # load the config

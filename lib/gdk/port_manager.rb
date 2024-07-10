@@ -55,6 +55,8 @@ module GDK
       9009 => 'clickhouse_interserver',
       9090 => 'prometheus',
       9091 => 'snowplow_micro',
+      9095 => 'gitlab_topology_service_grpc',
+      9096 => 'gitlab_topology_service_rest',
       9122 => 'gitlab_shell_exporter',
       9229 => 'workhorse_exporter',
       9236 => 'gitaly_exporter',

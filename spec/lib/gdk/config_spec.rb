@@ -3625,6 +3625,18 @@ RSpec.describe GDK::Config do
         expect(config.gitlab_topology_service.enabled).to be(false)
       end
     end
+
+    describe '#grpc_port' do
+      it 'defaults to 9095' do
+        expect(config.gitlab_topology_service.grpc_port).to eq(9095)
+      end
+    end
+
+    describe '#rest_port' do
+      it 'defaults to 9096' do
+        expect(config.gitlab_topology_service.rest_port).to eq(9096)
+      end
+    end
   end
 
   describe 'openbao' do

@@ -207,6 +207,8 @@ gitlab_spamcheck:
 gitlab_topology_service:
   auto_update: true
   enabled: false
+  grpc_port: 9095
+  rest_port: 9096
 gitlab_ui:
   auto_update: true
   enabled: false

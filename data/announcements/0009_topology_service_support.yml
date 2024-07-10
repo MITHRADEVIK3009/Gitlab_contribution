@@ -1,0 +1,14 @@
+---
+header: GDK now supports Topology Service
+body: |
+  Topology Service is now available. To enable it, simply add the following lines to your `gdk.yml` file:
+  ```
+  gitlab_topology_service:
+    enabled: true
+  ```
+
+  or run `gdk config set gitlab_topology_service.enabled true`
+
+  After adding these lines, please run `gdk reconfigure` to apply the changes.
+
+  For more details, see https://gitlab.com/gitlab-org/gitlab/-/issues/469084.

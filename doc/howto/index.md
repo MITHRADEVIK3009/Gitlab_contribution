@@ -35,6 +35,7 @@ to learn how to contribute to GitLab.
 - [End to End Test Configuration](end_to_end_test_configuration.md)
 - [.gdkrc.custom](gdkrc.custom.md)
 - [GDK in Gitpod](gitpod.md)
+- [Git LFS](lfs.md)
 - [Git push options](git_push_options.md)
 - [GitLab AI Gateway](gitlab_ai_gateway.md)
 - [GitLab Geo](geo.md)

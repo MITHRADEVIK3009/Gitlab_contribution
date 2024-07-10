@@ -12,18 +12,6 @@ task 'dump_config' do
   puts GDK.config.dump_as_yaml
 end
 
-desc 'Generate an example config file with all the defaults'
-file 'gdk.example.yml' => 'clobber:gdk.example.yml' do |t|
-  require 'gdk/config_example'
-
-  begin
-    yaml = GDK::ConfigExample.new.dump_as_yaml
-    File.open(t.name, File::CREAT | File::TRUNC | File::WRONLY).write(yaml)
-  rescue TypeError => e
-    GDK::Output.abort(e)
-  end
-end
-
 desc 'Regenerate all config files from scratch'
 task reconfigure: [:all]
 
@@ -90,6 +78,7 @@ end
 tasks = GDK::TaskHelpers::ConfigTasks.instance
 
 # Template tasks
+tasks.add_template(name: 'gdk.example.yml', rake_dependencies: ['clobber:gdk.example.yml'], generate_makefile_target: false)
 tasks.add_template(name: 'Procfile')
 tasks.add_template(name: 'gitlab/config/cable.yml')
 tasks.add_template(name: 'gitlab/config/database.yml')
@@ -154,7 +143,7 @@ tasks.add_make_task(name: 'gitaly/praefect.config.toml')
 # Generate a file task for each template we manage
 tasks.template_tasks.each do |task|
   desc "Generate #{task.name}"
-  file task.name => [task.template, GDK::Config::FILE] do |t, args|
+  file task.name => [task.template, GDK::Config::FILE, *task.rake_dependencies] do |t, args|
     destination = args[:destination] || t.name
     GDK::Templates::ErbRenderer.new(t.source, **task.erb_extra_args).safe_render!(destination)
     task.post_render&.call(t)
@@ -165,7 +154,7 @@ desc 'Dynamically generate Make targets for Rake tasks'
 file 'support/makefiles/Makefile.config.mk' => Dir['lib/**/*'] do |t, _|
   GDK::Templates::ErbRenderer.new(
     'support/templates/makefiles/Makefile.config.mk.erb',
-    tasks: tasks.all_tasks
+    tasks: tasks.all_with_makefile_target
   ).safe_render!(t.name)
 end
 

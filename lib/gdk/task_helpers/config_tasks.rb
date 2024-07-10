@@ -3,14 +3,17 @@
 module GDK
   module TaskHelpers
     # A rake or make task
-    Task = Struct.new(:name, :make_dependencies, :template, :erb_extra_args, :post_render,
+    Task = Struct.new(:name, :make_dependencies, :rake_dependencies, :template,
+      :erb_extra_args, :post_render, :generate_makefile_target,
       :no_op_condition, :timed, keyword_init: true) do
       def initialize(attributes)
         super
 
+        self[:rake_dependencies] = attributes[:rake_dependencies] || []
         self[:make_dependencies] = (attributes[:make_dependencies] || []).join(' ')
         self[:template] ||= "support/templates/#{self[:name]}.erb"
         self[:erb_extra_args] ||= {}
+        self[:generate_makefile_target] = attributes.fetch(:generate_makefile_target, true)
         self[:timed] = false if self[:timed].nil?
       end
     end
@@ -42,6 +45,10 @@ module GDK
 
       def all_tasks
         template_tasks + make_tasks
+      end
+
+      def all_with_makefile_target
+        all_tasks.select(&:generate_makefile_target)
       end
     end
   end

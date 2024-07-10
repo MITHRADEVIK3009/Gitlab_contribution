@@ -10,8 +10,14 @@ This installation method is a simpler alternative to
 
 1. Run `gdk config set gitlab_ai_gateway.enabled true`.
 1. Run `gdk update`, which clones the AI Gateway repository to `<GDK-root>/gitlab-ai-gateway` and installs the dependencies.
+1. If you are running a self-managed instance and intend to use self-hosted models, make sure that you have the following environment variables configured:
 
-After the installation, continue [the rest of the setup](https://docs.gitlab.com/ee/development/ai_features/index.html#local-setup).
+   ```shell
+   CLOUD_CONNECTOR_SELF_SIGN_TOKENS=1 # Avoid setting up CDot for receiving a token for Cloud Connector features (e.g., air-gapped customers)
+   AI_GATEWAY_URL=URL
+   ```
+
+After the installation, continue [the rest of the setup](https://docs.gitlab.com/ee/development/ai_features/index.html).
 
 ## Start server
 

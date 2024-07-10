@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-$LOAD_PATH.unshift('./lib')
+$LOAD_PATH.unshift("#{__dir__}/lib")
 
 require 'fileutils'
 require 'rake/clean'

@@ -34,47 +34,6 @@ task 'gdk-config.mk' => 'support/templates/makefiles/gdk-config.mk.erb' do |t|
   puts t.name # Print the filename, so make can include it
 end
 
-desc 'Generate gitaly config toml'
-file 'gitaly/gitaly.config.toml' => ['support/templates/gitaly/gitaly.config.toml.erb'] do |t|
-  GDK::Templates::ErbRenderer.new(
-    t.source,
-    node: GDK.config.gitaly
-  ).safe_render!(t.name)
-
-  GDK.config.gitaly.__storages.each do |storage|
-    FileUtils.mkdir_p(storage.path)
-  end
-
-  FileUtils.mkdir_p(GDK.config.gitaly.log_dir)
-  FileUtils.mkdir_p(GDK.config.gitaly.runtime_dir)
-  FileUtils.mkdir_p(GDK.config.gdk_root.join('gitaly-custom-hooks'))
-end
-
-file 'gitaly/praefect.config.toml' => ['support/templates/gitaly/praefect.config.toml.erb'] do |t|
-  GDK::Templates::ErbRenderer.new(t.source).safe_render!(t.name)
-
-  GDK.config.praefect.__nodes.each_with_index do |node, _|
-    Rake::Task[node['config_file']].invoke
-  end
-end
-
-GDK.config.praefect.__nodes.each do |node|
-  desc "Generate gitaly config for #{node['storage']}"
-  file node['config_file'] => ['support/templates/gitaly/gitaly.config.toml.erb'] do |t|
-    GDK::Templates::ErbRenderer.new(
-      t.source,
-      node: node
-    ).safe_render!(t.name)
-
-    node.__storages.each do |storage|
-      FileUtils.mkdir_p(storage.path)
-    end
-
-    FileUtils.mkdir_p(node['log_dir'])
-    FileUtils.mkdir_p(node['runtime_dir'])
-  end
-end
-
 tasks = GDK::TaskHelpers::ConfigTasks.instance
 
 # Template tasks
@@ -92,6 +51,33 @@ tasks.add_template(name: 'gitlab/config/redis.shared_state.yml', template: 'supp
 tasks.add_template(name: 'gitlab/config/redis.trace_chunks.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :trace_chunks })
 tasks.add_template(name: 'gitlab/config/resque.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :shared_state })
 tasks.add_template(name: 'gitlab/config/session_store.yml', template: 'support/templates/gitlab/config/session_store.yml.erb')
+
+tasks.add_template(name: 'gitaly/gitaly.config.toml', erb_extra_args: { node: GDK.config.gitaly }, post_render: lambda do |_task|
+  GDK.config.gitaly.__storages.each do |storage|
+    FileUtils.mkdir_p(storage.path)
+  end
+
+  FileUtils.mkdir_p(GDK.config.gitaly.log_dir)
+  FileUtils.mkdir_p(GDK.config.gitaly.runtime_dir)
+  FileUtils.mkdir_p(GDK.config.gdk_root.join('gitaly-custom-hooks'))
+end)
+
+tasks.add_template(name: 'gitaly/praefect.config.toml', post_render: lambda do |_task|
+  GDK.config.praefect.__nodes.each_with_index do |node, _|
+    Rake::Task[node['config_file']].invoke
+  end
+end)
+
+GDK.config.praefect.__nodes.each do |node|
+  tasks.add_template(name: node['config_file'], template: 'support/templates/gitaly/gitaly.config.toml.erb', erb_extra_args: { node: node }, generate_makefile_target: false, post_render: lambda do |_task|
+    node.__storages.each do |storage|
+      FileUtils.mkdir_p(storage.path)
+    end
+
+    FileUtils.mkdir_p(node['log_dir'])
+    FileUtils.mkdir_p(node['runtime_dir'])
+  end)
+end
 
 if GDK.config.redis_cluster.enabled?
   tasks.add_template(name: 'gitlab/config/redis.rate_limiting.yml', template: 'support/templates/gitlab/config/redis.cluster.yml.erb')
@@ -137,8 +123,9 @@ tasks.add_template(name: 'consul/config.json', template: 'support/templates/cons
 tasks.add_make_task(name: 'gitlab-db-migrate', make_dependencies: ['ensure-databases-running'])
 tasks.add_make_task(name: 'preflight-checks', timed: true)
 tasks.add_make_task(name: 'preflight-update-checks', timed: true)
-tasks.add_make_task(name: 'gitaly/gitaly.config.toml')
-tasks.add_make_task(name: 'gitaly/praefect.config.toml')
+
+# This should be the last task.
+tasks.add_template(name: 'support/makefiles/Makefile.config.mk', template: 'support/templates/makefiles/Makefile.config.mk.erb', rake_dependencies: Dir['lib/**/*'], erb_extra_args: { tasks: tasks.all_with_makefile_target })
 
 # Generate a file task for each template we manage
 tasks.template_tasks.each do |task|
@@ -148,14 +135,6 @@ tasks.template_tasks.each do |task|
     GDK::Templates::ErbRenderer.new(t.source, **task.erb_extra_args).safe_render!(destination)
     task.post_render&.call(t)
   end
-end
-
-desc 'Dynamically generate Make targets for Rake tasks'
-file 'support/makefiles/Makefile.config.mk' => Dir['lib/**/*'] do |t, _|
-  GDK::Templates::ErbRenderer.new(
-    'support/templates/makefiles/Makefile.config.mk.erb',
-    tasks: tasks.all_with_makefile_target
-  ).safe_render!(t.name)
 end
 
 desc 'Show all the claimed ports'

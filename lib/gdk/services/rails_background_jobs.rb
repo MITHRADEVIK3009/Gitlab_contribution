@@ -8,9 +8,7 @@ module GDK
       end
 
       def command
-        %W[support/exec-cd gitlab
-          bin/background_jobs start_foreground
-          --timeout #{config.gitlab.rails_background_jobs.timeout}]
+        %(support/exec-cd gitlab bin/background_jobs start_foreground --timeout #{config.gitlab.rails_background_jobs.timeout})
       end
 
       def env

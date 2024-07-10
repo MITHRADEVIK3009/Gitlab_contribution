@@ -1,5 +1,6 @@
 ---
 table_name: bounties
+sharding_key: namespace_id
 classes:
 - Bounties::Bounty
 feature_categories:

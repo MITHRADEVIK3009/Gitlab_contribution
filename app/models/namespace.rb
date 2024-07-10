@@ -101,6 +101,7 @@ class Namespace < ApplicationRecord
   has_many :work_items, inverse_of: :namespace
   has_many :work_items_dates_source, inverse_of: :namespace, class_name: 'WorkItems::DatesSource'
   has_many :issues, inverse_of: :namespace
+  has_many :bounties, class_name: 'Bounties::Bounty'
 
   has_many :timelog_categories, class_name: 'TimeTracking::TimelogCategory'
   has_many :achievements, class_name: 'Achievements::Achievement'

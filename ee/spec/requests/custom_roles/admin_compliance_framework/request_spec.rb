@@ -27,6 +27,14 @@ RSpec.describe 'User with admin_compliance_framework custom role', feature_categ
       expect(response).to have_gitlab_http_status(:ok)
       expect(response).to render_template(:edit)
     end
+
+    it 'cannot update the group', :aggregate_failures do
+      expect do
+        put group_path(group), params: { group: { name: 'new-name' } }
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end.to not_change { group.reload.name }
+    end
   end
 
   describe ProjectsController do

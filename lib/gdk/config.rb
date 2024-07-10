@@ -69,6 +69,8 @@ module GDK
     settings :gitlab_topology_service do
       bool(:enabled) { false }
       bool(:auto_update) { true }
+      port(:grpc_port, 'gitlab_topology_service_grpc')
+      port(:rest_port, 'gitlab_topology_service_rest')
     end
 
     settings :telemetry do

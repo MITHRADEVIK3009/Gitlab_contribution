@@ -31,8 +31,8 @@ desc 'Generate all config files'
 task all: CONFIGS
 
 desc nil
-task 'clobber:gdk.example.yml' do |t|
-  Rake::Cleaner.cleanup_files([t.name])
+task 'clobber:gdk.example.yml' do |_t|
+  Rake::Cleaner.cleanup_files(['gdk.example.yml'])
 end
 
 file GDK::Config::FILE do |t|

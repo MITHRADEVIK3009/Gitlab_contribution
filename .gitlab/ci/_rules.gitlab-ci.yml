@@ -13,6 +13,9 @@
 .if-release-image: &if-release-image
   if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "gitpod-image-release"'
 
+.if-merge-request-expedited: &if-merge-request-expedited
+  if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline::expedited/'
+
 ####################
 # Changes patterns #
 ####################
@@ -92,6 +95,15 @@
   rules:
     - changes: *ruby-version-changes
 
+.rules:code-changes-verify:
+  rules:
+    - <<: *if-release-image
+      when: never
+    - <<: *if-merge-request-expedited
+      when: never
+    - <<: *if-default-branch-schedule
+    - changes: *code-changes
+
 .rules:code-changes:
   rules:
     - <<: *if-release-image
@@ -106,6 +118,8 @@
 .rules:gitpod-code-changes:
   rules:
     - <<: *if-release-image
+    - <<: *if-merge-request-expedited
+      when: never
     - <<: *if-merge-request
       changes: *gitpod-code-changes
 

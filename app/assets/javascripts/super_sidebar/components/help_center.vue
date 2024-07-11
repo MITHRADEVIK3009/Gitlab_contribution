@@ -1,5 +1,6 @@
 <script>
 import { GlBadge, GlButton, GlDisclosureDropdown, GlDisclosureDropdownGroup } from '@gitlab/ui';
+import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import GitlabVersionCheckBadge from '~/gitlab_version_check/components/gitlab_version_check_badge.vue';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { FORUM_URL, PROMO_URL } from 'jh_else_ce/lib/utils/url_utility';
@@ -44,6 +45,12 @@ export default {
     };
   },
   computed: {
+    showThirdPartyOffers() {
+      return Boolean(!this.preparedSidebarData.hideThirdPartyOffers);
+    },
+    preparedSidebarData() {
+      return convertObjectPropsToCamelCase(this.sidebarData);
+    },
     itemGroups() {
       return {
         versionCheck: {
@@ -51,7 +58,7 @@ export default {
             {
               text: this.$options.i18n.version,
               href: helpPagePath('update/index'),
-              version: `${this.sidebarData.gitlab_version.major}.${this.sidebarData.gitlab_version.minor}`,
+              version: `${this.preparedSidebarData.gitlabVersion.major}.${this.preparedSidebarData.gitlabVersion.minor}`,
               extraAttrs: {
                 ...this.trackingAttrs('version_help_dropdown'),
               },
@@ -69,19 +76,19 @@ export default {
             },
             {
               text: this.$options.i18n.support,
-              href: this.sidebarData.support_path,
+              href: this.preparedSidebarData.supportPath,
               extraAttrs: {
                 ...this.trackingAttrs('support'),
               },
             },
             {
               text: this.$options.i18n.docs,
-              href: this.sidebarData.docs_path,
+              href: this.preparedSidebarData.docsPath,
               extraAttrs: {
                 ...this.trackingAttrs('gitlab_documentation'),
               },
             },
-            !this.sidebarData.hide_third_party_offers && {
+            this.showThirdPartyOffers && {
               text: this.$options.i18n.plans,
               href: `${PROMO_URL}/pricing`,
               extraAttrs: {
@@ -124,12 +131,12 @@ export default {
               },
               shortcut: '?',
             },
-            this.sidebarData.display_whats_new && {
+            this.preparedSidebarData.displayWhatsNew && {
               text: this.$options.i18n.whatsnew,
               action: this.showWhatsNew,
               count:
                 this.showWhatsNewNotification &&
-                this.sidebarData.whats_new_most_recent_release_items_count,
+                this.preparedSidebarData.whatsNewMostRecentReleaseItemsCount,
               extraAttrs: {
                 'data-track-action': 'click_button',
                 'data-track-label': 'whats_new',
@@ -141,14 +148,16 @@ export default {
       };
     },
     updateSeverity() {
-      return this.sidebarData.gitlab_version_check?.severity;
+      return this.preparedSidebarData.gitlabVersionCheck?.severity;
     },
   },
   methods: {
     shouldShowWhatsNewNotification() {
+      // no idea why this.preparedSidebarData can't be used here
+      const localSidebarData = convertObjectPropsToCamelCase(this.sidebarData);
       if (
-        !this.sidebarData.display_whats_new ||
-        localStorage.getItem(STORAGE_KEY) === this.sidebarData.whats_new_version_digest
+        !localSidebarData.displayWhatsNew ||
+        localStorage.getItem(STORAGE_KEY) === localSidebarData.whatsNewVersionDigest
       ) {
         return false;
       }
@@ -157,13 +166,12 @@ export default {
 
     async showWhatsNew() {
       this.showWhatsNewNotification = false;
-
       if (!this.toggleWhatsNewDrawer) {
         const { default: toggleWhatsNewDrawer } = await import(
           /* webpackChunkName: 'whatsNewApp' */ '~/whats_new'
         );
         this.toggleWhatsNewDrawer = toggleWhatsNewDrawer;
-        this.toggleWhatsNewDrawer(this.sidebarData.whats_new_version_digest);
+        this.toggleWhatsNewDrawer(this.preparedSidebarData.whatsNewVersionDigest);
       } else {
         this.toggleWhatsNewDrawer();
       }
@@ -209,7 +217,7 @@ export default {
     </template>
 
     <gl-disclosure-dropdown-group
-      v-if="sidebarData.show_version_check"
+      v-if="preparedSidebarData.showVersionCheck"
       :group="itemGroups.versionCheck"
     >
       <template #list-item="{ item }">
@@ -228,7 +236,7 @@ export default {
 
     <gl-disclosure-dropdown-group
       :group="itemGroups.helpLinks"
-      :bordered="sidebarData.show_version_check"
+      :bordered="preparedSidebarData.showVersionCheck"
     />
 
     <gl-disclosure-dropdown-group :group="itemGroups.helpActions" bordered>

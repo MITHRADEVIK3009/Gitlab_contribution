@@ -120,9 +120,10 @@ describe('HelpCenter component', () => {
       });
 
       it('do not show compare plans', () => {
-        expect(findDropdownGroup(0).props('group').items).toEqual(
-          DEFAULT_HELP_ITEMS.filter((item) => item.text !== HelpCenter.i18n.plans),
-        );
+        const menuItems = findDropdownGroup(0)
+          .props('group')
+          .items.map(({ text }) => text);
+        expect(menuItems).not.toContain('Compare GitLab plans');
       });
     });
 

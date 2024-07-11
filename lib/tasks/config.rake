@@ -4,9 +4,6 @@ require_relative '../gdk'
 require_relative '../gdk/task_helpers'
 require 'rake/clean'
 
-CONFIGS = GDK::DIFFABLE_FILES
-CLOBBER.include(*CONFIGS)
-
 desc 'Dump the configured settings'
 task 'dump_config' do
   puts GDK.config.dump_as_yaml
@@ -14,9 +11,6 @@ end
 
 desc 'Regenerate all config files from scratch'
 task reconfigure: [:all]
-
-desc 'Generate all config files'
-task all: CONFIGS
 
 desc nil
 task 'clobber:gdk.example.yml' do |_t|
@@ -35,6 +29,12 @@ task 'gdk-config.mk' => 'support/templates/makefiles/gdk-config.mk.erb' do |t|
 end
 
 tasks = GDK::TaskHelpers::ConfigTasks.build
+configs = tasks.template_tasks.map(&:name)
+
+desc 'Generate all config files'
+task all: configs
+
+CLOBBER.include(*configs)
 
 # Generate a file task for each template we manage
 tasks.template_tasks.each do |task|

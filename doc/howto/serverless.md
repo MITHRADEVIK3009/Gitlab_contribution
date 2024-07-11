@@ -23,7 +23,7 @@ any steps in here.
   serverless applications so it's necessary that you own this domain name.
   Alternatively there are some
   [workarounds to avoid buying a domain name](#workarounds-to-avoid-buying-a-domain-name) below.
-1. Assuming you used a domain name that you own, you then need to setup a
+1. Assuming you used a domain name that you own, you then need to set up a
   wildcard DNS record that points to the IP address of the Knative Ingress.
   Once the IP address finishes fetching (usually a few minutes after Knative
   install finishes) then go to your DNS provider and set up a wildcard A record

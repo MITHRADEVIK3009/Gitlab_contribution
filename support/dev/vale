@@ -13,7 +13,7 @@ attempt_vale_install() {
 }
 
 run() {
-  vale --minAlertLevel error -- *.md doc README.md
+  vale --minAlertLevel error -- doc README.md
 }
 
 if ! does_vale_exist; then

@@ -48,11 +48,12 @@ ruby 3.2.3
 shellcheck 0.9.0
 
 # vale:
-#   3.4.2:
+#   3.6.1:
 #     - .tool-versions-gdk
+#   3.4.2:
 #     - https://gitlab.com/gitlab-org/gitlab-runner/-/raw/main/.tool-versions
 #
-vale 3.4.2
+vale 3.6.1 3.4.2
 
 # yarn:
 #   1.22.19:

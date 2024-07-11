@@ -5,7 +5,7 @@ This tutorial creates a commit with a self signed X.509 certificate which is ver
 
 ![Verified Commit](img/verified_commit.jpg)
 
-To setup self-signed X.509 certificates for signed commits in GDK follow the steps below.
+To set up self-signed X.509 certificates for signed commits in GDK follow the steps below.
 The commands can be run from any empty directory in the MacOS home folder unless otherwise specified.
 
 1. [Prerequisites](#prerequisites)

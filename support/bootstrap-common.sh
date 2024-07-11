@@ -267,6 +267,7 @@ configure_ruby_bundler_for_gitlab() {
       # https://gitlab.com/gitlab-org/ruby/gems/charlock_holmes, but
       # changed it's name to 'static_holmes' in the gemspec file.
       bundle config build.static_holmes "--enable-static"
+      bundle config build.charlock_holmes "--enable-static"
     fi
   )
 }

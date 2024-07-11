@@ -31,11 +31,15 @@ module GDK
       private
 
       def jobs
-        DIFFABLE_FILES.map do |file|
+        diffable_files.map do |file|
           Thread.new do
             Thread.current[:results] = ConfigDiff.new(file)
           end
         end
+      end
+
+      def diffable_files
+        GDK::TaskHelpers::ConfigTasks.build.template_tasks.map(&:name)
       end
 
       class ConfigDiff

@@ -7,4 +7,4 @@ require 'rake/clean'
 require 'gdk'
 require 'git/configure'
 
-Rake.add_rakelib 'lib/tasks'
+Rake.add_rakelib "#{__dir__}/lib/tasks"

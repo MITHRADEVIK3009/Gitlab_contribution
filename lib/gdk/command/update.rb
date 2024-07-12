@@ -27,7 +27,13 @@ module GDK
           # This ensures the next `make update` call works with the latest updates and instructions.
           GDK.make('self-update') if self_update?
 
-          GDK.make('update', env: update_env).success?
+          old_env = ENV.to_h
+          ENV.merge! update_env
+
+          run_rake_update
+        ensure
+          update_env.keys.map { |k| ENV.delete(k) }
+          ENV.merge! old_env
         end
       end
 
@@ -41,6 +47,15 @@ module GDK
 
       def update_env
         { 'PG_AUTO_UPDATE' => '1' }
+      end
+
+      def run_rake_update
+        Rake::Task[:update].invoke
+        true
+      rescue RuntimeError => e
+        puts e.inspect
+        GDK::Output.error(e)
+        false
       end
     end
   end

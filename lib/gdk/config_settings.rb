@@ -224,7 +224,7 @@ module GDK
       # Only the root should hold the PortManager
       return root.port_manager if parent
 
-      @port_manager ||= PortManager.new
+      @port_manager ||= PortManager.new_from_config(config: self)
     end
 
     private

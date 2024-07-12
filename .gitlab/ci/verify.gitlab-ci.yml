@@ -74,7 +74,7 @@ update:
   script:
     - run_timed_command "support/ci/verify-update"
   after_script:
-    - !reference ['.verify-job', after_script]
+    - !reference [".verify-job", after_script]
     - mv /home/gdk/gdk/$GITLAB_LAST_VERIFIED_SHA_PATH $GITLAB_LAST_VERIFIED_SHA_PATH
   artifacts:
     paths:
@@ -88,7 +88,7 @@ gitpod-docker-image:
   extends:
     - .docker:build-docker-in-docker
     - .rules:gitpod-code-changes
-  stage: !reference ['.verify-job', stage]
+  stage: !reference [".verify-job", stage]
   needs:
     - build-gitpod-workspace-image
   script:

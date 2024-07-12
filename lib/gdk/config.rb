@@ -597,6 +597,13 @@ module GDK
 
     settings :cells do
       bool(:enabled) { false }
+      integer(:port_offset) { 0 }
+      integer(:instance_count) { 0 }
+
+      settings_array :instances, size: -> { config.cells.instance_count } do |i|
+        string(:name) { "cell-#{i + 1}" }
+        string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }
+      end
 
       # postgresql_clusterwide setting is now deprecated
       settings :postgresql_clusterwide do

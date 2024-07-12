@@ -5,6 +5,9 @@ asdf:
   opt_out: false
 cells:
   enabled: false
+  instance_count: 0
+  instances: []
+  port_offset: 0
   postgresql_clusterwide:
     host: "/home/git/gdk/postgresql"
     port: 5432

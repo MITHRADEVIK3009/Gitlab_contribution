@@ -66,8 +66,15 @@ module GDK
 
     attr_reader :claimed_ports_and_services
 
-    def initialize
+    def self.new_from_config(config: GDK.config)
+      return GDK::CellsPortManager.new(config: config) if CellManager.are_we_in_a_cell?(config: config)
+
+      GDK::PortManager.new(config: config)
+    end
+
+    def initialize(config:)
       @claimed_ports_and_services = {}
+      @config = config
     end
 
     def claim(port, service_name)
@@ -89,10 +96,21 @@ module GDK
     end
 
     def default_port_for_service(name)
-      port = DEFAULT_PORTS_FOR_SERVICES.invert[name]
-      raise ServiceUnknownError, "Service '#{name}' is unknown, please add to GDK::PortManager::DEFAULT_PORTS_FOR_SERVICES" unless port
+      resolve_service(name)[:port]
+    end
 
-      port
+    protected
+
+    def resolve_service(name)
+      services = DEFAULT_PORTS_FOR_SERVICES.to_a
+      index = services.index { |service| service[1] == name }
+
+      raise ServiceUnknownError, "Service '#{name}' is unknown, please add to GDK::PortManager::DEFAULT_PORTS_FOR_SERVICES" unless index
+
+      {
+        index: index,
+        port: services[index][0]
+      }
     end
 
     private

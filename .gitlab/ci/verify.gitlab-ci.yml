@@ -3,7 +3,7 @@
 .verify-base-job:
   stage: verify
   extends:
-    - .rules:code-changes
+    - .rules:code-changes-verify
   image: ${VERIFY_IMAGE}
   before_script:
     - !reference [.default-before_script, before_script]

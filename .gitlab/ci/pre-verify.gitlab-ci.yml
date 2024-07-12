@@ -5,7 +5,7 @@ build-verify-image:
   extends:
     - .cached-job
     - .build-job
-    - .rules:code-changes
+    - .rules:code-changes-verify
   needs:
     - release-image
   script:

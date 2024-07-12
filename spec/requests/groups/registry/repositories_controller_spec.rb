@@ -3,18 +3,34 @@
 require 'spec_helper'
 
 RSpec.describe Groups::Registry::RepositoriesController, feature_category: :container_registry do
-  let_it_be(:group, reload: true) { create(:group) }
-  let_it_be(:user) { create(:user) }
+  let_it_be_with_reload(:group) { create(:group) }
+  let_it_be(:user) { create(:user, reporter_of: group) }
 
   before do
     stub_container_registry_config(enabled: true)
+    # Config in GitLab CI pipeline
+    # stub_container_registry_config(enabled: false, host: "example.com", port: nil, api_url: "http://localhost:5000/",
+    #   key: nil, issuer: nil,
+    #   host_port: "example.com", path: "/builds/gitlab-community/gitlab/shared/registry", notifications: [])
+
+    # Config locally
+    # stub_container_registry_config(enabled: true, host: "example.com", port: nil, api_url: "http://localhost:5000/",
+    #   key: 'spec/fixtures/x509_certificate_pk.key', issuer: nil,
+    #   host_port: "example.com", path: "/builds/gitlab-community/gitlab/shared/registry", notifications: [])
     stub_container_registry_tags(repository: :any, tags: [])
     stub_container_registry_info
-    group.add_reporter(user)
+
     login_as(user)
   end
 
   describe 'GET groups/:group_id/-/container_registries.json' do
+    subject do
+      get group_container_registries_path(group, format: :json)
+      response
+    end
+
+    it { is_expected.to have_gitlab_http_status(:ok) }
+
     it 'avoids N+1 queries' do
       project = create(:project, group: group)
       create(:container_repository, project: project)

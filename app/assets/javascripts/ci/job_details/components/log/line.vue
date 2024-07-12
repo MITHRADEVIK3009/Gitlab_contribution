@@ -84,7 +84,7 @@ export default {
               h(
                 'span',
                 {
-                  class: 'job-log-time',
+                  class: 'job-log-time max-lg:gl-hidden',
                 },
                 line.time,
               ),

@@ -81,7 +81,15 @@ module GDK
   # Do not remove because we need to support that use case where a new GDK binary
   # calls older GDK code.
   def self.main
+    setup_rake
+
     Command.run(ARGV)
+  end
+
+  def self.setup_rake
+    require 'rake'
+    Rake.application.init('rake', %W[--rakefile #{GDK.root}/Rakefile])
+    Rake.application.load_rakefile
   end
 
   def self.config

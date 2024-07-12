@@ -6,6 +6,7 @@ module GDK
     # This is a list of existing supported commands and their associated
     # implementation class
     COMMANDS = {
+      'cells' => -> { GDK::Command::Cells },
       'cleanup' => -> { GDK::Command::Cleanup },
       'clickhouse' => -> { GDK::Command::Clickhouse },
       'config' => -> { GDK::Command::Config },

@@ -2198,7 +2198,7 @@ RSpec.describe GDK::Config do
     end
 
     it 'uses managed port by default' do
-      default_port = GDK::PortManager.new.default_port_for_service('smartcard_nginx')
+      default_port = GDK::PortManager.new_from_config(config: config).default_port_for_service('smartcard_nginx')
       expect(config.smartcard.port).to eq(default_port)
     end
 

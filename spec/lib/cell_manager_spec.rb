@@ -1,0 +1,212 @@
+# frozen_string_literal: true
+
+RSpec.describe CellManager do
+  let(:cell_count) { 2 }
+  let(:enabled) { true }
+
+  subject { described_class.new }
+
+  before do
+    stub_gdk_yaml({
+      'cells' => {
+        'enabled' => enabled,
+        'instance_count' => cell_count
+      }
+    })
+  end
+
+  describe '.are_we_in_a_cell?' do
+    let(:in_a_cell?) { false }
+    let(:cell_count) { 0 }
+    let(:enabled) { false }
+
+    before do
+      if in_a_cell?
+        stub_gdk_yaml({
+          'cells' => { 'port_offset' => 10_000 }
+        })
+      end
+    end
+
+    it { expect(described_class.are_we_in_a_cell?(config: GDK.config)).to be(in_a_cell?) }
+
+    context 'in a cell' do
+      let(:in_a_cell?) { true }
+
+      it { expect(described_class.are_we_in_a_cell?(config: GDK.config)).to be(in_a_cell?) }
+    end
+  end
+
+  shared_examples 'does nothing when cells disabled' do |method, args = []|
+    context 'with cells disabled' do
+      let(:enabled) { false }
+
+      it 'does nothing' do
+        expect(Shellout).not_to receive(:new)
+        expect(GDK::Output).not_to receive(:error)
+
+        subject.method(method).call(*args)
+      end
+    end
+
+    context 'with no cell instances' do
+      let(:cell_count) { 0 }
+
+      it 'does nothing' do
+        expect(Shellout).not_to receive(:new)
+        expect(GDK::Output).not_to receive(:error)
+
+        subject.method(method).call(*args)
+      end
+    end
+  end
+
+  describe '#up' do
+    it_behaves_like 'does nothing when cells disabled', 'up'
+
+    # TODO
+  end
+
+  describe '#update' do
+    it_behaves_like 'does nothing when cells disabled', 'update'
+
+    context 'with cells enabled' do
+      it 'updates every cell' do
+        stub_cell_exists('cell-1')
+        stub_cell_exists('cell-2')
+
+        expect_gdk_shellout('cell-1', 'update')
+        expect_gdk_shellout('cell-2', 'update')
+
+        expect { subject.update }.to output(/Updating cell cell-1\n.*Updating cell cell-2/m).to_stdout
+      end
+
+      context 'when a cell does not exist' do
+        it 'prints an error' do
+          stub_cell_exists('cell-1')
+          stub_cell_exists('cell-2', exists: false)
+
+          expect_gdk_shellout('cell-1', 'update')
+
+          expect { subject.update }.to output(/Updating cell cell-1\n.*Updating cell cell-2/m).to_stdout.and output(/Cell cell-2 doesn’t exist yet, run `gdk cells up` first./).to_stderr
+        end
+      end
+
+      context 'when the first update fails' do
+        it 'skips subsequent updates' do
+          stub_cell_exists('cell-1')
+          stub_cell_exists('cell-2')
+
+          expect_gdk_shellout('cell-1', 'update', success: false)
+
+          expect { subject.update }.to output(/Updating cell cell-1\n$/).to_stdout
+        end
+      end
+    end
+  end
+
+  describe '#start' do
+    it_behaves_like 'does nothing when cells disabled', 'start'
+
+    context 'with cells enabled' do
+      it 'starts every cell' do
+        stub_cell_exists('cell-1')
+        stub_cell_exists('cell-2')
+
+        expect_gdk_shellout('cell-1', 'start')
+        expect_gdk_shellout('cell-2', 'start')
+
+        expect { subject.start }.to output("").to_stderr
+      end
+    end
+  end
+
+  describe '#stop' do
+    it_behaves_like 'does nothing when cells disabled', 'stop'
+
+    context 'with cells enabled' do
+      it 'stops every cell' do
+        stub_cell_exists('cell-1')
+        stub_cell_exists('cell-2')
+
+        expect_gdk_shellout('cell-1', 'stop')
+        expect_gdk_shellout('cell-2', 'stop')
+
+        expect { subject.stop }.to output("").to_stderr
+      end
+    end
+  end
+
+  describe '#run_in_cell' do
+    context 'with cells disabled' do
+      let(:enabled) { false }
+
+      it 'does nothing' do
+        expect(Shellout).not_to receive(:new)
+        expect(GDK::Output).not_to receive(:error)
+
+        subject.run_in_cell('cell-1', %w[config list])
+      end
+    end
+
+    context 'with no cell instances' do
+      let(:cell_count) { 0 }
+
+      it 'prints an error' do
+        expect(Shellout).not_to receive(:new)
+
+        expect { subject.run_in_cell('cell-1', %w[config list]) }.to output(
+          %r{Cell cell-1 not found. Check doc/howto/cells.md on how to add local cell instances.}
+        ).to_stderr
+      end
+    end
+
+    context 'with cells enabled' do
+      context 'with an unknown cell' do
+        it 'prints an error' do
+          stub_cell_exists('cell-2', exists: false)
+
+          expect(Shellout).not_to receive(:new)
+
+          expect { subject.run_in_cell('my-cell', %w[config list]) }.to output(
+            /Cell my-cell not found. Found: cell-1, cell-2./
+          ).to_stderr
+        end
+      end
+
+      context 'when the cell is not set up yet' do
+        it 'prints an error' do
+          stub_cell_exists('cell-2', exists: false)
+          expect(Shellout).not_to receive(:new)
+
+          expect { subject.run_in_cell('cell-2', %w[config list]) }.to output(
+            /Cell cell-2 doesn’t exist yet, run `gdk cells up` first./
+          ).to_stderr
+        end
+      end
+
+      it 'runs a command in the cell' do
+        stub_cell_exists('cell-2')
+        expect_gdk_shellout('cell-2', "config list")
+
+        subject.run_in_cell('cell-2', %w[config list])
+      end
+    end
+  end
+
+  private
+
+  def stub_cell_exists(cell_name, exists: true)
+    allow(Dir).to receive(:exist?).with(cell_dir(cell_name)).and_return(exists)
+  end
+
+  def expect_gdk_shellout(cell_name, arg_str, quiet: false, success: true)
+    sh = instance_double(Shellout, success?: success)
+    expect(Shellout).to receive(:new).with("gdk #{arg_str};", chdir: "#{CellManager::GDK_ROOT}/gitlab-cells/#{cell_name}").and_return(sh)
+    expect(sh).to receive(:execute).with(display_output: !quiet).and_return(true)
+  end
+
+  def cell_dir(cell_name)
+    "#{CellManager::GDK_ROOT}/gitlab-cells/#{cell_name}"
+  end
+end

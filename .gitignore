@@ -35,6 +35,7 @@
 /artifacts/
 /bootstrap-rails.log
 /builds
+/gitlab-cells/
 /charts-gitlab
 /clickhouse
 /consul/

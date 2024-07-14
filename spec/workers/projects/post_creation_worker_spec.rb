@@ -113,5 +113,53 @@ RSpec.describe Projects::PostCreationWorker, feature_category: :source_code_mana
         end
       end
     end
+
+    describe 'Jira Cloud App integration' do
+      context 'project is nil' do
+        let(:job_args) { [nil] }
+
+        it 'does not create jira cloud app integration' do
+          expect { subject }.not_to change { Integration.count }
+        end
+      end
+
+      context 'feature flag is disabled' do
+        stub_feature_flags(enable_jira_connect_configuration: false)
+
+        it 'does not create jira cloud app integration' do
+          expect { subject }.not_to change { Integration.count }
+        end
+      end
+
+      context 'jira_subscription_exists is false' do
+        let_it_be(:project) { create(:project) }
+
+        before do
+          allow(JiraConnectSubscriptions).to receive(:for_project).and_return([])
+        end
+
+        it 'does not create jira cloud app integration' do
+          expect { subject }.not_to change { Integration.count }
+        end
+      end
+
+      context 'when project has ancestor namespace associated through JiraConnectSubscription' do
+        let_it_be(:group) { create(:group) }
+        let_it_be(:project) { create(:project, namespace: group) }
+        let_it_be(:installation) { create(:jira_connect_installation) }
+
+        before do
+          create(:jira_connect_subscription, installation: installation, namespace: group)
+        end
+
+        it 'creates an Integrations::JiraCloudApp record', :aggregate_failures do
+          expect { subject }.to change { Integration.count }.by(1)
+
+          integration = project.jira_cloud_app_integration
+          expect(integration.active).to be true
+          expect(integration.persisted?).to be true
+        end
+      end
+    end
   end
 end

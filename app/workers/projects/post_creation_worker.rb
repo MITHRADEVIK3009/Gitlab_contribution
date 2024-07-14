@@ -18,6 +18,7 @@ module Projects
 
       create_prometheus_integration(project)
       create_incident_management_timeline_event_tags(project)
+      create_jira_cloud_app_integration(project)
     end
 
     private
@@ -46,6 +47,21 @@ module Projects
 
       project.save!
     rescue StandardError => e
+      Gitlab::ErrorTracking.track_exception(e, extra: { project_id: project.id })
+    end
+
+    def create_jira_cloud_app_integration(project)
+      return unless Feature.enabled?(:enable_jira_connect_configuration) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- flag must be global
+      return unless project.jira_subscription_exists?
+
+      integration = project.find_or_initialize_integration(::Integrations::JiraCloudApp.to_param)
+      integration.activate!
+      # If the service has already been inserted in the database, that
+      # means it came from a template, and there's nothing more to do.
+      return if integration.persisted?
+
+      integration.save!
+    rescue ActiveRecord::RecordInvalid => e
       Gitlab::ErrorTracking.track_exception(e, extra: { project_id: project.id })
     end
   end

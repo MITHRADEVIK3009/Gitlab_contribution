@@ -17,7 +17,9 @@ describe('WorkItemPrefetch component', () => {
   let wrapper;
 
   const getWorkItemQueryHandler = jest.fn().mockResolvedValue(workItemByIidResponseFactory());
-  const getGroupWorkItemQueryHandler = jest.fn().mockResolvedValue(groupWorkItemByIidResponseFactory());
+  const getGroupWorkItemQueryHandler = jest
+    .fn()
+    .mockResolvedValue(groupWorkItemByIidResponseFactory());
 
   Vue.use(VueApollo);
 
@@ -59,24 +61,20 @@ describe('WorkItemPrefetch component', () => {
   };
 
   it.each`
-    description                           | handlerType                      | isGroup
-    ${'prefetches work item query'}       | ${getWorkItemQueryHandler}       | ${false}
-    ${'prefetches group work item query'} | ${getGroupWorkItemQueryHandler}  | ${true}
-  `(
-    'triggers prefetching on hover',
-    async ({ handlerType , isGroup }) => {
-      createComponent({ isGroup });
+    description                           | handlerType                     | isGroup
+    ${'prefetches work item query'}       | ${getWorkItemQueryHandler}      | ${false}
+    ${'prefetches group work item query'} | ${getGroupWorkItemQueryHandler} | ${true}
+  `('triggers prefetching on hover', async ({ handlerType, isGroup }) => {
+    createComponent({ isGroup });
 
-      const triggerElement = wrapper.find('[data-testid="prefetch-trigger"]');
-      await triggerElement.trigger('mouseover');
+    const triggerElement = wrapper.find('[data-testid="prefetch-trigger"]');
+    await triggerElement.trigger('mouseover');
 
-      await waitForPromises();
-      await jest.advanceTimersByTime(DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
+    await waitForPromises();
+    await jest.advanceTimersByTime(DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
 
-      expect(handlerType).toHaveBeenCalled();
-    },
-  );
-
+    expect(handlerType).toHaveBeenCalled();
+  });
 
   it('clears prefetching on mouseleave', async () => {
     createComponent();

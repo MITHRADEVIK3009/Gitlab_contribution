@@ -39,9 +39,8 @@ export default {
   methods: {
     prefetchWorkItem() {
       this.prefetch = setTimeout(() => {
-        this.skipQuery = false
-      }, DEFAULT_DEBOUNCE_AND_THROTTLE_MS,
-      );
+        this.skipQuery = false;
+      }, DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
     },
     clearPrefetching() {
       if (this.prefetch) {
@@ -53,8 +52,8 @@ export default {
   render() {
     return this.$scopedSlots.default({
       prefetchWorkItem: this.prefetchWorkItem,
-      clearPrefetching: this.clearPrefetching
+      clearPrefetching: this.clearPrefetching,
     });
   },
-}
+};
 </script>

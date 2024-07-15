@@ -115,7 +115,7 @@ RSpec.describe GDK::Project::GitWorktree do
     end
 
     context 'when in gitlab-org/gitlab' do
-      let(:worktree_path) { GDK.root.join('gitlab') }
+      let(:worktree_path) { GDK.config.gdk_root.join('gitlab') }
       let(:expected_fetch_type) { :fast }
 
       subject { new_subject }

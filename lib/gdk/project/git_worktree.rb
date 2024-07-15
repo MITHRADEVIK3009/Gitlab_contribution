@@ -139,7 +139,7 @@ module GDK
       end
 
       def gitlab_repo?
-        worktree_path.to_s == GDK.root.join('gitlab').to_s
+        worktree_path.to_s == GDK.config.gitlab.dir.to_s
       end
     end
   end

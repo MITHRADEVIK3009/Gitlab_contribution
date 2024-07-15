@@ -50,7 +50,6 @@ RSpec.describe PagesDomain, feature_category: :pages do
         'a-reserved.com'      | true
         'a.b-reserved.com'    | true
         'reserved.com'        | true
-
         '123.456.789'         | false
         '0123123'             | false
         '_foo.com'            | false

@@ -20357,7 +20357,7 @@ msgstr ""
 msgid "Enter the code from your two-factor authenticator app. If you've lost your device, you can enter one of your recovery codes."
 msgstr ""
 
-msgid "Enter the domain name you want to use for your GitLab Pages site. For example, if you enter 'example.com', your pages site will be available at 'https://example.com'."
+msgid "Enter the domain name you want to use for your GitLab Pages site. For example, if you enter 'example.com', your site will be available at 'https://example.com'."
 msgstr ""
 
 msgid "Enter the following to confirm:"

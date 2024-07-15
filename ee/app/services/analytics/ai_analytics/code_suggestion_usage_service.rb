@@ -71,6 +71,8 @@ module Analytics
       def execute
         return feature_unavailable_error unless Gitlab::ClickHouse.enabled_for_analytics?(namespace)
 
+        return ServiceResponse.success(payload: {}) unless fields.present?
+
         ServiceResponse.success(payload: usage_data.symbolize_keys!)
       end
 

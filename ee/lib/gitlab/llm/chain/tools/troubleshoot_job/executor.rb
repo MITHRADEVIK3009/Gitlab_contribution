@@ -43,14 +43,17 @@ module Gitlab
 
                   Think step by step and try to determine why the job failed and explain it so that
                   any Software engineer could understand the root cause of the failure.
-                  Please provide an example fix under the heading "Example Fix".
+                  Add a heading where the explanation of the failure is under a section heading
+                  of H4 with the name "Root cause of failure".
+                  Please provide an example fix under the heading "Example Fix". The header
+                  "Example Fix" should be set with a section heading of H4.
                   Any code blocks in response should be formatted in markdown.
                 PROMPT
               )
             ].freeze
 
             SLASH_COMMANDS = {
-              '/rca' => {
+              '/troubleshoot' => {
                 description: 'Troubleshoot a job based on the logs.',
                 instruction: 'Troubleshoot the job log.',
                 instruction_with_input: "Troubleshoot the job log. Input: %<input>s."

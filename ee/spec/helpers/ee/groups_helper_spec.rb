@@ -229,14 +229,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#immediately_remove_group_message' do
-    subject { helper.immediately_remove_group_message(group) }
-
-    it 'returns the message related to immediate deletion' do
-      expect(subject).to match(/permanently remove.*#{group.path}.*immediately/)
-    end
-  end
-
   describe '#show_discover_group_security?' do
     using RSpec::Parameterized::TableSyntax
 
@@ -545,7 +537,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         before do
           stub_licensed_features(code_suggestions: true)
           stub_saas_features(gitlab_com_subscriptions: false)
-          stub_feature_flags(self_managed_code_suggestions: true)
         end
 
         it { expect(helper.show_usage_quotas_tab?(group, :code_suggestions)).to be_falsy }

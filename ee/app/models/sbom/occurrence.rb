@@ -7,12 +7,18 @@ module Sbom
     include IgnorableColumns
 
     belongs_to :component, optional: false
-    belongs_to :source_package
     belongs_to :component_version
     belongs_to :project, optional: false
     belongs_to :pipeline, class_name: 'Ci::Pipeline'
-    belongs_to :source
-    belongs_to :source_package, optional: true
+    belongs_to :source, # rubocop: disable Rails/InverseOf -- has_many not present on Sbom::Source
+      -> {
+        allow_cross_joins_across_databases(url: 'https://gitlab.com/groups/gitlab-org/-/epics/14116#identified-cross-joins')
+      }
+    belongs_to :source_package, # rubocop: disable Rails/InverseOf -- has_many not present on Sbom::SourcePackage
+      -> {
+        allow_cross_joins_across_databases(url: 'https://gitlab.com/groups/gitlab-org/-/epics/14116#identified-cross-joins')
+      },
+      optional: true
 
     has_many :occurrences_vulnerabilities,
       class_name: 'Sbom::OccurrencesVulnerability',
@@ -90,6 +96,7 @@ module Sbom
     end
 
     scope :unarchived, -> { where(archived: false) }
+    scope :by_pipeline_ids, ->(pipeline_ids) { where(pipeline_id: pipeline_ids) }
     scope :by_project_ids, ->(project_ids) { where(project_id: project_ids) }
     scope :by_uuids, ->(uuids) { where(uuid: uuids) }
     scope :for_namespace_and_descendants, ->(namespace) do
@@ -107,6 +114,7 @@ module Sbom
 
     scope :filter_by_source_packages, ->(source_packages) do
       where(source_package: source_packages)
+        .allow_cross_joins_across_databases(url: 'https://gitlab.com/groups/gitlab-org/-/epics/14116#identified-cross-joins')
     end
 
     scope :filter_by_component_names, ->(component_names) do
@@ -115,6 +123,7 @@ module Sbom
 
     scope :filter_by_source_types, ->(source_types) do
       left_outer_joins(:source).where(sbom_sources: { source_type: source_types })
+        .allow_cross_joins_across_databases(url: 'https://gitlab.com/groups/gitlab-org/-/epics/14116#identified-cross-joins')
     end
 
     scope :filter_by_search_with_component_and_group, ->(search, component_id, group) do
@@ -138,12 +147,12 @@ module Sbom
     end
     scope :with_project_route, -> { includes(project: :route).allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/420046") }
     scope :with_project_namespace, -> { includes(project: [namespace: :route]) }
-    scope :with_source, -> { includes(:source) }
+    scope :with_source, -> { includes(:source).allow_cross_joins_across_databases(url: 'https://gitlab.com/groups/gitlab-org/-/epics/14116#identified-cross-joins') }
     scope :with_version, -> { includes(:component_version) }
     scope :with_pipeline_project_and_namespace, -> { preload(pipeline: { project: :namespace }) }
     scope :with_vulnerabilities, -> { preload(:vulnerabilities) }
     scope :with_component_source_version_and_project, -> do
-      includes(:component, :source, :component_version, :project)
+      includes(:component, :source, :component_version, :project).allow_cross_joins_across_databases(url: 'https://gitlab.com/groups/gitlab-org/-/epics/14116#identified-cross-joins')
     end
     scope :filter_by_non_nil_component_version, -> { where.not(component_version: nil) }
 

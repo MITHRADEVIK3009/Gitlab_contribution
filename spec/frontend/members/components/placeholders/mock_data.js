@@ -37,7 +37,7 @@ const createMockSourceUser = (index, { status, reassignToUser = false } = {}) =>
 
 export const mockSourceUsers = [
   createMockSourceUser(1, {
-    status: 'PENDING_ASSIGNMENT',
+    status: 'PENDING_REASSIGNMENT',
   }),
   createMockSourceUser(2, {
     status: 'AWAITING_APPROVAL',
@@ -109,13 +109,26 @@ export const mockKeepAsPlaceholderMutationResponse = {
     },
   },
 };
+export const mockResendNotificationMutationResponse = {
+  data: {
+    importSourceUserResendNotification: {
+      errors: [],
+      importSourceUser: {
+        ...mockSourceUsers[0],
+        status: 'AWAITING_APPROVAL',
+        reassignToUser: createMockReassignUser(1),
+      },
+      __typename: 'ImportSourceUserResendNotificationPayload',
+    },
+  },
+};
 export const mockCancelReassignmentMutationResponse = {
   data: {
     importSourceUserCancelReassignment: {
       errors: [],
       importSourceUser: {
         ...mockSourceUsers[0],
-        status: 'PENDING_ASSIGNMENT',
+        status: 'PENDING_REASSIGNMENT',
       },
       __typename: 'ImportSourceUserCancelReassignmentPayload',
     },

@@ -4,7 +4,12 @@ import MergeTrainsTable from 'ee/ci/merge_trains/components/merge_trains_table.v
 import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
 import { DEFAULT_CURSOR } from 'ee/ci/merge_trains/constants';
-import { activeTrain, trainWithPagination } from '../mock_data';
+import {
+  activeTrain,
+  mergedTrain,
+  trainWithPagination,
+  trainWitoutPermissions,
+} from '../mock_data';
 
 describe('MergeTrainsTable', () => {
   let wrapper;
@@ -29,7 +34,8 @@ describe('MergeTrainsTable', () => {
   const findMrLink = () => wrapper.findComponent(GlLink);
   const findUserAvatar = () => wrapper.findComponent(UserAvatarLink);
   const findKeysetPagination = () => wrapper.findComponent(GlKeysetPagination);
-  const findAddedToTrainText = () => wrapper.findByTestId('added-to-train-text');
+  const findTimeAgoTrainText = () => wrapper.findByTestId('timeago-train-text');
+  const findRemoveButton = () => wrapper.findByTestId('remove-car-button');
 
   describe('defaults', () => {
     beforeEach(() => {
@@ -54,7 +60,8 @@ describe('MergeTrainsTable', () => {
     });
 
     it('displays added to train text', () => {
-      expect(findAddedToTrainText().exists()).toBe(true);
+      expect(findTimeAgoTrainText().text()).toContain('Added');
+      expect(findTimeAgoTrainText().exists()).toBe(true);
     });
 
     it('displays user avatar', () => {
@@ -71,6 +78,18 @@ describe('MergeTrainsTable', () => {
 
     it('does not display pagination', () => {
       expect(findKeysetPagination().exists()).toBe(false);
+    });
+  });
+
+  describe('with merged cars', () => {
+    it('displays merged by text', () => {
+      createComponent({
+        train: mergedTrain.data.project.mergeTrains.nodes[0],
+        cursor: DEFAULT_CURSOR,
+      });
+
+      expect(findTimeAgoTrainText().text()).toContain('Merged');
+      expect(findTimeAgoTrainText().exists()).toBe(true);
     });
   });
 
@@ -110,6 +129,37 @@ describe('MergeTrainsTable', () => {
       expect(wrapper.emitted('pageChange')).toEqual([
         [{ after: expectedAfter, before: null, first: 20, last: null }],
       ]);
+    });
+  });
+
+  describe('permissions', () => {
+    it('does display remove button on active tab with permissions', () => {
+      createComponent({
+        train: trainWithPagination.data.project.mergeTrains.nodes[0],
+        cursor: DEFAULT_CURSOR,
+        isActiveTab: true,
+      });
+
+      expect(findRemoveButton().exists()).toBe(true);
+    });
+
+    it('does not display remove button on merged tab', () => {
+      createComponent({
+        train: trainWithPagination.data.project.mergeTrains.nodes[0],
+        cursor: DEFAULT_CURSOR,
+      });
+
+      expect(findRemoveButton().exists()).toBe(false);
+    });
+
+    it('does not display remove button on active tab without permissions', () => {
+      createComponent({
+        train: trainWitoutPermissions.data.project.mergeTrains.nodes[0],
+        cursor: DEFAULT_CURSOR,
+        isActiveTab: true,
+      });
+
+      expect(findRemoveButton().exists()).toBe(false);
     });
   });
 });

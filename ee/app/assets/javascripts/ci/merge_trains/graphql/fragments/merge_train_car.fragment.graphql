@@ -1,6 +1,7 @@
 fragment Car on MergeTrainCar {
   id
   createdAt
+  mergedAt
   mergeRequest {
     id
     title
@@ -20,5 +21,8 @@ fragment Car on MergeTrainCar {
     avatarUrl
     name
     webPath
+  }
+  userPermissions {
+    deleteMergeTrainCar
   }
 }

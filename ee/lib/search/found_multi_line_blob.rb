@@ -2,5 +2,5 @@
 
 module Search
   FoundMultiLineBlob = Struct.new(:path, :chunks, :file_url, :blame_url, :match_count_total, :match_count,
-    :project_path)
+    :project_path, keyword_init: true)
 end

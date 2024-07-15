@@ -692,6 +692,8 @@ module EE
 
       rule { combined_project_analytics_dashboards_enabled }.enable :read_combined_project_analytics_dashboards
 
+      rule { combined_project_analytics_dashboards_enabled & can?(:read_cycle_analytics) }.enable :read_project_level_value_stream_dashboard_overview_counts
+
       rule { can?(:read_project) & requirements_available }.enable :read_requirement
 
       rule { requirements_available & (reporter | admin) }.policy do
@@ -910,20 +912,16 @@ module EE
         enable :enable_pre_receive_secret_detection
       end
 
-      condition(:container_scanning_for_registry_available) do
-        ::Feature.enabled?(:container_scanning_for_registry_flag, @subject)
-      end
-
-      rule { container_scanning_for_registry_available & can?(:maintainer_access) }.policy do
+      rule { can?(:maintainer_access) }.policy do
         enable :enable_container_scanning_for_registry
       end
 
-      condition(:start_duo_workflows_available) do
-        ::Feature.enabled?(:start_duo_workflows, @user)
+      condition(:duo_workflow_available) do
+        ::Feature.enabled?(:duo_workflow, @user)
       end
 
-      rule { start_duo_workflows_available & can?(:developer_access) }.policy do
-        enable :start_duo_workflows
+      rule { duo_workflow_available & can?(:developer_access) }.policy do
+        enable :duo_workflow
       end
 
       rule { custom_role_enables_admin_web_hook }.policy do

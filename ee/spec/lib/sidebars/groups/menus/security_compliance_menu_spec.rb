@@ -37,7 +37,7 @@ RSpec.describe Sidebars::Groups::Menus::SecurityComplianceMenu, feature_category
     subject { menu.title }
 
     specify do
-      is_expected.to eq 'Security and Compliance'
+      is_expected.to eq 'Security and compliance'
     end
 
     context 'when menu does not have any menu items' do
@@ -180,7 +180,7 @@ RSpec.describe Sidebars::Groups::Menus::SecurityComplianceMenu, feature_category
       end
     end
 
-    describe 'Audit Events' do
+    describe 'Audit events' do
       let(:item_id) { :audit_events }
 
       context 'when audit_events feature is enabled' do

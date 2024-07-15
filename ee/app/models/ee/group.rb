@@ -261,14 +261,6 @@ module EE
       ::Feature.enabled?(:epic_and_work_item_associations_unification, self, type: :wip)
     end
 
-    def epic_and_work_item_notes_unification_enabled?
-      ::Feature.enabled?(:epic_and_work_item_notes_unification, self, type: :wip)
-    end
-
-    def epic_and_work_item_labels_unification_enabled?
-      ::Feature.enabled?(:epic_and_work_item_labels_unification, self, type: :wip)
-    end
-
     override :supports_saved_replies?
     def supports_saved_replies?
       ::Feature.enabled?(:group_saved_replies_flag, self, type: :beta) && licensed_feature_available?(:group_saved_replies)
@@ -276,6 +268,11 @@ module EE
 
     def licensed_ai_features_available?
       licensed_feature_available?(:ai_features) || licensed_feature_available?(:ai_chat)
+    end
+
+    override :namespace_work_items_enabled?
+    def namespace_work_items_enabled?
+      super || (::Feature.enabled?(:work_item_epics, self, type: :beta) && licensed_feature_available?(:epics))
     end
 
     class_methods do

@@ -16,6 +16,23 @@ RSpec.describe Groups::AutocompleteService, feature_category: :groups_and_projec
     expect(labels.map(&extract_title)).to match_array(expected_labels.map(&extract_title))
   end
 
+  describe '#issues' do
+    let_it_be(:group_issue) { create(:work_item, :group_level, namespace: group) }
+    let_it_be(:epic_work_item) { create(:work_item, :epic, :group_level, namespace: group) }
+
+    context 'when licensed feature epics is available' do
+      before do
+        stub_licensed_features(epics: true)
+      end
+
+      it 'includes epic work item icon in list' do
+        issues = subject.issues.map(&:icon_name)
+
+        expect(issues).to include('issue-type-issue', 'issue-type-epic')
+      end
+    end
+  end
+
   describe '#labels_as_hash' do
     let!(:label1) { create(:group_label, group: group) }
     let!(:label2) { create(:group_label, group: group) }
@@ -123,6 +140,18 @@ RSpec.describe Groups::AutocompleteService, feature_category: :groups_and_projec
 
         expect(results.size).to eq(1)
         expect(results.first).to include(path: "/groups/#{group.full_path}/-/wikis/page1", slug: 'page1', title: 'page1')
+      end
+
+      it 'loads real title of the page from frontmatter if present' do
+        create(:wiki_page, wiki: wiki, title: 'page3', content: "---\ntitle: Real title\n---\ncontent3")
+
+        service = described_class.new(group, user)
+        allow(service).to receive(:can?).and_return(true)
+
+        results = service.wikis
+
+        expect(results.size).to eq(2)
+        expect(results.last).to include(path: "/groups/#{group.full_path}/-/wikis/page3", slug: 'page3', title: 'Real title')
       end
     end
 

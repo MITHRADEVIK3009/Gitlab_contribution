@@ -613,6 +613,7 @@ class ProjectPolicy < BasePolicy
     enable :admin_project_aws
     enable :admin_secure_files
     enable :read_upload
+    enable :admin_upload
     enable :destroy_upload
     enable :admin_incident_management_timeline_event_tag
     enable :stop_environment
@@ -665,7 +666,10 @@ class ProjectPolicy < BasePolicy
     prevent(*create_read_update_admin_destroy(:merge_request))
   end
 
-  rule { pages_disabled }.prevent :read_pages_content
+  rule { pages_disabled }.policy do
+    prevent :read_pages_content
+    prevent(*create_read_update_admin_destroy(:pages))
+  end
 
   rule { issues_disabled & merge_requests_disabled }.policy do
     prevent(*create_read_update_admin_destroy(:label))

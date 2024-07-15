@@ -17,11 +17,6 @@ module Geo
     class << self
       extend ::Gitlab::Utils::Override
 
-      override :verification_feature_flag_enabled?
-      def verification_feature_flag_enabled?
-        true
-      end
-
       def model
         ::ContainerRepository
       end
@@ -31,7 +26,8 @@ module Geo
       # it's enabled in the config file Gitlab.config.geo.registry_replication.enabled
       #
       # rubocop:disable Style/IfUnlessModifier
-      def enabled?
+      override :replication_enabled?
+      def replication_enabled?
         if ::Gitlab::Geo.secondary?
           return super && Geo::ContainerRepositoryRegistry.replication_enabled?
         end
@@ -59,7 +55,9 @@ module Geo
 
     # Called by Gitlab::Geo::Replicator#consume
     def consume_event_updated(**params)
-      resync
+      return unless in_replicables_for_current_secondary?
+
+      sync
     end
 
     # Called by Gitlab::Geo::Replicator#consume
@@ -72,11 +70,10 @@ module Geo
       replicate_destroy(params)
     end
 
-    def resync
-      return unless in_replicables_for_current_secondary?
-
+    def sync
       Geo::ContainerRepositorySyncService.new(model_record).execute
     end
+    alias_method :resync, :sync # Backwards compatible with old docs, keep at least till 17.6
 
     override :deleted_params
     def deleted_params

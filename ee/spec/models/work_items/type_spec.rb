@@ -21,14 +21,14 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
 
     shared_examples 'work_item_type returning only licensed widgets' do
       let(:feature) { feature_widget.first }
-      let(:widgets) { feature_widget.last }
+      let(:widget_classes) { feature_widget.last }
 
       subject(:returned_widgets) { work_item_type.widgets(parent) }
 
       context 'when feature is available' do
         it 'returns the associated licensesd widget' do
-          widgets.each do |widget|
-            expect(returned_widgets).to include(widget)
+          widget_classes.each do |widget|
+            expect(returned_widgets.map(&:widget_class)).to include(widget)
           end
         end
       end
@@ -37,8 +37,8 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
         let(:disabled_features) { [feature] }
 
         it 'does not return the unlincensed widgets' do
-          widgets.each do |widget|
-            expect(returned_widgets).not_to include(widget)
+          widget_classes.each do |widget|
+            expect(returned_widgets.map(&:widget_class)).not_to include(widget)
           end
         end
       end
@@ -61,6 +61,62 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
         let(:parent) { project }
 
         it_behaves_like 'work_item_type returning only licensed widgets'
+      end
+    end
+  end
+
+  describe '.allowed_group_level_types' do
+    let_it_be(:group) { create(:group) }
+
+    subject { described_class.allowed_group_level_types(group) }
+
+    context 'when epic license is available' do
+      before do
+        stub_licensed_features(epics: true)
+      end
+
+      it 'returns supported types at group level' do
+        is_expected.to contain_exactly(*described_class.base_types.keys)
+      end
+
+      context 'when create_group_level_work_items is disabled and work_item_epics is enabled' do
+        before do
+          stub_feature_flags(create_group_level_work_items: false, work_item_epics: true)
+        end
+
+        it { is_expected.to contain_exactly('epic') }
+      end
+
+      context 'when create_group_level_work_items is enabled and work_item_epics is disabled' do
+        before do
+          stub_feature_flags(create_group_level_work_items: true, work_item_epics: false)
+        end
+
+        it { is_expected.to contain_exactly(*described_class.base_types.keys.excluding('epic')) }
+      end
+
+      context 'when create_group_level_work_items is disabled and work_item_epics is disabled' do
+        before do
+          stub_feature_flags(create_group_level_work_items: false, work_item_epics: false)
+        end
+
+        it { is_expected.to be_empty }
+      end
+    end
+
+    context 'when epic license is not available' do
+      before do
+        stub_licensed_features(epics: false)
+      end
+
+      it { is_expected.to contain_exactly(*described_class.base_types.keys.excluding('epic')) }
+
+      context 'when create_group_level_work_items is disabled' do
+        before do
+          stub_feature_flags(create_group_level_work_items: false, work_item_epics: false)
+        end
+
+        it { is_expected.to be_empty }
       end
     end
   end

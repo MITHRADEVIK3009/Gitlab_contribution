@@ -677,7 +677,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         project.project_feature.update!(security_and_compliance_access_level: access_level)
       end
 
-      context 'when "Security and Compliance" is disabled' do
+      context 'when "Security and compliance" is disabled' do
         let(:access_level) { Featurable::DISABLED }
 
         it { is_expected.to be_disallowed(:access_security_and_compliance) }
@@ -685,7 +685,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         it { is_expected.to be_disallowed(:read_vulnerability) }
       end
 
-      context 'when "Security and Compliance" is enabled' do
+      context 'when "Security and compliance" is enabled' do
         let(:access_level) { Featurable::PRIVATE }
 
         it { is_expected.to be_allowed(:access_security_and_compliance) }
@@ -3897,13 +3897,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     let(:current_user) { owner }
     let(:permissions) { [:read_on_demand_dast_scan, :create_on_demand_dast_scan, :edit_on_demand_dast_scan] }
 
-    where(:feature_available, :fips_enabled, :browser_based_ff_enabled, :allowed) do
-      false | false | false | false
-      false | false | true | false
-      true | false | false | true
-      true | false | true | true
-      true | true | false | false
-      true | true | true | true
+    where(:feature_available, :allowed) do
+      false | false
+      true | true
     end
 
     with_them do
@@ -3912,23 +3908,11 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           stub_licensed_features(security_on_demand_scans: feature_available)
         end
 
-        describe "when FIPS is #{params[:fips_enabled] ? 'enabled' : 'disabled'}" do
-          before do
-            allow(::Gitlab::FIPS).to receive(:enabled?).and_return(fips_enabled)
-          end
-
-          describe "when browser based on demand scan feature flag is #{params[:browser_based_ff_enabled] ? 'enabled' : 'disabled'}" do
-            before do
-              stub_feature_flags(dast_ods_browser_based_scanner: browser_based_ff_enabled)
-            end
-
-            it "on demand scan permissions are #{params[:allowed] ? 'allowed' : 'disallowed'}" do
-              if allowed
-                expect_allowed(*permissions)
-              else
-                expect_disallowed(*permissions)
-              end
-            end
+        it "on demand scan permissions are #{params[:allowed] ? 'allowed' : 'disallowed'}" do
+          if allowed
+            expect_allowed(*permissions)
+          else
+            expect_disallowed(*permissions)
           end
         end
       end
@@ -4091,23 +4075,23 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
   end
 
-  describe 'start_duo_workflows' do
-    where(:start_duo_workflows_feature_flag, :current_user, :match_expected_result) do
-      true  | ref(:owner)      | be_allowed(:start_duo_workflows)
-      true  | ref(:maintainer) | be_allowed(:start_duo_workflows)
-      true  | ref(:developer)  | be_allowed(:start_duo_workflows)
-      true  | ref(:guest)      | be_disallowed(:start_duo_workflows)
-      true  | ref(:non_member) | be_disallowed(:start_duo_workflows)
-      false | ref(:owner)      | be_disallowed(:start_duo_workflows)
-      false | ref(:maintainer) | be_disallowed(:start_duo_workflows)
-      false | ref(:developer)  | be_disallowed(:start_duo_workflows)
-      false | ref(:guest)      | be_disallowed(:start_duo_workflows)
-      false | ref(:non_member) | be_disallowed(:start_duo_workflows)
+  describe 'duo_workflow' do
+    where(:duo_workflow_feature_flag, :current_user, :match_expected_result) do
+      true  | ref(:owner)      | be_allowed(:duo_workflow)
+      true  | ref(:maintainer) | be_allowed(:duo_workflow)
+      true  | ref(:developer)  | be_allowed(:duo_workflow)
+      true  | ref(:guest)      | be_disallowed(:duo_workflow)
+      true  | ref(:non_member) | be_disallowed(:duo_workflow)
+      false | ref(:owner)      | be_disallowed(:duo_workflow)
+      false | ref(:maintainer) | be_disallowed(:duo_workflow)
+      false | ref(:developer)  | be_disallowed(:duo_workflow)
+      false | ref(:guest)      | be_disallowed(:duo_workflow)
+      false | ref(:non_member) | be_disallowed(:duo_workflow)
     end
 
     with_them do
       before do
-        stub_feature_flags(start_duo_workflows: start_duo_workflows_feature_flag)
+        stub_feature_flags(duo_workflow: duo_workflow_feature_flag)
       end
 
       it { is_expected.to match_expected_result }
@@ -4115,22 +4099,14 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   end
 
   describe 'enable_container_scanning_for_registry' do
-    where(:container_scanning_for_registry, :current_user, :match_expected_result) do
-      true  | ref(:owner)      | be_allowed(:enable_container_scanning_for_registry)
-      true  | ref(:maintainer) | be_allowed(:enable_container_scanning_for_registry)
-      true  | ref(:developer)  | be_disallowed(:enable_container_scanning_for_registry)
-      true  | ref(:non_member) | be_disallowed(:enable_container_scanning_for_registry)
-      false | ref(:owner)      | be_disallowed(:enable_container_scanning_for_registry)
-      false | ref(:maintainer) | be_disallowed(:enable_container_scanning_for_registry)
-      false | ref(:developer)  | be_disallowed(:enable_container_scanning_for_registry)
-      false | ref(:non_member) | be_disallowed(:enable_container_scanning_for_registry)
+    where(:current_user, :match_expected_result) do
+      ref(:owner)      | be_allowed(:enable_container_scanning_for_registry)
+      ref(:maintainer) | be_allowed(:enable_container_scanning_for_registry)
+      ref(:developer)  | be_disallowed(:enable_container_scanning_for_registry)
+      ref(:non_member) | be_disallowed(:enable_container_scanning_for_registry)
     end
 
     with_them do
-      before do
-        stub_feature_flags(container_scanning_for_registry_flag: container_scanning_for_registry)
-      end
-
       it { is_expected.to match_expected_result }
     end
   end

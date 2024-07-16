@@ -43,6 +43,8 @@ RSpec.describe GDK::Announcement do
 
     context 'when not already rendered' do
       it 'displays the announcement_double to stdout' do
+        expect(subject).to receive(:read_cache_file_contents!).once.and_call_original
+
         expect { subject.render }.to output(expected_output_regex).to_stdout
       end
     end
@@ -50,6 +52,8 @@ RSpec.describe GDK::Announcement do
     context 'when already rendered' do
       it 'displays nothing' do
         expect { subject.render }.to output(expected_output_regex).to_stdout
+
+        expect(subject).not_to receive(:read_cache_file_contents!)
 
         expect { subject.render }.to output('').to_stdout
       end

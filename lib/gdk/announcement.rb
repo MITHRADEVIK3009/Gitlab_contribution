@@ -21,7 +21,7 @@ module GDK
 
       @header = header
       @body = body
-      @cache_file_contents = read_cache_file_contents
+      read_cache_file_contents!
     end
 
     def render?
@@ -55,6 +55,8 @@ module GDK
     end
 
     def cache_announcement_rendered
+      read_cache_file_contents!
+
       cache_file_contents[announcement_unique_identifier] = true
 
       update_cached_file
@@ -73,8 +75,8 @@ module GDK
       @cache_file ||= config.__cache_dir.join('.gdk-announcements.yml')
     end
 
-    def read_cache_file_contents
-      cache_file.exist? ? YAML.safe_load(cache_file.read) : {}
+    def read_cache_file_contents!
+      @cache_file_contents = cache_file.exist? ? YAML.safe_load(cache_file.read) : {}
     end
   end
 end

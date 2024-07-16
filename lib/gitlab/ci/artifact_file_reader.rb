@@ -23,9 +23,12 @@ module Gitlab
         return unless job.artifacts_metadata
 
         metadata_entry = job.artifacts_metadata_entry(path)
-
-        if metadata_entry.total_size > max_archive_size_bytes
-          raise Error, "Artifacts archive for job `#{job.name}` is too large: max #{max_archive_size_in_mb}"
+        archive_size = metadata_entry.total_size
+        if archive_size > max_archive_size_bytes
+          raise Error,
+            "Artifacts archive for job `#{job.name}` is too large: " \
+              "#{ActiveSupport::NumberHelper.number_to_human_size(archive_size)} " \
+              "exceeds maximum of #{max_archive_size_in_mb}"
         end
 
         read_zip_file!(path)
@@ -37,7 +40,10 @@ module Gitlab
 
       def validate!
         if job.job_artifacts_archive.size > max_archive_size_bytes
-          raise Error, "Artifacts archive for job `#{job.name}` is too large: max #{max_archive_size_in_mb}"
+          raise Error,
+            "Artifacts archive for job `#{job.name}` is too large: " \
+              "#{ActiveSupport::NumberHelper.number_to_human_size(job.job_artifacts_archive.size)} " \
+              "exceeds maximum of #{max_archive_size_in_mb}"
         end
 
         unless job.artifacts_metadata?
@@ -63,7 +69,7 @@ module Gitlab
       end
 
       def max_archive_size_bytes
-        Gitlab::CurrentSettings.current_application_settings.max_artifact_archive_size_bytes
+        Gitlab::CurrentSettings.current_application_settings.max_artifacts_content_include_size
       end
 
       def max_archive_size_in_mb

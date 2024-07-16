@@ -10,8 +10,6 @@ The following categories relate to this issue:
 - [ ] ~"gdk-usability" - e.g. Improvements or suggestions around how the GDK functions.
 - [ ] ~"gdk-performance" - e.g. When a GDK action is slow or times out.
 
-<!-- Please add the selected labels to this issue, thanks ♥️ -->
-
 ## Steps to replicate (optional)
 
 <!-- Clear steps of how to replicate the issue. -->
@@ -28,6 +26,8 @@ The following categories relate to this issue:
 - Ruby version: ```<!-- output of `ruby --version` command -->```
 - GDK version: ```<!-- output of `git rev-parse --short HEAD` command -->```
 
-/label ~"Category:GDK" ~"Engineering Productivity" ~"type::feature" ~"feature::enhancement" 
+/label ~"Category:GDK" ~"Engineering Productivity" ~"type::feature" ~"feature::enhancement"
+
+<!-- Thanks for contributing to GDK ♥️ -->
 
 <!-- template sourced from https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.gitlab/issue_templates/Default.md -->

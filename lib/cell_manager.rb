@@ -58,6 +58,15 @@ class CellManager
     end
   end
 
+  def status
+    return unless enabled?
+
+    cells.all? do |cell|
+      GDK::Output.info(cell[:name])
+      run_in_cell(cell[:name], %w[status]).success?
+    end
+  end
+
   def run_in_cell(name, args, quiet: false)
     return Result.new(success?: false) unless enabled?
 

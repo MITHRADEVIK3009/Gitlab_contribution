@@ -8,10 +8,12 @@ module GDK
       def run(_ = [])
         Shellout.new(GDK::MAKE, 'touch-examples').run
 
-        # Iterate over each file from files Array and print any output to
-        # stderr that may have come from running `make <file>`.
-        #
-        results = jobs.filter_map { |x| x.join[:results] }
+        # We chdir because rake file tasks don't work with an absolute path
+        results = Dir.chdir(GDK.root) do
+          # Iterate over each file from files Array and print any output to
+          # stderr that may have come from running `make <file>`.
+          jobs.filter_map { |x| x.join[:results] }
+        end
 
         results.each do |diff|
           output = diff.output.to_s.chomp

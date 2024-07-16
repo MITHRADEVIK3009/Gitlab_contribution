@@ -15,6 +15,7 @@ RSpec.describe Gitlab::Ci::JwtV2, feature_category: :secrets_management do
   let(:pipeline) { build_stubbed(:ci_pipeline, ref: 'auto-deploy-2020-03-19') }
   let(:runner) { build_stubbed(:ci_runner) }
   let(:aud) { nil }
+  let(:sub_components) { [:project_path, :ref_type, :ref] }
   let(:target_audience) { nil }
 
   let(:build) do
@@ -27,7 +28,9 @@ RSpec.describe Gitlab::Ci::JwtV2, feature_category: :secrets_management do
     )
   end
 
-  subject(:ci_job_jwt_v2) { described_class.new(build, ttl: 30, aud: aud, target_audience: target_audience) }
+  subject(:ci_job_jwt_v2) do
+    described_class.new(build, ttl: 30, aud: aud, sub_components: sub_components, target_audience: target_audience)
+  end
 
   it { is_expected.to be_a Gitlab::Ci::Jwt }
 

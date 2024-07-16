@@ -59,7 +59,7 @@ module SidebarsHelper
       search: search_data,
       panel_type: panel_type,
       shortcut_links: shortcut_links,
-      hide_third_party_offers: Gitlab::CurrentSettings.hide_third_party_offers # ? true : false
+      hide_third_party_offers: Gitlab::CurrentSettings.hide_third_party_offers
     }
   end
 

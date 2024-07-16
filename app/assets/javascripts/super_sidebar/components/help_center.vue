@@ -160,6 +160,7 @@ export default {
 
     async showWhatsNew() {
       this.showWhatsNewNotification = false;
+
       if (!this.toggleWhatsNewDrawer) {
         const { default: toggleWhatsNewDrawer } = await import(
           /* webpackChunkName: 'whatsNewApp' */ '~/whats_new'

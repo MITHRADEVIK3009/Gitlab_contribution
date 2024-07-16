@@ -187,12 +187,12 @@ post-task:
 	@echo "${DIVIDER}"
 
 .PHONY: post-install-task
-post-install-task: display-announcement_doubles-for-user
+post-install-task:
 	$(Q)$(eval SUCCESS_MESSAGE := "Installed")
 	$(Q)$(MAKE) post-task SUCCESS_MESSAGE="$(SUCCESS_MESSAGE)"
 
 .PHONY: post-update-task
-post-update-task: display-announcement_doubles-for-user
+post-update-task:
 	$(Q)$(eval SUCCESS_MESSAGE := "Updated")
 	$(Q)$(MAKE) post-task SUCCESS_MESSAGE="$(SUCCESS_MESSAGE)"
 
@@ -261,10 +261,6 @@ ask-to-restart:
 	@echo
 	$(Q)support/ask-to-restart
 	@echo
-
-.PHONY: display-announcement_doubles-for-user
-display-announcement_doubles-for-user:
-	@support/announcements-display
 
 .PHONY: gdk-reconfigure-task
 gdk-reconfigure-task: touch-examples

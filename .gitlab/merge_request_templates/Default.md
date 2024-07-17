@@ -29,8 +29,6 @@ The following categories relate to this merge request:
 - [ ] ~"gdk-usability" - e.g. Improvements or suggestions around how the GDK functions.
 - [ ] ~"gdk-performance" - e.g. When a GDK action is slow or times out.
 
-<!-- Please add the selected labels to this merge request, thanks ♥️ -->
-
 ## Merge request checklist
 
 - [ ] This change is backward compatible. If not, please include steps to communicate to our users.
@@ -40,7 +38,9 @@ The following categories relate to this merge request:
 - [ ] `gdk doctor` test added, if needed.
 - [ ] Add the `~highlight` label if this MR should be included in the [`CHANGELOG.md`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/CHANGELOG.md).
 
-/label ~"Category:GDK" ~"Engineering Productivity" ~"type::feature" ~"feature::enhancement" 
+/label ~"Category:GDK" ~"Engineering Productivity" ~"type::feature" ~"feature::enhancement"
 /assign me
+
+<!-- Thanks for contributing to GDK ♥️ -->
 
 <!-- template sourced from https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.gitlab/merge_request_templates/Default.md -->

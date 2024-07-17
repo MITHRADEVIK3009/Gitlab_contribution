@@ -7,12 +7,34 @@ After setting up the main GDK instance, you can enable cells:
 1. [Enable the HTTP router](#enabling-the-http-router)
 1. Run `gdk config set cells.enabled true`
 1. Run `gdk config set cells.instance_count 1`
-1. Run `gdk cells up`
-1. Run `gdk start`
-1. Run `gdk cells start`
+1. Run `gdk cells up` to install the cell instance to the
+   `gitlab-cells/cell-1` directory and bootstrap the standard services.
 
-You can now visit `http://$(gdk config get hostname):$(gdk config get port)`
-in your browser.
+   Every time after you change `cells.instance_count` or `cells.instances`
+   in your `gdk.yml`, run `gdk cells up` to set them up.
+1. Run `gdk start` to start your main GDK instance.
+1. Run `gdk cells start` to start all cell instances:
+
+   ```shell
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/postgresql: (pid 16197) 1s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/redis: (pid 16213) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/praefect: (pid 16234) 1s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/praefect-gitaly-0: (pid 16235) 1s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/gitlab-http-router: (pid 16243) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/gitlab-workhorse: (pid 16244) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/rails-background-jobs: (pid 16245) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/rails-web: (pid 16247) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/sshd: (pid 16246) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/vite: (pid 16248) 0s, normally down
+
+   => GitLab available at http://127.0.0.1:12001.
+   =>   - Ruby: ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [arm64-darwin23].
+   =>   - Node.js: v20.12.2.
+   => The HTTP Router is available at http://127.0.0.1:12001.
+   ```
+
+To access the cell instance, you can now visit the URL that's shown in
+your terminal in your browser.
 
 ### Adding a cell instance
 

@@ -90,21 +90,31 @@ To create and register a local runner for your instance:
 
           The following instructions are for Mac OS.
 
-          1. Install both `docker` and `colima`, and start the `colima` process:
+          1. Option 1: Using Colima:
+             1. Install both `docker` and `colima`, and start the `colima` process:
 
-             ```shell
-             brew install docker colima
-             colima start
-             ```
+                ```shell
+                brew install docker colima
+                colima start
+                ```
 
-          1. [Link the Colima socket](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md#cannot-connect-to-the-docker-daemon-at-unixvarrundockersock-is-the-docker-daemon-running) to the default socket path:
+             1. [Link the Colima socket](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md#cannot-connect-to-the-docker-daemon-at-unixvarrundockersock-is-the-docker-daemon-running) to the default socket path:
 
-             ```shell
-             sudo ln -sf $HOME/.colima/default/docker.sock /var/run/docker.sock
-             ```
+                ```shell
+                sudo ln -sf $HOME/.colima/default/docker.sock /var/run/docker.sock
+                ```
 
-             NOTE:
-             You'll need to run `colima start` and create the above symlink whenever you restart your computer.
+                NOTE:
+                You'll need to run `colima start` and create the above symlink whenever you restart your computer.
+
+          1. Option 2: Using Rancher Desktop:
+             1. [Install Rancher Desktop](https://rancherdesktop.io/).
+             1. Start Rancher Desktop
+             1. Set the required `docker_host` context for the runner:
+
+                ```shell
+                gdk config set runner.docker_host "unix://$HOME/.rd/docker.sock"
+                ```
 
    - For `GitLab instance URL`, use`http://localhost:3000/`, or `http://<custom_IP_address>:3000/`
      if you customized your IP address.

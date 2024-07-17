@@ -61,6 +61,17 @@ RSpec.describe CellManager do
     end
   end
 
+  shared_examples 'prints error when cell is not set up' do |method, args = []|
+    let(:enabled) { true }
+    let(:cell_count) { 1 }
+
+    it 'prints an error to run "gdk cells up"', :hide_output do
+      expect(Dir).to receive(:exist?).with("#{CellManager::CELL_ROOT}/cell-1").and_return(false)
+      expect(GDK::Output).to receive(:error).with('Cell cell-1 doesn’t exist yet, run `gdk cells up` first.')
+      expect(subject.method(method).call(*args)).to be(false)
+    end
+  end
+
   describe '#up' do
     it_behaves_like 'does nothing when cells disabled', 'up'
 
@@ -69,6 +80,7 @@ RSpec.describe CellManager do
 
   describe '#update' do
     it_behaves_like 'does nothing when cells disabled', 'update'
+    it_behaves_like 'prints error when cell is not set up', 'update'
 
     context 'with cells enabled' do
       it 'updates every cell' do
@@ -107,6 +119,7 @@ RSpec.describe CellManager do
 
   describe '#start' do
     it_behaves_like 'does nothing when cells disabled', 'start'
+    it_behaves_like 'prints error when cell is not set up', 'start'
 
     context 'with cells enabled' do
       it 'starts every cell' do
@@ -123,6 +136,7 @@ RSpec.describe CellManager do
 
   describe '#stop' do
     it_behaves_like 'does nothing when cells disabled', 'stop'
+    it_behaves_like 'prints error when cell is not set up', 'stop'
 
     context 'with cells enabled' do
       it 'stops every cell' do

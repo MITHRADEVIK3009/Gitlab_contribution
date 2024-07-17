@@ -1190,6 +1190,10 @@ module GDK
       bool(:__available?) { GDK::Dependencies.asdf_available? }
     end
 
+    settings :mise do
+      bool(:enabled) { false }
+    end
+
     settings :packages do
       path(:__dpkg_deb_path) do
         if GDK::Machine.macos?

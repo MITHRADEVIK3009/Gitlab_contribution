@@ -9,30 +9,9 @@ module EE
         class_methods do
           extend ::Gitlab::Utils::Override
 
-          override :resolve_type
-          def resolve_type(object, context)
-            case object
-            when ::WorkItems::Widgets::Weight
-              ::Types::WorkItems::Widgets::WeightType
-            when ::WorkItems::Widgets::Status
-              ::Types::WorkItems::Widgets::StatusType
-            when ::WorkItems::Widgets::Iteration
-              ::Types::WorkItems::Widgets::IterationType
-            when ::WorkItems::Widgets::HealthStatus
-              ::Types::WorkItems::Widgets::HealthStatusType
-            when ::WorkItems::Widgets::Progress
-              ::Types::WorkItems::Widgets::ProgressType
-            when ::WorkItems::Widgets::RequirementLegacy
-              ::Types::WorkItems::Widgets::RequirementLegacyType
-            when ::WorkItems::Widgets::TestReports
-              ::Types::WorkItems::Widgets::TestReportsType
-            when ::WorkItems::Widgets::Color
-              ::Types::WorkItems::Widgets::ColorType
-            when ::WorkItems::Widgets::RolledupDates
-              ::Types::WorkItems::Widgets::RolledupDatesType
-            else
-              super
-            end
+          override :all_orphan_types
+          def all_orphan_types
+            super + EE_ORPHAN_TYPES
           end
         end
 
@@ -49,7 +28,7 @@ module EE
             ::Types::WorkItems::Widgets::RolledupDatesType
           ].freeze
 
-          orphan_types(*ce_orphan_types, *EE_ORPHAN_TYPES)
+          orphan_types(*all_orphan_types)
         end
       end
     end

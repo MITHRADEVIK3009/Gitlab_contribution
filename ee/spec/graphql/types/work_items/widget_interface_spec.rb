@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Types::WorkItems::WidgetInterface do
+RSpec.describe ::Types::WorkItems::WidgetInterface, feature_category: :team_planning do
   include GraphqlHelpers
 
   describe ".resolve_type" do

@@ -233,6 +233,8 @@ mattermost:
   enabled: false
   image: mattermost/mattermost-preview
   port: 8065
+mise:
+  enabled: false
 nginx:
   bin: "/usr/local/bin/nginx"
   enabled: false

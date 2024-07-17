@@ -8,7 +8,7 @@ The benefits are:
 - No need for shims, so the `which` command points to the right path.
 - `asdf`-compatible: `mise` is compatible with `asdf` plugins and `.tool-versions` files.
   It can be used as a drop-in replacement.
-- [More benefits](https://mise.jdx.dev/comparison-to-asdf.html) in the `mise` documentation.
+- [More benefits](https://mise.jdx.dev/dev-tools/comparison-to-asdf.html) in the `mise` documentation.
 
 To move from `asdf` to `mise`, follow these steps (assuming that `$GDK_ROOT` points to the directory where the GDK is
 installed in):
@@ -67,3 +67,26 @@ installed in):
    ```
 
 1. (Optional) [Uninstall asdf](https://asdf-vm.com/manage/core.html#uninstall).
+
+## Bootstrap with mise
+
+To bootstrap GDK with `mise` instead of `asdf`:
+
+1. [Install and configure `mise`](https://mise.jdx.dev/getting-started.html).
+1. Create a new clone of GDK.
+1. Opt out of `asdf` and set `mise` to enabled in `$GDK_ROOT/gdk.yml`:
+
+   ```yaml
+   ---
+   asdf:
+     opt_out: true
+   mise:
+     enabled: true
+   ```
+
+   NOTE:
+   As you're bootstrapping GDK, you will not have the command for `gdk config` ready yet.
+
+1. Run `make bootstrap`.
+
+`mise` then installs GDK and all the appropriate tools.

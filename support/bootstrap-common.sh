@@ -128,7 +128,11 @@ asdf_is_available() {
 }
 
 asdf_opt_out() {
-  opt_out=$(gdk config get asdf.opt_out 2> /dev/null)
+  if ! gdk_command_enabled; then
+    opt_out=$(awk '/asdf/{ getline; print $2 }' "${ROOT_PATH}/gdk.yml" 2> /dev/null)
+  else
+    opt_out=$(gdk config get asdf.opt_out 2> /dev/null)
+  fi
 
   [[ "${opt_out}" == "true" ]]
 }
@@ -143,6 +147,24 @@ asdf_command_enabled() {
   fi
 
   asdf which "$1" > /dev/null 2>&1
+}
+
+mise_config_enabled() {
+  if ! gdk_command_enabled; then
+    config_enabled=$(awk '/mise/{ getline; print $2 }' "${ROOT_PATH}/gdk.yml" 2> /dev/null)
+  else
+    config_enabled=$(gdk config get mise.enabled 2> /dev/null)
+  fi
+
+  [[ "${config_enabled}" == "true" ]]
+}
+
+mise_is_available() {
+  mise --version > /dev/null 2>&1
+}
+
+mise_enabled() {
+  mise_config_enabled && mise_is_available
 }
 
 mise_command_enabled() {
@@ -160,6 +182,8 @@ prefix_with_asdf_if_available() {
 
   if asdf_command_enabled "$1"; then
     eval "asdf exec ${command}"
+  elif mise_command_enabled "$1"; then
+    eval "mise exec ruby -- ${command}"
   else
     eval "${command}"
   fi
@@ -180,8 +204,22 @@ asdf_check_rvm_rbenv() {
   return 0
 }
 
+gdk_command_enabled() {
+  which gdk > /dev/null 2>&1
+}
+
+gdk_shim_config() {
+  if ! gdk_command_enabled; then
+    config_enabled=$(awk '/use_bash_shim/{ print $2 }' "${ROOT_PATH}/gdk.yml" 2> /dev/null)
+  else
+    config_enabled=$(gdk config get gdk.use_bash_shim 2> /dev/null)
+  fi
+
+  [[ -x "${ROOT_PATH}/bin/gdk" && "${config_enabled}" == "true" ]]
+}
+
 gdk_install_gdk_clt() {
-  if [[ -x "${ROOT_PATH}/bin/gdk" && "$("${ROOT_PATH}/bin/gdk" config get gdk.use_bash_shim)" == "true" ]]; then
+  if gdk_shim_config; then
     echo "INFO: Installing gdk shim.."
     gdk_install_shim
   else
@@ -218,6 +256,10 @@ update_rubygems_gem() {
   opt_out=$(gdk config get gdk.rubygems_update_opt_out 2> /dev/null)
 
   if [[ "$opt_out" == "true" ]]; then
+    return 0
+  fi
+
+  if mise_enabled; then
     return 0
   fi
 

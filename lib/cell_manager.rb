@@ -59,18 +59,18 @@ class CellManager
   end
 
   def run_in_cell(name, args, quiet: false)
-    return Result.new(success?: false) unless enabled?
+    return Result.new(false) unless enabled?
 
     cell = cells.find { |cell| cell[:name] == name }
     unless cell
       GDK::Output.error("Cell #{name} not found. #{help_cell_list}")
-      return Result.new(success?: false)
+      return Result.new(false)
     end
 
     dir = directory_for_cell(cell)
     unless Dir.exist?(dir)
       GDK::Output.error("Cell #{cell[:name]} doesn’t exist yet, run `gdk cells up` first.")
-      return Result.new(success?: false)
+      return Result.new(false)
     end
 
     sh = Shellout.new("gdk #{args.join ' '};", chdir: dir)

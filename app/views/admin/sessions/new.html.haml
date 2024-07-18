@@ -16,3 +16,11 @@
 
       - if omniauth_enabled? && button_based_providers_enabled?
         = render 'devise/shared/omniauth_box', render_remember_me: false
+%hr
+
+.row.gl-mt-5.justify-content-center
+  .col-md-5
+    = render 'devise/shared/omniauth_provider_button',
+      href: omniauth_authorize_path(:user, :openid_connect, acr_values: 'gold'),
+      provider: :openid_connect_with_acr_value_gold,
+      data: { testid: 'step-up-auth-admin-button' }

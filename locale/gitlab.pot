@@ -44807,6 +44807,9 @@ msgstr ""
 msgid "Re-authentication required"
 msgstr ""
 
+msgid "Re-authentication with higher authentication context required"
+msgstr ""
+
 msgid "Re-import"
 msgstr ""
 

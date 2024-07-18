@@ -7,6 +7,8 @@ class Admin::SessionsController < ApplicationController
 
   before_action :user_is_admin!
 
+  # skip_before_action :check_current_user_auth_mode, only: [:new, :create]
+
   feature_category :system_access
 
   def new

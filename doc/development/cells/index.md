@@ -39,7 +39,7 @@ The purpose of the sharding key is documented in the
 [Organization isolation blueprint](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/organization/isolation/),
 but in short this column is used to provide a standard way of determining which
 Organization owns a particular row in the database. The column will be used in
-the future to enforce constraints on data not cross Organization boundaries. It
+the future to enforce constraints so that data does not cross Organization boundaries. It
 will also be used in the future to provide a uniform way to migrate data
 between Cells.
 
@@ -88,6 +88,24 @@ The following are examples of valid sharding keys:
      project_id: projects
      namespace_id: namespaces
    ```
+
+- The table entries belong to a table that belongs to a project at the nth degree:
+
+You must add a column to the table that refences project.
+
+  ```yaml
+  sharding_key:
+    project_id: projects
+  ```
+
+- The table entries belong to a table that belongs to a namespace at the nth degree:
+
+You must add a column to the table that refences namespace.
+
+  ```yaml
+  sharding_key:
+    namespace_id: namespaces
+  ```
 
 ### The sharding key must be immutable
 

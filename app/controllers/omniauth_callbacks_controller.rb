@@ -144,6 +144,8 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
       set_session_active_since(oauth['provider']) if ::AuthHelper.saml_providers.include?(oauth['provider'].to_sym)
       track_event(current_user, oauth['provider'], 'succeeded')
 
+      set_current_user_auth_mode
+
       if Gitlab::CurrentSettings.admin_mode
         return admin_mode_flow(auth_module::User) if current_user_mode.admin_mode_requested?
       end
@@ -168,6 +170,8 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
     else
       sign_in_user_flow(auth_module::User)
     end
+
+    set_current_user_auth_mode
   end
 
   def link_identity(identity_linker)
@@ -343,6 +347,15 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
       uri.fragment = redirect_fragment
       store_location_for(:user, uri.to_s)
     end
+  end
+
+  def set_current_user_auth_mode
+    return if Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user)
+
+    current_user_mode.set_auth_mode_metadata(
+      provider: oauth.provider,
+      provider_id_token: oauth.extra.raw_info
+    )
   end
 
   def admin_mode_flow(auth_user_class)

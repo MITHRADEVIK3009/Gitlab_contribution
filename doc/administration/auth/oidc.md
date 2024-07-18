@@ -1307,6 +1307,202 @@ response to assign users as administrator based on group membership, configure G
 
 ::EndTabs
 
+## Enable step-up authentication for admin mode
+
+Step-up authentication is a security mechanism that provides an additional layer of authentication for certain privileged actions or sensitive operations, e.g. admin area access. It is commonly used in scenarios where the default level of authentication is not sufficient to protect critical resources or perform high-risk actions. With step-up authentication, users are required to provide additional credentials or undergo a more rigorous authentication process before they can access certain features or perform specific actions. This can include methods such as multi-factor authentication (MFA), biometric authentication, or one-time passwords (OTP).
+
+The OIDC (OpenID Connect) standard includes the concept of authentication context class references (ACR). We can leverage this OIDC's ACR concept to configure and implement step-up authentication for different scenarios, e.g. admin mode.
+
+### Step-up authentication for the admin mode
+
+To enable step-up authentication for admin mode in GitLab, follow the following steps:
+
+1. **Go to the configuration of the OIDC OmniAuth provider in the GitLab (`gitlab.yml`)**
+1. **Choose the designated OmniAuth provider for the step-up authentication**
+1. **Extend this OmniAuth provider configuration with the following entries**
+
+```yaml
+production: &base
+  omniauth:
+    providers:
+    - { name: 'openid_connect',
+        label: 'Provider name',
+        args: {
+          name: 'openid_connect',
+          ...
+        },
+        step_up_auth: {
+          admin_mode: {
+            # Enables or disables step-up authentication for admin mode
+            enabled: true,
+            # URL to custom (internal) documentation explaining the identity provider configuration.
+            # This link can be used to provide specific guidance to administrators on how to set up
+            # and manage the identity provider for step-up authentication in your organization.
+            documentation_link: "<Link to internal documentation of the OIDC step-up mechanism>",
+            id_token: {
+              # The config field `included` declares which claims need to be included in the ID token
+              # Example: In this (empty in this case)
+              # Example: The 'amr' (Authentication Method References) claim
+              # must have at least one of the defined values to pass the step-up authentication challenge.
+              included: {
+                amr: ['mfa', 'fpt']
+              },
+              # The config field `required` declares which claims are required in the ID token with exact match.
+              # Example: The 'acr' (Authentication Context Class Reference) claim
+              # must have the value 'gold' to pass the step-up authentication challenge.
+              # This ensures a specific level of authentication assurance.
+              required: {
+                acr: 'gold' 
+              }
+            },
+            # The `params` field defines request query parameters sent to the identity provider's authorization endpoint.
+            # Example: The `claims` parameter is added to the authorization request. Its value is a JSON object, encoded and URL-escaped.
+            # Hence, the resulting URL will be https://identity.provider.example.com/api?claims=%7B%22id_token%22%3A%7B%22acr%22%3A%7B%22essential%22%3Atrue%2C%22values%22%3A%5B%22gold%22%5D%7D%7D%7D
+            # This instructs the identity provider to include an 'acr' claim with the value 'gold' in the ID token.
+            # The 'essential: true' indicates that this claim is required for successful authentication.
+            params: {
+              claims: { 
+                id_token: { 
+                  acr: { 
+                    essential: true, 
+                    values: ['gold'] 
+                  } 
+                } 
+              }
+            }
+          },
+        }
+      }
+```
+
+In the above example:
+
+- `enabled` specifies whether the step-up authentication for admin mode is enabled or not.
+- `id_token` specifies the claims that need to be included or required in the ID token for step-up authentication. In this case, the `acr` value is required and has to be the value `gold`.
+- `params` specifies the additional parameters that are sent during the authentication process. In this case, the `claims` parameter is set to request the `acr` value `gold`.
+
+1. **After you have made these changes, save the `gitlab.yml` file**
+
+1. **Restart GitLab for the changes to take effect**
+
+NOTE:
+Although OIDC is standardized, different Identity Providers (IdPs) may have unique requirements. The `params` setting allows a flexible hash to define necessary parameters for step-up authentication. These values vary based on the IdP's requirements.
+
+#### Step-up authentication for admin mode using Keycloak
+
+Keycloak supports step-up authentication by defining levels of authentication and custom browser login flows.
+
+To configure step-up authentication for admin mode in GitLab using Keycloak, follow these steps:
+
+1. **Configure Keycloak OIDC provider in GitLab**
+
+- Follow the steps covered in the [Configure Keycloak](#configure-keycloak) section.
+
+1. **Configure step-up authentication in Keycloak** 
+
+- Follow [this detailed documenation guide](https://www.keycloak.org/docs/latest/server_admin/#_step-up-flow) that covers the configuration of the browser login flow.
+- The Keycloak documenation defines two values for Level of Authentication, i.e. `silver` and `gold`. This values will also be used in the configuration example below.
+
+1. **Enable step-up authentication in Keycloak oidc provider configuration**
+
+- Edit your GitLab configuration file (`gitlab.yml` or `/etc/gitlab/gitlab.rb`) to include the step-up authentication settings:
+
+  ```yaml
+  production: &base
+    omniauth:
+      providers:
+      - { name: 'openid_connect',
+        label: 'Keycloak',
+        args: {
+          name: 'openid_connect',
+          # ...
+          allow_authorize_params: ["claims"] # <= These allowed authorize parameters should match the params used for the step-up mechanism
+        },
+        step_up_auth: {
+          admin_mode: {
+            enabled: true,
+            documentation_link: "<Link to internal documentation of the OIDC step-up mechanism>",
+            id_token: {
+              required: {
+                acr: 'gold' 
+              }
+            },
+            params: {
+              claims: { id_token: { acr: { essential: true, values: ['gold'] } } }
+            }
+          },
+        }
+      }
+  ```
+
+  - NOTE: In this example config, the acr value 'gold' has been taken from - Follow [this detailed documenation guide](https://www.keycloak.org/docs/latest/server_admin/#_step-up-flow) that covers the configuration of the browser login flow.
+ and represents a higer security level.
+
+1. **After you have made these changes, save the `gitlab.yml` file**
+
+1. **Restart GitLab for the changes to take effect**
+
+### Step-up authentication for admin mode using Microsoft Azure (MS Entra ID)
+
+Microsoft Entra ID (formerly Azure AD) supports step-up authentication through Conditional Access policies.
+
+To configure step-up authentication for admin mode in GitLab using MS Entra ID, follow these steps:
+
+1. **Configure MS Entra ID OIDC provider in GitLab**
+
+- Follow the steps covered in the [Configure Microsoft Azure](#configure-microsoft-azure) section.
+
+1. **Configure step-up authentication in MS Entra ID** 
+
+- Follow [this detailed documenation guide](https://learn.microsoft.com/en-us/entra/identity/conditional-access/overview) to design the conditional access policies.
+
+1. **Enable step-up authentication in MS Entra ID oidc provider configuration**
+
+- Edit your GitLab configuration file (`gitlab.yml` or `/etc/gitlab/gitlab.rb`) to include the step-up authentication settings:
+
+  ```yaml
+  production: &base
+    omniauth:
+      providers:
+      - { name: 'openid_connect',
+        label: 'Azure OIDC',
+        args: {
+          name: 'openid_connect',
+          ...
+          allow_authorize_params: ["claims"] # <= These allowed authorize parameters should match the params used for the step-up mechanism
+        },
+        step_up_auth: {
+          admin_mode: {
+            enabled: true,
+            documentation_link: "<Link to internal documentation of the OIDC step-up mechanism>",
+            access_token: {
+              included: {
+                acrs: ["gold"],
+              },
+            },
+            params: {
+              claims: { 
+                id_token: {
+                  acrs: { essential: true, value: 'gold' } 
+                }
+              },
+            }
+          },
+        }
+      }
+  ```
+
+- NOTE: This example assumes that the acr 'gold' is a higher security level.
+- NOTE: The MS Entra ID is highly customizable and flexible. Therefore, some MS Entra instances can deviate from the official OIDC standard. For example, instead of exposing [the official claim `acr` as a single value in the ID token](https://openid.net/specs/openid-connect-core-1_0.html#IDToken), MS Entra exposes [the claim `acrs` as a JSON-array value in the access token](https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference#payload-claims). Please collaborate with your IT department team to define the correct configuration.
+
+1. **After you have made these changes, save the `gitlab.yml` file**
+
+1. **Restart GitLab for the changes to take effect**
+
+### Troubleshooting
+
+1. Ensure that the parameters (see `step_up_auth => admin_mode => params`) are allowed in the configuration entry argument "args => allow_authorize_params". This ensures that the parameters are included in the request query parameters used to redirect to authorization endpoint of the IdP.
+
 ## Troubleshooting
 
 1. Ensure `discovery` is set to `true`. If you set it to `false`, you must

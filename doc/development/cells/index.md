@@ -39,7 +39,7 @@ The purpose of the sharding key is documented in the
 [Organization isolation blueprint](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/organization/isolation/),
 but in short this column is used to provide a standard way of determining which
 Organization owns a particular row in the database. The column will be used in
-the future to enforce constraints so that data does not cross Organization boundaries. It
+the future to enforce constraints so that data doesn't cross Organization boundaries. It
 will also be used in the future to provide a uniform way to migrate data
 between Cells.
 

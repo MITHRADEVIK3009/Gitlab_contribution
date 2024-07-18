@@ -106,6 +106,7 @@ class CellManager
 
     gdk_set_if_needed(gdk_directory, 'cells.port_offset', port_offset.to_s)
     gdk_set_if_needed(gdk_directory, 'cells.enabled', 'false')
+    gdk_set_if_needed(gdk_directory, 'gitlab_http_router.enabled', 'false')
 
     true
   end

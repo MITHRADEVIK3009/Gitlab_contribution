@@ -1,0 +1,12 @@
+- page_title _('Enter step-up auth mode')
+- add_page_specific_style 'page_bundles/login'
+
+.row.gl-mt-5.justify-content-center
+  .col-md-5
+    .login-page
+      .gl-mt-5.gl-text-center.gl-flex.gl-flex-col.gl-gap-3.js-oauth-login
+        - enabled_button_based_providers.each do |provider|
+          = render 'devise/shared/omniauth_provider_button',
+            href: omniauth_authorize_path(:user, provider, **step_up_auth_params(provider, :group_scope)),
+            provider: provider,
+            data: { testid: test_id_for_provider(provider) }

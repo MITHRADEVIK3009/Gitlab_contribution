@@ -33,6 +33,9 @@ resource :dashboard, controller: 'dashboard', only: [] do
         get :member, to: 'projects#index'
       end
     end
+
+    # get :page_with_step_up_authentications, to: 'dashboard/page_with_step_up_authentication#index'
+    resources :page_with_step_up_authentication, only: [:index]
   end
 
   root to: "dashboard/projects#index"

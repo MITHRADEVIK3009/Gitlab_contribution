@@ -25,7 +25,7 @@ RSpec.describe GDK::Command::Cells do
     it_behaves_like 'prints usage'
   end
 
-  %w[up start stop update].each do |command|
+  %w[up start stop status update].each do |command|
     context "'#{command}' sub-command" do
       let(:args) { [command] }
 

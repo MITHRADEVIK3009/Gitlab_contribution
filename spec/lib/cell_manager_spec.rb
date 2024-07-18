@@ -13,6 +13,7 @@ RSpec.describe CellManager do
         'instance_count' => cell_count
       }
     })
+    stub_no_color_env('true')
   end
 
   describe '.are_we_in_a_cell?' do
@@ -147,6 +148,22 @@ RSpec.describe CellManager do
         expect_gdk_shellout('cell-2', 'stop')
 
         expect { subject.stop }.to output("").to_stderr
+      end
+    end
+  end
+
+  describe '#status' do
+    it_behaves_like 'does nothing when cells disabled', 'status'
+
+    context 'with cells enabled' do
+      it 'prints the status for every cell' do
+        stub_cell_exists('cell-1')
+        stub_cell_exists('cell-2')
+
+        expect_gdk_shellout('cell-1', 'status')
+        expect_gdk_shellout('cell-2', 'status')
+
+        expect { subject.status }.to output("cell-1\ncell-2\n").to_stdout
       end
     end
   end

@@ -12,6 +12,8 @@ module GDK
           start
         when 'stop'
           stop
+        when 'status'
+          status
         when 'update'
           update
         else
@@ -19,6 +21,7 @@ module GDK
 
           GDK::Output.warn('Usage: gdk cells up')
           GDK::Output.warn('       gdk cells start|stop')
+          GDK::Output.warn('       gdk cells status')
           GDK::Output.warn('       gdk cells update')
           GDK::Output.warn('       gdk cells <cell> <command...>')
           abort
@@ -53,6 +56,12 @@ module GDK
 
       def stop
         cell_manager.stop
+
+        true
+      end
+
+      def status
+        cell_manager.status
 
         true
       end

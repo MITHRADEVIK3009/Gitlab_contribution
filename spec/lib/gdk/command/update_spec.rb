@@ -16,6 +16,7 @@ RSpec.describe GDK::Command::Update do
         expect(GDK).to receive(:make).with('self-update')
         task = instance_double(Rake::Task, invoke: nil)
         expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
+        expect_any_instance_of(GDK::Announcements).to receive(:render_all)
 
         subject.run
       end
@@ -31,6 +32,7 @@ RSpec.describe GDK::Command::Update do
         task = instance_double(Rake::Task, invoke: nil)
         expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
         expect(task).to receive(:invoke)
+        expect_any_instance_of(GDK::Announcements).to receive(:render_all)
 
         subject.run
       end
@@ -43,8 +45,23 @@ RSpec.describe GDK::Command::Update do
         task = instance_double(Rake::Task)
         expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
         expect(task).to receive(:invoke).and_raise('test error')
+        expect_any_instance_of(GDK::Announcements).not_to receive(:render_all)
 
         expect { subject.run }.to output(/ERROR: test error\nERROR: Failed to update/).to_stderr.and output(/You can try the following that may be of assistance/).to_stdout
+      end
+    end
+
+    context 'when reconfigure fails' do
+      it 'returns false' do
+        expect(subject).to receive(:reconfigure!).and_return(false)
+
+        task = instance_double(Rake::Task)
+        expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
+        expect(task).to receive(:invoke)
+
+        expect_any_instance_of(GDK::Announcements).not_to receive(:render_all)
+
+        expect(subject.run).to be(false)
       end
     end
 

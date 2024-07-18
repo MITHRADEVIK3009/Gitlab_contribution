@@ -24,6 +24,8 @@ module GDK
           display_help_message
         end
 
+        Announcements.new.render_all if result.success?
+
         result.success?
       end
     end

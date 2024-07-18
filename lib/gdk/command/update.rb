@@ -14,7 +14,9 @@ module GDK
           return false
         end
 
-        return reconfigure! if config.gdk.auto_reconfigure?
+        update_result = reconfigure! if config.gdk.auto_reconfigure?
+
+        Announcements.new.render_all if update_result
 
         update_result
       end

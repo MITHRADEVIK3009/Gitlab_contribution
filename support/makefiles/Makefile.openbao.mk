@@ -23,7 +23,7 @@ openbao-install:
 	@echo "${DIVIDER}"
 	@echo "Performing steps for ${openbao_dir}"
 	@echo "${DIVIDER}"
-	$(Q) cd ${openbao_dir} make bootstrap && make dev
+	$(Q) cd ${openbao_dir} && make bootstrap && make dev
 
 .PHONY: openbao-update
 ifeq ($(openbao_enabled),true)

@@ -348,76 +348,73 @@ RSpec.describe API::Terraform::State, :snowplow, feature_category: :infrastructu
 
   describe 'DELETE /projects/:id/terraform/state/:name' do
     subject(:request) { delete api(state_path), headers: auth_header }
-
+    let(:deletion_service) { instance_double(Terraform::States::TriggerDestroyService) }
+  
     it_behaves_like 'endpoint with unique user tracking'
     it_behaves_like 'it depends on value of the `terraform_state.enabled` config'
-
+  
     shared_examples 'schedules the state for deletion' do
       it 'returns empty body' do
         expect(Terraform::States::TriggerDestroyService).to receive(:new).and_return(deletion_service)
         expect(deletion_service).to receive(:execute).once
-
+  
         request
-
+  
         expect(response).to have_gitlab_http_status(:ok)
         expect(Gitlab::Json.parse(response.body)).to be_empty
       end
     end
-
-    context 'with maintainer permissions' do
-      let(:current_user) { maintainer }
-      let(:deletion_service) { instance_double(Terraform::States::TriggerDestroyService) }
-
-      where(given_state_name: %w[test-state test.state test%2Ffoo])
-      with_them do
-        let(:state_name) { given_state_name }
-
-        it_behaves_like 'schedules the state for deletion'
-      end
-
-      context 'with invalid state name' do
-        let(:state_name) { 'foo/bar' }
-
-        it 'returns a 404 error' do
-          request
-
-          expect(response).to have_gitlab_http_status(:not_found)
-        end
-      end
-
-      it_behaves_like 'cannot access a state that is scheduled for deletion'
-    end
-
-    context 'with developer permissions' do
-      let(:current_user) { developer }
-
+  
+    shared_examples 'returns forbidden for state deletion' do
       it 'returns forbidden' do
         expect { request }.to change { Terraform::State.count }.by(0)
-
         expect(response).to have_gitlab_http_status(:forbidden)
       end
     end
-
-    context 'with JOB-TOKEN auth' do
-      let(:job) { create(:ci_build, :running, project: project, user: current_user) }
-      let(:deletion_service) { instance_double(Terraform::States::TriggerDestroyService) }
-
-      subject(:request) { delete api(state_path), headers: { 'JOB-TOKEN' => job.token } }
-
-      context 'with maintainer permissions' do
-        let(:current_user) { maintainer }
-
+  
+    context 'with maintainer permissions' do
+      let(:current_user) { maintainer }
+  
+      where(given_state_name: %w[test-state test.state test%2Ffoo])
+      with_them do
+        let(:state_name) { given_state_name }
+  
         it_behaves_like 'schedules the state for deletion'
       end
-
+  
+      context 'with invalid state name' do
+        let(:state_name) { 'foo/bar' }
+  
+        it 'returns a 404 error' do
+          request
+  
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+  
+      it_behaves_like 'cannot access a state that is scheduled for deletion'
+    end
+  
+    context 'with developer permissions' do
+      let(:current_user) { developer }
+  
+      it_behaves_like 'returns forbidden for state deletion'
+    end
+  
+    context 'with JOB-TOKEN auth' do
+      let(:job) { create(:ci_build, :running, project: project, user: current_user) }
+      let(:auth_header) { { 'JOB-TOKEN' => job.token } }
+  
+      context 'with maintainer permissions' do
+        let(:current_user) { maintainer }
+  
+        it_behaves_like 'schedules the state for deletion'
+      end
+  
       context 'with developer permissions' do
         let(:current_user) { developer }
-
-        it 'returns forbidden' do
-          expect { request }.to change { Terraform::State.count }.by(0)
-
-          expect(response).to have_gitlab_http_status(:forbidden)
-        end
+  
+        it_behaves_like 'returns forbidden for state deletion'
       end
     end
   end

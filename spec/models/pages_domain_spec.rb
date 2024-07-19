@@ -65,13 +65,40 @@ RSpec.describe PagesDomain, feature_category: :pages do
       with_them do
         it { is_expected.to have_attributes(valid?: expected) }
       end
+
+      context 'when feature flag "gitlab_pages_strict_domain_validation" disabled' do
+        before do
+          stub_feature_flags(gitlab_pages_strict_domain_validation: false)
+        end
+
+        where(:domain, :expected) do
+          'my.domain.com'    | true
+          '123.456.789'      | true
+          '0x12345.com'      | true
+          '0123123'          | true
+          'a-reserved.com'   | true
+          'a.b-reserved.com' | true
+          'reserved.com'     | true
+          '_foo.com'         | false
+          'a.reserved.com'   | false
+          'a.b.reserved.com' | false
+          nil                | false
+        end
+
+        with_them do
+          it { is_expected.to have_attributes(valid?: expected) }
+        end
+      end
     end
 
     describe "HTTPS-only" do
       let(:domain) { 'my.domain.com' }
 
       let(:project) do
-        instance_double(Project, pages_https_only?: pages_https_only, can_create_custom_domains?: true)
+        build_stubbed(:project).tap do |project|
+          allow(project).to receive(:pages_https_only?).and_return(pages_https_only)
+          allow(project).to receive(:can_create_custom_domains?).and_return(true)
+        end
       end
 
       let(:pages_domain) do

@@ -133,7 +133,7 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
       end
 
       it 'returns the command with the nginx address' do
-        expect(subject.command).to eq("#{base_command} --port 3000 --var GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:9096")
+        expect(subject.command).to eq("#{base_command} --port 3000 --var GITLAB_PROXY_HOST:127.0.0.1:3333 --var GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:9096")
       end
     end
   end

@@ -10,12 +10,9 @@ module GDK
       end
 
       def command
-        base_command = "support/exec-cd gitlab-http-router npx wrangler dev -e dev --ip #{config.hostname} --port #{active_port} --var"
-        base_command << if config.gitlab_topology_service.enabled?
-                          " GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:#{config.gitlab_topology_service.rest_port}"
-                        else
-                          " GITLAB_PROXY_HOST:#{gitlab_host}"
-                        end
+        base_command = "support/exec-cd gitlab-http-router npx wrangler dev -e dev --ip #{config.hostname} --port #{active_port} --var GITLAB_PROXY_HOST:#{gitlab_host}"
+
+        base_command << " --var GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:#{config.gitlab_topology_service.rest_port}" if config.gitlab_topology_service.enabled?
 
         return base_command unless config.https?
 

@@ -39,7 +39,7 @@ module GDK
       end
 
       def diffable_files
-        GDK::TaskHelpers::ConfigTasks.build.template_tasks.map(&:name)
+        GDK::TaskHelpers::ConfigTasks.build.template_tasks.reject(&:hide_diff).map(&:name)
       end
 
       class ConfigDiff

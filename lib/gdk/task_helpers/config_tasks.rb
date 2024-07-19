@@ -5,7 +5,7 @@ module GDK
     # A rake or make task
     Task = Struct.new(:name, :make_dependencies, :rake_dependencies, :template,
       :erb_extra_args, :post_render, :generate_makefile_target,
-      :no_op_condition, :timed, keyword_init: true) do
+      :no_op_condition, :timed, :hide_diff, keyword_init: true) do
       def initialize(attributes)
         super
 
@@ -84,7 +84,7 @@ module GDK
         tasks.add_template(name: 'gitlab/workhorse/config.toml')
         tasks.add_template(name: 'gitlab-k8s-agent-config.yml')
         tasks.add_template(name: 'gitlab-pages/gitlab-pages.conf', make_dependencies: ['gitlab-pages/.git/pull'])
-        tasks.add_template(name: 'gitlab-pages-secret')
+        tasks.add_template(name: 'gitlab-pages-secret', hide_diff: true)
         tasks.add_template(name: 'gitlab-runner-config.toml', no_op_condition: 'runner_enabled')
         tasks.add_template(name: 'gitlab-shell/config.yml', make_dependencies: ['gitlab-shell/.git'])
         tasks.add_template(name: 'gitlab-spamcheck/config/config.toml')

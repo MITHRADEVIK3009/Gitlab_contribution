@@ -12,7 +12,7 @@ module Packages
       end
 
       def execute
-        ::Packages::Conan::MetadataExtractionService.new(file).execute if params[:file_name] == 'conaninfo.txt'
+        ::Packages::Conan::MetadataExtractionService.new(package, file).execute if params[:file_name] == 'conaninfo.txt'
 
         package_file = package.package_files.build(
           file: file,

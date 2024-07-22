@@ -18,15 +18,28 @@ module Packages
 
       def extract_metadata_info
         settings = {}
-        File.foreach(file) do |line|
-          line.strip!
-          break if line.empty?
-          next if line == '[settings]'
+        conan_info_metadata = File.read(file)
+        settings_section = extract_settings(conan_info_metadata, '[settings]', '[requires]')
+
+        return settings if settings_section.nil?
+
+        settings_section.each_line do |line|
+          next if line.empty?
 
           key, value = line.split('=', 2).map(&:strip)
           settings[key] = value
         end
+
         settings
+      end
+
+      def extract_settings(conan_info, start_index, end_of_index)
+        start_index = conan_info.index(start_index)
+        return if start_index.nil?
+
+        end_index = conan_info.index(end_of_index, start_index)
+        end_index ||= conan_info.length
+        conan_info[start_index...end_index]
       end
 
       def write_metadata(settings)

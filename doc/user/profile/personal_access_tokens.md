@@ -54,7 +54,8 @@ You can create as many personal access tokens as you like.
 1. Enter a name and expiry date for the token.
    - The token expires on that date at midnight UTC.
    - If you do not enter an expiry date, the expiry date is automatically set to 365 days later than the current date.
-   - By default, this date can be a maximum of 400 days later than the current date.
+   - By default, this date can be a maximum of 365 days later than the current date. [The limit is extended to 400](https://gitlab.com/gitlab-org/gitlab/-/issues/423302) in GitLab 17.4 [with a flag](../feature_flags.md) named `buffered_token_expiration_limit`. Disabled by default.
+
 1. Select the [desired scopes](#personal-access-token-scopes).
 1. Select **Create personal access token**.
 
@@ -201,8 +202,8 @@ Personal access tokens expire on the date you define, at midnight, 00:00 AM UTC.
 - GitLab runs a check at 01:00 AM UTC every day to identify personal access tokens that expire in the next seven days. The owners of these tokens are notified by email.
 - GitLab runs a check at 02:00 AM UTC every day to identify personal access tokens that expire on the current date. The owners of these tokens are notified by email.
 - In GitLab Ultimate, administrators can
-  [limit the allowable lifetime of access tokens](../../administration/settings/account_and_limit_settings.md#limit-the-lifetime-of-access-tokens). If not set, the maximum allowable lifetime of a personal access token is 365 days.
-- In GitLab Free and Premium, the maximum allowable lifetime of a personal access token is 400 days.
+  [limit the allowable lifetime of access tokens](../../administration/settings/account_and_limit_settings.md#limit-the-lifetime-of-access-tokens). If not set, the maximum allowable lifetime of a personal access token is 365 days. [The limit is extended to 400](https://gitlab.com/gitlab-org/gitlab/-/issues/423302) in GitLab 17.4 [with a flag](../feature_flags.md) named `buffered_token_expiration_limit`. Disabled by default.
+- In GitLab Free and Premium, the maximum allowable lifetime of a personal access token is 365 days. [The limit is extended to 400](https://gitlab.com/gitlab-org/gitlab/-/issues/423302) in GitLab 17.4 [with a flag](../feature_flags.md) named `buffered_token_expiration_limit`. Disabled by default.
 - If you do not set an expiry date when creating a personal access token, the expiry date is set to the
   [maximum allowed lifetime for the token](../../administration/settings/account_and_limit_settings.md#limit-the-lifetime-of-access-tokens).
   If the maximum allowed lifetime is not set, the default expiry date is 365 days from the date of creation.

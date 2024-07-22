@@ -110,6 +110,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.not_to allow_value(nil).for(:future_subscriptions) }
     end
 
+    # TODO: test feature flag
     describe 'max_personal_access_token', feature_category: :user_management do
       it { is_expected.to validate_numericality_of(:max_personal_access_token_lifetime).only_integer.is_greater_than(0).is_less_than_or_equal_to(400).allow_nil }
     end
@@ -123,6 +124,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.to validate_numericality_of(:git_two_factor_session_expiry).only_integer.is_greater_than_or_equal_to(1).is_less_than_or_equal_to(10080) }
       it { is_expected.not_to allow_value(nil).for(:git_two_factor_session_expiry) }
 
+      # TODO: test feature flag
       it { is_expected.to validate_numericality_of(:max_ssh_key_lifetime).is_greater_than(0).is_less_than_or_equal_to(400).allow_nil }
       it { is_expected.to validate_numericality_of(:deletion_adjourned_period).is_greater_than(0).is_less_than_or_equal_to(90) }
     end

@@ -39,6 +39,7 @@ GDK troubleshooting information is available for the following:
 - [Praefect](#praefect)
 - [Starting the GDK](#starting-the-gdk)
 - [Stopping and restarting the GDK](#stopping-and-restarting-the-gdk)
+- [Unable to log in as root](#unable-to-log-in-as-root)
 
 If you can't solve your problem, or if you have a problem in another area, open an
 issue on the [GDK issue tracker](https://gitlab.com/gitlab-org/gitlab-development-kit/issues).
@@ -379,8 +380,18 @@ make gitaly-update
 
 ### Run `gdk doctor`
 
-As a general rule, if you encouter errors when you run `gdk update`, you should run `gdk doctor` and follow the suggestions it
+As a general rule, if you encounter errors when you run `gdk update`, you should run `gdk doctor` and follow the suggestions it
 returns. They might resolve your issue.
+
+### Blank page after updating due to hanging process
+
+Sometimes a process can be left hanging after the update. To solve, follow these steps:
+
+1. Run `lsof -i tcp:3000` to get the process ID of the hanging process that is bound to port 3000.
+1. Run `kill -9 <process id>` with that process ID to kill the hanging process, and
+1. Finally run `gdk restart` to restart all GDK services.
+
+If you have changed your standard port, you can run `gdk config get port` to find the port to use instead of the default 3000.
 
 ### Error due to `Net::OpenTimeout: Failed to open TCP connection to rubygems.org:443`
 
@@ -433,7 +444,7 @@ Check if a background job process is unexpectedly running:
 
 If the above is not the problem, then confirm you can run `rails-background-jobs` manually: `RAILS_ENV=development ./bin/background_jobs start_foreground`.
 
-### Error `Listen::Error::INotifyMaxWatchesExceeded` 
+### Error `Listen::Error::INotifyMaxWatchesExceeded`
 
 Depending on your system configuration, you can receive errors about an excess or maximum number of inotify watchers. This error can appear when running `gdk tail`.
 
@@ -460,7 +471,7 @@ in as `root`, you can reset the password through the Rails console.
 For more information about the Ruby on Rails console in GitLab, see [Rails console](https://docs.gitlab.com/ee/administration/operations/rails_console.html).
 
 1. Open a new Rails console:
-    
+
     ```shell
     cd <gdk-dir>/gitlab
     bundle exec rails console

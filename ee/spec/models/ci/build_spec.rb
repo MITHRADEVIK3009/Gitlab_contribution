@@ -798,8 +798,16 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
             token: '$ID_TOKEN'
           }
         },
-        azure_key_vault: {
+        aws_secret_manager: {
           PASSWORD_3: {
+            aws_secret_manager: {
+              name: 'my-secret'
+            },
+            token: '$ID_TOKEN'
+          }
+        },
+        azure_key_vault: {
+          PASSWORD_4: {
             azure_key_vault: {
               name: 'my-secret'
             }
@@ -960,11 +968,54 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
             }
           end
 
+          context 'when using repeated providers' do
+            let(:valid_secret) do
+              {
+                PASSWORD_1: {
+                  aws_secret_manager: {
+                    name: 'my-secret-1'
+                  },
+                  token: '$ID_TOKEN'
+                },
+                PASSWORD_2: {
+                  aws_secret_manager: {
+                    name: 'my-secret-2'
+                  },
+                  token: '$ID_TOKEN'
+                }
+              }
+            end
+
+          context 'when using repeated providers' do
+            let(:valid_secret) do
+              {
+                PASSWORD_1: {
+                  aws_secret_manager: {
+                    name: 'my-secret-1'
+                  },
+                  token: '$ID_TOKEN'
+                },
+                PASSWORD_2: {
+                  aws_secret_manager: {
+                    name: 'my-secret-2'
+                  },
+                  token: '$ID_TOKEN'
+                }
+              }
+            end
+
           let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
 
           it 'tracks a single RedisHLL event with user_id on the provider' do
             expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
               .with('i_ci_secrets_management_gcp_secret_manager_build_created', values: user.id).once
+
+            ci_build.save!
+          end
+
+          it 'tracks a single RedisHLL event with user_id on the provider' do
+            expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
+              .with('i_ci_secrets_management_aws_secret_manager_build_created', values: user.id).once
 
             ci_build.save!
           end
@@ -982,6 +1033,25 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
               context: [::Gitlab::Tracking::ServicePingContext.new(
                 data_source: :redis_hll,
                 event: 'i_ci_secrets_management_gcp_secret_manager_build_created'
+              ).to_context.to_json]
+            }
+
+            expect_snowplow_event(**params)
+          end
+
+          it 'tracks a single Snowplow event with RedisHLL context on all providers' do
+            ci_build.save!
+
+            params = {
+              category: described_class.to_s,
+              action: 'create_secrets_aws_secret_manager',
+              namespace: ci_build.namespace,
+              user: user,
+              label: 'redis_hll_counters.ci_secrets_management.i_ci_secrets_management_aws_secret_manager_build_created_monthly',
+              ultimate_namespace_id: ci_build.namespace.root_ancestor.id,
+              context: [::Gitlab::Tracking::ServicePingContext.new(
+                data_source: :redis_hll,
+                event: 'i_ci_secrets_management_aws_secret_manager_build_created'
               ).to_context.to_json]
             }
 
@@ -1005,6 +1075,24 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
   describe '#secrets_provider?' do
     it 'delegates to secrets_integration' do
       expect(job).to delegate_method(:secrets_provider?).to(:secrets_integration)
+    end
+
+    context 'when only one AWS Secrets Manager CI variable is set' do
+      before do
+        project.variables.create!(key: 'AWS_PROJECT_NUMBER', value: '1234')
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when all AWS Secrets Manager CI variables are set' do
+      before do
+        project.variables.create!(key: 'AWS_PROJECT_NUMBER', value: '1234')
+        project.variables.create!(key: 'AWS_WORKLOAD_IDENTITY_FEDERATION_POOL_ID', value: 'pool-id')
+        project.variables.create!(key: 'AWS_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID', value: 'provider-id')
+      end
+
+      it { is_expected.to eq(true) }
     end
   end
 

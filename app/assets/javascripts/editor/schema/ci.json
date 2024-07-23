@@ -809,6 +809,30 @@
               ],
               "additionalProperties": false
             },
+            "aws_secret_manager": {
+              "type": "object",
+              "markdownDescription": "Defines the secret version to be fetched from AWS Secret Manager. Name refers to the secret name in AWS secret manager. Version refers to the desired secret version (defaults to 'latest').",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ],
+                  "default": "version"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
             "azure_key_vault": {
               "type": "object",
               "properties": {
@@ -874,6 +898,11 @@
             {
               "required": [
                 "akeyless"
+              ]
+            },
+            {
+              "required": [
+                "aws_secret_manager"
               ]
             }
           ],

@@ -299,6 +299,64 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           end
         end
       end
+
+      context 'for AWS Secrets Manager' do
+        context 'when `token` is defined' do
+          let(:config) do
+            {
+              aws_secret_manager: {
+                name: 'name',
+                version: '1'
+              },
+              token: '$TEST_ID_TOKEN'
+            }
+          end
+
+          describe '#value' do
+            it 'returns secret configuration' do
+              expected_result = {
+                aws_secret_manager: {
+                  name: 'name',
+                  version: '1'
+                },
+                token: '$TEST_ID_TOKEN'
+              }
+
+              expect(entry.value).to eq(expected_result)
+            end
+          end
+
+          describe '#valid?' do
+            it 'is valid' do
+              expect(entry).to be_valid
+            end
+          end
+        end
+
+        context 'when `token` is not defined' do
+          let(:config) do
+            {
+              aws_secret_manager: {
+                name: 'name',
+                version: '1'
+              }
+            }
+          end
+
+          describe '#valid?' do
+            it 'is not valid' do
+              expect(entry).not_to be_valid
+            end
+          end
+
+          describe '#errors' do
+            it 'reports error' do
+              expect(entry.errors)
+                .to include 'secret token is required with aws secrets manager'
+            end
+          end
+        end
+      end
     end
   end
 

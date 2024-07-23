@@ -27,6 +27,7 @@ RSpec.shared_examples 'delegates AI request to Workhorse' do
     expect(send_url_prefix).to eq('send-url')
     expect(data).to eq({
       'AllowRedirects' => false,
+      'ResponseHeaders' => {},
       'Method' => 'POST'
     }.merge(expected_params))
   end

@@ -46,6 +46,12 @@ describe('ProductAnalyticsOnboardingView', () => {
         trackingKey: TEST_TRACKING_KEY,
         dashboardsPath: '/analytics/dashboards',
         canSelectGitlabManagedProvider: false,
+        projectLevelAnalyticsProviderSettings: {
+          productAnalyticsConfiguratorConnectionString: '',
+          productAnalyticsDataCollectorHost: '',
+          cubeApiBaseUrl: '',
+          cubeApiKey: '',
+        },
         ...provide,
       },
       mocks: {
@@ -133,6 +139,32 @@ describe('ProductAnalyticsOnboardingView', () => {
           await emitStateChange(state);
 
           expect(findEmptyState().props('loadingInstance')).toBe(state === STATE_LOADING_INSTANCE);
+        },
+      );
+    });
+
+    describe('when project settings are unavailable due to insufficient permissions', () => {
+      describe.each([true, false])(
+        'with provider selection availability is "%s"',
+        (canSelectGitlabManagedProvider) => {
+          beforeEach(() => {
+            createWrapper({
+              canSelectGitlabManagedProvider,
+              projectLevelAnalyticsProviderSettings: {},
+            });
+          });
+
+          it.each([STATE_CREATE_INSTANCE, STATE_LOADING_INSTANCE])(
+            'renders the empty state when the state is "%s"',
+            async (state) => {
+              await emitStateChange(state);
+
+              expect(findEmptyState().props('loadingInstance')).toBe(
+                state === STATE_LOADING_INSTANCE,
+              );
+              expect(findProviderSelection().exists()).toBe(false);
+            },
+          );
         },
       );
     });

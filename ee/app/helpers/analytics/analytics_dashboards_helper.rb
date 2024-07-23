@@ -156,6 +156,7 @@ module Analytics
 
     def project_level_analytics_provider_settings_json(namespace)
       return unless project?(namespace)
+      return unless can?(current_user, :admin_project, namespace)
 
       {
         product_analytics_configurator_connection_string:

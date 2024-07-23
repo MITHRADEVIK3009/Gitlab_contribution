@@ -1,4 +1,5 @@
 <script>
+import isEmpty from 'lodash/isEmpty';
 import { GlLoadingIcon } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import OnboardingState from './components/onboarding_state.vue';
@@ -21,6 +22,7 @@ export default {
   inject: {
     canSelectGitlabManagedProvider: {},
     dashboardsPath: {},
+    projectLevelAnalyticsProviderSettings: {},
   },
   data() {
     return {
@@ -37,6 +39,11 @@ export default {
     },
     showInstrumentationSetup() {
       return this.state === STATE_WAITING_FOR_EVENTS;
+    },
+    canUseProviderSelection() {
+      return (
+        this.canSelectGitlabManagedProvider && !isEmpty(this.projectLevelAnalyticsProviderSettings)
+      );
     },
   },
   methods: {
@@ -78,7 +85,7 @@ export default {
 
     <template v-else-if="showProviderSetup">
       <provider-selection-view
-        v-if="canSelectGitlabManagedProvider"
+        v-if="canUseProviderSelection"
         :loading-instance="loadingInstance"
         @initialized="onInitialized"
         @error="showError($event)"

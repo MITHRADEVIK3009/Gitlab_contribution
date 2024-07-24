@@ -1869,18 +1869,6 @@ class User < MainClusterwide::ApplicationRecord
     self.followers.include?(user)
   end
 
-  def follow(user)
-    return false unless following_users_allowed?(user)
-
-    begin
-      followee = Users::UserFollowUser.create(follower_id: self.id, followee_id: user.id)
-      self.followees.reset if followee.persisted?
-      followee
-    rescue ActiveRecord::RecordNotUnique
-      nil
-    end
-  end
-
   def following_users_allowed?(user)
     return false if self.id == user.id
 

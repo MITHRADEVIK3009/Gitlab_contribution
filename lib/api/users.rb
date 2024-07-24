@@ -51,6 +51,16 @@ module API
         end
         # rubocop: enable CodeReuse/ActiveRecord
 
+        def handle_follow_error(service_response)
+          case service_response.reason
+          when ::Users::FollowService::UNAUTHORIZED_FOLLOW,
+               ::Users::FollowService::ALREADY_FOLLOWING
+            not_modified!
+          else
+            render_api_error!(service_response.message, 400)
+          end
+        end
+
         params :optional_attributes do
           optional :skype, type: String, desc: 'The Skype username'
           optional :linkedin, type: String, desc: 'The LinkedIn username'
@@ -224,14 +234,12 @@ module API
         user = find_user(params[:id])
         not_found!('User') unless user
 
-        followee = current_user.follow(user)
+        service_response = Users::FollowService.new(follower: current_user, followee: user).execute
 
-        not_modified! unless followee
-
-        if followee&.errors&.any?
-          render_api_error!(followee.errors.full_messages.join(', '), 400)
-        elsif followee&.persisted?
+        if service_response.success?
           present user, with: Entities::UserBasic
+        else
+          handle_follow_error(service_response)
         end
       end
 

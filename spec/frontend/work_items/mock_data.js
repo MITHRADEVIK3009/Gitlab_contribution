@@ -1612,6 +1612,29 @@ export const workItemTask = {
   __typename: 'WorkItem',
 };
 
+export const otherNamespaceChild = {
+  id: 'gid://gitlab/WorkItem/24',
+  iid: '24',
+  workItemType: {
+    id: 'gid://gitlab/WorkItems::Type/5',
+    name: 'Task',
+    iconName: 'issue-type-task',
+    __typename: 'WorkItemType',
+  },
+  title: 'baz',
+  state: 'OPEN',
+  confidential: false,
+  reference: 'test-project-path/other#24',
+  namespace: {
+    fullPath: 'test-project-path/other',
+  },
+  createdAt: '2022-08-03T12:41:54Z',
+  closedAt: null,
+  webUrl: '/gitlab-org/gitlab-test/-/work_items/24',
+  widgets: [workItemObjectiveMetadataWidgets.ASSIGNEES],
+  __typename: 'WorkItem',
+};
+
 export const childrenWorkItems = [
   confidentialWorkItemTask,
   closedWorkItemTask,
@@ -1845,6 +1868,12 @@ export const mockHierarchyChildren = [
       name: 'Objective',
       iconName: 'issue-type-objective',
       __typename: 'WorkItemType',
+    },
+    namespace: {
+      __typename: 'Project',
+      id: '1',
+      fullPath: 'test-objective-project-path',
+      name: 'Project name',
     },
     title: 'Objective 2',
     state: 'OPEN',
@@ -4404,6 +4433,19 @@ export const namespaceProjectsList = {
             avatarUrl: null,
             nameWithNamespace: 'Group A / Example project B',
             fullPath: 'group-a/example-project-b',
+            namespace: {
+              id: 'gid://gitlab/Group/1',
+              name: 'Group A',
+              __typename: 'Namespace',
+            },
+            __typename: 'Project',
+          },
+          {
+            id: 'gid://gitlab/Project/3',
+            name: 'Example project C',
+            avatarUrl: null,
+            nameWithNamespace: 'Group A / Example project C',
+            fullPath: 'group-a/example-project-c',
             namespace: {
               id: 'gid://gitlab/Group/1',
               name: 'Group A',

@@ -82,6 +82,13 @@ RSpec.describe Gitlab::Llm::Chain::Tools::TroubleshootJob::Executor, feature_cat
       end
 
       it 'sets the correct unit primitive' do
+        allow(Gitlab::Llm::Chain::Requests::AiGateway).to receive(:new).with(user, {
+          service_name: :troubleshoot_job,
+          tracking_context: {
+            request_id: nil,
+            action: 'troubleshoot_job'
+          }
+        }).and_return(ai_request_double)
         expect(ai_request_double).to receive(:request).with(tool.prompt, unit_primitive: 'troubleshoot_job')
 
         tool.execute
@@ -97,7 +104,27 @@ RSpec.describe Gitlab::Llm::Chain::Tools::TroubleshootJob::Executor, feature_cat
           expect(prompt_class).to receive(:prompt).with(a_hash_including(
             input: input,
             language_info: "The repository code is written in C and C++.",
-            selected_text: build.trace.raw
+            selected_text: build.trace.raw # "BUILD TRACE"
+          ))
+
+          tool.execute
+        end
+      end
+
+      context 'when log is truncated' do
+        let(:log_size_allowed) { 3 }
+
+        before do
+          stub_const("#{described_class}::APPROX_MAX_INPUT_CHARS",
+            described_class::PROMPT_TEMPLATE[1][1].size + log_size_allowed)
+        end
+
+        it 'calls prompt with correct params' do
+          allow(tool).to receive(:provider_prompt_class).and_return(prompt_class)
+          expect(prompt_class).to receive(:prompt).with(a_hash_including(
+            input: input,
+            language_info: '',
+            selected_text: build.trace.raw.last(log_size_allowed) # ACE
           ))
 
           tool.execute

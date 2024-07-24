@@ -129,15 +129,6 @@
   :weight: 1
   :idempotent: true
   :tags: []
-- :name: cronjob:click_house_code_suggestion_events_cron
-  :worker_name: ClickHouse::CodeSuggestionEventsCronWorker
-  :feature_category: :database
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
 - :name: cronjob:click_house_dump_all_write_buffers_cron
   :worker_name: ClickHouse::DumpAllWriteBuffersCronWorker
   :feature_category: :database
@@ -2010,6 +2001,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_elastic_delete
+  :worker_name: Search::Elastic::DeleteWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: search_elastic_group_association_deletion
   :worker_name: Search::ElasticGroupAssociationDeletionWorker
   :feature_category: :global_search
@@ -2114,6 +2114,15 @@
   :feature_category: :global_search
   :has_external_dependencies: false
   :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: security_create_security_policy_project
+  :worker_name: Security::CreateSecurityPolicyProjectWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :high
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true

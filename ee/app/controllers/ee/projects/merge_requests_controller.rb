@@ -11,7 +11,6 @@ module EE
 
         before_action only: [:show] do
           push_frontend_feature_flag(:merge_trains_skip_train, @project)
-          push_frontend_feature_flag(:merge_trains_viz, @project)
         end
 
         before_action :authorize_read_pipeline!, only: [:metrics_reports]
@@ -23,6 +22,7 @@ module EE
         before_action :authorize_read_licenses!, only: [:license_scanning_reports, :license_scanning_reports_collapsed]
 
         before_action :authorize_read_security_reports!, only: [:security_reports]
+        before_action :set_application_context!, only: [:show, :diffs, :commits, :pipelines]
 
         feature_category :vulnerability_management, [:container_scanning_reports, :dependency_scanning_reports,
                                                      :sast_reports, :secret_detection_reports, :dast_reports,

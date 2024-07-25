@@ -142,6 +142,10 @@ module GDK
         @template_tasks.clone
       end
 
+      def diffable_template_tasks
+        template_tasks.reject(&:hide_diff)
+      end
+
       def make_tasks
         @make_tasks.clone
       end

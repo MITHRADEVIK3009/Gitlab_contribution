@@ -29,7 +29,7 @@ task 'gdk-config.mk' => 'support/templates/makefiles/gdk-config.mk.erb' do |t|
 end
 
 tasks = GDK::TaskHelpers::ConfigTasks.build
-configs = tasks.template_tasks.map(&:name)
+configs = tasks.diffable_template_tasks.map(&:name)
 
 desc 'Generate all config files'
 task all: configs

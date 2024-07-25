@@ -56,6 +56,14 @@ gitlab/config/resque.yml:
 gitlab/config/session_store.yml: 
 	$(Q)rake gitlab/config/session_store.yml
 
+.PHONY: gitaly/gitaly.config.toml
+gitaly/gitaly.config.toml: 
+	$(Q)rake gitaly/gitaly.config.toml
+
+.PHONY: gitaly/praefect.config.toml
+gitaly/praefect.config.toml: 
+	$(Q)rake gitaly/praefect.config.toml
+
 .PHONY: gitlab/config/redis.rate_limiting.yml
 gitlab/config/redis.rate_limiting.yml: 
 	$(Q)rake gitlab/config/redis.rate_limiting.yml
@@ -221,12 +229,4 @@ preflight-update-checks: preflight-update-checks-timed
 .PHONY: preflight-update-checks-run
 preflight-update-checks-run: rake
 	$(Q)rake preflight-update-checks
-
-.PHONY: gitaly/gitaly.config.toml
-gitaly/gitaly.config.toml: 
-	$(Q)rake gitaly/gitaly.config.toml
-
-.PHONY: gitaly/praefect.config.toml
-gitaly/praefect.config.toml: 
-	$(Q)rake gitaly/praefect.config.toml
 

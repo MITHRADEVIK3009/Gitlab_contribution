@@ -3,13 +3,13 @@
 module GDK
   module Command
     class Kill < BaseCommand
-      def run(_ = [])
+      def run(arguments = [])
         if runsv_processes_to_kill.empty?
           GDK::Output.info('No runsv processes detected.')
           return true
         end
 
-        return true unless continue?
+        return true unless continue?(arguments)
 
         if kill_runsv_processes!
           GDK::Output.success("All 'runsv' processes have been terminated.")
@@ -30,7 +30,9 @@ module GDK
         Shellout.new('ps -ef | grep "[r]unsv"').try_run
       end
 
-      def continue?
+      def continue?(arguments)
+        return true if arguments.include?('-y')
+
         GDK::Output.warn("You're about to kill the following runsv processes:\n\n")
         GDK::Output.puts("#{runsv_processes_to_kill}\n\n")
 

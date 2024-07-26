@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User approves with SAML auth', :js, feature_category: :code_review_workflow, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/431776' do
+RSpec.describe 'Merge request > User approves with SAML auth', :js, feature_category: :compliance_management, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/431776' do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group, developers: user) }
   let_it_be(:setting) do
     create(
       :group_merge_request_approval_setting,
       require_saml_auth_to_approve: true,
-      require_password_to_approve: true, # enable password to test that SAML takes precdence
+      require_password_to_approve: true, # enable password to test that SAML takes precedence
       group: group
     )
   end

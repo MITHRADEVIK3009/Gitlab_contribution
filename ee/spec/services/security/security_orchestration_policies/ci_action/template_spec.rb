@@ -15,13 +15,9 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
     let(:ci_context) { Gitlab::Ci::Config::External::Context.new(user: user) }
     let(:user) { create(:user) }
     let(:opts) do
-      {
-        allow_restricted_variables_at_policy_level: allow_restricted_variables_at_policy_level,
-        scan_execution_policies_with_latest_templates: scan_execution_policies_with_latest_templates
-      }
+      { allow_restricted_variables_at_policy_level: allow_restricted_variables_at_policy_level }
     end
 
-    let(:scan_execution_policies_with_latest_templates) { true }
     let(:allow_restricted_variables_at_policy_level) { true }
 
     shared_examples 'with template name for scan type' do
@@ -43,18 +39,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
 
           config
         end
-
-        context 'when scan_execution_policies_with_latest_templates feature flag is disabled' do
-          let(:scan_execution_policies_with_latest_templates) { false }
-
-          it 'fetches default template content using ::TemplateFinder' do
-            expect(::TemplateFinder).to receive(:build)
-              .with(:gitlab_ci_ymls, nil, name: template_name)
-              .and_call_original
-
-            config
-          end
-        end
       end
 
       context 'when selected default template' do
@@ -68,18 +52,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
             .and_call_original
 
           config
-        end
-
-        context 'when scan_execution_policies_with_latest_templates feature flag is disabled' do
-          let(:scan_execution_policies_with_latest_templates) { false }
-
-          it 'fetches default template content using ::TemplateFinder' do
-            expect(::TemplateFinder).to receive(:build)
-              .with(:gitlab_ci_ymls, nil, name: template_name)
-              .and_call_original
-
-            config
-          end
         end
       end
     end
@@ -95,6 +67,16 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
       end
     end
 
+    shared_examples 'with scan_settings.ignore_default_before_after_script set to true' do
+      before do
+        action.merge!(scan_settings: { ignore_default_before_after_script: true })
+      end
+
+      it 'overrides before_script and after_script with empty array' do
+        expect(config.values).to all(include(before_script: [], after_script: []))
+      end
+    end
+
     context 'when action is valid' do
       context 'when scan type is secret_detection' do
         let_it_be(:action) { { scan: 'secret_detection', tags: ['runner-tag'] } }
@@ -105,6 +87,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
 
         it_behaves_like 'with template name for scan type'
         it_behaves_like 'removes rules which disable jobs'
+        it_behaves_like 'with scan_settings.ignore_default_before_after_script set to true'
 
         it 'merges template variables with ci variables and returns them as string' do
           expect(config[:'secret-detection-0']).to include(
@@ -119,8 +102,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
           expected_configuration = {
             rules: [{ if: '$CI_COMMIT_BRANCH' }],
             script: ["/analyzer run"],
-            before_script: [],
-            after_script: [],
             tags: ['runner-tag'],
             stage: 'test',
             image: '$SECURE_ANALYZERS_PREFIX/secrets:$SECRETS_ANALYZER_VERSION$SECRET_DETECTION_IMAGE_SUFFIX',
@@ -153,6 +134,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
 
         it_behaves_like 'with template name for scan type'
         it_behaves_like 'removes rules which disable jobs'
+        it_behaves_like 'with scan_settings.ignore_default_before_after_script set to true'
 
         it 'merges template variables with ci variables and returns them as string' do
           expect(config[:'container-scanning-0']).to include(
@@ -181,8 +163,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
             },
             dependencies: [],
             script: ['gtcs scan'],
-            before_script: [],
-            after_script: [],
             variables: {
               CS_ANALYZER_IMAGE: "$CI_TEMPLATE_REGISTRY_HOST/security-products/container-scanning:7",
               GIT_STRATEGY: 'fetch',

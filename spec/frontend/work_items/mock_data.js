@@ -871,9 +871,13 @@ export const workItemDevelopmentNodes = [
   },
 ];
 
-export const workItemDevelopmentFragmentResponse = (nodes = workItemDevelopmentNodes) => {
+export const workItemDevelopmentFragmentResponse = (
+  nodes = workItemDevelopmentNodes,
+  willAutoCloseByMergeRequest = false,
+) => {
   return {
     type: 'DEVELOPMENT',
+    willAutoCloseByMergeRequest,
     closingMergeRequests: {
       nodes,
       __typename: 'WorkItemClosingMergeRequestConnection',
@@ -1292,7 +1296,6 @@ export const createWorkItemMutationResponse = {
         description: 'description',
         confidential: false,
         createdAt: '2022-08-03T12:41:54Z',
-        updatedAt: null,
         closedAt: null,
         webUrl: 'http://gdk.test/gitlab-org/gitlab/-/issues/1',
         author: {

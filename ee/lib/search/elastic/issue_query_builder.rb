@@ -35,12 +35,15 @@ module Search
           query_hash = ::Search::Elastic::Queries.by_knn(query_hash: query_hash, query: query, options: options)
         end
 
+        if Feature.enabled?(:advanced_search_issues_also_searches_notes, options[:current_user])
+          query_hash = ::Search::Elastic::Queries.with_comments(query_hash: query_hash, query: query, options: options)
+        end
+
         return ::Search::Elastic::Aggregations.by_label_ids(query_hash: query_hash) if options[:aggregation]
 
         query_hash = ::Search::Elastic::Formats.source_fields(query_hash: query_hash, options: options)
         query_hash = ::Search::Elastic::Formats.page(query_hash: query_hash, options: options)
         query_hash = ::Search::Elastic::Formats.size(query_hash: query_hash, options: options)
-
         ::Search::Elastic::Sorts.sort_by(query_hash: query_hash, options: options)
       end
 

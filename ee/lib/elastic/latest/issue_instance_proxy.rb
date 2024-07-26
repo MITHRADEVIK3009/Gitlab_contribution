@@ -38,7 +38,6 @@ module Elastic
         data['work_item_type_id'] = target.work_item_type_id
 
         data['routing'] = es_parent if ::Elastic::DataMigrationService.migration_has_finished?(:add_routing_to_issues)
-
         data.merge(generic_attributes)
       end
 

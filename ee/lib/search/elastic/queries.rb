@@ -125,6 +125,22 @@ module Search
           query_hash
         end
 
+        def with_comments(query_hash:, query:, options:)
+          # Perform search, not ideal.  Any way to just get the query hash?
+          note_search = Note.elastic_search(query, options: options)
+          # find the "should" statement within the must for matching
+          # Append to it the note_search "should" statements
+          # Can we really trust that there is only one query <....> [0] <....>?
+          query_hash.dig(:query, :bool,
+            :must)[0][:bool][:should].concat(note_search.search.definition.dig(:body, :query, :bool, :should))
+
+          # This should work but doesn't return any findings
+          # query_hash[:query][:bool][:filter].concat(note_search.search.definition.dig(:body, :query, :bool, :filter))
+          query_hash[:query][:bool][:filter] = []
+
+          query_hash
+        end
+
         private
 
         def remove_fields_boost(fields)

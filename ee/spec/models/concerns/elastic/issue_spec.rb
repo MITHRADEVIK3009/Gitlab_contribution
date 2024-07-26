@@ -55,6 +55,26 @@ RSpec.describe Issue, :elastic_delete_by_query, feature_category: :global_search
       let(:record1) { create(:issue, project: project, title: 'test-issue') }
       let(:record2) { create(:issue, project: project2, title: 'test-issue') }
     end
+
+    context 'when searching for comments of issues' do
+      before do
+        stub_feature_flags(advanced_search_issues_also_searches_notes: true)
+      end
+
+      it "includes places where comments" do
+        issue = create :issue, title: 'bla-bla issue', project: project
+        create :issue, description: 'term2 in description', project: project
+
+        note = create :note, note: 'term1', project: issue.project, noteable: issue
+
+        ensure_elasticsearch_index!
+        options = { project_ids: [project.id], current_user: admin, search_level: 'global' }
+
+        results = described_class.elastic_search("term1", options: options)
+        expect(results.total_count).to eq(1)
+        expect(results.first.id).to eq("note_#{note.id}")
+      end
+    end
   end
 
   describe 'as_indexed_json' do

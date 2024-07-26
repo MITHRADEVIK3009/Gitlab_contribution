@@ -5,12 +5,15 @@ require 'spec_helper'
 RSpec.describe Elastic::Latest::IssueClassProxy, :elastic, :sidekiq_inline, feature_category: :global_search do
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    stub_feature_flags(search_uses_match_queries: false)
+    stub_feature_flags(advanced_search_issues_also_searches_notes: false)
   end
 
   subject(:proxy) { described_class.new(Issue, use_separate_indices: true) }
 
   let_it_be(:group) { create(:group) }
   let_it_be_with_reload(:project) { create(:project, :public, group: group) }
+
   let_it_be(:user) { create(:user, developer_of: project) }
   let!(:label) { create(:label, project: project) }
   let!(:issue) { create(:labeled_issue, title: 'test', project: project, labels: [label]) }
@@ -171,6 +174,24 @@ RSpec.describe Elastic::Latest::IssueClassProxy, :elastic, :sidekiq_inline, feat
           end
 
           it_behaves_like 'a query that uses multi_match'
+
+          context 'when searching for comments of issues' do
+            before do
+              stub_feature_flags(advanced_search_issues_also_searches_notes: true)
+            end
+
+            it 'includes the correct base query name' do
+              result.response
+
+              assert_named_queries('issue:match:search_terms')
+            end
+
+            it 'includes the second query name' do
+              result.response
+
+              assert_named_queries('note:match:search_terms')
+            end
+          end
         end
 
         describe 'state filter' do

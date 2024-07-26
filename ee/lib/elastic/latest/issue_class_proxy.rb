@@ -6,6 +6,10 @@ module Elastic
       extend ::Gitlab::Utils::Override
 
       def elastic_search(query, options: {})
+        if Feature.enabled?(:advanced_search_issues_also_searches_notes, options[:current_user])
+          options[:index_name] = "#{Issue.index_name},#{Note.index_name}"
+        end
+
         query_hash = ::Search::Elastic::IssueQueryBuilder.build(query: query, options: options)
 
         search(query_hash, options)

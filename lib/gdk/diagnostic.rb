@@ -27,6 +27,7 @@ module GDK
         FileWatches
         Hostname
         Nginx
+        GitMaintenance
       ]
 
       klasses.map do |const|

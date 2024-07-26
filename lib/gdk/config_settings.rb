@@ -174,6 +174,12 @@ module GDK
       end
     end
 
+    def bury_multiple!(key_value_pairs)
+      key_value_pairs.each do |key, value|
+        bury!(key, value)
+      end
+    end
+
     def config_file_protected?(target)
       return false if gdk.overwrite_changes
 

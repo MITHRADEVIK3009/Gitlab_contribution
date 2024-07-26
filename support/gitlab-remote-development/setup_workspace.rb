@@ -2,27 +2,29 @@
 #
 # frozen_string_literal: true
 
+require 'socket'
 require_relative '../../lib/gdk'
 
 class SetupWorkspace
   ROOT_DIR = '/projects/gitlab-development-kit'
   GDK_SETUP_FLAG_FILE = "#{ROOT_DIR}/.cache/.gdk_setup_complete".freeze
 
+  def initialize
+    @hostname = Socket.gethostname
+    @ip_address = Socket.ip_address_list.find(&:ipv4_private?)&.ip_address
+    port = ENV.find { |key, _| key.include?('SERVICE_PORT_GDK') }&.last
+    @url = ENV['GL_WORKSPACE_DOMAIN_TEMPLATE'].gsub('${PORT}', port.to_s)
+  end
+
   def run
-    unless gitlab_workspace_context?
-      GDK::Output.info(%(Nothing to do as we're not a GitLab Workspace.\n\n))
-      return
-    end
+    return GDK::Output.info(%(Nothing to do as we're not a GitLab Workspace.\n\n)) unless gitlab_workspace_context?
 
     if bootstrap_needed?
       success, duration = execute_bootstrap
-
       create_flag_file if success
       configure_telemetry
 
-      return unless allow_sending_telemetry?
-
-      send_telemetry(success, duration)
+      send_telemetry(success, duration) if allow_sending_telemetry?
     else
       GDK::Output.info("#{GDK_SETUP_FLAG_FILE} exists, GDK has already been bootstrapped.\n\nRemove the #{GDK_SETUP_FLAG_FILE} to re-bootstrap.")
     end
@@ -40,6 +42,8 @@ class SetupWorkspace
 
   def execute_bootstrap
     start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    configure_gdk
+
     success = Shellout.new('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh', chdir: ROOT_DIR).execute
     duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
 
@@ -48,6 +52,24 @@ class SetupWorkspace
 
   def allow_sending_telemetry?
     GDK.config.telemetry.enabled
+  end
+
+  def configure_gdk
+    new_values = {
+      'listen_address' => @ip_address.to_s,
+      'gitlab.rails.hostname' => @url.to_s,
+      'gitlab.rails.https.enabled' => true,
+      'gitlab.rails.port' => 443,
+      'gitlab_shell.skip_setup' => true,
+      'gitaly.skip_setup' => true,
+      'vite.enabled' => true,
+      'vite.hot_module_reloading' => false,
+      'webpack.enabled' => false,
+      'telemetry.platform' => 'remote-development'
+    }
+
+    GDK.config.bury_multiple!(new_values)
+    GDK.config.save_yaml!
   end
 
   def configure_telemetry
@@ -63,6 +85,7 @@ class SetupWorkspace
   def create_flag_file
     FileUtils.mkdir_p(File.dirname(GDK_SETUP_FLAG_FILE))
     FileUtils.touch(GDK_SETUP_FLAG_FILE)
+    GDK::Output.success("You can access your GDK here: https://#{@url}")
   end
 end
 

@@ -11,9 +11,6 @@ set -eo pipefail
 SECONDS=0
 
 LOG_FILE="execution_times.log"
-MY_IP=$(hostname -I | tr -d '[:space:]')
-GDK_PORT=$(env | grep SERVICE_PORT_GDK_ | awk -F= '{ print $2 }')
-GDK_URL=$(echo "${GL_WORKSPACE_DOMAIN_TEMPLATE}" | sed -r 's/\$\{PORT\}/'${GDK_PORT}'/')
 PROJECT_PATH=/projects/gitlab-development-kit
 WORKSPACE_DIR_NAME=/workspace
 
@@ -22,20 +19,6 @@ measure_time() {
   "$@"
   local duration=$((SECONDS - start))
   echo "$1: $duration seconds" >> "$LOG_FILE"
-}
-
-configure_gdk() {
-  echo "# --- Setting up GDK Config ---"
-  gdk config set listen_address "${MY_IP}"
-  gdk config set gitlab.rails.hostname "${GDK_URL}"
-  gdk config set gitlab.rails.https.enabled true
-  gdk config set gitlab.rails.port 443
-  gdk config set gitlab_shell.skip_setup true
-  gdk config set gitaly.skip_setup true
-  gdk config set vite.enabled true
-  gdk config set vite.hot_module_reloading false
-  gdk config set webpack.enabled false
-  gdk config set telemetry.platform 'remote-development'
 }
 
 check_inotify() {
@@ -121,7 +104,6 @@ restart_gdk() {
   gdk start
 }
 
-measure_time configure_gdk
 measure_time check_inotify
 measure_time clone_gitlab
 measure_time copy_items_from_bootstrap
@@ -133,5 +115,3 @@ DURATION=$SECONDS
 echo "Total Duration: $((DURATION / 60)) minutes and $((DURATION % 60)) seconds."
 echo "Execution times for each function:"
 cat "$LOG_FILE"
-
-echo "Success! You can access your GDK here: https://${GDK_URL}"

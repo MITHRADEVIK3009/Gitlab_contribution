@@ -3,8 +3,12 @@
 require_relative '../../../support/gitlab-remote-development/setup_workspace'
 
 RSpec.describe SetupWorkspace do
-  let(:duration) { 10 }
+  let(:hostname) { 'test-hostname' }
+  let(:ip_address) { '10.1.2.3' }
+  let(:port) { 3000 }
+
   let(:success) { true }
+  let(:duration) { 10 }
   let(:username) { SecureRandom.hex }
   let(:prompt_message) { GDK::Telemetry::PROMPT_TEXT }
 
@@ -12,9 +16,14 @@ RSpec.describe SetupWorkspace do
   let(:shellout_double) { instance_double(Shellout, success?: success) }
 
   before do
+    stub_env('SERVICE_PORT_GDK', port)
+    stub_env('GL_WORKSPACE_DOMAIN_TEMPLATE', '${PORT}.test.dev')
+    allow(Socket).to receive_messages(gethostname: hostname, ip_address_list: [Addrinfo.ip(ip_address)])
+
     allow(SecureRandom).to receive(:hex).and_return(username)
     allow(Process).to receive(:clock_gettime).and_return(0, duration)
-    allow(Shellout).to receive(:new).with('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh').and_return(success)
+
+    allow(Shellout).to receive(:new).with('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh').and_return(shellout_double)
     allow(shellout_double).to receive(:execute).and_return(shellout_double)
 
     allow(workspace).to receive_messages(execute_bootstrap: [success, duration], allow_sending_telemetry?: true)
@@ -80,14 +89,13 @@ RSpec.describe SetupWorkspace do
 
         context 'when telemetry is not allowed' do
           before do
-            allow(workspace).to receive(:allow_sending_telemetry?).and_call_original
+            allow(workspace).to receive(:allow_sending_telemetry?).and_return(false)
             stub_prompt('.', prompt_message)
           end
 
           it 'does not send telemetry' do
             expect(GDK.config).to receive(:bury!).with('telemetry.username', '')
             expect(GDK.config).to receive(:bury!).with('telemetry.enabled', false)
-
             expect(workspace).not_to receive(:send_telemetry)
 
             workspace.run

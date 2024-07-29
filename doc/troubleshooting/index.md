@@ -39,7 +39,7 @@ GDK troubleshooting information is available for the following:
 - [Praefect](#praefect)
 - [Starting the GDK](#starting-the-gdk)
 - [Stopping and restarting the GDK](#stopping-and-restarting-the-gdk)
-- [Unable to log in as root](#unable-to-log-in-as-root)
+- [Unable to sign in as root](#unable-to-log-in-as-root)
 
 If you can't solve your problem, or if you have a problem in another area, open an
 issue on the [GDK issue tracker](https://gitlab.com/gitlab-org/gitlab-development-kit/issues).

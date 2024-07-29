@@ -65,7 +65,7 @@ docker run --rm --name opensearch1.2.4 -p 9201:9200 -e "plugins.security.disable
    cd gitlab && bundle exec rake gitlab:elastic:index
    ```
 
-1. Go to **Admin Area > Settings > Advanced Search** to enable Elasticsearch.
+1. Go to **Admin Area > Settings > Search > Advanced Search** to enable Elasticsearch.
 1. Be sure to check the *Search with Elasticsearch enabled* checkbox.
 
 ## Tips and Tricks

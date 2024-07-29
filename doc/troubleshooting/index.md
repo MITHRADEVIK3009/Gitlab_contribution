@@ -39,6 +39,7 @@ GDK troubleshooting information is available for the following:
 - [Praefect](#praefect)
 - [Starting the GDK](#starting-the-gdk)
 - [Stopping and restarting the GDK](#stopping-and-restarting-the-gdk)
+- [Unable to sign in as root](#unable-to-log-in-as-root)
 
 If you can't solve your problem, or if you have a problem in another area, open an
 issue on the [GDK issue tracker](https://gitlab.com/gitlab-org/gitlab-development-kit/issues).
@@ -379,8 +380,32 @@ make gitaly-update
 
 ### Run `gdk doctor`
 
-As a general rule, if you encouter errors when you run `gdk update`, you should run `gdk doctor` and follow the suggestions it
+As a general rule, if you encounter errors when you run `gdk update`, you should run `gdk doctor` and follow the suggestions it
 returns. They might resolve your issue.
+
+### Blank page after update
+
+If you encounter a blank page after performing an update, this is because of a hanging process. To solve the issue, follow these steps:
+
+1. Identify the hanging process ID (PID) bound to port `3000`:
+
+    ```script
+    lsof -i tcp:3000
+    ```
+
+1. Using the returned PID, kill the hanging process:
+
+    ```shell
+    kill -9 <process id>
+    ```
+
+1. Restart GDK services:
+
+    ``` shell
+    gdk restart
+    ```
+
+If you've changed your default port, use the following command to find your custom port number: `gdk config get port`
 
 ### Error due to `Net::OpenTimeout: Failed to open TCP connection to rubygems.org:443`
 
@@ -433,7 +458,7 @@ Check if a background job process is unexpectedly running:
 
 If the above is not the problem, then confirm you can run `rails-background-jobs` manually: `RAILS_ENV=development ./bin/background_jobs start_foreground`.
 
-### Error `Listen::Error::INotifyMaxWatchesExceeded` 
+### Error `Listen::Error::INotifyMaxWatchesExceeded`
 
 Depending on your system configuration, you can receive errors about an excess or maximum number of inotify watchers. This error can appear when running `gdk tail`.
 
@@ -460,7 +485,7 @@ in as `root`, you can reset the password through the Rails console.
 For more information about the Ruby on Rails console in GitLab, see [Rails console](https://docs.gitlab.com/ee/administration/operations/rails_console.html).
 
 1. Open a new Rails console:
-    
+
     ```shell
     cd <gdk-dir>/gitlab
     bundle exec rails console

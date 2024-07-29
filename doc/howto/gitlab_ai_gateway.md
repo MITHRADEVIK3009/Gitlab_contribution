@@ -8,8 +8,8 @@ This installation method is a simpler alternative to
 
 ## Prerequisites
 
-- Access to [Google Cloud](https://docs.gitlab.com/ee/development/ai_features/#google-cloud-vertex).
-- Access to [Anthropic API](https://docs.gitlab.com/ee/development/ai_features/#anthropic).
+- Access to [Google Cloud](#set-up-google-cloud-platform-in-ai-gateway).
+- Access to [Anthropic API](#set-up-anthropic-in-the-ai-gateway).
 
 ## Set up the AI Gateway
 

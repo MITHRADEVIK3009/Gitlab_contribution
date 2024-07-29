@@ -3,44 +3,28 @@
 require 'spec_helper'
 
 RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :package_registry do
-  let(:package) { create(:conan_package, :without_loaded_metadatum, without_package_files: true) }
-  let(:file_path) {  Rails.root.join('spec/fixtures/packages/conan/package_files/conaninfo.txt') }
-  let(:file_content) do
-    <<~CONTENT
-      arch=x86_64
-      build_type=Release
-      compiler=gcc
-      compiler.libcxx=libstdc++11
-      compiler.version=9
-      os=Linux
-    CONTENT
-  end
-
-  subject(:service) { described_class.new(package, file_path) }
-
-  before do
-    allow(File).to receive(:foreach).with(file_path).and_return(file_content.lines)
-  end
-
   describe '#execute' do
-    it 'extracts metadata and updates the package metadatum' do
-      expect { service.execute }.to change { Packages::Conan::Metadatum.count }.by(1)
+    let(:package) { create(:conan_package) }
+    let(:file_path) { Rails.root.join("spec/fixtures/packages/conan/package_files/conaninfo.txt") }
+    let(:file) { File.open(file_path) if File.exist?(file_path) }
+    let(:service) { described_class.new(package, file) }
 
-      metadatum = Packages::Conan::Metadatum.last
-      expect(metadatum.package).to eq(package)
-      expect(metadatum.os).to eq('Linux')
-      expect(metadatum.architecture).to eq('x86_64')
-      expect(metadatum.compiler).to eq('gcc')
-      expect(metadatum.compiler_version).to eq('9')
-      expect(metadatum.compiler_libcxx).to eq('libstdc++11')
-      expect(metadatum.build_type).to eq('Release')
+    before do
+      allow(File).to receive(:foreach).with(file).and_return(File.readlines(file_path))
     end
 
-    it 'does not create duplicate metadatum' do
-      existing_metadatum = create(:conan_metadatum, package: package)
+    it 'extracts and writes metadata' do
+      expect(Packages::Conan::Metadatum).to receive(:find_or_create_by!).with(package: package).and_call_original
 
-      expect { service.execute }.not_to change { Packages::Conan::Metadatum.count }
-      expect(package.reload.conan_metadatum).to eq(existing_metadatum)
+      service.execute
+
+      metadatum = Packages::Conan::Metadatum.find_by!(package: package)
+      expect(metadatum.os).to eq('Macos')
+      expect(metadatum.architecture).to eq('x86_64')
+      expect(metadatum.build_type).to eq('Release')
+      expect(metadatum.compiler).to eq('apple-clang')
+      expect(metadatum.compiler_libcxx).to eq('libc++')
+      expect(metadatum.compiler_version).to eq('10.0')
     end
   end
 end

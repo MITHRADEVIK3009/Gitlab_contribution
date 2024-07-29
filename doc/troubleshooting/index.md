@@ -383,15 +383,29 @@ make gitaly-update
 As a general rule, if you encounter errors when you run `gdk update`, you should run `gdk doctor` and follow the suggestions it
 returns. They might resolve your issue.
 
-### Blank page after updating due to hanging process
+### Blank page after update
 
-Sometimes a process can be left hanging after the update. To solve, follow these steps:
+If you encounter a blank page after performing an update, this is because of a hanging process. To solve the issue, follow these steps:
 
-1. Run `lsof -i tcp:3000` to get the process ID of the hanging process that is bound to port 3000.
-1. Run `kill -9 <process id>` with that process ID to kill the hanging process, and
-1. Finally run `gdk restart` to restart all GDK services.
+1. Identify the hanging process ID (PID) bound to port `3000`:
 
-If you have changed your standard port, you can run `gdk config get port` to find the port to use instead of the default 3000.
+    ```script
+    lsof -i tcp:3000
+    ```
+
+1. Using the returned PID, kill the hanging process:
+
+    ```shell
+    kill -9 <process id>
+    ```
+
+1. Restart GDK services:
+
+    ``` shell
+    gdk restart
+    ```
+
+If you've changed your default port, use the following command to find your custom port number: `gdk config get port`
 
 ### Error due to `Net::OpenTimeout: Failed to open TCP connection to rubygems.org:443`
 

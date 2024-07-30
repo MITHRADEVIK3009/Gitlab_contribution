@@ -183,15 +183,12 @@ the `gdk update` command:
 
 It then updates the remote repositories.
 
-You should update GDK frequently, ideally every time you start working
-on a new change, especially if your local default branch is
-significantly behind the remote one. That way, you always develop your
-changes against the most recent state of GitLab.
+Update the GDK regularly to ensure you're developing against the latest GitLab version:
 
-However, we acknowledge that running `gdk update` can sometimes cause
-unexpected errors and take over three minutes to complete.
-Because of this, you may choose to run `gdk update` less frequently, such as
-daily or every few days.
+- Ideally, update before starting each new change, especially if your local branch is behind the remote branch.
+- At minimum, update daily or every few days.
+
+While frequent updates are recommended, `gdk update` might cause unexpected errors and take several minutes to complete.
 
 ## Update your `gdk.yml`
 

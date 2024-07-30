@@ -24,7 +24,7 @@ end
 
 def main(argv)
   revision = ENV.fetch('GIT_REVISION', nil)
-  clone(argv)
+  abort unless clone(argv)
 
   return unless revision
 

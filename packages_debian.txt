@@ -17,7 +17,6 @@ libimage-exiftool-perl
 libkrb5-dev
 libpcre2-dev
 libpq-dev
-libre2-dev
 libreadline-dev
 libsqlite3-dev
 libssl-dev

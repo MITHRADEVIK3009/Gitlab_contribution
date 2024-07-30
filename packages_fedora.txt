@@ -24,8 +24,6 @@ perl-core
 perl-Digest-SHA
 perl-Image-ExifTool
 python3-docutils
-re2
-re2-devel
 readline-devel
 redis
 rpm-build

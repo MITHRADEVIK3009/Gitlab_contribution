@@ -47,12 +47,6 @@ using rbenv, such as:
    rbenv install 2.7.5
    ```
 
-1. To ensure the `re2` gem is built correctly, explicitly set the directory where brew installed `re2`:
-
-   ```shell
-   bundle config --local build.re2 --with-re2-dir=$(brew --prefix re2)
-   ```
-
 ## Ubuntu and Debian
 
 The following are instructions for Ubuntu and Debian users that don't want
@@ -220,7 +214,7 @@ To install dependencies for Fedora:
 ```shell
 sudo dnf install postgresql postgresql-libs redis libicu-devel \
   git git-lfs ed make cmake rpm-build gcc-c++ krb5-devel go postgresql-server \
-  postgresql-contrib postgresql-devel re2 GraphicsMagick re2-devel sqlite-devel \
+  postgresql-contrib postgresql-devel GraphicsMagick sqlite-devel \
   perl-Digest-SHA perl-Image-ExifTool rsync libyaml-devel
 sudo curl "https://dl.min.io/server/minio/release/linux-amd64/minio" --output /usr/local/bin/minio
 sudo chmod +x /usr/local/bin/minio
@@ -264,7 +258,7 @@ sudo dnf module enable postgresql:12
 sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm
 sudo dnf install postgresql-server postgresql-devel libicu-devel git git-lfs cmake \
   gcc-c++ go redis ed fontconfig freetype libfreetype.so.6 libfontconfig.so.1 \
-  libstdc++.so.6 npm re2 re2-devel GraphicsMagick perl-Image-ExifTool \
+  libstdc++.so.6 npm GraphicsMagick perl-Image-ExifTool \
   rsync sqlite-devel make
 sudo curl "https://dl.min.io/server/minio/release/linux-amd64/minio" --output /usr/local/bin/minio
 sudo chmod +x /usr/local/bin/minio
@@ -293,7 +287,7 @@ sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noa
 sudo dnf module install postgresql:12 redis:5 nodejs:14 go-toolset
 sudo dnf install postgresql-server postgresql-devel libicu-devel git git-lfs cmake \
   gcc-c++ go redis ed fontconfig freetype libfreetype.so.6 libfontconfig.so.1 \
-  libstdc++.so.6 npm re2 re2-devel GraphicsMagick perl-Image-ExifTool \
+  libstdc++.so.6 npm GraphicsMagick perl-Image-ExifTool \
   rsync sqlite-devel make
 sudo curl "https://dl.min.io/server/minio/release/linux-amd64/minio" --output /usr/local/bin/minio
 sudo chmod +x /usr/local/bin/minio
@@ -335,7 +329,7 @@ sudo zypper install libxslt-devel postgresql postgresql-devel redis libicu-devel
         rpm-build gcc-c++ krb5-devel postgresql-server postgresql-contrib \
         libxml2-devel libxml2-devel-32bit findutils-locate GraphicsMagick \
         exiftool rsync sqlite3-devel postgresql-server-devel \
-        libgpg-error-devel libqgpgme-devel yarn curl wget re2-devel
+        libgpg-error-devel libqgpgme-devel yarn curl wget
 sudo curl "https://dl.min.io/server/minio/release/linux-amd64/minio" --output /usr/local/bin/minio
 sudo chmod +x /usr/local/bin/minio
 ```
@@ -423,7 +417,7 @@ To run GDK on Void, you must install `ruby` with development headers, gem binary
 
 ```shell
 sudo xbps-install -Su
-sudo xbps-install ruby ruby-devel minio re2 re2-devel icu icu-libs icu-devel \
+sudo xbps-install ruby ruby-devel minio icu icu-libs icu-devel \
   go redis yarn GraphicsMagick sqlite sqlite-devel  pkg-config \
   postgresql13 postgresql13-client postgresql13-contrib postgresql-libs postgresql-libs-devel
 ```
@@ -438,7 +432,7 @@ The following are instructions for Gentoo users who don't want
 Install the required packages:
 
 ```shell
-sudo emerge --noreplace app-admin/sudo app-arch/unzip app-crypt/gnupg app-crypt/mit-krb5 dev-db/postgresql dev-db/redis dev-db/sqlite dev-lang/go dev-libs/icu dev-libs/libpcre2 dev-libs/libyaml dev-libs/openssl dev-libs/re2 dev-python/docutils dev-util/cmake dev-util/pkgconf dev-util/yamllint dev-vcs/git dev-vcs/git-lfs media-gfx/graphicsmagick media-libs/exiftool net-libs/nodejs net-misc/curl net-misc/wget sys-apps/ed sys-apps/net-tools sys-apps/which sys-apps/yarn sys-apps/util-linux sys-libs/readline sys-libs/zlib sys-process/psmisc sys-process/runit virtual/openssh
+sudo emerge --noreplace app-admin/sudo app-arch/unzip app-crypt/gnupg app-crypt/mit-krb5 dev-db/postgresql dev-db/redis dev-db/sqlite dev-lang/go dev-libs/icu dev-libs/libpcre2 dev-libs/libyaml dev-libs/openssl dev-python/docutils dev-util/cmake dev-util/pkgconf dev-util/yamllint dev-vcs/git dev-vcs/git-lfs media-gfx/graphicsmagick media-libs/exiftool net-libs/nodejs net-misc/curl net-misc/wget sys-apps/ed sys-apps/net-tools sys-apps/which sys-apps/yarn sys-apps/util-linux sys-libs/readline sys-libs/zlib sys-process/psmisc sys-process/runit virtual/openssh
 ```
 
 Read the result message from emerge, as it will tell you what you must run

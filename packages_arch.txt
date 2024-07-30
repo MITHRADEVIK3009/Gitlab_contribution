@@ -16,7 +16,6 @@ postgresql
 postgresql-libs
 python-docutils
 python3
-re2
 redis
 rsync
 sqlite

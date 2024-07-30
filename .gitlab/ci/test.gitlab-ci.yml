@@ -96,13 +96,13 @@ asdf-combine:
         - "support/asdf-combine"
         - "support/ci/verify-asdf-combine"
 
-makefile-config:
+auto-generated:
   extends:
     - .test-job
     - .rules:code-changes
     - .ruby-job
   script:
-    - support/ci/verify-makefile-config
+    - support/ci/verify-auto-generated
 
 ruby-version:
   extends:

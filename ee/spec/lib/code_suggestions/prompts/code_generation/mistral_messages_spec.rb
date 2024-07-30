@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe CodeSuggestions::Prompts::CodeGeneration::MistralMessages, feature_category: :custom_models do
+  let_it_be(:feature_setting) { create(:ai_feature_setting, provider: :self_hosted) }
+
   let(:prompt_version) { 3 }
 
   let(:language) { instance_double(CodeSuggestions::ProgrammingLanguage) }
@@ -23,7 +25,6 @@ RSpec.describe CodeSuggestions::Prompts::CodeGeneration::MistralMessages, featur
 
   let(:file_name) { 'hello.rb' }
   let(:model_name) { 'mistral' }
-  let(:model_api_key) { 'model_api_key_123' }
   let(:comment) { 'Generate a binary search method.' }
   let(:instruction) { instance_double(CodeSuggestions::Instruction, instruction: comment, trigger_type: 'comment') }
 
@@ -43,10 +44,7 @@ RSpec.describe CodeSuggestions::Prompts::CodeGeneration::MistralMessages, featur
       prefix: prefix,
       suffix: suffix,
       instruction: instruction,
-      current_file: unsafe_params['current_file'].with_indifferent_access,
-      model_name: model_name,
-      model_endpoint: 'http://localhost:11434/v1',
-      model_api_key: model_api_key
+      current_file: unsafe_params['current_file'].with_indifferent_access
     }
   end
 
@@ -57,7 +55,7 @@ RSpec.describe CodeSuggestions::Prompts::CodeGeneration::MistralMessages, featur
     allow(language).to receive(:name).and_return(language_name)
   end
 
-  subject(:mistral_prompt) { described_class.new(params) }
+  subject(:mistral_prompt) { described_class.new(feature_setting: feature_setting, params: params) }
 
   describe '#request_params' do
     let(:request_params) do
@@ -66,7 +64,7 @@ RSpec.describe CodeSuggestions::Prompts::CodeGeneration::MistralMessages, featur
         model_name: model_name,
         prompt_version: prompt_version,
         model_endpoint: 'http://localhost:11434/v1',
-        model_api_key: 'model_api_key_123'
+        model_api_key: 'token'
       }
     end
 
@@ -110,23 +108,6 @@ RSpec.describe CodeSuggestions::Prompts::CodeGeneration::MistralMessages, featur
 
     context 'when instruction is present' do
       context 'with a model api key present' do
-        it 'returns expected request params' do
-          expect(mistral_prompt.request_params).to eq(request_params.merge(prompt: expected_prompt))
-        end
-      end
-
-      context 'without a model api key present' do
-        let(:model_api_key) { nil }
-
-        let(:request_params) do
-          {
-            model_provider: described_class::MODEL_PROVIDER,
-            model_name: model_name,
-            prompt_version: prompt_version,
-            model_endpoint: 'http://localhost:11434/v1'
-          }
-        end
-
         it 'returns expected request params' do
           expect(mistral_prompt.request_params).to eq(request_params.merge(prompt: expected_prompt))
         end

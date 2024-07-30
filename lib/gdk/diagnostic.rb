@@ -19,7 +19,6 @@ module GDK
         Gitaly
         Gitlab
         Status
-        Re2
         Golang
         StaleData
         StaleServices

@@ -33,6 +33,7 @@ stages:
   GITLAB_LAST_VERIFIED_SHA_PATH: gitlab-last-verified-sha.json
   REGISTRY_HOST: "registry.gitlab.com"
   REGISTRY_GROUP: "gitlab-org"
+  FF_TIMESTAMPS: true
 
 variables:
   <<: *default_variables

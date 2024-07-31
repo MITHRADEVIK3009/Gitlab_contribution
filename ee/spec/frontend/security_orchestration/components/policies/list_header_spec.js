@@ -119,8 +119,8 @@ describe('List Header Component', () => {
   describe('subheader', () => {
     it.each`
       namespaceType              | expectedText
-      ${NAMESPACE_TYPES.GROUP}   | ${'Enforce security policies for this group.'}
-      ${NAMESPACE_TYPES.PROJECT} | ${'Enforce security policies for this project.'}
+      ${NAMESPACE_TYPES.GROUP}   | ${'Enforce security policies for all projects in this subgroup.'}
+      ${NAMESPACE_TYPES.PROJECT} | ${'Enforce security policies for all projects in this group.'}
     `('displays the subheader for $namespaceType', ({ namespaceType, expectedText }) => {
       createWrapper({ provide: { namespaceType } });
       expect(findSubheader().text()).toMatchInterpolatedText(expectedText);

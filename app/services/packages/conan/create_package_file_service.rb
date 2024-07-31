@@ -14,8 +14,6 @@ module Packages
       end
 
       def execute
-        perform_worker_async if conaninfo_file?
-
         package_file = package.package_files.build(
           file: file,
           size: params['file.size'],
@@ -35,17 +33,12 @@ module Packages
         end
 
         package_file.save!
+
+        if package_file.file_name == CONANINFO_TXT
+          ::Packages::Conan::ProcessPackageFileWorker.perform_async(package_file.id)
+        end
+
         package_file
-      end
-
-      private
-
-      def perform_worker_async
-        ::Packages::Conan::ProcessPackageFileWorker.perform_async(package, file)
-      end
-
-      def conaninfo_file?
-        params[:file_name] == CONANINFO_TXT
       end
     end
   end

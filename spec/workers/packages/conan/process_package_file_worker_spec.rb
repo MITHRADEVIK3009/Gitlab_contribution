@@ -3,35 +3,32 @@
 require 'spec_helper'
 
 RSpec.describe Packages::Conan::ProcessPackageFileWorker, type: :worker, feature_category: :package_registry do
-  describe '#perform' do
-    let(:package) { create(:conan_package) }
-    let(:file) { fixture_file_upload('spec/fixtures/packages/conan/package_files/conaninfo.txt', content: 'content') }
+  let(:worker) { described_class.new }
+  let(:package_file_id) { 1 }
+  let(:package_file) { instance_double('Packages::PackageFile') }
+  let(:metadata_extraction_service) { instance_double('Packages::Conan::MetadataExtractionService') }
 
-    subject(:worker) { described_class.new.perform(package, file) }
+  before do
+    allow(Packages::PackageFile).to receive(:find_by_id).with(package_file_id).and_return(package_file)
+    allow(Packages::Conan::MetadataExtractionService).to receive(:new)
+                                                           .with(package_file).and_return(metadata_extraction_service)
+    allow(metadata_extraction_service).to receive(:execute)
+  end
 
-    context 'with valid package and file' do
-      it 'calls MetadataExtractionService.execute' do
-        expect(::Packages::Conan::MetadataExtractionService).to receive(:new).with(package, file).and_call_original
-        expect(worker).to be_truthy
-      end
+  describe "#perform" do
+    it "finds the package file by id" do
+      worker.perform(package_file_id)
+      expect(Packages::PackageFile).to have_received(:find_by_id).with(package_file_id)
     end
 
-    context 'with nil package' do
-      let(:package) { nil }
-
-      it 'does not call MetadataExtractionService and returns nil' do
-        expect(::Packages::Conan::MetadataExtractionService).not_to receive(:new)
-        expect(worker).to be_nil
-      end
+    it "initializes MetadataExtractionService with the package file" do
+      worker.perform(package_file_id)
+      expect(Packages::Conan::MetadataExtractionService).to have_received(:new).with(package_file)
     end
 
-    context 'with nil file' do
-      let(:file) { nil }
-
-      it 'does not call MetadataExtractionService and returns nil' do
-        expect(::Packages::Conan::MetadataExtractionService).not_to receive(:new)
-        expect(worker).to be_nil
-      end
+    it "executes the metadata extraction service" do
+      worker.perform(package_file_id)
+      expect(metadata_extraction_service).to have_received(:execute)
     end
   end
 end

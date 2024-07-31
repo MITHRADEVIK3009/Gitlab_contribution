@@ -12,10 +12,10 @@ module Packages
       deduplicate :until_executed
       idempotent!
 
-      def perform(package, file)
-        return unless package && file
+      def perform(package_file_id)
+        package_file = ::Packages::PackageFile.find_by_id(package_file_id)
 
-        ::Packages::Conan::MetadataExtractionService.new(package, file).execute
+        ::Packages::Conan::MetadataExtractionService.new(package_file).execute
       end
     end
   end

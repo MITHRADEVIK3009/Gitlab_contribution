@@ -13,7 +13,7 @@ class SetupWorkspace
     @hostname = Socket.gethostname
     @ip_address = Socket.ip_address_list.find(&:ipv4_private?)&.ip_address
     port = ENV.find { |key, _| key.include?('SERVICE_PORT_GDK') }&.last
-    @url = ENV['GL_WORKSPACE_DOMAIN_TEMPLATE'].gsub('${PORT}', port.to_s)
+    @url = ENV.fetch('GL_WORKSPACE_DOMAIN_TEMPLATE', '').gsub('${PORT}', port.to_s)
   end
 
   def run

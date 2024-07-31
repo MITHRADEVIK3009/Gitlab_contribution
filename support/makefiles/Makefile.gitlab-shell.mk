@@ -30,12 +30,8 @@ gitlab-shell-git-pull-run:
 	@echo "${DIVIDER}"
 	$(Q)support/component-git-update gitlab_shell "${gitlab_development_root}/gitlab-shell" "${gitlab_shell_version}" main
 
-# This task is phony to allow
-# support/move-existing-gitlab-shell-directory to remove the legacy
-# symlink, if necessary. See https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/1086
-.PHONY: ${gitlab_shell_clone_dir}/.git
 gitlab-shell/.git:
-	$(Q)support/move-existing-gitlab-shell-directory || GIT_REVISION="${gitlab_shell_version}" support/component-git-clone ${git_params} ${gitlab_shell_repo} ${gitlab_shell_clone_dir}
+	$(Q)GIT_REVISION="${gitlab_shell_version}" support/component-git-clone ${git_params} ${gitlab_shell_repo} ${gitlab_shell_clone_dir}
 
 .gitlab-shell-bundle:
 	@echo

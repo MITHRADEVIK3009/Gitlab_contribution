@@ -40,7 +40,7 @@ gitlab-pages/bin/gitlab-pages: gitlab-pages/.git/pull gitlab-pages-asdf-install
 	$(Q)support/asdf-exec ${gitlab_pages_dir} $(MAKE) ${QQ}
 
 gitlab-pages/.git:
-	$(Q)support/move-existing-gitlab-pages-directory || GIT_REVISION="${gitlab_pages_version}" support/component-git-clone ${git_params} ${gitlab_pages_repo} ${gitlab_pages_dir} ${QQ}
+	$(Q)GIT_REVISION="${gitlab_pages_version}" support/component-git-clone ${git_params} ${gitlab_pages_repo} ${gitlab_pages_dir} ${QQ}
 
 gitlab-pages/.git/pull: gitlab-pages/.git
 	@echo

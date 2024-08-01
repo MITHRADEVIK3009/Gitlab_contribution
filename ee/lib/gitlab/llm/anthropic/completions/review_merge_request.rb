@@ -2,7 +2,7 @@
 
 module Gitlab
   module Llm
-    module VertexAi
+    module Anthropic
       module Completions
         class ReviewMergeRequest < Gitlab::Llm::Completions::Base
           DRAFT_NOTES_COUNT_LIMIT = 50

@@ -44,7 +44,7 @@ Manage GDK:
 
   gdk telemetry                                     # Opt in or out of error tracking and analytic data collection
 
-  gdk reset-data                                    # Back up and create fresh git repository, PostgreSQL
+  gdk reset-data                                    # Back up and create fresh Gitaly storage, PostgreSQL
                                                     #  data and Rails upload directory
   gdk reset-praefect-data                           # Back up and create fresh Praefect PostgreSQL data
   gdk cleanup                                       # Truncate log files and remove any unnecessarily

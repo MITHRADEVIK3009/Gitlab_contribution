@@ -235,8 +235,16 @@ gdk doctor
 ## Reset data
 
 There may come a time where you wish to reset the data in your GDK. Backups
-of any reset data are taken prior and you are prompted to confirm you
-wish to proceed:
+of any reset data are taken before the reset is done, and you are prompted to confirm if you wish to proceed.
+
+For more context, `reset-data` backs up these directories (relative from the GDK root):
+
+- `postgresql/data/`
+- `redis/dump.rdb`
+- `gitlab/public/uploads/`
+- `repositories/`
+
+It then restores the default `repositories/` directory from Git and runs the database setup again.
 
 ```shell
 gdk reset-data

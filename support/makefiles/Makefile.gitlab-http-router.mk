@@ -2,7 +2,7 @@ gitlab_http_router_dir = ${gitlab_development_root}/gitlab-http-router
 
 .PHONY: gitlab-http-router-setup
 ifeq ($(gitlab_http_router_enabled),true)
-gitlab-http-router-setup: gitlab-http-router-setup-timed
+gitlab-http-router-setup: gitlab-http-router-setup-timed gitlab-http-router/wrangler.toml
 else
 gitlab-http-router-setup:
 	@true
@@ -15,7 +15,7 @@ gitlab-http-router/.git:
 	$(Q)support/component-git-clone ${git_params} ${gitlab_http_router_repo} gitlab-http-router
 
 .PHONY: gitlab-http-router-common-setup
-gitlab-http-router-common-setup: gitlab-http-router-npm-install
+gitlab-http-router-common-setup: touch-examples gitlab-http-router/wrangler.toml gitlab-http-router-npm-install
 
 .PHONY: gitlab-http-router-npm-install
 gitlab-http-router-npm-install:
@@ -34,7 +34,7 @@ gitlab-http-router-update:
 endif
 
 .PHONY: gitlab-http-router-update-run
-gitlab-http-router-update-run: gitlab-http-router/.git/pull gitlab-http-router-common-setup
+gitlab-http-router-update-run: gitlab-http-router/.git/pull gitlab-http-router-common-setup gitlab-http-router/wrangler.toml
 
 .PHONY: gitlab-http-router/.git/pull
 gitlab-http-router/.git/pull: gitlab-http-router/.git

@@ -80,6 +80,7 @@ module GDK
         end
 
         tasks.add_template(name: 'gitlab-topology-service/config.toml')
+        tasks.add_template(name: 'gitlab-http-router/wrangler.toml', hide_diff: true)
         tasks.add_template(name: 'gitlab/config/vite.gdk.json')
         tasks.add_template(name: 'gitlab/workhorse/config.toml')
         tasks.add_template(name: 'gitlab-k8s-agent-config.yml')

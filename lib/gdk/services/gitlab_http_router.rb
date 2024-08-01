@@ -5,18 +5,22 @@ require 'pathname'
 module GDK
   module Services
     class GitlabHttpRouter < Base
+      BASE_COMMAND = "support/exec-cd gitlab-http-router npx wrangler dev -e dev"
+      TOPOLOGY_SERVICE_COMMAND = ' --var GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:%{port}'
+      HTTPS_COMMAND = ' --local-protocol https --https-key-path %{key_path} --https-cert-path %{certificate_path}'
+
       def name
         'gitlab-http-router'
       end
 
       def command
-        base_command = "support/exec-cd gitlab-http-router npx wrangler dev -e dev --ip #{config.hostname} --port #{active_port} --var GITLAB_PROXY_HOST:#{gitlab_host}"
+        base_command = BASE_COMMAND.dup
 
-        base_command << " --var GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:#{config.gitlab_topology_service.rest_port}" if config.gitlab_topology_service.enabled?
+        base_command << format(TOPOLOGY_SERVICE_COMMAND, { port: config.gitlab_topology_service.rest_port }) if config.gitlab_topology_service.enabled?
 
         return base_command unless config.https?
 
-        base_command << " --local-protocol https --https-key-path #{key_path} --https-cert-path #{certificate_path}"
+        base_command << format(HTTPS_COMMAND, { key_path: key_path, certificate_path: certificate_path })
       end
 
       def ready_message
@@ -60,14 +64,6 @@ module GDK
           config.gitlab_http_router.port
         else
           config.port
-        end
-      end
-
-      def gitlab_host
-        if config.nginx?
-          config.nginx.__listen_address
-        else
-          config.workhorse.__listen_address
         end
       end
     end

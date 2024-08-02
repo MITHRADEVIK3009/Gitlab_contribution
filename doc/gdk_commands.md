@@ -123,6 +123,12 @@ You can pass the `-y` flag to avoid the confirmation prompt:
 gdk kill -y
 ```
 
+Alternatively, you can also set the `GDK_KILL_CONFIRM` environment variable to avoid the prompt:
+
+```shell
+GDK_KILL_CONFIRM=true gdk kill
+```
+
 ## Run Rails commands
 
 To run Rails commands, like `rails console`, and be sure to invoke the Rails installation bundled with GitLab, run:

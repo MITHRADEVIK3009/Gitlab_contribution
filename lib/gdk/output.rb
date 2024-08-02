@@ -73,10 +73,14 @@ module GDK
       end
 
       def stdout_handle
+        return Support::Rake::TaskLogger.current.file if Support::Rake::TaskLogger.current
+
         $stdout.tap { |handle| handle.sync = true }
       end
 
       def stderr_handle
+        return Support::Rake::TaskLogger.current.file if Support::Rake::TaskLogger.current
+
         $stderr.tap { |handle| handle.sync = true }
       end
 

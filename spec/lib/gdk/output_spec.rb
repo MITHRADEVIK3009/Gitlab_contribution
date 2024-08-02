@@ -51,6 +51,34 @@ RSpec.describe GDK::Output do
         expect { described_class.print('test', stderr: true) }.to output('test').to_stderr
       end
     end
+
+    context 'when the rake task logger is set' do
+      let(:task) { instance_double(Rake::Task, name: 'test task') }
+
+      before do
+        Support::Rake::TaskLogger.set_current!(Support::Rake::TaskLogger.new(task))
+      end
+
+      after do
+        Support::Rake::TaskLogger.set_current!(nil)
+      end
+
+      context 'by default' do
+        it 'prints to the file' do
+          buffer = StringIO.new
+          expect(Support::Rake::TaskLogger.current).to receive(:file).and_return(buffer)
+          expect { described_class.print('test') }.not_to output.to_stdout
+        end
+      end
+
+      context 'with stderr: true' do
+        it 'prints to stderr' do
+          buffer = StringIO.new
+          expect(Support::Rake::TaskLogger.current).to receive(:file).and_return(buffer)
+          expect { described_class.print('test', stderr: true) }.not_to output.to_stderr
+        end
+      end
+    end
   end
 
   describe '.puts' do
@@ -63,6 +91,34 @@ RSpec.describe GDK::Output do
     context 'with stderr: true' do
       it 'puts to stdout' do
         expect { described_class.puts('test', stderr: true) }.to output("test\n").to_stderr
+      end
+    end
+
+    context 'when the rake task logger is set' do
+      let(:task) { instance_double(Rake::Task, name: 'test task') }
+
+      before do
+        Support::Rake::TaskLogger.set_current!(Support::Rake::TaskLogger.new(task))
+      end
+
+      after do
+        Support::Rake::TaskLogger.set_current!(nil)
+      end
+
+      context 'by default' do
+        it 'prints to the file' do
+          buffer = StringIO.new
+          expect(Support::Rake::TaskLogger.current).to receive(:file).and_return(buffer)
+          expect { described_class.puts('test') }.not_to output.to_stdout
+        end
+      end
+
+      context 'with stderr: true' do
+        it 'prints to stderr' do
+          buffer = StringIO.new
+          expect(Support::Rake::TaskLogger.current).to receive(:file).and_return(buffer)
+          expect { described_class.puts('test', stderr: true) }.not_to output.to_stderr
+        end
       end
     end
   end

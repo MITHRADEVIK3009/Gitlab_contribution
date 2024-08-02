@@ -83,19 +83,18 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
         allow(template).to receive(:to_prompt).and_return(summary_prompt)
       end
 
-      allow(::Gitlab::Llm::VertexAi::Configuration)
-        .to receive(:payload_parameters)
-        .with(temperature: 0)
-        .and_return(payload_parameters)
-
-      allow_next_instance_of(Gitlab::Llm::VertexAi::Client, user,
+      allow_next_instance_of(Gitlab::Llm::Anthropic::Client, user,
         unit_primitive: 'review_merge_request',
         tracking_context: tracking_context
       ) do |client|
         allow(client)
-          .to receive(:chat)
-          .with(content: review_prompt, parameters: payload_parameters)
-          .and_return(review_response.to_json)
+          .to receive(:complete)
+          .with(
+            prompt: review_prompt,
+            max_tokens_to_sample: Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::OUTPUT_TOKEN_LIMIT,
+            model: ::Gitlab::Llm::Concerns::AvailableModels::DEFAULT_INSTANT_MODEL
+          )
+          .and_return(review_response)
       end
 
       allow_next_instance_of(Gitlab::Llm::VertexAi::Client, user,
@@ -113,7 +112,7 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
       let(:review_prompt) { nil }
 
       it 'does not make a request to AI provider' do
-        expect(Gitlab::Llm::VertexAi::Client).not_to receive(:new)
+        expect(Gitlab::Llm::Anthropic::Client).not_to receive(:new)
 
         completion.execute
       end
@@ -121,20 +120,8 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
 
     context 'when the chat client returns a successful response' do
       let(:review_answer) { 'Helpful review with suggestions' }
-      let(:review_response) do
-        {
-          "predictions" => [
-            {
-              "content" => review_answer,
-              "safetyAttributes" => {
-                "categories" => ["Violent"],
-                "scores" => [0.4000000059604645],
-                "blocked" => false
-              }
-            }
-          ]
-        }
-      end
+
+      let(:review_response) { { completion: review_answer }.to_json }
 
       let(:summary_answer) { 'Helpful review summary' }
       let(:summary_response) do

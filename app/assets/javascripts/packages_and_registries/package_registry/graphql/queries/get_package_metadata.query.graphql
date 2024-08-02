@@ -23,6 +23,13 @@ query getPackageMetadata($id: PackagesPackageID!) {
         packageUsername
         recipe
         recipePath
+        os
+        architecture
+        buildType
+        compiler
+        compilerVersion
+        compilerLibcxx
+        compilerCppstd
       }
       ... on MavenMetadata {
         id

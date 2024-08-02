@@ -178,6 +178,13 @@ export const conanMetadata = () => ({
   packageUsername: 'gitlab-org+gitlab-test',
   recipe: 'package-8/1.0.0@gitlab-org+gitlab-test/stable',
   recipePath: 'package-8/1.0.0/gitlab-org+gitlab-test/stable',
+  os: 'Windows 10',
+  architecture: 'x86_64',
+  buildType: 'Release',
+  compiler: 'gcc',
+  compilerVersion: '9.3',
+  compilerLibcxx: 'libstdc++11',
+  compilerCppstd: 'C++17',
 });
 
 export const composerMetadata = () => ({

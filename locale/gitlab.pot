@@ -37392,13 +37392,34 @@ msgstr ""
 msgid "PackageRegistry|App name: %{name}"
 msgstr ""
 
+msgid "PackageRegistry|Architecture"
+msgstr ""
+
 msgid "PackageRegistry|Author email: %{authorEmail}"
+msgstr ""
+
+msgid "PackageRegistry|Build type"
 msgstr ""
 
 msgid "PackageRegistry|Built by pipeline %{link} triggered %{datetime} by %{author}"
 msgstr ""
 
 msgid "PackageRegistry|By default, the NuGet package validates the %{code_open}projectUrl%{code_close}, %{code_open}iconUrl%{code_close}, and %{code_open}licenseUrl%{code_close} metadata. In an offline environment, you cannot upload the NuGet package with this validation because these URLs cannot be resolved. You might want to select the checkbox to skip validation."
+msgstr ""
+
+msgid "PackageRegistry|Compiler"
+msgstr ""
+
+msgid "PackageRegistry|Compiler cppstd"
+msgstr ""
+
+msgid "PackageRegistry|Compiler information:"
+msgstr ""
+
+msgid "PackageRegistry|Compiler libcxx"
+msgstr ""
+
+msgid "PackageRegistry|Compiler version"
 msgstr ""
 
 msgid "PackageRegistry|Composer"
@@ -37674,6 +37695,9 @@ msgstr ""
 msgid "PackageRegistry|Number of duplicate assets to keep"
 msgstr ""
 
+msgid "PackageRegistry|OS"
+msgstr ""
+
 msgid "PackageRegistry|Other versions"
 msgstr ""
 
@@ -37699,6 +37723,9 @@ msgid "PackageRegistry|Package has %{updatesCount} archived update"
 msgid_plural "PackageRegistry|Package has %{updatesCount} archived updates"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "PackageRegistry|Package information:"
+msgstr ""
 
 msgid "PackageRegistry|Package protection rule deleted."
 msgstr ""
@@ -37887,6 +37914,9 @@ msgid "PackageRegistry|Unable to fetch package version information."
 msgstr ""
 
 msgid "PackageRegistry|Unable to load package"
+msgstr ""
+
+msgid "PackageRegistry|User/Channel"
 msgstr ""
 
 msgid "PackageRegistry|Users with at least the Developer role for this project will be able to publish, edit, and delete packages with this package name."

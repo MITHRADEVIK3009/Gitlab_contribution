@@ -19187,8 +19187,15 @@ Conan metadata.
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
+| <a id="conanmetadataarchitecture"></a>`architecture` | [`String`](#string) | Architecture of the package. |
+| <a id="conanmetadatabuildtype"></a>`buildType` | [`String`](#string) | Build type of the package. |
+| <a id="conanmetadatacompiler"></a>`compiler` | [`String`](#string) | Compiler used for the package. |
+| <a id="conanmetadatacompilercppstd"></a>`compilerCppstd` | [`String`](#string) | C++ standard used by the compiler. |
+| <a id="conanmetadatacompilerlibcxx"></a>`compilerLibcxx` | [`String`](#string) | C++ standard library used by the compiler. |
+| <a id="conanmetadatacompilerversion"></a>`compilerVersion` | [`String`](#string) | Version of the compiler used. |
 | <a id="conanmetadatacreatedat"></a>`createdAt` | [`Time!`](#time) | Date of creation. |
 | <a id="conanmetadataid"></a>`id` | [`PackagesConanMetadatumID!`](#packagesconanmetadatumid) | ID of the metadatum. |
+| <a id="conanmetadataos"></a>`os` | [`String`](#string) | Operating system for the package. |
 | <a id="conanmetadatapackagechannel"></a>`packageChannel` | [`String!`](#string) | Channel of the Conan package. |
 | <a id="conanmetadatapackageusername"></a>`packageUsername` | [`String!`](#string) | Username of the Conan package. |
 | <a id="conanmetadatarecipe"></a>`recipe` | [`String!`](#string) | Recipe of the Conan package. |

@@ -224,6 +224,8 @@ RSpec.describe Shellout do
   end
 
   describe '#stream' do
+    let(:task_logger) { nil }
+
     it 'returns output of shell command', :hide_stdout do
       expect(subject.stream).to eq('foo')
     end
@@ -238,6 +240,35 @@ RSpec.describe Shellout do
 
       it 'changes into the specified directory before executing' do
         expect { expect(subject.stream).to eq(tmp_directory) }.to output("#{tmp_directory}\n").to_stdout
+      end
+    end
+
+    context 'with a task logger' do
+      let(:logger) { nil }
+
+      before do
+        allow(Support::Rake::TaskLogger).to receive(:current).and_return(task_logger)
+      end
+
+      it 'sets the task logger to nil by default' do
+        expect(Support::Rake::TaskLogger).to receive(:set_current!).with(task_logger).twice
+
+        expect { subject.stream }.to output("foo\n").to_stdout
+      end
+
+      context 'when the logger is set' do
+        let(:task_logger) { instance_double(Support::Rake::TaskLogger) }
+
+        it 'prints to the task logger instead of stdout' do
+          buffer = StringIO.new
+
+          expect(Support::Rake::TaskLogger).to receive(:set_current!).with(task_logger).twice
+          expect(task_logger).to receive(:file).and_return(buffer)
+
+          expect { subject.stream }.to output("").to_stdout
+
+          expect(buffer.string).to eq("foo\n")
+        end
       end
     end
   end

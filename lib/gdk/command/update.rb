@@ -55,8 +55,7 @@ module GDK
         Rake::Task[:update].invoke
         true
       rescue RuntimeError => e
-        puts e.inspect
-        GDK::Output.error(e)
+        GDK::Output.error(e.message)
         false
       end
     end

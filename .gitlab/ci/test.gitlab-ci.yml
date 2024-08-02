@@ -7,7 +7,7 @@
 .ruby-job:
   image: "ruby:${RUBY_VERSION}"
   before_script:
-    - gem install gitlab-sdk sentry-ruby zeitwerk
+    - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
   parallel:
     matrix:
       - RUBY_VERSION: ["3.1", "3.2"]
@@ -64,8 +64,7 @@ checkmake:
     - release-image
   image: $DEFAULT_BRANCH_IMAGE
   before_script:
-    - gem install gitlab-sdk
-    - gem install sentry-ruby
+    - gem install gitlab-sdk sentry-ruby tty-spinner
   script:
     - make checkmake
 

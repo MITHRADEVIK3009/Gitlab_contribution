@@ -157,7 +157,9 @@ class Shellout
   end
 
   def thread_read(io, meth)
+    logger = Support::Rake::TaskLogger.current
     Thread.new do
+      Support::Rake::TaskLogger.set_current!(logger)
       until io.eof?
         ready = io.wait_readable
 

@@ -117,6 +117,12 @@ This command is a manual command because it kills all `runsv` processes,
 which can include processes outside the current GDK. Don't use this command if you're running
 other processes with `runit`, or if you're running multiple instances of GDK (and you don't want to stop them all).
 
+You can pass the `-y` flag to avoid the confirmation prompt:
+
+```shell
+gdk kill -y
+```
+
 ## Run Rails commands
 
 To run Rails commands, like `rails console`, and be sure to invoke the Rails installation bundled with GitLab, run:

@@ -12,3 +12,13 @@ features = ["*_grpc"]
 [[serve]]
 address = ":9096"
 features = ["*_rest"]
+
+[[services.classify.response_headers]]
+key = "Cache-Control"
+value = "s-maxage=10"
+raw_header = true
+
+[[services.classify.response_headers]]
+key = "Cache-Tag"
+value = "gprd_topology_service_gitlab_com"
+raw_header = true

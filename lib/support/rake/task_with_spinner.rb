@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
-require 'tty-spinner'
+begin
+  require 'tty-spinner'
+rescue LoadError
+end
 
 module Support
   module Rake
@@ -11,6 +14,7 @@ module Support
 
       def enable_spinner!
         return unless GDK::Output.interactive?
+        return unless defined?(TTY::Spinner)
 
         @enable_spinner = true
       end

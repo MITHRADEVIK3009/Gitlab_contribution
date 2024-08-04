@@ -29,7 +29,7 @@ seed by default), run the following from the Rails console:
 
 ```ruby
 ApplicationSetting.current.update!(zoekt_settings: { zoekt_indexing_enabled: true, zoekt_indexing_paused: false, zoekt_search_enabled: true })
-zoekt_node = ::Search::Zoekt::Node.find_or_create_by!(index_base_url: 'http://127.0.0.1:6080/', search_base_url: 'http://127.0.0.1:6090/', uuid: '00000000-0000-0000-0000-000000000000')
+zoekt_node = ::Search::Zoekt::Node.online.last
 namespace = Namespace.find_by_full_path("flightjs") # Some namespace you want to enable
 enabled_namespace = Search::Zoekt::EnabledNamespace.find_or_create_by(namespace: namespace)
 zoekt_node.indices.find_or_create_by!(zoekt_enabled_namespace_id: enabled_namespace.id, namespace_id: namespace.id, state: :ready, zoekt_replica_id: Search::Zoekt::Replica.for_enabled_namespace!(enabled_namespace).id)

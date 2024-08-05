@@ -7,6 +7,7 @@ import {
   GlSprintf,
   GlLabel,
   GlPagination,
+  GlEmptyState,
 } from '@gitlab/ui';
 import { updateHistory, getParameterByName, setUrlParams } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
@@ -39,6 +40,7 @@ export default {
     TimeAgo,
     UserDate,
     SecretActionsCell,
+    GlEmptyState,
   },
   props: {
     isGroup: {
@@ -87,6 +89,9 @@ export default {
     },
     showPagination() {
       return this.secretsCount > PAGE_SIZE;
+    },
+    showEmptyState() {
+      return this.secretsCount === 0 && !this.$apollo.queries.secrets.loading;
     },
   },
   created() {
@@ -165,7 +170,22 @@ export default {
         "
       />
     </p>
-
+    <gl-empty-state
+      v-if="showEmptyState"
+      :title="s__('Secrets|Secure your sensitive information')"
+      :description="
+        s__(
+          'Secrets|Use the Secrets Manager to store your sensitive credentials, and then safely use them in your processes.',
+        )
+      "
+      :svg-path="require('~/illustrations/empty-secrets-md.svg')"
+    >
+      <template #actions>
+        <gl-button : to="$options.NEW_ROUTE_NAME" data-testid="new-secret-button">
+          {{ s__('Secrets|New secret') }}
+        </gl-button>
+      </template>
+    </gl-empty-state>
     <gl-card
       class="gl-new-card"
       header-class="gl-new-card-header"

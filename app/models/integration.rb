@@ -20,7 +20,7 @@ class Integration < ApplicationRecord
 
   INTEGRATION_NAMES = %w[
     asana assembla bamboo bugzilla buildkite campfire clickup confluence custom_issue_tracker
-    datadog diffblue_cover discord drone_ci emails_on_push ewm external_wiki
+    datadog diffblue_cover discord djehuty drone_ci emails_on_push ewm external_wiki
     gitlab_slack_application hangouts_chat harbor irker jira jira_cloud_app matrix
     mattermost mattermost_slash_commands microsoft_teams packagist phorge pipelines_email
     pivotaltracker prometheus pumble pushover redmine slack slack_slash_commands squash_tm teamcity telegram

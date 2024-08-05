@@ -1,4 +1,4 @@
-import { GlBadge, GlTableLite, GlLabel, GlPagination,GlEmptyState } from '@gitlab/ui';
+import { GlBadge, GlTableLite, GlLabel, GlPagination, GlEmptyState } from '@gitlab/ui';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import { RouterLinkStub } from '@vue/test-utils';
@@ -39,7 +39,7 @@ describe('SecretsTable component', () => {
   const findSecretStatus = (index) => wrapper.findAllComponents(GlBadge).at(index);
   const findSecretActionsCell = () => wrapper.findComponent(SecretActionsCell);
   const findPagination = () => wrapper.findComponent(GlPagination);
-  const findEmptyState = () => wrapper.findComponent(GlEmptyState)
+  const findEmptyState = () => wrapper.findComponent(GlEmptyState);
 
   const createComponent = async ({
     entity = 'group',
@@ -223,11 +223,11 @@ describe('SecretsTable component', () => {
     });
 
     describe('empty state', () => {
-      it('shows GlEmptyState when secretsCount is 0 and not loading', async()=>{
-        await createComponent({secretsMockData: []});
-        expect(findEmptyState().exists()).toBe(true)
-        expect(findSecretsTable().exists()).toBe(false)
-      })
-    })
+      it('shows GlEmptyState when secretsCount is 0 and not loading', async () => {
+        await createComponent({ secretsMockData: [] });
+        expect(findEmptyState().exists()).toBe(true);
+        expect(findSecretsTable().exists()).toBe(false);
+      });
+    });
   });
 });

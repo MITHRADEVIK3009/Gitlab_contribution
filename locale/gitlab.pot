@@ -4870,6 +4870,9 @@ msgstr ""
 msgid "Advanced Settings"
 msgstr ""
 
+msgid "Advanced configuration for integration"
+msgstr ""
+
 msgid "Advanced export options"
 msgstr ""
 
@@ -13984,6 +13987,9 @@ msgid "Confidential note"
 msgstr ""
 
 msgid "Confidentiality"
+msgstr ""
+
+msgid "Configuration"
 msgstr ""
 
 msgid "Configuration help"
@@ -28151,6 +28157,9 @@ msgid "Integration"
 msgstr ""
 
 msgid "Integration Settings"
+msgstr ""
+
+msgid "Integration for 4TU ResearchData"
 msgstr ""
 
 msgid "IntegrationEvents|A comment is added"
@@ -53103,6 +53112,9 @@ msgid_plural "The %{type} contains the following errors:"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "The API key of the 4TU Researchdata webhook endpoint."
+msgstr ""
+
 msgid "The API key used by GitLab for accessing the Spam Check service endpoint."
 msgstr ""
 
@@ -53143,6 +53155,9 @@ msgid "The Snowplow cookie domain."
 msgstr ""
 
 msgid "The Telegram bot token (for example, `123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11`)."
+msgstr ""
+
+msgid "The URL of the 4TU Researchdata webhook endpoint."
 msgstr ""
 
 msgid "The URL of the Jenkins server."

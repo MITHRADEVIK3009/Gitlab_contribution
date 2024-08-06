@@ -4,7 +4,6 @@ module Packages
   module Conan
     class ProcessPackageFileWorker
       include ApplicationWorker
-      include ::Packages::ErrorHandling
 
       data_consistency :sticky
       queue_namespace :package_repositories
@@ -14,8 +13,11 @@ module Packages
 
       def perform(package_file_id)
         package_file = ::Packages::PackageFile.find_by_id(package_file_id)
-
-        ::Packages::Conan::MetadataExtractionService.new(package_file).execute
+        begin
+          ::Packages::Conan::MetadataExtractionService.new(package_file).execute
+        rescue StandardError => e
+          Gitlab::ErrorTracking.track_exception(e)
+        end
       end
     end
   end

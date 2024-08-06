@@ -82,6 +82,19 @@ FactoryBot.define do
         file_md5 { '12345abcde' }
         size { 400.kilobytes }
       end
+      trait(:bad_conan_package_info) do
+        after :create do |package_file, evaluator|
+          unless evaluator.without_loaded_metadatum
+            create :conan_file_metadatum, :package_file, package_file: package_file
+          end
+        end
+
+        file_fixture { 'spec/fixtures/packages/conan/package_files/corrupted_conaninfo.txt' }
+        file_name { 'conaninfo.txt' }
+        file_sha1 { 'be93151dc23ac34a82752444556fe79b32c7a1ad' }
+        file_md5 { '12345abcde' }
+        size { 400.kilobytes }
+      end
 
       trait(:conan_package) do
         after :create do |package_file, evaluator|

@@ -4,19 +4,11 @@ require 'spec_helper'
 
 RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :package_registry do
   describe '#execute' do
-    let(:package) { create(:conan_package) }
-    let(:package_file) { create(:conan_package_file) }
+    let_it_be(:package_file) { create(:conan_package_file, :conan_package_info) }
     let(:service) { described_class.new(package_file) }
-    let(:file_path) { Rails.root.join("spec/fixtures/packages/conan/package_files/conaninfo.txt") }
-    let(:bad_file_path) { Rails.root.join("spec/fixtures/packages/conan/package_files/corrupted_conaninfo.txt") }
-
-    before do
-      file_double = Struct.new(:file_path).new(file_path)
-      allow(package_file.file).to receive(:use_open_file).and_yield(file_double)
-    end
 
     it 'extracts and writes metadata' do
-      expect(Packages::Conan::Metadatum).to receive(:find_or_create_by!)
+      expect(Packages::Conan::Metadatum).to receive(:find_or_initialize_by)
                                               .with(package: package_file.package)
                                               .and_call_original
 
@@ -33,7 +25,7 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
 
     context 'when an error occurs' do
       before do
-        allow(Packages::Conan::Metadatum).to receive(:find_or_create_by!).and_raise(StandardError)
+        allow(Packages::Conan::Metadatum).to receive(:find_or_initialize_by).and_raise(StandardError)
       end
 
       it 'tracks the exception and returns nil' do
@@ -43,14 +35,11 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
     end
 
     context 'with a bad conaninfo.txt file' do
-      before do
-        bad_file = Struct.new(:file_path).new(bad_file_path)
-        allow(package_file.file).to receive(:use_open_file).and_yield(bad_file)
-      end
+      let_it_be(:package_file) { create(:conan_package_file, :bad_conan_package_info) }
 
       it 'does not raise an exception and handles malformed files gracefully' do
         expect { service.execute }.not_to raise_error
-        metadatum = Packages::Conan::Metadatum.find_by(package: package_file.package)
+        metadatum = package_file.package.conan_metadatum.reset
         %w[os architecture build_type compiler compiler_libcxx compiler_version].each do |attribute|
           expect(metadatum.send(attribute)).to eq(nil)
         end

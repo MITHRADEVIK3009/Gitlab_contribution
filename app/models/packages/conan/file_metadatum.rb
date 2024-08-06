@@ -5,6 +5,7 @@ class Packages::Conan::FileMetadatum < ApplicationRecord
 
   DEFAULT_PACKAGE_REVISION = '0'
   DEFAULT_RECIPE_REVISION = '0'
+  CONANINFO_TXT = 'conaninfo.txt'
 
   validates :package_file, presence: true
 

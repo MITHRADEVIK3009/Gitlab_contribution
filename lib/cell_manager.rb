@@ -58,6 +58,14 @@ class CellManager
     end
   end
 
+  def restart
+    return unless enabled?
+
+    cells.all? do |cell|
+      run_in_cell(cell[:name], %w[restart]).success?
+    end
+  end
+
   def status
     return unless enabled?
 

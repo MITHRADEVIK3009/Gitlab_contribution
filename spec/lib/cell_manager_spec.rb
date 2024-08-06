@@ -152,6 +152,23 @@ RSpec.describe CellManager do
     end
   end
 
+  describe '#restart' do
+    it_behaves_like 'does nothing when cells disabled', 'restart'
+    it_behaves_like 'prints error when cell is not set up', 'restart'
+
+    context 'with cells enabled' do
+      it 'restarts every cell' do
+        stub_cell_exists('cell-1')
+        stub_cell_exists('cell-2')
+
+        expect_gdk_shellout('cell-1', 'restart')
+        expect_gdk_shellout('cell-2', 'restart')
+
+        expect { subject.restart }.to output("").to_stderr
+      end
+    end
+  end
+
   describe '#status' do
     it_behaves_like 'does nothing when cells disabled', 'status'
 

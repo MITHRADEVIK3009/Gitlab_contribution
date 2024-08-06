@@ -12,6 +12,8 @@ module GDK
           start
         when 'stop'
           stop
+        when 'restart'
+          restart
         when 'status'
           status
         when 'update'
@@ -46,6 +48,10 @@ module GDK
         cell_manager.start
 
         true
+      end
+
+      def restart
+        cell_manager.restart
       end
 
       def run_in_cell(name, args = [])

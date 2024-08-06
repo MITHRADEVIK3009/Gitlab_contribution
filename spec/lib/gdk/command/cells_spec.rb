@@ -29,10 +29,18 @@ RSpec.describe GDK::Command::Cells do
     context "'#{command}' sub-command" do
       let(:args) { [command] }
 
-      it "runs CellManager##{command}" do
-        expect_any_instance_of(CellManager).to receive(command.to_sym)
+      it "runs and returns CellManager##{command}" do
+        expect_any_instance_of(CellManager).to receive(command.to_sym).and_return(true)
 
-        expect { run }.not_to raise_error
+        expect(run).to be(true)
+      end
+
+      describe "when CellManager##{command} fails" do
+        it 'returns false' do
+          expect_any_instance_of(CellManager).to receive(command.to_sym).and_return(false)
+
+          expect(run).to be(false)
+        end
       end
     end
   end
@@ -40,21 +48,31 @@ RSpec.describe GDK::Command::Cells do
   context 'run in cell sub-command' do
     let(:args) { %w[cell-1 config get cells.enabled] }
     let(:cell_exist) { true }
+    let(:success) { true }
+    let(:sh) { instance_double(Shellout, success?: success) }
 
     before do
       allow_any_instance_of(CellManager).to receive(:cell_exist?).with('cell-1').and_return(cell_exist)
     end
 
     it 'runs CellManager#run_in_cell' do
-      expect_any_instance_of(CellManager).to receive(:run_in_cell).with('cell-1', args.drop(1))
+      expect_any_instance_of(CellManager).to receive(:run_in_cell).with('cell-1', args.drop(1)).and_return(sh)
 
-      expect { run }.not_to raise_error
+      expect(run).to be(true)
     end
 
     context 'when the cell does not exist' do
       let(:cell_exist) { false }
 
       it_behaves_like 'prints usage'
+    end
+
+    context 'when CellManager#run_in_cell fails' do
+      let(:success) { false }
+
+      it 'returns false' do
+        expect(run).to be(false)
+      end
     end
   end
 end

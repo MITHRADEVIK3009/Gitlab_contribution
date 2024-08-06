@@ -32,38 +32,26 @@ module GDK
 
       def up
         cell_manager.up
-
-        true
       end
 
       def update
         cell_manager.update
-
-        true
       end
 
       def start
         cell_manager.start
-
-        true
       end
 
       def run_in_cell(name, args = [])
-        cell_manager.run_in_cell(name, args)
-
-        true
+        cell_manager.run_in_cell(name, args).success?
       end
 
       def stop
         cell_manager.stop
-
-        true
       end
 
       def status
         cell_manager.status
-
-        true
       end
 
       def cell_manager

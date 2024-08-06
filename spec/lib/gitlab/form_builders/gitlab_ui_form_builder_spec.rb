@@ -41,6 +41,22 @@ RSpec.describe Gitlab::FormBuilders::GitlabUiFormBuilder do
         expect(html_strip_whitespace(submit_html)).to eq(html_strip_whitespace(expected_html))
       end
     end
+
+    subject(:submit_html) do
+      form_builder.submit('Save', pajamas_button: true, pajamas_button_variant: :danger, data: { test: true })
+    end
+
+    it 'renders a submit button with a danger variant' do
+      expected_html = <<~EOS
+      <button data-test="true" type="submit" class="gl-button btn btn-md btn-danger ">
+        <span class="gl-button-text">
+          Save
+        </span>
+      </button>
+      EOS
+
+      expect(html_strip_whitespace(submit_html)).to eq(html_strip_whitespace(expected_html))
+    end
   end
 
   describe '#gitlab_ui_checkbox_component' do

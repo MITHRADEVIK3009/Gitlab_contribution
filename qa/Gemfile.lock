@@ -363,7 +363,7 @@ DEPENDENCIES
   faraday-retry (~> 2.2)
   fog-core (= 2.1.0)
   fog-google (~> 1.19)
-  gitlab-qa (~> 14, >= 14.i0.2)!
+  gitlab-qa (~> 14, >= 14.0.2)!
   gitlab-utils!
   gitlab_quality-test_tooling (~> 1.11.0)
   influxdb-client (~> 3.0)

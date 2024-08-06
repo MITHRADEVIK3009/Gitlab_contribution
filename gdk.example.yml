@@ -198,6 +198,7 @@ gitlab_shell:
   dir: "/home/git/gdk/gitlab-shell"
   lfs:
     pure_ssh_protocol_enabled: false
+  skip_compile: false
   skip_setup: false
 gitlab_spamcheck:
   auto_update: true

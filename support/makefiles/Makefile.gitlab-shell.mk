@@ -2,27 +2,22 @@ gitlab_shell_clone_dir = gitlab-shell
 gitlab_shell_dir = ${gitlab_development_root}/${gitlab_shell_clone_dir}
 gitlab_shell_version = $(shell support/resolve-dependency-commitish "${gitlab_development_root}/gitlab/GITLAB_SHELL_VERSION")
 
-ifeq ($(gitlab_shell_skip_setup),true)
 gitlab-shell-setup:
+ifeq ($(gitlab_shell_skip_setup),true)
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Skipping gitlab-shell setup due to option gitlab_shell.skip_setup set to true"
 	@echo "${DIVIDER}"
 else
-gitlab-shell-setup: gitlab-shell/.git gitlab-shell/config.yml gitlab-shell-deps gitlab-shell/.gitlab_shell_secret $(sshd_hostkeys)
-	$(Q)make -C gitlab-shell build ${QQ}
+	$(Q)$(MAKE) gitlab-shell/.git gitlab-shell-asdf-install gitlab-shell/config.yml .gitlab-shell-bundle gitlab-shell/.gitlab_shell_secret $(sshd_hostkeys) gitlab-shell/bin/gitlab-shell
 endif
 
-.PHONY: gitlab-shell-update
 gitlab-shell-update: gitlab-shell-update-timed
 
-.PHONY: gitlab-shell-update-run
 gitlab-shell-update-run: gitlab-shell-git-pull gitlab-shell-setup
 
-.PHONY: gitlab-shell-git-pull
 gitlab-shell-git-pull: gitlab-shell-git-pull-timed
 
-.PHONY: gitlab-shell-git-pull-run
 gitlab-shell-git-pull-run:
 	@echo
 	@echo "${DIVIDER}"
@@ -33,6 +28,7 @@ gitlab-shell-git-pull-run:
 gitlab-shell/.git:
 	$(Q)GIT_REVISION="${gitlab_shell_version}" support/component-git-clone ${git_params} ${gitlab_shell_repo} ${gitlab_shell_clone_dir}
 
+.PHONY: .gitlab-shell-bundle
 .gitlab-shell-bundle:
 	@echo
 	@echo "${DIVIDER}"
@@ -45,10 +41,6 @@ gitlab-shell/.git:
 gitlab-shell/.gitlab_shell_secret:
 	$(Q)ln -nfs ${gitlab_development_root}/gitlab/.gitlab_shell_secret $@
 
-.PHONY: gitlab-shell-deps
-gitlab-shell-deps: gitlab-shell-asdf-install .gitlab-shell-bundle
-
-.PHONY: gitlab-shell-asdf-install
 gitlab-shell-asdf-install:
 ifeq ($(asdf_opt_out),false)
 	@echo
@@ -59,4 +51,20 @@ ifeq ($(asdf_opt_out),false)
 	$(Q)cd ${gitlab_shell_dir} && asdf reshim
 else
 	@true
+endif
+
+.PHONY: gitlab-shell/bin/gitlab-shell
+gitlab-shell/bin/gitlab-shell:
+ifeq ($(gitlab_shell_skip_compile),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Skipping compilation due to gitlab_shell.skip_compile set to true"
+	@echo "${DIVIDER}"
+	$(Q)support/download-gitlab-shell
+else
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Compiling gitlab-shell/bin/gitlab-shell"
+	@echo "${DIVIDER}"
+	$(Q)make -C gitlab-shell build ${QQ}
 endif

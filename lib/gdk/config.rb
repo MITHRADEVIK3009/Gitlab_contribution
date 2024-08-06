@@ -305,6 +305,7 @@ module GDK
     end
 
     settings :gitlab_shell do
+      bool(:skip_compile) { false }
       bool(:skip_setup) { false }
       bool(:auto_update) { true }
       path(:dir) { config.gdk_root.join('gitlab-shell') }

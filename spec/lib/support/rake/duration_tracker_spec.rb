@@ -1,0 +1,38 @@
+# frozen_string_literal: true
+
+RSpec.describe Support::Rake::DurationTracker do
+  subject { described_class.instance }
+
+  describe '.instance' do
+    it 'returns the current instance' do
+      current_instance = described_class.instance
+
+      expect(current_instance).to be_instance_of(described_class)
+      expect(described_class.instance).to be(current_instance)
+    end
+  end
+
+  it 'prints all reports in order and a summary' do
+    subject.report_duration('fast-task', 0.0085)
+    subject.report_duration('barking', 3.14159)
+    subject.report_duration('update', 81)
+
+    expect { subject.print_report! }.to output(
+      <<~REPORT
+      \n#{described_class::DIVIDER}
+      Updated successfully!
+
+      fast-task: <0.01s
+      barking: 3.142s
+      update: 81s
+
+      Took 84.15 seconds
+      #{described_class::DIVIDER}
+      REPORT
+    ).to_stdout
+  end
+
+  it 'allows configuring the success verb' do
+    expect { subject.print_report!(verb: 'reconfigured') }.to output(/\nReconfigured successfully!\n/).to_stdout
+  end
+end

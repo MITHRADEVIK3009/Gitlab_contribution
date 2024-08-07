@@ -36,6 +36,7 @@ module GDK
         ensure
           update_env.keys.map { |k| ENV.delete(k) }
           ENV.merge! old_env
+          Support::Rake::DurationTracker.instance.print_report!
         end
       end
 

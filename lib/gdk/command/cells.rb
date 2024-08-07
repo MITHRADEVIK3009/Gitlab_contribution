@@ -22,7 +22,7 @@ module GDK
           return run_in_cell(subcommand, args) if cell_manager.cell_exist?(subcommand)
 
           GDK::Output.warn('Usage: gdk cells up')
-          GDK::Output.warn('       gdk cells start|stop')
+          GDK::Output.warn('       gdk cells start|stop|restart')
           GDK::Output.warn('       gdk cells status')
           GDK::Output.warn('       gdk cells update')
           GDK::Output.warn('       gdk cells <cell> <command...>')

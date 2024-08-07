@@ -9,7 +9,7 @@ module EE
             include ::Gitlab::Utils::StrongMemoize
             include ActionView::Helpers::TextHelper
 
-            LOGGABLE_JOBS_COUNT = 2000  # log large pipelines to determine a future global pipeline size limit
+            LOGGABLE_JOBS_COUNT = 2000 # log large pipelines to determine a future global pipeline size limit
 
             def initialize(namespace, pipeline, command)
               @namespace = namespace

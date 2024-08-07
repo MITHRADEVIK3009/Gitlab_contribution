@@ -20,7 +20,7 @@ module Search
     }
 
     def self.assign_index(namespace:, index:)
-      safe_find_or_create_by!(namespace: namespace, index_type: index.type) do |record|  # rubocop:disable Performance/ActiveRecordSubtransactionMethods
+      safe_find_or_create_by!(namespace: namespace, index_type: index.type) do |record| # rubocop:disable Performance/ActiveRecordSubtransactionMethods
         record.namespace_id_non_nullable = namespace.id
         record.index = index
       end

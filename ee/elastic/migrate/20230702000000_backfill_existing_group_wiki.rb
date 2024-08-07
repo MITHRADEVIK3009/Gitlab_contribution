@@ -50,7 +50,7 @@ class BackfillExistingGroupWiki < Elastic::Migration
   end
 
   def group_wiki_repository_to_index
-    GroupWikiRepository.where('group_id > ?', max_processed_group_id).order(:group_id).limit(batch_size)  # rubocop:disable CodeReuse/ActiveRecord(RuboCop)
+    GroupWikiRepository.where('group_id > ?', max_processed_group_id).order(:group_id).limit(batch_size) # rubocop:disable CodeReuse/ActiveRecord(RuboCop)
   end
 end
 

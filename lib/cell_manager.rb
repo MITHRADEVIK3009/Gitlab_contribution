@@ -17,7 +17,7 @@ class CellManager
   end
 
   def up
-    return unless enabled?
+    return true unless enabled?
 
     cells.each_with_index.all? do |cell, index|
       break unless gdk_build(cell, PORT_BASE_OFFSET + (index * PORT_OFFSET))
@@ -34,7 +34,7 @@ class CellManager
   end
 
   def update
-    return unless enabled?
+    return true unless enabled?
 
     cells.all? do |cell|
       GDK::Output.info("Updating cell #{cell[:name]}")
@@ -43,7 +43,7 @@ class CellManager
   end
 
   def start
-    return unless enabled?
+    return true unless enabled?
 
     cells.all? do |cell|
       run_in_cell(cell[:name], %w[start]).success?
@@ -51,7 +51,7 @@ class CellManager
   end
 
   def stop
-    return unless enabled?
+    return true unless enabled?
 
     cells.all? do |cell|
       run_in_cell(cell[:name], %w[stop]).success?
@@ -59,7 +59,7 @@ class CellManager
   end
 
   def status
-    return unless enabled?
+    return true unless enabled?
 
     cells.all? do |cell|
       GDK::Output.info(cell[:name])

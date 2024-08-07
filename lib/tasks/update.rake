@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 UPDATE_TASKS = %w[
-  start-task
   gdk_bundle_install
   gitlab-update
   platform-update
@@ -30,7 +29,6 @@ UPDATE_TASKS = %w[
   pgvector-update
   zoekt-update
   openbao-update
-  post-update-task
 ].freeze
 
 desc 'Update your GDK'

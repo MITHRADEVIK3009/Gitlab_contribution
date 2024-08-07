@@ -6,6 +6,7 @@ RSpec.describe GDK::Command::Update do
   before do
     allow(GDK::Hooks).to receive(:execute_hooks)
     allow(GDK).to receive(:make).and_return(sh)
+    allow_any_instance_of(Support::Rake::DurationTracker).to receive(:print_report!)
   end
 
   describe '#run' do
@@ -68,6 +69,14 @@ RSpec.describe GDK::Command::Update do
     it 'delegates to #update! and executes with success' do
       expect(subject).to receive(:update!).and_return('some content')
       expect(subject).to receive(:reconfigure!)
+
+      subject.run
+    end
+
+    it 'prints a duration summary' do
+      task = instance_double(Rake::Task, invoke: nil)
+      allow(Rake::Task).to receive(:[]).with(:update).and_return(task)
+      expect_any_instance_of(Support::Rake::DurationTracker).to receive(:print_report!)
 
       subject.run
     end

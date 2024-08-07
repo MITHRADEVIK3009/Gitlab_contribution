@@ -46,7 +46,7 @@ RSpec.describe CellManager do
         expect(Shellout).not_to receive(:new)
         expect(GDK::Output).not_to receive(:error)
 
-        subject.method(method).call(*args)
+        expect(subject.method(method).call(*args)).to be(true)
       end
     end
 
@@ -57,7 +57,7 @@ RSpec.describe CellManager do
         expect(Shellout).not_to receive(:new)
         expect(GDK::Output).not_to receive(:error)
 
-        subject.method(method).call(*args)
+        expect(subject.method(method).call(*args)).to be(true)
       end
     end
   end

@@ -16,12 +16,20 @@ export default {
 };
 </script>
 <template>
-  <gl-disclosure-dropdown icon="ellipsis_v" :toggle-text="s__('Secrets|Actions')" text-sr-only category="tertiary"
-    no-caret>
+  <gl-disclosure-dropdown
+    icon="ellipsis_v"
+    :toggle-text="s__('Secrets|Actions')"
+    text-sr-only
+    category="tertiary"
+    no-caret
+  >
     <gl-disclosure-dropdown-item>
       <template #list-item>
-        <router-link data-testid="secret-details-link" :to="detailsRoute"
-          class="gl-block gl-text-body gl-hover-text-gray-900 gl-hover-text-decoration-none">
+        <router-link
+          data-testid="secret-details-link"
+          :to="detailsRoute"
+          class="gl-block gl-text-body gl-hover-text-gray-900 gl-hover-text-decoration-none"
+        >
           {{ s__('Secrets|Edit secret') }}
         </router-link>
       </template>

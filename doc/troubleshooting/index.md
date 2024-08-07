@@ -38,6 +38,7 @@ GDK troubleshooting information is available for the following:
 - [Live reloading](#live-reloading)
 - [Praefect](#praefect)
 - [Starting the GDK](#starting-the-gdk)
+- [Page loading issue due to ad blocker](#page-loading-issue-due-to-ad-blocker)
 - [Stopping and restarting the GDK](#stopping-and-restarting-the-gdk)
 - [Unable to sign in as root](#unable-to-log-in-as-root)
 
@@ -464,6 +465,17 @@ Depending on your system configuration, you can receive errors about an excess o
 
 To solve this problem, increase the maximum allowed inotify watchers. For more information, see
 [relevant documentation for the `listen` gem](https://github.com/guard/listen/blob/master/README.md#increasing-the-amount-of-inotify-watchers).
+
+### Page loading issue due to ad blocker
+
+Some ad blockers, such as uBlock Origin, might prevent `web-vitals.js` from loading properly.
+This results in errors such as:
+
+```shell
+Failed to load 'pages.projects.jobs.index.js' entrypoint
+```
+
+To resolve this issue, disable your ad blocker and reload the application.
 
 ## Stopping and restarting the GDK
 

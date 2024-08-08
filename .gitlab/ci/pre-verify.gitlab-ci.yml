@@ -2,8 +2,6 @@
 #
 build-verify-image:
   stage: pre-verify
-  tags:
-    - saas-linux-large-amd64
   extends:
     - .cached-job
     - .build-job

@@ -9,6 +9,7 @@ import {
   GlPagination,
   GlEmptyState,
 } from '@gitlab/ui';
+import EmptySecretsSvg from '@gitlab/svgs/dist/illustrations/chat-sm.svg?url';
 import { updateHistory, getParameterByName, setUrlParams } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
 import TimeAgo from '~/vue_shared/components/time_ago_tooltip.vue';
@@ -155,6 +156,7 @@ export default {
   PAGE_SIZE,
   SCOPED_LABEL_COLOR,
   SECRET_STATUS,
+  EmptySecretsSvg
 };
 </script>
 <template>
@@ -177,10 +179,10 @@ export default {
           'Secrets|Use the Secrets Manager to store your sensitive credentials, and then safely use them in your processes.',
         )
       "
-      :svg-path="require('~/illustrations/empty-secrets-md.svg')"
+      :svg-path="$options.EmptySecretsSvg"
     >
       <template #actions>
-        <gl-button : to="$options.NEW_ROUTE_NAME" data-testid="new-secret-button">
+        <gl-button :to="$options.NEW_ROUTE_NAME" data-testid="new-secret-button">
           {{ s__('Secrets|New secret') }}
         </gl-button>
       </template>
@@ -189,6 +191,7 @@ export default {
       class="gl-new-card"
       header-class="gl-new-card-header"
       body-class="gl-new-card-body gl-px-0"
+      v-if="!showEmptyState"
     >
       <template #header>
         <div class="gl-new-card-title-wrapper">
@@ -249,7 +252,7 @@ export default {
       :value="page"
       :per-page="$options.PAGE_SIZE"
       :total-items="secretsCount"
-      align="center"
+      :align="center"
       class="gl-mt-5"
       @input="handlePageChange"
     />

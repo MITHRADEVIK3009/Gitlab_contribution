@@ -12,6 +12,8 @@ module GDK
           start
         when 'stop'
           stop
+        when 'restart'
+          restart
         when 'status'
           status
         when 'update'
@@ -20,7 +22,7 @@ module GDK
           return run_in_cell(subcommand, args) if cell_manager.cell_exist?(subcommand)
 
           GDK::Output.warn('Usage: gdk cells up')
-          GDK::Output.warn('       gdk cells start|stop')
+          GDK::Output.warn('       gdk cells start|stop|restart')
           GDK::Output.warn('       gdk cells status')
           GDK::Output.warn('       gdk cells update')
           GDK::Output.warn('       gdk cells <cell> <command...>')
@@ -40,6 +42,10 @@ module GDK
 
       def start
         cell_manager.start
+      end
+
+      def restart
+        cell_manager.restart
       end
 
       def run_in_cell(name, args = [])

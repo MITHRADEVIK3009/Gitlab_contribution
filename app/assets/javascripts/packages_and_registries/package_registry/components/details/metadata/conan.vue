@@ -9,16 +9,16 @@ import DetailsTable from '~/vue_shared/components/registry/details_table.vue';
 export default {
   i18n: {
     recipeText: s__('PackageRegistry|Recipe: %{recipe}'),
-    packageInformationText: s__('PackageRegistry|Package information:'),
-    userChannelText: s__('PackageRegistry|User/Channel'),
+    packageInformationText: s__('PackageRegistry|Package'),
+    userChannelText: s__('PackageRegistry|User/channel'),
     osText: s__('PackageRegistry|OS'),
     architectureText: s__('PackageRegistry|Architecture'),
     buildTypeText: s__('PackageRegistry|Build type'),
-    compilerInformationText: s__('PackageRegistry|Compiler information:'),
-    compilerText: s__('PackageRegistry|Compiler'),
-    compilerVersionText: s__('PackageRegistry|Compiler version'),
-    compilerLibcxxText: s__('PackageRegistry|Compiler libcxx'),
-    compilerCppstdText: s__('PackageRegistry|Compiler cppstd'),
+    compilerInformationText: s__('PackageRegistry|Compiler'),
+    compilerText: s__('PackageRegistry|Name'),
+    compilerVersionText: s__('PackageRegistry|Version'),
+    compilerLibcxxText: s__('PackageRegistry|C++ standard library'),
+    compilerCppstdText: s__('PackageRegistry|C++ standard version'),
   },
   components: {
     DetailsRow,
@@ -70,6 +70,7 @@ export default {
       </gl-sprintf>
     </details-row>
     <details-table
+      dashed
       icon="package"
       padding="gl-p-4"
       title="Package information:"

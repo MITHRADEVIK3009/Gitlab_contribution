@@ -1,0 +1,26 @@
+compile:gitlab-workhorse:
+  stage: build
+  extends:
+    - .rules:compile-binary
+  image: golang:1.22.4
+  tags:
+    - gitlab-org
+  before_script:
+    - apt-get update && apt-get install -y ruby3.1
+    - gem install gitlab-sdk sentry-ruby zeitwerk
+  script:
+    - git clone --branch master --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab.git
+    - cd gitlab/workhorse
+    - mkdir -p bin
+    - GOOS=darwin GOARCH=arm64 make
+    - mv gitlab-* bin/
+    - find bin -type f | xargs sha256sum > checksums.txt
+    - cat checksums.txt
+    - cd $CI_PROJECT_DIR
+    - support/upload-gitlab-workhorse
+  artifacts:
+    when: on_success
+    paths:
+      - gitlab/workhorse/checksums.txt
+    access: all
+    expire_in: 14d

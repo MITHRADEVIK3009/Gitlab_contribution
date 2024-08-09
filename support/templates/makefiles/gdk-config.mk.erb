@@ -112,4 +112,5 @@ sshd_bin = <%= config.sshd.bin %>
 sshd_hostkeys = <%= config.sshd.host_keys.join(' ') %>
 username = <%= config.username %>
 ci_database_enabled = <%= config.gitlab.rails.databases.ci.enabled %>
+workhorse_skip_compile = <%= config.workhorse.skip_compile? %>
 workhorse_skip_setup = <%= config.workhorse.skip_setup? %>

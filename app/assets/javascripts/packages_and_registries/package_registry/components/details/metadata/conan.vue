@@ -73,14 +73,14 @@ export default {
       dashed
       icon="package"
       padding="gl-p-4"
-      title="Package information:"
+      :title="$options.i18n.packageInformationText"
       :info="packageInfo"
       data-testid="package-info"
     />
     <details-table
       icon="code"
       padding="gl-p-4"
-      title="Compiler information:"
+      :title="$options.i18n.compilerInformationText"
       :info="compilerInfo"
       data-testid="compiler-info"
     />

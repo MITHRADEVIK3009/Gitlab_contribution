@@ -25,9 +25,11 @@
 To automatically set up Product Analytics, in your `gitlab` directory run the following command:
 
 ```shell
-# You can replace gitlab-org with the group name you want to enable Product Analytics on.
 RAILS_ENV=development bundle exec rake gitlab:product_analytics:setup\['gitlab-org'\]
 ```
+
+NOTE:
+You can replace `gitlab-org` with the group name you want to enable Product Analytics on.
 
 After running the command [set up the DevKit](#set-up-the-product-analytics-devkit) if you haven't already done so.
 

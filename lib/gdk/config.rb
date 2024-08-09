@@ -953,10 +953,13 @@ module GDK
       bool(:enabled) { false }
       bool(:auto_update) { true }
       path(:bin) { find_executable!('bao') || '/usr/local/bin/bao' }
-      string(:__server_command) { "#{bin} server -dev -dev-root-token-id=#{dev_token}" }
+      string(:__server_command) { "#{bin} server --config #{config.gdk_root.join('openbao', 'config.hcl')}" }
       string(:dev_token) { 'dev-only-token' }
       string(:__listen) { "#{config.hostname}:#{port}" }
       port(:port, 'vault')
+      port(:cluster_port, 'openbao_cluster')
+      string(:root_token) { '' }
+      array(:unseal_keys) { [] }
       bool(:__safe_enabled) do
         if config.openbao?
           if config.vault?

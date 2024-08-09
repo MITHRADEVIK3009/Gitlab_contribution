@@ -3665,7 +3665,7 @@ RSpec.describe GDK::Config do
 
     describe '#__server_command' do
       it 'defaults to dev mode' do
-        expect(config.openbao.__server_command).to eq("#{config.openbao.bin} server -dev -dev-root-token-id=#{config.openbao.dev_token}")
+        expect(config.openbao.__server_command).to eq("#{config.openbao.bin} server --config /home/git/gdk/openbao/config.hcl")
       end
     end
 

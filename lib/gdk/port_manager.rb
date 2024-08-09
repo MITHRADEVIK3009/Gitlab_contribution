@@ -49,6 +49,7 @@ module GDK
       8082 => 'gitlab_ai_gateway_exporter',
       8123 => 'clickhouse_http',
       8200 => 'vault',
+      8201 => 'openbao_cluster',
       9000 => 'object_store',
       9001 => 'clickhouse_tcp',
       9002 => 'object_store_console',

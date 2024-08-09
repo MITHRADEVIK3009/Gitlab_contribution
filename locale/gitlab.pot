@@ -37407,19 +37407,13 @@ msgstr ""
 msgid "PackageRegistry|By default, the NuGet package validates the %{code_open}projectUrl%{code_close}, %{code_open}iconUrl%{code_close}, and %{code_open}licenseUrl%{code_close} metadata. In an offline environment, you cannot upload the NuGet package with this validation because these URLs cannot be resolved. You might want to select the checkbox to skip validation."
 msgstr ""
 
+msgid "PackageRegistry|C++ standard library"
+msgstr ""
+
+msgid "PackageRegistry|C++ standard version"
+msgstr ""
+
 msgid "PackageRegistry|Compiler"
-msgstr ""
-
-msgid "PackageRegistry|Compiler cppstd"
-msgstr ""
-
-msgid "PackageRegistry|Compiler information:"
-msgstr ""
-
-msgid "PackageRegistry|Compiler libcxx"
-msgstr ""
-
-msgid "PackageRegistry|Compiler version"
 msgstr ""
 
 msgid "PackageRegistry|Composer"
@@ -37680,6 +37674,9 @@ msgstr ""
 msgid "PackageRegistry|MlModel"
 msgstr ""
 
+msgid "PackageRegistry|Name"
+msgstr ""
+
 msgid "PackageRegistry|Name pattern"
 msgstr ""
 
@@ -37699,6 +37696,9 @@ msgid "PackageRegistry|OS"
 msgstr ""
 
 msgid "PackageRegistry|Other versions"
+msgstr ""
+
+msgid "PackageRegistry|Package"
 msgstr ""
 
 msgid "PackageRegistry|Package Registry"
@@ -37723,9 +37723,6 @@ msgid "PackageRegistry|Package has %{updatesCount} archived update"
 msgid_plural "PackageRegistry|Package has %{updatesCount} archived updates"
 msgstr[0] ""
 msgstr[1] ""
-
-msgid "PackageRegistry|Package information:"
-msgstr ""
 
 msgid "PackageRegistry|Package protection rule deleted."
 msgstr ""
@@ -37916,13 +37913,16 @@ msgstr ""
 msgid "PackageRegistry|Unable to load package"
 msgstr ""
 
-msgid "PackageRegistry|User/Channel"
+msgid "PackageRegistry|User/channel"
 msgstr ""
 
 msgid "PackageRegistry|Users with at least the Developer role for this project will be able to publish, edit, and delete packages with this package name."
 msgstr ""
 
 msgid "PackageRegistry|Validate these URLs manually to ensure malicious packages are not uploaded to the NuGet package registry. Selecting and clearing the checkbox might lead to invalid records in the package registry that you cannot update."
+msgstr ""
+
+msgid "PackageRegistry|Version"
 msgstr ""
 
 msgid "PackageRegistry|When a package is protected, only certain user roles can push, update, and delete the protected package, which helps to avoid tampering with the package."

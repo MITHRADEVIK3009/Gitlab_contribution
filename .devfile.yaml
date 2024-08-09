@@ -26,3 +26,5 @@ components:
           targetPort: 5778
         - name: objects-9000
           targetPort: 9000
+        - name: router-9393
+          targetPort: 9393

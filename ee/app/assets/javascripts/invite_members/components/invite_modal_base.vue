@@ -39,7 +39,7 @@ export default {
   },
   apolloProvider,
   mixins: [glFeatureFlagsMixin()],
-  inject: ['overageMembersModalAvailable'],
+  inject: ['overageMembersModalAvailable', 'customRoleForGroupLinkEnabled'],
   inheritAttrs: false,
   props: {
     accessLevels: {
@@ -128,7 +128,7 @@ export default {
         Sentry.captureException(error);
       },
       skip() {
-        if (this.glFeatures.assignCustomRolesToGroupLinks) {
+        if (this.customRoleForGroupLinkEnabled) {
           return !this.isVisible;
         }
 

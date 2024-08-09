@@ -28,6 +28,7 @@ describe('EEInviteMembersModal', () => {
         newProjectPath,
         name: propsData.name,
         overageMembersModalAvailable: true,
+        customRoleForGroupLinkEnabled: false,
       },
       propsData: {
         usersLimitDataset: {},

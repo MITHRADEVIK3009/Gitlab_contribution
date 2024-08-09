@@ -1125,12 +1125,6 @@ module EE
     end
 
     def projects_for_group_and_its_subgroups_without_deleted
-      ::Project.for_group_and_its_subgroups(self).non_archived.without_deleted
-    end
-
-    override :safe_read_repository_read_only_column
-    def safe_read_repository_read_only_column
-      ::NamespaceSetting.where(namespace: self).pick(:repository_read_only)
     end
 
     override :update_repository_read_only_column

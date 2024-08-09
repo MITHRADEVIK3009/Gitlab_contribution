@@ -45,14 +45,14 @@ describe('Conan Metadata', () => {
       expect(packageInfo.exists()).toBe(true);
 
       const expectedPackageInfo = [
-        { label: 'User/Channel', value: 'gitlab-org+gitlab-test/stable' },
+        { label: 'User/channel', value: 'gitlab-org+gitlab-test/stable' },
         { label: 'OS', value: 'Windows 10' },
         { label: 'Architecture', value: 'x86_64' },
         { label: 'Build type', value: 'Release' },
       ];
 
       expect(packageInfo.props()).toMatchObject({
-        title: 'Package information:',
+        title: 'Package',
         info: expectedPackageInfo,
         icon: 'package',
       });
@@ -65,14 +65,14 @@ describe('Conan Metadata', () => {
       expect(compilerInfo.exists()).toBe(true);
 
       const expectedCompilerInfo = [
-        { label: 'Compiler', value: 'gcc' },
-        { label: 'Compiler version', value: '9.3' },
-        { label: 'Compiler libcxx', value: 'libstdc++11' },
-        { label: 'Compiler cppstd', value: 'C++17' },
+        { label: 'Name', value: 'gcc' },
+        { label: 'Version', value: '9.3' },
+        { label: 'C++ standard library', value: 'libstdc++11' },
+        { label: 'C++ standard version', value: 'C++17' },
       ];
 
       expect(compilerInfo.props()).toMatchObject({
-        title: 'Compiler information:',
+        title: 'Compiler',
         info: expectedCompilerInfo,
         icon: 'code',
       });

@@ -309,9 +309,12 @@ omnibus_gitlab:
 openbao:
   auto_update: true
   bin: "/usr/local/bin/bao"
+  cluster_port: 8201
   dev_token: dev-only-token
   enabled: false
   port: 8200
+  root_token: ''
+  unseal_keys: []
 openldap:
   alt:
     host: 127.0.0.1

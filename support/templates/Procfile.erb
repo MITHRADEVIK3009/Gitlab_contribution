@@ -113,4 +113,4 @@ gitaly: exec /usr/bin/env <% config.gitaly.env.each do |k, v| %><%= k %>=<%= v %
 
 # OpenBao
 #
-<%= '#' unless config.openbao.__safe_enabled? %>openbao: exec bao server -dev -dev-root-token-id=<%=config.openbao.dev_token %>
+<%= '#' unless config.openbao.__safe_enabled? %>openbao: exec bao server --config <%= gdk_root.join('openbao', 'config.hcl') %>

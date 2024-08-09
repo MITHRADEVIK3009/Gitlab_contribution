@@ -120,6 +120,10 @@ grafana/grafana.ini:
 nginx/conf/nginx.conf: 
 	$(Q)rake nginx/conf/nginx.conf
 
+.PHONY: openbao/config.hcl
+openbao/config.hcl: 
+	$(Q)rake openbao/config.hcl
+
 .PHONY: openssh/sshd_config
 openssh/sshd_config: 
 	$(Q)rake openssh/sshd_config

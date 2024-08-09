@@ -11,7 +11,7 @@ RSpec.describe GDK::Services::OpenBao do
 
   describe '#command' do
     it 'returns the necessary command to run openbao' do
-      expect(subject.command).to eq('/usr/local/bin/bao server -dev -dev-root-token-id=dev-only-token')
+      expect(subject.command).to eq('/usr/local/bin/bao server --config /home/git/gdk/openbao/config.hcl')
     end
   end
 

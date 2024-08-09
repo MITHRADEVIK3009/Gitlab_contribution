@@ -91,6 +91,7 @@ module GDK
         tasks.add_template(name: 'gitlab-spamcheck/config/config.toml')
         tasks.add_template(name: 'grafana/grafana.ini')
         tasks.add_template(name: 'nginx/conf/nginx.conf')
+        tasks.add_template(name: 'openbao/config.hcl')
         tasks.add_template(name: 'openssh/sshd_config')
         tasks.add_template(name: 'prometheus/prometheus.yml', post_render: ->(task) { chmod('+r', task.name, verbose: false) })
         tasks.add_template(name: 'redis/redis.conf')

@@ -48,7 +48,7 @@ include:
   - component: $CI_SERVER_HOST/<CI_PROJECT_PATH>/deploy-to-prod@~latest
 ```
 
-This assumes you have a running app on Clever Cloud. Any commit on your default branch (`main`, `master` or other name) triggers a deployment for this app. [Inject the following variables in your GitLab repository settings](doc/ci/variables/index.md#for-a-project):
+This assumes you have a running app on Clever Cloud. Any commit on your default branch (`main`, `master` or other name) triggers a deployment for this app. [Inject the following variables in your GitLab repository settings](../../variables/index.md#for-a-project):
 
 - `APP_ID`: Find it at the top right in [Clever Cloud Console](https://console.clevercloud.com), in your application tab.
 - `CLEVER_TOKEN` and `CLEVER_SECRET`
@@ -57,7 +57,7 @@ This assumes you have a running app on Clever Cloud. Any commit on your default 
 
 In the project you want to deploy, replace `<CI_PROJECT_PATH>` with the actual path of the components, otherwise this variable fetches your project current path (which doesn't host the CI/CD components). Depending on your platform, path can be different.
 
-#### On gitlab.com
+#### On GitLab
 
 ```yaml
 - component: $CI_SERVER_HOST/CleverCloud/clever-cloud-pipeline/deploy-to-prod@~latest
@@ -71,7 +71,7 @@ In the project you want to deploy, replace `<CI_PROJECT_PATH>` with the actual p
 
 ### Deploy from a self-managed GitLab instance
 
-You can use pipeline components to deploy from a self-managed GitLab instance, by including it as a project and mirroring the pipeline repository. Follow [GitLab documentation](doc/ci/components#use-a-gitlabcom-component-in-a-self-managed-instance) to get full instructions.
+You can use pipeline components to deploy from a self-managed GitLab instance, by including it as a project and mirroring the pipeline repository. Follow [GitLab documentation](../../components/index.md#use-a-gitlabcom-component-in-a-self-managed-instance) to get full instructions.
 
 ## Troubleshooting
 

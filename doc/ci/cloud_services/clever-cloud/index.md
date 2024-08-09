@@ -48,7 +48,7 @@ include:
   - component: $CI_SERVER_HOST/<CI_PROJECT_PATH>/deploy-to-prod@~latest
 ```
 
-This assumes you have a running app on Clever Cloud. Any commit on your default branch (`main`, `master` or other name) triggers a deployment for this app. [Inject the following variables in your GitLab repository settings](doc/ci/variables#for-a-project):
+This assumes you have a running app on Clever Cloud. Any commit on your default branch (`main`, `master` or other name) triggers a deployment for this app. [Inject the following variables in your GitLab repository settings](doc/ci/variables/index.md#for-a-project):
 
 - `APP_ID`: Find it at the top right in [Clever Cloud Console](https://console.clevercloud.com), in your application tab.
 - `CLEVER_TOKEN` and `CLEVER_SECRET`

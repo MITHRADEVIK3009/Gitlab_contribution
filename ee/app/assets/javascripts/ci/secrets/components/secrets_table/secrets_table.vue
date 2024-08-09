@@ -163,36 +163,23 @@ export default {
   <div>
     <h1 class="page-title gl-font-size-h-display">{{ s__('Secrets|Secrets') }}</h1>
     <p>
-      <gl-sprintf
-        :message="
-          s__(
-            'Secrets|Secrets represent sensitive information your CI job needs to complete work. This sensitive information can be items like API tokens, database credentials, or private keys. Unlike CI/CD variables, which are always presented to a job, secrets must be explicitly required by a job.',
-          )
-        "
-      />
+      <gl-sprintf :message="s__(
+      'Secrets|Secrets represent sensitive information your CI job needs to complete work. This sensitive information can be items like API tokens, database credentials, or private keys. Unlike CI/CD variables, which are always presented to a job, secrets must be explicitly required by a job.',
+    )
+      " />
     </p>
-    <gl-empty-state
-      v-if="showEmptyState"
-      :title="s__('Secrets|Secure your sensitive information')"
-      :description="
-        s__(
-          'Secrets|Use the Secrets Manager to store your sensitive credentials, and then safely use them in your processes.',
-        )
-      "
-      :svg-path="$options.EmptySecretsSvg"
-    >
+    <gl-empty-state v-if="showEmptyState" :title="s__('Secrets|Secure your sensitive information')" :description="s__(
+      'Secrets|Use the Secrets Manager to store your sensitive credentials, and then safely use them in your processes.',
+    )
+      " :svg-path="$options.EmptySecretsSvg">
       <template #actions>
         <gl-button :to="$options.NEW_ROUTE_NAME" data-testid="new-secret-button">
           {{ s__('Secrets|New secret') }}
         </gl-button>
       </template>
     </gl-empty-state>
-    <gl-card
-      class="gl-new-card"
-      header-class="gl-new-card-header"
-      body-class="gl-new-card-body gl-px-0"
-      v-if="!showEmptyState"
-    >
+    <gl-card class="gl-new-card" header-class="gl-new-card-header" body-class="gl-new-card-body gl-px-0"
+      v-if="!showEmptyState">
       <template #header>
         <div class="gl-new-card-title-wrapper">
           <h3 class="gl-new-card-title">
@@ -211,19 +198,9 @@ export default {
           <router-link data-testid="secret-details-link" :to="getDetailsRoute(id)" class="gl-block">
             {{ name }}
           </router-link>
-          <gl-label
-            :title="environmentLabelText(environment)"
-            :background-color="$options.SCOPED_LABEL_COLOR"
-            scoped
-          />
-          <gl-label
-            v-for="label in labels"
-            :key="label"
-            :title="label"
-            :background-color="getLabelBackgroundColor(label)"
-            :scoped="isScopedLabel(label)"
-            class="gl-mt-3 gl-mr-3"
-          />
+          <gl-label :title="environmentLabelText(environment)" :background-color="$options.SCOPED_LABEL_COLOR" scoped />
+          <gl-label v-for="label in labels" :key="label" :title="label"
+            :background-color="getLabelBackgroundColor(label)" :scoped="isScopedLabel(label)" class="gl-mt-3 gl-mr-3" />
         </template>
         <template #cell(lastAccessed)="{ item: { lastAccessed } }">
           <time-ago :time="lastAccessed" data-testid="secret-last-accessed" />
@@ -235,10 +212,7 @@ export default {
           <user-date :date="createdAt" data-testid="secret-created-at" />
         </template>
         <template #cell(status)="{ item: { status } }">
-          <gl-badge
-            :icon="$options.SECRET_STATUS[status].icon"
-            :variant="$options.SECRET_STATUS[status].variant"
-          >
+          <gl-badge :icon="$options.SECRET_STATUS[status].icon" :variant="$options.SECRET_STATUS[status].variant">
             {{ $options.SECRET_STATUS[status].text }}
           </gl-badge>
         </template>
@@ -247,14 +221,7 @@ export default {
         </template>
       </gl-table-lite>
     </gl-card>
-    <gl-pagination
-      v-if="showPagination"
-      :value="page"
-      :per-page="$options.PAGE_SIZE"
-      :total-items="secretsCount"
-      :align="center"
-      class="gl-mt-5"
-      @input="handlePageChange"
-    />
+    <gl-pagination v-if="showPagination" :value="page" :per-page="$options.PAGE_SIZE" :total-items="secretsCount"
+      :align="center" class="gl-mt-5" @input="handlePageChange" />
   </div>
 </template>

@@ -71,6 +71,8 @@ pristine:
 
 update:
   extends: .verify-job
+  tags:
+    - saas-linux-large-amd64
   script:
     - run_timed_command "support/ci/verify-update"
   after_script:

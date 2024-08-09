@@ -88,6 +88,7 @@ include:
   - local: .gitlab/ci/_docker.gitlab-ci.yml
   - local: .gitlab/ci/pre.gitlab-ci.yml
   - local: .gitlab/ci/build.gitlab-ci.yml
+  - local: .gitlab/ci/compile.gitlab-ci.yml
   - local: .gitlab/ci/test.gitlab-ci.yml
   - local: .gitlab/ci/analyze.gitlab-ci.yml
   - local: .gitlab/ci/pre-verify.gitlab-ci.yml

@@ -111,6 +111,11 @@
     - <<: *if-default-branch-schedule
     - changes: *code-changes
 
+.rules:compile-binary:
+  rules:
+    - <<: *if-default-branch-schedule
+    - changes: *code-changes
+
 .rules:docs-code-changes:
   rules:
     - changes: *docs-code-changes

@@ -261,6 +261,7 @@ module GDK
     end
 
     settings :workhorse do
+      bool(:skip_compile) { false }
       bool(:skip_setup) { false }
       port(:configured_port, 'workhorse')
 

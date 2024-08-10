@@ -190,7 +190,7 @@ RSpec.describe 'OpenID Connect requests', feature_category: :system_access do
       end
 
       it 'namespace_path claim is unknown' do
-        expect(@payload['namespace_path']).to eq(user.preferred_username)
+        expect(@payload['namespace_path']).to eq(user.username)
       end
 
       it 'has true in email_verified claim' do

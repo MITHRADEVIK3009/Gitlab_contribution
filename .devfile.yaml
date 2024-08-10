@@ -20,9 +20,15 @@ components:
           targetPort: 3010
         - name: vite-3038
           targetPort: 3038
+        - name: workhorse-3333
+          targetPort: 3333
         - name: registry-5000
           targetPort: 5000
         - name: jaeger-5778
           targetPort: 5778
+        - name: nginx-8080
+          targetPort: 8080
         - name: objects-9000
           targetPort: 9000
+        - name: router-9393
+          targetPort: 9393

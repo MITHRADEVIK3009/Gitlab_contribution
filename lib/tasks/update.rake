@@ -32,7 +32,7 @@ UPDATE_TASKS = %w[
 ].freeze
 
 desc 'Update your GDK'
-task update: UPDATE_TASKS.map { |task| "update:#{task}" }
+spinner_task update: UPDATE_TASKS.map { |task| "update:#{task}" }
 
 namespace :update do
   UPDATE_TASKS.each do |make_target|

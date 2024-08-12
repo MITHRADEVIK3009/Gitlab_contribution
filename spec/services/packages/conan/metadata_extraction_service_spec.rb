@@ -12,15 +12,14 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
                                               .with(package: package_file.package)
                                               .and_call_original
 
-      service.execute
+      metadatum = package_file.package.conan_metadatum
 
-      metadatum = Packages::Conan::Metadatum.find_by!(package: package_file.package)
-      expect(metadatum.os).to eq('Macos')
-      expect(metadatum.architecture).to eq('x86_64')
-      expect(metadatum.build_type).to eq('Release')
-      expect(metadatum.compiler).to eq('apple-clang')
-      expect(metadatum.compiler_libcxx).to eq('libc++')
-      expect(metadatum.compiler_version).to eq('10.0')
+      expect { service.execute }.to change { metadatum.reset.os }.from(nil).to('Macos')
+        .and change { metadatum.architecture }.from(nil).to('x86_64')
+        .and change { metadatum.build_type }.from(nil).to('Release')
+        .and change { metadatum.compiler }.from(nil).to('apple-clang')
+        .and change { metadatum.compiler_libcxx }.from(nil).to('libc++')
+        .and change { metadatum.compiler_version }.from(nil).to('10.0')
     end
 
     context 'when an error occurs' do

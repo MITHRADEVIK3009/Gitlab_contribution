@@ -82,7 +82,8 @@ FactoryBot.define do
         file_md5 { '12345abcde' }
         size { 400.kilobytes }
       end
-      trait(:bad_conan_package_info) do
+
+      trait(:corrupt_conan_package_info) do
         after :create do |package_file, evaluator|
           unless evaluator.without_loaded_metadatum
             create :conan_file_metadatum, :package_file, package_file: package_file

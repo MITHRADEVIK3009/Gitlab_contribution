@@ -8,10 +8,6 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
     let(:service) { described_class.new(package_file) }
 
     it 'extracts and writes metadata' do
-      expect(Packages::Conan::Metadatum).to receive(:find_or_initialize_by)
-                                              .with(package: package_file.package)
-                                              .and_call_original
-
       metadatum = package_file.package.conan_metadatum
 
       expect { service.execute }.to change { metadatum.reset.os }.from(nil).to('Macos')
@@ -23,8 +19,13 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
     end
 
     context 'when an error occurs' do
+      let(:package) { package_file.package }
+      let(:metadatum) { package.conan_metadatum }
+
       before do
-        allow(Packages::Conan::Metadatum).to receive(:find_or_initialize_by).and_raise(StandardError)
+        allow(package_file).to receive(:package).and_return(package)
+        allow(package).to receive(:conan_metadatum).and_return(metadatum)
+        allow(metadatum).to receive(:save!).and_raise(ActiveRecord::RecordInvalid.new(metadatum))
       end
 
       it 'tracks the exception and returns nil' do
@@ -34,13 +35,13 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
     end
 
     context 'with a bad conaninfo.txt file' do
-      let_it_be(:package_file) { create(:conan_package_file, :bad_conan_package_info) }
+      let_it_be(:package_file) { create(:conan_package_file, :corrupt_conan_package_info) }
 
-      it 'does not raise an exception and handles malformed files gracefully' do
+      it 'ignores the corrupt conaninfo.txt file' do
         expect { service.execute }.not_to raise_error
         metadatum = package_file.package.conan_metadatum.reset
         %w[os architecture build_type compiler compiler_libcxx compiler_version].each do |attribute|
-          expect(metadatum.send(attribute)).to eq(nil)
+          expect(metadatum.send(attribute)).to be_nil
         end
       end
     end

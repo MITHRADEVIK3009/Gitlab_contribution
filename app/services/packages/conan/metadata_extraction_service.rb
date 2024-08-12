@@ -3,6 +3,8 @@
 module Packages
   module Conan
     class MetadataExtractionService
+      SETTINGS_SECTION = 'settings'
+      CONANINFO_MAX_SIZE = 446.bytes
       def initialize(package_file)
         @package_file = package_file
         @settings = {}
@@ -13,7 +15,6 @@ module Packages
         write_metadata
       rescue StandardError => e
         Gitlab::ErrorTracking.track_exception(e, class: self.class.name, package_id: package_file.package_id)
-        nil
       end
 
       private
@@ -23,15 +24,18 @@ module Packages
 
       def extract_metadata_info
         package_file.file.use_open_file(unlink_early: false) do |file|
+          content = file.read(CONANINFO_MAX_SIZE)
           current_section = nil
-          File.foreach(file.file_path) { |line| current_section = process_line(line.strip, current_section) }
+          content.each_line do |line|
+            current_section = process_line(line.strip, current_section)
+          end
         end
       end
 
       def process_line(line, current_section)
         if line.start_with?('[') && line.end_with?(']')
           current_section = line[1..-2]
-        elsif line.include?('=') && current_section == 'settings'
+        elsif line.include?('=') && current_section == SETTINGS_SECTION
           key, value = line.split('=', 2).map(&:strip)
           settings[key] = value
         end
@@ -54,11 +58,7 @@ module Packages
       end
 
       def metadatum
-        # rubocop: disable CodeReuse/ActiveRecord -- safe_find_or_create_by! was originally called here.
-        # We merely switched to `find_or_create_by!`
-        @metadatum ||= Packages::Conan::Metadatum.find_or_initialize_by(package: package_file.package)
-
-        # rubocop: enable CodeReuse/ActiveRecord
+        @metadatum ||= package_file.package.conan_metadatum
       end
     end
   end

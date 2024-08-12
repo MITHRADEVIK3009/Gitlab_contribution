@@ -5,7 +5,6 @@ class Packages::Conan::FileMetadatum < ApplicationRecord
 
   DEFAULT_PACKAGE_REVISION = '0'
   DEFAULT_RECIPE_REVISION = '0'
-  CONANINFO_TXT = 'conaninfo.txt'
 
   validates :package_file, presence: true
 
@@ -26,6 +25,7 @@ class Packages::Conan::FileMetadatum < ApplicationRecord
   PACKAGE_FILES = ::Gitlab::Regex::Packages::CONAN_PACKAGE_FILES
   PACKAGE_BINARY = 'conan_package.tgz'
   CONAN_MANIFEST = 'conanmanifest.txt'
+  CONANINFO_TXT = 'conaninfo.txt'
 
   private
 

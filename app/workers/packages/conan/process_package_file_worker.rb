@@ -13,11 +13,11 @@ module Packages
 
       def perform(package_file_id)
         package_file = ::Packages::PackageFile.find_by_id(package_file_id)
-        begin
-          ::Packages::Conan::MetadataExtractionService.new(package_file).execute
-        rescue StandardError => e
-          Gitlab::ErrorTracking.track_exception(e)
-        end
+        return unless package_file
+
+        ::Packages::Conan::MetadataExtractionService.new(package_file).execute
+      rescue StandardError => e
+        Gitlab::ErrorTracking.track_exception(e)
       end
     end
   end

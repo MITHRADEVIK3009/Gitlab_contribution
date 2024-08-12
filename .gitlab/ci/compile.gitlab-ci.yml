@@ -33,9 +33,9 @@ compile:gitlab-shell:
   extends:
     - .compile-job
   script:
-    - git clone --branch ashmckenzie/improve-binary-building --single-branch https://gitlab.com/gitlab-org/gitlab-shell.git
+    - git clone --branch main --single-branch https://gitlab.com/gitlab-org/gitlab-shell.git
     - cd gitlab-shell
-    - GOOS=darwin GOARCH=arm64 make build
+    - CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 make build
     - find bin -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR

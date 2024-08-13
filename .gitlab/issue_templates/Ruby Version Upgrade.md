@@ -14,15 +14,13 @@ The goal of this issue is to upgrade the Ruby version to `<RUBY_VERSION>`.
   - [ ] gitaly
   - [ ] gitlab
   - [ ] gitlab-docs
-  - [ ] gitlab-pages
   - [ ] gitlab-shell
   - [ ] gitlab-development-kit
-- [ ] Update the version of Ruby in the [GDK E2E image](https://gitlab.com/gitlab-org/gitlab-build-images/-/blob/a1ed9f50ca0e8b8f5af221bf028cc82f02bc0748/.gitlab/ci/e2e.images.yml#L56).
-- [ ] Update any dependencies or packages that may be affected by the version change.
+    - [ ] Update [`MISC_RUBY_PATCHES`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/910b6f294341910a7427bd381052f520aa3fc8b5/support/bootstrap#L57-63) so that the Ruby version gets installed with patches.
+    - [ ] Create an announcement in the [`data/announcements`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/data/announcements) directory.
 - [ ] Test the GDK using the new Ruby version by running `verify-*` jobs in CI pipelines ensure the compatibility.
+- [ ] Test the the Remote Development GDK docker image by creating a workspace from the GDK repository.
 - [ ] Test the Gitpod GDK docker image using the new Ruby version by running `verify-gitpod-workspace-image` job in CI pipelines.
-- [ ] Once the Ruby version has been upgraded, deploy a new Gitpod GDK docker image in https://gitlab.com/gitlab-org/gitlab/-/merge_requests/60384.
-- [ ] Notify team members of the upgrade by creating an announcement in the [`data/announcements`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/data/announcements) directory.
 
 ### Announcement
 

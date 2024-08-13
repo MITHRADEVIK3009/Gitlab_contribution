@@ -297,7 +297,7 @@ omniauth:
   google_oauth2:
     client_id: ''
     client_secret: ''
-    enabled: ''
+    enabled: false
   group_saml:
     enabled: false
   openid_connect:

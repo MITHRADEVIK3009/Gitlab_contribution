@@ -2613,7 +2613,7 @@ RSpec.describe GDK::Config do
   describe 'omniauth' do
     context 'defaults' do
       it 'returns false' do
-        expect(config.omniauth.google_oauth2.enabled).to eq('')
+        expect(config.omniauth.google_oauth2.enabled).to be false
         expect(config.omniauth.group_saml.enabled).to be false
         expect(config.omniauth.github.enabled).to be false
       end

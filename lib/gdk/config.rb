@@ -560,7 +560,7 @@ module GDK
         string(:scope) { 'read_user' }
       end
       settings :google_oauth2 do
-        string(:enabled) { client_secret }
+        bool(:enabled) { false }
         string(:client_id) { read!('google_oauth_client_id') || '' }
         string(:client_secret) { read!('google_oauth_client_secret') || '' }
       end

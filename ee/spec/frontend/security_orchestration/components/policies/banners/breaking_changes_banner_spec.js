@@ -5,7 +5,7 @@ import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
 
 const HELP_PATH = '/help/user/application_security/policies/scan-result-policies#';
 
-describe('ApprovalPolicyNameUpdateBanner', () => {
+describe('BreakingChangesBanner', () => {
   let wrapper;
 
   const createComponent = () => {

@@ -110,12 +110,10 @@ module Preloaders
 
     def custom_role_for_group_link_enabled?
       if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
-        return groups.any? do |group|
-          ::Feature.enabled?(:assign_custom_roles_to_group_links_saas, group.root_ancestor)
-        end
+        groups.any? { |group| ::Feature.enabled?(:assign_custom_roles_to_group_links_saas, group.root_ancestor) }
+      else
+        ::Feature.enabled?(:assign_custom_roles_to_group_links_sm, :instance)
       end
-
-      ::Feature.enabled?(:assign_custom_roles_to_group_links_sm, :instance)
     end
 
     attr_reader :groups, :user

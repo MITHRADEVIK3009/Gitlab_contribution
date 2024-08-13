@@ -39,7 +39,14 @@ export default {
   },
   apolloProvider,
   mixins: [glFeatureFlagsMixin()],
-  inject: ['overageMembersModalAvailable', 'customRoleForGroupLinkEnabled'],
+  inject: {
+    overageMembersModalAvailable: {
+      default: false,
+    },
+    customRoleForGroupLinkEnabled: {
+      default: false,
+    },
+  },
   inheritAttrs: false,
   props: {
     accessLevels: {

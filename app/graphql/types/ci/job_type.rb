@@ -16,6 +16,8 @@ module Types
 
       field :allow_failure, ::GraphQL::Types::Boolean, null: false,
         description: 'Whether the job is allowed to fail.'
+      field :display_name, GraphQL::Types::String, null: true,
+        description: 'Display name of the job.'
       field :duration, GraphQL::Types::Int, null: true,
         description: 'Duration of the job in seconds.'
       field :id, ::Types::GlobalIDType[::CommitStatus].as('JobID'), null: true,
@@ -238,6 +240,10 @@ module Types
 
       def ref_name
         object&.ref
+      end
+
+      def display_name
+        object.metadata.config_options[:display_name]
       end
 
       def ref_path

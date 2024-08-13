@@ -5,6 +5,9 @@ require 'spec_helper'
 RSpec.describe Types::Ci::JobType, feature_category: :continuous_integration do
   include GraphqlHelpers
 
+  let_it_be(:user) { create(:user) }
+  let_it_be(:project) { create(:project) }
+
   specify { expect(described_class.graphql_name).to eq('CiJob') }
   specify { expect(described_class).to expose_permissions_using(Types::PermissionTypes::Ci::Job) }
 
@@ -20,6 +23,7 @@ RSpec.describe Types::Ci::JobType, feature_category: :continuous_integration do
       created_at
       created_by_tag
       detailedStatus
+      displayName
       duration
       downstreamPipeline
       erasedAt
@@ -68,8 +72,6 @@ RSpec.describe Types::Ci::JobType, feature_category: :continuous_integration do
   describe '#web_path' do
     subject { resolve_field(:web_path, build, current_user: user, object_type: described_class) }
 
-    let(:project) { create(:project) }
-    let(:user) { create(:user) }
     let(:build) { create(:ci_build, project: project, user: user) }
 
     it 'returns the web path of the job' do
@@ -77,11 +79,19 @@ RSpec.describe Types::Ci::JobType, feature_category: :continuous_integration do
     end
   end
 
+  describe '#display_name' do
+    subject { resolve_field(:display_name, build, current_user: user, object_type: described_class) }
+
+    let(:build) { create(:ci_build, :with_display_name) }
+
+    it 'returns the web path of the job' do
+      is_expected.to eq("Custom display name")
+    end
+  end
+
   describe '#browse_artifacts_path' do
     subject { resolve_field(:browse_artifacts_path, build, current_user: user, object_type: described_class) }
 
-    let_it_be(:project) { create(:project) }
-    let(:user) { create(:user) }
     let(:build) { create(:ci_build, :artifacts, project: project, user: user) }
 
     it 'returns the path to browse the artifacts of the job' do

@@ -131,6 +131,21 @@ describe('pipeline graph job item', () => {
     });
   });
 
+  describe('display name', () => {
+    it('should render the display name', () => {
+      createWrapper({
+        props: {
+          job: {
+            ...mockJob,
+            displayName: 'Display Name',
+          },
+        },
+      });
+
+      expect(wrapper.text()).toBe('Display Name');
+    });
+  });
+
   describe('CiIcon', () => {
     it('should not render a link', () => {
       createWrapper();

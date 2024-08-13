@@ -135,7 +135,15 @@ describe('Failed Jobs Table', () => {
 
   it('job name links to the correct job', () => {
     createComponent();
-
     expect(findJobLink().attributes('href')).toBe(mockFailedJobsData[0].detailedStatus.detailsPath);
+  });
+
+  it('render job display name if present', () => {
+    const mockFailedJobWithDisplayName = {
+      ...mockFailedJobsData[0],
+      displayName: 'Custom Display Name',
+    };
+    createComponent([], [mockFailedJobWithDisplayName]);
+    expect(findJobLink().text()).toBe('Custom Display Name');
   });
 });

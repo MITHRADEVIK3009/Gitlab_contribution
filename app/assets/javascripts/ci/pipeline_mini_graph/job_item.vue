@@ -33,6 +33,9 @@ export default {
         href: this.status?.detailsPath || '',
       };
     },
+    jobName() {
+      return this.job.displayName || this.job.name;
+    },
     status() {
       return this.job.detailedStatus || {};
     },
@@ -55,14 +58,14 @@ export default {
           v-gl-tooltip.viewport.left
           class="-gl-my-2"
           :title="tooltipText"
-          :name="job.name"
+          :name="jobName"
           :status="status"
         />
         <job-action-button
           v-if="hasJobAction"
           :job-id="job.id"
           :job-action="status.action"
-          :job-name="job.name"
+          :job-name="jobName"
         />
       </div>
     </template>

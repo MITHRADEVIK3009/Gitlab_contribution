@@ -52,6 +52,7 @@ query getPipelineJobs($fullPath: ID!, $iid: ID!, $after: String) {
             name
           }
           name
+          displayName
           duration
           finishedAt
           coverage

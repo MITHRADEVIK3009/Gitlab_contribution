@@ -19,6 +19,7 @@ describe('Job Cell', () => {
   const jobAsGuest = findMockJob('build', mockJobsNodesAsGuest);
 
   const findJobIdLink = () => wrapper.findByTestId('job-id-link');
+  const findJobName = () => wrapper.findByTestId('job-name');
   const findJobIdNoLink = () => wrapper.findByTestId('job-id-limited-access');
   const findJobRef = () => wrapper.findByTestId('job-ref');
   const findJobSha = () => wrapper.findByTestId('job-sha');
@@ -58,6 +59,24 @@ describe('Job Cell', () => {
       expect(findJobIdNoLink().text()).toBe(expectedJobId);
       expect(findJobIdNoLink().exists()).toBe(true);
       expect(findJobIdLink().exists()).toBe(false);
+    });
+  });
+
+  describe('Job name', () => {
+    it('displays the job display name when present', () => {
+      const jobWithDisplayName = {
+        ...mockJob,
+        displayName: 'Custom Display Name',
+      };
+      createComponent(jobWithDisplayName);
+
+      expect(findJobName().text()).toContain('Custom Display Name');
+    });
+
+    it('display the job name when display name is not present', () => {
+      createComponent();
+
+      expect(findJobName().text()).toContain(mockJob.name);
     });
   });
 

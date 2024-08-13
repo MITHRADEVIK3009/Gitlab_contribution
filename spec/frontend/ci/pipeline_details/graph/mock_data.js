@@ -203,6 +203,7 @@ export const wrappedPipelineReturn = {
                           id: '83',
                           kind: BUILD_KIND,
                           name: 'build_n',
+                          displayName: 'custom display name',
                           scheduledAt: null,
                           needs: {
                             __typename: 'CiBuildNeedConnection',

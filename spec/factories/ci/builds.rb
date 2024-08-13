@@ -181,6 +181,14 @@ FactoryBot.define do
       manual
     end
 
+    trait :with_display_name do
+      options do
+        {
+          display_name: 'Custom display name'
+        }
+      end
+    end
+
     trait :with_manual_confirmation do
       options do
         {

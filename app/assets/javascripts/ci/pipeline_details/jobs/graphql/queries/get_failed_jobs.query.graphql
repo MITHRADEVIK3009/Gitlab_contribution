@@ -29,6 +29,7 @@ query getFailedJobs($fullPath: ID!, $pipelineIid: ID!) {
             name
           }
           name
+          displayName
           retryable
           userPermissions {
             readBuild

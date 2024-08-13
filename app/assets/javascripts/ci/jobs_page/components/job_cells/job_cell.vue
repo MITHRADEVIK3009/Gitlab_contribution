@@ -28,6 +28,9 @@ export default {
       const id = getIdFromGraphQLId(this.job.id);
       return `#${id}`;
     },
+    jobName() {
+      return this.job.displayName || this.job.name;
+    },
     jobPath() {
       return this.job.detailedStatus?.detailsPath;
     },
@@ -84,11 +87,11 @@ export default {
         data-testid="job-id-link"
       >
         <span class="gl-text-truncate">
-          <span data-testid="job-name">{{ jobId }}: {{ job.name }}</span>
+          <span data-testid="job-name">{{ jobId }}: {{ jobName }}</span>
         </span>
       </gl-link>
 
-      <span v-else data-testid="job-id-limited-access">{{ jobId }}: {{ job.name }}</span>
+      <span v-else data-testid="job-id-limited-access">{{ jobId }}: {{ jobName }}</span>
     </div>
 
     <div

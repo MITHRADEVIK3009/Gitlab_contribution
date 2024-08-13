@@ -57,13 +57,14 @@ A GitLab CI/CD pipeline configuration includes:
   | [`coverage`](#coverage)                       | Code coverage settings for a given job.                                                                     |
   | [`dast_configuration`](#dast_configuration)   | Use configuration from DAST profiles on a job level.                                                        |
   | [`dependencies`](#dependencies)               | Restrict which artifacts are passed to a specific job by providing a list of jobs to fetch artifacts from.  |
+  | [`display_name`](#display_name)               | Define a custom display name for a job.                                                                     |
   | [`environment`](#environment)                 | Name of an environment to which the job deploys.                                                            |
   | [`extends`](#extends)                         | Configuration entries that this job inherits from.                                                          |
   | [`identity`](#identity)                       | Authenticate with third party services using identity federation.                                           |
   | [`image`](#image)                             | Use Docker images.                                                                                          |
   | [`inherit`](#inherit)                         | Select which global defaults all jobs inherit.                                                              |
   | [`interruptible`](#interruptible)             | Defines if a job can be canceled when made redundant by a newer run.                                        |
-  | [`manual_confirmation`](#manual_confirmation) | Define a custom confirmation message for a manual job. |
+  | [`manual_confirmation`](#manual_confirmation) | Define a custom confirmation message for a manual job.                                                      |
   | [`needs`](#needs)                             | Execute jobs earlier than the stage ordering.                                                               |
   | [`pages`](#pages)                             | Upload the result of a job to use with GitLab Pages.                                                        |
   | [`parallel`](#parallel)                       | How many instances of a job should be run in parallel.                                                      |
@@ -2178,6 +2179,25 @@ the [stage](#stages) precedence.
   [deleted](../jobs/job_artifacts.md#delete-job-log-and-artifacts), then the job fails.
 - To fetch artifacts from a job in the same stage, you must use [`needs:artifacts`](#needsartifacts).
   You should not combine `dependencies` with `needs` in the same job.
+
+### `display_name`
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/27621) in GitLab 17.4.
+
+Use `display_name` to define a custom name for a job that is displayed in the GitLab UI.
+
+**Keyword type**: Job keyword. You can use it only as part of a job.
+
+**Possible inputs**: A string of the custom display name.
+
+**Example of `display_name`**:
+
+```yaml
+deploy to production:
+  stage: deploy
+  display_name: Deploy to GCP
+  script: git push production HEAD:main
+```
 
 ### `environment`
 

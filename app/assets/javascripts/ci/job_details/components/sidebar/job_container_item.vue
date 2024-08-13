@@ -36,7 +36,7 @@ export default {
       return text;
     },
     jobName() {
-      return this.job.name ? this.job.name : this.job.id;
+      return this.job.name ? this.job.display_name || this.job.name : this.job.id;
     },
     classes() {
       return {

@@ -85,9 +85,12 @@ export default {
     hasDetails() {
       return this.status?.has_details;
     },
+    jobName() {
+      return this.job.display_name || this.job.name;
+    },
     item() {
       return {
-        text: this.job.name,
+        text: this.jobName,
         href: this.hasDetails ? this.detailsPath : '',
       };
     },
@@ -136,13 +139,13 @@ export default {
     },
     confirmationTitle() {
       return sprintf(this.$options.i18n.confirmationModal.title, {
-        jobName: this.job.name,
+        jobName: this.jobName,
       });
     },
     confirmationActionPrimary() {
       return {
         text: sprintf(__('Yes, run %{jobName}'), {
-          jobName: this.job.name,
+          jobName: this.jobName,
         }),
       };
     },
@@ -184,7 +187,7 @@ export default {
         <job-name-component
           v-gl-tooltip.viewport.left
           :title="tooltipText"
-          :name="job.name"
+          :name="jobName"
           :status="job.status"
           data-testid="job-name"
         />

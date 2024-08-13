@@ -424,6 +424,7 @@ export const mockPipelineJobsQueryResponse = {
               commitPath: '/root/ci-project/-/commit/5acce24b3737d4f0d649ad0a26ae1903a2b35f5e',
               stage: { id: 'gid://gitlab/Ci::Stage/148', name: 'test', __typename: 'CiStage' },
               name: 'coverage_job',
+              displayName: 'display_coverage_job',
               duration: 4,
               finishedAt: '2021-12-06T14:13:49Z',
               coverage: 82.71,
@@ -476,6 +477,7 @@ export const mockPipelineJobsQueryResponse = {
               commitPath: '/root/ci-project/-/commit/5acce24b3737d4f0d649ad0a26ae1903a2b35f5e',
               stage: { id: 'gid://gitlab/Ci::Stage/148', name: 'test', __typename: 'CiStage' },
               name: 'test_job_two',
+              displayName: 'display_test_job_two',
               duration: 4,
               finishedAt: '2021-12-06T14:13:44Z',
               coverage: null,
@@ -1048,6 +1050,7 @@ export const mockFailedJobsQueryResponse = {
                 name: 'build',
               },
               name: 'wait_job',
+              displayName: 'job_display_name',
               retryable: true,
               userPermissions: {
                 __typename: 'JobPermissions',
@@ -1080,6 +1083,7 @@ export const mockFailedJobsQueryResponse = {
                 name: 'build',
               },
               name: 'wait_job',
+              displayName: 'job_display_name',
               retryable: false,
               userPermissions: {
                 __typename: 'JobPermissions',

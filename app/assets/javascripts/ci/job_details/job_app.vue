@@ -131,7 +131,7 @@ export default {
     },
 
     jobName() {
-      return sprintf(__('%{jobName}'), { jobName: this.job.name });
+      return sprintf(__('%{jobName}'), { jobName: this.job.display_name || this.job.name });
     },
     jobConfirmationMessage() {
       return this.job.status?.action?.confirmation_message;

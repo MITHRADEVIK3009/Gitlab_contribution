@@ -45,6 +45,18 @@ module Gitlab
           end
         end
 
+        context 'when a job has display_name' do
+          let(:config_content) do
+            YAML.dump(
+              test: { stage: 'test', script: 'echo', display_name: 'My Test Job' }
+            )
+          end
+
+          it 'includes :display_name in :options' do
+            expect(result.builds.first.dig(:options, :display_name)).to eq('My Test Job')
+          end
+        end
+
         describe '#config_metadata' do
           subject(:config_metadata) { result.config_metadata }
 

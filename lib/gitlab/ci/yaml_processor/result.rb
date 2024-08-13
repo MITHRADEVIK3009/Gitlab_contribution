@@ -139,7 +139,8 @@ module Gitlab
               bridge_needs: job.dig(:needs, :bridge)&.first,
               release: job[:release],
               publish: job[:publish],
-              pages: job[:pages]
+              pages: job[:pages],
+              display_name: job[:display_name]
             }.compact }.compact
         end
 

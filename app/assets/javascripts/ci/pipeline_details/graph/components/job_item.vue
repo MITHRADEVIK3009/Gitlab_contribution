@@ -141,6 +141,9 @@ export default {
     computedJobId() {
       return this.pipelineId > -1 ? `${this.job.name}-${this.pipelineId}` : '';
     },
+    jobName() {
+      return this.job.displayName || this.job.name;
+    },
     detailsPath() {
       if (this.isLink) {
         return this.status.detailsPath;
@@ -179,7 +182,7 @@ export default {
         ? this.$options.i18n.manualConfirmationModal
         : this.$options.i18n.confirmationModal;
       return sprintf(modal.title, {
-        jobName: this.job.name,
+        jobName: this.jobName,
       });
     },
     confirmationPrimaryText() {
@@ -187,7 +190,7 @@ export default {
         ? {
             actionPrimary: {
               text: sprintf(__('Yes, run %{jobName}'), {
-                jobName: this.job.name,
+                jobName: this.jobName,
               }),
             },
           }
@@ -349,9 +352,9 @@ export default {
         <div class="gl-pl-3 gl-pr-3 gl-display-flex gl-flex-direction-column gl-pipeline-job-width">
           <div
             class="gl-text-truncate gl-pr-9 gl-leading-normal gl-text-left gl-text-gray-700"
-            :title="job.name"
+            :title="jobName"
           >
-            {{ job.name }}
+            {{ jobName }}
           </div>
           <div
             v-if="showStageName"

@@ -12,7 +12,7 @@ endif
 
 gitlab-workhorse-update: gitlab-workhorse-update-timed
 
-gitlab-workhorse-update-run: gitlab-workhorse-clean-bin gitlab-workhorse-setup
+gitlab-workhorse-update-run: gitlab-workhorse-setup
 
 gitlab-workhorse-asdf-install:
 ifeq ($(asdf_opt_out),false)
@@ -38,6 +38,7 @@ ifeq ($(workhorse_skip_compile),true)
 	@echo "${DIVIDER}"
 	$(Q)support/download-gitlab-workhorse
 else
+	$(Q)$(MAKE) gitlab-workhorse-clean-bin
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Compiling gitlab/workhorse/gitlab-workhorse"

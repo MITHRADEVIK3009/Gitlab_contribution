@@ -15,18 +15,18 @@ YARN := $(shell command -v yarn 2> /dev/null)
 # Speed up Go module downloads
 export GOPROXY ?= https://proxy.golang.org|https://proxy.golang.org
 
-NO_RAKE_REQUIRED := bootstrap bootstrap-packages lint
+NO_RAKE_TARGETS := bootstrap bootstrap-packages lint
+RAKE_REQUIRED := $(filter-out $(NO_RAKE_TARGETS), $(MAKECMDGOALS))
 
 # Generate a Makefile from Ruby and include it
-ifeq (,$(filter $(NO_RAKE_REQUIRED), $(MAKECMDGOALS)))
-ifdef RAKE
+ifdef RAKE_REQUIRED
+ifndef RAKE
+$(error "ERROR: Cannot find 'rake'. Please run 'make bootstrap'.")
+endif
 ifndef SKIP_GENERATE_GDK_CONFIG_MK
 _ := $(shell rake gdk-config.mk)
 endif
 include gdk-config.mk
-else
-$(error "ERROR: Cannot find 'rake'. Please run 'make bootstrap'.")
-endif
 endif
 
 ###############################################################################

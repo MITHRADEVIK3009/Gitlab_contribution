@@ -3,6 +3,8 @@
 module Sbom
   module Ingestion
     class IngestReportsService
+      include Gitlab::Utils::StrongMemoize
+
       def self.execute(pipeline)
         new(pipeline).execute
       end
@@ -13,7 +15,7 @@ module Sbom
 
       def execute
         ingest_reports.then do |ingested_ids|
-          delete_not_present_occurrences(ingested_ids)
+          delete_not_present_occurrences(ingested_ids) unless container_scanning_for_registry_pipeline?
 
           if ingested_ids.present? && Feature.enabled?(:dependency_scanning_using_sbom_reports, project)
             publish_ingested_sbom_event
@@ -28,6 +30,13 @@ module Sbom
       attr_reader :pipeline
 
       delegate :project, to: :pipeline, private: true
+
+      # We only ingest one sbom report in container_scanning_for_registry jobs.
+      # This is a temprory quick fix for https://gitlab.com/gitlab-org/gitlab/-/issues/478376.
+      def container_scanning_for_registry_pipeline?
+        sbom_reports&.first&.source&.source_type == :container_scanning_for_registry
+      end
+      strong_memoize_attr :container_scanning_for_registry_pipeline?
 
       def ingest_reports
         sbom_reports.flat_map { |report| ingest_report(report) }

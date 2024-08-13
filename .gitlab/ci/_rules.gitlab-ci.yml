@@ -16,6 +16,9 @@
 .if-merge-request-expedited: &if-merge-request-expedited
   if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline::expedited/'
 
+.if-fork: &if-fork
+  if: '$CI_PROJECT_NAMESPACE !~ /^gitlab(-org)?($|\/)/'
+
 ####################
 # Changes patterns #
 ####################
@@ -113,6 +116,8 @@
 
 .rules:compile-binary:
   rules:
+    - <<: *if-fork
+      when: never
     - <<: *if-default-branch-schedule
     - changes: *code-changes
 

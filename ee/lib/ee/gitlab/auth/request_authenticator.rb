@@ -6,11 +6,11 @@ module EE
       module RequestAuthenticator
         extend ::Gitlab::Utils::Override
 
-        override :find_sessionless_user
-        def find_sessionless_user(request_format)
-          find_user_from_geo_token || super(request_format)
-        rescue ::Gitlab::Auth::AuthenticationError
-          nil
+        private
+
+        override :find_user_for_graphql_api_request
+        def find_user_for_graphql_api_request
+          find_user_from_geo_token || super
         end
       end
     end

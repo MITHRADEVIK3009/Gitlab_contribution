@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'json'
+
 module GDK
   # This class configures OpenBao dev server secrets persistence for GitLab
   class OpenBao
@@ -18,8 +20,6 @@ module GDK
       set_root_token
       unseal_vault(keys)
     end
-
-    private
 
     attr_reader :init_output, :keys, :root_token
 
@@ -41,9 +41,9 @@ module GDK
     end
 
     def vault_sealed?
-      cmd = "bao status | grep 'Sealed' | awk '{print $2}'"
+      cmd = "bao status -format json"
 
-      Shellout.new(cmd).run == 'true'
+      JSON.parse(Shellout.new(cmd).run)['sealed']
     end
 
     def vault_already_initialized?

@@ -20,7 +20,7 @@ class AddWorkItemsRolledupDatesWidget < Gitlab::Database::Migration[2.2]
 
   def up
     widgets = WORK_ITEM_TYPES.each_with_object([]) do |type_name, result|
-      type = WorkItemType.find_by_name_and_namespace_id(type_name, nil)
+      type = WorkItemType.find_by_name(type_name)
 
       unless type
         Gitlab::AppLogger.warn("type #{type_name} is missing, not adding widget")

@@ -17,11 +17,11 @@ class AddWorkItemsRelatedLinkRestrictions < Gitlab::Database::Migration[2.1]
 
   # rubocop:disable Metrics/AbcSize
   def up
-    epic = WorkItemType.find_by_name_and_namespace_id('Epic', nil)
-    issue = WorkItemType.find_by_name_and_namespace_id('Issue', nil)
-    task = WorkItemType.find_by_name_and_namespace_id('Task', nil)
-    objective = WorkItemType.find_by_name_and_namespace_id('Objective', nil)
-    key_result = WorkItemType.find_by_name_and_namespace_id('Key Result', nil)
+    epic = WorkItemType.find_by_name('Epic')
+    issue = WorkItemType.find_by_name('Issue')
+    task = WorkItemType.find_by_name('Task')
+    objective = WorkItemType.find_by_name('Objective')
+    key_result = WorkItemType.find_by_name('Key Result')
 
     unless epic && issue && task && objective && key_result
       Gitlab::AppLogger.warn('Default WorkItemType records are missing, not adding RelatedLinkRestrictions.')

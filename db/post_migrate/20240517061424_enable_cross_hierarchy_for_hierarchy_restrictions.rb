@@ -25,12 +25,12 @@ class EnableCrossHierarchyForHierarchyRestrictions < Gitlab::Database::Migration
   private
 
   def upsert_enable_cross_hierarchy_restrictions(stepping_down: false)
-    issue_type = MigrationWorkItemType.find_by_name_and_namespace_id('Issue', nil)
-    task_type = MigrationWorkItemType.find_by_name_and_namespace_id('Task', nil)
-    objective_type = MigrationWorkItemType.find_by_name_and_namespace_id('Objective', nil)
-    key_result_type = MigrationWorkItemType.find_by_name_and_namespace_id('Key Result', nil)
-    incident_type = MigrationWorkItemType.find_by_name_and_namespace_id('Incident', nil)
-    ticket_type = MigrationWorkItemType.find_by_name_and_namespace_id('Ticket', nil)
+    issue_type = MigrationWorkItemType.find_by_name('Issue')
+    task_type = MigrationWorkItemType.find_by_name('Task')
+    objective_type = MigrationWorkItemType.find_by_name('Objective')
+    key_result_type = MigrationWorkItemType.find_by_name('Key Result')
+    incident_type = MigrationWorkItemType.find_by_name('Incident')
+    ticket_type = MigrationWorkItemType.find_by_name('Ticket')
 
     unless issue_type && task_type && objective_type && key_result_type && incident_type && ticket_type
       Gitlab::AppLogger.warn(

@@ -2,11 +2,10 @@
 
 RSpec.shared_examples(
   'migration that adds widget to work items definitions'
-) do |widget_name:, work_item_types:, namespaced: false|
+) do |widget_name:, work_item_types:|
   let(:migration) { described_class.new }
   let(:work_item_definitions) { table(:work_item_widget_definitions) }
   let(:work_item_type_count) { work_item_types.size }
-  let(:find_method_name) { namespaced ? :find_by_name_and_namespace_id : :find_by_name }
 
   describe '#up', :migration_with_transaction do
     it "creates widget definition in all types" do
@@ -19,9 +18,9 @@ RSpec.shared_examples(
     it 'logs a warning if the type is missing' do
       type_name = work_item_types.first
 
-      allow(described_class::WorkItemType).to receive(find_method_name).and_call_original
-      allow(described_class::WorkItemType).to receive(find_method_name)
-        .with(type_name, nil).and_return(nil)
+      allow(described_class::WorkItemType).to receive(:find_by_name).and_call_original
+      allow(described_class::WorkItemType).to receive(:find_by_name)
+        .with(type_name).and_return(nil)
 
       expect(Gitlab::AppLogger).to receive(:warn).with("type #{type_name} is missing, not adding widget")
       migrate!

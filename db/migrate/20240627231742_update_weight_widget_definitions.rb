@@ -46,6 +46,6 @@ class UpdateWeightWidgetDefinitions < Gitlab::Database::Migration[2.2]
   end
 
   def epic_type
-    @epic_type ||= define_batchable_model('work_item_types').find_by_base_type_and_namespace_id(EPIC_TYPE_ENUM, nil)
+    @epic_type ||= define_batchable_model('work_item_types').find_by_base_type(EPIC_TYPE_ENUM)
   end
 end

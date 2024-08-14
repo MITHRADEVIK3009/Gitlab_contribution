@@ -22,7 +22,7 @@ class RemoveCrmContactsWidgetFromWorkItemTypes < Gitlab::Database::Migration[2.2
 
   def up
     WORK_ITEM_TYPES.each do |type_name|
-      type = WorkItemType.find_by_name_and_namespace_id(type_name, nil)
+      type = WorkItemType.find_by_name(type_name)
       next unless type
 
       WidgetDefinition.where(name: WIDGET_NAME, work_item_type_id: type.id).delete_all
@@ -33,7 +33,7 @@ class RemoveCrmContactsWidgetFromWorkItemTypes < Gitlab::Database::Migration[2.2
     widgets = []
 
     WORK_ITEM_TYPES.each do |type_name|
-      type = WorkItemType.find_by_name_and_namespace_id(type_name, nil)
+      type = WorkItemType.find_by_name(type_name)
 
       unless type
         Gitlab::AppLogger.warn("type #{type_name} is missing, not adding widget")

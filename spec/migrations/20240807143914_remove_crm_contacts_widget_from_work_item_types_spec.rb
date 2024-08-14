@@ -10,7 +10,6 @@ RSpec.describe RemoveCrmContactsWidgetFromWorkItemTypes, :migration, feature_cat
   let(:migration) { described_class.new }
   let(:work_item_definitions) { table(:work_item_widget_definitions) }
   let(:work_item_type_count) { work_item_types.size }
-  let(:find_method_name) { :find_by_name_and_namespace_id }
 
   describe '#up', :migration_with_transaction do
     it "removes definitions for widget" do
@@ -35,9 +34,9 @@ RSpec.describe RemoveCrmContactsWidgetFromWorkItemTypes, :migration, feature_cat
     it 'logs a warning if the type is missing' do
       type_name = work_item_types.first
 
-      allow(described_class::WorkItemType).to receive(find_method_name).and_call_original
-      allow(described_class::WorkItemType).to receive(find_method_name)
-        .with(type_name, nil).and_return(nil)
+      allow(described_class::WorkItemType).to receive(:find_by_name).and_call_original
+      allow(described_class::WorkItemType).to receive(:find_by_name)
+        .with(type_name).and_return(nil)
 
       expect(Gitlab::AppLogger).to receive(:warn).with("type #{type_name} is missing, not adding widget")
       migration.down

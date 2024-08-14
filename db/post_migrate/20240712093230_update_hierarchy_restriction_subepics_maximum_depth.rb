@@ -29,7 +29,7 @@ class UpdateHierarchyRestrictionSubepicsMaximumDepth < Gitlab::Database::Migrati
   private
 
   def upsert_epic_restrictions(max_depth: OLD_DEPTH)
-    epic_type = MigrationWorkItemType.find_by_name_and_namespace_id('Epic', nil)
+    epic_type = MigrationWorkItemType.find_by_name('Epic')
 
     unless epic_type
       Gitlab::AppLogger.warn('Epic work item type not found, skipping hierarchy restrictions update')

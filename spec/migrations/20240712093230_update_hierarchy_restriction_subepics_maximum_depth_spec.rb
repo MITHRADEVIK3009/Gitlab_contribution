@@ -21,8 +21,8 @@ RSpec.describe UpdateHierarchyRestrictionSubepicsMaximumDepth, :migration, featu
     end
 
     it 'logs a warning if type is missing' do
-      allow(described_class::MigrationWorkItemType).to receive(:find_by_name_and_namespace_id).and_call_original
-      allow(described_class::MigrationWorkItemType).to receive(:find_by_name_and_namespace_id).with('Epic', nil)
+      allow(described_class::MigrationWorkItemType).to receive(:find_by_name).and_call_original
+      allow(described_class::MigrationWorkItemType).to receive(:find_by_name).with('Epic')
                                                                                               .and_return(nil)
 
       expect(Gitlab::AppLogger).to receive(:warn)

@@ -19,7 +19,7 @@ class AddColorWorkItemWidget < Gitlab::Database::Migration[2.2]
   WORK_ITEM_TYPE = 'Epic'
 
   def up
-    type = WorkItemType.find_by_name_and_namespace_id(WORK_ITEM_TYPE, nil)
+    type = WorkItemType.find_by_name(WORK_ITEM_TYPE)
 
     unless type
       Gitlab::AppLogger.warn("type #{WORK_ITEM_TYPE} is missing, not adding widget")

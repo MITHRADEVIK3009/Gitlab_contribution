@@ -1,4 +1,4 @@
-compile:gitlab-workhorse:
+.compile-job:
   stage: build
   extends:
     - .rules:compile-binary
@@ -8,6 +8,10 @@ compile:gitlab-workhorse:
   before_script:
     - apt-get update && apt-get install -y ruby3.1
     - gem install gitlab-sdk sentry-ruby zeitwerk
+
+compile:gitlab-workhorse:
+  extends:
+    - .compile-job
   script:
     - git clone --branch master --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab.git
     - cd gitlab/workhorse
@@ -24,3 +28,21 @@ compile:gitlab-workhorse:
       - gitlab/workhorse/checksums.txt
     access: all
     expire_in: 14d
+
+compile:gitlab-shell:
+  extends:
+    - .compile-job
+  script:
+    - git clone --branch main --single-branch https://gitlab.com/gitlab-org/gitlab-shell.git
+    - cd gitlab-shell
+    - CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 make build
+    - find bin -type f | xargs sha256sum > checksums.txt
+    - cat checksums.txt
+    - cd $CI_PROJECT_DIR
+    - support/upload-gitlab-shell
+  artifacts:
+    when: on_success
+    paths:
+      - gitlab-shell/checksums.txt
+    access: all
+    expire_in: 7d

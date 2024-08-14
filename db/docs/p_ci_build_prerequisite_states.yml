@@ -1,5 +1,5 @@
 ---
-table_name: build_prerequisite_states
+table_name: p_ci_build_prerequisite_states
 classes:
 - Ci::BuildPrerequisiteState
 feature_categories:

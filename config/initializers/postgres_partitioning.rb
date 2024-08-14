@@ -17,6 +17,7 @@ Gitlab::Database::Partitioning.register_models(
     Ci::BuildMetadata,
     Ci::BuildExecutionConfig,
     Ci::BuildName,
+    Ci::BuildPrerequisiteState,
     Ci::BuildTag,
     Ci::BuildTraceMetadata,
     Ci::BuildSource,

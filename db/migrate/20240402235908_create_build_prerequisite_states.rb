@@ -4,6 +4,8 @@
 # for more information on how to write migrations for GitLab.
 
 class CreateBuildPrerequisiteStates < Gitlab::Database::Migration[2.2]
+  include Gitlab::Database::PartitioningMigrationHelpers
+
   # When using the methods "add_concurrent_index" or "remove_concurrent_index"
   # you must disable the use of transactions
   # as these methods can not run in an existing transaction.
@@ -13,9 +15,8 @@ class CreateBuildPrerequisiteStates < Gitlab::Database::Migration[2.2]
   # This ensures that upon failure _only_ the index creation or removing fails
   # and can be retried or reverted easily.
   #
-  # To disable transactions uncomment the following line and remove these
-  # comments:
-  # disable_ddl_transaction!
+
+  disable_ddl_transaction!
   milestone '16.7'
 
   # Add dependent 'batched_background_migrations.queued_migration_version' values.
@@ -28,7 +29,7 @@ class CreateBuildPrerequisiteStates < Gitlab::Database::Migration[2.2]
       if_not_exists: true
     }
 
-    create_table :p_build_prerequisite_states, **opts do |t|
+    create_table :p_ci_build_prerequisite_states, **opts do |t|
       t.bigint :project_id, null: false
       t.bigint :partition_id, null: false
       t.bigint :build_id, null: false
@@ -39,7 +40,7 @@ class CreateBuildPrerequisiteStates < Gitlab::Database::Migration[2.2]
       t.index [:project_id, :build_id]
     end
 
-    add_concurrent_foreign_key(
+    add_concurrent_partitioned_foreign_key(
       :p_ci_build_prerequisite_states, :p_ci_builds,
       column: [:partition_id, :build_id],
       target_column: [:partition_id, :id],

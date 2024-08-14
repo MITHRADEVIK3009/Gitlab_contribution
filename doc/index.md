@@ -281,12 +281,26 @@ For information about updating GDK, see [Update GDK](gdk_commands.md#update-gdk)
 
 ## Create new GDK
 
-After you have set up GDK initially, you can create new *fresh installations*. You might do this if
-you have problems with existing installation that are complicated to fix. You can get up and running
-quickly again by:
+If you have problems with your current GDK installation,
+first try the following troubleshooting options:
 
-1. In the parent folder for GDK, run [`git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git`](#install-dependencies-manually).
-1. In the new directory, run [`gdk install`](#use-gdk-to-install-gitlab).
+- To identify and resolve common issues, run [`gdk doctor`](gdk_commands.md#check-gdk-health).
+- For data-related issues, run [`gdk reset-data`](gdk_commands.md#reset-data)
+  to purge and reseed your database.
+- For dependency issues like Ruby gems or Yarn modules,
+  run [`gdk pristine`](gdk_commands.md#gdk-pristine).
+
+For other issues, refer to the [GDK troubleshooting](troubleshooting/index.md) page.
+
+If your problem is not resolved, create a new GDK installation:
+
+1. Open a terminal and go to the parent folder that
+   contains your `gitlab-development-kit` installation.
+1. Clone the GDK repository into a new directory:
+   `git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git gitlab-development-kit-2`.
+1. Change to the new directory: `cd gitlab-development-kit-2`.
+1. Use GDK to install GitLab: `gdk install`
+1. Follow the [Removing GDK](#removing-gdk) steps to remove your old installation.
 
 ## Removing GDK
 

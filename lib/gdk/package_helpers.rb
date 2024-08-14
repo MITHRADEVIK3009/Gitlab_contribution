@@ -96,9 +96,7 @@ module GDK
     end
 
     def current_commit_sha
-      Dir.chdir(project_path) do
-        `git log -n 1 --pretty=format:%H`
-      end
+      Shellout.new(%W[git -C #{project_path} rev-parse HEAD]).run
     end
 
     def extract_entry(entry)
@@ -135,15 +133,11 @@ module GDK
     end
 
     def sha_file_path
-      File.join('.cache', ".#{package_name.tr('-', '_')}_commit_sha")
+      File.join('.cache', ".#{package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha")
     end
 
     def store_commit_sha(commit_sha)
-      write_commit_sha(sha_file_path, commit_sha)
-    end
-
-    def write_commit_sha(file_path, commit_sha)
-      File.write(file_path, commit_sha)
+      File.write(sha_file_path, commit_sha)
     end
   end
 end

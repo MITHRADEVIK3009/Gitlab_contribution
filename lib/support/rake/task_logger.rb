@@ -20,7 +20,7 @@ module Support
       attr_reader :file_path
 
       def initialize(task)
-        @file_path = "#{logs_dir}/#{task.name.gsub(/:|\s/, '-')}.log"
+        @file_path = "#{logs_dir}/#{task.name.gsub(%r{[:\s/.]+}, '-')}.log"
 
         create_logs_dir!
       end

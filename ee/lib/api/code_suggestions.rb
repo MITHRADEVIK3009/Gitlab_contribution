@@ -32,6 +32,7 @@ module API
           'X-Gitlab-Rails-Send-Start' => Time.now.to_f.to_s,
           'Authorization' => "Bearer #{gateway_token}",
           'Content-Type' => 'application/json',
+          'X-Gitlab-Language-Server-Version' => headers["X-Gitlab-Language-Server-Version"],
           'User-Agent' => headers["User-Agent"] # Forward the User-Agent on to the model gateway
         }.merge(connector_public_headers)
           .transform_values { |v| Array(v) }

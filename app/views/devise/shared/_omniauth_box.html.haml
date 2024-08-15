@@ -6,7 +6,7 @@
 .gl-mt-5.gl-text-center.gl-flex.gl-flex-col.gl-gap-3.js-oauth-login
   - enabled_button_based_providers.each do |provider|
     = render 'devise/shared/omniauth_provider_button',
-      href: omniauth_authorize_path(:user, provider),
+      href: omniauth_authorize_path(:user, provider, **step_up_auth_params(provider, :admin_mode)),
       provider: provider,
       data: { testid: test_id_for_provider(provider) }
 

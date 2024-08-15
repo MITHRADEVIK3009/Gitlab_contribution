@@ -29,7 +29,7 @@ class AddTimeTrackingWidgetDefinitionToWorkItemTypes < Gitlab::Database::Migrati
     widgets = []
 
     WORK_ITEM_TYPES.each do |type_name|
-      type = WorkItemType.find_by_name_and_namespace_id(type_name, nil)
+      type = WorkItemType.find_by_name(type_name)
 
       unless type
         Gitlab::AppLogger.warn("type #{type_name} is missing, not adding widget")

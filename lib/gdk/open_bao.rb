@@ -8,20 +8,20 @@ module GDK
     KEYS_REGEX = /Unseal Key \d: (.+)/
     ROOT_TOKEN_REGEX = /Initial Root Token: (.+)/
 
+    attr_reader :init_output, :keys, :root_token
+
     def initialize
       @keys = nil
       @root_token = nil
       @init_output = nil
     end
 
-    def execute
+    def configure
       initialize_server
       set_unseal_keys
       set_root_token
       unseal_vault(keys)
     end
-
-    attr_reader :init_output, :keys, :root_token
 
     def initialize_server
       return if vault_already_initialized?
@@ -47,9 +47,9 @@ module GDK
     end
 
     def vault_already_initialized?
-      cmd = "bao operator init -status"
+      cmd = "bao operator init -status -format json"
 
-      Shellout.new(cmd).run == "Vault is initialized"
+      JSON.parse(Shellout.new(cmd).run)['Initialized']
     end
 
     def shellout(*args)
@@ -77,7 +77,7 @@ module GDK
         @root_token = GDK.config.openbao.root_token
       end
 
-      GDK::Output.puts("The root token is: #{root_token}")
+      GDK::Output.puts("The root token is: #{root_token}") unless root_token.empty?
     end
   end
 end

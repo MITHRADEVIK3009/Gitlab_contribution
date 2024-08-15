@@ -7,7 +7,7 @@
     - gitlab-org
   before_script:
     - apt-get update && apt-get install -y ruby3.1
-    - gem install gitlab-sdk sentry-ruby zeitwerk
+    - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
 
 compile:gitlab-workhorse:
   extends:
@@ -26,7 +26,6 @@ compile:gitlab-workhorse:
     when: on_success
     paths:
       - gitlab/workhorse/checksums.txt
-    access: all
     expire_in: 14d
 
 compile:gitlab-shell:
@@ -44,5 +43,4 @@ compile:gitlab-shell:
     when: on_success
     paths:
       - gitlab-shell/checksums.txt
-    access: all
     expire_in: 7d

@@ -1,9 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::PackageHelpers do
-  let(:package_helpers) { described_class.new(options) }
-  let(:options) do
-    {
+  let(:package_helpers) do
+    described_class.new(
       bin_path: '/path/to/bin',
       package_path: '/path/to/package.tar.gz',
       package_name: 'test_package',
@@ -11,7 +10,7 @@ RSpec.describe GDK::PackageHelpers do
       project_id: '123',
       project_path: '/path/to/project',
       token: 'test_token'
-    }
+    )
   end
 
   before do
@@ -45,6 +44,12 @@ RSpec.describe GDK::PackageHelpers do
       expect(GDK::Output).to receive(:success).with(include('Package created at'))
 
       package_helpers.create_package
+    end
+
+    it 'raises an error when an unexpected error occurs' do
+      allow(File).to receive(:open).with('/path/to/package.tar.gz', 'wb').and_raise(StandardError, 'Error message')
+
+      expect { package_helpers.create_package }.to raise_error(StandardError, /Package creation failed: Error message/)
     end
   end
 
@@ -99,6 +104,7 @@ RSpec.describe GDK::PackageHelpers do
         allow(File).to receive(:write).with('/path/to/package.tar.gz', 'package content')
 
         expect(package_helpers).to receive(:store_commit_sha).with(current_sha)
+        expect(GDK::Output).to receive(:info).with(include('Downloading package from'))
         expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
 
         package_helpers.download_package

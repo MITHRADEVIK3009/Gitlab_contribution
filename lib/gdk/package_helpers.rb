@@ -12,16 +12,14 @@ module GDK
 
     attr_reader :bin_path, :package_path, :package_name, :package_version, :project_path, :project_id, :token
 
-    def initialize(options = {})
-      options = options_from_env.merge(options)
-
-      @bin_path = options.fetch(:bin_path)
-      @package_path = options.fetch(:package_path)
-      @package_name = options.fetch(:package_name)
-      @package_version = options.fetch(:package_version)
-      @project_path = options.fetch(:project_path)
-      @project_id = options.fetch(:project_id)
-      @token = options.fetch(:token)
+    def initialize(bin_path:, package_path:, package_name:, package_version:, project_path:, project_id: ENV.fetch('CI_PROJECT_ID', '74823'), token: ENV.fetch('CI_JOB_TOKEN', ''))
+      @bin_path = bin_path
+      @package_path = package_path
+      @package_name = package_name
+      @package_version = package_version
+      @project_path = project_path
+      @project_id = project_id
+      @token = token
     end
 
     def create_package
@@ -36,6 +34,9 @@ module GDK
       end
 
       GDK::Output.success("Package created at #{package_path}")
+
+    rescue StandardError => e
+      raise "Package creation failed: #{e.message}"
     end
 
     def upload_package
@@ -57,6 +58,8 @@ module GDK
       return GDK::Output.success("No changes detected in #{project_path}, skipping package download and extraction.") if current_commit_sha == stored_commit_sha
 
       uri = URI.parse("#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}/#{package_version}/#{File.basename(package_path)}")
+
+      GDK::Output.info("Downloading package from #{uri}")
 
       response = Net::HTTP.get_response(uri)
 
@@ -112,18 +115,6 @@ module GDK
         File.binwrite(relative_path, entry.read)
         File.chmod(entry.header.mode, relative_path)
       end
-    end
-
-    def options_from_env
-      {
-        bin_path: ENV.fetch('BIN_PATH', nil),
-        package_path: ENV.fetch('PACKAGE_PATH', nil),
-        package_name: ENV.fetch('PACKAGE_NAME', nil),
-        package_version: ENV.fetch('PACKAGE_VERSION', nil),
-        project_path: ENV.fetch('PROJECT_PATH', nil),
-        project_id: ENV.fetch('CI_PROJECT_ID', '74823'),
-        token: ENV.fetch('CI_JOB_TOKEN', '')
-      }
     end
 
     def stored_commit_sha

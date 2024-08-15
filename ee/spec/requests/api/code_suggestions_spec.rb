@@ -256,6 +256,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               'X-Gitlab-Oidc-Token' => token,
               'Content-Type' => 'application/json',
               'X-GitLab-NO-Ignore' => 'ignoreme',
+              'X-Gitlab-Language-Server-Version' => '4.21.0',
               'User-Agent' => 'Super Cool Browser 14.5.2'
             }
           end
@@ -272,6 +273,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               'X-Gitlab-Global-User-Id' => [global_user_id],
               'X-Gitlab-Host-Name' => [Gitlab.config.gitlab.host],
               'X-Gitlab-Realm' => [gitlab_realm],
+              'X-Gitlab-Language-Server-Version' => ['4.21.0'],
               'User-Agent' => ['Super Cool Browser 14.5.2']
             })
           end
@@ -686,6 +688,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
         {
           'X-Gitlab-Authentication-Type' => 'oidc',
           'Content-Type' => 'application/json',
+          'X-Gitlab-Language-Server-Version' => '4.21.0',
           'User-Agent' => 'Super Awesome Browser 43.144.12'
         }
       end
@@ -701,6 +704,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           _, params = workhorse_send_data
           expect(params['Header']).not_to have_key('X-Gitlab-Saas-Namespace-Ids')
           expect(params['Header']).to include('X-Gitlab-Rails-Send-Start' => [Time.now.to_f.to_s])
+          expect(params['Header']).to include('X-Gitlab-Language-Server-Version' => ['4.21.0'])
         end
       end
 

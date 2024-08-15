@@ -9,6 +9,7 @@ RSpec.describe GDK::PackageHelpers do
       package_name: 'test_package',
       package_version: '1.0.0',
       project_id: '123',
+      project_path: '/path/to/project',
       token: 'test_token'
     }
   end
@@ -18,6 +19,7 @@ RSpec.describe GDK::PackageHelpers do
     stub_env('PACKAGE_PATH', nil)
     stub_env('PACKAGE_NAME', nil)
     stub_env('PACKAGE_VERSION', nil)
+    stub_env('PROJECT_PATH', nil)
   end
 
   describe '#initialize' do
@@ -26,6 +28,7 @@ RSpec.describe GDK::PackageHelpers do
       expect(package_helpers.package_path).to eq('/path/to/package.tar.gz')
       expect(package_helpers.package_name).to eq('test_package')
       expect(package_helpers.package_version).to eq('1.0.0')
+      expect(package_helpers.project_path).to eq('/path/to/project')
       expect(package_helpers.project_id).to eq('123')
       expect(package_helpers.token).to eq('test_token')
     end
@@ -81,26 +84,43 @@ RSpec.describe GDK::PackageHelpers do
   describe '#download_package' do
     let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/123/packages/generic/test_package/1.0.0/package.tar.gz') }
     let(:response) { instance_double(Net::HTTPSuccess) }
+    let(:current_sha) { 'abc123' }
+    let(:stored_sha) { 'def456' }
 
     before do
+      allow(package_helpers).to receive_messages(current_commit_sha: current_sha, stored_commit_sha: stored_sha)
       allow(Net::HTTP).to receive(:get_response).with(uri).and_return(response)
     end
 
-    it 'downloads the package successfully' do
-      allow(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(true)
-      allow(response).to receive(:body).and_return('package content')
-      allow(File).to receive(:write).with('/path/to/package.tar.gz', 'package content')
+    context 'when current commit SHA is different from stored SHA' do
+      it 'downloads the package successfully' do
+        allow(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(true)
+        allow(response).to receive(:body).and_return('package content')
+        allow(File).to receive(:write).with('/path/to/package.tar.gz', 'package content')
 
-      expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
+        expect(package_helpers).to receive(:store_commit_sha).with(current_sha)
+        expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
 
-      package_helpers.download_package
+        package_helpers.download_package
+      end
+
+      it 'raises an error if download fails' do
+        allow(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(false)
+        allow(response).to receive(:body).and_return('Error message')
+
+        expect { package_helpers.download_package }.to raise_error(RuntimeError, /Download failed: Error message/)
+      end
     end
 
-    it 'raises an error if download fails' do
-      allow(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(false)
-      allow(response).to receive(:body).and_return('Error message')
+    context 'when current commit SHA matches stored SHA' do
+      let(:current_sha) { stored_sha }
 
-      expect { package_helpers.download_package }.to raise_error(RuntimeError, /Download failed: Error message/)
+      it 'does not download the package' do
+        expect(package_helpers).not_to receive(:store_commit_sha)
+        expect(GDK::Output).to receive(:success).with(include('No changes detected'))
+
+        package_helpers.download_package
+      end
     end
   end
 end

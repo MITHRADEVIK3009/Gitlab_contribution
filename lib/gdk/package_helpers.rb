@@ -10,7 +10,7 @@ module GDK
   class PackageHelpers
     API_V4_URL = 'https://gitlab.com/api/v4'
 
-    attr_reader :bin_path, :package_path, :package_name, :package_version, :project_id, :token
+    attr_reader :bin_path, :package_path, :package_name, :package_version, :project_path, :project_id, :token
 
     def initialize(options = {})
       options = options_from_env.merge(options)
@@ -19,6 +19,7 @@ module GDK
       @package_path = options.fetch(:package_path)
       @package_name = options.fetch(:package_name)
       @package_version = options.fetch(:package_version)
+      @project_path = options.fetch(:project_path)
       @project_id = options.fetch(:project_id)
       @token = options.fetch(:token)
     end
@@ -53,6 +54,8 @@ module GDK
     end
 
     def download_package
+      return GDK::Output.success("No changes detected in #{project_path}, skipping package download and extraction.") if current_commit_sha == stored_commit_sha
+
       uri = URI.parse("#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}/#{package_version}/#{File.basename(package_path)}")
 
       response = Net::HTTP.get_response(uri)
@@ -61,6 +64,8 @@ module GDK
 
       File.write(package_path, response.body)
       GDK::Output.success("Package downloaded successfully to #{package_path}")
+
+      store_commit_sha(current_commit_sha)
     end
 
     def extract_package
@@ -90,6 +95,10 @@ module GDK
       end
     end
 
+    def current_commit_sha
+      Shellout.new(%W[git -C #{project_path} rev-parse HEAD]).run
+    end
+
     def extract_entry(entry)
       entry_name = File.basename(entry.full_name)
       relative_path = File.join(bin_path, entry_name)
@@ -111,9 +120,24 @@ module GDK
         package_path: ENV.fetch('PACKAGE_PATH', nil),
         package_name: ENV.fetch('PACKAGE_NAME', nil),
         package_version: ENV.fetch('PACKAGE_VERSION', nil),
+        project_path: ENV.fetch('PROJECT_PATH', nil),
         project_id: ENV.fetch('CI_PROJECT_ID', '74823'),
         token: ENV.fetch('CI_JOB_TOKEN', '')
       }
+    end
+
+    def stored_commit_sha
+      return nil unless File.exist?(sha_file_path)
+
+      File.read(sha_file_path).chomp
+    end
+
+    def sha_file_path
+      File.join('.cache', ".#{package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha")
+    end
+
+    def store_commit_sha(commit_sha)
+      File.write(sha_file_path, commit_sha)
     end
   end
 end

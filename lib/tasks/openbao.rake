@@ -3,8 +3,10 @@
 require_relative '../gdk/open_bao'
 
 namespace :openbao do
-  desc 'boostrap openbao instance'
+  desc 'configure openbao instance'
   task :configure do |_, _args|
-    GDK::OpenBao.new.execute
+    open_bao = GDK::OpenBao.new
+
+    open_bao.configure
   end
 end

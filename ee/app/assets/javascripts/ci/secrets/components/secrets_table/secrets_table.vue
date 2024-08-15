@@ -252,7 +252,7 @@ export default {
       :value="page"
       :per-page="$options.PAGE_SIZE"
       :total-items="secretsCount"
-      :align="center"
+      align="center"
       class="gl-mt-5"
       @input="handlePageChange"
     />

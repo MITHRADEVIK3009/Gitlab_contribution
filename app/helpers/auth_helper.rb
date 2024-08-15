@@ -140,6 +140,14 @@ module AuthHelper
     enabled_button_based_providers.any?
   end
 
+  def step_up_auth_params(provider_name, scope)
+    provider_config = Gitlab::Auth::OAuth::Provider.config_for(provider_name)
+    provider_config_for_scope = provider_config.fetch('step_up_auth', {})[scope]
+    return {} unless provider_config_for_scope&.fetch('enabled', false)
+
+    provider_config_for_scope.fetch('params', false).transform_values { |v| v.to_h.to_json }
+  end
+
   def provider_image_tag(provider, size = 64)
     label = label_for_provider(provider)
 

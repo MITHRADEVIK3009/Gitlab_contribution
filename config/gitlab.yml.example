@@ -1152,6 +1152,39 @@ production: &base
       #       client_secret: 'YOUR_AUTH0_CLIENT_SECRET',
       #       domain: 'YOUR_AUTH0_DOMAIN',
       #       scope: 'openid profile email' } }
+      #
+      # - { name: 'openid_connect',
+      #     label: 'OpenID Connect',
+      #     args: {
+      #       "name":"openid_connect",
+      #       "scope":["openid",
+      #       "profile",
+      #       "email"],"response_type":"code",
+      #       "issuer":"http://localhost:8080/realms/step-up-auth-gitlab-realm",
+      #       "client_auth_method":"query",
+      #       "discovery":false,"uid_field":"preferred_username",
+      #       "pkce":true,"allow_authorize_params":["acr_values", "claims"],
+      #       "client_options": {
+      #         ...
+      #       }
+      #     },
+      #     step_up_auth: {
+      #       admin_mode: {
+      #         enabled: true,
+      #         documentation_link: "https://openid.net/specs/openid-connect-core-1_0.html#IDToken",
+      #         params: {
+      #           claims: { id_token: { acr: { essential: true, values: ['gold'] } } }
+      #         }
+      #       },
+      #       group_scope: {
+      #         enabled: true,
+      #         documentation_link: "https://openid.net/specs/openid-connect-core-1_0.html#IDToken",
+      #         params: {
+      #           claims: { id_token: { acr: { essential: false, values: ['silver'] } } }
+      #         }
+      #       }
+      #     }
+      #   }
 
   # FortiAuthenticator settings
   forti_authenticator:

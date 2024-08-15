@@ -17,10 +17,6 @@ module EnforcesAdminAuthentication
     return render_404 unless current_user.admin?
     return unless Gitlab::CurrentSettings.admin_mode
 
-    # if step_up_authentication_required?
-    #   return
-    # end
-
     unless current_user_mode.admin_mode?
       current_user_mode.request_admin_mode!
       store_location_for(:redirect, request.fullpath) if storable_location?

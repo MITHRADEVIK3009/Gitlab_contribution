@@ -58,7 +58,7 @@ module Packages
       end
 
       def metadatum
-        @metadatum ||= package_file.package.conan_metadatum
+        package_file.package.conan_metadatum
       end
     end
   end

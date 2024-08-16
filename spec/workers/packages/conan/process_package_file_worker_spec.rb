@@ -3,47 +3,47 @@
 require 'spec_helper'
 
 RSpec.describe Packages::Conan::ProcessPackageFileWorker, type: :worker, feature_category: :package_registry do
-  let(:worker) { described_class.new }
   let_it_be(:package_file) { create(:conan_package_file, :conan_package_info) }
-  let(:package_file_id) { package_file.id }
-  let(:metadata_extraction_service) { instance_double('Packages::Conan::MetadataExtractionService') }
 
-  before do
-    allow(Packages::PackageFile).to receive(:find_by_id).with(package_file_id).and_return(package_file)
-    allow(Packages::Conan::MetadataExtractionService).to receive(:new)
-                                                           .with(package_file).and_return(metadata_extraction_service)
-    allow(metadata_extraction_service).to receive(:execute)
-  end
+  let(:worker) { described_class.new }
 
   describe "#perform" do
-    before do
-      worker.perform(package_file_id)
-    end
-
     it_behaves_like 'an idempotent worker' do
-      let(:job_args) { [package_file_id] }
+      let(:job_args) { [package_file.id] }
     end
 
-    it "finds the package file by id" do
-      expect(Packages::PackageFile).to have_received(:find_by_id).with(package_file_id)
+    context 'with existing package file' do
+      it 'calls the MetadataExtractionService' do
+        expect_next_instance_of(::Packages::Conan::MetadataExtractionService, package_file) do |service|
+          expect(service).to receive(:execute)
+        end
+
+        worker.perform(package_file.id)
+      end
     end
 
-    it "initializes MetadataExtractionService with the package file" do
-      expect(Packages::Conan::MetadataExtractionService).to have_received(:new).with(package_file)
+    context 'with a non-existing package file' do
+      it 'does not call the service' do
+        expect(::Packages::Conan::MetadataExtractionService).not_to receive(:new)
+
+        worker.perform(non_existing_record_id)
+      end
     end
 
-    it "executes the metadata extraction service" do
-      expect(metadata_extraction_service).to have_received(:execute)
-    end
-  end
+    context 'with an exception' do
+      let(:exception) { StandardError.new('error') }
 
-  describe "error handling" do
-    it "catches and tracks exceptions" do
-      allow(metadata_extraction_service).to receive(:execute).and_raise(StandardError.new("Test error"))
+      before do
+        allow_next_instance_of(::Packages::Conan::MetadataExtractionService, package_file) do |service|
+          allow(service).to receive(:execute).and_raise(exception)
+        end
+      end
 
-      expect(Gitlab::ErrorTracking).to receive(:track_exception).with(instance_of(StandardError))
+      it 'logs the exception' do
+        expect(Gitlab::ErrorTracking).to receive(:track_exception).with(exception)
 
-      worker.perform(package_file_id)
+        worker.perform(package_file.id)
+      end
     end
   end
 end

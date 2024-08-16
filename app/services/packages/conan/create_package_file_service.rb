@@ -32,7 +32,7 @@ module Packages
 
         package_file.save!
 
-        if package_file.file_name == Packages::Conan::FileMetadatum::CONANINFO_TXT
+        if package_file.file_name == ::Packages::Conan::FileMetadatum::CONANINFO_TXT
           ::Packages::Conan::ProcessPackageFileWorker.perform_async(package_file.id)
         end
 

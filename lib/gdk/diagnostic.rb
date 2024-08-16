@@ -27,6 +27,7 @@ module GDK
         Hostname
         Nginx
         GitMaintenance
+        Workerd
       ]
 
       klasses.map do |const|

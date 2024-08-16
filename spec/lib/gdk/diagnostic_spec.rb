@@ -30,7 +30,8 @@ RSpec.describe GDK::Diagnostic do
         GDK::Diagnostic::FileWatches,
         GDK::Diagnostic::Hostname,
         GDK::Diagnostic::Nginx,
-        GDK::Diagnostic::GitMaintenance
+        GDK::Diagnostic::GitMaintenance,
+        GDK::Diagnostic::Workerd
       ]
 
       expect(described_class.all.map(&:class)).to eq(diagnostic_classes)

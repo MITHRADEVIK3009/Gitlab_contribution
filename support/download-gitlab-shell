@@ -4,12 +4,12 @@
 
 require_relative '../lib/gdk'
 
-package_helper = GDK::PackageHelpers.new({
+package_helper = GDK::PackageHelpers.new(
   bin_path: 'gitlab-shell/bin',
   package_path: 'gitlab-shell.tar.gz',
   package_name: 'gitlab-shell',
   package_version: 'main'
-})
+)
 
 package_helper.download_package
 package_helper.extract_package

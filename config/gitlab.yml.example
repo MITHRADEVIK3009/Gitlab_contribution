@@ -1172,6 +1172,9 @@ production: &base
       #       admin_mode: {
       #         enabled: true,
       #         documentation_link: "https://openid.net/specs/openid-connect-core-1_0.html#IDToken",
+      #         required_extra_values: {
+      #           acr: 'gold' 
+      #         },
       #         params: {
       #           claims: { id_token: { acr: { essential: true, values: ['gold'] } } }
       #         }

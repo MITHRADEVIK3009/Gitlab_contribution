@@ -337,10 +337,10 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
   end
 
   def set_current_user_auth_mode
-    session[:current_user_auth_mode] = {
-      authentication_context_class: oauth.extra.dig('raw_info', 'acr'),
-      authentication_context_class_expiration: oauth.extra.dig('raw_info', 'exp')
-    }
+    current_user_mode.set_auth_mode_metadata(
+      provider: oauth.provider,
+      provider_extra_values: oauth.extra.raw_info
+    )
   end
 
   def admin_mode_flow(auth_user_class)

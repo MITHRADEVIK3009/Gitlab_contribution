@@ -21,6 +21,8 @@ module Gitlab
       ADMIN_MODE_REQUESTED_TIME_KEY = :admin_mode_requested
       MAX_ADMIN_MODE_TIME = 6.hours
       ADMIN_MODE_REQUESTED_GRACE_PERIOD = 5.minutes
+      AUTH_MODE_PROVIDER_KEY = :auth_mode_auth_provider
+      AUTH_MODE_PROVIDER_EXTRA_VALUES_KEY = :auth_mode_auth_provider_extra_values
 
       class << self
         # Admin mode activation requires storing a flag in the user session. Using this
@@ -144,6 +146,27 @@ module Gitlab
         Gitlab::NamespacedSessionStore.new(SESSION_STORE_KEY, @session)
       end
       strong_memoize_attr :current_session_data
+
+      def authentication_context
+        current_session_data[:authentication_context_class]
+      end
+
+      def set_auth_mode_metadata(provider:, provider_extra_values:)
+        current_session_data[AUTH_MODE_PROVIDER_KEY] = provider
+        current_session_data[AUTH_MODE_PROVIDER_EXTRA_VALUES_KEY] = provider_extra_values
+      end
+
+      def get_auth_mode_metadata
+        {
+          provider: current_session_data[AUTH_MODE_PROVIDER_KEY],
+          provider_extra_values: current_session_data[AUTH_MODE_PROVIDER_EXTRA_VALUES_KEY]
+        }
+      end
+
+      def required_auth_mode
+        # For the correct implemetation, we should extract this in a separate class
+        { required_acr_values: Gitlab.config.admin_mode&.omniauth&.providers&.openid_connect&.required_acr_values }
+      end
 
       private
 

@@ -15,7 +15,7 @@ brew install temporal
 # Start temporal dev server
 echo 'Add the snippet below to your KAS config file if you want to set up AutoFlow'
 echo
-echo 'autflow:'
+echo 'autoflow:'
 echo '  temporal:'
 echo '    host_port: localhost:7233'
 echo

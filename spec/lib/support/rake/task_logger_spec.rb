@@ -44,6 +44,16 @@ RSpec.describe Support::Rake::TaskLogger do
     it 'returns the task- and date-specific file name' do
       expect(subject.file_path).to eq(expected_path)
     end
+
+    context 'when the task name contains filesystem-relevant chracters' do
+      let(:task) { instance_double(Rake::Task, name: 'gitlab/doc/api/graphql/reference/gitlab_schema.json') }
+      let!(:now) { DateTime.parse('2021-05-06 18:50:31.279931 +0000').to_time }
+      let!(:expected_path) { "#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279/gitlab-doc-api-graphql-reference-gitlab_schema-json.log" }
+
+      it 'escapes the task name' do
+        expect(subject.file_path).to eq(expected_path)
+      end
+    end
   end
 
   describe '#file' do

@@ -147,10 +147,6 @@ module Gitlab
       end
       strong_memoize_attr :current_session_data
 
-      def authentication_context
-        current_session_data[:authentication_context_class]
-      end
-
       def set_auth_mode_metadata(provider:, provider_extra_values:)
         current_session_data[AUTH_MODE_PROVIDER_KEY] = provider
         current_session_data[AUTH_MODE_PROVIDER_EXTRA_VALUES_KEY] = provider_extra_values
@@ -161,11 +157,6 @@ module Gitlab
           provider: current_session_data[AUTH_MODE_PROVIDER_KEY],
           provider_extra_values: current_session_data[AUTH_MODE_PROVIDER_EXTRA_VALUES_KEY]
         }
-      end
-
-      def required_auth_mode
-        # For the correct implemetation, we should extract this in a separate class
-        { required_acr_values: Gitlab.config.admin_mode&.omniauth&.providers&.openid_connect&.required_acr_values }
       end
 
       private

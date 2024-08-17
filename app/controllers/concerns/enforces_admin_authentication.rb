@@ -27,8 +27,4 @@ module EnforcesAdminAuthentication
   def storable_location?
     request.path != new_admin_session_path
   end
-
-  def step_up_authentication_required?
-    true
-  end
 end

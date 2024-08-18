@@ -14,8 +14,14 @@ class Admin::ApplicationController < ApplicationController
     return if Feature.disabled?(:omniauth_step_up_auth_admin_mode, current_user)
 
     auth_mode_metadata = current_user_mode.get_auth_mode_metadata
-    step_up_auth_extra_conditions = step_up_auth_extra_conditions(auth_mode_metadata[:provider], :admin_mode)
-    return if auth_mode_metadata[:provider_extra_values] >= step_up_auth_extra_conditions
+    return if auth_mode_metadata.blank? || auth_mode_metadata[:provider].blank?
+
+    step_up_auth_required_extra_values = step_up_auth_required_extra_values(auth_mode_metadata[:provider], :admin_mode)
+    return if step_up_auth_required_extra_values.blank?
+
+    return if required_extra_values_included_in_session_data?(
+      session_data: auth_mode_metadata[:provider_extra_values],
+      required_extra_values: step_up_auth_required_extra_values)
 
     current_user_mode.disable_admin_mode!
     redirect_to(
@@ -26,18 +32,18 @@ class Admin::ApplicationController < ApplicationController
 
   private
 
-  def step_up_auth_extra_conditions(provider_name, scope)
+  def step_up_auth_required_extra_values(provider_name, scope)
     provider_config = Gitlab::Auth::OAuth::Provider.config_for(provider_name)
     provider_config_for_scope = provider_config.fetch('step_up_auth', {})[scope]
-    return {} unless provider_config_for_scope&.fetch('enabled', false)
 
-    provider_config_for_scope.fetch('required_extra_values', nil)
+    provider_config_for_scope&.dig('enabled') &&
+      provider_config_for_scope&.dig('required_extra_values')
   end
 
-  def compare_auth_mode(current_user_mode_session_data, step_up_auth_extra_conditions)
-    return false unless current_user_mode_session_data || step_up_auth_extra_conditions
+  def required_extra_values_included_in_session_data?(session_data:, required_extra_values:)
+    return false if session_data.blank? || required_extra_values.blank?
 
-    current_user_mode_session_data >= step_up_auth_extra_conditions
+    session_data >= required_extra_values
   end
 end
 

@@ -11,6 +11,8 @@ class Admin::ApplicationController < ApplicationController
   layout 'admin'
 
   def check_current_user_auth_mode
+    return if Feature.disabled?(:omniauth_step_up_auth_admin_mode, current_user)
+
     auth_mode_metadata = current_user_mode.get_auth_mode_metadata
     step_up_auth_extra_conditions = step_up_auth_extra_conditions(auth_mode_metadata[:provider], :admin_mode)
     return if auth_mode_metadata[:provider_extra_values] >= step_up_auth_extra_conditions

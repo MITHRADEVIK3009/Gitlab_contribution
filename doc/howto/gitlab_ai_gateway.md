@@ -10,31 +10,48 @@ This installation method is a simpler alternative to
 
 - Access to [Google Cloud](#set-up-google-cloud-platform-in-ai-gateway).
 - Access to [Anthropic API](#set-up-anthropic-in-the-ai-gateway).
+- AI Gateway [tool dependencies](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions).
 
 ## Set up the AI Gateway
 
 1. From your GDK root directory, run `rake setup_ai_gateway` and follow the prompts.
 
    This Rake task:
-   - Prompts for your Anthropic API key
-   - Asks if you wish to enable logging.
-   - Asks if you wish to enable hot reloading.
+   - Prompts for your Anthropic API key.
+   - Sets your Anthropic API key as an environment variable.
+   - Asks if you want to enable logging.
+   - Asks if you want to enable hot reloading.
    - Sets your GitLab instance to SaaS mode.
-   - Signs into your GCloud CLI.
+   - Signs in to your Google Cloud CLI.
+   - Installs the GitLab AI Gateway directory as `<GDK root>/gitlab-ai-gateway`.
 
    NOTE:
    If you update steps or documentation for setting up AI Gateway, check and update this Rake task as well if necessary.
 
-   You can watch the status of the service by running `gdk tail gitlab-ai-gateway`
+   You can watch the status of the service by running `gdk tail gitlab-ai-gateway`.
+1. Set the `AI_GATEWAY_URL` environment variable in your `<GDK-root>/env.runit` file.
+
+   The AI Gateway URL is required for ALL installations.
+
+   ```shell
+   export AI_GATEWAY_URL=URL
+   ```
+
+   To check if your monolith is using the correct URL after restarting, visit `http://<your-gdk-url>/help/instance_configuration#ai_gateway_url`.
+
 1. Go to the [OpenAPI playground in AI Gateway](http://localhost:5052/docs)
    to verify that the GitLab AI Gateway started.
 
-Alternatively, you can run `poetry run ai_gateway` at `<GDK-root>/gitlab-ai-gateway` to run only AI Gateway.
-This is the primary way to develop and debug features in AI Gateway.
+   Alternatively, you can run `gdk start gitlab-ai-gateway` to run the AI Gateway only. This is the primary way to develop and debug features in AI Gateway.
 
-For more information, see the
-[AI features based on 3rd-party integrations](https://docs.gitlab.com/ee/development/ai_features/index.html)
-page.
+   If you are running a self-managed instance and intend to use self-hosted models, ensure you have the following environment variables configured in your `<GDK-root>/env.runit` file:
+
+      ```shell
+      export GITLAB_SIMULATE_SAAS=0
+      export CLOUD_CONNECTOR_SELF_SIGN_TOKENS=1 # Avoid setting up CDot for receiving a token for Cloud Connector features (e.g., air-gapped customers)
+      ```
+
+1. Continue with the instructions for setting up GitLab Duo features to [set up an Ultimate license for your GDK](https://docs.gitlab.com/ee/development/ai_features/index.html#required-setup-licenses-in-gitlab-rails).
 
 ## Appendices
 
@@ -158,4 +175,21 @@ For example, you can watch the log file with the following command when in the
 # <GDK-root>/gitlab-ai-gateway
 
 tail -f ai-gateway.log | fblog -a prefix -a suffix -a current_file_name -a suggestion -a language -a input -a parameters -a score -a exception
+```
+
+## Troubleshooting
+
+### Error: `Activated Python version 3.XX.X is not supported`
+
+The Rake task calls a makefile, [`Make.gitlab-ai-gateway.mk`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/support/makefiles/Makefile.gitlab-ai-gateway.mk?ref_type=heads),
+that installs dependencies defined in the AI Gateway [tool version file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions?ref_type=heads). The makefile will install Python version 3.10, but the system may return an error message if a different version of Python has been installed from a separate source:
+
+```plaintext
+The currently activated Python version 3.XX.X is not supported by the project (~3.10.0).
+```
+
+To resolve this issue, you should install the following dependency versions with `asdf`:
+
+```shell
+asdf install python 3.10.14
 ```

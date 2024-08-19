@@ -33,8 +33,18 @@ gitlab-http-router-update:
 	@true
 endif
 
+.PHONY: ensure-gitlab-http-router-stopped
+ensure-gitlab-http-router-stopped:
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Ensuring gitlab-http-router is stopped"
+	@echo "See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2159"
+	@echo "${DIVIDER}"
+	$(Q)gdk stop gitlab-http-router
+
 .PHONY: gitlab-http-router-update-run
-gitlab-http-router-update-run: gitlab-http-router/.git/pull gitlab-http-router-common-setup gitlab-http-router/wrangler.toml
+gitlab-http-router-update-run: ensure-gitlab-http-router-stopped gitlab-http-router/.git/pull gitlab-http-router-common-setup gitlab-http-router/wrangler.toml
+	$(Q)gdk restart gitlab-http-router
 
 .PHONY: gitlab-http-router/.git/pull
 gitlab-http-router/.git/pull: gitlab-http-router/.git

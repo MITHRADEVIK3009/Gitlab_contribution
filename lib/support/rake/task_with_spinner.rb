@@ -51,7 +51,7 @@ module Support
       private
 
       def spinner_name
-        ":spinner #{name}#{comment&.prepend(' - ')}"
+        ":spinner #{comment || name}"
       end
     end
   end

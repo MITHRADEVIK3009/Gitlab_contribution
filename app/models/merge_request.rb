@@ -1839,25 +1839,36 @@ class MergeRequest < ApplicationRecord
 
   def predefined_variables
     Gitlab::Ci::Variables::Collection.new.tap do |variables|
-      variables.append(key: 'CI_MERGE_REQUEST_ID', value: id.to_s)
-      variables.append(key: 'CI_MERGE_REQUEST_IID', value: iid.to_s)
-      variables.append(key: 'CI_MERGE_REQUEST_REF_PATH', value: ref_path.to_s)
-      variables.append(key: 'CI_MERGE_REQUEST_PROJECT_ID', value: project.id.to_s)
-      variables.append(key: 'CI_MERGE_REQUEST_PROJECT_PATH', value: project.full_path)
-      variables.append(key: 'CI_MERGE_REQUEST_PROJECT_URL', value: project.web_url)
-      variables.append(key: 'CI_MERGE_REQUEST_TARGET_BRANCH_NAME', value: target_branch.to_s)
-      variables.append(key: 'CI_MERGE_REQUEST_TARGET_BRANCH_PROTECTED', value: ProtectedBranch.protected?(target_project, target_branch).to_s)
-      variables.append(key: 'CI_MERGE_REQUEST_TITLE', value: title)
-
-      mr_description, mr_description_truncated = truncate_mr_description
-      variables.append(key: 'CI_MERGE_REQUEST_DESCRIPTION', value: mr_description)
-      variables.append(key: 'CI_MERGE_REQUEST_DESCRIPTION_IS_TRUNCATED', value: mr_description_truncated)
-      variables.append(key: 'CI_MERGE_REQUEST_ASSIGNEES', value: assignee_username_list) if assignees.present?
-      variables.append(key: 'CI_MERGE_REQUEST_MILESTONE', value: milestone.title) if milestone
-      variables.append(key: 'CI_MERGE_REQUEST_LABELS', value: label_names.join(',')) if labels.present?
-      variables.append(key: 'CI_MERGE_REQUEST_SQUASH_ON_MERGE', value: squash_on_merge?.to_s)
+      append_merge_request_info(variables)
+      append_merge_request_description(variables)
+      append_merge_request_optional_info(variables)
       variables.concat(source_project_variables)
     end
+  end
+
+  def append_merge_request_info(variables)
+    variables.append(key: 'CI_MERGE_REQUEST_ID', value: id.to_s)
+    variables.append(key: 'CI_MERGE_REQUEST_IID', value: iid.to_s)
+    variables.append(key: 'CI_MERGE_REQUEST_REF_PATH', value: ref_path.to_s)
+    variables.append(key: 'CI_MERGE_REQUEST_PROJECT_ID', value: project.id.to_s)
+    variables.append(key: 'CI_MERGE_REQUEST_PROJECT_PATH', value: project.full_path)
+    variables.append(key: 'CI_MERGE_REQUEST_PROJECT_URL', value: project.web_url)
+    variables.append(key: 'CI_MERGE_REQUEST_TARGET_BRANCH_NAME', value: target_branch.to_s)
+    variables.append(key: 'CI_MERGE_REQUEST_TARGET_BRANCH_PROTECTED', value: ProtectedBranch.protected?(target_project, target_branch).to_s)
+    variables.append(key: 'CI_MERGE_REQUEST_TITLE', value: title)
+  end
+
+  def append_merge_request_description(variables)
+    mr_description, mr_description_truncated = truncate_mr_description
+    variables.append(key: 'CI_MERGE_REQUEST_DESCRIPTION', value: mr_description)
+    variables.append(key: 'CI_MERGE_REQUEST_DESCRIPTION_IS_TRUNCATED', value: mr_description_truncated)
+  end
+
+  def append_merge_request_optional_info(variables)
+    variables.append(key: 'CI_MERGE_REQUEST_ASSIGNEES', value: assignee_username_list) if assignees.present?
+    variables.append(key: 'CI_MERGE_REQUEST_MILESTONE', value: milestone.title) if milestone
+    variables.append(key: 'CI_MERGE_REQUEST_LABELS', value: label_names.join(',')) if labels.present?
+    variables.append(key: 'CI_MERGE_REQUEST_SQUASH_ON_MERGE', value: squash_on_merge?.to_s)
   end
 
   def compare_test_reports

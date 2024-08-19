@@ -8,18 +8,8 @@ ifeq ($(asdf_opt_out),false)
 	export PATH := $(shell support/update-path $(gitlab_dir))
 endif
 
+.PHONY: gitlab-setup
 gitlab-setup: gitlab/.git gitlab-config gitlab-asdf-install .gitlab-bundle .gitlab-gdk-gem .gitlab-lefthook .gitlab-yarn .gitlab-translations
-
-.PHONY: gitlab-update
-gitlab-update: gitlab-update-timed
-
-.PHONY: gitlab-update-run
-gitlab-update-run: \
-	gitlab-git-pull \
-	gitlab-setup \
-	postgresql \
-	gitlab-db-migrate \
-	gitlab/doc/api/graphql/reference/gitlab_schema.json
 
 .PHONY: gitlab/git-checkout-auto-generated-files
 gitlab/git-checkout-auto-generated-files:

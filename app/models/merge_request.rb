@@ -1854,6 +1854,7 @@ class MergeRequest < ApplicationRecord
     variables.append(key: 'CI_MERGE_REQUEST_PROJECT_PATH', value: project.full_path)
     variables.append(key: 'CI_MERGE_REQUEST_PROJECT_URL', value: project.web_url)
     variables.append(key: 'CI_MERGE_REQUEST_TARGET_BRANCH_NAME', value: target_branch.to_s)
+    variables.append(key: 'CI_MERGE_REQUEST_TARGET_BRANCH_SLUG', value: Gitlab::Utils.slugify(target_branch.to_s))
     variables.append(key: 'CI_MERGE_REQUEST_TARGET_BRANCH_PROTECTED', value: ProtectedBranch.protected?(target_project, target_branch).to_s)
     variables.append(key: 'CI_MERGE_REQUEST_TITLE', value: title)
   end
@@ -2484,6 +2485,7 @@ class MergeRequest < ApplicationRecord
       variables.append(key: 'CI_MERGE_REQUEST_SOURCE_PROJECT_PATH', value: source_project.full_path)
       variables.append(key: 'CI_MERGE_REQUEST_SOURCE_PROJECT_URL', value: source_project.web_url)
       variables.append(key: 'CI_MERGE_REQUEST_SOURCE_BRANCH_NAME', value: source_branch.to_s)
+      variables.append(key: 'CI_MERGE_REQUEST_SOURCE_BRANCH_SLUG', value: Gitlab::Utils.slugify(source_branch.to_s))
       variables.append(key: 'CI_MERGE_REQUEST_SOURCE_BRANCH_PROTECTED', value: ProtectedBranch.protected?(source_project, source_branch).to_s)
     end
   end

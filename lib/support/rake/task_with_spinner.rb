@@ -35,7 +35,7 @@ module Support
       end
 
       def execute(...)
-        if TaskWithSpinner.spinner_manager && TaskWithSpinner.spinner_manager.top_spinner.message != spinner_name
+        if TaskWithSpinner.spinner_manager && show_spinner?
           spinner = TaskWithSpinner.spinner_manager.register spinner_name
           spinner.auto_spin
         end
@@ -49,6 +49,13 @@ module Support
       end
 
       private
+
+      # A task without action (i.e. do ... end block) will finish
+      # instantly after all dependencies have finished, so we don't want
+      # to show a spinner for it.
+      def show_spinner?
+        !actions.empty?
+      end
 
       def spinner_name
         ":spinner #{comment || name}"

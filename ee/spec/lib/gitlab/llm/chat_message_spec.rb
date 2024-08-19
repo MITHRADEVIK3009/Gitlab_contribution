@@ -32,6 +32,7 @@ RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
       [
         ['user', 'foo?', true],
         ['user', '/reset', false],
+        ['user', '/clear', false],
         ['assistant', 'foo?', false]
       ]
     end

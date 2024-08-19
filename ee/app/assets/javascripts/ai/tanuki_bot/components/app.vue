@@ -18,7 +18,6 @@ import Tracking from '~/tracking';
 import {
   i18n,
   GENIE_CHAT_RESET_MESSAGE,
-  GENIE_CHAT_CLEAN_MESSAGE,
   GENIE_CHAT_CLEAR_MESSAGE,
 } from 'ee/ai/constants';
 import { TANUKI_BOT_TRACKING_EVENT_NAME, MESSAGE_TYPES, SLASH_COMMANDS } from '../constants';
@@ -179,7 +178,6 @@ export default {
     ...mapActions(['addDuoChatMessage', 'setMessages', 'setLoading']),
     isClearOrResetMessage(question) {
       return [
-        GENIE_CHAT_CLEAN_MESSAGE,
         GENIE_CHAT_CLEAR_MESSAGE,
         GENIE_CHAT_RESET_MESSAGE,
       ].includes(question);
@@ -213,7 +211,7 @@ export default {
               property: aiAction.requestId,
             });
           }
-          if ([GENIE_CHAT_CLEAN_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE].includes(question)) {
+          if ([GENIE_CHAT_CLEAR_MESSAGE].includes(question)) {
             this.$apollo.queries.aiMessages.refetch();
           } else {
             this.addDuoChatMessage({

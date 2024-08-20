@@ -104,14 +104,14 @@ export default {
           <div class="table-section gl-display-flex gl-pl-2 section-70" role="rowheader">
             {{ s__('Licenses|Policy') }}
             <gl-icon
-              ref="reportInfo"
+              id="reportInfo"
               name="question-o"
               class="text-info gl-ml-2 gl-cursor-pointer"
               :aria-label="__('help')"
               :size="14"
             />
             <gl-popover
-              :target="() => $refs.reportInfo.$el"
+              target="reportInfo"
               placement="bottom"
               triggers="click blur"
               :css-classes="['gl-mt-3']"

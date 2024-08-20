@@ -626,9 +626,11 @@ module GDK
       bool(:auto_update) { true }
       string(:version) { '52a28e3f9e9ef94a44d6d58deccf49e00c8fa59f' }
       port(:web_port_test, 'zoekt-webserver-test')
-      port(:web_port_dev, 'zoekt-webserver-development')
+      port(:web_port_dev_1, 'zoekt-webserver-development-1')
+      port(:web_port_dev_2, 'zoekt-webserver-development-2')
       port(:index_port_test, 'gitlab-zoekt-indexer-test')
-      port(:index_port_dev, 'gitlab-zoekt-indexer-development')
+      port(:index_port_dev_1, 'gitlab-zoekt-indexer-development-1')
+      port(:index_port_dev_2, 'gitlab-zoekt-indexer-development-2')
       string(:indexer_version) { 'main' }
     end
 

@@ -14,11 +14,13 @@ To enable the service and run it as part of `gdk start`:
 
 1. Run `gdk config set zoekt.enabled true`.
 1. Run `gdk reconfigure`.
-1. Run `gdk start` which now starts 4 Zoekt servers:
+1. Run `gdk start` which now starts 6 Zoekt servers:
    - `gitlab-zoekt-indexer` for test.
-   - `gitlab-zoekt-indexer` for development.
+   - `gitlab-zoekt-indexer-1` for development.
+   - `gitlab-zoekt-indexer-2` for development.
    - `zoekt-webserver` for test.
-   - `zoekt-webserver` for development.
+   - `zoekt-webserver-1` for development.
+   - `zoekt-webserver-2` for development.
 
 ### Configure Zoekt in development
 

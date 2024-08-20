@@ -25,7 +25,7 @@ postgresql: exec support/postgresql-signal-wrapper <%= config.postgresql.bin %> 
 
 # Backend services
 #
-gitlab-workhorse: exec /usr/bin/env PATH="<%= config.gitlab.dir.join('workhorse') %>:$PATH" <%= 'GEO_SECONDARY_PROXY=0' unless config.geo? %> gitlab-workhorse -<%= config.workhorse.__listen_settings.__type %> <%= config.workhorse.__listen_settings.__address %> -documentRoot <%= config.gitlab.dir.join('public') %> -developmentMode -secretPath <%= config.gitlab.dir.join('.gitlab_workhorse_secret') %> -config <%= config.gitlab.dir.join('workhorse', 'config.toml') %> -listenAddr <%= config.workhorse.__command_line_listen_addr %> -logFormat json <% if config.prometheus.enabled? %>-prometheusListenAddr "<%= config.hostname %>:<%= config.prometheus.workhorse_exporter_port %>"<% end %>
+<%= service(:GitlabWorkhorse).procfile_entry %>
 <%= service(:RailsBackgroundJobs).procfile_entry %>
 <%= '#' unless config.gitlab_k8s_agent.enabled %>gitlab-k8s-agent: exec /usr/bin/env OWN_PRIVATE_API_URL='<%= config.gitlab_k8s_agent.__private_api_url %>' <%= config.gitlab_k8s_agent.__command %> --configuration-file '<%= config.gitlab_k8s_agent.__config_file %>'
 <% if config.praefect? -%>

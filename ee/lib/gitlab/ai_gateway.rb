@@ -14,7 +14,7 @@ module Gitlab
       "#{base_url}/v1/code/user_access_token"
     end
 
-    def self.headers(user:, token:, agent: nil)
+    def self.headers(user:, token:, agent: nil, lsp_version: nil)
       {
         'X-Gitlab-Authentication-Type' => 'oidc',
         'Authorization' => "Bearer #{token}",
@@ -25,6 +25,11 @@ module Gitlab
       }.merge(Gitlab::CloudConnector.headers(user))
         .tap do |result|
           result['User-Agent'] = agent if agent # Forward the User-Agent on to the model gateway
+
+          if lsp_version
+            # Forward the X-Gitlab-Language-Server-Version on to the model gateway
+            result['X-Gitlab-Language-Server-Version'] = lsp_version
+          end
         end
     end
   end

@@ -30,6 +30,7 @@ RSpec.describe Gitlab::AiGateway, feature_category: :cloud_connector do
     let(:user) { build(:user, id: 1) }
     let(:token) { 'instance token' }
     let(:agent) { nil }
+    let(:lsp_version) { nil }
     let(:expected_headers) do
       {
         'X-Gitlab-Authentication-Type' => 'oidc',
@@ -46,7 +47,7 @@ RSpec.describe Gitlab::AiGateway, feature_category: :cloud_connector do
       }
     end
 
-    subject(:headers) { described_class.headers(user: user, token: token, agent: agent) }
+    subject(:headers) { described_class.headers(user: user, token: token, agent: agent, lsp_version: lsp_version) }
 
     it { is_expected.to match(expected_headers) }
 
@@ -54,6 +55,12 @@ RSpec.describe Gitlab::AiGateway, feature_category: :cloud_connector do
       let(:agent) { 'user agent' }
 
       it { is_expected.to match(expected_headers.merge('User-Agent' => agent)) }
+    end
+
+    context 'when lsp_version is set' do
+      let(:lsp_version) { '4.21.0' }
+
+      it { is_expected.to match(expected_headers.merge('X-Gitlab-Language-Server-Version' => lsp_version)) }
     end
   end
 end

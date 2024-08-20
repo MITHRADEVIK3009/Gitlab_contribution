@@ -568,7 +568,7 @@ module Ci
       # TODO (john.parent): bool below should be check for
       # configured admission controller webhook when that
       # change is introduced
-      Feature.enabled?(:admission_controller_hook, project) && false
+      Feature.enabled?(:admission_controller, project) && false
     end
 
     def triggered_by?(current_user)

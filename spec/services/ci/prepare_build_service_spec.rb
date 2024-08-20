@@ -21,11 +21,13 @@ RSpec.describe Ci::PrepareBuildService, feature_category: :continuous_integratio
     end
 
     context 'build has unmet prerequisites' do
-      let(:prerequisite) { double(complete!: true) }
+      let(:prerequisite) { double(complete!: true, name: 12345) }
       let(:prerequisites) { [prerequisite] }
 
       it 'completes each prerequisite' do
-        expect(prerequisites).to all(receive(:complete!))
+        expect(::Ci::BuildPrerequisiteWorker)
+          .to receive(:perform_async).with(Ci::BuildPrerequisiteState)
+        # expect(prerequisites).to all(receive(:complete!))
 
         subject
       end

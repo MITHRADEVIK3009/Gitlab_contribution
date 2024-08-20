@@ -3989,6 +3989,20 @@ CREATE TABLE p_ci_build_names (
 )
 PARTITION BY LIST (partition_id);
 
+CREATE TABLE p_ci_build_prerequisite_states (
+    project_id bigint NOT NULL,
+    partition_id bigint NOT NULL,
+    build_id bigint NOT NULL,
+    state smallint,
+    prereq text NOT NULL,
+    message text,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT check_9b3deef340 CHECK ((char_length(prereq) <= 255)),
+    CONSTRAINT check_b7b1e5c580 CHECK ((char_length(message) <= 255))
+)
+PARTITION BY LIST (partition_id);
+
 CREATE TABLE p_ci_build_sources (
     build_id bigint NOT NULL,
     partition_id bigint NOT NULL,
@@ -17594,20 +17608,6 @@ CREATE SEQUENCE p_catalog_resource_sync_events_id_seq
     CACHE 1;
 
 ALTER SEQUENCE p_catalog_resource_sync_events_id_seq OWNED BY p_catalog_resource_sync_events.id;
-
-CREATE TABLE p_ci_build_prerequisite_states (
-    project_id bigint NOT NULL,
-    partition_id bigint NOT NULL,
-    build_id bigint NOT NULL,
-    state integer,
-    prereq_id text NOT NULL,
-    message text,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT check_2d2950b5af CHECK ((char_length(prereq_id) <= 255)),
-    CONSTRAINT check_b7b1e5c580 CHECK ((char_length(message) <= 255))
-)
-PARTITION BY LIST (partition_id);
 
 CREATE SEQUENCE p_ci_build_tags_id_seq
     START WITH 1
@@ -42099,6 +42099,9 @@ ALTER TABLE ONLY labels
 
 ALTER TABLE ONLY project_feature_usages
     ADD CONSTRAINT fk_rails_c22a50024b FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
+
+ALTER TABLE p_ci_build_prerequisite_states
+    ADD CONSTRAINT fk_rails_c2a099d7f8 FOREIGN KEY (project_id) REFERENCES projects(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 ALTER TABLE ONLY project_repositories
     ADD CONSTRAINT fk_rails_c3258dc63b FOREIGN KEY (shard_id) REFERENCES shards(id) ON DELETE RESTRICT;

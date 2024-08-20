@@ -6,7 +6,7 @@ module Ci
 
     data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency -- Should not sync stale
 
-    sidekiq_options retry: 3
+    sidekiq_options retry: true
     include PipelineQueue
 
     queue_namespace :pipeline_processing
@@ -16,7 +16,7 @@ module Ci
       prereq.complete!
     rescue StandardError => e
       Gitlab::ErrorTracking.track_exception(e, build_id: prereq.build_id)
-      retry_optimistic_lock(self, name: "build_prerequisite_#{build.name}") do
+      retry_optimistic_lock(self, name: "build_prerequisite_#{prereq.build.name}") do
         build.drop(:unmet_prerequisites)
       end
     end

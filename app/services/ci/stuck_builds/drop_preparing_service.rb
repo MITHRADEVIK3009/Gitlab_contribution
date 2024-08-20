@@ -4,6 +4,7 @@ module Ci
   module StuckBuilds
     class DropPreparingService
       include DropHelpers
+
       # TODO (john.parent): reconsider the timeout below
       BUILD_PREPARING_OUTDATED_TIMEOUT = 1.day
       BUILD_PREPARING_STUCK_TIMEOUT = 1.hour
@@ -12,12 +13,12 @@ module Ci
         Gitlab::AppLogger.info "#{self.class}: Cleaning preparing timed-out builds"
 
         drop(
-          preparing_builds(BUILD_PREPRARING_OUTDATED_TIMEOUT.ago),
+          preparing_builds(BUILD_PREPARING_OUTDATED_TIMEOUT.ago),
           failure_reason: :stuck_or_timeout_failure
         )
 
         drop_stuck(
-          preparing_builds(BUILD_PREPRARING_STUCK_TIMEOUT.ago),
+          preparing_builds(BUILD_PREPARING_STUCK_TIMEOUT.ago),
           failure_reason: :stuck_or_timeout_failure
         )
       end

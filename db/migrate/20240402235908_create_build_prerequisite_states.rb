@@ -28,18 +28,26 @@ class CreateBuildPrerequisiteStates < Gitlab::Database::Migration[2.2]
       options: 'PARTITION BY LIST (partition_id)',
       if_not_exists: true
     }
-
-    create_table :p_ci_build_prerequisite_states, **opts do |t|
-      t.bigint :project_id, null: false
-      t.bigint :partition_id, null: false
-      t.bigint :build_id, null: false
-      t.integer :state, null: true
-      t.text :prereq_id, null: false, limit: 255
-      t.text :message, null: true, limit: 255
-      t.timestamps_with_timezone null: false
-      t.index [:project_id, :build_id]
+    with_lock_retries do
+      create_table :p_ci_build_prerequisite_states, **opts do |t|
+        t.bigint :project_id, null: false, unique: true
+        t.bigint :partition_id, null: false
+        t.bigint :build_id, null: false
+        t.integer :state, null: true, limit: 2
+        t.text :prereq, null: false, limit: 255
+        t.text :message, null: true, limit: 255
+        t.timestamps_with_timezone null: false
+        t.index [:project_id, :build_id]
+      end
     end
-
+    add_concurrent_partitioned_foreign_key(
+      :p_ci_build_prerequisite_states, :projects,
+      column: [:project_id],
+      target_column: [:id],
+      on_update: :cascade,
+      on_delete: :cascade,
+      reverse_lock_order: true
+    )
     add_concurrent_partitioned_foreign_key(
       :p_ci_build_prerequisite_states, :p_ci_builds,
       column: [:partition_id, :build_id],
@@ -48,6 +56,24 @@ class CreateBuildPrerequisiteStates < Gitlab::Database::Migration[2.2]
       on_delete: :cascade,
       reverse_lock_order: true
     )
+    with_lock_retries do
+      connection.execute(<<~SQL)
+        LOCK TABLE p_ci_builds IN SHARE ROW EXCLUSIVE MODE;
+        LOCK TABLE ONLY p_ci_build_prerequisite_states IN ACCESS EXCLUSIVE MODE;
+
+        CREATE TABLE IF NOT EXISTS gitlab_partitions_dynamic.ci_build_prerequisite_states_100
+          PARTITION OF p_ci_build_prerequisite_states
+          FOR VALUES IN (100);
+
+        CREATE TABLE IF NOT EXISTS gitlab_partitions_dynamic.ci_build_prerequisite_states_101
+          PARTITION OF p_ci_build_prerequisite_states
+          FOR VALUES IN (101);
+
+        CREATE TABLE IF NOT EXISTS gitlab_partitions_dynamic.ci_build_prerequisite_states_102
+          PARTITION OF p_ci_build_prerequisite_states
+          FOR VALUES IN (102);
+      SQL
+    end
   end
 
   def down

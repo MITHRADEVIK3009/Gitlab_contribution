@@ -11,12 +11,12 @@ module Ci
     def execute
       # Async execute each prereq
       prerequisites.map do |prereq|
-        p = Ci::Prerequisite.create(
+        p = Ci::BuildPrerequisiteState.create(
           build_id: build.id,
           project_id: build.project_id,
           prereq_id: prereq.name
         )
-        BuildPrerequisiteWorker.new.perform_async(p)
+        Ci::BuildPrerequisiteWorker.perform_async(p)
       end
     end
 

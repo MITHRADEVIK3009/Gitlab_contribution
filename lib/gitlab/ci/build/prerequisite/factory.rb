@@ -6,6 +6,7 @@ module Gitlab
       module Prerequisite
         class Factory
           include Gitlab::Utils::StrongMemoize
+
           attr_reader :build
 
           def self.prerequisites

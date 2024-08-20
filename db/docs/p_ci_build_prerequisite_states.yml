@@ -8,3 +8,5 @@ description: Represents a build prerequisite state
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/135151
 milestone: '17.8'
 gitlab_schema: gitlab_ci
+sharding_key:
+  project_id: projects

@@ -30,7 +30,8 @@ module Ci
 
     def complete!
       build.try do |build|
-        build.fetch_prereq(prereq_id).complete!
+        prereq = build.fetch_prereq(prereq_id)
+        prereq.complete!
       rescue StandardError => e
         Gitlab::ErrorTracking.track_exception(e, build_id: prereq.build_id)
         retry_optimistic_lock(self, name: "build_prerequisite_#{prereq.prereq_id}") do

@@ -8,11 +8,11 @@ module Gitlab
           include Utils::StrongMemoize
 
           attr_reader :build
+
           delegate :name, to: :class
 
           def initialize(build)
             @build = build
-            @name = self.class.name
           end
 
           def unmet?

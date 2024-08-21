@@ -23,4 +23,18 @@ RSpec.describe GDK::Services::GitlabWorkhorse do
       expect(subject).to be_enabled
     end
   end
+
+  describe 'when config has relative_url_root' do
+    before do
+      allow(GDK.config).to receive(:relative_url_root).and_return('/gitlab')
+    end
+
+    describe '#command' do
+      it 'returns the necessary command to run GitLab Workhorse' do
+        expect(subject.command).to include(
+          '-authBackend "http://localhost:8080/gitlab"'
+        )
+      end
+    end
+  end
 end

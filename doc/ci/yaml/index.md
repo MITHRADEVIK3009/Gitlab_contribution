@@ -4474,7 +4474,6 @@ In this example, `job1` is added to pipelines:
 
 #### `rules:not_exists`
 
-
 Use `not_exists` to run a job when certain files do not exist in the repository.
 
 **Keyword type**: Job keyword. You can use it as part of a job or an [`include`](#include).

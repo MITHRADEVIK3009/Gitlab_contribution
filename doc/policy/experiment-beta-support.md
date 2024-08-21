@@ -76,7 +76,8 @@ In addition to the [experiment details](#experiment) for users, experiments shou
 
 - Offer a way to opt in with minimal friction. For example, needing to flip a feature flag is too much friction,
   but a group or project-level setting in the UI is not.
-- Link out to the [GitLab Testing Agreement](https://handbook.gitlab.com/handbook/legal/testing-agreement/) in the opt-in.
+- Be behind a feature flag that is on by default for case of an emergency.
+- Stay behind [Early Access Program](https://about.gitlab.com/community/early-access/) control that is off by default.
 - Have documentation that reflects that the feature is subject to the [GitLab Testing Agreement](https://handbook.gitlab.com/handbook/legal/testing-agreement/).
 - Have [UI that reflects the experiment status](https://design.gitlab.com/usability/feature-management#highlighting-feature-versions).
 - Have a feedback issue to engage with internal and external users.
@@ -96,7 +97,8 @@ In addition to the [beta details](#beta) for users, beta features should:
 - Have documentation that reflects the beta status.
 - Have [UI that reflects the beta status](https://design.gitlab.com/usability/feature-management#highlighting-feature-versions).
 - Be behind a feature flag that is on by default.
-- Be behind a toggle that is off by default.
+- Stay behind [Early Access Program](https://about.gitlab.com/community/early-access/) control that is off by default.
+- Have a feedback issue to engage with internal and external users.
 - Be announced in a release post that reflects the beta status, if desired.
 - Be promoted in the user interface through [discovery moments](https://design.gitlab.com/usability/feature-management#discovery-moments),
   if needed.
@@ -116,13 +118,15 @@ and complete all sections up to and including the [GA section in the readiness t
 Our [mission is "everyone can contribute"](https://handbook.gitlab.com/handbook/company/mission/),
 and that is only possible if people outside the company can try a feature. We get higher quality (more diverse) feedback
 if people from different organizations try something, so give users the ability to opt in to experimental
-features when there is enough value.
+features when there is enough value. To establish this important feedback channel, we initiated the
+[GitLab Early Access Program](https://about.gitlab.com/community/early-access/).
 
 Where possible, release an experimental feature externally instead of only testing internally
 or waiting for the feature to be in a beta state. We've learned that keeping features internal-only
 for extended periods of time slows us down unnecessarily.
 
-Experimental features are only shown when people/organizations opt in to experiments,
+Experimental features are only shown when people or organizations opt in to the terms of the
+[Early Access Program](https://about.gitlab.com/community/early-access/),
 so we are allowed to make mistakes here and literally experiment.
 
 ### Experiment and beta exit criteria

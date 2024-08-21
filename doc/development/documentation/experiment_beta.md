@@ -9,11 +9,12 @@ group: unassigned
 Some features are not generally available and are instead considered
 [experimental or beta](../../policy/experiment-beta-support.md).
 
-When you document a feature in one of these three statuses:
+When you document a feature in one of these two statuses:
 
 - Add the tier badge after the page or topic title.
 - Do not include `(Experiment)` or `(Beta)` in the left nav.
 - Ensure the history lists the feature's status.
+- Add a feature to the Early Access Program [status table](../early_access_program/index.md).
 
 These features are usually behind a feature flag, which follow [these documentation guidelines](feature_flags.md).
 
@@ -50,6 +51,7 @@ When the feature changes from experiment or beta to generally available, remove:
 - Any language about the feature not being ready for production in the body
   description.
 - The feature flag information if available.
+- Remove a feature from the Early Access Program [status table](../early_access_program/index.md).
 
 Ensure the history is up-to-date by adding a note about the production release.
 

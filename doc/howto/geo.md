@@ -99,12 +99,10 @@ Note that the Git clone over SSH URL found in project show pages will always dis
 
 For more information, see [SSH](ssh.md).
 
-## Geo-specific GDK commands
+## Updating GDKs
 
-Use the following commands to keep Geo-enabled GDK installations up to date.
-
-- `make geo-primary-update`, run on the primary GDK node.
-- `make geo-secondary-update`, run on any secondary GDK nodes.
+1. Use `gdk update` on the primary GDK.
+1. Use `gdk update` on the secondary GDK.
 
 ## Upgrading PostgreSQL
 

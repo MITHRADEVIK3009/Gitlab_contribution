@@ -7,6 +7,7 @@ RSpec.describe GDK::Command::Update do
     allow(GDK::Hooks).to receive(:execute_hooks)
     allow(GDK).to receive(:make).and_return(sh)
     allow_any_instance_of(Support::Rake::DurationTracker).to receive(:print_report!)
+    allow(Shellout).to receive(:new).with(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(instance_double(Shellout, success?: true, run: 'abcdef1234'))
   end
 
   describe '#run' do
@@ -20,6 +21,25 @@ RSpec.describe GDK::Command::Update do
         expect_any_instance_of(GDK::Announcements).to receive(:render_all)
 
         subject.run
+      end
+
+      context 'when the sha was updated' do
+        after do
+          ENV['GDK_SELF_UPDATE'] = nil
+        end
+
+        it 'runs "gdk update" with the exec syscall' do
+          expect(GDK).to receive(:make).with('self-update') do
+            expect(Shellout).to receive(:new).with(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(instance_double(Shellout, success?: true, run: 'd06f00d'))
+            sh
+          end
+          error = "Kernel.exec stops and replaces the current process"
+          expect(Kernel).to receive(:exec).with('gdk update').and_raise(error)
+          expect(Dir).to receive(:chdir).with(GDK.config.gdk_root.to_s)
+
+          expect { subject.run }.to raise_error(error)
+          expect(ENV.fetch('GDK_SELF_UPDATE', nil)).to eq('0')
+        end
       end
     end
 

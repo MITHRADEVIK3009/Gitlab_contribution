@@ -27,7 +27,10 @@ module GDK
         GDK::Hooks.with_hooks(config.gdk.update_hooks, 'gdk update') do
           # Run `self-update` first to make sure Makefiles are up-to-date.
           # This ensures the next `make update` call works with the latest updates and instructions.
-          GDK.make('self-update') if self_update?
+          if self_update?
+            result = self_update!
+            next false unless result
+          end
 
           old_env = ENV.to_h
           ENV.merge! update_env
@@ -35,7 +38,7 @@ module GDK
           run_rake_update
         ensure
           update_env.keys.map { |k| ENV.delete(k) }
-          ENV.merge! old_env
+          ENV.merge! old_env || {}
           Support::Rake::DurationTracker.instance.print_report!
         end
       end
@@ -44,12 +47,31 @@ module GDK
         GDK.make('reconfigure-tasks').success?
       end
 
+      def self_update!
+        previous_revision = current_git_revision
+        sh = GDK.make('self-update')
+
+        return false unless sh.success?
+
+        if previous_revision != current_git_revision
+          Dir.chdir(config.gdk_root.to_s)
+          ENV['GDK_SELF_UPDATE'] = '0'
+          Kernel.exec 'gdk update'
+        end
+
+        true
+      end
+
       def self_update?
         %w[1 yes true].include?(ENV.fetch('GDK_SELF_UPDATE', '1'))
       end
 
       def update_env
         { 'PG_AUTO_UPDATE' => '1' }
+      end
+
+      def current_git_revision
+        Shellout.new(%w[git rev-parse HEAD], chdir: config.gdk_root).run
       end
 
       def run_rake_update

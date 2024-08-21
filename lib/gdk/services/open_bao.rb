@@ -12,7 +12,7 @@ module GDK
       end
 
       def enabled?
-        config.openbao.enabled?
+        config.openbao.__safe_enabled?
       end
 
       def ready_message

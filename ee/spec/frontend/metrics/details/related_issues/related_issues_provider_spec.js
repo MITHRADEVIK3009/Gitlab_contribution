@@ -49,17 +49,10 @@ describe('RelatedIssuesProvider component', () => {
   });
 
   describe('graphql query is loading', () => {
-    it('calls the default slots with loading = true and emits an event while query is executing', () => {
+    it('calls the default slots with loading = true', () => {
       createComponent();
 
       expect(defaultSlotSpy).toHaveBeenCalledWith(expect.objectContaining({ loading: true }));
-    });
-
-    it('calls the default slots with loading = false and emits an event while query is done', async () => {
-      createComponent();
-      await waitForPromises();
-
-      expect(defaultSlotSpy).toHaveBeenCalledWith(expect.objectContaining({ loading: false }));
     });
   });
 
@@ -79,6 +72,13 @@ describe('RelatedIssuesProvider component', () => {
         expect.objectContaining({ issues: mockData.data.project.issues.nodes }),
       );
     });
+
+    it('calls the default slots with loading = false', async () => {
+      createComponent();
+      await waitForPromises();
+
+      expect(defaultSlotSpy).toHaveBeenCalledWith(expect.objectContaining({ loading: false }));
+    });
   });
 
   describe('error handling', () => {
@@ -89,7 +89,7 @@ describe('RelatedIssuesProvider component', () => {
       expect(defaultSlotSpy).toHaveBeenCalledWith(expect.objectContaining({ error: null }));
     });
 
-    it('calls the default slots with error and emits an event if query fails', async () => {
+    it('calls the default slots with error if query fails', async () => {
       createComponent({
         queryMock: jest.fn().mockResolvedValue({ errors: [{ message: 'GraphQL error' }] }),
       });

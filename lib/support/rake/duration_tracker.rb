@@ -23,6 +23,8 @@ module Support
 
       def print_report!(verb: "updated")
         @mutex.synchronize do
+          next if @durations.empty?
+
           puts
           puts DIVIDER
           puts "#{verb.capitalize} successfully!"

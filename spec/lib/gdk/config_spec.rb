@@ -1721,6 +1721,38 @@ RSpec.describe GDK::Config do
         end
       end
 
+      describe 'topology_service' do
+        describe '#enabled' do
+          it 'defaults to false' do
+            expect(config.gitlab.topology_service.enabled).to be(false)
+          end
+        end
+
+        describe '#address' do
+          it 'defaults to the localhost:grpc_port' do
+            expect(config.gitlab.topology_service.address).to eq("gdk.example.com:9095")
+          end
+        end
+
+        describe 'certificate files' do
+          let(:certs_directory) { "/home/git/gdk/gitlab-topology-service/tmp/certs" }
+
+          it 'they default to the certificate files in the temp directory' do
+            expect(config.gitlab.topology_service.ca_file).to eq(Pathname.new(File.join(certs_directory, "ca-cert.pem")))
+            expect(config.gitlab.topology_service.certificate_file).to eq(Pathname.new(File.join(certs_directory, "client-cert.pem")))
+            expect(config.gitlab.topology_service.private_key_file).to eq(Pathname.new(File.join(certs_directory, "client-key.pem")))
+          end
+        end
+      end
+
+      describe 'cell' do
+        describe '#cell_id' do
+          it 'defaults to cell-0' do
+            expect(config.gitlab.cell.name).to eq("cell-0")
+          end
+        end
+      end
+
       describe 'puma' do
         describe 'threads_min' do
           it 'is 1 by default' do
@@ -3635,6 +3667,16 @@ RSpec.describe GDK::Config do
     describe '#rest_port' do
       it 'defaults to 9096' do
         expect(config.gitlab_topology_service.rest_port).to eq(9096)
+      end
+    end
+
+    describe 'certificate files' do
+      let(:certs_directory) { "/home/git/gdk/gitlab-topology-service/tmp/certs" }
+
+      it 'they default to the certificate files in the temp directory' do
+        expect(config.gitlab.topology_service.ca_file).to eq(Pathname.new(File.join(certs_directory, "ca-cert.pem")))
+        expect(config.gitlab.topology_service.certificate_file).to eq(Pathname.new(File.join(certs_directory, "client-cert.pem")))
+        expect(config.gitlab.topology_service.private_key_file).to eq(Pathname.new(File.join(certs_directory, "client-key.pem")))
       end
     end
   end

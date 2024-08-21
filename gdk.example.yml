@@ -99,6 +99,8 @@ gitaly:
 gitlab:
   auto_update: true
   cache_classes: false
+  cell:
+    name: cell-0
   default_branch: master
   dir: "/home/git/gdk/gitlab"
   gitaly_disable_request_limits: false
@@ -139,6 +141,12 @@ gitlab:
     sidekiq_health_check_port: 3907
     timeout: 10
     verbose: false
+  topology_service:
+    address: 127.0.0.1:9095
+    ca_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/ca-cert.pem"
+    certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-cert.pem"
+    enabled: false
+    private_key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-key.pem"
 gitlab_ai_gateway:
   auto_update: true
   enabled: false
@@ -210,8 +218,11 @@ gitlab_spamcheck:
   port: 8001
 gitlab_topology_service:
   auto_update: true
+  ca_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/ca-cert.pem"
+  certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-cert.pem"
   enabled: false
   grpc_port: 9095
+  private_key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-key.pem"
   rest_port: 9096
 gitlab_ui:
   auto_update: true

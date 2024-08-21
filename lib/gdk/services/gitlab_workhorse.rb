@@ -18,6 +18,7 @@ module GDK
         command += %W[-listenAddr "#{listen_address}"]
         command += %w[-logFormat json]
         command += %W[-prometheusListenAddr "#{prometheus_listen_addr}"] if config.prometheus.enabled?
+        command += auth_backend_option
 
         command.join(' ')
       end
@@ -26,6 +27,14 @@ module GDK
 
       def workhorse_dir
         config.gitlab.dir.join('workhorse')
+      end
+
+      def auth_backend_option
+        relative_url_root = config.relative_url_root
+
+        return [] if relative_url_root.to_s.empty?
+
+        %W[-authBackend "http://localhost:8080#{relative_url_root}"]
       end
 
       def auth_type_flag

@@ -33,6 +33,14 @@ RSpec.describe Support::Rake::DurationTracker do
   end
 
   it 'allows configuring the success verb' do
+    subject.report_duration('fast-task', 0.0085)
+
     expect { subject.print_report!(verb: 'reconfigured') }.to output(/\nReconfigured successfully!\n/).to_stdout
+  end
+
+  context 'when there are no durations' do
+    it 'prints nothing' do
+      expect { subject.print_report! }.to output('').to_stdout.and output('').to_stderr
+    end
   end
 end

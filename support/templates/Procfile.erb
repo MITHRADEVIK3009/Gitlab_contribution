@@ -111,8 +111,8 @@ gitaly: exec /usr/bin/env <% config.gitaly.env.each do |k, v| %><%= k %>=<%= v %
 
 # Vault
 #
-<%= '#' unless config.vault? %>vault: exec vault server -dev -dev-listen-address=<%=config.vault.__listen %>
+<%= service(:Vault).procfile_entry %>
 
 # OpenBao
 #
-<%= '#' unless config.openbao.__safe_enabled? %>openbao: exec bao server --config <%= gdk_root.join('openbao', 'config.hcl') %>
+<%= service(:OpenBao).procfile_entry %>

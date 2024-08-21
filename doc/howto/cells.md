@@ -110,6 +110,8 @@ gdk config set gitlab_http_router.port 9393
 
 ## Enabling the Topology Service
 
+### Configuring the Topology Service
+
 You can configure the [Topology Service](https://gitlab.com/gitlab-org/cells/topology-service) to run locally in GDK.
 
 To configure:
@@ -117,6 +119,17 @@ To configure:
 1. Run `gdk config set gitlab_topology_service.enabled true`
 1. Run `gdk update`
 1. Run `gdk start gitlab-topology-service`
+
+### Configuring the GitLab Topology Service Client
+
+In the GitLab Rails app, the topology service is configured in the `config/gitlab.yml` file using
+the GDK setting `gitlab.topology_service`.
+
+If `gitlab_topology_service.enabled` is `true` and thus the Topology Service is enabled, then the
+GDK configuration setting `gitlab.topology_service.*` will point by default to the Topology Service.
+
+You can override the settings under `gitlab.topology_service` to point them to another Topology
+Service.
 
 ## Install another GDK to act as a cell using support/cells-add-secondary (deprecated)
 

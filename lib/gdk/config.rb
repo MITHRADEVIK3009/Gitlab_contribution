@@ -71,6 +71,9 @@ module GDK
       bool(:auto_update) { true }
       port(:grpc_port, 'gitlab_topology_service_grpc')
       port(:rest_port, 'gitlab_topology_service_rest')
+      path(:ca_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/ca-cert.pem") }
+      path(:certificate_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-cert.pem") }
+      path(:private_key_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-key.pem") }
     end
 
     settings :telemetry do
@@ -1148,6 +1151,18 @@ module GDK
         port(:sidekiq_exporter_port, 'sidekiq_exporter')
         bool(:sidekiq_health_check_enabled) { false }
         port(:sidekiq_health_check_port, 'sidekiq_health_check')
+      end
+
+      settings :topology_service do
+        bool(:enabled) { config.gitlab_topology_service.enabled }
+        string(:address) { "#{config.hostname}:#{config.gitlab_topology_service.grpc_port}" }
+        path(:ca_file) { config.gitlab_topology_service.ca_file }
+        path(:certificate_file) { config.gitlab_topology_service.certificate_file }
+        path(:private_key_file) { config.gitlab_topology_service.private_key_file }
+      end
+
+      settings :cell do
+        string(:name) { "cell-0" }
       end
     end
 

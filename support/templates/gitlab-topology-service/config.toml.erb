@@ -6,11 +6,11 @@ address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.
 session_prefix = "cell-1"
 
 [[serve]]
-address = ":9095"
+address = ":<%= config.gitlab_topology_service.grpc_port %>"
 features = ["*_grpc"]
 
 [[serve]]
-address = ":9096"
+address = ":<%= config.gitlab_topology_service.rest_port %>"
 features = ["*_rest"]
 
 [[services.classify.response_headers]]

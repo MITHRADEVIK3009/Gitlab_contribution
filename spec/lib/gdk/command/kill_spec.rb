@@ -44,6 +44,17 @@ RSpec.describe GDK::Command::Kill, :hide_stdout do
         expect(subject.run).to be(true)
       end
     end
+
+    context 'when user accepts by flag' do
+      it "doesn't prompt" do
+        expect(subject).to receive(:kill_runsv_processes!).and_return(true)
+
+        expect(GDK::Output).not_to receive(:prompt)
+        expect(GDK::Output).to receive(:success)
+
+        expect(subject.run(['-y'])).to be(true)
+      end
+    end
   end
 
   context 'kill behavior' do

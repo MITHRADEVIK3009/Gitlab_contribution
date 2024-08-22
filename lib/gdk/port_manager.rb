@@ -64,7 +64,8 @@ module GDK
       9229 => 'workhorse_exporter',
       9236 => 'gitaly_exporter',
       9393 => 'gitlab_http_router',
-      10101 => 'praefect_exporter'
+      10101 => 'praefect_exporter',
+      50052 => 'duo-workflow-service'
     }.freeze
 
     attr_reader :claimed_ports_and_services

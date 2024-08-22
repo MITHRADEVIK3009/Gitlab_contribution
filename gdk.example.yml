@@ -32,6 +32,12 @@ common:
 dev:
   checkmake:
     version: 8915bd4
+duo_workflow:
+  anthropic_api_key: ''
+  auto_update: true
+  enabled: false
+  port: 50052
+  service_version: main
 elasticsearch:
   enabled: false
   version: 8.11.4
@@ -440,6 +446,7 @@ registry:
 relative_url_root: ''
 repositories:
   charts_gitlab: https://gitlab.com/gitlab-org/charts/gitlab.git
+  duo_workflow_service: https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git
   gitaly: https://gitlab.com/gitlab-org/gitaly.git
   gitlab: https://gitlab.com/gitlab-org/gitlab.git
   gitlab_ai_gateway: https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist.git

@@ -103,6 +103,7 @@ module GDK
       string(:omnibus_gitlab) { 'https://gitlab.com/gitlab-org/omnibus-gitlab.git' }
       string(:openbao) { 'https://github.com/openbao/openbao.git' }
       string(:zoekt) { 'https://github.com/sourcegraph/zoekt.git' }
+      string(:duo_workflow_service) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git' }
     end
 
     settings :dev do
@@ -635,6 +636,14 @@ module GDK
       port(:index_port_dev_1, 'gitlab-zoekt-indexer-development-1')
       port(:index_port_dev_2, 'gitlab-zoekt-indexer-development-2')
       string(:indexer_version) { 'main' }
+    end
+
+    settings :duo_workflow do
+      bool(:enabled) { false }
+      bool(:auto_update) { true }
+      string(:service_version) { 'main' }
+      port(:port, 'duo-workflow-service')
+      string(:anthropic_api_key) { '' }
     end
 
     settings :tracer do

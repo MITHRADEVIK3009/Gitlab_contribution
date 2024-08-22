@@ -1,0 +1,59 @@
+duo_workflow_service_dir = ${gitlab_development_root}/duo-workflow-service
+
+.PHONY: duo-workflow-service-setup
+ifeq ($(duo_workflow_enabled),true)
+duo-workflow-service-setup: duo-workflow-service/poetry-install duo-workflow-service/.env
+else
+duo-workflow-service-setup:
+	@true
+endif
+
+.PHONY: duo-workflow-service-update
+ifeq ($(duo-workflow-service_enabled),true)
+duo-workflow-service-update: duo-workflow-service-update-timed
+else
+duo-workflow-service-update:
+	@true
+endif
+
+.PHONY: duo-workflow-service-update-run
+duo-workflow-service-update-run: duo-workflow-service/.git/pull duo-workflow-service/poetry-install
+
+duo-workflow-service-asdf-install:
+ifeq ($(asdf_opt_out),false)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing asdf tools from ${duo_workflow_service_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${duo_workflow_service_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${duo_workflow_service_dir}/.tool-versions" asdf install
+	$(Q)cd ${duo_workflow_service_dir} && asdf reshim
+else
+	@true
+endif
+
+duo-workflow-service/.git:
+	$(Q)GIT_REVISION="${duo_workflow_service_version}" CLONE_DIR=duo-workflow-service support/component-git-clone ${git_params} ${duo_workflow_service_repo} duo-workflow-service
+
+duo-workflow-service/.env:
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Replacing duo-workflow-service/.env file"
+	@echo "${DIVIDER}"
+	cat duo-workflow-service/.env.example |grep -v 'ANTHROPIC_API_KEY' > duo-workflow-service/.env
+	@echo "ANTHROPIC_API_KEY='${duo_workflow_anthropic_api_key}'" >> duo-workflow-service/.env
+
+.PHONY: duo-workflow-service/poetry-install
+duo-workflow-service/poetry-install: duo-workflow-service/.git duo-workflow-service-asdf-install
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Building $@ version ${duo_workflow_service_version}"
+	@echo "${DIVIDER}"
+	$(Q)support/asdf-exec duo-workflow-service poetry install
+
+.PHONY: duo-workflow-service/.git/pull
+duo-workflow-service/.git/pull: duo-workflow-service/.git
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Updating duo-workflow-service"
+	@echo "${DIVIDER}"
+	$(Q)support/component-git-update duo-workflow-service duo-workflow-service "${duo_workflow_service_version}" main

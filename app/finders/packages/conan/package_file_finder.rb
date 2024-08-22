@@ -7,20 +7,18 @@ module Packages
 
       def package_files
         files = super
-        files = by_conan_file_type(files)
-        by_conan_package_reference(files)
+        files = filter_files_by_attribute(files, :conan_file_type, :conan_file_type)
+        filter_files_by_attribute(files, :conan_package_reference, :conan_package_reference)
       end
 
-      def by_conan_file_type(files)
-        return files unless params[:conan_file_type]
+      def filter_files_by_attribute(files, attribute, filter_method)
+        return files unless params[attribute]
 
-        files.with_conan_file_type(params[:conan_file_type])
-      end
-
-      def by_conan_package_reference(files)
-        return files unless params[:conan_package_reference]
-
-        files.with_conan_package_reference(params[:conan_package_reference])
+        filters = {
+          conan_file_type: :with_conan_file_type,
+          conan_package_reference: :with_conan_package_reference
+        }
+        files.method(filters[filter_method]).call(params[attribute])
       end
     end
   end

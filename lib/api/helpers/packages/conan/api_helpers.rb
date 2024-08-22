@@ -48,25 +48,25 @@ module API
 
           def recipe_upload_urls
             { upload_urls: file_names.select(&method(:recipe_file?)).index_with do |file_name|
-                             build_recipe_file_upload_url(file_name)
-                           end }
+              build_recipe_file_upload_url(file_name)
+            end }
           end
 
           def package_upload_urls
             { upload_urls: file_names.select(&method(:package_file?)).index_with do |file_name|
-                             build_package_file_upload_url(file_name)
-                           end }
+              build_package_file_upload_url(file_name)
+            end }
           end
 
           def recipe_files_metadata
             recipe_files = ::Packages::Conan::PackageFilesFinder
-              .new(
-                package,
-                {
-                  conan_file_type: :recipe_file,
-                  recipe_revision: params[:recipe_revision]
-                }
-              ).execute
+                             .new(
+                               package,
+                               {
+                                 conan_file_type: :recipe_file,
+                                 recipe_revision: params[:recipe_revision]
+                               }
+                             ).execute
 
             {
               files: recipe_files.to_h { |file| [file.file_name, {}] }
@@ -75,14 +75,14 @@ module API
 
           def package_files_metadata
             package_files = ::Packages::Conan::PackageFilesFinder
-              .new(
-                package,
-                {
-                  conan_file_type: :package_file,
-                  recipe_revision: params[:recipe_revision],
-                  package_revision: params[:package_revision]
-                }
-              ).execute
+                              .new(
+                                package,
+                                {
+                                  conan_file_type: :package_file,
+                                  recipe_revision: params[:recipe_revision],
+                                  package_revision: params[:package_revision]
+                                }
+                              ).execute
 
             {
               files: package_files.to_h { |file| [file.file_name, {}] }
@@ -196,14 +196,14 @@ module API
             not_found! unless package
 
             package_file = ::Packages::Conan::PackageFileFinder
-              .new(
-                package,
-                params[:file_name].to_s,
-                conan_file_type: file_type,
-                conan_package_reference: params[:conan_package_reference],
-                recipe_revision: params[:recipe_revision],
-                package_revision: params[:package_revision]
-              ).execute!
+                             .new(
+                               package,
+                               params[:file_name].to_s,
+                               conan_file_type: file_type,
+                               conan_package_reference: params[:conan_package_reference],
+                               recipe_revision: params[:recipe_revision],
+                               package_revision: params[:package_revision]
+                             ).execute!
 
             track_package_event('pull_package', :conan, category: 'API::ConanPackages', project: project, namespace: project.namespace) if params[:file_name] == ::Packages::Conan::FileMetadatum::PACKAGE_BINARY
 

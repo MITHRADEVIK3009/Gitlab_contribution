@@ -16,14 +16,14 @@ To configure:
 1. Run `gdk reconfigure`.
 1. Run `rake openbao/config.hcl` to create a configuration file
 1. Run `gdk start openbao`.
-1. Run `rake openbao:configure` to unseal the vault
+1. Run `gdk bao configure` to unseal the vault
 
 ```shell
 => "✅ OpenBao has been unsealed successfully"
 => "The root token is: s.xxxxxxxxxxxxxxx"
 ```
 
-1. Set the `BAO_TOKEN` variable in your environment to use the `bao` binary
+1. Set the `BAO_TOKEN` variable in your environment to use `bao` CLI
 
 ```shell
 export BAO_TOKEN=s.xxxxxxxx

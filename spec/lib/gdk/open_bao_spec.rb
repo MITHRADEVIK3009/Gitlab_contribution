@@ -20,11 +20,11 @@ RSpec.describe GDK::OpenBao do
 
     it 'calls the necessary methods in order' do
       expect(open_bao).to receive(:initialize_server).ordered
-      expect(open_bao).to receive(:set_unseal_keys).ordered
+      expect(open_bao).to receive(:set_unseal_key).ordered
       expect(open_bao).to receive(:set_root_token).ordered
       expect(open_bao).to receive(:unseal_vault).ordered
 
-      configure
+      expect(configure).to be(true)
     end
   end
 
@@ -37,7 +37,10 @@ RSpec.describe GDK::OpenBao do
       end
 
       it 'initializes the server' do
-        expect_shellout('bao operator init')
+        expect_shellout(
+          %w[bao operator init -key-shares=1 -key-threshold=1 -format=json],
+          { env: { 'BAO_ADDR' => 'http://127.0.0.1:8200', 'BAO_TOKEN' => '' } }
+        )
 
         initialize_server
       end
@@ -57,7 +60,7 @@ RSpec.describe GDK::OpenBao do
   end
 
   describe '#unseal_vault' do
-    let(:keys) { %w[key1 key2 key3 key4 key5] }
+    let(:keys) { 'key1' }
 
     subject(:unseal_vault) { open_bao.unseal_vault(keys) }
 
@@ -66,10 +69,11 @@ RSpec.describe GDK::OpenBao do
         allow(open_bao).to receive(:vault_sealed?).and_return(true)
       end
 
-      it 'unseals the vault with the first 3 keys' do
-        expect_shellout('bao operator unseal key1')
-        expect_shellout('bao operator unseal key2')
-        expect_shellout('bao operator unseal key3')
+      it 'unseals the vault' do
+        expect_shellout(
+          %w[bao operator unseal key1],
+          { env: { 'BAO_ADDR' => 'http://127.0.0.1:8200', 'BAO_TOKEN' => '' } }
+        )
 
         expect(GDK::Output).to receive(:success).with('OpenBao has been unsealed successfully')
 
@@ -89,13 +93,23 @@ RSpec.describe GDK::OpenBao do
         unseal_vault
       end
     end
+
+    context 'when openbao is not running' do
+      before do
+        allow(open_bao).to receive(:vault_sealed?).and_raise(GDK::OpenBao::NotRunningError)
+      end
+
+      it 'raises an error' do
+        expect { unseal_vault }.to raise_error(GDK::OpenBao::NotRunningError)
+      end
+    end
   end
 
-  describe '#set_unseal_keys' do
-    subject(:set_unseal_keys) { open_bao.set_unseal_keys }
+  describe '#set_unseal_key' do
+    subject(:set_unseal_key) { open_bao.set_unseal_key }
 
     context 'when init_output is present' do
-      let(:init_output) { "Unseal Key 1: key1\nUnseal Key 2: key2\n" }
+      let(:init_output) { "{\"unseal_keys_hex\": [\n\"123456789\"\n ]}" }
 
       before do
         allow(open_bao).to receive(:init_output).and_return(init_output)
@@ -104,29 +118,29 @@ RSpec.describe GDK::OpenBao do
       end
 
       it 'sets the unseal keys from init_output' do
-        set_unseal_keys
+        set_unseal_key
 
-        expect(open_bao.instance_variable_get(:@keys)).to eq(%w[key1 key2])
+        expect(open_bao.instance_variable_get(:@unseal_key)).to eq('123456789')
       end
 
       it 'saves the keys to the config' do
-        expect(GDK.config).to receive(:bury!).with('openbao.unseal_keys', %w[key1 key2])
+        expect(GDK.config).to receive(:bury!).with('openbao.unseal_key', '123456789')
         expect(GDK.config).to receive(:save_yaml!)
 
-        set_unseal_keys
+        set_unseal_key
       end
     end
 
     context 'when init_output is not present' do
       before do
         allow(open_bao).to receive(:init_output).and_return(nil)
-        allow(GDK.config).to receive_message_chain(:openbao, :unseal_keys).and_return(%w[key1 key2])
+        allow(GDK.config).to receive_message_chain(:openbao, :unseal_key).and_return('123456789')
       end
 
       it 'sets the unseal keys from the config' do
-        set_unseal_keys
+        set_unseal_key
 
-        expect(open_bao.instance_variable_get(:@keys)).to eq(%w[key1 key2])
+        expect(open_bao.instance_variable_get(:@unseal_key)).to eq('123456789')
       end
     end
   end
@@ -135,7 +149,7 @@ RSpec.describe GDK::OpenBao do
     subject(:set_root_token) { open_bao.set_root_token }
 
     context 'when init_output is present' do
-      let(:init_output) { "Initial Root Token: root_token_123\n" }
+      let(:init_output) { "{\"root_token\": \"root_token_123\"\n}" }
 
       before do
         allow(open_bao).to receive(:init_output).and_return(init_output)
@@ -185,8 +199,9 @@ RSpec.describe GDK::OpenBao do
 
   private
 
-  def expect_shellout(cmd, output: '')
-    sh = instance_double(Shellout, run: output, execute: output)
-    expect(Shellout).to receive(:new).with(cmd).and_return(sh)
+  def expect_shellout(cmd, args, output: '')
+    sh = instance_double(Shellout, run: output)
+    allow(sh).to receive(:read_stderr).and_return('')
+    expect(Shellout).to receive(:new).with(cmd, args).and_return(sh)
   end
 end

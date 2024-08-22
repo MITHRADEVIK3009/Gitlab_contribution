@@ -5,79 +5,96 @@ require 'json'
 module GDK
   # This class configures OpenBao dev server secrets persistence for GitLab
   class OpenBao
-    KEYS_REGEX = /Unseal Key \d: (.+)/
-    ROOT_TOKEN_REGEX = /Initial Root Token: (.+)/
+    NotRunningError = Class.new(StandardError)
 
-    attr_reader :init_output, :keys, :root_token
+    attr_reader :init_output, :unseal_key, :root_token
 
     def initialize
-      @keys = nil
+      @unseal_key = nil
       @root_token = nil
       @init_output = nil
     end
 
     def configure
       initialize_server
-      set_unseal_keys
+      set_unseal_key
       set_root_token
-      unseal_vault(keys)
+      unseal_vault(unseal_key)
+
+      true
     end
 
     def initialize_server
       return if vault_already_initialized?
 
-      cmd = 'bao operator init'
-      @init_output = Shellout.new(cmd).run
+      args = %w[operator init -key-shares=1 -key-threshold=1 -format=json]
+      @init_output = shellout(args)
     end
 
-    def unseal_vault(keys)
-      return GDK::Output.puts("OpenBao is already unsealed") unless vault_sealed?
+    def unseal_vault(unseal_key)
+      return GDK::Output.puts('OpenBao is already unsealed') unless vault_sealed?
 
-      keys.first(3).each do |key|
-        shellout("bao operator unseal #{key}")
-      end
+      args = ['operator', 'unseal', unseal_key]
+      shellout(args)
 
       GDK::Output.success('OpenBao has been unsealed successfully')
     end
 
     def vault_sealed?
-      cmd = "bao status -format json"
+      args = %w[status -format json]
 
-      JSON.parse(Shellout.new(cmd).run)['sealed']
+      JSON.parse(shellout(args))['sealed']
     end
 
     def vault_already_initialized?
-      cmd = "bao operator init -status -format json"
+      args = %w[operator init -status -format json]
 
-      JSON.parse(Shellout.new(cmd).run)['Initialized']
+      JSON.parse(shellout(args))['Initialized']
     end
 
-    def shellout(*args)
-      Shellout.new(*args).execute(display_output: false)
-    end
-
-    def set_unseal_keys
+    def set_unseal_key
       if init_output
-        @keys = init_output.scan(KEYS_REGEX).flatten
+        @unseal_key = JSON.parse(init_output)['unseal_keys_hex'].pop
 
-        GDK.config.bury!('openbao.unseal_keys', keys)
-        GDK.config.save_yaml!
+        config.bury!('openbao.unseal_key', unseal_key)
+        config.save_yaml!
       else
-        @keys = GDK.config.openbao.unseal_keys
+        @unseal_key = config.openbao.unseal_key
       end
     end
 
     def set_root_token
       if init_output
-        @root_token = init_output.match(ROOT_TOKEN_REGEX)&.[](1)
+        @root_token = JSON.parse(init_output)['root_token']
 
-        GDK.config.bury!('openbao.root_token', root_token)
-        GDK.config.save_yaml!
+        config.bury!('openbao.root_token', root_token)
+        config.save_yaml!
       else
-        @root_token = GDK.config.openbao.root_token
+        @root_token = config.openbao.root_token
       end
 
       GDK::Output.puts("The root token is: #{root_token}") unless root_token.empty?
+    end
+
+    private
+
+    def shellout(*args)
+      sh = Shellout.new(
+        ['bao'].concat(*args),
+        env: {
+          'BAO_ADDR' => "http://#{config.openbao.__listen}",
+          'BAO_TOKEN' => config.openbao.root_token
+        }
+      )
+
+      result = sh.run
+      raise NotRunningError, "Running 'bao #{args.join(' ')} failed: #{sh.read_stderr}" unless sh.read_stderr.empty?
+
+      result
+    end
+
+    def config
+      GDK.config
     end
   end
 end

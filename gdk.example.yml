@@ -326,7 +326,7 @@ openbao:
   enabled: false
   port: 8200
   root_token: ''
-  unseal_keys: []
+  unseal_key: ''
 openldap:
   alt:
     host: 127.0.0.1

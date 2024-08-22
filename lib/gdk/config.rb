@@ -966,7 +966,7 @@ module GDK
       port(:port, 'vault')
       port(:cluster_port, 'openbao_cluster')
       string(:root_token) { '' }
-      array(:unseal_keys) { [] }
+      string(:unseal_key) { '' }
       bool(:__safe_enabled) do
         if config.openbao?
           if config.vault?

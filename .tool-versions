@@ -60,3 +60,9 @@ vale 3.6.1
 #
 yarn 1.22.19
 
+# yq:
+#   4.44.3:
+#     - https://gitlab.com/gitlab-org/gitlab-runner/-/raw/main/.tool-versions
+#
+yq 4.44.3
+

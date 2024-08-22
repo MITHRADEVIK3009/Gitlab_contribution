@@ -22,7 +22,7 @@ module EE
     end
 
     def max_personal_access_token_lifetime_in_days
-      if ::Feature.enabled?(:buffered_token_expiration_limit)
+      if ::Feature.enabled?(:buffered_token_expiration_limit, current_user.group)
         400
       else
         365

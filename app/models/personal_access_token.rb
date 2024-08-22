@@ -111,7 +111,7 @@ class PersonalAccessToken < ApplicationRecord
   end
 
   def max_expiration_lifetime_in_days
-    if ::Feature.enabled?(:buffered_token_expiration_limit)
+    if ::Feature.enabled?(:buffered_token_expiration_limit, user.group)
       MAX_PERSONAL_ACCESS_TOKEN_LIFETIME_IN_DAYS_BUFFERED
     else
       MAX_PERSONAL_ACCESS_TOKEN_LIFETIME_IN_DAYS

@@ -97,7 +97,7 @@ module EE
       validates :max_personal_access_token_lifetime,
         :max_ssh_key_lifetime,
         allow_blank: true,
-        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: max_auth_lifetime }
+        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: :max_auth_lifetime }
 
       validates :new_user_signups_cap,
         allow_blank: true,

@@ -113,7 +113,7 @@ module EE
 
       validates :max_personal_access_token_lifetime,
         allow_blank: true,
-        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: max_auth_lifetime }
+        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: :max_auth_lifetime }
 
       validate :custom_project_templates_group_allowed, if: :custom_project_templates_group_id_changed?
 
@@ -237,7 +237,7 @@ module EE
       end
 
       def max_auth_lifetime
-        if ::Feature.enabled?(:buffered_token_expiration_limit)
+        if ::Feature.enabled?(:buffered_token_expiration_limit, self)
           400
         else
           365

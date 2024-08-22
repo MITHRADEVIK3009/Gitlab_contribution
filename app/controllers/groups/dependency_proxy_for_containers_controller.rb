@@ -19,7 +19,7 @@ class Groups::DependencyProxyForContainersController < ::Groups::DependencyProxy
   feature_category :virtual_registry
   urgency :low
 
-  PERMITTED_PARAMS = [:image, :tag, :file, :sha].freeze
+  PERMITTED_PARAMS = [:image, :tag, :file, :sha, :group_id].freeze
 
   def manifest
     result = DependencyProxy::FindCachedManifestService.new(group, image, tag, token).execute
@@ -101,7 +101,7 @@ class Groups::DependencyProxyForContainersController < ::Groups::DependencyProxy
   private
 
   def group
-    Group.find_by_full_path(params[:group_id], follow_redirects: true)
+    Group.find_by_full_path(permitted_params[:group_id], follow_redirects: true)
   end
   strong_memoize_attr :group
 

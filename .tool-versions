@@ -15,6 +15,12 @@ golang 1.22.5
 #
 minio 2022-07-15T03-44-22Z
 
+# mockery:
+#   2.43.0:
+#     - https://gitlab.com/gitlab-org/gitlab-runner/-/raw/main/.tool-versions
+#
+mockery 2.43.0
+
 # nodejs:
 #   20.12.2:
 #     - .tool-versions-gdk

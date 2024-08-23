@@ -37,7 +37,11 @@ module API
             route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
 
             get 'ping', urgency: :default do
-              header 'X-Conan-Server-Capabilities', [REVISIONS].join(',')
+              if ::Gitlab.config.packages.enabled
+                header 'X-Conan-Server-Capabilities', [REVISIONS].join(',')
+              else
+                error!('Not Found', 404)
+              end
             end
 
             desc 'Search for packages' do

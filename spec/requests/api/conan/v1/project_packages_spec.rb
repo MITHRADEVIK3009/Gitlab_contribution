@@ -111,8 +111,8 @@ RSpec.describe API::Conan::V1::ProjectPackages, feature_category: :package_regis
     describe 'GET /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username/' \
       ':package_channel/packages/:conan_package_reference/download_urls' do
       let(:url) do
-        "/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}/packages/#{conan_package_reference}/' \
-'download_urls"
+        "/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}/packages/#{conan_package_reference}" \
+          "/download_urls"
       end
 
       it_behaves_like 'package download_urls endpoint'
@@ -173,8 +173,8 @@ RSpec.describe API::Conan::V1::ProjectPackages, feature_category: :package_regis
     describe 'GET /api/v4/projects/:id/packages/conan/v1/files/:package_name/package_version/:package_username/' \
       ':package_channel/:recipe_revision/export/:file_name' do
       let(:url) do
-        "/projects/#{project_id}/packages/conan/v1/files/#{recipe_path}/#{metadata.recipe_revision}/' \
-'export/#{recipe_file.file_name}"
+        "/projects/#{project_id}/packages/conan/v1/files/#{recipe_path}/#{metadata.recipe_revision}" \
+          "/export/#{recipe_file.file_name}"
       end
 
       it_behaves_like 'recipe file download endpoint'
@@ -185,8 +185,8 @@ RSpec.describe API::Conan::V1::ProjectPackages, feature_category: :package_regis
     describe 'GET /api/v4/projects/:id/packages/conan/v1/files/:package_name/package_version/:package_username/' \
       ':package_channel/:recipe_revision/package/:conan_package_reference/:package_revision/:file_name' do
       let(:url) do
-        "/projects/#{project_id}/packages/conan/v1/files/#{recipe_path}/#{metadata.recipe_revision}/package/' \
-'#{metadata.conan_package_reference}/#{metadata.package_revision}/#{package_file.file_name}"
+        "/projects/#{project_id}/packages/conan/v1/files/#{recipe_path}/#{metadata.recipe_revision}" \
+          "/package/#{metadata.conan_package_reference}/#{metadata.package_revision}/#{package_file.file_name}"
       end
 
       it_behaves_like 'package file download endpoint'
@@ -238,9 +238,8 @@ RSpec.describe API::Conan::V1::ProjectPackages, feature_category: :package_regis
       'package_version/:package_username/:package_channel/:recipe_revision/' \
       'export/:conan_package_reference/:package_revision/:file_name' do
       let(:url) do
-        base_path = "/api/v4/projects/#{project_id}/packages/conan/v1/files/"
-        rest_of_path = "#{recipe_path}/0/package/123456789/0/#{file_name}"
-        base_path + rest_of_path
+        "/api/v4/projects/#{project_id}/packages/conan/v1/files" \
+          "/#{recipe_path}/0/package/123456789/0/#{file_name}"
       end
 
       it_behaves_like 'workhorse package file upload endpoint'

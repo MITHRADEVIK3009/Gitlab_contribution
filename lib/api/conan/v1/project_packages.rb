@@ -89,12 +89,28 @@ module API
             end
 
             params do
-              requires :package_name, type: String, regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX, desc: 'Package name', documentation: { example: 'my-package' }
-              requires :package_version, type: String, regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX, desc: 'Package version', documentation: { example: '1.0' }
-              requires :package_username, type: String, regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX, desc: 'Package username', documentation: { example: 'my-group+my-project' }
-              requires :package_channel, type: String, regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX, desc: 'Package channel', documentation: { example: 'stable' }
+              requires :package_name, type: String,
+                regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX,
+                desc: 'Package name',
+                documentation: { example: 'my-package' }
+
+              requires :package_version, type: String,
+                regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX,
+                desc: 'Package version',
+                documentation: { example: '1.0' }
+
+              requires :package_username, type: String,
+                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
+                desc: 'Package username',
+                documentation: { example: 'my-group+my-project' }
+
+              requires :package_channel, type: String,
+                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
+                desc: 'Package channel',
+                documentation: { example: 'stable' }
             end
-            namespace 'conans/:package_name/:package_version/:package_username/:package_channel', requirements: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_REQUIREMENTS do
+            namespace 'conans/:package_name/:package_version/:package_username/:package_channel',
+              requirements: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_REQUIREMENTS do
               after_validation do
                 check_username_channel
               end
@@ -116,7 +132,8 @@ module API
               end
 
               params do
-                requires :conan_package_reference, type: String, desc: 'Conan package ID', documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
+                requires :conan_package_reference, type: String, desc: 'Conan package ID',
+                  documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
               end
 
               route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
@@ -171,7 +188,8 @@ module API
                 tags %w[conan_packages]
               end
               params do
-                requires :conan_package_reference, type: String, desc: 'Conan package ID', documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
+                requires :conan_package_reference, type: String, desc: 'Conan package ID',
+                  documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
               end
 
               route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
@@ -215,7 +233,8 @@ module API
               end
 
               params do
-                requires :conan_package_reference, type: String, desc: 'Conan package ID', documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
+                requires :conan_package_reference, type: String, desc: 'Conan package ID',
+                  documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
               end
 
               route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
@@ -260,7 +279,8 @@ module API
               end
 
               params do
-                requires :conan_package_reference, type: String, desc: 'Conan package ID', documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
+                requires :conan_package_reference, type: String, desc: 'Conan package ID',
+                  documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
               end
 
               route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
@@ -308,20 +328,41 @@ module API
               delete urgency: :low do
                 authorize!(:destroy_package, project)
 
-                track_package_event('delete_package', :conan, category: 'API::ConanPackages', project: project, namespace: project.namespace)
+                track_package_event('delete_package', :conan, category: 'API::ConanPackages', project: project,
+                  namespace: project.namespace)
 
                 package.destroy
               end
             end
 
             params do
-              requires :package_name, type: String, regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX, desc: 'Package name', documentation: { example: 'my-package' }
-              requires :package_version, type: String, regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX, desc: 'Package version', documentation: { example: '1.0' }
-              requires :package_username, type: String, regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX, desc: 'Package username', documentation: { example: 'my-group+my-project' }
-              requires :package_channel, type: String, regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX, desc: 'Package channel', documentation: { example: 'stable' }
-              requires :recipe_revision, type: String, regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_REGEX, desc: 'Conan Recipe Revision', documentation: { example: '0' }
+              requires :package_name, type: String,
+                regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX,
+                desc: 'Package name',
+                documentation: { example: 'my-package' }
+
+              requires :package_version, type: String,
+                regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX,
+                desc: 'Package version',
+                documentation: { example: '1.0' }
+
+              requires :package_username, type: String,
+                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
+                desc: 'Package username',
+                documentation: { example: 'my-group+my-project' }
+
+              requires :package_channel, type: String,
+                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
+                desc: 'Package channel',
+                documentation: { example: 'stable' }
+
+              requires :recipe_revision, type: String,
+                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_REGEX,
+                desc: 'Conan Recipe Revision',
+                documentation: { example: '0' }
             end
-            namespace 'files/:package_name/:package_version/:package_username/:package_channel/:recipe_revision', requirements: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_REQUIREMENTS do
+            namespace 'files/:package_name/:package_version/:package_username/:package_channel/:recipe_revision',
+              requirements: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_REQUIREMENTS do
               before do
                 authenticate_non_get!
               end
@@ -331,10 +372,14 @@ module API
               end
 
               params do
-                requires :file_name, type: String, desc: 'Package file name', values: ::API::Concerns::Packages::ConanEndpoints::CONAN_FILES, documentation: { example: 'conanfile.py' }
+                requires :file_name, type: String,
+                  desc: 'Package file name',
+                  values: ::API::Concerns::Packages::ConanEndpoints::CONAN_FILES,
+                  documentation: { example: 'conanfile.py' }
               end
 
-              namespace 'export/:file_name', requirements: ::API::Concerns::Packages::ConanEndpoints::FILE_NAME_REQUIREMENTS do
+              namespace 'export/:file_name',
+                requirements: ::API::Concerns::Packages::ConanEndpoints::FILE_NAME_REQUIREMENTS do
                 desc 'Download recipe files' do
                   detail 'This feature was introduced in GitLab 12.6'
                   success code: 200
@@ -365,7 +410,9 @@ module API
                 end
 
                 params do
-                  requires :file, type: ::API::Validations::Types::WorkhorseFile, desc: 'The package file to be published (generated by Multipart middleware)', documentation: { type: 'file' }
+                  requires :file, type: ::API::Validations::Types::WorkhorseFile,
+                    desc: 'The package file to be published (generated by Multipart middleware)',
+                    documentation: { type: 'file' }
                 end
 
                 route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
@@ -394,11 +441,21 @@ module API
               end
 
               params do
-                requires :conan_package_reference, type: String, desc: 'Conan Package ID', documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
-                requires :package_revision, type: String, desc: 'Conan Package Revision', documentation: { example: '0' }
-                requires :file_name, type: String, desc: 'Package file name', values: ::API::Concerns::Packages::ConanEndpoints::CONAN_FILES, documentation: { example: 'conaninfo.txt' }
+                requires :conan_package_reference, type: String,
+                  desc: 'Conan Package ID',
+                  documentation: { example: '103f6067a947f366ef91fc1b7da351c588d1827f' }
+
+                requires :package_revision, type: String,
+                  desc: 'Conan Package Revision',
+                  documentation: { example: '0' }
+
+                requires :file_name, type: String,
+                  desc: 'Package file name',
+                  values: ::API::Concerns::Packages::ConanEndpoints::CONAN_FILES,
+                  documentation: { example: 'conaninfo.txt' }
               end
-              namespace 'package/:conan_package_reference/:package_revision/:file_name', requirements: ::API::Concerns::Packages::ConanEndpoints::FILE_NAME_REQUIREMENTS do
+              namespace 'package/:conan_package_reference/:package_revision/:file_name',
+                requirements: ::API::Concerns::Packages::ConanEndpoints::FILE_NAME_REQUIREMENTS do
                 desc 'Download package files' do
                   detail 'This feature was introduced in GitLab 12.5'
                   success code: 200
@@ -446,7 +503,9 @@ module API
                 end
 
                 params do
-                  requires :file, type: ::API::Validations::Types::WorkhorseFile, desc: 'The package file to be published (generated by Multipart middleware)', documentation: { type: 'file' }
+                  requires :file, type: ::API::Validations::Types::WorkhorseFile,
+                    desc: 'The package file to be published (generated by Multipart middleware)',
+                    documentation: { type: 'file' }
                 end
 
                 route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true

@@ -245,6 +245,7 @@ export default {
         :href="rawPath"
         data-testid="job-raw-link-controller"
         icon="doc-code"
+        size="small"
       />
       <!-- eo links -->
 
@@ -258,6 +259,7 @@ export default {
         data-testid="job-top-bar-scroll-to-failure"
         icon="soft-wrap"
         @click="handleScrollToNextFailure"
+        size="small"
       />
 
       <div v-gl-tooltip :title="$options.i18n.scrollToTopButtonLabel" class="gl-ml-3">
@@ -268,6 +270,7 @@ export default {
           icon="scroll_up"
           :aria-label="$options.i18n.scrollToTopButtonLabel"
           @click="handleScrollToTop"
+          size="small"
         />
       </div>
 
@@ -280,6 +283,7 @@ export default {
           :class="{ animate: isScrollingDown }"
           :aria-label="$options.i18n.scrollToBottomButtonLabel"
           @click="handleScrollToBottom"
+          size="small"
         />
       </div>
       <!-- eo scroll buttons -->
@@ -294,6 +298,7 @@ export default {
           data-testid="job-top-bar-enter-fullscreen"
           icon="maximize"
           @click="handleFullscreenMode"
+          size="small"
         />
       </div>
 
@@ -305,6 +310,7 @@ export default {
         data-testid="job-top-bar-exit-fullscreen"
         icon="minimize"
         @click="handleExitFullscreenMode"
+        size="small"
       />
     </div>
   </div>

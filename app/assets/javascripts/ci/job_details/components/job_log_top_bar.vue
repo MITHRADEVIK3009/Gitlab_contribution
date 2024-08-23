@@ -258,8 +258,8 @@ export default {
         class="btn-scroll gl-ml-3"
         data-testid="job-top-bar-scroll-to-failure"
         icon="soft-wrap"
-        @click="handleScrollToNextFailure"
         size="small"
+        @click="handleScrollToNextFailure"
       />
 
       <div v-gl-tooltip :title="$options.i18n.scrollToTopButtonLabel" class="gl-ml-3">
@@ -269,8 +269,8 @@ export default {
           data-testid="job-top-bar-scroll-top"
           icon="scroll_up"
           :aria-label="$options.i18n.scrollToTopButtonLabel"
-          @click="handleScrollToTop"
           size="small"
+          @click="handleScrollToTop"
         />
       </div>
 
@@ -282,8 +282,8 @@ export default {
           icon="scroll_down"
           :class="{ animate: isScrollingDown }"
           :aria-label="$options.i18n.scrollToBottomButtonLabel"
-          @click="handleScrollToBottom"
           size="small"
+          @click="handleScrollToBottom"
         />
       </div>
       <!-- eo scroll buttons -->
@@ -297,8 +297,8 @@ export default {
           class="btn-scroll gl-ml-3"
           data-testid="job-top-bar-enter-fullscreen"
           icon="maximize"
-          @click="handleFullscreenMode"
           size="small"
+          @click="handleFullscreenMode"
         />
       </div>
 
@@ -309,8 +309,8 @@ export default {
         class="btn-scroll gl-ml-3"
         data-testid="job-top-bar-exit-fullscreen"
         icon="minimize"
-        @click="handleExitFullscreenMode"
         size="small"
+        @click="handleExitFullscreenMode"
       />
     </div>
   </div>

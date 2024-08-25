@@ -161,12 +161,12 @@ RSpec.describe API::HelmPackages, feature_category: :package_registry do
   describe 'POST /api/v4/projects/:id/packages/helm/api/:channel/charts' do
     include_context 'workhorse headers'
 
-    let_it_be(:file_name) { 'package.tgz' }
+    let(:file_upload) { fixture_file_upload('spec/fixtures/packages/helm/rook-ceph-v1.5.8.tgz') }
 
     let(:channel) { 'stable' }
     let(:url) { "/projects/#{project.id}/packages/helm/api/#{channel}/charts" }
     let(:headers) { {} }
-    let(:params) { { chart: temp_file(file_name) } }
+    let(:params) { { chart: file_upload } }
     let(:file_key) { :chart }
     let(:send_rewritten_field) { true }
 

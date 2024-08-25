@@ -132,7 +132,8 @@ module API
 
           chart_params = {
             file: params[:chart],
-            file_name: PACKAGE_FILENAME
+            file_name: PACKAGE_FILENAME,
+            file_sha256: params[:chart].sha256
           }
 
           chart_package_file = ::Packages::CreatePackageFileService.new(

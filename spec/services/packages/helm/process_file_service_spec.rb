@@ -77,6 +77,7 @@ RSpec.describe Packages::Helm::ProcessFileService, feature_category: :package_re
           .and change { package.status }.from('processing').to('default')
           .and not_change { Packages::PackageFile.count }
           .and change { package_file.file_name }.from(package_file.file_name).to("#{expected['name']}-#{expected['version']}.tgz")
+          .and not_change { package_file.file_sha256 }
           .and change { Packages::Helm::FileMetadatum.count }.by(1)
           .and change { package_file.helm_file_metadatum }.from(nil)
 

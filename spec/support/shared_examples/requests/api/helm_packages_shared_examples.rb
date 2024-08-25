@@ -96,7 +96,7 @@ end
 
 RSpec.shared_examples 'process helm upload' do |user_type, status|
   shared_examples 'creates helm package files' do
-    it 'creates package files' do
+    it 'creates package files', :aggregate_failures do
       expect(::Packages::Helm::ExtractionWorker).to receive(:perform_async).once
       expect { subject }
           .to change { project.packages.count }.by(1)
@@ -105,6 +105,7 @@ RSpec.shared_examples 'process helm upload' do |user_type, status|
 
       package_file = project.packages.last.package_files.reload.last
       expect(package_file.file_name).to eq('package.tgz')
+      expect(package_file.file_sha256).to eq('fd2b2fa0329e80a2a602c2bb3b40608bcd6ee5cf96cf46fd0d2800a4c129c9db')
     end
   end
 

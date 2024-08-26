@@ -28,7 +28,7 @@ module Mutations
         required: false,
         description: 'Mapping of Jira to GitLab users.'
 
-      def resolve(project_path:, jira_project_key:, users_mapping:)
+      def resolve(project_path:, jira_project_key:, users_mapping:, jira_project_name:)
         project = authorized_find!(project_path)
         mapping = users_mapping.to_ary.map(&:to_hash)
 

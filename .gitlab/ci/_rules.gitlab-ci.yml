@@ -116,8 +116,8 @@
 
 .rules:compile-binary:
   rules:
-    # - <<: *if-merge-request
-    #   when: never
+    - <<: *if-merge-request
+      when: never
     - <<: *if-fork
       when: never
     - <<: *if-default-branch-schedule

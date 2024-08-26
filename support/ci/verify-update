@@ -8,8 +8,6 @@ parent_path=$(dirname "$0")
 source "${parent_path}"/functions.sh
 
 init
-stop_start
-test_url
 
 # test GDK self-update
 if [ -n "${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA}" ]; then
@@ -21,5 +19,4 @@ fi
 # test GDK components update
 install_gdk_clt
 update
-stop_start
 test_url

@@ -30,6 +30,7 @@ module Groups
         :parent_id,
         :create_chat_team,
         :chat_team_name,
+        :require_step_up_authentication_through_omniauth_provider,
         :require_two_factor_authentication,
         :two_factor_grace_period,
         :enabled_git_access_protocol,

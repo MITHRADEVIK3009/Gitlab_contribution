@@ -595,6 +595,19 @@ class ProjectsController < Projects::ApplicationController
   def render_edit
     render 'edit'
   end
+
+  def step_up_auth_protected_namespace
+    if action_name == 'create'
+      namespace_id = params.dig(:project, :namespace_id)
+      Namespace.find(namespace_id) if namespace_id.present?
+
+    elsif action_name == 'new'
+      namespace_id = params[:namespace_id]
+      Namespace.find(namespace_id) if namespace_id.present?
+    else
+      project&.namespace
+    end
+  end
 end
 
 ProjectsController.prepend_mod_with('ProjectsController')

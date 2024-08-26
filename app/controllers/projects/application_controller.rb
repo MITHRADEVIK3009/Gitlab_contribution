@@ -3,6 +3,7 @@
 class Projects::ApplicationController < ApplicationController
   include CookiesHelper
   include RoutableActions
+  include EnforcesStepUpAuthentication
   include ChecksCollaboration
 
   skip_before_action :authenticate_user!
@@ -112,6 +113,13 @@ class Projects::ApplicationController < ApplicationController
       @project.reset
       render 'edit'
     end
+  end
+
+  def step_up_auth_protected_namespace
+    return project&.namespace if project&.namespace.present?
+
+    Namespace.find(params[:namespace_id]) if params[:namespace_id].present?
+    params[:namespace_id].present?
   end
 end
 

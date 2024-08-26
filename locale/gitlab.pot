@@ -44807,7 +44807,7 @@ msgstr ""
 msgid "Re-authentication required"
 msgstr ""
 
-msgid "Re-authentication with higher authentication context required"
+msgid "Re-authentication with authentication context required. Current auth context: %{current_auth_mode} . Expected auth context: %{expected_auth_mode}"
 msgstr ""
 
 msgid "Re-import"

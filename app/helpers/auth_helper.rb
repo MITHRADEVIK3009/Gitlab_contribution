@@ -145,7 +145,13 @@ module AuthHelper
     provider_config_for_scope = provider_config.fetch('step_up_auth', {})[scope]
     return {} unless provider_config_for_scope&.fetch('enabled', false)
 
-    provider_config_for_scope.fetch('params', false).transform_values { |v| v.to_h.to_json }
+    provider_config_for_scope.fetch('params', false).transform_values do |v|
+      if v.is_a?(Hash)
+        v.to_json
+      else
+        v
+      end
+    end
   end
 
   def provider_image_tag(provider, size = 64)

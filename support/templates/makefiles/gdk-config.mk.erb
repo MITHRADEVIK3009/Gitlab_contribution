@@ -16,6 +16,7 @@ geo_enabled = <%= config.geo? %>
 geo_secondary = <%= config.geo.secondary? %>
 gitaly_repo = <%= config.repositories.gitaly %>
 gitaly_build_bin_dir = <%= config.gitaly.__build_bin_path %>
+gitaly_skip_compile = <%= config.gitaly.skip_compile? %>
 gitaly_skip_setup = <%= config.gitaly.skip_setup? %>
 gitlab_development_root = <%= gdk_root %>
 <%-# GitLab Docs -%>

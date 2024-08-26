@@ -72,7 +72,7 @@ export default {
       - id: <current project path>`;
     },
     glabCommand() {
-      return `glab cluster agent update-kubeconfig --repo ${this.projectPath} --agent ${this.agentIdNumber} --use-context`;
+      return `${currenthost} glab cluster agent update-kubeconfig --repo ${this.projectPath} --agent ${this.agentIdNumber} --use-context`;
     },
     commandLanguage() {
       return this.isConfigured ? 'shell' : 'yaml';

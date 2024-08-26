@@ -1,14 +1,15 @@
 gitaly_dir = ${gitlab_development_root}/gitaly
 gitaly_version = $(shell support/resolve-dependency-commitish "${gitlab_development_root}/gitlab/GITALY_SERVER_VERSION")
 
-ifeq ($(gitaly_skip_setup),true)
+.PHONY: gitaly-setup
 gitaly-setup:
+ifeq ($(gitaly_skip_setup),true)
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Skipping gitaly setup due to option gitaly.skip_setup set to true"
 	@echo "${DIVIDER}"
 else
-gitaly-setup: ${gitaly_build_bin_dir}/gitaly gitaly/gitaly.config.toml gitaly/praefect.config.toml
+	$(Q)$(MAKE) ${gitaly_dir}/.git gitaly-asdf-install ${gitaly_build_bin_dir}/gitaly gitaly/gitaly.config.toml gitaly/praefect.config.toml
 endif
 
 ${gitaly_dir}/.git:
@@ -26,7 +27,7 @@ gitaly-update-run: gitaly-git-pull gitaly-setup praefect-migrate
 gitaly-git-pull: gitaly-git-pull-timed
 
 .PHONY: gitaly-git-pull-run
-gitaly-git-pull-run: ${gitaly_dir}/.git
+gitaly-git-pull-run:
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Updating gitlab-org/gitaly to ${gitaly_version}"
@@ -47,12 +48,20 @@ else
 endif
 
 .PHONY: ${gitaly_build_bin_dir}/gitaly
-${gitaly_build_bin_dir}/gitaly: ${gitaly_dir}/.git gitaly-asdf-install
+${gitaly_build_bin_dir}/gitaly:
+ifeq ($(gitaly_skip_compile),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Downloading gitaly binaries (gitaly.skip_compile set to true)"
+	@echo "${DIVIDER}"
+	@support/download-gitaly
+else
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Building gitlab-org/gitaly ${gitaly_version}"
 	@echo "${DIVIDER}"
 	$(Q)support/asdf-exec ${gitaly_dir} $(MAKE) -j${restrict_cpu_count} WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
+endif
 
 .PHONY: praefect-migrate
 praefect-migrate: _postgresql-seed-praefect

@@ -2,6 +2,7 @@ gitlab_shell_clone_dir = gitlab-shell
 gitlab_shell_dir = ${gitlab_development_root}/${gitlab_shell_clone_dir}
 gitlab_shell_version = $(shell support/resolve-dependency-commitish "${gitlab_development_root}/gitlab/GITLAB_SHELL_VERSION")
 
+.PHONY: gitlab-shell-setup
 gitlab-shell-setup:
 ifeq ($(gitlab_shell_skip_setup),true)
 	@echo
@@ -12,12 +13,16 @@ else
 	$(Q)$(MAKE) gitlab-shell/.git gitlab-shell-asdf-install gitlab-shell/config.yml .gitlab-shell-bundle gitlab-shell/.gitlab_shell_secret $(sshd_hostkeys) gitlab-shell/bin/gitlab-shell
 endif
 
+.PHONY: gitlab-shell-update
 gitlab-shell-update: gitlab-shell-update-timed
 
+.PHONY: gitlab-shell-update-run
 gitlab-shell-update-run: gitlab-shell-git-pull gitlab-shell-setup
 
+.PHONY: gitlab-shell-git-pull
 gitlab-shell-git-pull: gitlab-shell-git-pull-timed
 
+.PHONY: gitlab-shell-git-pull-run
 gitlab-shell-git-pull-run:
 	@echo
 	@echo "${DIVIDER}"
@@ -41,6 +46,7 @@ gitlab-shell/.git:
 gitlab-shell/.gitlab_shell_secret:
 	$(Q)ln -nfs ${gitlab_development_root}/gitlab/.gitlab_shell_secret $@
 
+.PHONY: gitlab-shell-asdf-install
 gitlab-shell-asdf-install:
 ifeq ($(asdf_opt_out),false)
 	@echo
@@ -58,7 +64,7 @@ gitlab-shell/bin/gitlab-shell:
 ifeq ($(gitlab_shell_skip_compile),true)
 	@echo
 	@echo "${DIVIDER}"
-	@echo "Skipping compilation due to gitlab_shell.skip_compile set to true"
+	@echo "Downloading gitlab-shell binaries (gitlab_shell.skip_compile set to true)"
 	@echo "${DIVIDER}"
 	$(Q)support/download-gitlab-shell
 else

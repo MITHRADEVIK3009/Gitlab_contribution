@@ -1,5 +1,6 @@
 workhorse_dir = ${gitlab_development_root}/gitlab/workhorse
 
+.PHONY: gitlab-workhorse-setup
 gitlab-workhorse-setup:
 ifeq ($(workhorse_skip_setup),true)
 	@echo
@@ -10,10 +11,13 @@ else
 	$(Q)$(MAKE) gitlab-workhorse-asdf-install gitlab/workhorse/gitlab-workhorse gitlab/workhorse/config.toml
 endif
 
+.PHONY: gitlab-workhorse-update
 gitlab-workhorse-update: gitlab-workhorse-update-timed
 
+.PHONY: gitlab-workhorse-update-run
 gitlab-workhorse-update-run: gitlab-workhorse-setup
 
+.PHONY: gitlab-workhorse-asdf-install
 gitlab-workhorse-asdf-install:
 ifeq ($(asdf_opt_out),false)
 	@echo
@@ -26,6 +30,7 @@ else
 	@true
 endif
 
+.PHONY: gitlab-workhorse-clean-bin
 gitlab-workhorse-clean-bin:
 	$(Q)support/asdf-exec gitlab/workhorse $(MAKE) clean
 
@@ -34,7 +39,7 @@ gitlab/workhorse/gitlab-workhorse:
 ifeq ($(workhorse_skip_compile),true)
 	@echo
 	@echo "${DIVIDER}"
-	@echo "Skipping compilation due to workhorse.skip_compile set to true"
+	@echo "Downloading gitlab-workhorse binaries (workhorse.skip_compile set to true)"
 	@echo "${DIVIDER}"
 	$(Q)support/download-gitlab-workhorse
 else

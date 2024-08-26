@@ -2,6 +2,7 @@
 
 class Groups::ApplicationController < ApplicationController
   include RoutableActions
+  include EnforcesStepUpAuthentication
   include ControllerWithCrossProjectAccessCheck
   include SortingHelper
   include SortingPreference
@@ -101,6 +102,10 @@ class Groups::ApplicationController < ApplicationController
     else
       super
     end
+  end
+
+  def step_up_auth_protected_namespace
+    group
   end
 end
 

@@ -1,0 +1,19 @@
+%h5= _('Step-up authentication')
+
+%p
+  = _('What omniauth provider should be used for step-up auth?')
+  - link = link_to('', help_page_path('administration/auth/oidc', anchor: 'enable-step-up-authentication-for-admin-mode'), target: '_blank', rel: 'noopener noreferrer')
+  = safe_format(_('%{docs_link_start}Learn about step-up authentication.%{docs_link_end}'), tag_pair(link, :docs_link_start, :docs_link_end))
+
+.form-group
+  = f.gitlab_ui_radio_component :require_step_up_authentication_through_omniauth_provider, '', _('No step-up authentication necessary'), help_text: _('Users accessing this group do not require step-up authentication.')
+
+  - omniauth_providers_with_step_up_auth_config(:group_scope).each do |provider_config|
+    - help_text = _("Users accessing this group require step-up authentication through this omniauth provider.")
+    - step_up_auth_docs_link_url = provider_config.dig('step_up_auth', 'group_scope', 'documentation_link')
+    - if step_up_auth_docs_link_url.present?
+      - link = link_to('', step_up_auth_docs_link_url, target: '_blank', rel: 'noopener noreferrer')
+      - help_text_step_up_auth_docs = safe_format(_('%{docs_link_start}Learn more about the step-up auth requirements in your organization.%{docs_link_end}'), tag_pair(link, :docs_link_start, :docs_link_end))
+      - help_text += ' ' + help_text_step_up_auth_docs
+    = f.gitlab_ui_radio_component :require_step_up_authentication_through_omniauth_provider, provider_config[:name], provider_config[:label], help_text: help_text.html_safe
+

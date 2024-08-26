@@ -811,7 +811,13 @@ msgstr[1] ""
 msgid "%{docs_link_start}How to add certificates to your project?%{docs_link_end}"
 msgstr ""
 
+msgid "%{docs_link_start}Learn about step-up authentication.%{docs_link_end}"
+msgstr ""
+
 msgid "%{docs_link_start}Learn about visibility levels.%{docs_link_end}"
+msgstr ""
+
+msgid "%{docs_link_start}Learn more about the step-up auth requirements in your organization.%{docs_link_end}"
 msgstr ""
 
 msgid "%{docs_link_start}Setting up a verified domain%{docs_link_end} requires being linked to a project."
@@ -21151,6 +21157,9 @@ msgstr ""
 msgid "Enter one or more user ID separated by commas"
 msgstr ""
 
+msgid "Enter step-up auth mode"
+msgstr ""
+
 msgid "Enter the %{name} description"
 msgstr ""
 
@@ -36291,6 +36300,9 @@ msgid "No starrers matched your search"
 msgstr ""
 
 msgid "No start date – %{dueDate}"
+msgstr ""
+
+msgid "No step-up authentication necessary"
 msgstr ""
 
 msgid "No suggestions found"
@@ -53138,6 +53150,12 @@ msgstr ""
 msgid "Step 4."
 msgstr ""
 
+msgid "Step-up authentication"
+msgstr ""
+
+msgid "Step-up authentication required. Current auth context: %{current_auth_mode} . Expected auth context: %{expected_auth_mode}"
+msgstr ""
+
 msgid "Still loading..."
 msgstr ""
 
@@ -59831,6 +59849,12 @@ msgstr ""
 msgid "Users API rate limits"
 msgstr ""
 
+msgid "Users accessing this group do not require step-up authentication."
+msgstr ""
+
+msgid "Users accessing this group require step-up authentication through this omniauth provider."
+msgstr ""
+
 msgid "Users can launch a development environment from a GitLab browser tab when the %{linkStart}Gitpod%{linkEnd} integration is enabled."
 msgstr ""
 
@@ -61502,6 +61526,9 @@ msgid "What is repository mirroring?"
 msgstr ""
 
 msgid "What is squashing?"
+msgstr ""
+
+msgid "What omniauth provider should be used for step-up auth?"
 msgstr ""
 
 msgid "What templates can I create?"

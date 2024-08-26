@@ -60,6 +60,7 @@ module GDK
       if command
         klass = command.call
 
+        check_gem_version!
         validate_yaml! if klass.validate_config?
         result = GDK::Telemetry.with_telemetry(name) { klass.new.run(argv) }
 
@@ -91,6 +92,15 @@ module GDK
       GDK::Output.error("Your gdk.yml is invalid.\n\n", e)
       GDK::Output.puts(e.message, stderr: true)
       abort('')
+    end
+
+    def self.check_gem_version!
+      return if Gem::Version.new(GDK::GEM_VERSION) >= Gem::Version.new(GDK::REQUIRED_GEM_VERSION)
+
+      GDK::Output.warn("You are running an old version of the `gitlab-development-kit` gem (#{GDK::GEM_VERSION})")
+      GDK::Output.info("Please update your `gitlab-development-kit` to version #{GDK::REQUIRED_GEM_VERSION}:")
+      GDK::Output.info("gem install gitlab-development-kit -v #{GDK::REQUIRED_GEM_VERSION}")
+      GDK::Output.puts
     end
   end
 end

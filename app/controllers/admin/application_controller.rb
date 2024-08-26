@@ -26,7 +26,15 @@ class Admin::ApplicationController < ApplicationController
     current_user_mode.disable_admin_mode!
     redirect_to(
       new_admin_session_path,
-      notice: _('Re-authentication with higher authentication context required')
+      notice: format(
+        _(
+          'Re-authentication with authentication context required. ' \
+            'Current auth context: %{current_auth_mode} . ' \
+            'Expected auth context: %{expected_auth_mode}'
+        ),
+        current_auth_mode: auth_mode_metadata[:provider_extra_values].to_h,
+        expected_auth_mode: step_up_auth_required_extra_values.to_h
+      )
     )
   end
 
@@ -41,7 +49,8 @@ class Admin::ApplicationController < ApplicationController
   end
 
   def required_extra_values_included_in_session_data?(session_data:, required_extra_values:)
-    return false if session_data.blank? || required_extra_values.blank?
+    session_data = {} if session_data.blank?
+    required_extra_values = {} if required_extra_values.blank?
 
     session_data >= required_extra_values
   end

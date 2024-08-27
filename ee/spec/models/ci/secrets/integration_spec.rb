@@ -57,5 +57,13 @@ RSpec.describe Ci::Secrets::Integration, feature_category: :secrets_management d
 
       it { is_expected.to eq(true) }
     end
+
+    context 'when all akeyless CI variables are set' do
+      before do
+        project.variables.create!(key: 'AKEYLESS_ACCESS_ID', value: 'akeyless_access_id')
+      end
+
+      it { is_expected.to eq(true) }
+    end
   end
 end

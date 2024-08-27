@@ -6,7 +6,8 @@ module Ci
       PROVIDERS = [
         :gcp_secret_manager,
         :azure_key_vault,
-        :hashicorp_vault
+        :hashicorp_vault,
+        :akeyless
       ].freeze
 
       def initialize(variables)
@@ -45,6 +46,10 @@ module Ci
 
       def hashicorp_vault?
         variable_value('VAULT_SERVER_URL').present?
+      end
+
+      def akeyless?
+        variable_value('AKEYLESS_ACCESS_ID').present?
       end
     end
   end

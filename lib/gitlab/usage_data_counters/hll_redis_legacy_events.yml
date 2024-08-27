@@ -38,6 +38,7 @@
 - github_import_project_success
 - i_analytics_cohorts
 - i_analytics_instance_statistics
+- i_ci_secrets_management_akeyless_build_created
 - i_ci_secrets_management_azure_key_vault_build_created
 - i_ci_secrets_management_gcp_secret_manager_build_created
 - i_ci_secrets_management_id_tokens_build_created

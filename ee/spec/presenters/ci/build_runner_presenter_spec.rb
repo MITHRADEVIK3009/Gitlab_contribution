@@ -354,6 +354,25 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
           it { expect(akeyless_server).to be_nil }
         end
       end
+      context 'Akeyless access id' do
+        before do
+          stub_feature_flags(ci_akeyless_secret: true)
+        end
+        context 'AKEYLESS_ACCESS_ID CI variable is present' do
+          it 'returns the ACCESS_ID' do
+            create(:ci_variable, project: ci_build.project, key: 'AKEYLESS_ACCESS_ID', value: 'test')
+
+            expect(akeyless_server.fetch('access_id')).to eq('test')
+          end
+        end
+
+          context 'AKEYLESS_ACCESS_ID CI variable is not present' do
+            it 'returns the nil' do
+              expect(akeyless_server.fetch('access_id')).to eq(nil)
+            end
+          end
+        end
+      end
     end
   end
 end

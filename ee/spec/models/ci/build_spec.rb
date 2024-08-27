@@ -804,6 +804,13 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
               name: 'my-secret'
             }
           }
+        },
+        akeyless: {
+          PASSWORD_4: {
+            akeyless: {
+              name: 'my-secret'
+            }
+          }
         }
       }
     end

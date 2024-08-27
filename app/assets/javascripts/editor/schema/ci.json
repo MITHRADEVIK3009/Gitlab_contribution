@@ -829,8 +829,48 @@
               "properties": {
                 "name": {
                   "type": "string"
+                },
+                "data_key": {
+                  "type": "string"
+                },
+                "cert_user_name": {
+                  "type": "string"
+                },
+                "public_key_data": {
+                  "type": "string"
+                },
+                "csr_data": {
+                  "type": "string"
+                },
+                "akeyless_api_url": {
+                  "type": "string"
+                },
+                "akeyless_access_type": {
+                  "type": "string"
+                },
+                "akeyless_token": {
+                  "type": "string"
+                },
+                "uid_token": {
+                  "type": "string"
+                },
+                "gcp_audience": {
+                  "type": "string"
+                },
+                "azure_object_id": {
+                  "type": "string"
+                },
+                "k8s_service_account_token": {
+                  "type": "string"
+                },
+                "k8s_auth_config_name": {
+                  "type": "string"
+                },
+                "gateway_ca_certificate": {
+                  "type": "string"
                 }
               },
+              "required": [],
               "additionalProperties": false
             },
             "file": {

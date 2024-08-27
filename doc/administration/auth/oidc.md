@@ -1307,6 +1307,53 @@ response to assign users as administrator based on group membership, configure G
 
 ::EndTabs
 
+## Enable step-up authentication for admin mode
+
+Step-up authentication is a security mechanism that provides an additional layer of authentication for certain privileged actions or sensitive operations. It is commonly used in scenarios where the default level of authentication is not sufficient to protect critical resources or perform high-risk actions. With step-up authentication, users are required to provide additional credentials or undergo a more rigorous authentication process before they can access certain features or perform specific actions. This can include methods such as multi-factor authentication (MFA), biometric authentication, or one-time passwords (OTP).
+
+The OIDC (OpenID Connect) standard includes the concept of authentication context class references (ACR). We can leverage this ACR concept to implement step-up authentication for the admin mode in combination with the OIDC OmniAuth provider.
+
+To enable step-up authentication for admin mode in GitLab, follow the following steps:
+
+1. Go to the configuration of the OIDC OmniAuth provider in the `gitlab.yml`
+1. Extend the configuration of this OIDC OmniAuth provider with the following entries
+
+```yaml
+production: &base
+     omniauth:
+       providers:
+        - { name: 'openid_connect',
+            label: 'Provider name',
+            args: {
+              name: 'openid_connect',
+              ...
+            },
+            step_up_auth: {
+              admin_mode: {
+                enabled: true,
+                documentation_link: "https://openid.net/specs/openid-connect-core-1_0.html#IDToken",
+                required_extra_values: {
+                  acr: 'gold'
+                },
+                params: {
+                  claims: { id_token: { acr: { essential: true, values: ['gold'] } } }
+                }
+              }
+            }
+        }
+```
+
+In the above example:
+
+- `enabled` specifies whether the step-up authentication for admin mode is enabled or not.
+- `required_extra_values` specifies the additional values that are required for step-up authentication. In this case, the `acr` value is required and has to be the value `gold`
+- `params` specifies the additional parameters that are sent during the authentication process. In this case, the `acr_values` parameter is set to `'urn:example:step-up'`.
+
+After you have made these changes, save the `gitlab.yml` file and restart GitLab for the changes to take effect.
+
+NOTE:
+OIDC-compatible Identity providers (IdPs) have slightly different behavior. Therefore, the setting `params` accepts a hash value that allows to define the necessary parameters to trigger step-up auth on the OIDC-compatible IdPs. The `params` values vary from what is passed to the IdP.
+
 ## Troubleshooting
 
 1. Ensure `discovery` is set to `true`. If you set it to `false`, you must

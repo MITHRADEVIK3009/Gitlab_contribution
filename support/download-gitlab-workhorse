@@ -1,0 +1,15 @@
+#!/usr/bin/env ruby
+#
+# frozen_string_literal: true
+
+require_relative '../lib/gdk'
+
+package_helper = GDK::PackageHelpers.new(
+  bin_path: 'gitlab/workhorse',
+  package_path: 'workhorse.tar.gz',
+  package_name: 'workhorse',
+  package_version: 'main',
+  project_path: 'gitlab/workhorse'
+)
+
+package_helper.extract_package if package_helper.download_package

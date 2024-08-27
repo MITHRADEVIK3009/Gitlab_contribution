@@ -4,6 +4,7 @@ module GDK
   # Provides information about the machine
   module Machine
     ARM64_VARIATIONS = %w[arm64 aarch64].freeze
+    X86_64_VARIATIONS = %w[amd64 x86_64].freeze
 
     # Is the machine running Linux?
     #
@@ -44,7 +45,7 @@ module GDK
     #
     # @return [Boolean] whether current CPU is using x86_64 architecture
     def self.x86_64?
-      architecture == 'x86_64'
+      X86_64_VARIATIONS.include?(architecture)
     end
 
     # The kernel type the machine is running on

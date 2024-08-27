@@ -57,6 +57,8 @@ ifeq ($(asdf_opt_out),false)
 	$(Q)cd ${gitlab_ai_gateway_dir} && egrep -v '^#' .tool-versions | awk '{ print $$1 }' | xargs -L 1 asdf plugin add
 	@# glcloud requires python to be installed already so we need to explicitly install the required python version first
 	$(Q)cd ${gitlab_ai_gateway_dir} && egrep '^python ' .tool-versions | awk '{ print $$1 " " $$2 }' | xargs -L 1 asdf install
+	@# markdownlint-cli2 requires nodejs to be installed already so we need to explicitly install the required nodejs version first
+	$(Q)cd ${gitlab_ai_gateway_dir} && egrep '^nodejs ' .tool-versions | awk '{ print $$1 " " $$2 }' | xargs -L 1 asdf install
 	$(Q)cd ${gitlab_ai_gateway_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_ai_gateway_dir}/.tool-versions" asdf install
 	$(Q)cd ${gitlab_ai_gateway_dir} && asdf reshim
 else

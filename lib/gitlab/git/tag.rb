@@ -14,6 +14,10 @@ module Gitlab
 
       attr_accessor(*SERIALIZE_KEYS)
 
+      def to_global_id
+        ::Gitlab::GlobalId.build(self, model_name: self.class.name, id: id)
+      end
+
       class << self
         def get_message(repository, tag_id)
           BatchLoader.for(tag_id).batch(key: repository) do |tag_ids, loader, args|

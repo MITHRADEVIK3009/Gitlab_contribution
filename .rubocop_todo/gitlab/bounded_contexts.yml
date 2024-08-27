@@ -610,6 +610,7 @@ Gitlab/BoundedContexts:
     - 'app/graphql/types/release_tag_wildcard_id_enum.rb'
     - 'app/graphql/types/release_type.rb'
     - 'app/graphql/types/repository/blob_type.rb'
+    - 'app/graphql/types/repository/tag_type.rb'
     - 'app/graphql/types/repository_type.rb'
     - 'app/graphql/types/resolvable_interface.rb'
     - 'app/graphql/types/reviewer_wildcard_id_enum.rb'

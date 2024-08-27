@@ -16,14 +16,18 @@ module Resolvers
       def resolve_with_lookahead(**args)
         return unless runner.project_type?
 
+        exclude_owner_project = args.fetch(:exclude_owner_project, false)
+        key = [:runner_projects, exclude_owner_project]
+
         # rubocop:disable CodeReuse/ActiveRecord
-        BatchLoader::GraphQL.for(runner.id).batch do |runner_ids, loader|
+        BatchLoader::GraphQL.for(runner.id).batch(key: key) do |runner_ids, loader|
           plucked_runner_and_project_ids = ::Ci::RunnerProject
                                              .select(:runner_id, :project_id)
                                              .where(runner_id: runner_ids)
                                              .pluck(:runner_id, :project_id)
 
           unique_project_ids = plucked_runner_and_project_ids.collect { |_runner_id, project_id| project_id }.uniq
+          unique_project_ids = project_ids.without(runner.owner_project.id) if exclude_owner_project
           projects = ProjectsFinder
                        .new(current_user: current_user,
                          params: project_finder_params(args),

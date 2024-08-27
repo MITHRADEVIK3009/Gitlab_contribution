@@ -23,6 +23,12 @@ module Types
         deprecated: { reason: 'Use paused', milestone: '14.8' }
       field :admin_url, GraphQL::Types::String, null: true,
         description: 'Admin URL of the runner. Only available for administrators.'
+      field :associated_projects,
+        ::Types::ProjectType.connection_type,
+        null: true,
+        resolver: ::Resolvers::Ci::RunnerAssociatedProjectsResolver,
+        description: 'Find projects the runner is associated with, excluding the `ownerProject`. ' \
+                     'For project runners only.'
       field :contacted_at, Types::TimeType, null: true,
         description: 'Timestamp of last contact from the runner.'
       field :created_at, Types::TimeType, null: true,

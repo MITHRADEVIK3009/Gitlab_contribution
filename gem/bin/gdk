@@ -61,11 +61,15 @@ module GDK
       def find_root(current)
         if current.join('GDK_ROOT').exist?
           current.realpath
-        elsif current.realpath.to_s == '/'
+        elsif fs_root?(current)
           nil
         else
           find_root(current.join('..'))
         end
+      end
+
+      def fs_root?(path)
+        path.realpath.root? || path.realpath.to_s == path.join('..').realpath.to_s
       end
     end
 

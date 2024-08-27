@@ -29,39 +29,31 @@ This installation method is a simpler alternative to
    If you update steps or documentation for setting up AI Gateway, check and update this Rake task as well if necessary.
 
    You can watch the status of the service by running `gdk tail gitlab-ai-gateway`.
+
 1. Set the `AI_GATEWAY_URL` environment variable in your `<GDK-root>/env.runit` file.
 
-   The AI Gateway URL is required for ALL installations.
-
    ```shell
-   export AI_GATEWAY_URL=URL
+   export AI_GATEWAY_URL=http://0.0.0.0:5052
    ```
 
-   To check if your monolith is using the correct URL after restarting, visit `http://<your-gdk-url>/help/instance_configuration#ai_gateway_url`.
+   To check if your monolith is using the correct URL after restarting, run `bundle exec rake cache:clear` and then visit `http://<your-gdk-url>/help/instance_configuration#ai_gateway_url`.
 
-1. Go to the [OpenAPI playground in AI Gateway](http://localhost:5052/docs)
-   to verify that the GitLab AI Gateway started.
-
-   Alternatively, you can run `gdk start gitlab-ai-gateway` to run the AI Gateway only. This is the primary way to develop and debug features in AI Gateway.
-
-   If you are running a self-managed instance and intend to use self-hosted models, ensure you have the following environment variables configured in your `<GDK-root>/env.runit` file:
-
-      ```shell
-      export GITLAB_SIMULATE_SAAS=0
-      export CLOUD_CONNECTOR_SELF_SIGN_TOKENS=1 # Avoid setting up CDot for receiving a token for Cloud Connector features (e.g., air-gapped customers)
-      ```
+1. Go to the [AI Gateway OpenAPI playground](http://localhost:5052/docs)
+   to verify that your local AI Gateway started successfully.
 
 1. Continue with the instructions for setting up GitLab Duo features to [set up an Ultimate license for your GDK](https://docs.gitlab.com/ee/development/ai_features/index.html#required-setup-licenses-in-gitlab-rails).
 
-## Appendices
+## Additional AI Gateway troubleshooting and configuration
 
-### Set up AI Gateway endpoint in GitLab-Rails
+### Change the AI Gateway URL
 
 You must tell your local GitLab instance to talk to your local AI
 Gateway. Otherwise, your instance tries to talk to the production AI Gateway
-at `cloud.gitlab.com`, which results in an authentication error.
+at `cloud.gitlab.com`, which results in an `A1001` error.
 
-If you ran the `rake setup_ai_gateway` command, the GitLab AI Gateway is set to point to the local GitLab instance already at `localhost:5052/docs`.
+By default, the AI Gateway lives at `localhost:5052/docs`.
+
+You can host the AI Gateway at a different URL by updating the following values in the [application settings file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/docs/application_settings.md):
 
 ```shell
 # <GDK-root>/gitlab-ai-gateway/.env
@@ -70,9 +62,7 @@ AIGW_FASTAPI__API_HOST=0.0.0.0
 AIGW_FASTAPI__API_PORT=5052
 ```
 
-You can also point the AI Gateway to a different URL by updating the [application settings file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/docs/application_settings.md).
-
-To check if your GDK repo is using the correct AI Gateway, go to `http://<your-gdk-url>/help/instance_configuration#ai_gateway_url`.
+To check if your GDK repo is using the correct AI Gateway, go to `http://<your-gdk-url>/help/instance_configuration#ai_gateway_url`. This value is cached so you may need to run `bundle exec rake cache:clear` to see the latest value.
 
 ### Set up Google Cloud Platform in AI Gateway
 
@@ -177,9 +167,7 @@ For example, you can watch the log file with the following command when in the
 tail -f ai-gateway.log | fblog -a prefix -a suffix -a current_file_name -a suggestion -a language -a input -a parameters -a score -a exception
 ```
 
-## Troubleshooting
-
-### Error: `Activated Python version 3.XX.X is not supported`
+## Error: `Activated Python version 3.XX.X is not supported`
 
 The Rake task calls a makefile, [`Make.gitlab-ai-gateway.mk`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/support/makefiles/Makefile.gitlab-ai-gateway.mk?ref_type=heads),
 that installs dependencies defined in the AI Gateway [tool version file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions?ref_type=heads). The makefile will install Python version 3.10, but the system may return an error message if a different version of Python has been installed from a separate source:

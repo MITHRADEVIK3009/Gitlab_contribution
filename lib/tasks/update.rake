@@ -6,29 +6,8 @@ UPDATE_TASKS = %w[
   make:platform-update
   make:preflight-checks
   make:preflight-update-checks
-  make:gitaly-update
-  make:ensure-databases-setup
-  make:gitlab-shell-update
+  subprojects
   make:unlock-dependency-installers
-  make:gitlab-http-router-update
-  make:gitlab-topology-service-update
-  make:gitlab-docs-update
-  make:gitlab-elasticsearch-indexer-update
-  make:gitlab-k8s-agent-update
-  make:gitlab-pages-update
-  make:gitlab-spamcheck-update
-  make:gitlab-translations-unlock
-  make:gitlab-ui-update
-  make:gitlab-workhorse-update
-  make:gitlab-zoekt-indexer-update
-  make:gitlab-ai-gateway-update
-  make:gitlab-eli5-update
-  make:grafana-update
-  make:jaeger-update
-  make:object-storage-update
-  make:pgvector-update
-  make:zoekt-update
-  make:openbao-update
 ].freeze
 
 MAKE_TARGETS = %w[
@@ -83,7 +62,33 @@ namespace :update do
     make:gitlab-git-pull
     make:gitlab-setup
     make:postgresql
+  ]
+
+  desc nil
+  multitask 'subprojects' => %w[
     make:gitlab-db-migrate
     make:gitlab/doc/api/graphql/reference/gitlab_schema.json
+    make:gitlab-translations-unlock
+    make:gitaly-update
+    make:ensure-databases-setup
+    make:gitlab-shell-update
+    make:gitlab-http-router-update
+    make:gitlab-topology-service-update
+    make:gitlab-docs-update
+    make:gitlab-elasticsearch-indexer-update
+    make:gitlab-k8s-agent-update
+    make:gitlab-pages-update
+    make:gitlab-spamcheck-update
+    make:gitlab-ui-update
+    make:gitlab-workhorse-update
+    make:gitlab-zoekt-indexer-update
+    make:gitlab-ai-gateway-update
+    make:gitlab-eli5-update
+    make:grafana-update
+    make:jaeger-update
+    make:object-storage-update
+    make:pgvector-update
+    make:zoekt-update
+    make:openbao-update
   ]
 end

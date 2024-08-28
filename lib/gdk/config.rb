@@ -316,6 +316,10 @@ module GDK
         # https://gitlab.com/groups/gitlab-org/-/epics/11872
         bool(:pure_ssh_protocol_enabled) { false }
       end
+      settings :pat do
+        bool(:enabled) { true }
+        array(:allowed_scopes) { [] }
+      end
     end
 
     settings :gitlab_ui do

@@ -3609,6 +3609,13 @@ RSpec.describe GDK::Config do
         end
       end
     end
+
+    context 'pat' do
+      it 'sets default values for pat' do
+        expect(config.gitlab_shell.pat.enabled).to be(true)
+        expect(config.gitlab_shell.pat.allowed_scopes).to eq([])
+      end
+    end
   end
 
   describe 'gitlab_ai_gateway' do

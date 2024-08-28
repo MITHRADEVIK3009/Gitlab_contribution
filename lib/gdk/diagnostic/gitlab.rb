@@ -69,7 +69,7 @@ module GDK
         end
 
         def file_doesnt_exist_detail
-          output = ["The folllowing #{GITLAB_SHELL_SECRET_FILE} files don't exist but need to:", '']
+          output = ["The following #{GITLAB_SHELL_SECRET_FILE} files don't exist but need to:", '']
           output << "  #{gitlab_shell_secret_in_gitlab}" unless gitlab_shell_secret_in_gitlab.exist?
           output << "  #{gitlab_shell_secret_in_gitlab_shell}" unless gitlab_shell_secret_in_gitlab_shell.exist?
 

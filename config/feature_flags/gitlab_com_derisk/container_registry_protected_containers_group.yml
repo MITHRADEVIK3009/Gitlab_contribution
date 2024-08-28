@@ -1,0 +1,9 @@
+---
+name: container_registry_protected_containers_group
+feature_issue_url: https://gitlab.com/groups/gitlab-org/-/epics/9825
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/164243
+rollout_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/481536
+milestone: '17.4'
+group: group::container registry
+type: gitlab_com_derisk
+default_enabled: false

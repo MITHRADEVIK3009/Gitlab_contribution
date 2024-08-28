@@ -349,6 +349,7 @@ describe('Details Header', () => {
     const createComponentForBadgeProtected = async ({
       imageProtectionRuleExists = true,
       glFeaturesContainerRegistryProtectedContainers = true,
+      glFeaturesContainerRegistryProtectedContainersGroup = true,
     } = {}) => {
       await mountComponent({
         propsData: {
@@ -361,6 +362,8 @@ describe('Details Header', () => {
           ...defaultProvide,
           glFeatures: {
             containerRegistryProtectedContainers: glFeaturesContainerRegistryProtectedContainers,
+            containerRegistryProtectedContainersGroup:
+              glFeaturesContainerRegistryProtectedContainersGroup,
           },
         },
       });
@@ -397,12 +400,27 @@ describe('Details Header', () => {
       });
     });
 
-    describe('when feature flag ":container_registry_protected_container" is disabled', () => {
-      it('does not show badge', () => {
-        createComponentForBadgeProtected({ glFeaturesContainerRegistryProtectedContainers: false });
+    describe.each`
+      glFeaturesContainerRegistryProtectedContainers | glFeaturesContainerRegistryProtectedContainersGroup | expectedBadgeVisibility
+      ${true}                                        | ${false}                                            | ${true}
+      ${false}                                       | ${true}                                             | ${true}
+      ${false}                                       | ${false}                                            | ${false}
+    `(
+      'when feature flags are set to containerRegistryProtectedContainers = $glFeaturesContainerRegistryProtectedContainers and containerRegistryProtectedContainersGroup = $glFeaturesContainerRegistryProtectedContainersGroup',
+      ({
+        glFeaturesContainerRegistryProtectedContainers,
+        glFeaturesContainerRegistryProtectedContainersGroup,
+        expectedBadgeVisibility,
+      }) => {
+        it(`badge visibility is ${expectedBadgeVisibility}`, () => {
+          createComponentForBadgeProtected({
+            glFeaturesContainerRegistryProtectedContainers,
+            glFeaturesContainerRegistryProtectedContainersGroup,
+          });
 
-        expect(findBadgeProtected().exists()).toBe(false);
-      });
-    });
+          expect(findBadgeProtected().exists()).toBe(expectedBadgeVisibility);
+        });
+      },
+    );
   });
 });

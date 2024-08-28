@@ -116,8 +116,14 @@ export default {
     },
     showBadgeProtected() {
       return (
-        Boolean(this.glFeatures.containerRegistryProtectedContainers) &&
+        this.featureFlagContainerRegistryProtectedContainersEnabled &&
         Boolean(this.item.protectionRuleExists)
+      );
+    },
+    featureFlagContainerRegistryProtectedContainersEnabled() {
+      return (
+        this.glFeatures.containerRegistryProtectedContainers ||
+        this.glFeatures.containerRegistryProtectedContainersGroup
       );
     },
   },

@@ -278,12 +278,15 @@ describe('Image List Row', () => {
     const mountComponentForProtectedBadge = ({
       itemProtectionRuleExists = true,
       glFeaturesContainerRegistryProtectedContainers = true,
+      glFeaturesContainerRegistryProtectedContainersGroup = true,
     } = {}) => {
       return mountComponent({
         props: { item: { ...item, protectionRuleExists: itemProtectionRuleExists } },
         provide: {
           glFeatures: {
             containerRegistryProtectedContainers: glFeaturesContainerRegistryProtectedContainers,
+            containerRegistryProtectedContainersGroup:
+              glFeaturesContainerRegistryProtectedContainersGroup,
           },
         },
       });
@@ -315,12 +318,27 @@ describe('Image List Row', () => {
       });
     });
 
-    describe('when feature flag "containerRegistryProtectedContainers" disabled', () => {
-      it('does not show badge', () => {
-        mountComponentForProtectedBadge({ glFeaturesContainerRegistryProtectedContainers: false });
+    describe.each`
+      glFeaturesContainerRegistryProtectedContainers | glFeaturesContainerRegistryProtectedContainersGroup | expectedBadgeVisibility
+      ${true}                                        | ${false}                                            | ${true}
+      ${false}                                       | ${true}                                             | ${true}
+      ${false}                                       | ${false}                                            | ${false}
+    `(
+      'when feature flags are set to containerRegistryProtectedContainers = $glFeaturesContainerRegistryProtectedContainers and containerRegistryProtectedContainersGroup = $glFeaturesContainerRegistryProtectedContainersGroup',
+      ({
+        glFeaturesContainerRegistryProtectedContainers,
+        glFeaturesContainerRegistryProtectedContainersGroup,
+        expectedBadgeVisibility,
+      }) => {
+        it(`badge visibility is ${expectedBadgeVisibility}`, () => {
+          mountComponentForProtectedBadge({
+            glFeaturesContainerRegistryProtectedContainers,
+            glFeaturesContainerRegistryProtectedContainersGroup,
+          });
 
-        expect(findProtectedBadge().exists()).toBe(false);
-      });
-    });
+          expect(findProtectedBadge().exists()).toBe(expectedBadgeVisibility);
+        });
+      },
+    );
   });
 });

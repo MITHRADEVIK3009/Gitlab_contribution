@@ -1808,6 +1808,10 @@
           "$ref": "#/definitions/steps",
           "markdownDescription": "Specifies a list of steps to execute in the job. The `run` keyword is an alternative to `script` and allows for more advanced job configuration. Each step is an object that defines a single task or command. Use either `run` or `script` in a job, but not both, otherwise the pipeline will error out."
         },
+        "display_name": {
+          "description": "The name of the job as it will appear in the GitLab UI.",
+          "type": "string"
+        },
         "stage": {
           "description": "Define what stage the job will run in.",
           "anyOf": [

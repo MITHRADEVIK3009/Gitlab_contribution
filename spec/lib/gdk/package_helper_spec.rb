@@ -125,7 +125,7 @@ RSpec.describe GDK::PackageHelper do
           expect(File).to receive(:write).with(GDK.config.gdk_root.join('.cache', '.test_package_commit_sha'), current_sha)
           expect(GDK::Output).to receive(:info).with(include('Downloading package from'))
           expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
-  
+
           package_helper.download_package
         end
 

@@ -76,27 +76,16 @@ To completely remove all local cell instances:
 
 ## Enabling the HTTP router
 
+The [HTTP router](https://gitlab.com/gitlab-org/cells/http-router) is enabled
+by default in GDK.
+
+It sits in front of Workhorse, and [NGINX](nginx.md) (if enabled).
+
 Refer to <https://gitlab.com/gitlab-org/cells/http-router/-/blob/main/README.md> for details.
-
-You can configure the [HTTP router](https://gitlab.com/gitlab-org/cells/http-router)
-to run locally in GDK. It sits in front of Workhorse, and NGINX (if
-enabled).
-
-To enable the router:
 
 ### Using the HTTP router
 
-The [HTTP router](https://gitlab.com/gitlab-org/cells/http-router) is now enabled by default in GDK, and can be
-disabled if needed.
-The HTTP router sits in front of Workhorse, and NGINX (if enabled).
-
-To disable:
-
-1. Run `gdk config set gitlab_http_router.enabled false`
-1. Run `gdk reconfigure`
-1. Run `gdk restart`
-
-The router service currently supports HTTP and HTTPS.
+The router service supports HTTP and HTTPS.
 `relative_url_root` is not supported.
 
 By default, the HTTP router listens to the GDK port (which is by default
@@ -106,6 +95,16 @@ the following commands:
 ```shell
 gdk config set gitlab_http_router.use_distinct_port true
 gdk config set gitlab_http_router.port 9393
+```
+
+## Disabling the HTTP router
+
+To disable the HTTP router:
+
+```shell
+gdk config set gitlab_http_router.enabled false
+gdk reconfigure
+gdk restart
 ```
 
 ## Enabling the Topology Service

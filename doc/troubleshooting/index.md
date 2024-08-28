@@ -515,3 +515,14 @@ To find the user IDs for all current users, run:
 ```ruby
 User.all
 ```
+
+## Orphaned `workerd` processes
+
+Sometimes, `workerd` hungs and prevents GDK from working. You can try and kill
+all `workerd` processes:
+
+```shell
+killall -9 workerd
+```
+
+If that doesn't help, you can try [disabling `gitlab-http-router`](../howto/cells.md#disabling-the-http-router).

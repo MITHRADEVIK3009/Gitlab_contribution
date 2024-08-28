@@ -49,7 +49,7 @@ RSpec.shared_examples 'slash command tool' do
         "Your request does not seem to contain code to #{described_class::ACTION}. " \
           "To #{described_class::HUMAN_NAME.downcase} select the lines of code in your editor " \
           "and then type the command #{command.name} in the chat. " \
-          "You may add additional instructions after this comment. If you have no code to select, " \
+          "You may add additional instructions after this command. If you have no code to select, " \
           "you can also simply add the code after the command."
       end
 
@@ -78,7 +78,7 @@ RSpec.shared_examples 'slash command tool' do
 
   context 'when slash command is used' do
     let(:instruction) { 'command instruction' }
-    let(:command_prompt_options) { { instruction: instruction } }
+    let(:command_prompt_options) { { selected_code_without_input_instruction: instruction } }
     let(:user_input) { 'something' }
     let(:platform_origin) { nil }
     let(:command) do
@@ -89,6 +89,10 @@ RSpec.shared_examples 'slash command tool' do
         platform_origin: platform_origin,
         tool: nil,
         context: context)
+    end
+
+    it 'verifies slash commands' do
+      expect(tool.class.slash_commands).to eq(expected_slash_commands)
     end
 
     it_behaves_like 'prompt is called with command options'

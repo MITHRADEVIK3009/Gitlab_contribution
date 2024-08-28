@@ -1,5 +1,7 @@
 <script>
-import getRelatedIssues from './graphql/get_related_issues.query.graphql';
+import { parseGraphQLIssueLinksToRelatedIssues } from '~/observability/utils';
+import { GRAPHQL_METRIC_TYPE } from '../../constants';
+import getMetricsRelatedIssues from './graphql/get_metrics_related_issues.query.graphql';
 
 export default {
   props: {
@@ -25,16 +27,17 @@ export default {
   },
   apollo: {
     relatedIssues: {
-      query: getRelatedIssues,
+      query: getMetricsRelatedIssues,
       variables() {
         return {
           projectFullPath: this.projectFullPath,
           metricName: this.metricName,
-          metricType: this.metricType,
+          metricType: GRAPHQL_METRIC_TYPE[this.metricType.toLowerCase()],
         };
       },
       update(data) {
-        return data.project?.issues?.nodes || [];
+        const links = data.project?.observabilityMetricsLinks?.nodes || [];
+        return parseGraphQLIssueLinksToRelatedIssues(links);
       },
       error(error) {
         this.error = error;

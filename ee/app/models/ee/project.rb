@@ -202,6 +202,8 @@ module EE
 
       has_many :saved_replies, class_name: 'Projects::SavedReply'
 
+      has_many :observability_metrics, class_name: 'Observability::MetricsIssuesConnection'
+
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
       elastic_index_dependant_association :work_items, on_change: :archived
@@ -506,6 +508,12 @@ module EE
       end
 
       define_method("#{attribute}?") do |inherit_group_setting: false|
+        if attribute == :only_allow_merge_if_pipeline_succeeds &&
+            licensed_feature_available?(:security_orchestration_policies) &&
+            security_policy_management_project_linked_configurations.exists?
+          return false
+        end
+
         return super() unless licensed_feature_available?(:group_level_merge_checks_setting)
 
         if inherit_group_setting

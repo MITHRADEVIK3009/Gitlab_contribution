@@ -1,10 +1,10 @@
 <script>
 import Vue from 'vue';
-import { GlLoadingIcon, GlSearchBoxByClick, GlTable, GlToast, GlLink } from '@gitlab/ui';
+import { GlLoadingIcon, GlSearchBoxByClick, GlTable, GlToast, GlLink, GlAlert } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import FrameworkBadge from '../shared/framework_badge.vue';
-import { ROUTE_EDIT_FRAMEWORK } from '../../constants';
+import { ROUTE_EDIT_FRAMEWORK, CREATE_FRAMEWORKS_DOCS_URL } from '../../constants';
 import { isTopLevelGroup, convertFrameworkIdToGraphQl } from '../../utils';
 import FrameworkInfoDrawer from './framework_info_drawer.vue';
 
@@ -17,6 +17,7 @@ export default {
     GlSearchBoxByClick,
     GlTable,
     GlLink,
+    GlAlert,
     FrameworkInfoDrawer,
     FrameworkBadge,
   },
@@ -53,6 +54,9 @@ export default {
     showDrawer() {
       return this.selectedFramework !== null;
     },
+    showNoFrameworksAlert() {
+      return !this.frameworks.length && !this.isLoading && !this.isTopLevelGroup;
+    },
   },
   methods: {
     toggleDrawer(item) {
@@ -88,40 +92,60 @@ export default {
     {
       key: 'frameworkName',
       label: __('Frameworks'),
-      thClass: 'gl-md-max-w-26 !gl-align-middle',
-      tdClass: 'gl-md-max-w-26 !gl-align-middle gl-cursor-pointer',
+      thClass: 'md:gl-max-w-26 !gl-align-middle',
+      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: true,
     },
     {
       key: 'associatedProjects',
       label: __('Associated projects'),
-      thClass: 'gl-md-max-w-26 gl-whitespace-nowrap !gl-align-middle',
-      tdClass: 'gl-md-max-w-26 !gl-align-middle gl-cursor-pointer',
+      thClass: 'md:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: false,
     },
     {
       key: 'policies',
       label: __('Policies'),
-      thClass: 'gl-md-max-w-26 gl-whitespace-nowrap !gl-align-middle',
-      tdClass: 'gl-md-max-w-26 !gl-align-middle gl-cursor-pointer',
+      thClass: 'md:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: false,
     },
   ],
   i18n: {
     noFrameworksFound: s__('ComplianceReport|No frameworks found'),
     editTitle: s__('ComplianceFrameworks|Edit compliance framework'),
+    noFrameworksText: s__(
+      'ComplianceFrameworks|No frameworks found. Create a framework in top-level group',
+    ),
+    learnMore: __('Learn more'),
   },
+  CREATE_FRAMEWORKS_DOCS_URL,
 };
 </script>
 <template>
   <section>
-    <div class="gl-p-4 gl-bg-gray-10 gl-display-flex gl-gap-4">
+    <div class="gl-flex gl-gap-4 gl-bg-gray-10 gl-p-4">
       <gl-search-box-by-click
-        class="gl-flex-grow-1"
+        class="gl-grow"
         @submit="$emit('search', $event)"
         @clear="$emit('search', '')"
       />
     </div>
+    <gl-alert
+      v-if="showNoFrameworksAlert"
+      variant="info"
+      data-testid="no-frameworks-alert"
+      :dismissible="false"
+    >
+      <div>
+        {{ $options.i18n.noFrameworksText }}
+        <gl-link :href="rootAncestor.complianceCenterPath"> {{ rootAncestor.name }}</gl-link
+        >.
+        <gl-link :href="$options.CREATE_FRAMEWORKS_DOCS_URL"
+          >{{ $options.i18n.learnMore }}.</gl-link
+        >
+      </div>
+    </gl-alert>
     <gl-table
       :fields="$options.fields"
       :busy="isLoading"
@@ -145,7 +169,7 @@ export default {
         <div
           v-for="(associatedProject, index) in filterProjects(associatedProjects)"
           :key="associatedProject.id"
-          class="gl-display-inline-block"
+          class="gl-inline-block"
         >
           <gl-link :href="associatedProject.webUrl">{{ associatedProject.name }}</gl-link
           ><span v-if="!isLastItem(index, associatedProjects)">,&nbsp;</span>

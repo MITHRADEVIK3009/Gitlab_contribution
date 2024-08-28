@@ -162,14 +162,14 @@ export default {
 
       <div
         v-if="expanded"
-        class="file-content code js-syntax-highlight blob-content gl-flex gl-flex-col gl-overflow-auto gl-w-full blob-viewer"
+        class="file-content code js-syntax-highlight blob-content blob-viewer gl-flex gl-w-full gl-flex-col gl-overflow-auto"
         :class="userColorScheme"
         data-type="simple"
       >
         <div v-for="(highlightSectionInfo, index) in codeBlocks" :key="index">
           <div
             v-if="highlightSectionInfo.blockStartLine !== 1"
-            class="expansion-line gl-bg-gray-50"
+            class="expansion-line gl-bg-gray-50 gl-p-1"
           >
             <gl-button
               :title="$options.i18n.expandAllLines"
@@ -177,7 +177,7 @@ export default {
               :icon="getExpandedIcon(index)"
               category="tertiary"
               size="small"
-              class="gl-border-0 mark-multiple-line-expand-button"
+              class="mark-multiple-line-expand-button gl-border-0"
               @click="handleExpandLines(index)"
             />
           </div>
@@ -192,14 +192,14 @@ export default {
             @codeFlowFileLoaded="$emit('codeFlowFileLoaded')"
           />
 
-          <div v-if="isEndOfCodeBlock(index)" class="expansion-line gl-bg-gray-50">
+          <div v-if="isEndOfCodeBlock(index)" class="expansion-line gl-bg-gray-50 gl-p-1">
             <gl-button
               :title="$options.i18n.expandAllLines"
               :aria-label="$options.i18n.expandAllLines"
               icon="expand-down"
               category="tertiary"
               size="small"
-              class="gl-border-0 mark-multiple-line-expand-button"
+              class="mark-multiple-line-expand-button gl-border-0"
               @click="handleExpandLines(codeBlocks.length)"
             />
           </div>

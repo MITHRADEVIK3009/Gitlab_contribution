@@ -55,6 +55,10 @@ ci_job_token_project_scope_links:
   - table: projects
     column: target_project_id
     on_delete: async_delete
+ci_job_variables:
+  - table: projects
+    column: project_id
+    on_delete: async_delete
 ci_minutes_additional_packs:
   - table: namespaces
     column: namespace_id
@@ -69,6 +73,9 @@ ci_pending_builds:
     on_delete: async_delete
   - table: projects
     column: project_id
+    on_delete: async_delete
+  - table: plans
+    column: plan_id
     on_delete: async_delete
 ci_pipeline_artifacts:
   - table: projects
@@ -190,6 +197,10 @@ dast_profiles_tags:
   - table: tags
     column: tag_id
     on_delete: async_delete
+dast_scanner_profiles:
+  - table: projects
+    column: project_id
+    on_delete: async_delete
 dast_scanner_profiles_builds:
   - table: ci_builds
     column: ci_build_id
@@ -209,6 +220,10 @@ dast_site_tokens:
     column: project_id
     on_delete: async_delete
 dast_site_validations:
+  - table: projects
+    column: project_id
+    on_delete: async_delete
+dast_sites:
   - table: projects
     column: project_id
     on_delete: async_delete
@@ -323,7 +338,21 @@ p_ci_builds_metadata:
   - table: projects
     column: project_id
     on_delete: async_delete
+p_ci_finished_pipeline_ch_sync_events:
+  - table: namespaces
+    column: project_namespace_id
+    on_delete: async_delete
 p_ci_job_artifacts:
+  - table: projects
+    column: project_id
+    on_delete: async_delete
+p_ci_pipelines:
+  - table: merge_requests
+    column: merge_request_id
+    on_delete: async_delete
+  - table: users
+    column: user_id
+    on_delete: async_nullify
   - table: projects
     column: project_id
     on_delete: async_delete
@@ -386,6 +415,10 @@ routes:
   - table: namespaces
     column: namespace_id
     on_delete: async_delete
+sbom_components:
+  - table: organizations
+    column: organization_id
+    on_delete: async_delete
 sbom_occurrences:
   - table: ci_pipelines
     column: pipeline_id
@@ -408,7 +441,6 @@ security_scans:
   - table: p_ci_builds
     column: build_id
     on_delete: async_delete
-security_trainings:
   - table: projects
     column: project_id
     on_delete: async_delete
@@ -454,6 +486,10 @@ vulnerability_historical_statistics:
   - table: projects
     column: project_id
     on_delete: async_delete
+vulnerability_namespace_historical_statistics:
+  - table: namespaces
+    column: namespace_id
+    on_delete: async_delete
 vulnerability_occurrence_pipelines:
   - table: ci_pipelines
     column: pipeline_id
@@ -465,6 +501,10 @@ vulnerability_occurrences:
   - table: ci_pipelines
     column: latest_pipeline_id
     on_delete: async_nullify
+vulnerability_remediations:
+  - table: projects
+    column: project_id
+    on_delete: async_delete
 vulnerability_scanners:
   - table: projects
     column: project_id
@@ -477,3 +517,6 @@ vulnerability_statistics:
   - table: ci_pipelines
     column: latest_pipeline_id
     on_delete: async_nullify
+  - table: projects
+    column: project_id
+    on_delete: async_delete

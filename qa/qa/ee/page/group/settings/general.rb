@@ -86,9 +86,10 @@ module QA
             end
 
             def set_experimental_features_enabled
-              expand_content('permissions-settings')
-              check_element('use-experimental-features-checkbox', true)
-              click_element('save-permissions-changes-button')
+              expand_content('permissions-settings') do
+                check_element('use-experimental-features-checkbox', true)
+                click_element('save-permissions-changes-button')
+              end
             end
 
             def set_membership_lock_enabled
@@ -136,7 +137,7 @@ module QA
               ) do
                 expand_content('permissions-settings')
 
-                if has_element?('seat-control-user-cap-radio', wait: 1)
+                if has_element?('seat-control-user-cap-radio', visible: false, wait: 1)
                   choose_element('seat-control-user-cap-radio', true)
                 end
 

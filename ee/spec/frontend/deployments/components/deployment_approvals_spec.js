@@ -159,14 +159,12 @@ describe('ee/deployments/components/deployment_approvals.vue', () => {
       findCommentBox().vm.$emit('input', new Array(251).fill('a').join(''));
       await nextTick();
 
-      findButtons().wrappers.forEach((button) =>
-        expect(button.attributes('disabled')).toBe('true'),
-      );
+      findButtons().wrappers.forEach((button) => expect(button.attributes().disabled).toBe('true'));
     });
 
     it.each`
       count  | classes                 | tooltip
-      ${50}  | ${'gl-align-self-end'}  | ${'Characters left'}
+      ${50}  | ${'gl-self-end'}        | ${'Characters left'}
       ${230} | ${'gl-text-orange-500'} | ${'Characters left'}
       ${251} | ${'gl-text-red-500'}    | ${'Characters over limit'}
     `(

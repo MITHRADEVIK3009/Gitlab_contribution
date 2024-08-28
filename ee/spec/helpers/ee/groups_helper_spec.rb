@@ -410,7 +410,8 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         is_public_namespace: group.public?.to_s,
         full_path: group.full_path,
         seat_usage_export_path: group_seat_usage_path(group, format: :csv),
-        add_seats_href: ::Gitlab::Routing.url_helpers.subscription_portal_add_extra_seats_url(group.id),
+        add_seats_href: subscription_portal_add_extra_seats_url(group.id),
+        subscription_history_href: subscription_history_group_usage_quotas_path(group),
         has_no_subscription: group.has_free_or_no_subscription?.to_s,
         max_free_namespace_seats: 10,
         explore_plans_path: group_billings_path(group),
@@ -461,7 +462,9 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         full_path: group.full_path,
         group_id: group.id,
         add_duo_pro_href: ::Gitlab::Routing.url_helpers.subscription_portal_add_saas_duo_pro_seats_url(group.id),
-        hand_raise_lead: helper.code_suggestions_usage_app_hand_raise_lead_data
+        hand_raise_lead: helper.code_suggestions_usage_app_hand_raise_lead_data,
+        is_free_namespace: group.has_free_or_no_subscription?.to_s,
+        buy_subscription_path: group_billings_path(group)
       }.merge(trial_link)
     end
 
@@ -744,6 +747,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
       before do
         stub_saas_features(gitlab_com_subscriptions: true)
         stub_feature_flags(block_seat_overages: group)
+        group.namespace_settings.update!(seat_control: :block_overages)
       end
 
       it 'returns false' do

@@ -16,6 +16,9 @@ import setWindowLocation from 'helpers/set_window_location_helper';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
+import RelatedIssue from '~/observability/components/observability_related_issues.vue';
+import { stubComponent } from 'helpers/stub_component';
+import { helpPagePath } from '~/helpers/help_page_helper';
 
 jest.mock('~/alert');
 jest.mock('~/lib/utils/axios_utils');
@@ -25,11 +28,11 @@ describe('MetricsDetails', () => {
   let wrapper;
   let observabilityClientMock;
 
-  const METRIC_ID = 'test.metric';
-  const METRIC_TYPE = 'Sum';
-  const METRICS_INDEX_URL = 'https://www.gitlab.com/flightjs/Flight/-/metrics';
-  const CREATE_ISSUE_URL = 'https://www.gitlab.com/flightjs/Flight/-/issues/new';
-  const PROJECT_PATH = 'test/project';
+  const metricId = 'test.metric';
+  const metricType = 'Sum';
+  const metricsIndexUrl = 'https://www.gitlab.com/flightjs/Flight/-/metrics';
+  const createIssueUrl = 'https://www.gitlab.com/flightjs/Flight/-/issues/new';
+  const projectFullPath = 'test/project';
 
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findMetricDetails = () => wrapper.findComponentByTestId('metric-details');
@@ -39,6 +42,8 @@ describe('MetricsDetails', () => {
   const findChart = () => wrapper.find(`[data-testid="metric-chart"]`);
   const findEmptyState = () => findMetricDetails().findComponent(GlEmptyState);
   const findFilteredSearch = () => findMetricDetails().findComponent(FilteredSearch);
+  const findRelatedIssues = () => wrapper.findComponent(RelatedIssue);
+  const findRelatedIssuesProvider = () => wrapper.findComponent(RelatedIssuesProvider);
 
   const setFilters = async (attributes, dateRange, groupBy) => {
     findFilteredSearch().vm.$emit('submit', {
@@ -50,11 +55,11 @@ describe('MetricsDetails', () => {
   };
 
   const defaultProps = {
-    metricId: METRIC_ID,
-    metricType: METRIC_TYPE,
-    metricsIndexUrl: METRICS_INDEX_URL,
-    createIssueUrl: CREATE_ISSUE_URL,
-    projectFullPath: PROJECT_PATH,
+    metricId,
+    metricType,
+    metricsIndexUrl,
+    createIssueUrl,
+    projectFullPath,
   };
 
   const showToast = jest.fn();
@@ -73,6 +78,11 @@ describe('MetricsDetails', () => {
       },
       stubs: {
         GlSprintf,
+        RelatedIssuesProvider: stubComponent(RelatedIssuesProvider, {
+          template: `<div>
+            <slot :issues="[]" :loading="false" :error="null" />
+          </div>`,
+        }),
       },
     });
     await waitForPromises();
@@ -137,9 +147,7 @@ describe('MetricsDetails', () => {
     });
 
     it('renders the related-issue-provider', () => {
-      const relatedIssues = wrapper.findComponent(RelatedIssuesProvider);
-      expect(relatedIssues.exists()).toBe(true);
-      expect(relatedIssues.props()).toEqual({
+      expect(findRelatedIssuesProvider().props()).toEqual({
         metricName: defaultProps.metricId,
         metricType: defaultProps.metricType,
         projectFullPath: defaultProps.projectFullPath,
@@ -155,13 +163,13 @@ describe('MetricsDetails', () => {
 
     it('fetches data', () => {
       expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(
-        METRIC_ID,
-        METRIC_TYPE,
+        metricId,
+        metricType,
         expect.any(Object),
       );
       expect(observabilityClientMock.fetchMetricSearchMetadata).toHaveBeenCalledWith(
-        METRIC_ID,
-        METRIC_TYPE,
+        metricId,
+        metricType,
       );
     });
 
@@ -173,7 +181,7 @@ describe('MetricsDetails', () => {
       });
 
       it('fetches data with heatmap visual', () => {
-        expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(METRIC_ID, 'histogram', {
+        expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(metricId, 'histogram', {
           abortController: expect.any(AbortController),
           filters: expect.any(Object),
           visual: 'heatmap',
@@ -187,7 +195,7 @@ describe('MetricsDetails', () => {
     });
 
     it('renders the metrics details', () => {
-      expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(METRIC_ID, METRIC_TYPE, {
+      expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(metricId, metricType, {
         abortController: expect.any(AbortController),
         filters: expect.any(Object),
       });
@@ -227,7 +235,7 @@ describe('MetricsDetails', () => {
       });
 
       it('fetches metrics with filters', () => {
-        expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(METRIC_ID, METRIC_TYPE, {
+        expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(metricId, metricType, {
           abortController: expect.any(AbortController),
           filters: {
             attributes: {
@@ -305,7 +313,7 @@ describe('MetricsDetails', () => {
         expect(findFilteredSearch().props('dateRangeFilter')).toEqual({
           value: '1h',
         });
-        expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(METRIC_ID, METRIC_TYPE, {
+        expect(observabilityClientMock.fetchMetric).toHaveBeenCalledWith(metricId, metricType, {
           abortController: expect.any(AbortController),
           filters: {
             attributes: {},
@@ -440,8 +448,8 @@ describe('MetricsDetails', () => {
 
         it('fetches traces with updated filters', () => {
           expect(observabilityClientMock.fetchMetric).toHaveBeenLastCalledWith(
-            METRIC_ID,
-            METRIC_TYPE,
+            metricId,
+            metricType,
             {
               abortController: expect.any(AbortController),
               filters: {
@@ -512,8 +520,8 @@ describe('MetricsDetails', () => {
 
     it('renders the details header', () => {
       expect(findHeader().exists()).toBe(true);
-      expect(findHeader().props('heading')).toBe(METRIC_ID);
-      expect(findHeader().text()).toContain(`Type:\u00a0${METRIC_TYPE}`);
+      expect(findHeader().props('heading')).toBe(metricId);
+      expect(findHeader().text()).toContain(`Type:\u00a0${metricType}`);
       expect(findHeader().text()).toContain('System disk operations');
       expect(findHeader().text()).toContain('Last ingested:\u00a03 days ago');
       expect(ingestedAtTimeAgo).toHaveBeenCalledWith(mockSearchMetadata.last_ingested_at);
@@ -530,10 +538,21 @@ describe('MetricsDetails', () => {
         timeframe: ['Sun, 05 Jul 2020 23:00:00 GMT', 'Mon, 06 Jul 2020 00:00:00 GMT'],
       };
       expect(button.attributes('href')).toBe(
-        `https://www.gitlab.com/flightjs/Flight/-/issues/new?observability_metric_details=${encodeURIComponent(
+        `${createIssueUrl}?observability_metric_details=${encodeURIComponent(
           JSON.stringify(metricsDetails),
-        )}`,
+        )}&${encodeURIComponent('issue[confidential]')}=true`,
       );
+    });
+
+    it('renders the related issues', () => {
+      expect(findRelatedIssues().props()).toStrictEqual({
+        issues: [],
+        fetchingIssues: false,
+        error: null,
+        helpPath: helpPagePath('/operations/metrics', {
+          anchor: 'create-an-issue-for-a-metric',
+        }),
+      });
     });
 
     describe('with no data', () => {
@@ -545,8 +564,8 @@ describe('MetricsDetails', () => {
 
       it('renders the header', () => {
         expect(findHeader().exists()).toBe(true);
-        expect(findHeader().props('heading')).toBe(METRIC_ID);
-        expect(findHeader().text()).toContain(`Type:\u00a0${METRIC_TYPE}`);
+        expect(findHeader().props('heading')).toBe(metricId);
+        expect(findHeader().text()).toContain(`Type:\u00a0${metricType}`);
         expect(findHeader().text()).toContain('System disk operations');
         expect(findHeader().text()).toContain('Last ingested:\u00a03 days ago');
       });
@@ -598,7 +617,7 @@ describe('MetricsDetails', () => {
     });
 
     it('renders an alert if metricId is missing', async () => {
-      await mountComponent({ metricId: undefined });
+      await mountComponent({ metricId: '' });
 
       expect(createAlert).toHaveBeenCalledWith({
         message: 'Error: Failed to load metrics details. Try reloading the page.',
@@ -606,7 +625,7 @@ describe('MetricsDetails', () => {
     });
 
     it('renders an alert if metricType is missing', async () => {
-      await mountComponent({ metricType: undefined });
+      await mountComponent({ metricType: '' });
 
       expect(createAlert).toHaveBeenCalledWith({
         message: 'Error: Failed to load metrics details. Try reloading the page.',

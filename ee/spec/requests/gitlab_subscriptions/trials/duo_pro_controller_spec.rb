@@ -171,13 +171,13 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
         it 'shows valid flash message', :freeze_time do
           post_create
 
-          expires_on = 60.days.from_now.strftime('%Y-%m-%d')
+          expires_on = 60.days.from_now.to_date.iso8601
           expect(flash[:success]).to eq(
             format(s_(
               'DuoProTrial|Congratulations, your free GitLab Duo Pro trial is activated and will expire on ' \
                 '%{exp_date}. The new license might take a minute to show on the page. To give members access to new ' \
                 'GitLab Duo Pro features, <a target="_blank" rel="noopener noreferrer" ' \
-                'href="/help/subscriptions/subscription-add-ons#assign-gitlab-duo-pro-seats">assign them</a> ' \
+                'href="/help/subscriptions/subscription-add-ons#assign-gitlab-duo-seats">assign them</a> ' \
                 'to GitLab Duo Pro seats.'
             ), exp_date: expires_on)
           )
@@ -276,33 +276,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
     expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoProService) do |instance|
       response = ServiceResponse.error(message: '_error_', reason: reason, payload: payload)
       expect(instance).to receive(:execute).and_return(response)
-    end
-  end
-
-  RSpec::Matchers.define :render_lead_form do
-    match do |response|
-      expect(response).to have_gitlab_http_status(:ok)
-
-      expect(response.body).to include(s_('DuoProTrial|Start your free GitLab Duo Pro trial'))
-
-      expect(response.body).to include(
-        s_('DuoProTrial|We just need some additional information to activate your trial.')
-      )
-    end
-  end
-
-  RSpec::Matchers.define :render_select_namespace_duo do
-    match do |response|
-      expect(response).to have_gitlab_http_status(:ok)
-
-      expect(response.body).to include(s_('DuoProTrial|Apply your GitLab Duo Pro trial to an existing group'))
-    end
-  end
-
-  RSpec::Matchers.define :redirect_to_sign_in do
-    match do |response|
-      expect(response).to redirect_to(new_user_session_path)
-      expect(flash[:alert]).to include('You need to sign in or sign up before continuing')
     end
   end
 end

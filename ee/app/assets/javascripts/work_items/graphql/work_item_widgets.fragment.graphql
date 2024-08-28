@@ -2,8 +2,6 @@
 #import "~/graphql_shared/fragments/user.fragment.graphql"
 #import "~/work_items/graphql/milestone.fragment.graphql"
 #import "~/work_items/graphql/timelog.fragment.graphql"
-#import "./work_item_metadata_widgets.fragment.graphql"
-#import "./work_item_metadata_widgets_extras.fragment.graphql"
 #import "./rolledup_dates.fragment.graphql"
 
 fragment WorkItemWidgets on WorkItemWidget {
@@ -117,34 +115,6 @@ fragment WorkItemWidgets on WorkItemWidget {
       }
     }
   }
-  ... on WorkItemWidgetLinkedItems {
-    linkedItems {
-      nodes {
-        linkId
-        linkType
-        workItem {
-          id
-          iid
-          confidential
-          workItemType {
-            id
-            name
-            iconName
-          }
-          title
-          state
-          createdAt
-          closedAt
-          webUrl
-          reference(full: true)
-          widgets {
-            ...WorkItemMetadataWidgets
-            ...WorkItemMetadataWidgetsExtras
-          }
-        }
-      }
-    }
-  }
 
   ... on WorkItemWidgetColor {
     color
@@ -196,6 +166,8 @@ fragment WorkItemWidgets on WorkItemWidget {
         organization {
           id
           name
+          description
+          defaultRate
         }
       }
     }

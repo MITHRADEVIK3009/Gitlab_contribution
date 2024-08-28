@@ -104,17 +104,17 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  inject: ['defaultMaxHoursBeforeTermination'],
   data() {
     return {
       selectedProject: null,
       selectedAgent: null,
       isCreatingWorkspace: false,
       clusterAgents: [],
+      clusterAgentsMap: {},
       devfileRef: '',
       devfilePath: DEFAULT_DEVFILE_PATH,
       projectId: null,
-      maxHoursBeforeTermination: this.defaultMaxHoursBeforeTermination,
+      maxHoursBeforeTermination: 0,
       workspaceVariables: [],
       showWorkspaceVariableValidations: false,
       projectDetailsLoaded: false,
@@ -155,6 +155,10 @@ export default {
     this.focusFirstElement();
   },
   methods: {
+    onAgentChange(agentId) {
+      this.maxHoursBeforeTermination =
+        this.clusterAgentsMap[agentId].defaultMaxHoursBeforeTermination;
+    },
     onProjectDetailsResult({ fullPath, nameWithNamespace, clusterAgents, id, rootRef }) {
       // This scenario happens when the selected project is specified in the URL as a query param
       if (!this.selectedProject) {
@@ -167,9 +171,14 @@ export default {
 
       this.clusterAgents = clusterAgents;
 
+      clusterAgents.forEach((agent) => {
+        this.clusterAgentsMap[agent.value] = agent;
+      });
+
       // Select the first agent if there are any
       if (clusterAgents.length > 0) {
         this.selectedAgent = clusterAgents[0].value;
+        this.maxHoursBeforeTermination = clusterAgents[0].defaultMaxHoursBeforeTermination;
       }
     },
     onProjectDetailsError() {
@@ -185,6 +194,7 @@ export default {
     },
     resetProjectDetails() {
       this.clusterAgents = [];
+      this.clusterAgentsMap = {};
       this.selectedAgent = null;
       this.projectDetailsLoaded = false;
     },
@@ -264,9 +274,9 @@ export default {
 </script>
 <template>
   <div class="gl-flex gl-flex-row gl-gap-5">
-    <div class="gl-flex-basis-third">
+    <div class="gl-basis-1/3">
       <div class="gl-flex gl-items-center">
-        <h2 ref="pageTitle" class="page-title gl-font-size-h-display">
+        <h2 ref="pageTitle" class="page-title gl-text-size-h-display">
           {{ $options.i18n.title }}
         </h2>
       </div>
@@ -279,7 +289,7 @@ export default {
       @result="onProjectDetailsResult"
       @error="onProjectDetailsError"
     />
-    <gl-form ref="form" class="gl-mt-6 gl-flex-basis-two-thirds" @submit.prevent="createWorkspace">
+    <gl-form ref="form" class="gl-mt-6 gl-basis-2/3" @submit.prevent="createWorkspace">
       <gl-form-group
         :label="$options.i18n.form.devfileProject"
         label-for="workspace-devfile-project-id"
@@ -326,6 +336,7 @@ export default {
             class="gl-max-w-full"
             autocomplete="off"
             data-testid="workspace-cluster-agent-id-field"
+            @input="onAgentChange"
           />
         </gl-form-group>
         <template v-if="selectedAgent">
@@ -347,8 +358,8 @@ export default {
             </div>
           </gl-form-group>
           <gl-form-group data-testid="devfile-path">
-            <div class="gl-flex gl-flex-row gl-items-center gl-gap-3 gl-mb-3">
-              <label class="gl-flex gl-mb-0" for="workspace-devfile-path">
+            <div class="gl-mb-3 gl-flex gl-flex-row gl-items-center gl-gap-3">
+              <label class="gl-mb-0 gl-flex" for="workspace-devfile-path">
                 {{ $options.i18n.form.devfileLocation.label }}
               </label>
               <gl-icon
@@ -414,7 +425,7 @@ export default {
       </template>
       <div class="gl-flex gl-gap-3">
         <gl-button
-          class="gl-flex js-no-auto-disable"
+          class="js-no-auto-disable gl-flex"
           :loading="isCreatingWorkspace"
           :disabled="!saveWorkspaceEnabled"
           type="submit"

@@ -12,6 +12,7 @@ module EE
         include DescriptionDiffActions
         include GeoInstrumentation
         include GitlabSubscriptions::SeatCountAlert
+        include Observability::ObservabilityIssuesHelper
 
         before_action :disable_query_limiting_ee, only: [:update]
         before_action only: [:new, :create] do
@@ -20,6 +21,12 @@ module EE
           end
 
           populate_vulnerability_id
+        end
+
+        before_action only: :new do
+          if can?(current_user, :read_observability, project)
+            @observability_values = gather_observability_values(params)
+          end
         end
 
         before_action only: :show do

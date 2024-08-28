@@ -161,7 +161,7 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
       it 'calls policies builder' do
         expect_next_instance_of(EE::Gitlab::Ci::Variables::Builder::ScanExecutionPolicies) do |policies_builder|
           expect(policies_builder).to receive(:variables)
-                                        .with(job.name, job.user)
+                                        .with(job.name)
                                         .and_return(policies_variables)
         end
         expect(scoped_variables.to_hash).to include('SECRET_DETECTION_HISTORIC_SCAN' => 'true', 'OTHER' => 'some value')
@@ -178,7 +178,6 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
     let(:job_attr) do
       {
         name: job.name,
-        user: job.user,
         stage: job.stage_name,
         yaml_variables: job.yaml_variables,
         options: job.options,
@@ -190,7 +189,9 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
       builder.scoped_variables_for_pipeline_seed(
         job_attr,
         environment: environment_name,
-        kubernetes_namespace: kubernetes_namespace
+        kubernetes_namespace: kubernetes_namespace,
+        user: job.user,
+        trigger_request: nil
       )
     end
 
@@ -272,7 +273,7 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
       it 'calls policies builder' do
         expect_next_instance_of(EE::Gitlab::Ci::Variables::Builder::ScanExecutionPolicies) do |policies_builder|
           expect(policies_builder).to receive(:variables)
-                                        .with(job.name, job.user)
+                                        .with(job.name)
                                         .and_return(policies_variables)
         end
         expect(scoped_variables_for_pipeline_seed.to_hash).to include(

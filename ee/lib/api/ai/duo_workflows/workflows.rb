@@ -5,10 +5,13 @@ module API
     module DuoWorkflows
       class Workflows < ::API::Base
         include PaginationParams
+        include APIGuard
 
         feature_category :duo_workflow
 
         before { authenticate! }
+
+        allow_access_with_scope :ai_workflows
 
         helpers do
           def find_workflow!(id)
@@ -64,7 +67,12 @@ module API
                   duo_workflow_service: {
                     base_url: Gitlab::DuoWorkflow::Client.url,
                     token: duo_workflow_token_result[:token],
-                    headers: Gitlab::DuoWorkflow::Client.headers(user: current_user)
+                    headers: Gitlab::DuoWorkflow::Client.headers(user: current_user),
+                    secure: Gitlab::DuoWorkflow::Client.secure?
+                  },
+                  duo_workflow_executor: {
+                    executor_binary_url: Gitlab::DuoWorkflow::Executor.executor_binary_url,
+                    version: Gitlab::DuoWorkflow::Executor.version
                   }
                 }
 

@@ -201,7 +201,7 @@ module MergeRequestsHelper
       new_comment_template_paths: new_comment_template_paths(project.group, project).to_json,
       iid: merge_request.iid,
       per_page: DIFF_BATCH_ENDPOINT_PER_PAGE,
-      pinned_file_url: @pinned_file_url
+      linked_file_url: @linked_file_url
     }
   end
 
@@ -244,7 +244,8 @@ module MergeRequestsHelper
       issuable_count: issuables_count_for_state(:merge_request, params[:state]),
       email: current_user.present? ? current_user.notification_email_or_default : nil,
       export_csv_path: export_csv_project_merge_requests_path(project, request.query_parameters),
-      rss_url: url_for(safe_params.merge(rss_url_options))
+      rss_url: url_for(safe_params.merge(rss_url_options)),
+      releases_endpoint: project_releases_path(project, format: :json)
     }
   end
 
@@ -261,6 +262,10 @@ module MergeRequestsHelper
 
   def identity_verification_alert_data(_)
     { identity_verification_required: 'false' }
+  end
+
+  def merge_request_dashboard_enabled?(current_user)
+    current_user.merge_request_dashboard_enabled? && !current_page?(merge_requests_search_dashboard_path)
   end
 
   private
@@ -353,79 +358,61 @@ module MergeRequestsHelper
     { new_comment_template_paths: new_comment_template_paths(@project.group, @project).to_json }
   end
 
-  def merge_request_dashboard_enabled?(current_user)
-    current_user.merge_request_dashboard_enabled?
-  end
-
-  def merge_request_dashboard_data
+  def merge_request_dashboard_data(current_user)
     {
+      switch_dashboard_path: merge_request_dashboard_enabled?(current_user) ? merge_requests_search_dashboard_path : merge_requests_dashboard_path,
       lists: [
         {
-          title: _('Open'),
+          title: _('Returned to you'),
           query: 'assignedMergeRequests',
           variables: {
-            reviewerWildcardId: 'NONE'
+            reviewStates: %w[REVIEWED REQUESTED_CHANGES]
           }
         },
         {
           title: _('Reviews requested'),
           query: 'reviewRequestedMergeRequests',
           variables: {
-            reviewStates: %w[UNREVIEWED REVIEW_STARTED]
+            reviewStates: %w[UNAPPROVED UNREVIEWED REVIEW_STARTED]
           }
         },
         {
-          title: _('Returned to you'),
+          title: _('Assigned to you'),
           query: 'assignedMergeRequests',
           variables: {
-            reviewStates: %w[REQUESTED_CHANGES REVIEWED]
+            reviewerWildcardId: 'NONE'
           }
         },
         {
-          title: _('Waiting for reviewers'),
-          query: 'assignedMergeRequests',
+          title: _('Waiting for others'),
+          query: 'assigneeOrReviewerMergeRequests',
           variables: {
-            reviewStates: %w[UNREVIEWED UNAPPROVED REVIEW_STARTED]
+            reviewerReviewStates: %w[REVIEWED REQUESTED_CHANGES],
+            assignedReviewStates: %w[UNREVIEWED UNAPPROVED REVIEW_STARTED]
           }
         },
         {
-          title: _('Yours approved'),
-          query: 'assignedMergeRequests',
-          variables: {
-            reviewState: 'APPROVED'
-          }
-        },
-        {
-          title: _('Reviewed'),
-          query: 'reviewRequestedMergeRequests',
-          variables: {
-            reviewStates: %w[REQUESTED_CHANGES REVIEWED]
-          }
-        },
-        {
-          title: _('Reviews approved'),
+          title: _('Approved by you'),
           query: 'reviewRequestedMergeRequests',
           variables: {
             reviewState: 'APPROVED'
           }
         },
         {
-          title: _('Merged as assignee (1 week ago)'),
+          title: _('Approved by others'),
           query: 'assignedMergeRequests',
           variables: {
-            state: 'merged',
-            mergedAfter: 1.week.ago.to_time.iso8601
+            reviewState: 'APPROVED'
           }
         },
         {
-          title: _('Merged as reviewer (1 week ago)'),
-          query: 'reviewRequestedMergeRequests',
+          title: _('Merged recently'),
+          query: 'assigneeOrReviewerMergeRequests',
           variables: {
             state: 'merged',
-            mergedAfter: 1.week.ago.to_time.iso8601
+            mergedAfter: 2.weeks.ago.to_time.iso8601
           }
         }
-
       ]
     }
   end

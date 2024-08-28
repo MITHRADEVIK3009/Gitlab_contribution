@@ -115,8 +115,10 @@ module Security
       end
 
       def missing_scans(approval_rule)
-        scan_types_diff = target_pipeline_security_scan_types - pipeline_security_scan_types
         scanners = approval_rule.scanners
+        return (scanners - pipeline_security_scan_types) unless target_pipeline
+
+        scan_types_diff = target_pipeline_security_scan_types - pipeline_security_scan_types
 
         return scan_types_diff if scanners.empty?
 
@@ -226,10 +228,14 @@ module Security
 
         finder_params[:related_pipeline_ids] = pipeline_ids if pipeline_ids.present?
 
-        Security::ScanResultPolicies::FindingsFinder
-          .new(project, pipeline, finder_params)
-          .execute
-          .distinct_uuids
+        ::Gitlab::Database.allow_cross_joins_across_databases(
+          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478419'
+        ) do
+          Security::ScanResultPolicies::FindingsFinder
+            .new(project, pipeline, finder_params)
+            .execute
+            .distinct_uuids
+        end
       end
 
       def vulnerabilities_count_for_uuids(uuids, approval_rule)

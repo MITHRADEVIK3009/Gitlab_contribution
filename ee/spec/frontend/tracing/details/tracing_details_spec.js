@@ -1,4 +1,5 @@
 import { GlLoadingIcon, GlAlert, GlSprintf } from '@gitlab/ui';
+import RelatedIssuesProvider from 'ee/tracing/details/related_issues/related_issues_provider.vue';
 import TracingChart from 'ee/tracing/details/tracing_chart.vue';
 import TracingHeader from 'ee/tracing/details/tracing_header.vue';
 import TracingDrawer from 'ee/tracing/details/tracing_drawer.vue';
@@ -21,9 +22,11 @@ describe('TracingDetails', () => {
   let wrapper;
   let observabilityClientMock;
 
-  const TRACE_ID = 'test-trace-id';
-  const TRACING_INDEX_URL = 'https://www.gitlab.com/flightjs/Flight/-/tracing';
-  const LOGS_INDEX_URL = 'https://www.gitlab.com/flightjs/Flight/-/logs';
+  const tracingIndexUrl = 'https://www.gitlab.com/flightjs/Flight/-/tracing';
+  const logsIndexUrl = 'https://www.gitlab.com/flightjs/Flight/-/logs';
+  const createIssueUrl = 'https://www.gitlab.com/flightjs/Flight/-/issues/new';
+  const testTraceId = 'test-trace-id';
+  const projectFullPath = 'foo/bar';
 
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
 
@@ -35,9 +38,11 @@ describe('TracingDetails', () => {
   const getDrawerSpan = () => findDrawer().props('span');
 
   const props = {
-    traceId: TRACE_ID,
-    tracingIndexUrl: TRACING_INDEX_URL,
-    logsIndexUrl: LOGS_INDEX_URL,
+    traceId: testTraceId,
+    tracingIndexUrl,
+    logsIndexUrl,
+    createIssueUrl,
+    projectFullPath,
   };
 
   const mountComponent = async () => {
@@ -59,7 +64,12 @@ describe('TracingDetails', () => {
     traceId: 'test-trace-id',
     spans: [{ span_id: 'span-1' }, { span_id: 'span-2' }],
   };
-  const mockTree = { roots: [{ span_id: 'span-1' }], incomplete: true, pruned: true };
+  const mockTree = {
+    roots: [{ span_id: 'span-1' }],
+    incomplete: true,
+    pruned: true,
+    totalErrors: 2,
+  };
 
   beforeEach(async () => {
     observabilityClientMock = createMockClient();
@@ -83,6 +93,14 @@ describe('TracingDetails', () => {
     expect(findTraceDetails().exists()).toBe(true);
   });
 
+  it('renders the related-issue-provider', () => {
+    const relatedIssuesProvider = wrapper.findComponent(RelatedIssuesProvider);
+    expect(relatedIssuesProvider.props()).toEqual({
+      projectFullPath,
+      traceId: testTraceId,
+    });
+  });
+
   it('renders the chart component', () => {
     const chart = findTraceChart();
     expect(chart.exists()).toBe(true);
@@ -96,8 +114,10 @@ describe('TracingDetails', () => {
     expect(header.props('incomplete')).toBe(mockTree.incomplete);
     expect(header.props('trace')).toEqual(mockTrace);
     expect(header.props('logsLink')).toBe(
-      `${LOGS_INDEX_URL}?traceId[]=test-trace-id&search=&date_range=30d`,
+      `${logsIndexUrl}?traceId[]=test-trace-id&search=&date_range=30d`,
     );
+    expect(header.props('createIssueUrl')).toBe(createIssueUrl);
+    expect(header.props('totalErrors')).toBe(mockTree.totalErrors);
   });
 
   describe('details drawer', () => {

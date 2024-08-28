@@ -43,9 +43,19 @@ module EE
           cascading_settings_data: cascading_settings_data,
           duo_availability: @group.namespace_settings.duo_availability.to_s,
           are_duo_settings_locked: @group.namespace_settings.duo_features_enabled_locked?.to_s,
+          experiment_features_enabled: @group.namespace_settings.experiment_features_enabled.to_s,
+          are_experiment_settings_allowed: @group.experiment_settings_allowed?.to_s,
           redirect_path: edit_group_path(@group),
           update_id: @group.id
         }
+      end
+
+      def seat_controls_disabled_help_text(group)
+        if ::Feature.enabled?(:block_seat_overages, group)
+          _("Restricted access and user cap cannot be turned on. The group or one of its subgroups or projects is shared externally.")
+        else
+          _("User cap cannot be turned on. The group or one of its subgroups or projects is shared externally.")
+        end
       end
 
       private

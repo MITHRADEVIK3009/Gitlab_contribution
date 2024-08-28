@@ -8,8 +8,17 @@ export const initAiSettings = (id, component) => {
     return false;
   }
 
-  const { cascadingSettingsData, duoAvailability, areDuoSettingsLocked, redirectPath, updateId } =
-    el.dataset;
+  const {
+    cascadingSettingsData,
+    duoAvailability,
+    areDuoSettingsLocked,
+    experimentFeaturesEnabled,
+    areExperimentSettingsAllowed,
+    redirectPath,
+    updateId,
+    duoProVisible,
+    disabledDirectConnectionMethod,
+  } = el.dataset;
 
   let cascadingSettingsDataParsed;
   try {
@@ -24,14 +33,18 @@ export const initAiSettings = (id, component) => {
     el,
     provide: {
       cascadingSettingsData: cascadingSettingsDataParsed,
+      areDuoSettingsLocked: parseBoolean(areDuoSettingsLocked) || false,
+      areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed) || true,
+      duoAvailability,
+      experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled) || false,
+      disabledDirectConnectionMethod: parseBoolean(disabledDirectConnectionMethod) || false,
     },
     render: (createElement) =>
       createElement(component, {
         props: {
-          duoAvailability,
-          areDuoSettingsLocked: parseBoolean(areDuoSettingsLocked),
           redirectPath,
           updateId,
+          duoProVisible: parseBoolean(duoProVisible),
         },
       }),
   });

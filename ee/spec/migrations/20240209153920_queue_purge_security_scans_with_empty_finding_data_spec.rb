@@ -12,7 +12,7 @@ RSpec.describe QueuePurgeSecurityScansWithEmptyFindingData, feature_category: :v
   let(:security_findings) { table(:security_findings) }
   let(:security_scans) { table(:security_scans) }
   let(:vulnerability_scanners) { table(:vulnerability_scanners) }
-  let(:ci_pipelines) { table(:ci_pipelines, database: :ci) }
+  let(:ci_pipelines) { table(:ci_pipelines, primary_key: :id, database: :ci) }
   let(:projects) { table(:projects) }
   let(:namespaces) { table(:namespaces) }
   let(:ci_builds) { partitioned_table(:p_ci_builds, database: :ci) }
@@ -75,16 +75,20 @@ RSpec.describe QueuePurgeSecurityScansWithEmptyFindingData, feature_category: :v
           migration.before -> {
             expect(batched_migration).not_to have_scheduled_batched_migration
           }
-
-          migration.after -> {
-            expect(batched_migration).to have_scheduled_batched_migration(
-              table_name: :security_scans,
-              column_name: :id,
-              interval: described_class::DELAY_INTERVAL,
-              batch_size: described_class::BATCH_SIZE,
-              sub_batch_size: described_class::SUB_BATCH_SIZE
-            )
-          }
+          ::Gitlab::Database.allow_cross_joins_across_databases(
+            url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478422'
+          ) do
+            migration.after -> {
+              expect(batched_migration).to have_scheduled_batched_migration(
+                gitlab_schema: :gitlab_sec,
+                table_name: :security_scans,
+                column_name: :id,
+                interval: described_class::DELAY_INTERVAL,
+                batch_size: described_class::BATCH_SIZE,
+                sub_batch_size: described_class::SUB_BATCH_SIZE
+              )
+            }
+          end
         end
       end
     end
@@ -142,15 +146,20 @@ RSpec.describe QueuePurgeSecurityScansWithEmptyFindingData, feature_category: :v
               expect(batched_migration).not_to have_scheduled_batched_migration
             }
 
-            migration.after -> {
-              expect(batched_migration).to have_scheduled_batched_migration(
-                table_name: :security_scans,
-                column_name: :id,
-                interval: described_class::DELAY_INTERVAL,
-                batch_size: described_class::BATCH_SIZE,
-                sub_batch_size: described_class::SUB_BATCH_SIZE
-              )
-            }
+            ::Gitlab::Database.allow_cross_joins_across_databases(
+              url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478422'
+            ) do
+              migration.after -> {
+                expect(batched_migration).to have_scheduled_batched_migration(
+                  gitlab_schema: :gitlab_sec,
+                  table_name: :security_scans,
+                  column_name: :id,
+                  interval: described_class::DELAY_INTERVAL,
+                  batch_size: described_class::BATCH_SIZE,
+                  sub_batch_size: described_class::SUB_BATCH_SIZE
+                )
+              }
+            end
           end
         end
       end
@@ -194,15 +203,20 @@ RSpec.describe QueuePurgeSecurityScansWithEmptyFindingData, feature_category: :v
               expect(batched_migration).not_to have_scheduled_batched_migration
             }
 
-            migration.after -> {
-              expect(batched_migration).to have_scheduled_batched_migration(
-                table_name: :security_scans,
-                column_name: :id,
-                interval: described_class::DELAY_INTERVAL,
-                batch_size: described_class::BATCH_SIZE,
-                sub_batch_size: described_class::SUB_BATCH_SIZE
-              )
-            }
+            ::Gitlab::Database.allow_cross_joins_across_databases(
+              url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478422'
+            ) do
+              migration.after -> {
+                expect(batched_migration).to have_scheduled_batched_migration(
+                  gitlab_schema: :gitlab_sec,
+                  table_name: :security_scans,
+                  column_name: :id,
+                  interval: described_class::DELAY_INTERVAL,
+                  batch_size: described_class::BATCH_SIZE,
+                  sub_batch_size: described_class::SUB_BATCH_SIZE
+                )
+              }
+            end
           end
         end
       end

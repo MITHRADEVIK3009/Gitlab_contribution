@@ -263,9 +263,7 @@ describe('CustomizableDashboard', () => {
       const link = findDashboardDescription().findAllComponents(GlLink).at(0);
 
       expect(link.text()).toBe('AI Impact analytics');
-      expect(link.attributes('href')).toBe(
-        '/help/user/analytics/value_streams_dashboard#ai-impact-analytics',
-      );
+      expect(link.attributes('href')).toBe('/help/user/analytics/ai_impact_analytics');
     });
 
     it('shows a link to the Duo Pro subscription add-ons page', () => {
@@ -273,7 +271,7 @@ describe('CustomizableDashboard', () => {
 
       expect(link.text()).toBe('GitLab Duo Pro seats usage');
       expect(link.attributes('href')).toBe(
-        '/help/subscriptions/subscription-add-ons#assign-gitlab-duo-pro-seats',
+        '/help/subscriptions/subscription-add-ons#assign-gitlab-duo-seats',
       );
     });
   });

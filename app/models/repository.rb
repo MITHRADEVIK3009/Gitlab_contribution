@@ -315,6 +315,14 @@ class Repository
     false
   end
 
+  def branch_or_tag?(ref)
+    return false unless exists?
+
+    ref = Gitlab::Git.ref_name(ref, types: 'heads|tags')
+
+    branch_exists?(ref) || tag_exists?(ref)
+  end
+
   def search_branch_names(pattern)
     redis_set_cache.search('branch_names', pattern) { branch_names }
   end
@@ -885,6 +893,11 @@ class Repository
       options[:start_repository] = start_project.repository.raw_repository
     end
 
+    skip_target_sha = options.delete(:skip_target_sha)
+    unless skip_target_sha || Feature.disabled?(:validate_target_sha_in_user_commit_files, project)
+      options[:target_sha] = self.commit(options[:branch_name])&.sha
+    end
+
     with_cache_hooks { raw.commit_files(user, **options) }
   end
 
@@ -1108,6 +1121,10 @@ class Repository
 
   def lfsconfig_for(sha)
     blob_data_at(sha, '.lfsconfig')
+  end
+
+  def has_gitattributes?
+    blob_data_at('HEAD', '.gitattributes').present?
   end
 
   def changelog_config(ref, path)

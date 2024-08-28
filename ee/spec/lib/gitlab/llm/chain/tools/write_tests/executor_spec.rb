@@ -19,6 +19,19 @@ RSpec.describe Gitlab::Llm::Chain::Tools::WriteTests::Executor, feature_category
     )
   end
 
+  let(:expected_slash_commands) do
+    {
+      '/tests' => {
+        description: 'Write tests for the code',
+        selected_code_without_input_instruction: 'Write tests for the code user selected inside ' \
+          '<selected_code></selected_code> tags.',
+        selected_code_with_input_instruction: 'Write tests %<input>s for the code user selected inside ' \
+          '<selected_code></selected_code> tags.',
+        input_without_selected_code_instruction: 'Write tests for the code provided by the user: %<input>s.'
+      }
+    }
+  end
+
   subject(:tool) do
     described_class.new(
       context: context, options: options, stream_response_handler: stream_response_handler, command: command
@@ -102,6 +115,11 @@ RSpec.describe Gitlab::Llm::Chain::Tools::WriteTests::Executor, feature_category
           expect(answer.content).to eq("I'm sorry, I can't generate a response. Please try again.")
           expect(answer.error_code).to eq("M4000")
         end
+      end
+
+      it_behaves_like 'uses ai gateway agent prompt' do
+        let(:prompt_class) { Gitlab::Llm::Chain::Tools::WriteTests::Prompts::Anthropic }
+        let(:unit_primitive) { 'write_tests' }
       end
     end
 

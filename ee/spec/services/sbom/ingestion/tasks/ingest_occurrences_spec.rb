@@ -44,9 +44,21 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
 
     using RSpec::Parameterized::TableSyntax
 
-    where(:feature_flag, :feature_flag_stub) do
-      :deprecate_vulnerability_occurrence_pipelines | false
-      :deprecate_vulnerability_occurrence_pipelines | true
+    where(:case_name, :feature_flag, :feature_flag_stub, :passes_correct_vulnerability_ids_value) do
+      [
+        [
+          'We are running all original code paths that depend on the vulnerability_occurrence_pipelines table',
+          :deprecate_vulnerability_occurrence_pipelines,
+          false,
+          'passes nil into the occurrence_map'
+        ],
+        [
+          'We are simulating dropping the vulnerability_occurrence_pipelines with a FF',
+          :deprecate_vulnerability_occurrence_pipelines,
+          true,
+          'passes an array of vulnerability ids into the occurrence_map'
+        ]
+      ]
     end
 
     with_them do
@@ -105,6 +117,20 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
 
             expect(Sbom::Occurrence.last&.attributes).to match(expected_attrs)
           end
+
+          context "for each occurrence_map" do
+            let(:expected_value) { feature_flag_stub ? [finding.vulnerability_id] : nil }
+
+            before do
+              allow(occurrence_map).to receive(:vulnerability_ids=).once
+            end
+
+            it params[:passes_correct_vulnerability_ids_value] do
+              task
+
+              expect(occurrence_map).to have_received(:vulnerability_ids=).with(expected_value)
+            end
+          end
         end
 
         context 'for a container scanning occurrence' do
@@ -135,6 +161,20 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
             task
 
             expect(Sbom::Occurrence.last&.attributes).to match(expected_attrs)
+          end
+
+          context "for each occurrence_map" do
+            let(:expected_value) { feature_flag_stub ? [finding.vulnerability_id] : nil }
+
+            before do
+              allow(occurrence_map).to receive(:vulnerability_ids=).once
+            end
+
+            it params[:passes_correct_vulnerability_ids_value] do
+              task
+
+              expect(occurrence_map).to have_received(:vulnerability_ids=).with(expected_value)
+            end
           end
         end
       end
@@ -257,24 +297,28 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
     end
 
     def expected_attributes_for(occurrence_map)
-      {
-        ancestors: occurrence_map.ancestors,
-        archived: project.archived,
-        commit_sha: pipeline.sha,
-        component_id: occurrence_map.component_id,
-        component_name: occurrence_map.name,
-        component_version_id: occurrence_map.component_version_id,
-        highest_severity: occurrence_map.highest_severity,
-        input_file_path: occurrence_map.input_file_path,
-        licenses: default_licenses,
-        package_manager: occurrence_map.packager,
-        pipeline_id: pipeline.id,
-        project_id: project.id,
-        source_id: occurrence_map.source_id,
-        source_package_id: occurrence_map.source_package_id,
-        traversal_ids: project.namespace.traversal_ids,
-        vulnerability_count: occurrence_map.vulnerability_count
-      }.deep_stringify_keys!
+      Gitlab::Database.allow_cross_joins_across_databases(
+        url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480165'
+      ) do
+        {
+          ancestors: occurrence_map.ancestors,
+          archived: project.archived,
+          commit_sha: pipeline.sha,
+          component_id: occurrence_map.component_id,
+          component_name: occurrence_map.name,
+          component_version_id: occurrence_map.component_version_id,
+          highest_severity: occurrence_map.highest_severity,
+          input_file_path: occurrence_map.input_file_path,
+          licenses: default_licenses,
+          package_manager: occurrence_map.packager,
+          pipeline_id: pipeline.id,
+          project_id: project.id,
+          source_id: occurrence_map.source_id,
+          source_package_id: occurrence_map.source_package_id,
+          traversal_ids: project.namespace.traversal_ids,
+          vulnerability_count: occurrence_map.vulnerability_count
+        }.deep_stringify_keys!
+      end
     end
   end
 end

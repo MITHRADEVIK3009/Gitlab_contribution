@@ -102,7 +102,7 @@ export default {
       widgetName: CHILD_ITEMS_ANCHOR,
       showLabels: true,
       fetchNextPageInProgress: false,
-      workItem: null,
+      workItem: {},
       disableContent: false,
     };
   },
@@ -184,7 +184,7 @@ export default {
       return this.pageInfo?.hasNextPage;
     },
     workItemNamespaceName() {
-      return this.workItem?.namespace.fullName;
+      return this.workItem?.namespace?.fullName;
     },
     shouldRolledUpWeightBeVisible() {
       return this.showRolledUpWeight && this.rolledUpWeight !== null;
@@ -258,10 +258,10 @@ export default {
         v-if="shouldRolledUpWeightBeVisible"
         ref="weightData"
         data-testid="rollup-weight"
-        class="gl-font-normal gl-ml-3 gl-display-flex gl-align-items-center gl-cursor-help gl-gap-2 gl-text-secondary"
+        class="gl-ml-3 gl-flex gl-cursor-help gl-items-center gl-gap-2 gl-font-normal gl-text-secondary"
       >
         <gl-icon name="weight" class="gl-text-secondary" />
-        <span data-testid="weight-value" class="gl-font-sm">{{ rolledUpWeight }}</span>
+        <span data-testid="weight-value" class="gl-text-sm">{{ rolledUpWeight }}</span>
         <gl-tooltip :target="() => $refs.weightData">
           <span class="gl-font-bold">
             {{ __('Weight') }}
@@ -310,6 +310,7 @@ export default {
         />
         <work-item-children-wrapper
           :children="children"
+          :parent="workItem"
           :can-update="canUpdateChildren"
           :full-path="fullPath"
           :work-item-id="workItemId"
@@ -317,6 +318,7 @@ export default {
           :work-item-type="workItemType"
           :show-labels="showLabels"
           :disable-content="disableContent"
+          :allowed-child-types="allowedChildTypes"
           @error="error = $event"
           @show-modal="showModal"
         />

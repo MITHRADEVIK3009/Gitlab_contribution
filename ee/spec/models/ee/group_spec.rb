@@ -344,7 +344,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:duo_availability=).to(:namespace_settings).with_arguments(:args) }
     it { is_expected.to delegate_method(:experiment_settings_allowed?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:user_cap_enabled?).to(:namespace_settings) }
-    it { is_expected.to delegate_method(:enterprise_users_extensions_marketplace_enabled?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:enterprise_users_extensions_marketplace_enabled=).to(:namespace_settings).with_arguments(:args) }
   end
 
@@ -714,21 +713,14 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     let_it_be(:subgroup_vulnerability_read) { create(:vulnerability_read, project: subgroup_project) }
     let_it_be(:archived_vulnerability_read) { create(:vulnerability_read, project: archived_project) }
 
-    let(:use_traversal_ids) { false }
     let(:expected_vulnerability_reads) do
       [group_vulnerability_read, subgroup_vulnerability_read, archived_vulnerability_read]
     end
 
-    subject { root_group.vulnerability_reads(use_traversal_ids: use_traversal_ids) }
+    subject { root_group.vulnerability_reads }
 
     it 'returns vulnerabilities for projects in the group and its subgroups' do
       is_expected.to match_array(expected_vulnerability_reads)
-    end
-
-    context 'when `use_traversal_ids` kwarg is true' do
-      let(:use_traversal_ids) { true }
-
-      it { is_expected.to match_array(expected_vulnerability_reads) }
     end
   end
 
@@ -3525,32 +3517,31 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#block_seat_overages?' do
-    context 'when gitlab subscriptions are available' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: true)
-      end
-
-      it 'returns true when the feature flag is enabled' do
-        expect(group.block_seat_overages?).to eq(true)
-      end
-
-      it 'returns false when the feature flag is disabled' do
-        stub_feature_flags(block_seat_overages: false)
-
-        expect(group.block_seat_overages?).to eq(false)
-      end
+  describe '#block_seat_overages?', :saas do
+    where(:subscriptions, :seat_control, :user_cap, :flag, :result) do
+      true  | :off            | nil | true  | false
+      true  | :user_cap       | 1   | true  | false
+      true  | :block_overages | nil | true  | true
+      true  | :off            | nil | false | false
+      true  | :user_cap       | 1   | false | false
+      true  | :block_overages | nil | false | false
+      false | :off            | nil | true  | false
+      false | :user_cap       | 1   | true  | false
+      false | :block_overages | nil | true  | false
+      false | :off            | nil | false | false
+      false | :user_cap       | 1   | false | false
+      false | :block_overages | nil | false | false
     end
 
-    context 'when gitlab subscriptions are not available' do
-      it 'returns false when the feature flag is enabled' do
-        expect(group.block_seat_overages?).to eq(false)
+    with_them do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: subscriptions)
+        stub_feature_flags(block_seat_overages: flag)
+        group.namespace_settings.update!(seat_control: seat_control, new_user_signups_cap: user_cap)
       end
 
-      it 'returns false when the feature flag is disabled' do
-        stub_feature_flags(block_seat_overages: false)
-
-        expect(group.block_seat_overages?).to eq(false)
+      it 'returns the expected result' do
+        expect(group.block_seat_overages?).to eq(result)
       end
     end
   end
@@ -3983,6 +3974,51 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to be false }
+    end
+  end
+
+  describe '#can_manage_extensions_marketplace_for_enterprise_users?' do
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:child_group) { create(:group, parent: root_group) }
+
+    subject(:can_manage_extensions_marketplace_for_enterprise_users?) { group.can_manage_extensions_marketplace_for_enterprise_users? }
+
+    where(:group, :licensed_feature_available, :feature_flags_enabled, :expected) do
+      ref(:root_group)  | true  | true  | true
+      ref(:child_group) | true  | true  | false
+      ref(:root_group)  | false | true  | false
+      ref(:root_group)  | true  | false | false
+    end
+
+    with_them do
+      before do
+        allow(::WebIde::ExtensionsMarketplace).to receive(:feature_enabled_for_any_user?).and_return(feature_flags_enabled)
+        stub_licensed_features(disable_extensions_marketplace_for_enterprise_users: licensed_feature_available)
+      end
+
+      it { is_expected.to eq(expected) }
+    end
+  end
+
+  describe '#enterprise_users_extensions_marketplace_enabled?' do
+    let_it_be(:group) { create(:group) }
+
+    subject(:enterprise_users_extensions_marketplace_enabled?) { group.enterprise_users_extensions_marketplace_enabled? }
+
+    where(:value, :licensed_feature_available, :expected) do
+      true  | true  | true
+      false | true  | false
+      false | false | true
+    end
+
+    with_them do
+      before do
+        group.update!(enterprise_users_extensions_marketplace_enabled: value)
+        allow(::WebIde::ExtensionsMarketplace).to receive(:feature_enabled_for_any_user?).and_return(true)
+        stub_licensed_features(disable_extensions_marketplace_for_enterprise_users: licensed_feature_available)
+      end
+
+      it { is_expected.to eq(expected) }
     end
   end
 end

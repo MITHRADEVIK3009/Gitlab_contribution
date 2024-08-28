@@ -2,9 +2,9 @@
 
 FactoryBot.define do
   factory :vulnerability_read, class: 'Vulnerabilities::Read' do
-    vulnerability factory: :vulnerability
+    vulnerability { association(:vulnerability, project: project) }
     project factory: :project
-    scanner factory: :vulnerabilities_scanner
+    scanner { association(:vulnerabilities_scanner, project: project) }
     report_type { :sast }
     severity { :high }
     state { :detected }
@@ -14,7 +14,6 @@ FactoryBot.define do
     after(:build) do |vulnerability_read, _|
       vulnerability_read.archived = vulnerability_read.project&.archived
       vulnerability_read.traversal_ids = vulnerability_read.project&.namespace&.traversal_ids
-      vulnerability_read.namespace_id = vulnerability_read.project&.namespace_id
     end
   end
 

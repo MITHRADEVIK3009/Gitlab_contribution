@@ -6,7 +6,7 @@ RSpec.describe Namespaces::BlockSeatOverages::AllSeatsUsedAlertComponent, type: 
   include ReactiveCachingHelpers
 
   let_it_be(:current_user) { build(:user) }
-  let_it_be(:namespace) { build(:group) }
+  let_it_be(:namespace) { build(:group, namespace_settings: build(:namespace_settings, seat_control: :block_overages)) }
 
   let(:billable_members_count) { 2 }
   let(:permission_owner) { true }
@@ -74,7 +74,7 @@ RSpec.describe Namespaces::BlockSeatOverages::AllSeatsUsedAlertComponent, type: 
         end
 
         describe 'when namespace is personal' do
-          let_it_be(:namespace) { build(:user).namespace }
+          let_it_be(:namespace) { build(:user, :with_namespace).namespace }
 
           it { is_expected.to be false }
         end

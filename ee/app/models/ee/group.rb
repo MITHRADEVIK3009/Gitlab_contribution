@@ -17,6 +17,7 @@ module EE
       include CanMoveRepositoryStorage
       include ReactiveCaching
       include IssueParent
+      include ::WorkItems::Parent
       include Elastic::MaintainElasticsearchOnGroupUpdate
       include ProductAnalyticsHelpers
 
@@ -99,7 +100,7 @@ module EE
       delegate :user_cap_enabled?, to: :namespace_settings
 
       delegate :disable_personal_access_tokens=, to: :namespace_settings
-      delegate :enterprise_users_extensions_marketplace_enabled?, :enterprise_users_extensions_marketplace_enabled=, to: :namespace_settings
+      delegate :enterprise_users_extensions_marketplace_enabled=, to: :namespace_settings
 
       delegate :wiki_access_level, :wiki_access_level=, to: :group_feature, allow_nil: true
       delegate :enable_auto_assign_gitlab_duo_pro_seats, :enable_auto_assign_gitlab_duo_pro_seats=, :enable_auto_assign_gitlab_duo_pro_seats_human_readable, :enable_auto_assign_gitlab_duo_pro_seats_human_readable=, to: :namespace_settings, allow_nil: true
@@ -583,7 +584,8 @@ module EE
     override :block_seat_overages?
     def block_seat_overages?
       ::Feature.enabled?(:block_seat_overages, self, type: :gitlab_com_derisk) &&
-        ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+        ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
+        namespace_settings.seat_control_block_overages?
     end
 
     def seats_available_for?(invites)
@@ -675,10 +677,8 @@ module EE
       )
     end
 
-    def vulnerability_reads(use_traversal_ids: false)
-      return ::Vulnerabilities::Read.by_group(self) if use_traversal_ids
-
-      ::Vulnerabilities::Read.where(namespace_id: self_and_descendants.select(:id))
+    def vulnerability_reads
+      ::Vulnerabilities::Read.by_group(self)
     end
 
     def next_traversal_ids
@@ -1020,6 +1020,18 @@ module EE
 
     def code_suggestions_purchased?
       ::CloudConnector::AvailableServices.find_by_name(:code_suggestions).purchased?(self)
+    end
+
+    def can_manage_extensions_marketplace_for_enterprise_users?
+      root? &&
+        licensed_feature_available?(:disable_extensions_marketplace_for_enterprise_users) &&
+        ::WebIde::ExtensionsMarketplace.feature_enabled_for_any_user?
+    end
+
+    def enterprise_users_extensions_marketplace_enabled?
+      return true unless can_manage_extensions_marketplace_for_enterprise_users?
+
+      namespace_settings.enterprise_users_extensions_marketplace_enabled?
     end
 
     # Disable personal access tokens for enterprise users of this group

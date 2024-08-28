@@ -243,6 +243,9 @@ export default {
     canSetWorkItemMetadata() {
       return this.workItem.userPermissions?.setWorkItemMetadata;
     },
+    canAdminWorkItemLink() {
+      return this.workItem.userPermissions?.adminWorkItemLink;
+    },
     canAssignUnassignUser() {
       return this.workItemAssignees && this.canSetWorkItemMetadata;
     },
@@ -568,7 +571,7 @@ export default {
           :svg-path="$options.noAccessSvg"
         />
         <div v-else data-testid="detail-wrapper">
-          <div class="gl-block sm:!gl-flex gl-items-start gl-flex-row gl-gap-3">
+          <div class="gl-block gl-flex-row gl-items-start gl-gap-3 sm:!gl-flex">
             <work-item-ancestors v-if="shouldShowAncestors" :work-item="workItem" class="gl-mb-1" />
             <div v-if="!error" :class="titleClassHeader" data-testid="work-item-type">
               <work-item-title
@@ -581,7 +584,7 @@ export default {
                 @error="updateError = $event"
               />
             </div>
-            <div class="gl-flex gl-self-start gl-ml-auto gl-gap-3 gl-mt-1">
+            <div class="gl-ml-auto gl-mt-1 gl-flex gl-gap-3 gl-self-start">
               <gl-button
                 v-if="shouldShowEditButton"
                 category="secondary"
@@ -732,6 +735,7 @@ export default {
               :work-item-iid="workItemIid"
               :work-item-full-path="workItemFullPath"
               :work-item-type="workItem.workItemType.name"
+              :can-admin-work-item-link="canAdminWorkItemLink"
               @showModal="openInModal"
             />
             <work-item-notes
@@ -759,6 +763,7 @@ export default {
     <work-item-detail-modal
       v-if="!isModal"
       ref="modal"
+      :parent-id="workItem.id"
       :work-item-id="modalWorkItemId"
       :work-item-iid="modalWorkItemIid"
       :work-item-full-path="modalWorkItemNamespaceFullPath"

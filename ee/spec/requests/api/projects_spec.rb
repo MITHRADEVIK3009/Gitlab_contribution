@@ -150,6 +150,16 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['external_authorization_classification_label']).to eq('the-label')
         end
+
+        context 'when authenticated with a token that has the ai_workflows scope' do
+          let(:oauth_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
+
+          it 'is successful' do
+            get api("/projects/#{project.id}", oauth_access_token: oauth_token)
+
+            expect(response).to have_gitlab_http_status(:ok)
+          end
+        end
       end
 
       context 'when the external service denies access' do
@@ -335,7 +345,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
         expect(response).to include_pagination_headers
         expect(json_response).to be_an Array
         expect(json_response.map { |project| project["id"] }).to contain_exactly(marked_for_deletion_project.id)
-        expect(json_response.map { |project| project["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').strftime('%Y-%m-%d'))
+        expect(json_response.map { |project| project["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').iso8601)
       end
 
       it 'returns all projects when marked_for_deletion_on is not specified' do
@@ -2031,6 +2041,10 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       let_it_be(:subscription) { create(:gitlab_subscription, :premium, namespace: group, seats: 1) }
 
       context 'when block seat overages is enabled' do
+        before do
+          group.namespace_settings.update!(seat_control: :block_overages)
+        end
+
         it 'rejects adding more members than there are available seats' do
           post api("/projects/#{target_project.id}/import_project_members/#{project.id}", another_user)
 

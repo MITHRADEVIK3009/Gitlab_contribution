@@ -1,11 +1,13 @@
 <script>
 import { GlCollapsibleListbox, GlTruncate } from '@gitlab/ui';
-import { debounce, uniqBy } from 'lodash';
+import { debounce, uniqBy, get } from 'lodash';
 import produce from 'immer';
 import { __ } from '~/locale';
 import { renderMultiSelectText } from 'ee/security_orchestration/components/policy_editor/utils';
 import getGroups from 'ee/security_orchestration/graphql/queries/get_groups_for_policies.query.graphql';
 import getGroupProjects from 'ee/security_orchestration/graphql/queries/get_group_projects.query.graphql';
+import getProjects from 'ee/security_orchestration/graphql/queries/get_projects.query.graphql';
+import { searchInItemsProperties } from '~/lib/utils/search_utils';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 
 export default {
@@ -25,7 +27,6 @@ export default {
       query: getGroups,
       variables() {
         return {
-          fullPath: this.groupFullPath,
           search: this.searchTerm,
         };
       },
@@ -35,10 +36,10 @@ export default {
          * otherwise after performing backend search and selecting found item
          * selection is overwritten
          */
-        return uniqBy([...this.groups, ...data.group.descendantGroups.nodes], 'id');
+        return uniqBy([...this.groups, ...data.groups.nodes], 'id');
       },
       result({ data }) {
-        this.pageInfo = data?.group?.descendantGroups?.pageInfo || {};
+        this.pageInfo = data?.groups?.pageInfo || {};
       },
       error() {
         this.$emit('groups-query-error');
@@ -48,10 +49,12 @@ export default {
       },
     },
     projects: {
-      query: getGroupProjects,
+      query() {
+        return this.loadAllProjects ? getProjects : getGroupProjects;
+      },
       variables() {
         return {
-          fullPath: this.groupFullPath,
+          ...(this.loadAllProjects ? {} : { fullPath: this.groupFullPath }),
           search: this.searchTerm,
         };
       },
@@ -61,10 +64,12 @@ export default {
          * otherwise after performing backend search and selecting found item
          * selection is overwritten
          */
-        return uniqBy([...this.projects, ...data.group.projects.nodes], 'id');
+        const payload = this.loadAllProjects ? data.projects.nodes : data.group.projects.nodes;
+        return uniqBy([...this.projects, ...payload], 'id');
       },
       result({ data }) {
-        this.pageInfo = data?.group?.projects?.pageInfo || {};
+        const payload = this.loadAllProjects ? data?.projects : data?.group?.projects;
+        this.pageInfo = payload?.pageInfo || {};
       },
       error() {
         this.$emit('projects-query-error');
@@ -113,6 +118,11 @@ export default {
       type: Array,
       required: false,
       default: () => [],
+    },
+    loadAllProjects: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -179,9 +189,12 @@ export default {
       }, {});
     },
     listBoxItems() {
-      return this.items
-        .map(({ id, fullPath, name }) => ({ text: name, value: id, fullPath }))
-        .filter(({ text }) => text.toLowerCase().includes(this.searchTerm.toLowerCase()));
+      const items = this.items.map(({ id, fullPath, name }) => ({
+        text: name,
+        value: id,
+        fullPath,
+      }));
+      return searchInItemsProperties({ items, properties: ['text'], searchQuery: this.searchTerm });
     },
     itemsIds() {
       return this.items.map(({ id }) => id);
@@ -204,7 +217,7 @@ export default {
   },
   methods: {
     fetchMoreItems() {
-      const { groupsOnly } = this;
+      const { groupsOnly, loadAllProjects } = this;
       const variables = {
         after: this.pageInfo.endCursor,
         fullPath: this.groupFullPath,
@@ -216,14 +229,16 @@ export default {
           updateQuery(previousResult, { fetchMoreResult }) {
             return produce(fetchMoreResult, (draftData) => {
               if (groupsOnly) {
-                draftData.group.descendantGroups.nodes = [
-                  ...previousResult.group.descendantGroups.nodes,
-                  ...draftData.group.descendantGroups.nodes,
-                ];
+                draftData.group.nodes = [...previousResult.group.nodes, ...draftData.group.nodes];
               } else {
-                draftData.group.projects.nodes = [
-                  ...previousResult.group.projects.nodes,
-                  ...draftData.group.projects.nodes,
+                const getSourceObject = (source) => {
+                  const path = loadAllProjects ? 'projects' : 'group.projects';
+                  return get(source, path);
+                };
+
+                getSourceObject(draftData).nodes = [
+                  ...getSourceObject(previousResult).nodes,
+                  ...getSourceObject(draftData).nodes,
                 ];
               }
             });
@@ -274,10 +289,10 @@ export default {
     @select-all="selectItems(itemsIds)"
   >
     <template #list-item="{ item }">
-      <span :class="['gl-display-block', { 'gl-font-bold': item.fullPath }]">
+      <span :class="['gl-block', { 'gl-font-bold': item.fullPath }]">
         <gl-truncate :text="item.text" with-tooltip />
       </span>
-      <span v-if="item.fullPath" class="gl-display-block gl-text-gray-700 gl-font-sm gl-mt-1">
+      <span v-if="item.fullPath" class="gl-mt-1 gl-block gl-text-sm gl-text-gray-700">
         <gl-truncate position="middle" :text="item.fullPath" with-tooltip />
       </span>
     </template>

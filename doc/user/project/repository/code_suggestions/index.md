@@ -59,14 +59,14 @@ Prerequisites:
 
 - You must have [one of the supported IDE extensions](supported_extensions.md#supported-editor-extensions).
 - Your organization must have purchased the GitLab Duo Pro add-on and
-  [assigned you a seat](../../../../subscriptions/subscription-add-ons.md#assign-gitlab-duo-pro-seats).
+  [assigned you a seat](../../../../subscriptions/subscription-add-ons.md#assign-gitlab-duo-seats).
 - For self-managed GitLab, you must have GitLab 16.8 or later, and have
   [configured proxy settings](../../../../subscriptions/subscription-add-ons.md#configure-network-and-proxy-settings).
 To use Code Suggestions:
 
 1. Open your Git project in a supported IDE.
 1. Add the project as a remote of your local repository using
-   [`git remote add`](../../../../gitlab-basics/start-using-git.md#git-remote-add).
+   [`git remote add`](../../../../topics/git/commands.md#git-remote-add).
 1. Add your project directory, including the hidden `.git/` folder, to your IDE workspace or project.
 1. Author your code.
    As you type, suggestions are displayed. Code Suggestions provides code snippets
@@ -193,12 +193,30 @@ possible (for example, because of network restrictions), you can disable direct 
 code completion requests are sent indirectly through the GitLab self-managed instance, and might result in your requests
 having higher latency.
 
-To disable direct connections to the gateway:
+::Tabs
+
+:::TabTitle In 17.4 and later
+
+In GitLab 17.4 and later, follow these instructions to disable direct connections to the gateway.
+
+1. On the left sidebar, at the bottom, select **Admin**.
+1. Select **Settings > General**.
+1. Expand **GitLab Duo features**.
+1. Under **Connection method** Choose an option:
+   - To minimize latency for code completion requests, select **Direct connections**.
+   - To disable direct connections for all users, select **Indirect connections through the GitLab self-managed instance**.
+1. Select **Save changes**.
+
+:::TabTitle In 17.3 and earlier
+
+In GitLab 17.3 and earlier, follow these instructions to disable direct connections to the gateway.
 
 1. On the left sidebar, at the bottom, select **Admin**.
 1. Select **Settings > General**.
 1. Expand **AI-powered features**.
 1. Select the **Disable direct connections for code suggestions** checkbox.
+
+::EndTabs
 
 ## Inference window context
 

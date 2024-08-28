@@ -55,6 +55,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:vulnerability_reads).class_name('Vulnerabilities::Read') }
     it { is_expected.to have_many(:merge_train_cars).class_name('MergeTrains::Car') }
     it { is_expected.to have_many(:xray_reports).class_name('Projects::XrayReport') }
+    it { is_expected.to have_many(:observability_metrics).class_name('Observability::MetricsIssuesConnection') }
     it { is_expected.to have_many(:security_policy_management_project_linked_configurations).class_name('Security::OrchestrationPolicyConfiguration') }
     it { is_expected.to have_many(:security_policy_project_linked_projects).through(:security_policy_management_project_linked_configurations) }
     it { is_expected.to have_many(:security_policy_project_linked_namespaces).through(:security_policy_management_project_linked_configurations) }
@@ -413,9 +414,13 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         project_without_security_scans = create(:project)
         project_with_security_scans = create(:project, :with_security_scans)
 
-        expect(described_class.with_security_scans)
+        expect(described_class.with_security_scans.allow_cross_joins_across_databases(
+          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478409'
+        ))
           .to include(project_with_security_scans)
-        expect(described_class.with_security_scans)
+        expect(described_class.with_security_scans.allow_cross_joins_across_databases(
+          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478409'
+        ))
           .not_to include(project_without_security_scans)
       end
     end
@@ -3691,25 +3696,25 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
         it 'ensures all visibility_level updates are correctly applied in issue searches', :sidekiq_inline do
           ensure_elasticsearch_index!
-          results = Issue.elastic_search('*', options: { public_and_internal_projects: true })
+          results = Issue.elastic_search('*', options: { search_level: 'global', public_and_internal_projects: true })
           expect(results.count).to eq(1)
 
           project.update!(visibility_level: Gitlab::VisibilityLevel::INTERNAL)
           ensure_elasticsearch_index!
 
-          results = Issue.elastic_search('*', options: { public_and_internal_projects: true })
+          results = Issue.elastic_search('*', options: { search_level: 'global', public_and_internal_projects: true })
           expect(results.count).to eq(0)
         end
 
         it 'ensures all visibility_level updates are correctly applied in merge_request searches', :sidekiq_inline do
           ensure_elasticsearch_index!
-          results = MergeRequest.elastic_search('*', options: { public_and_internal_projects: true })
+          results = MergeRequest.elastic_search('*', options: { search_level: 'global', public_and_internal_projects: true })
           expect(results.count).to eq(1)
 
           project.update!(visibility_level: Gitlab::VisibilityLevel::INTERNAL)
           ensure_elasticsearch_index!
 
-          results = MergeRequest.elastic_search('*', options: { public_and_internal_projects: true })
+          results = MergeRequest.elastic_search('*', options: { search_level: 'global', public_and_internal_projects: true })
           expect(results.count).to eq(0)
         end
       end
@@ -4292,6 +4297,29 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       it_behaves_like '[configuration](inherit_group_setting: bool) and [configuration]_locked?', :only_allow_merge_if_pipeline_succeeds
       it_behaves_like '[configuration](inherit_group_setting: bool) and [configuration]_locked?', :allow_merge_on_skipped_pipeline
       it_behaves_like '[configuration](inherit_group_setting: bool) and [configuration]_locked?', :only_allow_merge_if_all_discussions_are_resolved
+    end
+  end
+
+  describe '#only_allow_merge_if_pipeline_succeeds?' do
+    before do
+      stub_licensed_features(security_orchestration_policies: true)
+      project.update!(only_allow_merge_if_pipeline_succeeds: true)
+    end
+
+    context 'when project is not a security policy project' do
+      it 'returns true' do
+        expect(project.only_allow_merge_if_pipeline_succeeds?).to be_truthy
+      end
+    end
+
+    context 'when project is a security policy project' do
+      before do
+        create(:security_orchestration_policy_configuration, security_policy_management_project: project)
+      end
+
+      it 'returns false' do
+        expect(project.only_allow_merge_if_pipeline_succeeds?).to be_falsey
+      end
     end
   end
 

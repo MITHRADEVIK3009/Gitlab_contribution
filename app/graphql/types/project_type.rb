@@ -10,6 +10,8 @@ module Types
 
     expose_permissions Types::PermissionTypes::Project
 
+    implements Types::TodoableInterface
+
     field :id, GraphQL::Types::ID,
       null: false,
       description: 'ID of the project.'
@@ -756,7 +758,7 @@ module Types
 
     {
       issues: "Issues are",
-      merge_requests: "Merge Requests are",
+      merge_requests: "Merge requests are",
       wiki: 'Wikis are',
       snippets: 'Snippets are',
       container_registry: 'Container Registry is'

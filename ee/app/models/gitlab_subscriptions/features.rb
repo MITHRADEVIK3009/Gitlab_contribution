@@ -105,6 +105,7 @@ module GitlabSubscriptions
       default_project_deletion_protection
       delete_unconfirmed_users
       dependency_proxy_for_packages
+      disable_extensions_marketplace_for_enterprise_users
       disable_name_update_for_users
       disable_personal_access_tokens
       domain_verification
@@ -227,7 +228,6 @@ module GitlabSubscriptions
       product_analytics
       project_quality_summary
       project_level_analytics_dashboard
-      prometheus_alerts
       quality_management
       related_epics
       release_evidence_test_artifacts

@@ -19,7 +19,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         end
       end
       resource :merge_requests, only: [:update]
-      resources :roles_and_permissions, only: [:index, :new, :edit]
+      resources :roles_and_permissions, only: [:index, :new, :edit, :show]
       resource :analytics, only: [:show, :update]
       resources :gitlab_duo_usage, only: [:index]
 
@@ -102,6 +102,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
     resources :usage_quotas, only: [:index] do
       collection do
         get :pending_members
+        get :subscription_history, defaults: { format: 'csv' }
       end
     end
 

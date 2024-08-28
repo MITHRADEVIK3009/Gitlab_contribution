@@ -22,7 +22,7 @@ describe('TrialStatusPopover component', () => {
     variant: 'confirm',
     category: 'secondary',
     class: 'gl-w-full',
-    buttonTextClasses: 'gl-font-sm',
+    buttonTextClasses: 'gl-text-sm',
     href: '#',
     'data-testid': 'trial-popover-hand-raise-lead-button',
   };
@@ -203,7 +203,7 @@ describe('TrialStatusPopover component', () => {
           window.dispatchEvent(new Event('resize'));
           await nextTick();
 
-          expect(findGlPopover().attributes('disabled')).toBe(isDisabled);
+          expect(findGlPopover().attributes().disabled).toBe(isDisabled);
         },
       );
     });

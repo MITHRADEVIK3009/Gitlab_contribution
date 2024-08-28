@@ -60,8 +60,9 @@ export default {
     onDragStart(handle, event) {
       const { image } = this.$refs;
       const computedStyle = window.getComputedStyle(image);
-      const width = parseInt(image.getAttribute('width') || computedStyle.width, 10);
-      const height = parseInt(image.getAttribute('height') || computedStyle.height, 10);
+      const width = parseInt(image.getAttribute('width'), 10) || parseInt(computedStyle.width, 10);
+      const height =
+        parseInt(image.getAttribute('height'), 10) || parseInt(computedStyle.height, 10);
 
       this.dragData = {
         handle,
@@ -103,11 +104,7 @@ export default {
 };
 </script>
 <template>
-  <node-view-wrapper
-    v-show="!isStaleUploadedImage"
-    as="span"
-    class="gl-relative gl-display-inline-block"
-  >
+  <node-view-wrapper v-show="!isStaleUploadedImage" as="span" class="gl-relative gl-inline-block">
     <span
       v-for="handle in $options.resizeHandles"
       v-show="selected"

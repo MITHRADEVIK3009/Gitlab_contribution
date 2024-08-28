@@ -8,7 +8,7 @@ import { extractGroupOrProject, parseQueryText, parseFrontmatter } from '../util
  * @import ApolloClient from '@apollo/client/core';
  */
 
-const REQUIRED_QUERY_FIELDS = ['id', 'iid', 'title', 'webUrl', 'reference'];
+const REQUIRED_QUERY_FIELDS = ['id', 'iid', 'title', 'webUrl', 'reference', 'state', 'type'];
 const DEFAULT_DISPLAY_FIELDS = ['title'];
 
 export default class Executor {
@@ -63,8 +63,12 @@ export default class Executor {
     this.#compiler.fields = uniq([...REQUIRED_QUERY_FIELDS, ...config.fields]);
 
     const limit = Math.min(100, parseInt(config.limit, 10) || 100);
+    const { output } = this.#compiler.compile('graphql', query, limit);
+    if (output.toLowerCase().startsWith('error')) {
+      throw new Error(output.replace(/^error: /i, ''));
+    }
 
-    this.#compiled = { query: this.#compiler.compile('graphql', query, limit).output, config };
+    this.#compiled = { query: output, config };
 
     return this;
   }

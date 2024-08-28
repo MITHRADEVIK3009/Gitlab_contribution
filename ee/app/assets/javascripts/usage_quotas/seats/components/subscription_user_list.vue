@@ -49,6 +49,14 @@ export default {
     SearchAndSortBar,
     SubscriptionSeatDetails,
   },
+  inject: ['subscriptionHistoryHref'],
+  props: {
+    hasFreePlan: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+  },
   computed: {
     ...mapState([
       'hasError',
@@ -77,6 +85,9 @@ export default {
     },
     isLoaderShown() {
       return this.isLoading || this.hasError;
+    },
+    shouldShowDownloadSeatUsageHistory() {
+      return !this.hasFreePlan;
     },
   },
   methods: {
@@ -122,7 +133,7 @@ export default {
 
 <template>
   <section>
-    <div class="gl-bg-gray-10 gl-p-5 gl-flex">
+    <div class="gl-flex gl-bg-gray-10 gl-p-5">
       <search-and-sort-bar
         :namespace="namespaceId"
         :search-input-placeholder="$options.i18n.filterUsersPlaceholder"
@@ -139,6 +150,14 @@ export default {
       >
         {{ s__('Billing|Export list') }}
       </gl-button>
+      <gl-button
+        v-if="shouldShowDownloadSeatUsageHistory"
+        :href="subscriptionHistoryHref"
+        class="gl-ml-3"
+        data-testid="subscription-seat-usage-history"
+      >
+        {{ __('Export seat usage history') }}
+      </gl-button>
     </div>
 
     <gl-table
@@ -152,7 +171,7 @@ export default {
       <template #cell(disclosure)="{ item, toggleDetails, detailsShowing }">
         <gl-button
           variant="link"
-          class="gl-w-7 gl-h-7"
+          class="gl-h-7 gl-w-7"
           :aria-label="s__('Billing|Toggle seat details')"
           :aria-expanded="detailsShowing ? 'true' : 'false'"
           :data-testid="`toggle-seat-usage-details-${item.user.id}`"

@@ -102,6 +102,7 @@ module EE
         is_public_namespace: group.public?.to_s,
         full_path: group.full_path,
         seat_usage_export_path: group_seat_usage_path(group, format: :csv),
+        subscription_history_href: subscription_history_group_usage_quotas_path(group),
         add_seats_href: add_seats_url(group),
         has_no_subscription: group.has_free_or_no_subscription?.to_s,
         max_free_namespace_seats: ::Namespaces::FreeUserCap.dashboard_limit,
@@ -116,7 +117,9 @@ module EE
         group_id: group.id,
         add_duo_pro_href: duo_pro_url(group),
         duo_pro_bulk_user_assignment_available: duo_pro_bulk_user_assignment_available?(group).to_s,
-        hand_raise_lead: code_suggestions_usage_app_hand_raise_lead_data
+        hand_raise_lead: code_suggestions_usage_app_hand_raise_lead_data,
+        is_free_namespace: group.has_free_or_no_subscription?.to_s,
+        buy_subscription_path: group_billings_path(group)
       }.merge(duo_pro_trial_link(group), active_duo_pro_trial_data(group))
     end
 

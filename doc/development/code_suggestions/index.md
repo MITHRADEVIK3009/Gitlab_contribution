@@ -45,7 +45,7 @@ When testing interactions with the AI Gateway, you might want to integrate your 
 with the deployed staging AI Gateway. To do this:
 
 1. You need a cloud staging license that has the Code Suggestions add-on,
-   because add-ons are enabled on staging. Drop a note in the `#s_fulfillment` or `s_fulfillment_engineering` internal Slack channel to request an add-on to your license. See this [handbook page](https://handbook.gitlab.com/handbook/developer-onboarding/#working-on-gitlab-ee-developer-licenses) for how to request a license for local development.
+   because add-ons are enabled on staging. Follow [these instructions](#setup-instructions-to-use-gdk-with-the-code-suggestions-add-on) to add the add-on to your license (you can reach out to `#s_fulfillment_engineering` if you have any problems). See this [handbook page](https://handbook.gitlab.com/handbook/developer-onboarding/#working-on-gitlab-ee-developer-licenses) for how to request a license for local development.
 1. Set environment variables to point customers-dot to staging, and the AI Gateway to staging:
 
    ```shell
@@ -81,7 +81,16 @@ with the deployed staging AI Gateway. To do this:
       export GITLAB_SIMULATE_SAAS=0
       ```
 
-   On a non-GDK instance, you can set the variables using `gitlab_rails['env']` in the `gitlab.rb` file.
+   On a non-GDK instance, you can set the variables using `gitlab_rails['env']` in the `gitlab.rb` file:
+
+      ```shell
+      gitlab_rails['env'] = {
+      'GITLAB_LICENSE_MODE' => 'test',
+      'CUSTOMER_PORTAL_URL' => 'https://customers.staging.gitlab.com',
+      'AI_GATEWAY_URL' => 'https://cloud.staging.gitlab.com/ai'
+      }
+      ```
+
    1. Restart your GDK.
    1. Go to `/admin/subscription`.
    1. Optional. Remove any active license.

@@ -152,7 +152,6 @@ ul.related-merge-requests > li gl-emoji {
 
     // override dropdown item styles
     .btn.btn-confirm {
-      @include btn-default;
       @include btn-blue;
 
       border-width: 1px;

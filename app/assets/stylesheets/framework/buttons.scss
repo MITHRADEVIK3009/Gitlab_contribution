@@ -1,20 +1,3 @@
-@mixin btn-default {
-  border-radius: $gl-border-radius-base;
-  font-size: $gl-font-size;
-  font-weight: $gl-font-weight-normal;
-  padding: $gl-vert-padding $gl-btn-padding;
-
-  &:focus,
-  &:active {
-    background-color: $btn-active-gray;
-    box-shadow: none;
-  }
-}
-
-@mixin btn-middle {
-  @include btn-default;
-}
-
 @mixin btn-outline($background, $text, $border, $hover-background, $hover-text, $hover-border, $active-background, $active-border, $active-text) {
   background-color: $background;
   color: $text;
@@ -101,7 +84,6 @@
 }
 
 .btn {
-  @include btn-default;
   @include btn-white;
 
   color: $gl-text-color;
@@ -176,8 +158,6 @@
 .input-group-prepend,
 .input-group-append {
   .btn {
-    @include btn-middle;
-
     &:hover {
       outline: none;
     }

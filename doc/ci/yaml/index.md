@@ -2184,7 +2184,7 @@ the [stage](#stages) precedence.
 
 > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/27621) in GitLab 17.4.
 
-Use `display_name` to define a custom name for a job when displayed in [the GitLab UI](../pipelines/index#view-pipelines).
+Use `display_name` to define a custom name for a job when displayed in the GitLab UI.
 Other keywords that reference jobs like [`needs`](#needs), use the original job name, not the display name.
 
 **Keyword type**: Job keyword. You can use it only as part of a job.

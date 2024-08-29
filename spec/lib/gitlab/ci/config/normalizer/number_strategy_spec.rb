@@ -32,7 +32,7 @@ RSpec.describe Gitlab::Ci::Config::Normalizer::NumberStrategy do
   end
 
   describe '.build_from' do
-    subject { described_class.build_from('test', config) }
+    subject { described_class.build_from('test', 'display_name', config) }
 
     shared_examples 'parallelized job' do
       it { expect(subject.size).to eq(3) }
@@ -40,9 +40,9 @@ RSpec.describe Gitlab::Ci::Config::Normalizer::NumberStrategy do
       it 'has attributes' do
         expect(subject.map(&:attributes)).to match_array(
           [
-            { name: 'test 1/3', instance: 1, parallel: { total: 3 } },
-            { name: 'test 2/3', instance: 2, parallel: { total: 3 } },
-            { name: 'test 3/3', instance: 3, parallel: { total: 3 } }
+            { name: 'test 1/3', display_name: 'display_name 1/3', instance: 1, parallel: { total: 3 } },
+            { name: 'test 2/3', display_name: 'display_name 2/3', instance: 2, parallel: { total: 3 } },
+            { name: 'test 3/3', display_name: 'display_name 3/3', instance: 3, parallel: { total: 3 } }
           ]
         )
       end
@@ -59,7 +59,7 @@ RSpec.describe Gitlab::Ci::Config::Normalizer::NumberStrategy do
       it 'has attributes' do
         expect(subject.map(&:attributes)).to match_array(
           [
-            { name: 'test 1/1', instance: 1, parallel: { total: 1 } }
+            { name: 'test 1/1', display_name: 'display_name 1/1', instance: 1, parallel: { total: 1 } }
           ]
         )
       end

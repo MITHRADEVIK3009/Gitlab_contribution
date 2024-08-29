@@ -10,12 +10,12 @@ module Gitlab
               config.is_a?(Hash) && config.key?(:matrix)
             end
 
-            def build_from(job_name, initial_config)
+            def build_from(job_name, display_name, initial_config)
               config = expand(initial_config[:matrix])
               total = config.size
 
               config.map.with_index do |vars, index|
-                new(job_name, index.next, vars, total)
+                new(job_name, display_name, index.next, vars, total)
               end
             end
 
@@ -32,8 +32,9 @@ module Gitlab
             # rubocop: enable CodeReuse/ActiveRecord
           end
 
-          def initialize(job_name, instance, variables, total)
+          def initialize(job_name, display_name, instance, variables, total)
             @job_name = job_name
+            @display_name = display_name
             @instance = instance
             @variables = variables.to_h
             @total = total
@@ -45,21 +46,27 @@ module Gitlab
               instance: instance,
               job_variables: variables,
               parallel: { total: total }
-            }.compact
+            }.merge(display_name_parallel ? { display_name: display_name_parallel } : {}).compact
           end
 
           def name
-            vars = variables
-              .values
-              .compact
-              .join(', ')
-
             "#{job_name}: [#{vars}]"
+          end
+
+          def display_name_parallel
+            "#{display_name}: [#{vars}]" if display_name
           end
 
           private
 
-          attr_reader :job_name, :instance, :variables, :total
+          def vars
+            variables
+             .values
+             .compact
+             .join(', ')
+          end
+
+          attr_reader :job_name, :display_name, :instance, :variables, :total
         end
       end
     end

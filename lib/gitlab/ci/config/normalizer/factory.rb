@@ -7,15 +7,16 @@ module Gitlab
         class Factory
           include Gitlab::Utils::StrongMemoize
 
-          def initialize(name, config)
+          def initialize(name, display_name, config)
             @name = name
+            @display_name = display_name
             @config = config
           end
 
           def create
             return [] unless strategy
 
-            strategy.build_from(@name, @config)
+            strategy.build_from(@name, @display_name, @config)
           end
 
           private

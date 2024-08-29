@@ -26,7 +26,7 @@ RSpec.describe Gitlab::Ci::Config::Normalizer::MatrixStrategy do
   end
 
   describe '.build_from' do
-    subject { described_class.build_from('test', config) }
+    subject { described_class.build_from('test', nil, config) }
 
     let(:config) do
       {

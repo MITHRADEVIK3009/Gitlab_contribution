@@ -20,6 +20,7 @@ query getPipelineStageJobs($id: CiStageID!) {
           tooltip
         }
         name
+        displayName
         scheduled
         scheduledAt
       }

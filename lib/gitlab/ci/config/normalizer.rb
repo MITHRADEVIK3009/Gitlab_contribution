@@ -45,7 +45,7 @@ module Gitlab
 
             if all_jobs = parallelized_jobs[job_need_name]
               if job_need.key?(:parallel)
-                all_jobs = parallelize_job_config(job_need_name, job_need.delete(:parallel))
+                all_jobs = parallelize_job_config(job_need_name, nil, job_need.delete(:parallel))
               end
 
               all_jobs.map { |job| job_need.merge(name: job.name) }
@@ -60,7 +60,7 @@ module Gitlab
             @jobs_config.each_with_object({}) do |(job_name, config), hash|
               next unless config[:parallel]
 
-              hash[job_name] = parallelize_job_config(job_name, config[:parallel])
+              hash[job_name] = parallelize_job_config(job_name, config[:display_name], config[:parallel])
             end
           end
         end
@@ -78,8 +78,8 @@ module Gitlab
           end
         end
 
-        def parallelize_job_config(name, config)
-          Normalizer::Factory.new(name, config).create
+        def parallelize_job_config(name, display_name, config)
+          Normalizer::Factory.new(name, display_name, config).create
         end
       end
     end

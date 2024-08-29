@@ -157,6 +157,28 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
         expect(subject.values).to all(include(:instance))
       end
 
+      it 'not sets display_name in options if not present' do
+        expect(subject.values).to all(exclude(:display_name))
+      end
+
+      context 'when job has display_name' do
+        let(:config) do
+          {
+            job_name => job_config.merge(display_name: 'display_name')
+          }
+        end
+
+        it 'sets expanded display_name in options' do
+          expect(subject.values.pluck(:display_name)).to contain_exactly(
+            'display_name 1/5',
+            'display_name 2/5',
+            'display_name 3/5',
+            'display_name 4/5',
+            'display_name 5/5'
+          )
+        end
+      end
+
       it 'parallelizes jobs with original config' do
         original_config = config[job_name]
           .except(:name)
@@ -232,6 +254,18 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
       end
 
       let(:expanded_needs_parallel_job_names) { ['rspec: [A, C]'] }
+
+      context 'when job has display_name' do
+        let(:config) do
+          {
+            job_name => job_config.merge(display_name: 'display_name')
+          }
+        end
+
+        it 'sets expanded display_name in options' do
+          expect(subject.values.pluck(:display_name)).to contain_exactly('display_name: [A, B]', 'display_name: [A, C]')
+        end
+      end
 
       it 'does not have original job' do
         is_expected.not_to include(job_name)

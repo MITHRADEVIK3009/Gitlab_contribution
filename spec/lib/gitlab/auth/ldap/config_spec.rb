@@ -553,7 +553,8 @@ AtlErSqafbECNDSwS5BX8yDpu5yRBJ4xegO/rNlmb8ICRYkuJapD1xXicFOsmfUK
         options: {
           'attributes' => {
             'username' => %w[sAMAccountName],
-            'email' => %w[userPrincipalName]
+            'email' => %w[userPrincipalName],
+            'photo' => %w[jpegPhoto thumbnailPhoto]
           }
         }
       )
@@ -561,6 +562,7 @@ AtlErSqafbECNDSwS5BX8yDpu5yRBJ4xegO/rNlmb8ICRYkuJapD1xXicFOsmfUK
       expect(config.attributes).to include({
         'username' => %w[sAMAccountName],
         'email' => %w[userPrincipalName],
+        'photo' => %w[jpegPhoto thumbnailPhoto],
         'name' => 'cn'
       })
     end
@@ -577,6 +579,12 @@ AtlErSqafbECNDSwS5BX8yDpu5yRBJ4xegO/rNlmb8ICRYkuJapD1xXicFOsmfUK
       stub_ldap_config(options: { 'uid' => 'uid' })
 
       expect(config.default_attributes['username']).to contain_exactly('uid', 'sAMAccountName', 'userid')
+    end
+
+    it 'includes the photo in the user attributes' do
+      stub_ldap_config(options: { 'attributes' => { 'photo' => %w[jpegPhoto thumbnailPhoto] } })
+
+      expect(config.default_attributes['photo']).to contain_exactly('jpegPhoto', 'thumbnailPhoto')
     end
   end
 

@@ -14,6 +14,7 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
         'attributes' => {
           'name' => 'cn',
           'email' => %w[mail email userPrincipalName],
+          'photo' => %w[jpegPhoto thumbnailPhoto],
           'username' => username_attribute
         }
       }
@@ -59,6 +60,7 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
             'name' => 'cn',
             'email' => 'mail',
             'username' => %w[uid mail],
+            'photo' => %w[jpegPhoto thumbnailPhoto],
             'first_name' => ''
           }
         }
@@ -155,6 +157,19 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
         stub_ldap_config(lowercase_usernames: false)
 
         expect(@person.username).to eq 'JOHN'
+      end
+    end
+  end
+
+  describe '#photo' do
+    context 'with default uid username attribute' do
+      it 'returns the default photo value' do
+        # binding.pry
+        attr_value = 'thumbnailPhoto'
+        entry['photo'] = attr_value
+        person = described_class.new(entry, 'ldapmain')
+
+        expect(person.photo).to eq(attr_value)
       end
     end
   end

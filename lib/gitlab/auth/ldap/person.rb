@@ -92,6 +92,10 @@ module Gitlab
           attribute_value(:email)
         end
 
+        def photo
+          attribute_value(:photo)
+        end
+
         def dn
           self.class.normalize_dn(entry.dn)
         end

@@ -121,6 +121,10 @@ module Gitlab
           end
         end
 
+        def user_attributes
+          %W[#{config.uid} cn mail dn jpegPhoto]
+        end
+
         def connection_error_message(exception)
           if exception.is_a?(Timeout::Error)
             "LDAP search timed out after #{config.timeout} seconds"

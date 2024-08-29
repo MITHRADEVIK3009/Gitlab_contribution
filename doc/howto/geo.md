@@ -15,7 +15,7 @@ the [Geo documentation](https://docs.gitlab.com/ee/administration/geo).
 The installation script:
 
 - Clones the GDK project into a new `gdk` directory in the current working directory.
-- Installs `asdf` and necessary `asdf` plugins.
+- Installs [`asdf`](../asdf.md) and necessary `asdf` plugins.
 - Runs `gdk install`.
 - Runs `gdk start`.
 - Adds your license.

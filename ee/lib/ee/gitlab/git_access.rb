@@ -20,6 +20,14 @@ module EE
         super
       end
 
+      # Allow clone by geo over http
+      override :check_protcol!
+      def check_protocol!
+        return if geo?
+
+        super
+      end
+
       override :can_read_project?
       def can_read_project?
         return true if geo?

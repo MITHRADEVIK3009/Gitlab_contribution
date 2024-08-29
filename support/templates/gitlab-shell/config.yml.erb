@@ -78,3 +78,7 @@ sshd:
 lfs:
   # See https://gitlab.com/groups/gitlab-org/-/epics/11872 for context
   pure_ssh_protocol: <%= config.gitlab_shell.lfs.pure_ssh_protocol_enabled %>
+
+pat:
+  enabled: <%= config.gitlab_shell.pat.enabled %>
+  allowed_scopes: <%= config.gitlab_shell.pat.allowed_scopes %>

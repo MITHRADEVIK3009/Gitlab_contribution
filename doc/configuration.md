@@ -310,6 +310,20 @@ or [truncating the Rails logs in `gitlab/log`](troubleshooting/ruby.md#truncate-
 | `gitlab.rails_background_jobs.verbose` | `false`  | Set this to `true` to increase the level of logging Sidekiq produces. |
 | `gitlab.rails_background_jobs.timeout` | `10`  | Set this to the number of seconds to ask Sidekiq to wait before forcibly terminating. |
 
+### Skip compile
+
+NOTE:
+The following settings are experimental and might change in the future.
+
+For some software, it's possible to download the pre-compiled binaries instead of
+compiling them.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `workhorse.skip_compile` | `false` | Set this to `true` and download a Workhorse pre-compiled binary from the [package registry](https://gitlab.com/gitlab-org/gitlab-development-kit/-/packages). |
+| `gitaly.skip_compile` | `false` | Set this to `true` and download a Gitaly pre-compiled binary from the [package registry](https://gitlab.com/gitlab-org/gitlab-development-kit/-/packages). |
+| `gitlab_shell.skip_compile` | `false` | Set this to `true` and download a GitLab Shell pre-compiled binary from the [package registry](https://gitlab.com/gitlab-org/gitlab-development-kit/-/packages). |
+
 ### GitLab Docs settings
 
 Under the `gitlab_docs` key, you can define the following settings:

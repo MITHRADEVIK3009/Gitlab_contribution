@@ -69,6 +69,8 @@ gitaly: exec /usr/bin/env <% config.gitaly.env.each do |k, v| %><%= k %>=<%= v %
 <%= '#' unless config.zoekt? %>zoekt-webserver-development-1: exec /usr/bin/env PATH="$(pwd)/zoekt/bin:$PATH" zoekt/bin/zoekt-webserver -index zoekt-data/development/index -rpc -listen :<%= config.zoekt.web_port_dev_1 %>
 <%= '#' unless config.zoekt? %>zoekt-webserver-development-2: exec /usr/bin/env PATH="$(pwd)/zoekt/bin:$PATH" zoekt/bin/zoekt-webserver -index zoekt-data/development/index-2 -rpc -listen :<%= config.zoekt.web_port_dev_2 %>
 
+<%= '#' unless config.duo_workflow.enabled %>duo-workflow-service: exec /usr/bin/env PORT=<%= config.duo_workflow.port %> support/exec-cd duo-workflow-service poetry run duo-workflow-service
+
 # Gitlab Docs
 #
 <%= '#' unless config.gitlab_docs? %>gitlab-docs: exec support/gitlab-docs/start-nanoc

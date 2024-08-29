@@ -8,6 +8,7 @@ UPDATE_TASKS = %w[
   make:preflight-update-checks
   subprojects
   make:unlock-dependency-installers
+  make:duo-workflow-service-update
 ].freeze
 
 MAKE_TARGETS = %w[
@@ -42,6 +43,7 @@ MAKE_TARGETS = %w[
   object-storage-update
   pgvector-update
   zoekt-update
+  duo-workflow-service-update
   openbao-update
 ].freeze
 

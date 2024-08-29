@@ -983,6 +983,12 @@ development:
   elasticsearch:
     indexer_path: <%= gdk_root %>/gitlab-elasticsearch-indexer/bin/gitlab-elasticsearch-indexer
 
+  <%- if config.duo_workflow.enabled? -%>
+  duo_workflow:
+    service_url: "localhost:<%= config.duo_workflow.port %>"
+    secure: false
+  <%- end -%>
+
 test:
   <<: *base
   object_store:

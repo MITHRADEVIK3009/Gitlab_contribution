@@ -74,6 +74,12 @@ Make sure you remove previous entries for `gdk.test`, otherwise the hosts file w
    gdk config set hostname gdk.test
    ```
 
+1. Set `listen_address` to `172.16.123.1`:
+
+   ```shell
+   gdk config set listen_address 172.16.123.1
+   ```
+
 1. Reconfigure GDK:
 
    ```shell
@@ -86,7 +92,7 @@ Make sure you remove previous entries for `gdk.test`, otherwise the hosts file w
    gdk restart
    ```
 
-   1. Optional. Make the loopback alias [persist across reboots](#create-loopback-device-on-startup).
+1. Optional. Make the loopback alias [persist across reboots](#create-loopback-device-on-startup).
 
 ### Create loopback device on startup
 

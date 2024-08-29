@@ -734,6 +734,12 @@ RSpec.shared_examples 'workhorse authorize endpoint' do
   it_behaves_like 'handling empty values for username and channel'
 end
 
+RSpec.shared_examples 'workhorse authorize endpoint V2' do
+  it_behaves_like 'conan FIPS mode'
+  it_behaves_like 'rejects invalid file_name', 'conanfile.py.git%2fgit-upload-pack'
+  it_behaves_like 'workhorse authorization'
+end
+
 RSpec.shared_examples 'workhorse recipe file upload endpoint' do
   let(:file_name) { 'conanfile.py' }
   let(:params) { { file: temp_file(file_name) } }

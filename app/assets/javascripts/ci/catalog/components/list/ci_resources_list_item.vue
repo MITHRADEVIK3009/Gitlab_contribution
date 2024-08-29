@@ -123,6 +123,16 @@ export default {
     starsHref() {
       return this.resource.starrersPath;
     },
+    truncatedDescription() {
+      const maxLength = 200;
+      const description = this.resource.description || '';
+
+      if (description.length > maxLength) {
+        return `${description.slice(0, maxLength)}...`;
+      }
+
+      return description;
+    },
   },
   methods: {
     getComponent(index) {
@@ -201,7 +211,7 @@ export default {
       </div>
       <div class="gl-flex gl-flex-col gl-justify-between gl-gap-2 gl-text-sm md:gl-flex-row">
         <div>
-          <markdown class="gl-flex gl-basis-2/3" :markdown="resource.description" />
+          <markdown class="gl-flex gl-basis-2/3" :markdown="truncatedDescription" />
           <div
             v-if="hasComponents"
             data-testid="ci-resource-component-names"

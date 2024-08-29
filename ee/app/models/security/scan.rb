@@ -44,6 +44,9 @@ module Security
       joins(project: :vulnerability_feedback)
         .where('vulnerability_feedback.category = (security_scans.scan_type - 1)')
         .merge(Vulnerabilities::Feedback.for_dismissal)
+        .allow_cross_joins_across_databases(
+          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478409'
+        )
     end
 
     scope :latest, -> { where(latest: true) }

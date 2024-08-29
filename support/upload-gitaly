@@ -5,7 +5,7 @@
 require_relative '../lib/gdk'
 
 package_helper = GDK::PackageHelpers.new(
-  bin_path: GDK.config.gdk_root.join('gitaly/_build/bin'),
+  bin_path: GDK.config.gdk_root.join('gitaly/build/darwin-arm64'),
   package_path: 'gitaly.tar.gz',
   package_name: 'gitaly',
   package_version: 'main',

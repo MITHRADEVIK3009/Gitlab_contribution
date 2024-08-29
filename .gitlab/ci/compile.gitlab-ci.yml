@@ -15,8 +15,10 @@ compile:gitlab-shell:
   script:
     - git clone --branch main --single-branch https://gitlab.com/gitlab-org/gitlab-shell.git
     - cd gitlab-shell
+    - mkdir -p build/{darwin-arm64,linux-amd64}
     - CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 make build
-    - find bin -type f | xargs sha256sum > checksums.txt
+    - mv bin/* build/darwin-arm64
+    - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR
     - support/upload-gitlab-shell
@@ -32,10 +34,10 @@ compile:gitlab-workhorse:
   script:
     - git clone --branch master --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab.git
     - cd gitlab/workhorse
-    - mkdir -p bin
+    - mkdir -p build/{darwin-arm64,linux-amd64}
     - GOOS=darwin GOARCH=arm64 make
-    - mv gitlab-* bin/
-    - find bin -type f | xargs sha256sum > checksums.txt
+    - mv gitlab-* build/darwin-arm64
+    - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR
     - support/upload-gitlab-workhorse
@@ -57,9 +59,11 @@ compile:gitaly:
   script:
     - git clone --branch master --single-branch https://gitlab.com/gitlab-org/gitaly.git
     - cd gitaly
+    - mkdir -p build/{darwin-arm64,linux-amd64}
     - asdf install
     - GOOS=darwin GOARCH=arm64 make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
-    - find _build/bin -type f | xargs sha256sum > checksums.txt
+    - mv _build/bin/* build/darwin-arm64
+    - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR
     - support/upload-gitaly

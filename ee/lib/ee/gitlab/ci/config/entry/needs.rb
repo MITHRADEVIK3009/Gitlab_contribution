@@ -8,7 +8,8 @@ module EE
           module Needs
             extend ActiveSupport::Concern
 
-            NEEDS_CROSS_PROJECT_DEPENDENCIES_LIMIT = 5
+            # Allow greater cross project artifact download capacity
+            NEEDS_CROSS_PROJECT_DEPENDENCIES_LIMIT = 20
 
             prepended do
               validations do

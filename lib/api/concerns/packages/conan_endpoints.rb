@@ -63,7 +63,7 @@ module API
           route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
 
           get 'ping', urgency: :default do
-            header 'X-Conan-Server-Capabilities', [].join(',')
+            header 'X-Conan-Server-Capabilities', ["revisions"].join(',')
           end
 
           desc 'Search for packages' do
@@ -355,6 +355,12 @@ module API
 
               package.destroy
             end
+            # api v2 endpoint
+            get 'revisions/:recipe_revision/files/:filename', urgency: :low do
+              not_found! unless package
+            end
+            route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
+            # end v2 endpoint
           end
 
           params do

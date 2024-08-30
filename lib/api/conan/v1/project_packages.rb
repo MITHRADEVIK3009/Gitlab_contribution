@@ -5,6 +5,8 @@ module API
   module Conan
     module V1
       class ProjectPackages < ::API::Base
+        feature_category :package_registry
+
         helpers do
           def search_project
             project

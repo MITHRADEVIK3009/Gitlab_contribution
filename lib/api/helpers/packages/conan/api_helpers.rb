@@ -161,7 +161,7 @@ module API
 
           def download_package_file(file_type)
             authorize_read_package!(project)
-
+            not_found! unless package
             package_file = ::Packages::Conan::PackageFileFinder
               .new(
                 package,

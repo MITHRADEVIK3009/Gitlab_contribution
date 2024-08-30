@@ -520,7 +520,7 @@ module API
     def not_found!(resource = nil)
       message = ["404"]
       message << resource if resource
-      message << "Not Found"
+      message << " Not Found"
       render_api_error!(message.join(' '), 404)
     end
 

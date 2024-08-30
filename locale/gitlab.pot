@@ -33499,6 +33499,9 @@ msgstr ""
 msgid "Merge request events"
 msgstr ""
 
+msgid "Merge request must be merged at the configured time."
+msgstr ""
+
 msgid "Merge request must be open."
 msgstr ""
 

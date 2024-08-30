@@ -7,7 +7,7 @@ module Support
         start = Time.now
         super
       ensure
-        DurationTracker.instance.report_duration(name, Time.now - start)
+        DurationTracker.instance.report_duration(name, Time.now - start) unless @skipped || actions.empty?
       end
     end
   end

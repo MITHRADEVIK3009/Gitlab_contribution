@@ -238,7 +238,7 @@ module API
         # Expose metrics report
         desc 'Gets the metrics report for a given pipeline' do
           detail 'Feature'
-          success PipelineMetricsEntity
+          success Pipeline::MetricsEntity
         end
         params do
           requires :pipeline_id, type: Integer, desc: 'The pipeline ID'
@@ -246,7 +246,7 @@ module API
         get ':id/pipelines/:pipeline_id/metrics_report', feature_category: :code_testing do
           authorize! :read_build, pipeline
 
-          present pipeline.metrics_report, with: PipelineMetricsEntity
+          present pipeline.metrics_report, with: Pipeline::MetricsEntity
         end
 
         desc 'Gets the test report summary for a given pipeline' do

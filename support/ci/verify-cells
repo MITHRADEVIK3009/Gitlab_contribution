@@ -1,0 +1,19 @@
+#!/bin/bash -ex
+
+parent_path=$(dirname "$0")
+
+# shellcheck source=support/ci/functions.sh
+source "${parent_path}"/functions.sh
+
+init
+cd_into_checkout_path
+
+gdk config set cells.enabled true
+gdk config set cells.instance_count 1
+
+gdk cells up
+gdk cells start
+gdk cells status
+
+cd gitlab-cells/cell-1
+./support/test_url

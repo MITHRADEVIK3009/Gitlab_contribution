@@ -921,4 +921,11 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
     )
   end
   # rubocop:enable Metrics/ParameterLists
+
+  context 'with loose foreign key on vulnerability_reads.casted_cluster_agent_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:cluster_agent) }
+      let_it_be(:model) { create(:vulnerability_read, casted_cluster_agent_id: parent.id) }
+    end
+  end
 end

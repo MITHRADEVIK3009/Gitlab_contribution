@@ -569,6 +569,10 @@ vulnerability_occurrences:
   - table: ci_pipelines
     column: latest_pipeline_id
     on_delete: async_nullify
+vulnerability_reads:
+  - table: cluster_agents
+    column: casted_cluster_agent_id
+    on_delete: async_nullify
 vulnerability_remediations:
   - table: projects
     column: project_id

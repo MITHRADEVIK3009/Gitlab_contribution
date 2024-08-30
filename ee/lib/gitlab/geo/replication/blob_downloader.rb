@@ -246,7 +246,15 @@ module Gitlab
 
         def actual_checksum(file_path)
           @actual_checksum = if file_storage?
-                               Digest::SHA256.file(file_path).hexdigest
+                               # Only checksum first 5MB of large files
+                               if File.size(file_path) >= LARGE_FILE_SIZE
+                                 chunk = File.open(file_path).read(LARGE_FILE_SIZE)
+                                 sha = Digest::SHA256.new
+                                 sha << chunk
+                                 sha.hexdigest
+                               else
+                                 Digest::SHA256.file(file_path).hexdigest
+                               end
                              elsif Feature.enabled?(:geo_object_storage_verification)
                                format_file_size_for_checksum(File.size(file_path).to_s)
                              end

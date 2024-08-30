@@ -12,6 +12,8 @@ module Support
         attr_accessor :spinner_manager
       end
 
+      TaskSkippedError = Class.new(StandardError)
+
       def enable_spinner!
         return unless GDK::Output.interactive?
         return unless defined?(TTY::Spinner)
@@ -35,17 +37,30 @@ module Support
       end
 
       def execute(...)
+        spinner = nil
         if TaskWithSpinner.spinner_manager && show_spinner?
-          spinner = TaskWithSpinner.spinner_manager.register spinner_name
-          spinner.auto_spin
+          thread = Thread.new do
+            sleep 0.001
+            next if @skipped
+
+            spinner = TaskWithSpinner.spinner_manager.register spinner_name
+            spinner.auto_spin
+          end
         end
 
         super
       rescue StandardError => e
         spinner&.error
-        raise e
+        raise e unless e.instance_of?(TaskSkippedError)
       else
         spinner&.success
+      ensure
+        thread&.join
+      end
+
+      def skip!
+        @skipped = true
+        raise TaskSkippedError
       end
 
       private

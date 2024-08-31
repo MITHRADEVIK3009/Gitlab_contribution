@@ -2,7 +2,7 @@
 import { GlTooltipDirective } from '@gitlab/ui';
 import { SCAN_CADENCE_OPTIONS } from 'ee/on_demand_scans_form/settings';
 import { fromGraphQLCadence } from 'ee/on_demand_scans_form/utils';
-import { stripTimezoneFromISODate } from '~/lib/utils/datetime/date_format_utility';
+import { localeDateFormat } from '~/lib/utils/datetime/locale_dateformat';
 import { sprintf } from '~/locale';
 
 export default {
@@ -35,7 +35,7 @@ export default {
       return this.timezones.find(({ identifier }) => identifier === timezone) ?? {};
     },
     runDate() {
-      return new Date(stripTimezoneFromISODate(this.schedule.startsAt));
+      return localeDateFormat.asDateTimeFull.format(this.schedule.startsAt);
     },
     text() {
       if (this.isRepeating) {

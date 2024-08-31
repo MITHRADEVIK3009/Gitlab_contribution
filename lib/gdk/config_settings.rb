@@ -270,13 +270,9 @@ module GDK
         @yaml = YAML.safe_load(raw_yaml) || {}
       end
 
-      def reload
-        load_yaml!
-      end
-
       def save_yaml!
         if file_exist? && File.mtime(self.class::FILE) != @__yaml_mtime # rubocop:disable Style/IfUnlessModifier
-          raise YamlModified, "Config YAML has been modified since it was loaded. Reload it before saving"
+          raise YamlModified, "Config YAML has been modified since it was loaded."
         end
 
         Backup.new(self.class::FILE).backup! if file_exist?

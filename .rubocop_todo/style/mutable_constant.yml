@@ -12,7 +12,7 @@ Style/MutableConstant:
     - 'app/workers/concerns/worker_context.rb'
     - 'danger/architecture/Dangerfile'
     - 'danger/database/Dangerfile'
-    - 'ee/app/services/elastic/indexing_control_service.rb'
+    - 'ee/app/services/search/elastic/indexing_control_service.rb'
     - 'ee/app/services/security/ingestion/tasks/ingest_vulnerability_statistics.rb'
     - 'ee/app/services/vulnerabilities/statistics/adjustment_service.rb'
     - 'ee/app/services/vulnerabilities/statistics/update_service.rb'

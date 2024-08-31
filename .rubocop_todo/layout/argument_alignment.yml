@@ -23,7 +23,7 @@ Layout/ArgumentAlignment:
     - 'ee/app/services/ee/projects/gitlab_projects_import_service.rb'
     - 'ee/app/services/ee/search/snippet_service.rb'
     - 'ee/app/services/ee/users/update_service.rb'
-    - 'ee/app/services/elastic/process_bookkeeping_service.rb'
+    - 'ee/app/services/search/elastic/process_bookkeeping_service.rb'
     - 'ee/app/services/epics/issue_promote_service.rb'
     - 'ee/app/services/external_status_checks/create_service.rb'
     - 'ee/app/services/external_status_checks/destroy_service.rb'

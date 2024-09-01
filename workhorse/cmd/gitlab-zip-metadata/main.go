@@ -1,3 +1,4 @@
+// Package main provides a tool to read metadata from ZIP archives, with optional limits.
 package main
 
 import (
@@ -14,6 +15,7 @@ import (
 
 const progName = "gitlab-zip-metadata"
 
+// Version holds the version of the program, typically set during the build process.
 var Version = "unknown"
 
 var printVersion = flag.Bool("version", false, "Print version and exit")
@@ -22,15 +24,19 @@ var zipReaderLimitBytes = flag.Int64("zip-reader-limit", config.DefaultMetadataC
 func main() {
 	flag.Parse()
 
-	version := fmt.Sprintf("%s %s", progName, Version)
 	if *printVersion {
-		fmt.Println(version)
+		fmt.Printf("%s %s\n", progName, Version)
 		os.Exit(0)
 	}
 
-	if len(flag.Args()) != 1 {
-		fmt.Fprintf(os.Stderr, "Usage: %s FILE.ZIP\n", progName)
-		os.Exit(1)
+	if err := run(flag.Args()); err != nil {
+		fatalError(err)
+	}
+}
+
+func run(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("Usage: %s FILE.ZIP", progName) //nolint:stylecheck
 	}
 
 	readerFunc := func(reader io.ReaderAt, size int64) io.ReaderAt {
@@ -46,14 +52,15 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	archive, err := zipartifacts.OpenArchiveWithReaderFunc(ctx, flag.Args()[0], readerFunc)
+	archive, err := zipartifacts.OpenArchiveWithReaderFunc(ctx, args[0], readerFunc)
 	if err != nil {
-		fatalError(err)
+		return err
 	}
 
 	if err := zipartifacts.GenerateZipMetadata(os.Stdout, archive); err != nil {
-		fatalError(err)
+		return err
 	}
+	return nil
 }
 
 func fatalError(err error) {
@@ -63,9 +70,8 @@ func fatalError(err error) {
 
 	if code > 0 {
 		os.Exit(code)
-	} else {
-		os.Exit(1)
 	}
+	os.Exit(1)
 }
 
 // sizeToLimit tries to dermine an appropriate limit in bytes for an archive of

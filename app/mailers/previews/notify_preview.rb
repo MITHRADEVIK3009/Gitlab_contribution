@@ -201,7 +201,11 @@ class NotifyPreview < ActionMailer::Preview
   end
 
   def gpg_key
-    @gpg_key ||= GpgKey.last
+    @gpg_key ||= find_or_create_gpg_key
+  end
+
+  def find_or_create_gpg_key
+    GpgKey.last || GpgKeys::CreateService.new(user).execute
   end
 
   def new_gpg_key_email

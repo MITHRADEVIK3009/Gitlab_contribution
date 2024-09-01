@@ -1,3 +1,4 @@
+// Package imageresizer provides utilities for resizing images and streaming them to clients.
 package imageresizer
 
 import (
@@ -27,6 +28,7 @@ import (
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/transport"
 )
 
+// Resizer manages image resizing operations and streaming resized images to clients.
 type Resizer struct {
 	config.Config
 	senddata.Prefix
@@ -138,6 +140,7 @@ const (
 	maxMagicLen = 8                   // 8 first bytes is enough to detect PNG or JPEG
 )
 
+// NewResizer creates and returns a new Resizer with the given configuration.
 func NewResizer(cfg config.Config) *Resizer {
 	imageResizeMaxProcesses.Set(float64(cfg.ImageResizerConfig.MaxScalerProcs))
 
@@ -186,13 +189,9 @@ func (r *Resizer) Inject(w http.ResponseWriter, req *http.Request, paramsData st
 
 	// We first attempt to rescale the image; if this should fail for any reason, imageReader
 	// will point to the original image, i.e. we render it unchanged.
-	imageReader, resizeCmd, err := r.tryResizeImage(req, imageFile, params, r.Config.ImageResizerConfig)
-	if err != nil {
-		// Something failed, but we can still write out the original image, so don't return early.
-		// We need to log this separately since the subsequent steps might add other failures.
-		log.WithRequest(req).WithFields(logFields(start, params, &outcome)).WithError(err).Error()
-	}
-	defer command.KillProcessGroup(resizeCmd)
+	// Something failed, but we can still write out the original image, so don't return early.
+	// We need to log this separately since the subsequent steps might add other failures.
+	imageReader, resizeCmd := r.rescaleMethod(req, imageFile, params, start, outcome)
 
 	w.Header().Del("Content-Length")
 	outcome.bytesWritten, err = serveImage(imageReader, w, resizeCmd)
@@ -212,6 +211,15 @@ func (r *Resizer) Inject(w http.ResponseWriter, req *http.Request, paramsData st
 	imageResizeDurations.WithLabelValues(params.ContentType, widthLabelVal).Observe(time.Since(start).Seconds())
 
 	outcome.ok(statusSuccess)
+}
+
+func (r *Resizer) rescaleMethod(req *http.Request, imageFile *imageFile, params *resizeParams, start time.Time, outcome resizeOutcome) (io.Reader, *exec.Cmd) {
+	imageReader, resizeCmd, err := r.tryResizeImage(req, imageFile, params, r.Config.ImageResizerConfig)
+	if err != nil {
+		log.WithRequest(req).WithFields(logFields(start, params, &outcome)).WithError(err).Error()
+	}
+	defer command.KillProcessGroup(resizeCmd)
+	return imageReader, resizeCmd
 }
 
 // Streams image data from the given reader to the given writer and returns the number of bytes written.

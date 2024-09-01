@@ -8,7 +8,7 @@ import {
   GlBadge,
 } from '@gitlab/ui';
 import { __, sprintf } from '~/locale';
-import { humanTimeframe, dateInWords } from '~/lib/utils/datetime/date_format_utility';
+import { dateInWords } from '~/lib/utils/datetime/date_format_utility';
 import { parsePikadayDate } from '~/lib/utils/datetime/pikaday_utility';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import {

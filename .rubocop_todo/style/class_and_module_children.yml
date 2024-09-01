@@ -332,7 +332,7 @@ Style/ClassAndModuleChildren:
     - 'ee/app/controllers/admin/audit_log_reports_controller.rb'
     - 'ee/app/controllers/admin/audit_logs_controller.rb'
     - 'ee/app/controllers/admin/credentials_controller.rb'
-    - 'ee/app/controllers/admin/elasticsearch_controller.rb'
+    - 'ee/app/services/search/elastic/elasticsearch_controller.rb'
     - 'ee/app/controllers/admin/emails_controller.rb'
     - 'ee/app/controllers/admin/geo/application_controller.rb'
     - 'ee/app/controllers/admin/geo/nodes_controller.rb'

@@ -266,7 +266,7 @@ Style/IfUnlessModifier:
     - 'config/initializers_before_autoloader/002_sidekiq.rb'
     - 'config/routes.rb'
     - 'danger/database/Dangerfile'
-    - 'ee/app/controllers/admin/elasticsearch_controller.rb'
+    - 'ee/app/services/search/elastic/elasticsearch_controller.rb'
     - 'ee/app/controllers/admin/emails_controller.rb'
     - 'ee/app/controllers/admin/geo/application_controller.rb'
     - 'ee/app/controllers/admin/geo/settings_controller.rb'

@@ -4957,7 +4957,7 @@ msgstr ""
 msgid "Advanced export options"
 msgstr ""
 
-msgid "Advanced search indexing in progress. It might take a few minutes to create indices and initiate indexing.Please use gitlab:elastic:info rake task to check progress."
+msgid "Advanced search indexing in progress. It might take a few minutes to create indices and initiate indexing. Please use gitlab:elastic:info rake task to check progress."
 msgstr ""
 
 msgid "AdvancedSearch|Could not fetch index entities. Please try again later."

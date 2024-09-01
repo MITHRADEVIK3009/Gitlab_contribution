@@ -86,11 +86,11 @@
 
   %td
     - if job.duration
-      %p.duration
+      %p.gl-text-secondary.gl-m-0.gl-white-space-nowrap
         = sprite_icon("timer")
         = duration_in_numbers(job.duration)
 
-    - if job.finished_at
+    - if job.gl-text-secondary.gl-m-0.gl-white-space-nowrap
       %p.finished-at
         = sprite_icon("calendar")
         %span= time_ago_with_tooltip(job.finished_at)

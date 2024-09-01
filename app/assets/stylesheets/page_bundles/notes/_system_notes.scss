@@ -108,23 +108,3 @@
     background: linear-gradient(180deg, transparent -50px, var(--gl-background-color-default) 100%);
   }
 }
-
-// System notes on diffs
-.card .notes {
-  .system-note {
-    margin: 0;
-    padding: 0;
-  }
-
-  .system-note-dot {
-    margin-top: $gl-spacing-scale-4;
-    margin-left: $gl-spacing-scale-5;
-  }
-}
-
-// Legacy system notes (commits and snippets)
-.system-note-legacy {
-  .note-headline-light p {
-    margin-bottom: 0;
-  }
-}

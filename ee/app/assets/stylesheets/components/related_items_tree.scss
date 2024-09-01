@@ -13,10 +13,6 @@
   }
 
   .tree-item {
-    &.tree-item-drag-active {
-      opacity: 0.3;
-      pointer-events: none;
-    }
 
     .item-body {
       cursor: grab;

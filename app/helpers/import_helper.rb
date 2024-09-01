@@ -2,6 +2,7 @@
 
 module ImportHelper
   include ::Gitlab::Utils::StrongMemoize
+  include SafeFormatHelper
 
   def has_ci_cd_only_params?
     false

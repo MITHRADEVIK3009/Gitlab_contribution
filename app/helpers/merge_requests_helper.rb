@@ -4,6 +4,7 @@ module MergeRequestsHelper
   include Gitlab::Utils::StrongMemoize
   include CompareHelper
   DIFF_BATCH_ENDPOINT_PER_PAGE = 5
+  include SafeFormatHelper
 
   def create_mr_button_from_event?(event)
     create_mr_button?(from: event.branch_name, source_project: event.project)

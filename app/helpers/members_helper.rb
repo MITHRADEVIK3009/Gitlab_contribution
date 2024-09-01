@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 module MembersHelper
+  include SafeFormatHelper
+
   def remove_member_message(member, user: nil)
     user = current_user if defined?(current_user)
     text = 'Are you sure you want to'

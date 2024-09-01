@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 module AuthHelper
+  include SafeFormatHelper
+
   PROVIDERS_WITH_ICONS = %w[
     alicloud
     atlassian_oauth2

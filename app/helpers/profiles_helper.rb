@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 module ProfilesHelper
+  include SafeFormatHelper
+
   def commit_email_select_options(user)
     private_email = user.private_commit_email
     verified_emails = user.verified_emails - [private_email]

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 module SearchHelper
+  include SafeFormatHelper
+
   # params which should persist when a new tab is selected
   SEARCH_GENERIC_PARAMS = [
     :search,

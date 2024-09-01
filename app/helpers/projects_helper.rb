@@ -4,6 +4,7 @@ module ProjectsHelper
   include Gitlab::Utils::StrongMemoize
   include CompareHelper
   include Gitlab::Allowable
+  include SafeFormatHelper
 
   BANNED = 'banned'
 

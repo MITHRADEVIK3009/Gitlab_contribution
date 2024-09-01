@@ -2,6 +2,7 @@
 
 module Groups::GroupMembersHelper
   include AvatarsHelper
+  include SafeFormatHelper
 
   AVATAR_SIZE = 40
 

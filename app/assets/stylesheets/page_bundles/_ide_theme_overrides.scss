@@ -371,12 +371,6 @@
     @include ide-gl-button(default, $white, $gray-50, $gray-100, $gray-200, $gray-300, $gray-300, $gray-400);
   }
 
-  .btn-danger.btn-danger-secondary.gl-button.gl-button {
-    color: var(--ide-input-color, $red-500);
-
-    @include ide-gl-button(danger-secondary, $white, $red-50, $red-100, $red-500, $red-600, $red-600, $red-700);
-  }
-
   .btn[disabled].gl-button.gl-button {
     color: var(--ide-btn-disabled-color, $gl-text-color-disabled);
 

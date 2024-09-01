@@ -238,7 +238,7 @@ $comparison-empty-state-height: 62px;
   margin-right: -5px;
 }
 
-.merge-request-details .file-finder-overlay.diff-file-finder {
+.merge-request-details .file-finder-overlay .diff-file-finder {
   position: fixed;
   z-index: 99999;
   background: $t-gray-a-24;
@@ -272,16 +272,6 @@ $comparison-empty-state-height: 62px;
   svg {
     max-width: 100%;
   }
-}
-
-.survey-slide-up-enter {
-  transform: translateY(10px);
-  opacity: 0;
-}
-
-.survey-slide-up-enter-active {
-  @apply gl-transition-all;
-  @apply gl-duration-slow;
 }
 
 .mr-compare-dropdown {

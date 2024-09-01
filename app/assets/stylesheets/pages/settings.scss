@@ -29,18 +29,6 @@
   }
 }
 
-.doorkeeper-authorize {
-  max-width: px-to-rem(500px);
-}
-
-.deploy-freeze-table {
-  @media(max-width: map-get($grid-breakpoints, lg)-1) {
-    .truncated-container {
-      justify-content: flex-end;
-    }
-  }
-}
-
 .settings-section::after {
   content: '';
   display: block;

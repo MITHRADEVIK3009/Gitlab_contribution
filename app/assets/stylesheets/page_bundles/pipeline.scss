@@ -24,80 +24,63 @@
   }
 }
 
-.build-failures {
-  .build-state {
-    padding: 20px 2px;
+.build-state {
+  padding: 20px 2px;
 
-    .stage {
-      color: var(--gray-500, $gray-500);
-      font-weight: $gl-font-weight-normal;
-      vertical-align: middle;
-    }
-  }
-
-  .build-log {
-    border: 0;
-    line-height: initial;
-  }
-
-  .build-log-row td {
-    border-top: 0;
-    border-bottom-width: 1px;
-    border-bottom-style: solid;
-    padding-top: 0;
-  }
-
-  .build-log {
-    width: 100%;
-    text-align: left;
-    margin-top: $gl-padding;
-  }
-
-  .build-actions {
-    width: 70px;
-    text-align: right;
-  }
-
-  .build-stage {
-    width: 140px;
-  }
-
-  .ci-status-icon-failed {
-    padding: 10px 0 10px 12px;
-    width: 12px + 24px; // padding-left + svg width
-  }
-
-  .build-icon svg {
-    width: 24px;
-    height: 24px;
+  .stage {
+    color: var(--gray-500, $gray-500);
+    font-weight: $gl-font-weight-normal;
     vertical-align: middle;
   }
+}
 
-  .build-state,
-  .build-log-row {
-    > td:last-child {
-      padding-right: 0;
-    }
+.build-log {
+  border: 0;
+  line-height: initial;
+}
+
+.build-log-row td {
+  border-top: 0;
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+  padding-top: 0;
+}
+
+.build-log {
+  width: 100%;
+  text-align: left;
+  margin-top: $gl-padding;
+}
+
+.ci-status-icon-failed {
+  padding: 10px 0 10px 12px;
+  width: 12px + 24px; // padding-left + svg width
+}
+
+.build-state,
+.build-log-row {
+  > td:last-child {
+    padding-right: 0;
+  }
+}
+
+@include media-breakpoint-down(sm) {
+  td:empty {
+    display: none;
   }
 
-  @include media-breakpoint-down(sm) {
-    td:empty {
-      display: none;
-    }
+  .ci-table {
+    margin-top: 2 * $gl-padding;
+  }
 
-    .ci-table {
-      margin-top: 2 * $gl-padding;
-    }
+  .build-log-container {
+    padding-top: $gl-padding;
+    padding-bottom: $gl-padding;
+  }
 
-    .build-log-container {
-      padding-top: $gl-padding;
-      padding-bottom: $gl-padding;
-    }
-
-    .build-log {
-      margin-bottom: 0;
-      margin-top: 0;
-    }
+  .build-log {
+    margin-bottom: 0;
+    margin-top: 0;
   }
 }
 
@@ -199,14 +182,6 @@
     width: 100%;
     flex: 1;
   }
-}
-
-.big-pipeline-graph-dropdown-menu {
-  @include pipeline-graph-dropdown-menu();
-  min-width: 195px;
-  left: 100%;
-  top: -10px;
-  box-shadow: 0 1px 5px $t-gray-a-24;
 }
 
 .codequality-report {

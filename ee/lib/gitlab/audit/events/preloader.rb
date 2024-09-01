@@ -22,9 +22,7 @@ module Gitlab
             relation.each do |audit_event|
               audit_event.lazy_author
               audit_event.entity
-            end
 
-            relation.each do |audit_event|
               yield(audit_event)
             end
 

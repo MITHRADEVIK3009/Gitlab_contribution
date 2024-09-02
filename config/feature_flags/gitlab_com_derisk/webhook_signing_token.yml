@@ -1,0 +1,9 @@
+---
+name: webhook_signing_token
+feature_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/19367
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/163102
+rollout_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/480633
+milestone: '17.4'
+group: group::import and integrate
+type: gitlab_com_derisk
+default_enabled: false

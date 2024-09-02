@@ -56,7 +56,8 @@ they are still not 100% standardized. You can see them below:
 CI Artifacts and LFS Objects behave differently in CE and EE. In CE they inherit the `GitlabUploader`
 while in EE they inherit the `ObjectStorage` and store files in and S3 API compatible object store.
 
-In the case of attachments for Issues, Merge Requests (MR), and Notes in Markdown, starting from GitLab 13.0, the exclusive approach of using [the hashed storage](../administration/repository_storage_paths.md), as described in the repository storage paths documentation, is adopted. Instead of the previous method where the file path was determined by the mutable variable `:project_path_with_namespace`, the hash of the project ID is now utilized.
+Attachments for issues, merge requests (MR), and notes in Markdown use
+[hashed storage](../administration/repository_storage_paths.md) with the hash of the project ID.
 
 We provide an [all-in-one Rake task](../administration/raketasks/uploads/migrate.md)
 to migrate all uploads to object storage in one go. If a new Uploader class or model

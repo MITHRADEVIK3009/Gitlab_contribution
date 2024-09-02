@@ -145,7 +145,7 @@ class WebHookService
 
   def make_request(url, basic_auth = false)
     Gitlab::HTTP.post(url,
-      body: Gitlab::Json::LimitedEncoder.encode(request_payload, limit: REQUEST_BODY_SIZE_LIMIT),
+      body: request_body,
       headers: build_custom_headers.merge(build_headers),
       verify: hook.enable_ssl_verification,
       basic_auth: basic_auth,
@@ -221,6 +221,11 @@ class WebHookService
       }
 
       headers['X-Gitlab-Token'] = Gitlab::Utils.remove_line_breaks(hook.token) if hook.token.present?
+
+      if hook.signing_token?
+        headers.merge!(Gitlab::WebHooks::RequestSigner.new(request_body, hook.signing_token).headers)
+      end
+
       headers.merge!(Gitlab::WebHooks::RecursionDetection.header(hook))
     end
   end
@@ -310,6 +315,11 @@ class WebHookService
     raise_custom_webhook_template_error!('You may be trying to access an array value, which is not supported.')
   end
   strong_memoize_attr :request_payload
+
+  def request_body
+    Gitlab::Json::LimitedEncoder.encode(request_payload, limit: REQUEST_BODY_SIZE_LIMIT)
+  end
+  strong_memoize_attr :request_body
 
   def render_custom_template(template, params)
     template.gsub(CUSTOM_TEMPLATE_INTERPOLATION_REGEX) { params.dig(*Regexp.last_match(1).split('.')) }

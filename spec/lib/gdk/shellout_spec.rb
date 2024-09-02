@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe Shellout do
+RSpec.describe GDK::Shellout do
   let(:command) { 'echo foo' }
   let(:opts) { {} }
   let(:tmp_directory) { File.realpath('/tmp') }

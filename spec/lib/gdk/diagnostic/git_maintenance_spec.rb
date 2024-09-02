@@ -8,8 +8,8 @@ RSpec.describe GDK::Diagnostic::GitMaintenance do
   before do
     stub_gdk_yaml({})
 
-    sh = instance_double(Shellout)
-    allow(Shellout).to receive(:new).with('git config --global --get-all maintenance.repo').once.and_return(sh)
+    sh = instance_double(GDK::Shellout)
+    allow(GDK::Shellout).to receive(:new).with('git config --global --get-all maintenance.repo').once.and_return(sh)
 
     allow(sh).to receive(:execute).with(display_output: false, display_error: false).and_return(sh)
     allow(sh).to receive(:read_stdout).and_return(maintenance_repos.join("\n"))

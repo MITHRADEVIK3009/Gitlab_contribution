@@ -10,7 +10,7 @@ def clone(git_clone_args)
   command = %w[git clone] + default_args + git_clone_args
 
   3.times do
-    sh = Shellout.new(command)
+    sh = GDK::Shellout.new(command)
     sh.stream
     return true if sh.success?
   end
@@ -19,7 +19,7 @@ def clone(git_clone_args)
 end
 
 def checkout(clone_dir, revision)
-  Shellout.new(%w[git -C] + [clone_dir, 'checkout', revision]).execute
+  GDK::Shellout.new(%w[git -C] + [clone_dir, 'checkout', revision]).execute
 end
 
 def main(argv)

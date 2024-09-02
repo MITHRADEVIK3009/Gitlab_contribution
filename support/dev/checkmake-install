@@ -18,10 +18,10 @@ end
 
 unless checkmake_versioned_binary.exist?
   GDK::Output.info("Installing checkmake #{checkmake_version}..")
-  Shellout.new("go install github.com/mrtazz/checkmake/cmd/checkmake@latest").stream
-  go_path = Shellout.new("go env GOPATH").run
+  GDK::Shellout.new("go install github.com/mrtazz/checkmake/cmd/checkmake@latest").stream
+  go_path = GDK::Shellout.new("go env GOPATH").run
   FileUtils.mkdir_p(dev.__bins)
   installed_binary = File.join(go_path, "bin", "checkmake")
-  Shellout.new("cp #{installed_binary} #{checkmake_versioned_binary}").stream
-  Shellout.new("ln -nfs #{checkmake_versioned_binary} #{checkmake_binary}").stream
+  GDK::Shellout.new("cp #{installed_binary} #{checkmake_versioned_binary}").stream
+  GDK::Shellout.new("ln -nfs #{checkmake_versioned_binary} #{checkmake_binary}").stream
 end

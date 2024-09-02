@@ -73,14 +73,14 @@ module Runit
   end
 
   def self.runsvdir_pid(args)
-    pgrep = Shellout.new(%w[pgrep runsvdir]).run
+    pgrep = GDK::Shellout.new(%w[pgrep runsvdir]).run
     return if pgrep.empty?
 
     pids = pgrep.split("\n").map { |str| Integer(str) }
     runsvdir_ps = "#{args.join(' ')} "
 
     pids.find do |pid|
-      Shellout.new(%W[ps -o args= -p #{pid}]).run.start_with?(runsvdir_ps)
+      GDK::Shellout.new(%W[ps -o args= -p #{pid}]).run.start_with?(runsvdir_ps)
     end
   end
 
@@ -164,7 +164,7 @@ module Runit
 
     command = ['sv', '-w', GDK.config.gdk.runit_wait_secs.to_s, cmd, *expanded_services.map(&:to_s)]
 
-    sh = Shellout.new(command, chdir: GDK.root)
+    sh = GDK::Shellout.new(command, chdir: GDK.root)
     quiet ? sh.run : sh.stream
     sh.success?
   end

@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::Update do
-  let(:sh) { instance_double(Shellout, success?: true) }
+  let(:sh) { instance_double(GDK::Shellout, success?: true) }
 
   before do
     allow(GDK::Hooks).to receive(:execute_hooks)
     allow(GDK).to receive(:make).and_return(sh)
     allow_any_instance_of(Support::Rake::DurationTracker).to receive(:print_report!)
-    allow(Shellout).to receive(:new).with(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(instance_double(Shellout, success?: true, run: 'abcdef1234'))
+    allow(GDK::Shellout).to receive(:new).with(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(
+      instance_double(GDK::Shellout, success?: true, run: 'abcdef1234')
+    )
   end
 
   describe '#run' do
@@ -30,7 +32,9 @@ RSpec.describe GDK::Command::Update do
 
         it 'runs "gdk update" with the exec syscall' do
           expect(GDK).to receive(:make).with('self-update') do
-            expect(Shellout).to receive(:new).with(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(instance_double(Shellout, success?: true, run: 'd06f00d'))
+            expect(GDK::Shellout).to receive(:new).with(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(
+              instance_double(GDK::Shellout, success?: true, run: 'd06f00d')
+            )
             sh
           end
           error = "Kernel.exec stops and replaces the current process"

@@ -49,7 +49,7 @@ RSpec.describe GDK::Command::ResetPraefectData do
   end
 
   def expect_shellout_stream(command, output: '', success: true)
-    double = instance_double(Shellout, stream: output, success?: success)
-    expect(Shellout).to receive(:new).with(command, chdir: gdk_root).and_return(double)
+    double = instance_double(GDK::Shellout, stream: output, success?: success)
+    expect(GDK::Shellout).to receive(:new).with(command, chdir: gdk_root).and_return(double)
   end
 end

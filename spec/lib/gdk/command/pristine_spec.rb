@@ -22,7 +22,7 @@ RSpec.describe GDK::Command::Pristine do
 
     context 'when all commands succeed' do
       it 'displays an informational message and returns true', :hide_stdout do
-        shellout_double = instance_double(Shellout, stream: nil, success?: true)
+        shellout_double = instance_double(GDK::Shellout, stream: nil, success?: true)
 
         # gdk_stop
         expect(Runit).to receive(:stop).with(quiet: true).and_return(true)
@@ -57,7 +57,7 @@ RSpec.describe GDK::Command::Pristine do
     end
 
     def expect_shellout_command(cmd, chdir)
-      expect(Shellout).to receive(:new).with(cmd, chdir: chdir)
+      expect(GDK::Shellout).to receive(:new).with(cmd, chdir: chdir)
     end
   end
 

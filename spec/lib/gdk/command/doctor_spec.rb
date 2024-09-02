@@ -6,7 +6,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
   # rubocop:todo RSpec/VerifiedDoubles
   let(:successful_diagnostic) { double(GDK::Diagnostic, success?: true, diagnose: nil, message: nil) }
   let(:failing_diagnostic) { double(GDK::Diagnostic, success?: false, diagnose: 'error', message: 'check failed') }
-  let(:shellout) { double(Shellout, run: nil) }
+  let(:shellout) { double(GDK::Shellout, run: nil) }
   # rubocop:enable RSpec/VerifiedDoubles
   let(:diagnostics) { [] }
   let(:warning_message) do

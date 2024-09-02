@@ -14,7 +14,7 @@ module Asdf
     end
 
     def uninstall!
-      sh = Shellout.new("asdf uninstall #{name} #{version}").execute
+      sh = GDK::Shellout.new("asdf uninstall #{name} #{version}").execute
       raise(UninstallFailedError) unless sh.success?
 
       true

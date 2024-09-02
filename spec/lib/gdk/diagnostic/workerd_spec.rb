@@ -7,9 +7,9 @@ RSpec.describe GDK::Diagnostic::Workerd do
   before do
     stub_gdk_yaml({})
 
-    allow(Shellout).to receive(:new).with(%w[ps x]).once do
+    allow(GDK::Shellout).to receive(:new).with(%w[ps x]).once do
       output = pids.map { |pid| "#{pid}   ??  S      0:01.04 #{GDK.config.gdk_root}/gitlab-http-router/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd serve" }.join("\n")
-      instance_double(Shellout, run: output)
+      instance_double(GDK::Shellout, run: output)
     end
   end
 

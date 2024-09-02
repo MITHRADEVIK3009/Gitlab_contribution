@@ -2,7 +2,7 @@
 
 RSpec.describe GDK::Postgresql do
   let(:yaml) { {} }
-  let(:shellout_mock) { double('Shellout', run: nil, try_run: '', success?: true) } # rubocop:todo RSpec/VerifiedDoubles
+  let(:shellout_mock) { double('GDK::Shellout', run: nil, try_run: '', success?: true) } # rubocop:todo RSpec/VerifiedDoubles
   let(:config) { GDK::Config.new(yaml: yaml) }
   let(:pg_data_dir) { Pathname.new('/home/git/gdk/postgresql/data') }
   let(:pg_version_file) { pg_data_dir.join('PG_VERSION') }
@@ -46,10 +46,10 @@ RSpec.describe GDK::Postgresql do
   describe '#ready?' do
     let(:error_msg) { nil }
     let(:success) { nil }
-    let(:shellout_double) { instance_double(Shellout, read_stderr: error_msg, success?: success) }
+    let(:shellout_double) { instance_double(GDK::Shellout, read_stderr: error_msg, success?: success) }
 
     before do
-      allow(Shellout).to receive(:new).with(%w[/usr/local/bin/psql --host=/home/git/gdk/postgresql --port=5432 --dbname=template1]).and_return(shellout_double)
+      allow(GDK::Shellout).to receive(:new).with(%w[/usr/local/bin/psql --host=/home/git/gdk/postgresql --port=5432 --dbname=template1]).and_return(shellout_double)
       allow(shellout_double).to receive(:try_run).and_return(shellout_double)
       allow(subject).to receive(:sleep).with(1)
     end
@@ -130,7 +130,7 @@ RSpec.describe GDK::Postgresql do
 
   describe '#db_exists?' do
     it 'calls psql with the correct arguments' do
-      expect(Shellout).to receive(:new).with(array_including('/usr/local/bin/psql', '--dbname=blaat'), any_args).and_return(shellout_mock)
+      expect(GDK::Shellout).to receive(:new).with(array_including('/usr/local/bin/psql', '--dbname=blaat'), any_args).and_return(shellout_mock)
 
       expect(subject.db_exists?('blaat')).to be_truthy
     end
@@ -138,7 +138,7 @@ RSpec.describe GDK::Postgresql do
 
   describe '#createdb' do
     it 'calls createdb' do
-      expect(Shellout).to receive(:new).with(array_including('/usr/local/bin/createdb', 'blaat'), any_args).and_return(shellout_mock)
+      expect(GDK::Shellout).to receive(:new).with(array_including('/usr/local/bin/createdb', 'blaat'), any_args).and_return(shellout_mock)
 
       subject.createdb('blaat')
     end
@@ -146,28 +146,28 @@ RSpec.describe GDK::Postgresql do
 
   describe '#in_recovery?' do
     it 'queries pg_is_in_recovery()' do
-      expect(Shellout).to receive(:new).with(array_including('/usr/local/bin/psql', '--command=SELECT pg_is_in_recovery();'), any_args).and_return(shellout_mock)
+      expect(GDK::Shellout).to receive(:new).with(array_including('/usr/local/bin/psql', '--command=SELECT pg_is_in_recovery();'), any_args).and_return(shellout_mock)
 
       subject.in_recovery?
     end
 
     it 'returns true when psql query returned true' do
       expect(shellout_mock).to receive(:try_run).and_return('t')
-      expect(Shellout).to receive(:new).and_return(shellout_mock)
+      expect(GDK::Shellout).to receive(:new).and_return(shellout_mock)
 
       expect(subject).to be_in_recovery
     end
 
     it 'returns false when psql query returned false' do
       expect(shellout_mock).to receive(:try_run).and_return('f')
-      expect(Shellout).to receive(:new).and_return(shellout_mock)
+      expect(GDK::Shellout).to receive(:new).and_return(shellout_mock)
 
       expect(subject).not_to be_in_recovery
     end
 
     it 'returns false when psql failed' do
       expect(shellout_mock).to receive(:try_run).and_return('error: could not connect to server')
-      expect(Shellout).to receive(:new).and_return(shellout_mock)
+      expect(GDK::Shellout).to receive(:new).and_return(shellout_mock)
 
       expect(subject).not_to be_in_recovery
     end
@@ -232,10 +232,10 @@ RSpec.describe GDK::Postgresql do
 
   describe '#upgrade' do
     let(:cmd) { 'support/upgrade-postgresql' }
-    let(:shellout_double) { instance_double(Shellout, success?: true) }
+    let(:shellout_double) { instance_double(GDK::Shellout, success?: true) }
 
     before do
-      allow(Shellout).to receive(:new).with(cmd).and_return(shellout_double)
+      allow(GDK::Shellout).to receive(:new).with(cmd).and_return(shellout_double)
       allow(shellout_double).to receive(:stream)
     end
 

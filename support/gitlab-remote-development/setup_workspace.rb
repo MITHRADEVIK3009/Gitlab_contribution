@@ -44,7 +44,7 @@ class SetupWorkspace
     start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     configure_gdk
 
-    success = Shellout.new('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh', chdir: ROOT_DIR).execute
+    success = GDK::Shellout.new('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh', chdir: ROOT_DIR).execute
     duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
 
     [success, duration]

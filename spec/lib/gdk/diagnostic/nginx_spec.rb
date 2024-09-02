@@ -4,11 +4,11 @@ RSpec.describe GDK::Diagnostic::Nginx do
   subject(:nginx_diagnostic) { described_class.new }
 
   let(:config) { instance_double(GDK::Config) }
-  let(:shellout) { instance_double(Shellout) }
+  let(:shellout) { instance_double(GDK::Shellout) }
 
   before do
     allow(GDK).to receive(:config).and_return(config)
-    allow(Shellout).to receive(:new).and_return(shellout)
+    allow(GDK::Shellout).to receive(:new).and_return(shellout)
     allow(config).to receive_messages(
       find_executable!: 'nginx',
       gdk_root: '/home/gdk'

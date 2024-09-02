@@ -13,7 +13,7 @@ RSpec.describe SetupWorkspace do
   let(:prompt_message) { GDK::Telemetry::PROMPT_TEXT }
 
   let(:workspace) { described_class.new }
-  let(:shellout_double) { instance_double(Shellout, success?: success) }
+  let(:shellout_double) { instance_double(GDK::Shellout, success?: success) }
 
   before do
     stub_env('SERVICE_PORT_GDK', port)
@@ -23,7 +23,7 @@ RSpec.describe SetupWorkspace do
     allow(SecureRandom).to receive(:hex).and_return(username)
     allow(Process).to receive(:clock_gettime).and_return(0, duration)
 
-    allow(Shellout).to receive(:new).with('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh').and_return(shellout_double)
+    allow(GDK::Shellout).to receive(:new).with('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh').and_return(shellout_double)
     allow(shellout_double).to receive(:execute).and_return(shellout_double)
 
     allow(workspace).to receive_messages(execute_bootstrap: [success, duration], allow_sending_telemetry?: true)

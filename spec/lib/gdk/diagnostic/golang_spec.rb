@@ -70,8 +70,8 @@ RSpec.describe GDK::Diagnostic::Golang do
   end
 
   def stub_go_get(success)
-    shellout = instance_double(Shellout, success?: success)
-    allow(Shellout).to receive(:new).with(%w[go get], chdir: '/home/git/gdk/gitlab-elasticsearch-indexer').and_return(shellout)
+    shellout = instance_double(GDK::Shellout, success?: success)
+    allow(GDK::Shellout).to receive(:new).with(%w[go get], chdir: '/home/git/gdk/gitlab-elasticsearch-indexer').and_return(shellout)
     allow(shellout).to receive(:execute).and_return(shellout)
   end
 end

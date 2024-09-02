@@ -12,8 +12,8 @@ RSpec.describe GDK::Command::Evaluate do
       allow(File).to receive(:exist?).and_call_original
       allow(File).to receive(:exist?).with("#{project_path}/README.md").and_return(true)
 
-      shellout_double = instance_double(Shellout, execute: true, success?: true)
-      expect(Shellout).to receive(:new).with("poetry run python evaluation_scripts/chat/evaluate.py --dataset #{dataset_name}", chdir: project_path).and_return(shellout_double)
+      shellout_double = instance_double(GDK::Shellout, execute: true, success?: true)
+      expect(GDK::Shellout).to receive(:new).with("poetry run python evaluation_scripts/chat/evaluate.py --dataset #{dataset_name}", chdir: project_path).and_return(shellout_double)
 
       subject.run(%w[chat])
     end

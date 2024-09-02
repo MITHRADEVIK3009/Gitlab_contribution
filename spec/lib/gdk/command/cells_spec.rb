@@ -49,7 +49,7 @@ RSpec.describe GDK::Command::Cells do
     let(:args) { %w[cell-1 config get cells.enabled] }
     let(:cell_exist) { true }
     let(:success) { true }
-    let(:sh) { instance_double(Shellout, success?: success) }
+    let(:sh) { instance_double(GDK::Shellout, success?: success) }
 
     before do
       allow_any_instance_of(CellManager).to receive(:cell_exist?).with('cell-1').and_return(cell_exist)

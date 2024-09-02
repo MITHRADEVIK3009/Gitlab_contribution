@@ -62,7 +62,7 @@ RSpec.describe GDK::Command::DebugInfo do
 
     context 'an error is raised during shellout' do
       before do
-        allow(Shellout).to receive(:new).with('uname -a', any_args).and_raise('halt and catch fire')
+        allow(GDK::Shellout).to receive(:new).with('uname -a', any_args).and_raise('halt and catch fire')
       end
 
       it 'displays the error message and continues' do
@@ -76,7 +76,7 @@ RSpec.describe GDK::Command::DebugInfo do
   def stub_shellout_response(cmd, response)
     shellout = double(run: response) # rubocop:todo RSpec/VerifiedDoubles
 
-    allow(Shellout).to receive(:new).with(cmd, any_args).and_return(shellout)
+    allow(GDK::Shellout).to receive(:new).with(cmd, any_args).and_return(shellout)
   end
 
   def expect_output(message)

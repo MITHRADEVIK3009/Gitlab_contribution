@@ -57,7 +57,11 @@ module WebHooks
 
       ps = params.require(:hook).permit(*permitted).to_h
 
-      ps.delete(:token) if action_name == 'update' && ps[:token] == WebHook::SECRET_MASK
+      if action_name == 'update'
+        ps.delete(:token) if ps[:token] == WebHook::SECRET_MASK
+        ps.delete(:signing_token) if ps[:signing_token] == WebHook::SIGNING_TOKEN_MASK
+        ps.delete(:signing_token) if ps[:signing_token].blank?
+      end
 
       ps[:url_variables] = ps[:url_variables].to_h { [_1[:key], _1[:value].presence] } if ps.key?(:url_variables)
       ps[:custom_headers] = ps[:custom_headers].to_h { [_1[:key], hook_value_from_param_or_db(_1[:key], _1[:value])] }
@@ -72,7 +76,7 @@ module WebHooks
 
     def hook_param_names
       %i[enable_ssl_verification name description token url push_events_branch_filter branch_filter_strategy
-        custom_webhook_template]
+        custom_webhook_template signing_token]
     end
 
     def destroy_hook(hook)

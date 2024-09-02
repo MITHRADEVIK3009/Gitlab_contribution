@@ -38,7 +38,7 @@ class WebHookService
   CUSTOM_TEMPLATE_INTERPOLATION_REGEX = /{{(.+?)}}/
 
   attr_accessor :hook, :data, :hook_name, :request_options
-  attr_reader :uniqueness_token, :idempotency_key
+  attr_reader :uniqueness_token, :idempotency_key, :has_signing_token_feature
 
   def self.hook_to_event(hook_name, hook = nil)
     return hook.class.name.titleize if hook.is_a?(SystemHook)
@@ -57,6 +57,7 @@ class WebHookService
       timeout: Gitlab.config.gitlab.webhook_timeout,
       allow_local_requests: hook.allow_local_requests?
     }
+    @has_signing_token_feature = Feature.enabled?(:webhook_signing_token, :instance)
   end
 
   def disabled?
@@ -143,7 +144,7 @@ class WebHookService
 
   def make_request(url, basic_auth = false)
     Gitlab::HTTP.post(url,
-      body: Gitlab::Json::LimitedEncoder.encode(request_payload, limit: REQUEST_BODY_SIZE_LIMIT),
+      body: request_body,
       headers: build_custom_headers.merge(build_headers),
       verify: hook.enable_ssl_verification,
       basic_auth: basic_auth,
@@ -219,6 +220,11 @@ class WebHookService
       }
 
       headers['X-Gitlab-Token'] = Gitlab::Utils.remove_line_breaks(hook.token) if hook.token.present?
+
+      if hook.signing_token? && has_signing_token_feature
+        headers.merge!(Gitlab::WebHooks::RequestSigner.new(request_body, hook.signing_token).headers)
+      end
+
       headers.merge!(Gitlab::WebHooks::RecursionDetection.header(hook))
     end
   end
@@ -308,6 +314,11 @@ class WebHookService
     raise JSON::ParserError, "Error while parsing rendered custom webhook template: #{e.message}"
   end
   strong_memoize_attr :request_payload
+
+  def request_body
+    Gitlab::Json::LimitedEncoder.encode(request_payload, limit: REQUEST_BODY_SIZE_LIMIT)
+  end
+  strong_memoize_attr :request_body
 
   def render_custom_template(template, params)
     template.gsub(CUSTOM_TEMPLATE_INTERPOLATION_REGEX) { params.dig(*Regexp.last_match(1).split('.')) }

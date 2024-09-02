@@ -1,6 +1,15 @@
 # frozen_string_literal: true
 
 module HooksHelper
+  def signing_token_app_data(hook)
+    {
+      param_name: 'hook[signing_token]',
+      form_selector: '.js-webhook-form',
+      initialize_signing_token: hook.new_record?.to_s,
+      existing_signing_token: hook.signing_token.present? ? WebHook::SIGNING_TOKEN_MASK : ''
+    }
+  end
+
   def webhook_form_data(hook)
     {
       url: hook.url,

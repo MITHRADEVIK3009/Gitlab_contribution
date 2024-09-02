@@ -1,0 +1,424 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`SigningTokenApp Snapshots matches snapshot after generating a new token 1`] = `
+<div
+  class="form-sizer gl-alert gl-alert-not-dismissible gl-alert-warning gl-mb-5"
+>
+  <div
+    class="gl-alert-icon-container"
+  >
+    <svg
+      aria-hidden="true"
+      class="gl-alert-icon gl-fill-current gl-icon s16"
+      data-testid="warning-icon"
+      role="img"
+    >
+      <use
+        href="file-mock#warning"
+      />
+    </svg>
+  </div>
+  <div
+    aria-live="assertive"
+    class="gl-alert-content"
+    role="alert"
+  >
+    <div
+      class="gl-alert-body"
+    >
+      <div>
+        <fieldset
+          class="form-group gl-form-group"
+          id="reference-0"
+          input-id="webhook-signing-token"
+          label="Signing token"
+        >
+          <legend
+            class="bv-no-focus-ring col-form-label pt-0"
+            id="reference-1"
+            tabindex="-1"
+          >
+            Signing token
+          </legend>
+          <div>
+            <div
+              class="input-group"
+              role="group"
+            >
+              <input
+                class="!gl-cursor-default !gl-font-monospace form-control gl-form-input input-copy-show-disc"
+                id="reference-2"
+                name="test_param"
+                readonly=""
+                type="text"
+              />
+              <div
+                class="input-group-append"
+              >
+                <button
+                  aria-label="Click to reveal"
+                  class="btn btn-default btn-icon btn-md gl-button"
+                  data-testid="toggle-visibility-button"
+                  type="button"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="gl-button-icon gl-fill-current gl-icon s16"
+                    data-testid="eye-icon"
+                    role="img"
+                  >
+                    <use
+                      href="file-mock#eye"
+                    />
+                  </svg>
+                </button>
+                <button
+                  aria-label="Copy"
+                  aria-live="polite"
+                  class="btn btn-default btn-default-secondary btn-icon btn-md gl-button"
+                  data-clipboard-handle-tooltip="false"
+                  data-clipboard-text="3c88596c5e8885db8116017eb4733ac5"
+                  data-testid="clipboard-button"
+                  id="reference-3"
+                  title="Copy"
+                  type="button"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="gl-button-icon gl-fill-current gl-icon s16"
+                    data-testid="copy-to-clipboard-icon"
+                    role="img"
+                  >
+                    <use
+                      href="file-mock#copy-to-clipboard"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+      </div>
+      A new siging token has been generated. Saving the form will invalidate any previous signing token. After the form is saved, you will no longer be able to view the signing token. Record this value and keep it secure.
+    </div>
+    <div
+      class="gl-alert-actions"
+    >
+      <button
+        class="btn btn-confirm btn-md gl-alert-action gl-button"
+        type="button"
+      >
+        <span
+          class="gl-button-text"
+        >
+          Regenerate token
+        </span>
+      </button>
+      <a
+        class="btn btn-default btn-default-secondary btn-md gl-alert-action gl-button"
+        href="https://docs.gitlab.com/ee/user/project/integrations/webhooks.html#secure-your-webhooks"
+      >
+        <span
+          class="gl-button-text"
+        >
+          Learn more
+        </span>
+      </a>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`SigningTokenApp Snapshots matches snapshot when initializing with a new token 1`] = `
+<div
+  class="form-sizer gl-alert gl-alert-info gl-alert-not-dismissible gl-mb-5"
+>
+  <div
+    class="gl-alert-icon-container"
+  >
+    <svg
+      aria-hidden="true"
+      class="gl-alert-icon gl-fill-current gl-icon s16"
+      data-testid="information-o-icon"
+      role="img"
+    >
+      <use
+        href="file-mock#information-o"
+      />
+    </svg>
+  </div>
+  <div
+    aria-live="polite"
+    class="gl-alert-content"
+    role="status"
+  >
+    <div
+      class="gl-alert-body"
+    >
+      <div>
+        <fieldset
+          class="form-group gl-form-group"
+          input-id="webhook-signing-token"
+          label="Signing token"
+        >
+          <legend
+            class="bv-no-focus-ring col-form-label pt-0"
+            tabindex="-1"
+          >
+            Signing token
+          </legend>
+          <div>
+            <div
+              class="input-group"
+              role="group"
+            >
+              <input
+                class="!gl-cursor-default !gl-font-monospace form-control gl-form-input input-copy-show-disc"
+                name="test_param"
+                readonly=""
+                type="text"
+              />
+              <div
+                class="input-group-append"
+              >
+                <button
+                  aria-label="Click to reveal"
+                  class="btn btn-default btn-icon btn-md gl-button"
+                  data-testid="toggle-visibility-button"
+                  type="button"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="gl-button-icon gl-fill-current gl-icon s16"
+                    data-testid="eye-icon"
+                    role="img"
+                  >
+                    <use
+                      href="file-mock#eye"
+                    />
+                  </svg>
+                </button>
+                <button
+                  aria-label="Copy"
+                  aria-live="polite"
+                  class="btn btn-default btn-default-secondary btn-icon btn-md gl-button"
+                  data-clipboard-handle-tooltip="false"
+                  data-clipboard-text="3c88596c5e8885db8116017eb4733ac5"
+                  data-testid="clipboard-button"
+                  id="reference-0"
+                  title="Copy"
+                  type="button"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="gl-button-icon gl-fill-current gl-icon s16"
+                    data-testid="copy-to-clipboard-icon"
+                    role="img"
+                  >
+                    <use
+                      href="file-mock#copy-to-clipboard"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+      </div>
+      A new signing token has been generated. Signing tokens are used to generate a
+      <code>
+        X-Gitlab-Signature
+      </code>
+      header for request authentication. Record this value and keep it secure.
+    </div>
+    <div
+      class="gl-alert-actions"
+    >
+      <a
+        class="btn btn-default btn-default-secondary btn-md gl-alert-action gl-button"
+        href="https://docs.gitlab.com/ee/user/project/integrations/webhooks.html#secure-your-webhooks"
+      >
+        <span
+          class="gl-button-text"
+        >
+          Learn more
+        </span>
+      </a>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`SigningTokenApp Snapshots matches snapshot when no token exists 1`] = `
+<div
+  class="form-sizer gl-alert gl-alert-info gl-alert-not-dismissible gl-mb-5"
+>
+  <div
+    class="gl-alert-icon-container"
+  >
+    <svg
+      aria-hidden="true"
+      class="gl-alert-icon gl-fill-current gl-icon s16"
+      data-testid="information-o-icon"
+      role="img"
+    >
+      <use
+        href="file-mock#information-o"
+      />
+    </svg>
+  </div>
+  <div
+    aria-live="polite"
+    class="gl-alert-content"
+    role="status"
+  >
+    <div
+      class="gl-alert-body"
+    >
+      <div>
+        <fieldset
+          class="form-group gl-form-group"
+          input-id="webhook-signing-token"
+          label="Signing token"
+        >
+          <legend
+            class="bv-no-focus-ring col-form-label pt-0"
+            tabindex="-1"
+          >
+            Signing token
+          </legend>
+          <div>
+            <div
+              class="input-group"
+              role="group"
+            >
+              <input
+                class="!gl-cursor-default !gl-font-monospace form-control gl-form-input input-copy-show-disc"
+                name="test_param"
+                readonly=""
+                type="password"
+              />
+            </div>
+          </div>
+        </fieldset>
+      </div>
+      Signing tokens are used to generate a
+      <code>
+        X-Gitlab-Signature
+      </code>
+      header for request authentication. Generate a token to secure your webhooks.
+    </div>
+    <div
+      class="gl-alert-actions"
+    >
+      <button
+        class="btn btn-confirm btn-md gl-alert-action gl-button"
+        type="button"
+      >
+        <span
+          class="gl-button-text"
+        >
+          Generate token
+        </span>
+      </button>
+      <a
+        class="btn btn-default btn-default-secondary btn-md gl-alert-action gl-button"
+        href="https://docs.gitlab.com/ee/user/project/integrations/webhooks.html#secure-your-webhooks"
+      >
+        <span
+          class="gl-button-text"
+        >
+          Learn more
+        </span>
+      </a>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`SigningTokenApp Snapshots matches snapshot with existing token 1`] = `
+<div
+  class="form-sizer gl-alert gl-alert-not-dismissible gl-alert-tip gl-mb-5"
+>
+  <div
+    class="gl-alert-icon-container"
+  >
+    <svg
+      aria-hidden="true"
+      class="gl-alert-icon gl-fill-current gl-icon s16"
+      data-testid="bulb-icon"
+      role="img"
+    >
+      <use
+        href="file-mock#bulb"
+      />
+    </svg>
+  </div>
+  <div
+    aria-live="polite"
+    class="gl-alert-content"
+    role="status"
+  >
+    <div
+      class="gl-alert-body"
+    >
+      <div>
+        <fieldset
+          class="form-group gl-form-group"
+          input-id="webhook-signing-token"
+          label="Signing token"
+        >
+          <legend
+            class="bv-no-focus-ring col-form-label pt-0"
+            tabindex="-1"
+          >
+            Signing token
+          </legend>
+          <div>
+            <div
+              class="input-group"
+              role="group"
+            >
+              <input
+                class="!gl-cursor-default !gl-font-monospace form-control gl-form-input input-copy-show-disc"
+                name="test_param"
+                readonly=""
+                type="password"
+              />
+            </div>
+          </div>
+        </fieldset>
+      </div>
+      Signing tokens are used to generate an
+      <code>
+        X-Gitlab-Signature
+      </code>
+      header for request authentication. The signing token for this webhook is set and may no longer be viewed until it is regenergated again.
+    </div>
+    <div
+      class="gl-alert-actions"
+    >
+      <button
+        class="btn btn-confirm btn-md gl-alert-action gl-button"
+        type="button"
+      >
+        <span
+          class="gl-button-text"
+        >
+          Regenerate token
+        </span>
+      </button>
+      <a
+        class="btn btn-default btn-default-secondary btn-md gl-alert-action gl-button"
+        href="https://docs.gitlab.com/ee/user/project/integrations/webhooks.html#secure-your-webhooks"
+      >
+        <span
+          class="gl-button-text"
+        >
+          Learn more
+        </span>
+      </a>
+    </div>
+  </div>
+</div>
+`;

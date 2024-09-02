@@ -1,4 +1,5 @@
 import Vue from 'vue';
+import { initSigningTokenApp } from '../signing_token';
 import WebhookFormApp from './components/webhook_form_app.vue';
 import TestDropdown from './components/test_dropdown.vue';
 
@@ -41,6 +42,9 @@ const initHookTestDropdown = (el) => {
     },
   });
 };
+
+export const initWebhookSigningToken = () =>
+  initSigningTokenApp('.js-vue-webhook-signing-token-field');
 
 export const initHookTestDropdowns = (selector = '.js-webhook-test-dropdown') =>
   document.querySelectorAll(selector).forEach(initHookTestDropdown);

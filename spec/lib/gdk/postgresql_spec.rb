@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Postgresql do
+  include ShelloutHelper
+
   let(:yaml) { {} }
   let(:shellout_mock) { double('GDK::Shellout', run: nil, try_run: '', success?: true) } # rubocop:todo RSpec/VerifiedDoubles
   let(:config) { GDK::Config.new(yaml: yaml) }
@@ -49,7 +51,7 @@ RSpec.describe GDK::Postgresql do
     let(:shellout_double) { instance_double(GDK::Shellout, read_stderr: error_msg, success?: success) }
 
     before do
-      allow(GDK::Shellout).to receive(:new).with(%w[/usr/local/bin/psql --host=/home/git/gdk/postgresql --port=5432 --dbname=template1]).and_return(shellout_double)
+      allow_gdk_shellout_command(%w[/usr/local/bin/psql --host=/home/git/gdk/postgresql --port=5432 --dbname=template1]).and_return(shellout_double)
       allow(shellout_double).to receive(:try_run).and_return(shellout_double)
       allow(subject).to receive(:sleep).with(1)
     end
@@ -130,7 +132,7 @@ RSpec.describe GDK::Postgresql do
 
   describe '#db_exists?' do
     it 'calls psql with the correct arguments' do
-      expect(GDK::Shellout).to receive(:new).with(array_including('/usr/local/bin/psql', '--dbname=blaat'), any_args).and_return(shellout_mock)
+      expect_gdk_shellout.with(array_including('/usr/local/bin/psql', '--dbname=blaat'), any_args).and_return(shellout_mock)
 
       expect(subject.db_exists?('blaat')).to be_truthy
     end
@@ -138,7 +140,7 @@ RSpec.describe GDK::Postgresql do
 
   describe '#createdb' do
     it 'calls createdb' do
-      expect(GDK::Shellout).to receive(:new).with(array_including('/usr/local/bin/createdb', 'blaat'), any_args).and_return(shellout_mock)
+      expect_gdk_shellout.with(array_including('/usr/local/bin/createdb', 'blaat'), any_args).and_return(shellout_mock)
 
       subject.createdb('blaat')
     end
@@ -146,28 +148,28 @@ RSpec.describe GDK::Postgresql do
 
   describe '#in_recovery?' do
     it 'queries pg_is_in_recovery()' do
-      expect(GDK::Shellout).to receive(:new).with(array_including('/usr/local/bin/psql', '--command=SELECT pg_is_in_recovery();'), any_args).and_return(shellout_mock)
+      expect_gdk_shellout.with(array_including('/usr/local/bin/psql', '--command=SELECT pg_is_in_recovery();'), any_args).and_return(shellout_mock)
 
       subject.in_recovery?
     end
 
     it 'returns true when psql query returned true' do
       expect(shellout_mock).to receive(:try_run).and_return('t')
-      expect(GDK::Shellout).to receive(:new).and_return(shellout_mock)
+      expect_gdk_shellout.and_return(shellout_mock)
 
       expect(subject).to be_in_recovery
     end
 
     it 'returns false when psql query returned false' do
       expect(shellout_mock).to receive(:try_run).and_return('f')
-      expect(GDK::Shellout).to receive(:new).and_return(shellout_mock)
+      expect_gdk_shellout.and_return(shellout_mock)
 
       expect(subject).not_to be_in_recovery
     end
 
     it 'returns false when psql failed' do
       expect(shellout_mock).to receive(:try_run).and_return('error: could not connect to server')
-      expect(GDK::Shellout).to receive(:new).and_return(shellout_mock)
+      expect_gdk_shellout.and_return(shellout_mock)
 
       expect(subject).not_to be_in_recovery
     end
@@ -235,7 +237,7 @@ RSpec.describe GDK::Postgresql do
     let(:shellout_double) { instance_double(GDK::Shellout, success?: true) }
 
     before do
-      allow(GDK::Shellout).to receive(:new).with(cmd).and_return(shellout_double)
+      allow_gdk_shellout_command(cmd).and_return(shellout_double)
       allow(shellout_double).to receive(:stream)
     end
 

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Project::GitWorktree do
+  include ShelloutHelper
+
   let(:worktree_path) { Pathname.new('/tmp/something') }
   let(:short_worktree_path) { "#{worktree_path.basename}/" }
   let(:default_branch) { 'main' }
@@ -220,7 +222,7 @@ RSpec.describe GDK::Project::GitWorktree do
       args[:display_output] ||= false
       args[:retry_attempts] ||= described_class::DEFAULT_RETRY_ATTEMPTS
       shellout_double = instance_double(GDK::Shellout, success?: success, read_stdout: stdout, read_stderr: stderr)
-      expect(GDK::Shellout).to receive(:new).with(command, chdir: worktree_path).and_return(shellout_double)
+      expect_gdk_shellout_command(command, chdir: worktree_path).and_return(shellout_double)
       expect(shellout_double).to receive(:execute).with(**args).and_return(shellout_double)
       shellout_double
     end

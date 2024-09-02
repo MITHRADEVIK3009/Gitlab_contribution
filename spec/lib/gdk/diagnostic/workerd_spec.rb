@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Diagnostic::Workerd do
+  include ShelloutHelper
+
   let(:maintenance_repos) { [] }
   let(:pids) { [] }
 
   before do
     stub_gdk_yaml({})
 
-    allow(GDK::Shellout).to receive(:new).with(%w[ps x]).once do
+    allow_gdk_shellout_command(%w[ps x]).once do
       output = pids.map { |pid| "#{pid}   ??  S      0:01.04 #{GDK.config.gdk_root}/gitlab-http-router/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd serve" }.join("\n")
       instance_double(GDK::Shellout, run: output)
     end

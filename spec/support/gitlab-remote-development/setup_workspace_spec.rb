@@ -3,6 +3,8 @@
 require_relative '../../../support/gitlab-remote-development/setup_workspace'
 
 RSpec.describe SetupWorkspace do
+  include ShelloutHelper
+
   let(:hostname) { 'test-hostname' }
   let(:ip_address) { '10.1.2.3' }
   let(:port) { 3000 }
@@ -23,7 +25,7 @@ RSpec.describe SetupWorkspace do
     allow(SecureRandom).to receive(:hex).and_return(username)
     allow(Process).to receive(:clock_gettime).and_return(0, duration)
 
-    allow(GDK::Shellout).to receive(:new).with('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh').and_return(shellout_double)
+    allow_gdk_shellout_command('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh').and_return(shellout_double)
     allow(shellout_double).to receive(:execute).and_return(shellout_double)
 
     allow(workspace).to receive_messages(execute_bootstrap: [success, duration], allow_sending_telemetry?: true)

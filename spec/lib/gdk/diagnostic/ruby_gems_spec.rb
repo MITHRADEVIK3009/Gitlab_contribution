@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Diagnostic::RubyGems do
+  include ShelloutHelper
+
   let(:allow_gem_not_installed) { nil }
   let(:bundle_check_ok) { nil }
 
@@ -134,7 +136,7 @@ RSpec.describe GDK::Diagnostic::RubyGems do
   def stub_shellout(cmd, success)
     shellout_double = instance_double(GDK::Shellout, success?: success)
 
-    allow(GDK::Shellout).to receive(:new).with(cmd, chdir: '/home/git/gdk/gitlab').and_return(shellout_double)
+    allow_gdk_shellout_command(cmd, chdir: '/home/git/gdk/gitlab').and_return(shellout_double)
     allow(shellout_double).to receive(:execute).with(display_output: false, display_error: false).and_return(shellout_double)
 
     shellout_double

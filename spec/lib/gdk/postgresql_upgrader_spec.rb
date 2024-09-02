@@ -3,6 +3,8 @@
 require 'gdk/postgresql_upgrader'
 
 RSpec.describe GDK::PostgresqlUpgrader do
+  include ShelloutHelper
+
   let(:target_version) { 14 }
 
   subject { described_class.new(target_version) }
@@ -38,8 +40,8 @@ RSpec.describe GDK::PostgresqlUpgrader do
 
         shellout_double = instance_double(GDK::Shellout, try_run: '', exit_code: 0)
 
-        allow(GDK::Shellout).to receive(:new).with(anything).and_return(shellout_double)
-        allow(GDK::Shellout).to receive(:new).with(%w[asdf list postgres]).and_return(version_list_double)
+        allow_gdk_shellout_command(anything).and_return(shellout_double)
+        allow_gdk_shellout_command(%w[asdf list postgres]).and_return(version_list_double)
       end
 
       describe '#bin_path' do
@@ -60,9 +62,10 @@ RSpec.describe GDK::PostgresqlUpgrader do
         context 'when asdf fails' do
           before do
             shellout_err = instance_double(GDK::Shellout, try_run: 'something went wrong', exit_code: 1)
-            allow(GDK::Shellout).to receive(:new).with(%w[asdf list postgres]).and_return(shellout_err)
+            allow_gdk_shellout_command(%w[asdf list postgres]).and_return(shellout_err)
+
             shellout_pg = instance_double(GDK::Shellout, run: '/home/on/the/range/.local/share/mise/installs/postgres/14.9/bin', exit_code: 0)
-            allow(GDK::Shellout).to receive(:new).with(%w[pg_config --bindir], chdir: GDK.root).and_return(shellout_pg)
+            allow_gdk_shellout_command(%w[pg_config --bindir], chdir: GDK.root).and_return(shellout_pg)
           end
 
           it 'returns the output of `pg_config --bindir`' do

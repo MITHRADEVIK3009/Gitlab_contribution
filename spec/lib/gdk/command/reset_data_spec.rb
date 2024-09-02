@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::ResetData do
+  include ShelloutHelper
+
   let!(:root) { GDK.root }
   let!(:backup_base_dir) { root.join('.backups') }
 
@@ -172,7 +174,7 @@ RSpec.describe GDK::Command::ResetData do
       allow(git_repositories_data_directory).to receive(:exist?).and_return(true)
 
       shellout_double = instance_double(GDK::Shellout, try_run: '', success?: true)
-      expect(GDK::Shellout).to receive(:new).with('git restore repositories', chdir: root).and_return(shellout_double)
+      expect_gdk_shellout_command('git restore repositories', chdir: root).and_return(shellout_double)
     end
 
     def stub_git_repository_storages_data_move

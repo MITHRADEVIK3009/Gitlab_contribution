@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe Asdf::ToolVersion do
+  include ShelloutHelper
+
   let(:name) { 'golang' }
   let(:version) { '1.17.2' }
 
@@ -23,7 +25,7 @@ RSpec.describe Asdf::ToolVersion do
     let(:shellout_double) { instance_double(GDK::Shellout, success?: success) }
 
     before do
-      allow(GDK::Shellout).to receive(:new).with("asdf uninstall #{name} #{version}").and_return(shellout_double)
+      allow_gdk_shellout_command("asdf uninstall #{name} #{version}").and_return(shellout_double)
       allow(shellout_double).to receive(:execute).and_return(shellout_double)
     end
 

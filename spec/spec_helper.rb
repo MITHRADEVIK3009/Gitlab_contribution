@@ -18,6 +18,10 @@ require_relative '../lib/gdk/task_helpers'
 require 'rake'
 require "active_support/concern"
 
+# Autoload helpers
+autoload :MeasureHelper, 'helpers/measure_helper'
+autoload :ShelloutHelper, 'helpers/shellout_helper'
+
 # Load spec support code
 Dir['spec/spec_support/**/*.rb'].each { |f| load f }
 

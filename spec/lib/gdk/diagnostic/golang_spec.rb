@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Diagnostic::Golang do
+  include ShelloutHelper
+
   describe '#success?' do
     let(:go_get_success) { nil }
 
@@ -71,7 +73,7 @@ RSpec.describe GDK::Diagnostic::Golang do
 
   def stub_go_get(success)
     shellout = instance_double(GDK::Shellout, success?: success)
-    allow(GDK::Shellout).to receive(:new).with(%w[go get], chdir: '/home/git/gdk/gitlab-elasticsearch-indexer').and_return(shellout)
+    allow_gdk_shellout_command(%w[go get], chdir: '/home/git/gdk/gitlab-elasticsearch-indexer').and_return(shellout)
     allow(shellout).to receive(:execute).and_return(shellout)
   end
 end

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::TestURL do
+  include ShelloutHelper
+
   let(:commit_sha) { 'abc123' }
   let(:default_url) { 'http://127.0.0.1:3000/users/sign_in' }
   let(:tmp_gitlab_dir) { Dir.mktmpdir('gitlab-path') }
@@ -65,7 +67,7 @@ RSpec.describe GDK::TestURL do
 
       it 'calls #store_gitlab_commit_sha which writes into a file' do
         shellout_double = instance_double(GDK::Shellout)
-        expect(GDK::Shellout).to receive(:new).with('git rev-parse HEAD', chdir: tmp_gitlab_dir).and_return(shellout_double)
+        expect_gdk_shellout_command('git rev-parse HEAD', chdir: tmp_gitlab_dir).and_return(shellout_double)
         allow(shellout_double).to receive(:run).and_return(commit_sha)
 
         allow(File).to receive(:write)

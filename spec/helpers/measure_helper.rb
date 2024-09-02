@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 module MeasureHelper
+  include ShelloutHelper
+
   RSpec.shared_examples 'it checks if Docker and GDK are running' do |args|
     context "when Docker isn't installed or running" do
       let(:docker_running) { false }
@@ -58,10 +60,10 @@ module MeasureHelper
                          end
 
         shellout_docker_run_double = instance_double(GDK::Shellout, stream: '', success?: true)
-        expect(GDK::Shellout).to receive(:new).with(docker_command).and_return(shellout_docker_run_double)
+        expect_gdk_shellout_command(docker_command).and_return(shellout_docker_run_double)
 
         shellout_open_double = instance_double(GDK::Shellout, run: true, success?: true)
-        expect(GDK::Shellout).to receive(:new).with("open ./#{report_file_path}/index.html").and_return(shellout_open_double)
+        expect_gdk_shellout_command("open ./#{report_file_path}/index.html").and_return(shellout_open_double)
 
         subject.run(args)
       end
@@ -80,12 +82,12 @@ module MeasureHelper
 
   def stub_git_rev_parse(branch_name:)
     shellout_double = instance_double(GDK::Shellout, run: branch_name)
-    allow(GDK::Shellout).to receive(:new).with('git rev-parse --abbrev-ref HEAD', chdir: GDK.config.gitlab.dir).and_return(shellout_double)
+    allow_gdk_shellout_command('git rev-parse --abbrev-ref HEAD', chdir: GDK.config.gitlab.dir).and_return(shellout_double)
   end
 
   def stub_docker_check(is_running:)
     shellout_double = instance_double(GDK::Shellout, run: true, success?: is_running)
-    allow(GDK::Shellout).to receive(:new).with('docker info').and_return(shellout_double)
+    allow_gdk_shellout_command('docker info').and_return(shellout_double)
   end
 
   def stub_gdk_check(is_running:)

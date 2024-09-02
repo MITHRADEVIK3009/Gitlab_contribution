@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Diagnostic::Postgresql do
+  include ShelloutHelper
+
   let(:tmp_path) { Dir.mktmpdir('gdk-path') }
   let(:pg_bin_dir) { tmp_path }
   let(:psql) { File.join(pg_bin_dir, 'psql') }
@@ -310,7 +312,7 @@ RSpec.describe GDK::Diagnostic::Postgresql do
 
   def stub_shellout(command, result, success: true)
     shellout = instance_double(GDK::Shellout, read_stdout: result, success?: success)
-    allow(GDK::Shellout).to receive(:new).with(command).and_return(shellout)
+    allow_gdk_shellout_command(command).and_return(shellout)
     allow(shellout).to receive(:execute).and_return(shellout)
   end
 

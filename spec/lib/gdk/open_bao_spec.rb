@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-require 'spec_helper'
-
 RSpec.describe GDK::OpenBao do
+  include ShelloutHelper
+
   let(:mock_shellout) { instance_double(GDK::Shellout, run: output) }
 
   subject(:open_bao) { described_class.new }
 
   before do
-    allow(GDK::Shellout).to receive(:new).and_return(mock_shellout)
+    allow_gdk_shellout.and_return(mock_shellout)
     allow(mock_shellout).to receive(:run)
     allow(mock_shellout).to receive(:execute)
     allow(GDK::Output).to receive(:puts)
@@ -52,7 +52,7 @@ RSpec.describe GDK::OpenBao do
       end
 
       it 'does not initialize the server' do
-        expect(GDK::Shellout).not_to receive(:new).with('bao operator init')
+        expect_no_gdk_shellout.with('bao operator init')
 
         initialize_server
       end
@@ -200,8 +200,9 @@ RSpec.describe GDK::OpenBao do
   private
 
   def expect_shellout(cmd, args, output: '')
-    sh = instance_double(GDK::Shellout, run: output)
-    allow(sh).to receive(:read_stderr).and_return('')
-    expect(GDK::Shellout).to receive(:new).with(cmd, args).and_return(sh)
+    shellout_double = instance_double(GDK::Shellout, run: output)
+    allow(shellout_double).to receive(:read_stderr).and_return('')
+
+    expect_gdk_shellout_command(cmd, args).and_return(shellout_double)
   end
 end

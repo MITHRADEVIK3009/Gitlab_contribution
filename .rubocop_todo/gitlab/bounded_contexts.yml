@@ -2939,7 +2939,7 @@ Gitlab/BoundedContexts:
     - 'ee/app/models/ee/vulnerability.rb'
     - 'ee/app/models/ee/wiki.rb'
     - 'ee/app/models/ee/work_item.rb'
-    - 'ee/app/models/elastic/group_index_status.rb'
+    - 'ee/app/models/search/elastic/group_index_status.rb'
     - 'ee/app/models/elastic/index_setting.rb'
     - 'ee/app/models/elastic/migration_record.rb'
     - 'ee/app/models/elastic/reindexing_slice.rb'

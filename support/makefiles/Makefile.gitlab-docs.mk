@@ -10,23 +10,9 @@ export ROLLUP_OPTIONS = --silent
 make_docs = $(Q)make -C ${gitlab_docs_dir}
 
 ifeq ($(gitlab_docs_enabled),true)
-gitlab-docs-setup: gitlab-docs/.git gitlab-runner omnibus-gitlab charts-gitlab gitlab-operator gitlab-docs-deps
+gitlab-docs-setup: gitlab-docs/.git gitlab-runner-setup omnibus-gitlab charts-gitlab gitlab-operator gitlab-docs-deps
 else
 gitlab-docs-setup:
-	@true
-endif
-
-ifeq ($(gitlab_runner_enabled),true)
-gitlab-runner: gitlab-runner/.git
-else
-gitlab-runner:
-	@true
-endif
-
-ifeq ($(gitlab_runner_enabled),true)
-gitlab-runner-pull: gitlab-runner/.git/pull
-else
-gitlab-runner-pull:
 	@true
 endif
 
@@ -81,16 +67,6 @@ gitlab-docs/.git/pull: gitlab-docs/.git
 	@echo "Updating gitlab-org/gitlab-docs"
 	@echo "${DIVIDER}"
 	$(Q)support/component-git-update gitlab_docs "${gitlab_docs_clone_dir}" main main
-
-gitlab-runner/.git:
-	$(Q)support/component-git-clone ${git_params} ${gitlab_runner_repo} gitlab-runner
-
-gitlab-runner/.git/pull: gitlab-runner/.git
-	@echo
-	@echo "${DIVIDER}"
-	@echo "Updating gitlab-org/gitlab-runner"
-	@echo "${DIVIDER}"
-	$(Q)support/component-git-update gitlab_runner "${gitlab_runner_clone_dir}" main main
 
 omnibus-gitlab/.git:
 	$(Q)support/component-git-clone ${git_params} ${omnibus_gitlab_repo} omnibus-gitlab
@@ -161,7 +137,7 @@ gitlab-docs-update:
 endif
 
 .PHONY: gitlab-docs-update-run
-gitlab-docs-update-run: gitlab-docs/.git/pull gitlab-runner-pull omnibus-gitlab-pull charts-gitlab-pull gitlab-operator-pull gitlab-docs-deps gitlab-docs-build
+gitlab-docs-update-run: gitlab-docs/.git/pull gitlab-runner-update omnibus-gitlab-pull charts-gitlab-pull gitlab-operator-pull gitlab-docs-deps gitlab-docs-build
 
 # Internal links and anchors checks for documentation
 ifeq ($(gitlab_docs_enabled),true)

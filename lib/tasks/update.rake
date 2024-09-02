@@ -58,5 +58,6 @@ namespace :update do
     make:pgvector-update
     make:zoekt-update
     make:openbao-update
+    make:gitlab-runner-update
   ]
 end

@@ -54,7 +54,7 @@ module Search
 
     def clear_index_status
       IndexStatus.delete_all
-      ::Elastic::GroupIndexStatus.delete_all
+      ::Search::Elastic::GroupIndexStatus.delete_all
       logger.info(Rainbow('Index status has been reset').green)
     end
 

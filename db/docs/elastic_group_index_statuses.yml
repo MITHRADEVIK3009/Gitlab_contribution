@@ -1,7 +1,7 @@
 ---
 table_name: elastic_group_index_statuses
 classes:
-- Elastic::GroupIndexStatus
+- Search::Elastic::GroupIndexStatus
 feature_categories:
 - global_search
 description: Table for tracking Advanced Search indexing statuses for groups

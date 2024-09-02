@@ -290,7 +290,7 @@ module Gitlab
         when Project
           @index_status ||= IndexStatus.safe_find_or_create_by!(project_id: project.id)
         when Group
-          @index_status ||= ::Elastic::GroupIndexStatus.safe_find_or_create_by!(namespace_id: group.id)
+          @index_status ||= ::Search::Elastic::GroupIndexStatus.safe_find_or_create_by!(namespace_id: group.id)
         end
 
         attributes = if index_wiki?

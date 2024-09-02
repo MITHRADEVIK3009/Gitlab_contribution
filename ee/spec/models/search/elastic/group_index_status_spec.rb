@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Elastic::GroupIndexStatus, feature_category: :global_search do
+RSpec.describe Search::Elastic::GroupIndexStatus, feature_category: :global_search do
   subject(:index_status) { described_class.new }
 
   describe 'validations' do

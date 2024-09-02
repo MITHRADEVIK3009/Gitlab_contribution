@@ -878,8 +878,8 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
   end
 
   describe '#clear_index_status' do
-    it 'deletes all records for Elastic::GroupIndexStatus and IndexStatus tables' do
-      expect(Elastic::GroupIndexStatus).to receive(:delete_all)
+    it 'deletes all records for Search::Elastic::GroupIndexStatus and IndexStatus tables' do
+      expect(Search::Elastic::GroupIndexStatus).to receive(:delete_all)
       expect(IndexStatus).to receive(:delete_all)
 
       expect(logger).to receive(:info).with(/Index status has been reset/)

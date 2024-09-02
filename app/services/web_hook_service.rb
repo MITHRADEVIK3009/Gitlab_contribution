@@ -222,7 +222,7 @@ class WebHookService
 
       headers['X-Gitlab-Token'] = Gitlab::Utils.remove_line_breaks(hook.token) if hook.token.present?
 
-      if hook.signing_token?
+      if hook.signing_token? && Feature.enabled?(:webhook_signing_token, hook.parent)
         headers.merge!(Gitlab::WebHooks::RequestSigner.new(request_body, hook.signing_token).headers)
       end
 

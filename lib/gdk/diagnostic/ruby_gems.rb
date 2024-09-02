@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'shellout'
-
 module GDK
   module Diagnostic
     class RubyGems < Base

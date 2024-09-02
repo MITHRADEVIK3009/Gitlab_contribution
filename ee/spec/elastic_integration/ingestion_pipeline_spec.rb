@@ -7,14 +7,14 @@ RSpec.describe 'Elastic Ingestion Pipeline', :sidekiq_inline, feature_category: 
   let_it_be(:project) { create(:project, maintainers: user) }
 
   let(:project_routing) { "project_#{project.id}" }
-  let(:logger) { ::Gitlab::Elasticsearch::Logger.build }
+  let(:logger) { ::Gitlab::Search::Elastic::Logger.build }
   let(:bulk_indexer) { ::Gitlab::Elastic::BulkIndexer.new(logger: logger) }
   let(:bookkeeping_service) { ::Elastic::ProcessBookkeepingService }
   let(:client) { Gitlab::Elastic::Helper.default.client }
 
   before do
     allow(::Gitlab::Elastic::BulkIndexer).to receive(:new).and_return(bulk_indexer)
-    allow(::Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger)
+    allow(::Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger)
     allow(::Gitlab::Elastic::Client).to receive(:build).and_return(client)
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
     ensure_elasticsearch_index!

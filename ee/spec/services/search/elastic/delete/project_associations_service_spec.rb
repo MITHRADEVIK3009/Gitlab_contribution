@@ -28,12 +28,12 @@ RSpec.describe ::Search::Elastic::Delete::ProjectAssociationsService, :elastic_h
 
       context 'when there is a failure in delete' do
         let(:client) { instance_double(::Gitlab::Search::Client) }
-        let(:logger) { ::Gitlab::Elasticsearch::Logger.build }
+        let(:logger) { ::Gitlab::Search::Elastic::Logger.build }
 
         before do
           allow(::Gitlab::Search::Client).to receive(:new).and_return(client)
           allow(client).to receive(:delete_by_query).and_return({ 'failure' => ['failed'] })
-          allow(::Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger)
+          allow(::Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger)
         end
 
         it 'logs the error' do

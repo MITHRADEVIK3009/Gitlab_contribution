@@ -8,7 +8,7 @@ RSpec.describe Gitlab::Elastic::BulkIndexer, :elastic, :clean_gitlab_redis_share
   let_it_be(:other_issue) { create(:issue, project: issue.project) }
 
   let(:project) { issue.project }
-  let(:logger) { ::Gitlab::Elasticsearch::Logger.build }
+  let(:logger) { ::Gitlab::Search::Elastic::Logger.build }
   let(:es_client) { indexer.client }
   let(:issue_as_ref) { ref(issue) }
   let(:issue_as_json_with_times) { issue.__elasticsearch__.as_indexed_json }

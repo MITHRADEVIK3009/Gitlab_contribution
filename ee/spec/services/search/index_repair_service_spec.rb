@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe ::Search::IndexRepairService, feature_category: :global_search do
   include EE::GeoHelpers
 
-  let(:logger) { instance_double(::Gitlab::Elasticsearch::Logger) }
+  let(:logger) { instance_double(::Gitlab::Search::Elastic::Logger) }
   let(:client) { instance_double(::Gitlab::Search::Client) }
 
   let_it_be(:project) { create(:project, :repository) }

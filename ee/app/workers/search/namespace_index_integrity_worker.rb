@@ -52,7 +52,7 @@ module Search
     private
 
     def logger
-      @logger ||= ::Gitlab::Elasticsearch::Logger.build
+      @logger ||= ::Gitlab::Search::Elastic::Logger.build
     end
   end
 end

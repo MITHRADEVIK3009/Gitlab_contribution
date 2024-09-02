@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Elastic::Migration, :elastic do
-  let(:logger) { double('Gitlab::Elasticsearch::Logger') }
+  let(:logger) { double('Gitlab::Search::Elastic::Logger') }
   let(:migration_class) do
     Class.new(described_class) do
       def migrate
@@ -19,7 +19,7 @@ RSpec.describe Elastic::Migration, :elastic do
   let(:bare_migration) { described_class.new(version) }
 
   before do
-    allow(::Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger)
+    allow(::Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger)
   end
 
   describe '#migrate' do

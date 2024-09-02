@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe ElasticCommitIndexerWorker, feature_category: :global_search do
   let_it_be(:project) { create(:project, :repository) }
 
-  let(:logger_double) { instance_double(Gitlab::Elasticsearch::Logger) }
+  let(:logger_double) { instance_double(Gitlab::Search::Elastic::Logger) }
 
   subject(:worker) { described_class.new }
 
@@ -54,7 +54,7 @@ RSpec.describe ElasticCommitIndexerWorker, feature_category: :global_search do
         allow(indexer).to receive(:run).and_return(true)
       end
 
-      expect(Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger_double.as_null_object)
+      expect(Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger_double.as_null_object)
 
       expect(logger_double).to receive(:info).with(
         project_id: project.id,

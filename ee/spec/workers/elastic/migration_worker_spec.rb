@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe Elastic::MigrationWorker, :elastic_clean, feature_category: :global_search do
   subject { described_class.new }
 
-  let(:logger) { ::Gitlab::Elasticsearch::Logger.build }
+  let(:logger) { ::Gitlab::Search::Elastic::Logger.build }
 
   describe '#perform' do
     context 'Feature Flag `elastic_migration_worker` is disabled' do
@@ -51,7 +51,7 @@ RSpec.describe Elastic::MigrationWorker, :elastic_clean, feature_category: :glob
       before do
         stub_ee_application_setting(elasticsearch_indexing: true)
         allow(Search::ClusterHealthCheck::Elastic).to receive(:healthy?).and_return(false)
-        allow(::Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger)
+        allow(::Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger)
       end
 
       it 'raises an error and does not execute migration' do
@@ -129,7 +129,7 @@ RSpec.describe Elastic::MigrationWorker, :elastic_clean, feature_category: :glob
             allow(migration).to receive(:retry_on_failure?).and_return(true)
             allow(migration).to receive(:max_attempts).and_return(2)
             allow(migration).to receive(:migrate).and_raise(StandardError)
-            allow(::Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger)
+            allow(::Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger)
           end
 
           it 'increases previous_attempts on failure' do

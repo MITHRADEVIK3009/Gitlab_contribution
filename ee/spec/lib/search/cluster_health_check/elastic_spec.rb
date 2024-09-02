@@ -6,12 +6,12 @@ RSpec.describe Search::ClusterHealthCheck::Elastic, feature_category: :global_se
   let(:helper) { Gitlab::Elastic::Helper.new }
   let(:client) { helper.client }
   let(:instance) { described_class.new }
-  let(:logger) { ::Gitlab::Elasticsearch::Logger.build }
+  let(:logger) { ::Gitlab::Search::Elastic::Logger.build }
 
   before do
     allow(Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
     allow(described_class).to receive(:instance).and_return(instance)
-    allow(::Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger)
+    allow(::Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger)
   end
 
   describe '.healthy?', :clean_gitlab_redis_cache do

@@ -57,7 +57,7 @@ module Elastic
       end
 
       def logger
-        ::Gitlab::Elasticsearch::Logger.build
+        ::Gitlab::Search::Elastic::Logger.build
       end
     end
 

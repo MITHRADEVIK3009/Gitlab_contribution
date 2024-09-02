@@ -310,7 +310,7 @@ module Gitlab
       end
 
       def logger
-        @logger ||= ::Gitlab::Elasticsearch::Logger.build
+        @logger ||= ::Gitlab::Search::Elastic::Logger.build
       end
 
       def migration_finished?(name)

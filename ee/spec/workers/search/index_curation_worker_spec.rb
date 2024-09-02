@@ -8,7 +8,7 @@ RSpec.describe Search::IndexCurationWorker, feature_category: :global_search do
 
   let(:curator) { ::Gitlab::Search::IndexCurator }
   let(:settings) { subject.curator_settings }
-  let(:logger) { ::Gitlab::Elasticsearch::Logger.build }
+  let(:logger) { ::Gitlab::Search::Elastic::Logger.build }
 
   describe '#curator_settings' do
     let(:standalone_index_types) { %w[commits issues merge_requests notes users wikis projects epics work_items] }
@@ -98,8 +98,8 @@ RSpec.describe Search::IndexCurationWorker, feature_category: :global_search do
   end
 
   describe '#logger' do
-    it 'logs with Gitlab::Elasticsearch::Logger' do
-      expect(subject.send(:logger)).to be_a Gitlab::Elasticsearch::Logger
+    it 'logs with Gitlab::Search::Elastic::Logger' do
+      expect(subject.send(:logger)).to be_a Gitlab::Search::Elastic::Logger
     end
   end
 end

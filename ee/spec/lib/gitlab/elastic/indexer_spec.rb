@@ -581,10 +581,10 @@ RSpec.describe Gitlab::Elastic::Indexer, feature_category: :global_search do
   end
 
   context 'when project no longer exists in database' do
-    let(:logger_double) { instance_double(Gitlab::Elasticsearch::Logger) }
+    let(:logger_double) { instance_double(Gitlab::Search::Elastic::Logger) }
 
     before do
-      allow(Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger_double)
+      allow(Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger_double)
       allow(indexer).to receive(:run_indexer!) { Project.where(id: project.id).delete_all }
       allow(indexer).to receive(:purge_unreachable_commits_from_index?).and_return(false)
       allow(logger_double).to receive(:debug)
@@ -606,10 +606,10 @@ RSpec.describe Gitlab::Elastic::Indexer, feature_category: :global_search do
   end
 
   context 'when IndexStatus.safe_find_or_create_by! throws an InvalidForeignKey exception' do
-    let(:logger_double) { instance_double(Gitlab::Elasticsearch::Logger) }
+    let(:logger_double) { instance_double(Gitlab::Search::Elastic::Logger) }
 
     before do
-      allow(Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger_double)
+      allow(Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger_double)
       allow(indexer).to receive(:run_indexer!)
       allow(indexer).to receive(:purge_unreachable_commits_from_index?).and_return(false)
       allow(logger_double).to receive(:debug)

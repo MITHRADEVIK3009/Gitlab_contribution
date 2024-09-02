@@ -246,7 +246,7 @@ module Gitlab
       end
 
       def logger
-        @logger ||= settings[:debug] ? ::Logger.new($stdout) : ::Gitlab::Elasticsearch::Logger.build
+        @logger ||= settings[:debug] ? ::Logger.new($stdout) : ::Gitlab::Search::Elastic::Logger.build
       end
     end
   end

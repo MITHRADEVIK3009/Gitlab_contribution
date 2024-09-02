@@ -8,7 +8,7 @@ RSpec.describe Gitlab::Search::IndexCurator, feature_category: :global_search do
   let(:settings) { { dry_run: false } }
   let(:client) { Gitlab::Search::Client.new }
   let(:stubbed_helper) { instance_double(::Gitlab::Elastic::Helper) }
-  let(:stubbed_logger) { instance_double(::Gitlab::Elasticsearch::Logger) }
+  let(:stubbed_logger) { instance_double(::Gitlab::Search::Elastic::Logger) }
 
   let(:index_info) do
     { "health" => "yellow",

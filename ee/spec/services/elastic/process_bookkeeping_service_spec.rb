@@ -331,10 +331,10 @@ RSpec.describe Elastic::ProcessBookkeepingService,
     end
 
     context 'logging' do
-      let(:logger_double) { instance_double(Gitlab::Elasticsearch::Logger) }
+      let(:logger_double) { instance_double(Gitlab::Search::Elastic::Logger) }
 
       before do
-        allow(Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger_double.as_null_object)
+        allow(Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger_double.as_null_object)
       end
 
       it 'logs the time it takes to flush the bulk indexer' do

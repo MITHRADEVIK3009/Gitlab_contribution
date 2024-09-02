@@ -6,12 +6,12 @@ RSpec.describe ElasticWikiIndexerWorker, feature_category: :global_search do
   describe '#perform' do
     subject(:worker) { described_class.new }
 
-    let(:logger_double) { instance_double(Gitlab::Elasticsearch::Logger) }
+    let(:logger_double) { instance_double(Gitlab::Search::Elastic::Logger) }
 
     let_it_be(:project) { create(:project, :repository) }
 
     before do
-      allow(Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger_double.as_null_object)
+      allow(Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger_double.as_null_object)
     end
 
     context 'when ES is disabled' do
@@ -55,7 +55,7 @@ RSpec.describe ElasticWikiIndexerWorker, feature_category: :global_search do
               expect_next_instance_of(Gitlab::Elastic::Indexer, project, { wiki: true, force: true }) do |indexer|
                 expect(indexer).to receive(:run).and_return(true)
               end
-              expect(Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger_double.as_null_object)
+              expect(Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger_double.as_null_object)
               expect(logger_double).to receive(:info)
               expect(Gitlab::Metrics::GlobalSearchIndexingSlis).to receive(:record_apdex)
               worker.perform(project.id, project.class.name, { force: true })
@@ -67,7 +67,7 @@ RSpec.describe ElasticWikiIndexerWorker, feature_category: :global_search do
               expect_next_instance_of(Gitlab::Elastic::Indexer, project, { wiki: true, force: false }) do |indexer|
                 expect(indexer).to receive(:run).and_return(true)
               end
-              expect(Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger_double.as_null_object)
+              expect(Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger_double.as_null_object)
               expect(logger_double).to receive(:info)
               expect(Gitlab::Metrics::GlobalSearchIndexingSlis).to receive(:record_apdex)
               worker.perform(project.id, project.class.name)
@@ -100,7 +100,7 @@ RSpec.describe ElasticWikiIndexerWorker, feature_category: :global_search do
             expect_next_instance_of(Gitlab::Elastic::Indexer) do |indexer|
               expect(indexer).to receive(:run).and_return(true)
             end
-            expect(Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger_double.as_null_object)
+            expect(Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger_double.as_null_object)
             expect(logger_double).to receive(:info)
             expect(Gitlab::Metrics::GlobalSearchIndexingSlis).to receive(:record_apdex)
             worker.perform(group.id, group.class.name)
@@ -113,7 +113,7 @@ RSpec.describe ElasticWikiIndexerWorker, feature_category: :global_search do
 
         it 'does not run Gitlab::Elastic::Indexer, performs error logging and does not perform metrics log' do
           expect(Gitlab::Elastic::Indexer).not_to receive(:new)
-          expect(Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger_double.as_null_object)
+          expect(Gitlab::Search::Elastic::Logger).to receive(:build).and_return(logger_double.as_null_object)
           expect(logger_double).to receive(:error).with(container_id: user.id, container_type: user.class.name,
             message: 'ElasticWikiIndexerWorker only accepts Project and Group')
           expect(logger_double).not_to receive(:info)

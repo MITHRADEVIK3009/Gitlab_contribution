@@ -25,7 +25,7 @@ module Search
         private
 
         def logger
-          @logger ||= ::Gitlab::Elasticsearch::Logger.build
+          @logger ||= ::Gitlab::Search::Elastic::Logger.build
         end
 
         def work_item_index_available?

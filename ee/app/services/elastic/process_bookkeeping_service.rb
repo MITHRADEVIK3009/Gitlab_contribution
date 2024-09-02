@@ -99,7 +99,7 @@ module Elastic
 
       def logger
         # build already caches the logger via request store
-        ::Gitlab::Elasticsearch::Logger.build
+        ::Gitlab::Search::Elastic::Logger.build
       end
 
       def with_redis(&blk)

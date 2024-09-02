@@ -29,6 +29,7 @@ module EE
       override :after_update
       def after_update
         super
+        publish_event
 
         if group.saved_change_to_max_personal_access_token_lifetime?
           group.update_personal_access_tokens_lifetime
@@ -156,6 +157,32 @@ module EE
 
         if settings.previous_changes[:seat_control] == %w[user_cap off]
           ::Members::ActivateService.for_group(group).execute(current_user: current_user)
+        end
+      end
+
+      def ai_settings_changed?
+        ::NamespaceSettings::AiRelatedSettingsChangedEvent::AI_RELATED_SETTINGS.any? do |setting|
+          group.namespace_settings.saved_changes.key?(setting)
+        end
+      end
+
+      def publish_event
+        if ai_settings_changed?
+          ::Gitlab::EventStore.publish(
+            ::NamespaceSettings::AiRelatedSettingsChangedEvent.new(data: { group_id: group.id })
+          )
+        end
+
+        if renaming?
+          event = ::Groups::GroupPathChangedEvent.new(
+            data: {
+              group_id: group.id,
+              root_namespace_id: group.root_ancestor.id,
+              old_path: @full_path_before, # rubocop:disable Gitlab/ModuleWithInstanceVariables
+              new_path: group.full_path
+            }
+          )
+          ::Gitlab::EventStore.publish(event)
         end
       end
     end

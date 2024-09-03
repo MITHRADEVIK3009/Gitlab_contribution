@@ -14,6 +14,7 @@ RSpec.describe QueueDropVulnerabilitiesWithoutFindingId, feature_category: :vuln
 
       migration.after -> {
         expect(batched_migration).to have_scheduled_batched_migration(
+          gitlab_schema: :gitlab_sec,
           table_name: :vulnerabilities,
           column_name: :id,
           interval: described_class::DELAY_INTERVAL,

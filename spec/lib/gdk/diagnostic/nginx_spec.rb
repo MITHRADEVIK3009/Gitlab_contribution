@@ -6,7 +6,7 @@ RSpec.describe GDK::Diagnostic::Nginx do
   subject(:nginx_diagnostic) { described_class.new }
 
   let(:config) { instance_double(GDK::Config) }
-  let(:shellout) { instance_double(GDK::Shellout) }
+  let(:shellout) { gdk_shellout_double }
 
   before do
     allow(GDK).to receive(:config).and_return(config)

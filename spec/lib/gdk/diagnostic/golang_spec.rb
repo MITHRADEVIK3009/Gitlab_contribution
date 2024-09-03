@@ -72,7 +72,7 @@ RSpec.describe GDK::Diagnostic::Golang do
   end
 
   def stub_go_get(success)
-    shellout = instance_double(GDK::Shellout, success?: success)
+    shellout = gdk_shellout_double(success?: success)
     allow_gdk_shellout_command(%w[go get], chdir: '/home/git/gdk/gitlab-elasticsearch-indexer').and_return(shellout)
     allow(shellout).to receive(:execute).and_return(shellout)
   end

@@ -20,4 +20,8 @@ module ShelloutHelper
   def expect_no_gdk_shellout
     expect(GDK::Shellout).not_to receive(:new)
   end
+
+  def gdk_shellout_double(**kwargs)
+    instance_double(GDK::Shellout, **kwargs)
+  end
 end

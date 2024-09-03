@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::Reconfigure do
+  include ShelloutHelper
+
   context 'when reconfiguration fails' do
     it 'returns an error message' do
       stub_make_reconfigure(success: false)
@@ -18,7 +20,7 @@ RSpec.describe GDK::Command::Reconfigure do
   end
 
   def stub_make_reconfigure(success:)
-    sh = instance_double(GDK::Shellout, success?: success, stderr_str: nil)
+    sh = gdk_shellout_double(success?: success, stderr_str: nil)
     expect(GDK).to receive(:make).with('reconfigure').and_return(sh)
   end
 end

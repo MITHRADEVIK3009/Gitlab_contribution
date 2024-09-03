@@ -15,7 +15,7 @@ RSpec.describe SetupWorkspace do
   let(:prompt_message) { GDK::Telemetry::PROMPT_TEXT }
 
   let(:workspace) { described_class.new }
-  let(:shellout_double) { instance_double(GDK::Shellout, success?: success) }
+  let(:shellout_double) { gdk_shellout_double(success?: success) }
 
   before do
     stub_env('SERVICE_PORT_GDK', port)

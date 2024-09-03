@@ -3,7 +3,7 @@
 RSpec.describe GDK::OpenBao do
   include ShelloutHelper
 
-  let(:mock_shellout) { instance_double(GDK::Shellout, run: output) }
+  let(:mock_shellout) { gdk_shellout_double(run: output) }
 
   subject(:open_bao) { described_class.new }
 
@@ -200,7 +200,7 @@ RSpec.describe GDK::OpenBao do
   private
 
   def expect_shellout(cmd, args, output: '')
-    shellout_double = instance_double(GDK::Shellout, run: output)
+    shellout_double = gdk_shellout_double(run: output)
     allow(shellout_double).to receive(:read_stderr).and_return('')
 
     expect_gdk_shellout_command(cmd, args).and_return(shellout_double)

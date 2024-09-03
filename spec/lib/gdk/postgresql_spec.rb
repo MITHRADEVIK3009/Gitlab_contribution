@@ -48,7 +48,7 @@ RSpec.describe GDK::Postgresql do
   describe '#ready?' do
     let(:error_msg) { nil }
     let(:success) { nil }
-    let(:shellout_double) { instance_double(GDK::Shellout, read_stderr: error_msg, success?: success) }
+    let(:shellout_double) { gdk_shellout_double(read_stderr: error_msg, success?: success) }
 
     before do
       allow_gdk_shellout_command(%w[/usr/local/bin/psql --host=/home/git/gdk/postgresql --port=5432 --dbname=template1]).and_return(shellout_double)
@@ -234,7 +234,7 @@ RSpec.describe GDK::Postgresql do
 
   describe '#upgrade' do
     let(:cmd) { 'support/upgrade-postgresql' }
-    let(:shellout_double) { instance_double(GDK::Shellout, success?: true) }
+    let(:shellout_double) { gdk_shellout_double(success?: true) }
 
     before do
       allow_gdk_shellout_command(cmd).and_return(shellout_double)

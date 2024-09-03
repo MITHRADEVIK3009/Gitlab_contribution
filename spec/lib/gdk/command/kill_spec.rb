@@ -102,14 +102,14 @@ RSpec.describe GDK::Command::Kill, :hide_stdout do
   end
 
   def stub_pkill(command)
-    shellout_double = instance_double(GDK::Shellout, try_run: '', exit_code: 0)
+    shellout_double = gdk_shellout_double(try_run: '', exit_code: 0)
     expect(GDK::Output).to receive(:info).with("Running '#{command}'..")
     expect_gdk_shellout_command(command).and_return(shellout_double)
     expect(GDK::Output).to receive(:success).with("All 'runsv' processes have been terminated.")
   end
 
   def stub_runsv_processes_to_kill(*result)
-    shellout_double = instance_double(GDK::Shellout)
+    shellout_double = gdk_shellout_double
     allow_gdk_shellout_command('ps -ef | grep "[r]unsv"').and_return(shellout_double)
     allow(shellout_double).to receive(:try_run).and_return(*result)
   end

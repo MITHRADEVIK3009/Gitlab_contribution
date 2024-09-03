@@ -11,7 +11,7 @@ RSpec.describe GDK::Diagnostic::Workerd do
 
     allow_gdk_shellout_command(%w[ps x]).once do
       output = pids.map { |pid| "#{pid}   ??  S      0:01.04 #{GDK.config.gdk_root}/gitlab-http-router/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd serve" }.join("\n")
-      instance_double(GDK::Shellout, run: output)
+      gdk_shellout_double(run: output)
     end
   end
 

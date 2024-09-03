@@ -33,12 +33,12 @@ RSpec.describe GDK::PostgresqlUpgrader do
 
     context 'with asdf' do
       let(:result) { "  13.12\n  13.9\n  14.8\n  14.9\n  15.1\n  15.2\n  15.3\n" }
-      let(:version_list_double) { instance_double(GDK::Shellout, try_run: result) }
+      let(:version_list_double) { gdk_shellout_double(try_run: result) }
 
       before do
         allow(GDK::Dependencies).to receive_messages(asdf_available?: true, asdf_available_versions: [13, 14, 15])
 
-        shellout_double = instance_double(GDK::Shellout, try_run: '', exit_code: 0)
+        shellout_double = gdk_shellout_double(try_run: '', exit_code: 0)
 
         allow_gdk_shellout_command(anything).and_return(shellout_double)
         allow_gdk_shellout_command(%w[asdf list postgres]).and_return(version_list_double)
@@ -61,10 +61,10 @@ RSpec.describe GDK::PostgresqlUpgrader do
 
         context 'when asdf fails' do
           before do
-            shellout_err = instance_double(GDK::Shellout, try_run: 'something went wrong', exit_code: 1)
+            shellout_err = gdk_shellout_double(try_run: 'something went wrong', exit_code: 1)
             allow_gdk_shellout_command(%w[asdf list postgres]).and_return(shellout_err)
 
-            shellout_pg = instance_double(GDK::Shellout, run: '/home/on/the/range/.local/share/mise/installs/postgres/14.9/bin', exit_code: 0)
+            shellout_pg = gdk_shellout_double(run: '/home/on/the/range/.local/share/mise/installs/postgres/14.9/bin', exit_code: 0)
             allow_gdk_shellout_command(%w[pg_config --bindir], chdir: GDK.root).and_return(shellout_pg)
           end
 

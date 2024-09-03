@@ -251,7 +251,7 @@ RSpec.describe CellManager do
   end
 
   def expect_gdk_cells_shellout(cell_name, arg_str, quiet: false, success: true)
-    shellout_double = instance_double(GDK::Shellout, success?: success)
+    shellout_double = gdk_shellout_double(success?: success)
 
     expect_gdk_shellout_command("gdk #{arg_str};", chdir: "#{CellManager::GDK_ROOT}/gitlab-cells/#{cell_name}").and_return(shellout_double)
     expect(shellout_double).to receive(:execute).with(display_output: !quiet).and_return(true)

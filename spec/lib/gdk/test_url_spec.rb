@@ -66,9 +66,8 @@ RSpec.describe GDK::TestURL do
       end
 
       it 'calls #store_gitlab_commit_sha which writes into a file' do
-        shellout_double = instance_double(GDK::Shellout)
+        shellout_double = gdk_shellout_double(run: commit_sha)
         expect_gdk_shellout_command('git rev-parse HEAD', chdir: tmp_gitlab_dir).and_return(shellout_double)
-        allow(shellout_double).to receive(:run).and_return(commit_sha)
 
         allow(File).to receive(:write)
 

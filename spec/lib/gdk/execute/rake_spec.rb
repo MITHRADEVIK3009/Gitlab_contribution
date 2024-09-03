@@ -3,7 +3,7 @@
 RSpec.describe GDK::Execute::Rake do
   include ShelloutHelper
 
-  let(:shellout_mock) { instance_double(GDK::Shellout) }
+  let(:shellout_mock) { gdk_shellout_double }
 
   subject(:rake) { described_class.new('list:of:tasks', 'other:task') }
 

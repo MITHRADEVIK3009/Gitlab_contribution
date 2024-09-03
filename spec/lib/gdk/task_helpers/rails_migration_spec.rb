@@ -4,7 +4,7 @@ RSpec.describe GDK::TaskHelpers::RailsMigration, :hide_stdout do
   include ShelloutHelper
 
   describe '#migrate' do
-    let(:shellout_mock) { instance_double(GDK::Shellout, success?: true) }
+    let(:shellout_mock) { gdk_shellout_double(success?: true) }
     let(:rails_migration) { described_class.new }
 
     subject(:migrate) { rails_migration.migrate }

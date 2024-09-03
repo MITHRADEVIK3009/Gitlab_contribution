@@ -311,7 +311,7 @@ RSpec.describe GDK::Diagnostic::Postgresql do
   end
 
   def stub_shellout(command, result, success: true)
-    shellout = instance_double(GDK::Shellout, read_stdout: result, success?: success)
+    shellout = gdk_shellout_double(read_stdout: result, success?: success)
     allow_gdk_shellout_command(command).and_return(shellout)
     allow(shellout).to receive(:execute).and_return(shellout)
   end

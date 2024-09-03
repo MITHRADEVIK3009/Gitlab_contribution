@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::Install do
+  include ShelloutHelper
+
   let(:args) { [] }
 
   before do
@@ -8,7 +10,7 @@ RSpec.describe GDK::Command::Install do
   end
 
   context 'when install fails' do
-    let(:sh) { instance_double(GDK::Shellout, success?: false, stderr_str: nil) }
+    let(:sh) { gdk_shellout_double(success?: false, stderr_str: nil) }
 
     it 'returns an error message' do
       expect { subject.run(args) }.to output(/Failed to install/).to_stderr.and output(/You can try the following that may be of assistance/).to_stdout
@@ -22,7 +24,7 @@ RSpec.describe GDK::Command::Install do
   end
 
   context 'when install succeeds' do
-    let(:sh) { instance_double(GDK::Shellout, success?: true) }
+    let(:sh) { gdk_shellout_double(success?: true) }
 
     it 'finishes without problem' do
       expect { subject.run(args) }.not_to raise_error

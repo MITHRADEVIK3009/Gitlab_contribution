@@ -3,14 +3,14 @@
 RSpec.describe GDK::Command::Update do
   include ShelloutHelper
 
-  let(:sh) { instance_double(GDK::Shellout, success?: true) }
+  let(:sh) { gdk_shellout_double(success?: true) }
 
   before do
     allow(GDK::Hooks).to receive(:execute_hooks)
     allow(GDK).to receive(:make).and_return(sh)
     allow_any_instance_of(Support::Rake::DurationTracker).to receive(:print_report!)
     allow_gdk_shellout_command(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(
-      instance_double(GDK::Shellout, success?: true, run: 'abcdef1234')
+      gdk_shellout_double(success?: true, run: 'abcdef1234')
     )
   end
 
@@ -35,7 +35,7 @@ RSpec.describe GDK::Command::Update do
         it 'runs "gdk update" with the exec syscall' do
           expect(GDK).to receive(:make).with('self-update') do
             expect_gdk_shellout.with(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(
-              instance_double(GDK::Shellout, success?: true, run: 'd06f00d')
+              gdk_shellout_double(success?: true, run: 'd06f00d')
             )
             sh
           end

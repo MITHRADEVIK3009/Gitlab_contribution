@@ -22,7 +22,7 @@ RSpec.describe Asdf::ToolVersion do
 
   describe '#uninstall!' do
     let(:success) { nil }
-    let(:shellout_double) { instance_double(GDK::Shellout, success?: success) }
+    let(:shellout_double) { gdk_shellout_double(success?: success) }
 
     before do
       allow_gdk_shellout_command("asdf uninstall #{name} #{version}").and_return(shellout_double)

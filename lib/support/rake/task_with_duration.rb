@@ -4,6 +4,7 @@ module Support
   module Rake
     module TaskWithDuration
       def execute(...)
+        DurationTracker.instance.report_start
         start = Time.now
         super
       ensure

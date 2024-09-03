@@ -15,6 +15,10 @@ module Support
         @mutex = Mutex.new
       end
 
+      def report_start
+        @start ||= Time.now
+      end
+
       def report_duration(name, seconds)
         @mutex.synchronize do
           @durations.push(DurationInfo.new(name: name, seconds: seconds))
@@ -37,9 +41,9 @@ module Support
             puts "#{info.name}: #{duration}s"
           end
 
-          total_duration = @durations.sum(&:seconds).round(3)
+          total_duration = Time.now - @start
           puts
-          puts "Took #{total_duration} second#{'s' if total_duration != 1}"
+          puts "Took #{total_duration.round(2)} second#{'s' if total_duration != 1}"
           puts DIVIDER
 
           @durations = []

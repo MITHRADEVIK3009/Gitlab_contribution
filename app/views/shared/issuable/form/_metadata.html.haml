@@ -42,6 +42,14 @@
 
       = render_if_exists "shared/issuable/form/merge_request_blocks", issuable: issuable, form: form
 
+      - if issuable.is_a?(MergeRequest)
+        .form-group.row
+          = form.label :merge_after, _('Merge after'), class: 'col-12'
+          .col-6
+            = form.text_field :merge_after, type: :'datetime-local', value: issuable.merge_after&.in_time_zone(current_user.timezone)&.strftime('%Y-%m-%dT%H:%M'), class: 'gl-form-input form-control'
+          .col-6
+            .js-merge-timezone-dropdown{ data: { timezone_data: timezone_data_with_unique_identifiers.to_json, initial_value: current_user.timezone, name: 'merge_request[merge_timezone]' } }
+
     - if has_due_date
       .col-lg-6
         = render_if_exists "shared/issuable/form/weight", issuable: issuable, form: form

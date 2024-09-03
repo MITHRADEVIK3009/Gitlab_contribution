@@ -7,6 +7,7 @@ import { GitLabDropdown } from '~/deprecated_jquery_dropdown/gl_dropdown';
 
 import initMergeRequest from '~/pages/projects/merge_requests/init_merge_request';
 import IssuableTemplateSelectors from '~/issuable/issuable_template_selectors';
+import { initMergeTimezoneDropdown } from '../init_merge_timezone_dropdown';
 import initCheckFormState from './check_form_state';
 import initFormUpdate from './update_form';
 
@@ -74,5 +75,6 @@ initMergeRequest();
 initFormUpdate();
 initCheckFormState();
 initTargetBranchSelector();
+initMergeTimezoneDropdown();
 // eslint-disable-next-line no-new
 new IssuableTemplateSelectors({ warnTemplateOverride: true, editor: mountMarkdownEditor() });

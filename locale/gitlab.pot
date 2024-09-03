@@ -33424,6 +33424,9 @@ msgstr ""
 msgid "Merge Requests merged"
 msgstr ""
 
+msgid "Merge after"
+msgstr ""
+
 msgid "Merge automatically (%{strategy})"
 msgstr ""
 

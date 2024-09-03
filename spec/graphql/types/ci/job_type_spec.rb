@@ -89,6 +89,16 @@ RSpec.describe Types::Ci::JobType, feature_category: :continuous_integration do
     end
   end
 
+  describe 'bridge job' do
+    subject { resolve_field(:display_name, build, current_user: user, object_type: described_class) }
+
+    let(:build) { create(:ci_bridge, :with_display_name) }
+
+    it 'returns the web path of the job' do
+      is_expected.to eq("Custom display name")
+    end
+  end
+
   describe '#browse_artifacts_path' do
     subject { resolve_field(:browse_artifacts_path, build, current_user: user, object_type: described_class) }
 

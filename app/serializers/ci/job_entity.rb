@@ -98,7 +98,12 @@ module Ci
     end
 
     def display_name
-      job.try(:metadata).try(:config_options).try(:[], :display_name)
+      config_options = job.try(:metadata).try(:config_options)
+      if job.is_a?(Ci::Bridge)
+        config_options&.dig(:trigger, :display_name)
+      else
+        config_options&.[](:display_name)
+      end
     end
   end
 end

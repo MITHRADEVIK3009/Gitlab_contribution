@@ -64,7 +64,7 @@ module Gitlab
               include ::Gitlab::Config::Entry::Configurable
 
               INCLUDE_MAX_SIZE = 3
-              ALLOWED_KEYS = %i[strategy include forward].freeze
+              ALLOWED_KEYS = %i[strategy include forward display_name].freeze
               attributes :strategy
 
               validations do
@@ -84,6 +84,7 @@ module Gitlab
               def value
                 { include: @config[:include],
                   strategy: strategy,
+                  display_name: @config[:display_name],
                   forward: forward_value }.compact
               end
             end

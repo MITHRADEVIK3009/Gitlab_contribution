@@ -204,6 +204,16 @@ RSpec.describe Gitlab::Ci::Config::Entry::Trigger, feature_category: :pipeline_c
         )
       end
     end
+
+    context 'with display_name' do
+      let(:config) { { include: 'path/to/config.yml', display_name: 'custom display name' } }
+
+      it { is_expected.to be_valid }
+
+      it 'returns a trigger configuration hash' do
+        expect(subject.value).to eq(include: 'path/to/config.yml', display_name: 'custom display name' )
+      end
+    end
   end
 
   context 'when trigger configuration is not valid' do

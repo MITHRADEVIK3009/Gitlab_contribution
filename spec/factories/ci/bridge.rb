@@ -16,6 +16,10 @@ FactoryBot.define do
       end
     end
 
+    trait :with_display_name do
+      options { { trigger: { display_name: 'Custom display name' } } }
+    end
+
     transient do
       downstream { nil }
       upstream { nil }

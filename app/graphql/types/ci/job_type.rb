@@ -243,7 +243,12 @@ module Types
       end
 
       def display_name
-        object.metadata.config_options[:display_name]
+        config_options = object.metadata.config_options
+        if object.is_a?(::Ci::Bridge)
+          config_options.dig(:trigger, :display_name)
+        else
+          config_options[:display_name]
+        end
       end
 
       def ref_path

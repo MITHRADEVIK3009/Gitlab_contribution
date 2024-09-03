@@ -42,6 +42,13 @@ module GDK
         @shellout&.success?
       end
 
+      # Return the captured rake output
+      #
+      # @return [String] stdout content
+      def output
+        @shellout&.read_stdout
+      end
+
       private
 
       # Return a list of commands necessary to execute `rake`

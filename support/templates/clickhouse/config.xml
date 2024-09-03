@@ -1155,6 +1155,9 @@
         <max_suspicious_broken_parts>5</max_suspicious_broken_parts>
     </merge_tree>
     -->
+    <merge_tree>
+      <deduplicate_merge_projection_mode>drop</deduplicate_merge_projection_mode>
+    </merge_tree>
 
     <!-- Protection from accidental DROP.
          If size of a MergeTree table is greater than max_table_size_to_drop (in bytes) than table could not be dropped with any DROP query.

@@ -8,7 +8,7 @@ class RequeueBackfillFindingIdInVulnerabilities3 < Gitlab::Database::Migration[2
   BATCH_SIZE = 1000
   SUB_BATCH_SIZE = 100
 
-  restrict_gitlab_migration gitlab_schema: :gitlab_main
+  restrict_gitlab_migration gitlab_schema: :gitlab_sec
 
   def up
     delete_batched_background_migration(

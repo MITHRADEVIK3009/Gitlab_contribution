@@ -14,6 +14,7 @@ RSpec.describe RequeueBackfillFindingIdInVulnerabilities3, feature_category: :vu
 
       migration.after -> {
         expect(batched_migration).to have_scheduled_batched_migration(
+          gitlab_schema: :gitlab_sec,
           table_name: :vulnerabilities,
           column_name: :id,
           interval: described_class::DELAY_INTERVAL,

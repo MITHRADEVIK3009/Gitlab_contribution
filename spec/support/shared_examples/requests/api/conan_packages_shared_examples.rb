@@ -341,7 +341,7 @@ RSpec.shared_examples 'not selecting a package with the wrong type' do
 
     it 'calls the presenter with a nil package' do
       expect(::Packages::Conan::PackagePresenter).to receive(:new)
-        .with(nil, user, project, any_args)
+                                                       .with(nil, user, project, any_args)
 
       subject
     end
@@ -594,7 +594,7 @@ RSpec.shared_examples 'delete package endpoint' do
     it 'triggers an internal event' do
       expect { subject }
         .to trigger_internal_events('delete_package_from_registry')
-          .with(user: user, project: project, property: 'user', label: 'conan', category: 'InternalEventTracking')
+        .with(user: user, project: project, property: 'user', label: 'conan', category: 'InternalEventTracking')
     end
 
     it 'deletes a package' do

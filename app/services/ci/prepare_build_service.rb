@@ -14,9 +14,9 @@ module Ci
         p = Ci::BuildPrerequisiteState.create(
           build_id: build.id,
           project_id: build.project_id,
-          prereq_id: prereq.name
+          prereq: prereq.name
         )
-        Ci::BuildPrerequisiteWorker.perform_async(p)
+        Ci::BuildPrerequisiteWorker.perform_async(p.id)
       end
     end
 

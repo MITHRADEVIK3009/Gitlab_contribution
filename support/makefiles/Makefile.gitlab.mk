@@ -133,6 +133,6 @@ gitlab-translations-run: .gitlab-translations
 	@echo "${DIVIDER}"
 	@echo "Generating gitlab-org/gitlab Rails translations"
 	@echo "${DIVIDER}"
-	$(Q)$(gitlab_rake_cmd) gettext:compile > ${gitlab_dir}/log/gettext.log
+	$(Q)rake gitlab:recompile_translations
 	$(Q)$(gitlab_git_cmd) checkout locale/*/gitlab.po
 	$(Q)touch $@

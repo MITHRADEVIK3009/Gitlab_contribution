@@ -20,4 +20,17 @@ namespace :gitlab do
 
     GDK::Output.success('Truncated gitlab/log/* files.')
   end
+
+  desc 'GitLab: Recompile translations'
+  task :recompile_translations do
+    task = GDK::Execute::Rake.new('gettext:compile')
+    state = task.execute_in_gitlab(display_output: false)
+
+    # Log rake output to ${gitlab_dir}/log/gettext.log
+    GDK.config.gitlab.log_dir.join('gettext.log').open('w') do |file|
+      file.write(state.output)
+    end
+
+    state.success?
+  end
 end

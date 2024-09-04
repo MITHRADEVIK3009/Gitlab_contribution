@@ -6,8 +6,8 @@ module Packages
       private
 
       def package_files
-        files = super
-        files = by_conan_file_type(files)
+        files = by_conan_file_type(super)
+        files = find_by_recipe_revision(files)
         by_conan_package_reference(files)
       end
 
@@ -21,6 +21,12 @@ module Packages
         return files unless params[:conan_package_reference]
 
         files.with_conan_package_reference(params[:conan_package_reference])
+      end
+
+      def find_by_recipe_revision(files)
+        return files unless params[:recipe_revision]
+
+        files.with_recipe_revision(params[:recipe_revision])
       end
     end
   end

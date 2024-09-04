@@ -6,16 +6,16 @@ RSpec.shared_examples 'conan ping endpoint' do
   end
 
   it 'responds with 200 OK when no token provided' do
-    get api(url)
+    get api(url), headers: headers
 
     expect(response).to have_gitlab_http_status(:ok)
-    expect(response.headers['X-Conan-Server-Capabilities']).to eq("")
+    expect(response.headers['X-Conan-Server-Capabilities']).to eq(x_conan_server_capabilities_header)
   end
 
   context 'packages feature disabled' do
     it 'responds with 404 Not Found' do
       stub_packages_setting(enabled: false)
-      get api(url)
+      get api(url), headers: headers
 
       expect(response).to have_gitlab_http_status(:not_found)
     end
@@ -341,7 +341,7 @@ RSpec.shared_examples 'not selecting a package with the wrong type' do
 
     it 'calls the presenter with a nil package' do
       expect(::Packages::Conan::PackagePresenter).to receive(:new)
-        .with(nil, user, project, any_args)
+                                                       .with(nil, user, project, any_args)
 
       subject
     end
@@ -594,7 +594,7 @@ RSpec.shared_examples 'delete package endpoint' do
     it 'triggers an internal event' do
       expect { subject }
         .to trigger_internal_events('delete_package_from_registry')
-          .with(user: user, project: project, property: 'user', label: 'conan', category: 'InternalEventTracking')
+        .with(user: user, project: project, property: 'user', label: 'conan', category: 'InternalEventTracking')
     end
 
     it 'deletes a package' do

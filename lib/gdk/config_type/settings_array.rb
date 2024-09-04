@@ -48,22 +48,37 @@ module GDK
       end
 
       def read_value
-        @elems = ::Array.new(length) do |i|
-          arr = parent.yaml[key] ||= []
-          yaml = arr[i] ||= {}
+        user_defined = []
+        array = parent.yaml[key] ||= []
+        original_array_size = array.size
 
-          Class.new(parent.settings_klass).tap do |k|
+        @elems = ::Array.new(length) do |i|
+          yaml = array[i] ||= {}
+
+          value = Class.new(parent.settings_klass).tap do |k|
             k.class_exec(i, &blk)
             # # Trickery to get a block argument at instance level (don't ask me how)
             # k.class_exec do
             #   instance_exec(i, &blk)
             # end
           end.new(key: i, parent: self, yaml: yaml)
+
+          user_defined << value if i < original_array_size
+
+          value
         end
+
+        @user_value = user_defined if user_defined.any?
+
+        @elems
       end
 
       def dump!(user_only: false)
-        elems.map { |e| e.dump!(user_only: user_only) }
+        if user_only
+          (@user_value || elems).map { |e| e.dump!(user_only: true) }
+        else
+          elems.map(&:dump!)
+        end
       end
 
       def parse(value)

@@ -556,8 +556,8 @@ module Ci
       prerequisites.present?
     end
 
-    def fetch_prereq(name)
-      prerequisites.select { |prereq| prereq.name == name }
+    def fetch_prereq(prereq_iq)
+      prerequisites.find(prereq_id)
     end
 
     def prerequisites

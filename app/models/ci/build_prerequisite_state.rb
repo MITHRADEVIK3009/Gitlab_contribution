@@ -29,15 +29,10 @@ module Ci
     end
 
     def complete!
-      build.try do |build|
-        prereq = build.fetch_prereq(prereq_id)
-        prereq.complete!
-      rescue StandardError => e
-        Gitlab::ErrorTracking.track_exception(e, build_id: prereq.build_id)
-        retry_optimistic_lock(self, name: "build_prerequisite_#{prereq.prereq_id}") do
-          build.drop(:unmet_prerequisites)
-        end
-      end
+      prereq = build.fetch_prereq(prereq_id)
+      prereq.complete!
+      # attempt to transition as each prereq completes
+      build.enqueue_preparing!
     end
   end
 end

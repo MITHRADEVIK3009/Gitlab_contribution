@@ -12,12 +12,13 @@ module Ci
     queue_namespace :pipeline_processing
     feature_category :continuous_integration
 
-    def perform(prereq)
+    def perform(prereq_id)
+      prereq = Ci::BuildPrerequisiteState.find(prereq_id) # rubocop:disable Gitlab/NoFindInWorkers -- Need to use find or find_by both are prevented by cop
       prereq.complete!
     rescue StandardError => e
       Gitlab::ErrorTracking.track_exception(e, build_id: prereq.build_id)
       retry_optimistic_lock(self, name: "build_prerequisite_#{prereq.build.name}") do
-        build.drop(:unmet_prerequisites)
+        prereq.build.drop(:unmet_prerequisites)
       end
     end
   end

@@ -241,9 +241,9 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
   def update
     update_params = merge_request_update_params
 
-    if update_params.key?(:merge_after) && update_params.key?(:merge_timezone)
+    if update_params[:merge_after].present?
       update_params[:merge_after] =
-        Time.zone.parse(update_params[:merge_after]).change(zone: update_params.delete(:merge_timezone))
+        Time.zone.parse(update_params[:merge_after]).change(zone: current_user.timezone)
     end
 
     @merge_request = ::MergeRequests::UpdateService

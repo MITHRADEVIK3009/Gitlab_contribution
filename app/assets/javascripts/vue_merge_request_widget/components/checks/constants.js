@@ -6,6 +6,7 @@ export const COMPONENTS = {
   draft_status: () => import('./draft.vue'),
   need_rebase: () => import('./rebase.vue'),
   default: () => import('./message.vue'),
+  merge_time: () => import('./merge_time.vue'),
   requested_changes: () =>
     import('ee_component/vue_merge_request_widget/components/checks/requested_changes.vue'),
   locked_paths: () =>

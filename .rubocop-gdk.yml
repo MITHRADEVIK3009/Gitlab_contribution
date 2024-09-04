@@ -23,6 +23,7 @@ AllCops:
     - 'elasticsearch/**/*'
     - 'gitaly/**/*'
     - 'gitlab-ai-gateway/**/*'
+    - 'gitlab-cells/**/*'
     - 'gitlab-docs/**/*'
     - 'gitlab-elasticsearch-indexer/**/*'
     - 'gitlab-eli5/**/*'

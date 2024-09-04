@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 RSpec.describe Support::Rake::DurationTracker do
-  subject { described_class.instance }
-
   describe '.instance' do
     it 'returns the current instance' do
       current_instance = described_class.instance
@@ -39,6 +37,7 @@ RSpec.describe Support::Rake::DurationTracker do
   end
 
   it 'allows configuring the success verb' do
+    subject.report_start
     subject.report_duration('fast-task', 0.0085)
 
     expect { subject.print_report!(verb: 'reconfigured') }.to output(/\nReconfigured successfully!\n/).to_stdout

@@ -118,6 +118,7 @@ prom-setup \
 snowplow-micro-setup \
 zoekt-setup \
 duo-workflow-service-setup \
+duo-workflow-executor-setup \
 postgresql-sensible-defaults \
 postgresql-replica-setup \
 postgresql-replica-2-setup
@@ -172,6 +173,7 @@ prom-setup \
 snowplow-micro-setup \
 zoekt-setup \
 duo-workflow-service-setup \
+duo-workflow-executor-setup \
 postgresql-replica-setup \
 postgresql-replica-2-setup \
 openbao-setup

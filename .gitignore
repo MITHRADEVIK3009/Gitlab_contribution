@@ -139,6 +139,7 @@
 /zoekt-data/
 /zoekt/
 /duo-workflow-service/
+/duo-workflow-executor/
 Brewfile.lock.json
 haproxy/haproxy.cfg
 node_modules/

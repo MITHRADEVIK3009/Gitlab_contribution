@@ -1,0 +1,9 @@
+---
+name: conan_api_v2
+feature_issue_url:
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/165034
+rollout_issue_url:
+milestone: '17.4'
+group: group::package registry
+type: beta
+default_enabled: false

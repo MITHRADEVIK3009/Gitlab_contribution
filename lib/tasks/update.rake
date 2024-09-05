@@ -56,7 +56,7 @@ namespace :update do
   desc nil
   multitask 'subprojects' => %w[
     make:gitlab-db-migrate
-    graphql
+    make:gitlab/doc/api/graphql/reference/gitlab_schema.json
     make:gitlab-translations-unlock
     make:gitaly-update
     make:ensure-databases-setup

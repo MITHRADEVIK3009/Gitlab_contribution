@@ -1,61 +1,33 @@
-# support/asdf-combine generates this file from .tool-versions-gdk and the .tool-versions
-# files from GDK sub-projects.
+# NOTE: This file declares dependencies for GDK itself.
 #
-# Do not modify this file directly.
+#       Each project GDK manages should define its own depenencies in
+#       its respective repository, and not in here.
 #
-# golang:
-#   1.22.5:
-#     - .tool-versions-gdk
+#       This file _can_ be used to override specific versions when
+#       incompatibilities arise, but generally speaking, each project is
+#       responsible for declaring its dependencies and GDK follows these
+#       declarations.
 #
-golang 1.22.5
+# For more information, see doc/asdf.md.
 
-# minio:
-#   2022-07-15T03-44-22Z:
-#     - .tool-versions-gdk
-#
-minio 2022-07-15T03-44-22Z
-
-# nodejs:
-#   20.12.2:
-#     - .tool-versions-gdk
-#
 nodejs 20.12.2
-
-# postgres:
-#   14.9:
-#     - .tool-versions-gdk
-#   13.12:
-#     - .tool-versions-gdk
-#
-postgres 14.9 13.12
-
-# redis:
-#   7.0.14:
-#     - .tool-versions-gdk
-#
+yarn 1.22.19
 redis 7.0.14
 
-# ruby:
-#   3.2.4:
-#     - .tool-versions-gdk
-#
+# Minio version must be set as it's necessary for the MinIO Object Storage service
+minio 2022-07-15T03-44-22Z
+
+# Postgres version must be set as it's necessary for the PostgreSQL upgrade script
+postgres 14.9 13.12
+
+# Ruby version must be set
 ruby 3.2.4
 
-# shellcheck:
-#   0.10.0:
-#     - .tool-versions-gdk
-#
+# For linting shell scripts
 shellcheck 0.10.0
 
-# vale:
-#   3.6.1:
-#     - .tool-versions-gdk
-#
+# For linting GDK documentation
 vale 3.6.1
 
-# yarn:
-#   1.22.19:
-#     - .tool-versions-gdk
-#
-yarn 1.22.19
-
+# For lib/gdk/dependencies/checker.rb
+golang 1.22.5

@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'fileutils'
+require 'net/http'
+
 UPDATE_TASKS = %w[
   make:gdk_bundle_install
   gitlab
@@ -25,6 +28,24 @@ namespace :update do
     end
   end
 
+  desc 'Download GraphQL schema'
+  task 'graphql' do
+    base_dir = GDK.config.gdk_root.join('gitlab', 'tmp', 'tests', 'graphql')
+    FileUtils.mkdir_p(base_dir)
+
+    uri = URI.parse("https://gitlab.com/api/v4/projects/gitlab-org%2Fgitlab/jobs/artifacts/master/raw/tmp/tests/graphql/gitlab_schema.graphql?job=graphql-verify")
+    response = Net::HTTP.get_response(uri)
+    raise "Download of gitlab_schema.graphql: #{response.body}" unless response.is_a?(Net::HTTPSuccess)
+
+    File.write(base_dir.join('gitlab_schema.graphql'), response.body)
+
+    uri = URI.parse("https://gitlab.com/api/v4/projects/gitlab-org%2Fgitlab/jobs/artifacts/master/raw/tmp/tests/graphql/gitlab_schema.json?job=graphql-verify")
+    response = Net::HTTP.get_response(uri)
+    raise "Download of gitlab_schema.json: #{response.body}" unless response.is_a?(Net::HTTPSuccess)
+
+    File.write(base_dir.join('gitlab_schema.json'), response.body)
+  end
+
   desc nil
   task 'gitlab' => %w[
     make:gitlab-git-pull
@@ -35,7 +56,7 @@ namespace :update do
   desc nil
   multitask 'subprojects' => %w[
     make:gitlab-db-migrate
-    make:gitlab/doc/api/graphql/reference/gitlab_schema.json
+    graphql
     make:gitlab-translations-unlock
     make:gitaly-update
     make:ensure-databases-setup

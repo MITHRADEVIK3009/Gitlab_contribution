@@ -79,7 +79,7 @@ RSpec.describe WebHooks::HasWebHooks, feature_category: :webhooks do
 
         context 'when there is another failing sibling hook' do
           before do
-            create(:project_hook, :permanently_disabled, project: hook.project)
+            create(:project_hook, :temporarily_disabled, project: hook.project)
           end
 
           it 'does not update the state' do

@@ -154,17 +154,6 @@ RSpec.shared_examples 'a hook that does not get automatically disabled on failur
     end
   end
 
-  describe '#permanently_disabled?' do
-    it 'is false' do
-      # Initially
-      expect(hook).not_to be_permanently_disabled
-
-      hook.update!(recent_failures: WebHooks::AutoDisabling::EXCEEDED_FAILURE_THRESHOLD)
-
-      expect(hook).not_to be_permanently_disabled
-    end
-  end
-
   describe '#alert_status' do
     subject(:status) { hook.alert_status }
 

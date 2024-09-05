@@ -29,7 +29,7 @@ RSpec.describe WebHooks::WebHooksHelper, :clean_gitlab_redis_shared_state, featu
 
   shared_context 'a hook has failed' do
     before do
-      create(:project_hook, :permanently_disabled, project: project)
+      create(:project_hook, :temporarily_disabled, project: project)
     end
   end
 

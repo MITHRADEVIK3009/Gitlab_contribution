@@ -73,19 +73,13 @@ module WebHooks
     def executable?
       return true unless auto_disabling_enabled?
 
-      !temporarily_disabled? && !permanently_disabled?
+      !temporarily_disabled?
     end
 
     def temporarily_disabled?
       return false unless auto_disabling_enabled?
 
       disabled_until.present? && disabled_until >= Time.current && recent_failures > FAILURE_THRESHOLD
-    end
-
-    def permanently_disabled?
-      return false unless auto_disabling_enabled?
-
-      recent_failures > FAILURE_THRESHOLD && disabled_until.blank?
     end
 
     def enable!
@@ -103,7 +97,7 @@ module WebHooks
     # we mark the grace-period using the recent_failures counter
     def backoff!
       return unless auto_disabling_enabled?
-      return if permanently_disabled? || (backoff_count >= MAX_FAILURES && temporarily_disabled?)
+      return if backoff_count >= MAX_FAILURES && temporarily_disabled?
 
       attrs = { recent_failures: next_failure_count }
 
@@ -145,8 +139,6 @@ module WebHooks
 
       if temporarily_disabled?
         :temporarily_disabled
-      elsif permanently_disabled?
-        :disabled
       else
         :executable
       end

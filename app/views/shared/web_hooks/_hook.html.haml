@@ -12,8 +12,6 @@
 
         - if hook.rate_limited?
           = gl_badge_tag(_('Disabled'), variant: :danger)
-        - elsif hook.permanently_disabled?
-          = gl_badge_tag(s_('Webhooks|Failed to connect'), variant: :danger)
         - elsif hook.temporarily_disabled?
           = gl_badge_tag(s_('Webhooks|Fails to connect'), variant: :warning)
 

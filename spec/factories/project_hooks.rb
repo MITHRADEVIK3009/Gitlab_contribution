@@ -37,7 +37,7 @@ FactoryBot.define do
       push_events_branch_filter { 'my-branch-*' }
     end
 
-    trait :permanently_disabled do
+    trait :temporarily_disabled do
       recent_failures { WebHooks::AutoDisabling::FAILURE_THRESHOLD + 1 }
     end
   end

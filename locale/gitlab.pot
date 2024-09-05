@@ -60547,9 +60547,6 @@ msgstr ""
 msgid "Webhooks|Enable SSL verification"
 msgstr ""
 
-msgid "Webhooks|Failed to connect"
-msgstr ""
-
 msgid "Webhooks|Fails to connect"
 msgstr ""
 
@@ -60655,9 +60652,6 @@ msgstr ""
 msgid "Webhooks|The webhook %{help_link_start}failed to connect%{help_link_end}, and will retry in %{retry_time}. To re-enable it, check %{strong_start}Recent events%{strong_end} for error details, then test your settings below."
 msgstr ""
 
-msgid "Webhooks|The webhook failed to connect, and is disabled. To re-enable it, check %{strong_start}Recent events%{strong_end} for error details, then test your settings below."
-msgstr ""
-
 msgid "Webhooks|Trigger"
 msgstr ""
 
@@ -60671,9 +60665,6 @@ msgid "Webhooks|Used to validate received payloads. Sent with the request in the
 msgstr ""
 
 msgid "Webhooks|Webhook disabled"
-msgstr ""
-
-msgid "Webhooks|Webhook failed to connect"
 msgstr ""
 
 msgid "Webhooks|Webhook fails to connect"

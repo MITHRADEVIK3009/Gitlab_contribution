@@ -69,10 +69,6 @@ RSpec.shared_examples 'a hook that gets automatically disabled on failure' do
       expect(find_hooks.executable).to match_array executables
       expect(find_hooks.executable).to all(be_executable)
 
-      # As expected, and consistent
-      expect(find_hooks.disabled).to match_array not_executable
-      expect(find_hooks.disabled.map(&:executable?)).not_to include(true)
-
       # Nothing is missing
       expect(find_hooks.executable.to_a + find_hooks.disabled.to_a).to match_array(find_hooks.to_a)
     end
@@ -121,7 +117,7 @@ RSpec.shared_examples 'a hook that gets automatically disabled on failure' do
         [3, :not_set, true],
         [3, :past,    true],
         [3, :future,  true],
-        [4, :not_set, false],
+        [4, :not_set, true],
         [4, :past,    true], # expired suspension
         [4, :now,     false], # active suspension
         [4, :future,  false] # active suspension
@@ -167,6 +163,7 @@ RSpec.shared_examples 'a hook that gets automatically disabled on failure' do
   describe '#enable!' do
     it 'makes a hook executable if it was marked as failed' do
       hook.recent_failures = 1000
+      hook.disabled_until = 1.minute.from_now
 
       expect { hook.enable! }.to change { hook.executable? }.from(false).to(true)
     end
@@ -206,6 +203,7 @@ RSpec.shared_examples 'a hook that gets automatically disabled on failure' do
     include_examples 'is tolerant of invalid records' do
       def run_expectation
         hook.recent_failures = 1000
+        hook.disabled_until = 1.minute.from_now
 
         expect { hook.enable! }.to change { hook.executable? }.from(false).to(true)
       end
@@ -262,20 +260,6 @@ RSpec.shared_examples 'a hook that gets automatically disabled on failure' do
           ))
 
         hook.backoff!
-      end
-
-      context 'when the hook is permanently disabled' do
-        before do
-          allow(hook).to receive(:permanently_disabled?).and_return(true)
-        end
-
-        it 'does not set disabled_until' do
-          expect { hook.backoff! }.not_to change { hook.disabled_until }
-        end
-
-        it 'does not increment the backoff count' do
-          expect { hook.backoff! }.not_to change { hook.backoff_count }
-        end
       end
 
       include_examples 'is tolerant of invalid records' do
@@ -351,52 +335,10 @@ RSpec.shared_examples 'a hook that gets automatically disabled on failure' do
     end
   end
 
-  describe '#permanently_disabled?' do
-    it 'is false when not disabled' do
-      expect(hook).not_to be_permanently_disabled
-    end
-
-    context 'when hook has been disabled' do
-      before do
-        hook.update!(recent_failures: WebHooks::AutoDisabling::EXCEEDED_FAILURE_THRESHOLD)
-      end
-
-      it 'is true' do
-        expect(hook).to be_permanently_disabled
-      end
-
-      context 'when the flag is disabled' do
-        before do
-          stub_feature_flags(auto_disabling_web_hooks: false)
-        end
-
-        it 'is false' do
-          expect(hook).not_to be_permanently_disabled
-        end
-      end
-    end
-  end
-
   describe '#alert_status' do
     subject(:status) { hook.alert_status }
 
     it { is_expected.to eq :executable }
-
-    context 'when hook has been disabled' do
-      before do
-        hook.update!(recent_failures: WebHooks::AutoDisabling::EXCEEDED_FAILURE_THRESHOLD)
-      end
-
-      it { is_expected.to eq :disabled }
-
-      context 'when the flag is disabled' do
-        before do
-          stub_feature_flags(auto_disabling_web_hooks: false)
-        end
-
-        it { is_expected.to eq(:executable) }
-      end
-    end
 
     context 'when hook has been backed off' do
       before do

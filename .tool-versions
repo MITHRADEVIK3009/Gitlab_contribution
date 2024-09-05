@@ -5,7 +5,7 @@
 #
 # golang:
 #   1.22.5:
-#     - https://gitlab.com/gitlab-org/gitlab-runner/-/raw/main/.tool-versions
+#     - .tool-versions-gdk
 #
 golang 1.22.5
 
@@ -14,12 +14,6 @@ golang 1.22.5
 #     - .tool-versions-gdk
 #
 minio 2022-07-15T03-44-22Z
-
-# mockery:
-#   2.43.0:
-#     - https://gitlab.com/gitlab-org/gitlab-runner/-/raw/main/.tool-versions
-#
-mockery 2.43.0
 
 # nodejs:
 #   20.12.2:
@@ -56,7 +50,6 @@ shellcheck 0.10.0
 # vale:
 #   3.6.1:
 #     - .tool-versions-gdk
-#     - https://gitlab.com/gitlab-org/gitlab-runner/-/raw/main/.tool-versions
 #
 vale 3.6.1
 
@@ -65,10 +58,4 @@ vale 3.6.1
 #     - .tool-versions-gdk
 #
 yarn 1.22.19
-
-# yq:
-#   4.44.3:
-#     - https://gitlab.com/gitlab-org/gitlab-runner/-/raw/main/.tool-versions
-#
-yq 4.44.3
 

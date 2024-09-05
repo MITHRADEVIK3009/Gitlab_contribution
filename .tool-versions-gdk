@@ -38,3 +38,6 @@ shellcheck 0.10.0
 
 # For linting GDK documentation
 vale 3.6.1
+
+# For lib/gdk/dependencies/checker.rb
+golang 1.22.5

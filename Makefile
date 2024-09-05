@@ -96,6 +96,7 @@ openssh-setup \
 nginx-setup \
 registry-setup \
 elasticsearch-setup \
+gitlab-runner-setup \
 runner-setup \
 geo-config \
 gitlab-http-router-setup \
@@ -152,6 +153,7 @@ openssh-setup \
 nginx-setup \
 registry-setup \
 elasticsearch-setup \
+gitlab-runner-setup \
 runner-setup \
 geo-config \
 gitlab-topology-service-setup \

@@ -166,8 +166,6 @@ end
 
 # ------------------------------------------------------------------------------
 
-tool_versions_files = [
-  RemoteToolVersionFile.new(GITLAB_RUNNER_URL, ref: 'main')
-].freeze
+tool_versions_files = [].freeze
 
 main(tool_versions_files, quiet: ARGV.include?('--quiet'))

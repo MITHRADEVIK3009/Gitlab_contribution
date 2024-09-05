@@ -19,11 +19,11 @@
           tag_pair(tag.strong, :strong_start, :strong_end))
   - if @pre_auth.scopes
     - @pre_auth.scopes.each do |scope|
-      .js-experimental-setting-accordion.gl-mb-5
+      .js-experimental-setting-accordion.gl-mb-2
         = render Pajamas::AccordionItemComponent.new(title: t(scope, scope: [:doorkeeper, :scopes]), state: :closed, variant: :default, header_class: "gl-font-bold") do
-          .gl-text-gray-500.gl-text-sm= t scope, scope: [:doorkeeper, :scope_desc]
+          .gl-text-gray-500.gl-text-sm.gl-ml-4= t scope, scope: [:doorkeeper, :scope_desc]
 
-  .info-well
+  .info-well.gl-mt-5
     .well-segment
       - if Gitlab.com? && !@pre_auth.client.application.owner
         %p.gl-text-green-500

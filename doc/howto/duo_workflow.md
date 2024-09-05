@@ -1,11 +1,16 @@
 # Duo Workflow
 
-## Duo Workflow Service
+Prerequisites:
 
-To enable the Duo Workflow Service as part of `gdk start`:
+- Configure a [loopback interface](local_network.md#create-loopback-interface):
+
+   This interface enables the executor to access services from within Docker.
+   When configured, the loopback adapter is automatically set as the host for the Duo Workflow Service.
+
+To configure the Duo Workflow components:
 
 1. Create an [Anthropic API key](https://docs.anthropic.com/en/api/getting-started#accessing-the-api).
-1. Enable the Duo workflow service:
+1. Enable `duo-workflow-service` and configure your GitLab instance to use this locally running instance:
 
    ```shell
    gdk config set duo_workflow.enabled true
@@ -14,18 +19,33 @@ To enable the Duo Workflow Service as part of `gdk start`:
    gdk restart duo-workflow-service rails
    ```
 
-In addition to starting `duo-workflow-service` it also configures your GitLab
-instance to use this locally running instance.
-
-### Optional: Run a different branch of Duo Workflow Service
+## Optional: Run a different branch of Duo Workflow Service
 
 The
 [`duo-workflow-service` repository](https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service)
-is
-cloned into `<gdk-dir>/duo-workflow-service`. You can run a specific branch by
-configuring GDK:
+is cloned into `<gdk-dir>/duo-workflow-service`.
+
+To configure GDK to run a specific branch, use either the branch name or SHA:
 
 ```shell
-gdk config set duo_workflow.service_version <my-branch-or-sha>
+gdk config set duo_workflow.service_version <branch-name-or-SHA>
 gdk reconfigure
 ```
+
+## Optional: Run a different branch of Duo Workflow Executor
+
+The [`duo-workflow-executor` repository](https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor) is
+cloned into `<gdk-dir>/duo-workflow-executor` and compiled every time you run
+`gdk reconfigure`. The binary is placed in `<gdk-dir>/gitlab/public/assets` and
+served up by your local GitLab instance.
+
+To change the version used:
+
+1. Edit the
+`<gdk-dir>/gitlab/DUO_WORKFLOW_EXECUTOR_VERSION` with a valid SHA in the
+repository.
+1. Recompile the binary:
+
+   ```shell
+   gdk reconfigure
+   ```

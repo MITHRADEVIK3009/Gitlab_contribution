@@ -56,4 +56,4 @@ duo-workflow-service/.git/pull: duo-workflow-service/.git
 	@echo "${DIVIDER}"
 	@echo "Updating duo-workflow-service"
 	@echo "${DIVIDER}"
-	$(Q)support/component-git-update duo-workflow-service duo-workflow-service "${duo_workflow_service_version}" main
+	$(Q)support/component-git-update duo_workflow duo-workflow-service "${duo_workflow_service_version}" main

@@ -135,6 +135,7 @@ class Group < Namespace
   has_many :group_callouts, class_name: 'Users::GroupCallout', foreign_key: :group_id
 
   has_many :protected_branches, inverse_of: :group, foreign_key: :namespace_id
+  has_many :crm_targets, class_name: 'Group::CrmSettings', inverse_of: :source_group
 
   has_one :group_feature, inverse_of: :group, class_name: 'Groups::FeatureSetting'
 

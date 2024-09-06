@@ -5,6 +5,12 @@ module API
   module Conan
     module V2
       class ProjectPackages < ::API::Base
+        after_validation do
+          if Feature.disabled?(:conan_package_revisions_support, project)
+            render_api_error!("'conan_package_revisions_support' feature flag is disabled", :not_found)
+          end
+        end
+
         feature_category :package_registry
 
         helpers do

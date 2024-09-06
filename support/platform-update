@@ -27,10 +27,6 @@ asdf_update() {
   if ! asdf_update_tools; then
     error "Failed to update some asdf tools." >&2
   fi
-
-  if ! asdf_reshim; then
-    error "Failed to reshim asdf." >&2
-  fi
 }
 
 ###############################################################################

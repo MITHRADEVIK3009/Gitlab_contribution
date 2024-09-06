@@ -26,7 +26,6 @@ ifeq ($(asdf_opt_out),false)
 	@echo "Installing asdf tools from ${gitlab_zoekt_indexer_dir}/.tool-versions"
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitlab_zoekt_indexer_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_zoekt_indexer_dir}/.tool-versions" asdf install
-	$(Q)cd ${gitlab_zoekt_indexer_dir} && asdf reshim
 else ifeq ($(mise_enabled),true)
 	@echo
 	@echo "${DIVIDER}"

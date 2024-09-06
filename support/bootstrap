@@ -138,11 +138,6 @@ if ! asdf_opt_out; then
   if ! asdf_install_tools; then
     error "Failed to install some asdf tools." >&2
   fi
-
-  echo "INFO: Reshimming asdf.."
-  if ! asdf_reshim; then
-    error "Failed to reshim asdf." >&2
-  fi
 elif mise_enabled; then
   echo "INFO: Installing mise tools"
 

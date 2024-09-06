@@ -274,7 +274,7 @@ RSpec.describe GDK::ConfigSettings do
     it 'generates configs without ignored ones' do
       described_class.integer(:foo) { '333' }
       described_class.string(:bar) { 'howdy' }
-      described_class.settings_array(:baz, size: 1) { string(:name) { 'bonza' } }
+      described_class.settings_array(:baz, size: 2) { string(:name) { 'bonza' } }
 
       described_class.integer(:__internal_foo) { '333' }
       described_class.integer(:questionable_foo?) { '333' }
@@ -282,20 +282,23 @@ RSpec.describe GDK::ConfigSettings do
       expect(config.dump!).to eq(
         'foo' => 333,
         'bar' => 'howdy',
-        'baz' => [{ 'name' => 'bonza' }]
+        'baz' => [{ 'name' => 'bonza' }, { 'name' => 'bonza' }]
       )
     end
 
     context 'when includes user_only configs' do
-      let(:yaml) { { 'bar' => 'whassup dude' } }
+      let(:yaml) { { 'bar' => 'whassup dude', 'baz' => [{}, { 'name' => 'fonzi' }] } }
       let(:config) { described_class.new(yaml: yaml) }
 
       it 'generates only user_only configs' do
         described_class.integer(:foo) { '333' }
         described_class.string(:bar) { 'howdy' }
-        described_class.settings_array(:baz, size: 1) { string(:name) { 'bonza' } }
+        described_class.settings_array(:baz, size: 3) { string(:name) { 'bonza' } }
 
-        expect(config.dump!(user_only: true)).to eq('bar' => 'whassup dude')
+        expect(config.dump!(user_only: true)).to eq(
+          'bar' => 'whassup dude',
+          'baz' => [{}, { 'name' => 'fonzi' }]
+        )
       end
     end
   end

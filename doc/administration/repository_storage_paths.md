@@ -28,7 +28,7 @@ For more information on:
 
 ## Hashed storage
 
-> - Support for legacy storage, where repository paths were generated based on the user's name and project, has been completely removed in GitLab 14.0. You can no longer switch new projects to legacy storage. The option to choose between hashed and legacy storage has been disabled in the Admin Area.
+> - Support for legacy storage, where repository paths were generated based on the project path, has been completely removed in GitLab 14.0.
 > - **Storage name** field [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/128416) from **Gitaly storage name** and **Relative path** field [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/128416) from **Gitaly relative path** in GitLab 16.3.
 
 Hashed storage stores projects on disk in a location based on a hash of the project's ID. This makes the folder

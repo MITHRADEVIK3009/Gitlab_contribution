@@ -147,8 +147,7 @@ func NewResizer(cfg config.Config) *Resizer {
 	return &Resizer{Config: cfg, Prefix: "send-scaled-img:"}
 }
 
-// Inject forks into a dedicated scaler process to resize an image identified by path or URL
-// and streams the resized image back to the client
+// Inject forks into a dedicated scaler process to resize an image identified by path or URL and streams the resized image back to the client
 func (r *Resizer) Inject(w http.ResponseWriter, req *http.Request, paramsData string) {
 	var outcome = resizeOutcome{status: statusUnknown, originalFileSize: 0, bytesWritten: 0}
 	start := time.Now()
@@ -172,9 +171,9 @@ func (r *Resizer) Inject(w http.ResponseWriter, req *http.Request, paramsData st
 		outcome.error(fmt.Errorf("open image data stream: %v", err))
 		return
 	}
-	defer imageFile.reader.Close()
+	defer imageFile.reader.Close() //nolint:errcheck
 
-	widthLabelVal := strconv.Itoa(int(params.Width))
+	widthLabelVal := strconv.Itoa(int(params.Width)) //nolint:gosec
 
 	outcome.originalFileSize = imageFile.contentLength
 
@@ -192,7 +191,7 @@ func (r *Resizer) Inject(w http.ResponseWriter, req *http.Request, paramsData st
 	// Something failed, but we can still write out the original image, so don't return early.
 	// We need to log this separately since the subsequent steps might add other failures.
 	imageReader, resizeCmd := r.rescaleMethod(req, imageFile, params, start, outcome)
-	defer command.KillProcessGroup(resizeCmd)
+	defer command.KillProcessGroup(resizeCmd) //nolint:errcheck
 
 	w.Header().Del("Content-Length")
 	outcome.bytesWritten, err = serveImage(imageReader, w, resizeCmd)
@@ -262,7 +261,7 @@ func (r *Resizer) unpackParameters(paramsData string) (*resizeParams, error) {
 // Attempts to rescale the given image data, or in case of errors, falls back to the original image.
 func (r *Resizer) tryResizeImage(req *http.Request, f *imageFile, params *resizeParams, cfg config.ImageResizerConfig) (io.Reader, *exec.Cmd, error) {
 	if f.contentLength > int64(cfg.MaxFilesize) {
-		return f.reader, nil, fmt.Errorf("%d bytes exceeds maximum file size of %d bytes", f.contentLength, cfg.MaxFilesize)
+		return f.reader, nil, fmt.Errorf("%d bytes exceeds maximum file size of %d bytes", f.contentLength, cfg.MaxFilesize) //nolint:gosec
 	}
 
 	if f.contentLength < maxMagicLen {
@@ -311,7 +310,7 @@ func startResizeImageCommand(ctx context.Context, imageReader io.Reader, params 
 	cmd.Stderr = &strings.Builder{}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Env = []string{
-		"GL_RESIZE_IMAGE_WIDTH=" + strconv.Itoa(int(params.Width)),
+		"GL_RESIZE_IMAGE_WIDTH=" + strconv.Itoa(int(params.Width)), //nolint:gosec
 	}
 	cmd.Env = envInjector(ctx, cmd.Env)
 
@@ -355,7 +354,7 @@ func openFromURL(location string) (*imageFile, error) {
 		}
 		return &imageFile{res.Body, res.ContentLength, lastModified}, nil
 	default:
-		res.Body.Close()
+		res.Body.Close() //nolint:errcheck
 		return nil, fmt.Errorf("stream data from %q: %d %s", location, res.StatusCode, res.Status)
 	}
 }
@@ -368,7 +367,7 @@ func openFromFile(location string) (*imageFile, error) {
 
 	fi, err := file.Stat()
 	if err != nil {
-		file.Close()
+		file.Close() //nolint:errcheck
 		return nil, err
 	}
 

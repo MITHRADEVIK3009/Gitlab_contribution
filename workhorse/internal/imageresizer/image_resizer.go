@@ -192,6 +192,7 @@ func (r *Resizer) Inject(w http.ResponseWriter, req *http.Request, paramsData st
 	// Something failed, but we can still write out the original image, so don't return early.
 	// We need to log this separately since the subsequent steps might add other failures.
 	imageReader, resizeCmd := r.rescaleMethod(req, imageFile, params, start, outcome)
+	defer command.KillProcessGroup(resizeCmd)
 
 	w.Header().Del("Content-Length")
 	outcome.bytesWritten, err = serveImage(imageReader, w, resizeCmd)
@@ -218,7 +219,6 @@ func (r *Resizer) rescaleMethod(req *http.Request, imageFile *imageFile, params 
 	if err != nil {
 		log.WithRequest(req).WithFields(logFields(start, params, &outcome)).WithError(err).Error()
 	}
-	defer command.KillProcessGroup(resizeCmd)
 	return imageReader, resizeCmd
 }
 

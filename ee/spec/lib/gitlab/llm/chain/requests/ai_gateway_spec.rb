@@ -48,6 +48,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
     let(:logger) { instance_double(Gitlab::Llm::Logger) }
     let(:ai_client) { double }
     let(:endpoint) { described_class::ENDPOINT }
+    let(:url) { "#{::Gitlab::AiGateway.url}#{endpoint}" }
     let(:model) { nil }
     let(:expected_model) { described_class::CLAUDE_3_5_SONNET }
     let(:provider) { :anthropic }
@@ -97,14 +98,14 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
 
     shared_examples 'performing request to the AI Gateway' do
       it 'returns the response from AI Gateway' do
-        expect(ai_client).to receive(:stream).with(endpoint: endpoint, body: body).and_return(response)
+        expect(ai_client).to receive(:stream).with(url: url, body: body).and_return(response)
 
         expect(request).to eq(response)
       end
     end
 
     it 'logs the request and response' do
-      expect(ai_client).to receive(:stream).with(endpoint: endpoint, body: body).and_return(response)
+      expect(ai_client).to receive(:stream).with(url: url, body: body).and_return(response)
       expect(logger).to receive(:info_or_debug).with(
         user,
         message: "Made request to AI Client",
@@ -117,7 +118,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
     end
 
     it 'calls the AI Gateway streaming endpoint and yields response without stripping it' do
-      expect(ai_client).to receive(:stream).with(endpoint: endpoint, body: body).and_yield(response)
+      expect(ai_client).to receive(:stream).with(url: url, body: body).and_yield(response)
         .and_return(response)
 
       expect { |b| instance.request(prompt, &b) }.to yield_with_args(response)
@@ -127,7 +128,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
 
     it_behaves_like 'tracks events for AI requests', 4, 2, klass: 'Gitlab::Llm::Anthropic::Client' do
       before do
-        allow(ai_client).to receive(:stream).with(endpoint: endpoint, body: body).and_return(response)
+        allow(ai_client).to receive(:stream).with(url: url, body: body).and_return(response)
       end
     end
 
@@ -147,7 +148,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
       it_behaves_like 'performing request to the AI Gateway'
     end
 
-    context 'when unit primitive is passed' do
+    context 'when unit primitive is passed with no corresponding feature setting' do
       let(:endpoint) { "#{described_class::BASE_ENDPOINT}/test" }
 
       subject(:request) { instance.request(prompt, unit_primitive: :test) }
@@ -164,7 +165,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
       it_behaves_like 'performing request to the AI Gateway'
       it_behaves_like 'tracks events for AI requests', 4, 2, klass: 'Gitlab::Llm::VertexAi::Client' do
         before do
-          allow(ai_client).to receive(:stream).with(endpoint: endpoint, body: body).and_return(response)
+          allow(ai_client).to receive(:stream).with(url: url, body: body).and_return(response)
         end
       end
     end
@@ -173,7 +174,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
       let(:model) { 'test' }
 
       it 'returns nothing' do
-        expect(ai_client).not_to receive(:stream).with(endpoint: endpoint, body: anything)
+        expect(ai_client).not_to receive(:stream).with(url: url, body: anything)
 
         expect(request).to eq(nil)
       end
@@ -264,9 +265,6 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
 
     context 'when request is sent to chat tools implemented via agents' do
       let_it_be(:feature_setting) { create(:ai_feature_setting, feature: :duo_chat, provider: :self_hosted) }
-      let(:model_metadata) do
-        { api_key: "token", endpoint: "http://localhost:11434/v1", name: "mistral", provider: :openai }
-      end
 
       let(:options) do
         {
@@ -283,14 +281,61 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
         }
       end
 
-      let(:unit_primitive) { :test }
-      let(:endpoint) { "#{described_class::BASE_PROMPTS_CHAT_ENDPOINT}/#{unit_primitive}" }
       let(:prompt) { { prompt: user_prompt, options: options } }
       let(:inputs) { { field: :test_field } }
 
-      subject(:request) { instance.request(prompt, unit_primitive: :test) }
+      let(:model_metadata) do
+        { api_key: "token", endpoint: "http://localhost:11434/v1", name: "mistral", provider: :openai }
+      end
 
-      it_behaves_like 'performing request to the AI Gateway'
+      context 'with no unit primitive corresponding a feature setting' do
+        let(:unit_primitive) { :test }
+        let(:endpoint) { "#{described_class::BASE_PROMPTS_CHAT_ENDPOINT}/#{unit_primitive}" }
+
+        subject(:request) { instance.request(prompt, unit_primitive: unit_primitive) }
+
+        it_behaves_like 'performing request to the AI Gateway'
+      end
+
+      context 'with a unit primitive corresponding a feature setting' do
+        let_it_be(:model_api_key) { 'explain_code_token_model' }
+        let_it_be(:model_endpoint) { 'http://example.explain_code.dev' }
+        let_it_be(:self_hosted_model) do
+          create(:ai_self_hosted_model, name: 'explain_code', endpoint: model_endpoint, api_token: model_api_key)
+        end
+
+        let_it_be(:sub_feature_setting) do
+          create(
+            :ai_feature_setting,
+            feature: :duo_chat_explain_code,
+            provider: :self_hosted,
+            self_hosted_model: self_hosted_model
+          )
+        end
+
+        let(:unit_primitive) { :explain_code }
+
+        let(:endpoint) { "#{described_class::BASE_PROMPTS_CHAT_ENDPOINT}/#{unit_primitive}" }
+
+        subject(:request) { instance.request(prompt, unit_primitive: unit_primitive) }
+
+        context 'when ai_duo_chat_sub_features_settings feature is disabled' do
+          before do
+            stub_feature_flags(ai_duo_chat_sub_features_settings: false)
+          end
+
+          # it fallsback to the chat feature settings
+          it_behaves_like 'performing request to the AI Gateway'
+        end
+
+        context 'when ai_duo_chat_sub_features_settings feature is enabled' do
+          let(:model_metadata) do
+            { api_key: model_api_key, endpoint: model_endpoint, name: "mistral", provider: :openai }
+          end
+
+          it_behaves_like 'performing request to the AI Gateway'
+        end
+      end
     end
 
     context 'when request is sent for a new ReAct Duo Chat prompt without optional params' do

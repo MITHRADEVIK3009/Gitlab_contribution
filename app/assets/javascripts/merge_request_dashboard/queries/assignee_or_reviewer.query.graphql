@@ -11,13 +11,14 @@ query assigneeOrReviewer(
 ) {
   currentUser {
     id
-    assigneeOrReviewerMergeRequests(
+    mergeRequests: assigneeOrReviewerMergeRequests(
       state: $state
       assignedReviewStates: $assignedReviewStates
       reviewerReviewStates: $reviewerReviewStates
       mergedAfter: $mergedAfter
       first: $perPage
       after: $afterCursor
+      sort: UPDATED_DESC
     ) {
       count
       pageInfo {

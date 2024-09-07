@@ -570,6 +570,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: cronjob:security_policies_report_security_policies_metrics
+  :worker_name: Security::Policies::ReportSecurityPoliciesMetricsWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:security_scans_purge
   :worker_name: Security::Scans::PurgeWorker
   :feature_category: :vulnerability_management
@@ -1695,15 +1704,6 @@
   :weight: 1
   :idempotent: true
   :tags: []
-- :name: members_destroy
-  :worker_name: Members::DestroyWorker
-  :feature_category: :user_management
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
 - :name: members_destroyer_clean_up_group_protected_branch_rules
   :worker_name: MembersDestroyer::CleanUpGroupProtectedBranchRulesWorker
   :feature_category: :groups_and_projects
@@ -2436,6 +2436,15 @@
 - :name: system_access_saml_microsoft_group_sync
   :worker_name: SystemAccess::SamlMicrosoftGroupSyncWorker
   :feature_category: :system_access
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: users_experimental_communication_opt_in
+  :worker_name: Users::ExperimentalCommunicationOptInWorker
+  :feature_category: :integrations
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown

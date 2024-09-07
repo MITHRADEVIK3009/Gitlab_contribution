@@ -170,10 +170,12 @@ module Groups
 
     def handle_crm_settings_update
       crm_enabled = params.delete(:crm_enabled)
-      return if group.crm_enabled? == crm_enabled
+      crm_source_grouo_id = params.delete(:crm_source_grouo_id)
+      return if group.crm_enabled? == crm_enabled && group.crm_settings&.source_group_id == crm_source_grouo_id
 
       crm_settings = group.crm_settings || group.build_crm_settings
       crm_settings.enabled = crm_enabled
+      crm_settings.source_group_id = crm_source_grouo_id
       crm_settings.save
     end
 

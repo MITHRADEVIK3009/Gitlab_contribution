@@ -91,8 +91,7 @@ class CustomerRelations::Organization < ApplicationRecord
   end
 
   def validate_crm_group
-    return if group&.root? && group&.crm_settings&.source_group_id.nil?
-    return if group&.crm_targets.present?
+    return if group&.crm_group?
 
     self.errors.add(:base, _('organizations can only be added to root groups and groups configured as CRM targets'))
   end

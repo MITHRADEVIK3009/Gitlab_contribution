@@ -1026,6 +1026,12 @@ class Group < Namespace
   end
   strong_memoize_attr :crm_group
 
+  def crm_group?
+    return true if root? && crm_settings&.source_group_id.nil?
+
+    crm_targets.present?
+  end
+
   private
 
   def feature_flag_enabled_for_self_or_ancestor?(feature_flag, type: :development)

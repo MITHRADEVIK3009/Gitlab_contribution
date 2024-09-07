@@ -43,6 +43,12 @@ ifeq ($(asdf_opt_out),false)
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitaly_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitaly_dir}/.tool-versions" asdf install
 	$(Q)cd ${gitaly_dir} && asdf reshim
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing mise tools from ${gitaly_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitaly_dir} && mise install -y
 else
 	@true
 endif

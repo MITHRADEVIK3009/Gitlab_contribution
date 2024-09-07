@@ -108,6 +108,12 @@ ifeq ($(asdf_opt_out),false)
 	@echo "Installing asdf tools from ${gitlab_docs_dir}/.tool-versions"
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitlab_docs_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_docs_dir}/.tool-versions" make install-asdf-dependencies
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing mise tools from ${gitlab_docs_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_docs_dir} && mise install -y
 else
 	@true
 endif

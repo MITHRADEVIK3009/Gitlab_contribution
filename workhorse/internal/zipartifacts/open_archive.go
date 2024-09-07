@@ -75,7 +75,7 @@ func openHTTPArchive(ctx context.Context, archivePath string) (*archive, error) 
 	}
 	req = req.WithContext(ctx)
 
-	resp, err := httpClient.Do(req.WithContext(ctx))
+	resp, err := httpClient.Do(req.WithContext(ctx)) //nolint:bodyclose
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("HTTP GET %q: %v", scrubbedArchivePath, err)

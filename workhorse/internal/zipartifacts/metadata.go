@@ -115,7 +115,7 @@ func GenerateZipMetadata(w io.Writer, archive *zip.Reader) error {
 }
 
 func writeBytes(output io.Writer, data []byte) error {
-	err := binary.Write(output, binary.BigEndian, uint32(len(data)))
+	err := binary.Write(output, binary.BigEndian, uint32(len(data))) //nolint:gosec
 	if err == nil {
 		_, err = output.Write(data)
 	}

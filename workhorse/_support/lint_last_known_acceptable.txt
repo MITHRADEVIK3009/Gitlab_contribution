@@ -182,6 +182,8 @@ internal/senddata/contentprocessor/contentprocessor.go:136:35: response body mus
 internal/sendfile/sendfile_test.go:180:34: response body must be closed (bodyclose)
 internal/sendurl/sendurl.go:100: Function 'Inject' has too many statements (51 > 40) (funlen)
 internal/sendurl/sendurl.go:236:45: response body must be closed (bodyclose)
+internal/testhelper/testhelper.go:18:2: import 'github.com/dlclark/regexp2' is not allowed from list 'main' (depguard)
+internal/testhelper/testhelper.go:243:21: G302: Expect file permissions to be 0600 or less (gosec)
 internal/upload/artifacts_upload_test.go:49:1: cognitive complexity 32 of func `testArtifactsUploadServer` is high (> 20) (gocognit)
 internal/upload/artifacts_uploader.go:62: Function 'generateMetadataFromZip' is too long (66 > 60) (funlen)
 internal/upload/artifacts_uploader.go:82:11: G204: Subprocess launched with a potential tainted input or cmd arguments (gosec)

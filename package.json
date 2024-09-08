@@ -17,6 +17,6 @@
     "markdownlint-no-trailing-spaces": "markdownlint-cli2 --config 'doc/.markdownlint/.markdownlint-cli2.yaml' 'doc/**/*.md'"
   },
   "dependencies": {
-    "markdownlint-cli2": "^0.13.0"
+    "markdownlint-cli2": "^0.14.0"
   }
 }

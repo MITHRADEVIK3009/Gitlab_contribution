@@ -1,5 +1,4 @@
 import $ from 'jquery';
-import dirtySubmitFactory from '~/dirty_submit/dirty_submit_factory';
 import { __ } from '~/locale';
 import { fixTitle } from '~/tooltips';
 
@@ -64,7 +63,6 @@ export default class SamlSettingsForm {
     this.testButtonTooltipWrapper = this.form.querySelector('#js-saml-test-button');
     this.testButton = this.testButtonTooltipWrapper.querySelector('a');
     this.testButtonDisabled = this.testButtonTooltipWrapper.querySelector('button[disabled]');
-    this.dirtyFormChecker = dirtySubmitFactory(this.form);
     this.dirtyFormChecker.addInputsListener(this.handleInputsChange);
   }
 

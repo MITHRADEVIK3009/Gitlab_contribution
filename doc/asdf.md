@@ -57,8 +57,7 @@ asdf install
 
 The GDK clones and updates many Git repositories, like [`gitlab`](https://gitlab.com/gitlab-org/gitlab), [`gitlab-workhorse`](https://gitlab.com/gitlab-org/gitlab/-/tree/master/workhorse), and [`gitaly`](https://gitlab.com/gitlab-org/gitaly). Each repository has their own software requirements that their `.tool-versions` files define.
 
-The GDK only requires Shell and Ruby, with Ruby being the only additional software required and defined in [`.tool-versions-gdk`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.tool-versions-gdk).
-
-The `.tool-versions` file in the root of the GDK project is generated with the `support/asdf-combine` tool, which consults each Git repository's `.tool-versions` file. The `support/asdf-combine` tool merges, consolidates, and adds comments to provide context about where each software and version is defined.
-
-After `support/asdf-combine` executes, the resulting `.tool-versions` file has all required software. The file has all the related context about software and their versions. To process these, you can run `asdf install`.
+GDK manages its direct asdf dependencies in its own `.tool-versions`
+file. This file also contains dependencies like Redis or Postgres for
+services managed by GDK that don't have its own GitLab-managed
+repository.

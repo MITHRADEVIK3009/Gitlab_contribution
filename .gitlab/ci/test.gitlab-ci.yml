@@ -76,25 +76,6 @@ gdk-example-yml:
   script:
     - make verify-gdk-example-yml
 
-asdf-combine:
-  extends:
-    - .test-job
-    - .rules:code-changes
-    - .ruby-job
-  artifacts:
-    when: on_failure
-    paths:
-      - .tool-versions
-  script:
-    - make verify-asdf-combine
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
-    - if: "$CI_MERGE_REQUEST_IID"
-      changes:
-        - ".tool-versions*"
-        - "support/asdf-combine"
-        - "support/ci/verify-asdf-combine"
-
 auto-generated:
   extends:
     - .test-job

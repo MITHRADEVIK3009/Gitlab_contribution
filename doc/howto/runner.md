@@ -307,10 +307,10 @@ An alternative to creating the dummy interface described above is to:
 
 1. Add the following to your `gdk.yml`
 
-    ```yaml
-    runner:
-      network_mode_host: true
-    ```
+   ```yaml
+   runner:
+     network_mode_host: true
+   ```
 
 1. Run `gdk reconfigure`
 
@@ -402,10 +402,10 @@ runner:
 - Run `tail -f gitlab/log/api_json.log | grep jobs` to see if the runner is attempting to request CI jobs.
 - If you encounter the following error when running a pipeline:
 
-   ```plaintext
-   ERROR: Failed to remove network for build
-   ERROR: Preparation failed: Cannot connect to the Docker daemon at unix:///var/run/docker.sock.
-   Is the docker daemon running? (docker.go:803:0s)
-   ```
+  ```plaintext
+  ERROR: Failed to remove network for build
+  ERROR: Preparation failed: Cannot connect to the Docker daemon at unix:///var/run/docker.sock.
+  Is the docker daemon running? (docker.go:803:0s)
+  ```
 
-   You'll need to make sure you've followed the directions to `Link the Colima socket` in the `executor` step of the [Create and register a local runner](#create-and-register-a-local-runner) section.
+  You'll need to make sure you've followed the directions to `Link the Colima socket` in the `executor` step of the [Create and register a local runner](#create-and-register-a-local-runner) section.

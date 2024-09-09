@@ -33,12 +33,12 @@ GitLab.com generates an application ID and secret key for you to use.
 1. Within GDK, open `gitlab/config/gitlab.yml`.
 1. Look for the following:
 
-    ```yaml
-    development:
-    <<: *base
-        omniauth:
-            providers:
-    ```
+   ```yaml
+   development:
+   <<: *base
+       omniauth:
+           providers:
+   ```
 
 1. Under `providers`, indent and add:
 

@@ -123,7 +123,7 @@ registry is running, the output of `gdk tail` changes.
 
 ### Configure an insecure registry for GitLab CI/CD
 
-If your're not using a self-signed certificate, you can instruct Docker to consider the registry as insecure. For example, Docker-in-Docker builds require an additional flag, `--insecure-registry`:
+If you're not using a self-signed certificate, you can instruct Docker to consider the registry as insecure. For example, Docker-in-Docker builds require an additional flag, `--insecure-registry`:
 
 ```yaml
 # .gitlab-ci.yml
@@ -471,9 +471,9 @@ The contents of the above `.gitlab-ci.yml` file differs depending on how the con
    Since the local container registry is now running securely over an `HTTPS` connection, we no longer need to use `CS_REGISTRY_INSECURE: "true"`. However, we need to set the `CS_DOCKER_INSECURE: "true"` option to instruct `gcs` to accept a self-signed certificate.
 
 1. When the registry is secure because `registry.self_signed: true` has been configured, **and** we
-  reference the self-signed certificate, then the following `services` and `container_scanning`
-  sections of the above `.gitlab-ci.yml` must be used (the rest of the file has been omitted for
-  brevity):
+   reference the self-signed certificate, then the following `services` and `container_scanning`
+   sections of the above `.gitlab-ci.yml` must be used (the rest of the file has been omitted for
+   brevity):
 
    ```yaml
    services:

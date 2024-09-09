@@ -4,8 +4,8 @@ Prerequisites:
 
 - Configure a [loopback interface](local_network.md#create-loopback-interface):
 
-   This interface enables the executor to access services from within Docker.
-   When configured, the loopback adapter is automatically set as the host for the Duo Workflow Service.
+  This interface enables the executor to access services from within Docker.
+  When configured, the loopback adapter is automatically set as the host for the Duo Workflow Service.
 
 To configure the Duo Workflow components:
 
@@ -41,9 +41,7 @@ served up by your local GitLab instance.
 
 To change the version used:
 
-1. Edit the
-`<gdk-dir>/gitlab/DUO_WORKFLOW_EXECUTOR_VERSION` with a valid SHA in the
-repository.
+1. Edit the `<gdk-dir>/gitlab/DUO_WORKFLOW_EXECUTOR_VERSION` with a valid SHA in the repository.
 1. Recompile the binary:
 
    ```shell

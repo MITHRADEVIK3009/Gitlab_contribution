@@ -22,15 +22,15 @@ For these instructions, we assume that you are running all commands from the GDK
 
 1. Reconfigure GDK:
 
-    ```shell
-    gdk reconfigure
-    ```
+   ```shell
+   gdk reconfigure
+   ```
 
 1. Restart GDK:
 
-    ```shell
-    gdk restart
-    ```
+   ```shell
+   gdk restart
+   ```
 
 At this point you should see both a `postgresql` and a `postgresql-replica` service entry in the `gdk restart` output:
 
@@ -49,47 +49,47 @@ Now that the databases were prepared for replication, we should validate whether
 
 1. Open a `psql` console:
 
-    ```shell
-    gdk psql
-    ```
+   ```shell
+   gdk psql
+   ```
 
 1. Enable expanded display mode:
 
-    ```plaintext
-    \x
-    ```
+   ```plaintext
+   \x
+   ```
 
 1. Check `pg_stat_activity`:
 
-    ```sql
-    select * from pg_stat_activity where usename='gitlab_replication';
-    ```
+   ```sql
+   select * from pg_stat_activity where usename='gitlab_replication';
+   ```
 
-    You should see something like this:
+   You should see something like this:
 
-    ```plaintext
-    -[ RECORD 1 ]----+------------------------------
-    datid            |
-    datname          |
-    pid              | 81890
-    usesysid         | 39897
-    usename          | gitlab_replication
-    application_name | walreceiver
-    client_addr      |
-    client_hostname  |
-    client_port      | -1
-    backend_start    | 2021-01-14 16:56:56.190756+00
-    xact_start       |
-    query_start      |
-    state_change     | 2021-01-14 16:56:56.192009+00
-    wait_event_type  | Activity
-    wait_event       | WalSenderMain
-    state            | active
-    backend_xid      |
-    backend_xmin     |
-    query            |
-    backend_type     | walsender
-    ```
+   ```plaintext
+   -[ RECORD 1 ]----+------------------------------
+   datid            |
+   datname          |
+   pid              | 81890
+   usesysid         | 39897
+   usename          | gitlab_replication
+   application_name | walreceiver
+   client_addr      |
+   client_hostname  |
+   client_port      | -1
+   backend_start    | 2021-01-14 16:56:56.190756+00
+   xact_start       |
+   query_start      |
+   state_change     | 2021-01-14 16:56:56.192009+00
+   wait_event_type  | Activity
+   wait_event       | WalSenderMain
+   state            | active
+   backend_xid      |
+   backend_xmin     |
+   query            |
+   backend_type     | walsender
+   ```
 
 ### Secondary
 

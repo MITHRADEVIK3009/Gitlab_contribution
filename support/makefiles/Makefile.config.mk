@@ -72,9 +72,9 @@ gitlab/config/redis.rate_limiting.yml:
 gitlab-topology-service/config.toml: 
 	$(Q)rake gitlab-topology-service/config.toml
 
-.PHONY: gitlab-http-router/wrangler.toml
-gitlab-http-router/wrangler.toml: 
-	$(Q)rake gitlab-http-router/wrangler.toml
+.PHONY: gitlab-http-router/wrangler.gdk.toml
+gitlab-http-router/wrangler.gdk.toml: 
+	$(Q)rake gitlab-http-router/wrangler.gdk.toml
 
 .PHONY: gitlab/config/vite.gdk.json
 gitlab/config/vite.gdk.json: 

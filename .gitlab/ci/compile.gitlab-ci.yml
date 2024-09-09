@@ -31,12 +31,16 @@ compile:gitlab-shell:
 compile:gitlab-workhorse:
   extends:
     - .compile-job
+  rules:
+    - if: '$CI_MERGE_REQUEST_IID'
   script:
     - git clone --branch master --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab.git
     - cd gitlab/workhorse
     - mkdir -p build/{darwin-arm64,linux-amd64}
     - GOOS=darwin GOARCH=arm64 make
     - mv gitlab-* build/darwin-arm64
+    - GOOS=linux GOARCH=amd64 make
+    - mv gitlab-* build/linux-amd64
     - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR

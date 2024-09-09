@@ -31,8 +31,15 @@ module GDK
       File.open(package_path, 'wb') do |file|
         Zlib::GzipWriter.wrap(file) do |gzip|
           Gem::Package::TarWriter.new(gzip) do |tar|
-            upload_path.glob('**/*').each do |file_path|
-              add_file_to_tar(tar, file_path)
+            upload_path.find do |path|
+              next if path == upload_path
+
+              if path.directory?
+                p(path.stat.mode)
+                tar.mkdir(path.to_s, path.stat.mode)
+              else
+                add_file_to_tar(tar, path)
+              end
             end
           end
         end
@@ -103,7 +110,7 @@ module GDK
 
       raise "Extraction failed: No matching entries found in #{package_path}" unless matching_entries.any?
 
-      GDK::Output.success("Package extracted successfully to #{bin_path}")
+      GDK::Output.success("Package extracted successfully to #{download_path}")
       FileUtils.rm_f(package_path)
     end
 

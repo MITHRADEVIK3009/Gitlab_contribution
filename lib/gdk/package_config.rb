@@ -21,7 +21,7 @@ module GDK
         package_name: 'workhorse',
         package_version: 'main',
         project_path: 'gitlab/workhorse',
-        upload_path: 'build/darwin-arm64',
+        upload_path: 'build',
         download_path: '.'
       },
       graphql_schema: {

@@ -34,12 +34,18 @@ RSpec.describe GDK::PackageHelper do
   end
 
   describe '#create_package' do
+    let(:directory) { instance_double(Pathname, directory?: true, to_s: 'test_directory', stat: instance_double(File::Stat, mode: 0o755)) }
+    let(:first_file) { instance_double(Pathname, directory?: false) }
+    let(:second_file) { instance_double(Pathname, directory?: false) }
+    let(:tar_double) { instance_double(Gem::Package::TarWriter) }
+
     it 'creates a package' do
       allow(File).to receive(:open).with('test_package.tar.gz', 'wb').and_yield(instance_double(File))
       allow(Zlib::GzipWriter).to receive(:wrap).and_yield(instance_double(Zlib::GzipWriter))
-      allow(Gem::Package::TarWriter).to receive(:new).and_yield(instance_double(Gem::Package::TarWriter))
-      allow(package_helper.upload_path).to receive(:glob).with('**/*').and_return([Pathname.new('file1'), Pathname.new('file2')])
+      allow(Gem::Package::TarWriter).to receive(:new).and_yield(tar_double)
+      allow(package_helper.upload_path).to receive(:find).and_yield(directory).and_yield(first_file).and_yield(second_file)
 
+      expect(tar_double).to receive(:mkdir).with('test_directory', any_args)
       expect(package_helper).to receive(:add_file_to_tar).twice
       expect(GDK::Output).to receive(:success).with(include('Package created at'))
 

@@ -5,10 +5,10 @@ source 'https://rubygems.org'
 gemspec path: 'gem/'
 
 group :development do
-  gem 'lefthook', '~> 1.7.14', require: false
+  gem 'lefthook', '~> 1.7.15', require: false
   gem 'rubocop', require: false
   gem "rubocop-rake", "~> 0.6.0", require: false
-  gem 'yard', '~> 0.9.36', require: false
+  gem 'yard', '~> 0.9.37', require: false
   gem 'pry-byebug' # See doc/howto/pry.md
 end
 

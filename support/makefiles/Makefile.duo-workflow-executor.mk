@@ -2,7 +2,7 @@ duo_workflow_executor_dir =  ${gitlab_development_root}/duo-workflow-executor
 duo_workflow_executor_version = $(shell support/resolve-dependency-commitish "${gitlab_development_root}/gitlab/DUO_WORKFLOW_EXECUTOR_VERSION")
 
 ifeq ($(duo_workflow_enabled),true)
-duo-workflow-executor-setup: duo-workflow-executor/bin/duo-workflow-executor gitlab/public/assets/duo-workflow-executor
+duo-workflow-executor-setup: gitlab/public/assets/duo-workflow-executor/bin/duo-workflow-executor.tar.gz
 else
 duo-workflow-executor-setup:
 	@true
@@ -32,8 +32,11 @@ duo-workflow-executor/bin/duo-workflow-executor: duo-workflow-executor/.git/pull
 	@echo "${DIVIDER}"
 	$(Q)support/asdf-exec duo-workflow-executor GOOS=$(duo_workflow_executor_build_os) GOARCH=$(duo_workflow_executor_build_arch) $(MAKE) build ${QQ}
 
-gitlab/public/assets/duo-workflow-executor: duo-workflow-executor/bin/duo-workflow-executor
-	cp duo-workflow-executor/bin/duo-workflow-executor gitlab/public/assets/duo-workflow-executor
+duo-workflow-executor/bin/duo-workflow-executor.tar.gz: duo-workflow-executor/bin/duo-workflow-executor
+	tar -C duo-workflow-executor/bin -czvf duo-workflow-executor/bin/duo-workflow-executor.tar.gz duo-workflow-executor
+
+gitlab/public/assets/duo-workflow-executor/bin/duo-workflow-executor.tar.gz: duo-workflow-executor/bin/duo-workflow-executor.tar.gz
+	mv duo-workflow-executor/bin/duo-workflow-executor.tar.gz gitlab/public/assets/
 
 .PHONY: duo-workflow-executor/.git/pull
 duo-workflow-executor/.git/pull: duo-workflow-executor/.git

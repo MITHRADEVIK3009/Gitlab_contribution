@@ -656,7 +656,7 @@ module GDK
       string(:executor_build_os) { 'linux' }
       string(:executor_build_arch) { 'amd64' }
 
-      string(:executor_binary_url) { "http://#{config.hostname}:#{config.port}/assets/duo-workflow-executor" }
+      string(:executor_binary_url) { "http://#{config.hostname}:#{config.port}/assets/duo-workflow-executor.tar.gz" }
     end
 
     settings :tracer do

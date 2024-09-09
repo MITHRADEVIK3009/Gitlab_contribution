@@ -356,6 +356,9 @@ Prerequisites:
    has full permissions as long as they are in the role. These permissions include the member's ability
    to extend their own time in the Maintainer role.
 
+   WARNING:
+   [Starting with GitLab 17.4](https://gitlab.com/gitlab-org/gitlab/-/issues/471051) direct user membership from subgroups and projects does not expire.
+
 1. Select **Invite**.
    If you invite the user by their:
 

@@ -88,7 +88,7 @@ gitaly:
   auto_update: true
   backup:
     enabled: false
-    go_cloud_url: s3://gitaly-backups?disableSSL=true&s3ForcePathStyle=true&region=gdk&endpoint=http%3A%2F%2F127.0.0.1%3A9000
+    go_cloud_url: s3://gitaly-backups?awssdk=v1&disableSSL=true&s3ForcePathStyle=true&region=gdk&endpoint=http%3A%2F%2F127.0.0.1%3A9000
   config_file: "/home/git/gdk/gitaly/gitaly.config.toml"
   dir: "/home/git/gdk/gitaly"
   enable_all_feature_flags: false

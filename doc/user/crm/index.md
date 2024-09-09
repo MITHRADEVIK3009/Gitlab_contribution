@@ -275,15 +275,17 @@ When you use the `/remove_contacts` quick action, follow it with `[contact:` and
 
 ## Moving objects with CRM entries
 
-The root group is the topmost group in the group hierarchy.
-
-When you move an issue, project, or group **in the same group hierarchy**,
+When you move an issue or project and the **parent group contact source matches**,
 issues retain their contacts.
 
-When you move an issue or project and the **root group changes**,
+When you move an issue or project and the **parent group contact source changes**,
 issues lose their contacts.
 
-When you move a group and its **root group changes**:
+When you move a group with a [contact source configured](#configure-the-contact-source)
+or it's **contact source remains unchanged**,
+issues retain their contacts.
+
+When you move a group and its **contact source changes**:
 
 - All unique contacts and organizations are migrated to the new root group.
 - Contacts that already exist (by email address) are deemed duplicates and deleted.

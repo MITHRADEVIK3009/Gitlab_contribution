@@ -61,6 +61,8 @@ generic_install_tools() {
   MISC_RUBY_PATCHES_3_1_4=$'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.1/fix-ruby-xfree-for-libxml2.patch\nhttps://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.1/thread-memory-allocations.patch'
   # shellcheck disable=SC2034
   MISC_RUBY_PATCHES_3_2_4=$'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.2/thread-memory-allocations.patch'
+# shellcheck disable=SC2034
+  MISC_RUBY_PATCHES_3_2_5=$'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.2/thread-memory-allocations.patch'
 
   grep -E "^ruby " ".tool-versions" | while IFS= read -r line
   do

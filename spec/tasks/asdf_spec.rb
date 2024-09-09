@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'byebug'
-
 RSpec.describe 'rake asdf:uninstall_unnecessary_software' do
   before(:all) do
     Rake.application.rake_require('tasks/asdf')
@@ -27,6 +25,14 @@ RSpec.describe 'rake asdf:uninstall_unnecessary_software' do
       task.execute(prompt: 'false')
 
       expect(tool_versions).to have_received(:uninstall_unnecessary_software!).with(prompt: false)
+    end
+  end
+
+  context 'executing without passing any parameters' do
+    it 'does prompt the user' do
+      task.execute
+
+      expect(tool_versions).to have_received(:uninstall_unnecessary_software!).with(prompt: true)
     end
   end
 end

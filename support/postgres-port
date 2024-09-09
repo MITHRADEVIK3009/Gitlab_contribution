@@ -94,5 +94,5 @@ if config.port != postgres_port
   config.set_port!(postgres_port)
 
   # When port changes we need to restart the database
-  Shellout.new('gdk', 'restart', gdk_service).execute
+  GDK::Shellout.new('gdk', 'restart', gdk_service).execute
 end

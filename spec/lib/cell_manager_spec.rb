@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe CellManager do
+  include ShelloutHelper
+
   let(:cell_count) { 2 }
   let(:enabled) { true }
 
@@ -43,7 +45,7 @@ RSpec.describe CellManager do
       let(:enabled) { false }
 
       it 'does nothing' do
-        expect(Shellout).not_to receive(:new)
+        expect_no_gdk_shellout
         expect(GDK::Output).not_to receive(:error)
 
         expect(subject.method(method).call(*args)).to be(true)
@@ -54,7 +56,7 @@ RSpec.describe CellManager do
       let(:cell_count) { 0 }
 
       it 'does nothing' do
-        expect(Shellout).not_to receive(:new)
+        expect_no_gdk_shellout
         expect(GDK::Output).not_to receive(:error)
 
         expect(subject.method(method).call(*args)).to be(true)
@@ -88,8 +90,8 @@ RSpec.describe CellManager do
         stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
 
-        expect_gdk_shellout('cell-1', 'update')
-        expect_gdk_shellout('cell-2', 'update')
+        expect_gdk_cells_shellout('cell-1', 'update')
+        expect_gdk_cells_shellout('cell-2', 'update')
 
         expect { subject.update }.to output(/Updating cell cell-1\n.*Updating cell cell-2/m).to_stdout
       end
@@ -99,7 +101,7 @@ RSpec.describe CellManager do
           stub_cell_exists('cell-1')
           stub_cell_exists('cell-2', exists: false)
 
-          expect_gdk_shellout('cell-1', 'update')
+          expect_gdk_cells_shellout('cell-1', 'update')
 
           expect { subject.update }.to output(/Updating cell cell-1\n.*Updating cell cell-2/m).to_stdout.and output(/Cell cell-2 doesn’t exist yet, run `gdk cells up` first./).to_stderr
         end
@@ -110,7 +112,7 @@ RSpec.describe CellManager do
           stub_cell_exists('cell-1')
           stub_cell_exists('cell-2')
 
-          expect_gdk_shellout('cell-1', 'update', success: false)
+          expect_gdk_cells_shellout('cell-1', 'update', success: false)
 
           expect { subject.update }.to output(/Updating cell cell-1\n$/).to_stdout
         end
@@ -127,8 +129,8 @@ RSpec.describe CellManager do
         stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
 
-        expect_gdk_shellout('cell-1', 'start')
-        expect_gdk_shellout('cell-2', 'start')
+        expect_gdk_cells_shellout('cell-1', 'start')
+        expect_gdk_cells_shellout('cell-2', 'start')
 
         expect { subject.start }.to output("").to_stderr
       end
@@ -144,8 +146,8 @@ RSpec.describe CellManager do
         stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
 
-        expect_gdk_shellout('cell-1', 'stop')
-        expect_gdk_shellout('cell-2', 'stop')
+        expect_gdk_cells_shellout('cell-1', 'stop')
+        expect_gdk_cells_shellout('cell-2', 'stop')
 
         expect { subject.stop }.to output("").to_stderr
       end
@@ -161,8 +163,8 @@ RSpec.describe CellManager do
         stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
 
-        expect_gdk_shellout('cell-1', 'restart')
-        expect_gdk_shellout('cell-2', 'restart')
+        expect_gdk_cells_shellout('cell-1', 'restart')
+        expect_gdk_cells_shellout('cell-2', 'restart')
 
         expect { subject.restart }.to output("").to_stderr
       end
@@ -177,8 +179,8 @@ RSpec.describe CellManager do
         stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
 
-        expect_gdk_shellout('cell-1', 'status')
-        expect_gdk_shellout('cell-2', 'status')
+        expect_gdk_cells_shellout('cell-1', 'status')
+        expect_gdk_cells_shellout('cell-2', 'status')
 
         expect { subject.status }.to output("cell-1\ncell-2\n").to_stdout
       end
@@ -190,7 +192,7 @@ RSpec.describe CellManager do
       let(:enabled) { false }
 
       it 'does nothing' do
-        expect(Shellout).not_to receive(:new)
+        expect_no_gdk_shellout
         expect(GDK::Output).not_to receive(:error)
 
         subject.run_in_cell('cell-1', %w[config list])
@@ -201,7 +203,7 @@ RSpec.describe CellManager do
       let(:cell_count) { 0 }
 
       it 'prints an error' do
-        expect(Shellout).not_to receive(:new)
+        expect_no_gdk_shellout
 
         expect { subject.run_in_cell('cell-1', %w[config list]) }.to output(
           %r{Cell cell-1 not found. Check doc/howto/cells.md on how to add local cell instances.}
@@ -214,7 +216,7 @@ RSpec.describe CellManager do
         it 'prints an error' do
           stub_cell_exists('cell-2', exists: false)
 
-          expect(Shellout).not_to receive(:new)
+          expect_no_gdk_shellout
 
           expect { subject.run_in_cell('my-cell', %w[config list]) }.to output(
             /Cell my-cell not found. Found: cell-1, cell-2./
@@ -225,7 +227,7 @@ RSpec.describe CellManager do
       context 'when the cell is not set up yet' do
         it 'prints an error' do
           stub_cell_exists('cell-2', exists: false)
-          expect(Shellout).not_to receive(:new)
+          expect_no_gdk_shellout
 
           expect { subject.run_in_cell('cell-2', %w[config list]) }.to output(
             /Cell cell-2 doesn’t exist yet, run `gdk cells up` first./
@@ -235,7 +237,7 @@ RSpec.describe CellManager do
 
       it 'runs a command in the cell' do
         stub_cell_exists('cell-2')
-        expect_gdk_shellout('cell-2', "config list")
+        expect_gdk_cells_shellout('cell-2', "config list")
 
         subject.run_in_cell('cell-2', %w[config list])
       end
@@ -248,10 +250,11 @@ RSpec.describe CellManager do
     allow(Dir).to receive(:exist?).with(cell_dir(cell_name)).and_return(exists)
   end
 
-  def expect_gdk_shellout(cell_name, arg_str, quiet: false, success: true)
-    sh = instance_double(Shellout, success?: success)
-    expect(Shellout).to receive(:new).with("gdk #{arg_str};", chdir: "#{CellManager::GDK_ROOT}/gitlab-cells/#{cell_name}").and_return(sh)
-    expect(sh).to receive(:execute).with(display_output: !quiet).and_return(true)
+  def expect_gdk_cells_shellout(cell_name, arg_str, quiet: false, success: true)
+    shellout_double = gdk_shellout_double(success?: success)
+
+    expect_gdk_shellout_command("gdk #{arg_str};", chdir: "#{CellManager::GDK_ROOT}/gitlab-cells/#{cell_name}").and_return(shellout_double)
+    expect(shellout_double).to receive(:execute).with(display_output: !quiet).and_return(true)
   end
 
   def cell_dir(cell_name)

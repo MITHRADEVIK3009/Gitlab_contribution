@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 module MeasureHelper
+  include ShelloutHelper
+
   RSpec.shared_examples 'it checks if Docker and GDK are running' do |args|
     context "when Docker isn't installed or running" do
       let(:docker_running) { false }
@@ -57,11 +59,11 @@ module MeasureHelper
                            docker_command_for_workflows(args, network_host, report_file_path)
                          end
 
-        shellout_docker_run_double = instance_double(Shellout, stream: '', success?: true)
-        expect(Shellout).to receive(:new).with(docker_command).and_return(shellout_docker_run_double)
+        shellout_docker_run_double = gdk_shellout_double(stream: '', success?: true)
+        expect_gdk_shellout_command(docker_command).and_return(shellout_docker_run_double)
 
-        shellout_open_double = instance_double(Shellout, run: true, success?: true)
-        expect(Shellout).to receive(:new).with("open ./#{report_file_path}/index.html").and_return(shellout_open_double)
+        shellout_open_double = gdk_shellout_double(run: true, success?: true)
+        expect_gdk_shellout_command("open ./#{report_file_path}/index.html").and_return(shellout_open_double)
 
         subject.run(args)
       end
@@ -79,13 +81,13 @@ module MeasureHelper
   end
 
   def stub_git_rev_parse(branch_name:)
-    shellout_double = instance_double(Shellout, run: branch_name)
-    allow(Shellout).to receive(:new).with('git rev-parse --abbrev-ref HEAD', chdir: GDK.config.gitlab.dir).and_return(shellout_double)
+    shellout_double = gdk_shellout_double(run: branch_name)
+    allow_gdk_shellout_command('git rev-parse --abbrev-ref HEAD', chdir: GDK.config.gitlab.dir).and_return(shellout_double)
   end
 
   def stub_docker_check(is_running:)
-    shellout_double = instance_double(Shellout, run: true, success?: is_running)
-    allow(Shellout).to receive(:new).with('docker info').and_return(shellout_double)
+    shellout_double = gdk_shellout_double(run: true, success?: is_running)
+    allow_gdk_shellout_command('docker info').and_return(shellout_double)
   end
 
   def stub_gdk_check(is_running:)

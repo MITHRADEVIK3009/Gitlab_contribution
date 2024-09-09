@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe Runit do
+  include ShelloutHelper
+
   let(:log_dir) { Pathname.new('/home/git/gdk/log') }
 
   describe 'ALL_DATA_ORIENTED_SERVICE_NAMES' do
@@ -144,8 +146,8 @@ RSpec.describe Runit do
           expect(described_class).to receive(:start_runsvdir).and_return(nil)
           expect(described_class).to receive(:ensure_services_are_supervised)
 
-          shellout_double2 = instance_double(Shellout, run: '', stream: '', success?: true)
-          expect(Shellout).to receive(:new).with(shellarg, chdir: GDK.root).and_return(shellout_double2)
+          shellout_double2 = gdk_shellout_double(run: '', stream: '', success?: true)
+          expect_gdk_shellout_command(shellarg, chdir: GDK.root).and_return(shellout_double2)
 
           expect(sv).to be_truthy
         end

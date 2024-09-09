@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::DebugInfo do
+  include ShelloutHelper
+
   let(:gdk_root) { Pathname.new('/home/git/gdk') }
   let(:args) { [] }
   let(:shellout) { double(run: true) } # rubocop:todo RSpec/VerifiedDoubles
@@ -62,7 +64,7 @@ RSpec.describe GDK::Command::DebugInfo do
 
     context 'an error is raised during shellout' do
       before do
-        allow(Shellout).to receive(:new).with('uname -a', any_args).and_raise('halt and catch fire')
+        allow_gdk_shellout_command('uname -a', any_args).and_raise('halt and catch fire')
       end
 
       it 'displays the error message and continues' do
@@ -76,7 +78,7 @@ RSpec.describe GDK::Command::DebugInfo do
   def stub_shellout_response(cmd, response)
     shellout = double(run: response) # rubocop:todo RSpec/VerifiedDoubles
 
-    allow(Shellout).to receive(:new).with(cmd, any_args).and_return(shellout)
+    allow_gdk_shellout_command(cmd, any_args).and_return(shellout)
   end
 
   def expect_output(message)

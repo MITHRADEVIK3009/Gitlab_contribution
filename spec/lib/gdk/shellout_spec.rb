@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe Shellout do
+RSpec.describe GDK::Shellout do
   let(:command) { 'echo foo' }
   let(:opts) { {} }
   let(:tmp_directory) { File.realpath('/tmp') }
@@ -121,7 +121,7 @@ RSpec.describe Shellout do
 
         it 'displays output and errors' do
           expect(GDK::Output).to receive(:print).with(expected_command_stderr_puts, stderr: true)
-          expect(GDK::Output).to receive(:error).with(expected_command_error, Shellout::ShelloutBaseError)
+          expect(GDK::Output).to receive(:error).with(expected_command_error, GDK::Shellout::ShelloutBaseError)
 
           subject.execute
         end
@@ -141,8 +141,8 @@ RSpec.describe Shellout do
           expect(subject).to receive(expected_execute_method).exactly(3).times # 1 for the first run + 2 retries
           expect(subject).to receive(:success?).exactly(6).times.and_return(false)
 
-          expect(GDK::Output).to receive(:error).with("'#{command}' failed. Retrying in 2 secs..", Shellout::ExecuteCommandFailedError).twice
-          expect(GDK::Output).to receive(:error).with("'#{command}' failed.", Shellout::ExecuteCommandFailedError)
+          expect(GDK::Output).to receive(:error).with("'#{command}' failed. Retrying in 2 secs..", GDK::Shellout::ExecuteCommandFailedError).twice
+          expect(GDK::Output).to receive(:error).with("'#{command}' failed.", GDK::Shellout::ExecuteCommandFailedError)
 
           subject.execute(display_output: display_output, retry_attempts: 2)
         end

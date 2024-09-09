@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Diagnostic::Praefect do
+  include ShelloutHelper
+
   describe '#success?' do
     context 'focusing on checking DB migrations' do
       before do
@@ -61,7 +63,7 @@ RSpec.describe GDK::Diagnostic::Praefect do
     line = "| #{migration} | #{status} |"
 
     command = '/home/git/gdk/gitaly/_build/bin/praefect -config /home/git/gdk/gitaly/praefect.config.toml sql-migrate-status'
-    shellout_double = instance_double(Shellout, readlines: [line])
-    allow(Shellout).to receive(:new).with(command).and_return(shellout_double)
+    shellout_double = gdk_shellout_double(readlines: [line])
+    allow_gdk_shellout_command(command).and_return(shellout_double)
   end
 end

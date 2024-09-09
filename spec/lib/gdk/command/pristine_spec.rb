@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::Pristine do
+  include ShelloutHelper
+
   let(:config) { GDK.config }
 
   subject { described_class.new }
@@ -22,42 +24,38 @@ RSpec.describe GDK::Command::Pristine do
 
     context 'when all commands succeed' do
       it 'displays an informational message and returns true', :hide_stdout do
-        shellout_double = instance_double(Shellout, stream: nil, success?: true)
+        shellout_double = gdk_shellout_double(stream: nil, success?: true)
 
         # gdk_stop
         expect(Runit).to receive(:stop).with(quiet: true).and_return(true)
 
         # gdk_tmp_clean
-        expect_shellout_command(described_class::GIT_CLEAN_TMP_CMD, config.gdk_root).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::GIT_CLEAN_TMP_CMD, chdir: config.gdk_root).and_return(shellout_double)
 
         # go_clean_cache
-        expect_shellout_command(described_class::GO_CLEAN_CACHE_CMD, config.gdk_root).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::GO_CLEAN_CACHE_CMD, chdir: config.gdk_root).and_return(shellout_double)
 
         # gdk_bundle
-        expect_shellout_command(subject.bundle_install_cmd, config.gdk_root).and_return(shellout_double)
-        expect_shellout_command(described_class::BUNDLE_PRISTINE_CMD, config.gdk_root).and_return(shellout_double)
+        expect_gdk_shellout_command(subject.bundle_install_cmd, chdir: config.gdk_root).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::BUNDLE_PRISTINE_CMD, chdir: config.gdk_root).and_return(shellout_double)
 
         # reset_configs
-        expect_shellout_command(described_class::RESET_CONFIGS_CMD, config.gdk_root).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::RESET_CONFIGS_CMD, chdir: config.gdk_root).and_return(shellout_double)
 
         # gitlab_bundle
-        expect_shellout_command(subject.bundle_install_cmd, config.gitlab.dir).and_return(shellout_double)
-        expect_shellout_command(described_class::BUNDLE_PRISTINE_CMD, config.gitlab.dir).and_return(shellout_double)
+        expect_gdk_shellout_command(subject.bundle_install_cmd, chdir: config.gitlab.dir).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::BUNDLE_PRISTINE_CMD, chdir: config.gitlab.dir).and_return(shellout_double)
 
         # gitlab_tmp_clean
-        expect_shellout_command(described_class::GIT_CLEAN_TMP_CMD, config.gitlab.dir).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::GIT_CLEAN_TMP_CMD, chdir: config.gitlab.dir).and_return(shellout_double)
 
         # gitlab_yarn_clean
-        expect_shellout_command(described_class::YARN_CLEAN_CMD, config.gitlab.dir).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::YARN_CLEAN_CMD, chdir: config.gitlab.dir).and_return(shellout_double)
 
         expect(GDK::Output).to receive(:success).with("Successfully ran 'gdk pristine'!")
 
         expect(subject.run).to be(true)
       end
-    end
-
-    def expect_shellout_command(cmd, chdir)
-      expect(Shellout).to receive(:new).with(cmd, chdir: chdir)
     end
   end
 

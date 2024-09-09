@@ -1,14 +1,16 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Diagnostic::Nginx do
+  include ShelloutHelper
+
   subject(:nginx_diagnostic) { described_class.new }
 
   let(:config) { instance_double(GDK::Config) }
-  let(:shellout) { instance_double(Shellout) }
+  let(:shellout) { gdk_shellout_double }
 
   before do
     allow(GDK).to receive(:config).and_return(config)
-    allow(Shellout).to receive(:new).and_return(shellout)
+    allow_gdk_shellout.and_return(shellout)
     allow(config).to receive_messages(
       find_executable!: 'nginx',
       gdk_root: '/home/gdk'

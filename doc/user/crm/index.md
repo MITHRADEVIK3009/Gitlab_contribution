@@ -18,7 +18,8 @@ DETAILS:
 With customer relations management (CRM) you can create a record of contacts
 (individuals) and organizations (companies) and relate them to issues.
 
-Contacts and organizations can only be created for root groups.
+By default, contacts and organizations can only be created for root groups.
+To create contacts and organizations in other groups, [assign the group as a contact source](#configure-the-contact-source).
 
 You can use contacts and organizations to tie work to customers for billing and reporting purposes.
 For more information about what is planned for the future, see [issue 2256](https://gitlab.com/gitlab-org/gitlab/-/issues/2256).
@@ -46,6 +47,24 @@ To enable customer relations management in a group or subgroup:
 1. Select **Settings > General**.
 1. Expand the **Permissions and group features** section.
 1. Select **Customer relations is enabled**.
+1. Select **Save changes**.
+
+## Configure the contact source
+
+> - [Available](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/164945) in GitLab 17.4.
+
+By default, contacts are sourced from an issue's root group.
+
+The contact source for a group will apply to all subgroups,
+unless they have a contact source configured.
+
+To configure the contact source for a group or subgroup:
+
+1. On the left sidebar, select **Search or go to** and find your group or subgroup.
+1. Select **Settings > General**.
+1. Expand the **Permissions and group features** section.
+1. Select **Contact source > Search for a group**.
+1. Select the group from which you wish to source contacts.
 1. Select **Save changes**.
 
 ## Contacts

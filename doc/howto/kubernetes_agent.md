@@ -4,16 +4,16 @@ If you wish to clone and keep an updated [GitLab Agent for Kubernetes](https://g
 
 1. Install [Bazel](https://www.bazel.build/)
 
-    The recommended way to install Bazel is to use [Bazelisk](https://github.com/bazelbuild/bazelisk). Bazelisk is a version manager for Bazel, much like `rbenv` for Ruby. For
-    information on installing Bazelisk, see the [installation instructions](https://docs.bazel.build/versions/master/install-bazelisk.html). If you follow the installation
-    instructions for a Linux system, rename the Bazelisk binary executable to `bazel`.
+   The recommended way to install Bazel is to use [Bazelisk](https://github.com/bazelbuild/bazelisk). Bazelisk is a version manager for Bazel, much like `rbenv` for Ruby. For
+   information on installing Bazelisk, see the [installation instructions](https://docs.bazel.build/versions/master/install-bazelisk.html). If you follow the installation
+   instructions for a Linux system, rename the Bazelisk binary executable to `bazel`.
 
 1. Add the following settings in your `gdk.yml`:
 
-    ```yaml
-    gitlab_k8s_agent:
-      enabled: true
-    ```
+   ```yaml
+   gitlab_k8s_agent:
+     enabled: true
+   ```
 
 1. (Optional) To use the [CI tunnel](https://docs.gitlab.com/ee/user/clusters/agent/ci_cd_workflow.html) functionality, you must:
    1. Enable [NGINX](nginx.md) in HTTPS mode. `kubectl` never sends credentials over a plain
@@ -21,21 +21,21 @@ If you wish to clone and keep an updated [GitLab Agent for Kubernetes](https://g
    1. Specify concrete IP addresses for `kas` to listen on. `gdk.yml` looks like this
       (assuming [loopback alias IP](local_network.md#create-loopback-interface) was set up):
 
-   ```yaml
-   gitlab_k8s_agent:
-     enabled: true
-     agent_listen_address: 172.16.123.1:8150
-     k8s_api_listen_address: 172.16.123.1:8154
-   hostname: gdk.test
-   port: 3443
-   https:
-     enabled: true
-   nginx:
-     enabled: true
-     ssl:
-       certificate: gdk.test.pem
-       key: gdk.test-key.pem
-   ```
+      ```yaml
+      gitlab_k8s_agent:
+        enabled: true
+        agent_listen_address: 172.16.123.1:8150
+        k8s_api_listen_address: 172.16.123.1:8154
+      hostname: gdk.test
+      port: 3443
+      https:
+        enabled: true
+      nginx:
+        enabled: true
+        ssl:
+          certificate: gdk.test.pem
+          key: gdk.test-key.pem
+      ```
 
 1. Run `gdk update` to get `kas` installed as part of GDK.
 
@@ -43,41 +43,43 @@ If you wish to clone and keep an updated [GitLab Agent for Kubernetes](https://g
 
 1. You can start GDK with `gdk start`. It prints the URL for `agentk` to use:
 
-    ```plaintext
-    => GitLab available at http://127.0.0.1:3000.
-    => GitLab Agent Server (KAS) available at grpc://127.0.0.1:8150.
-    ```
+   ```plaintext
+   => GitLab available at http://127.0.0.1:3000.
+   => GitLab Agent Server (KAS) available at grpc://127.0.0.1:8150.
+   ```
 
-    If you are using NGINX+HTTPS, the URL would show something like:
+   If you are using NGINX+HTTPS, the URL would show something like:
 
-    ```plaintext
-    => GitLab available at https://gdk.test:3443.
-    => GitLab Agent Server (KAS) available at wss://gdk.test:3443/-/kubernetes-agent.
-    ```
+   ```plaintext
+   => GitLab available at https://gdk.test:3443.
+   => GitLab Agent Server (KAS) available at wss://gdk.test:3443/-/kubernetes-agent.
+   ```
 
 1. To verify that `kas` is running you can:
-    - Run `gdk tail gitlab-k8s-agent` to check the logs. You should see no errors in the logs. Empty logs are normal too.
-    - Run `curl 127.0.0.1:8150`. It should print
+   - Run `gdk tail gitlab-k8s-agent` to check the logs. You should see no errors in the logs. Empty logs are normal too.
+   - Run `curl 127.0.0.1:8150`. It should print
 
-        ```plaintext
-        Warning: Binary output can mess up your terminal. Use "--output -" to tell
-        Warning: curl to output it to your terminal anyway, or consider "--output
-        Warning: <FILE>" to save to a file.
-        ```
+     ```plaintext
+     Warning: Binary output can mess up your terminal. Use "--output -" to tell
+     Warning: curl to output it to your terminal anyway, or consider "--output
+     Warning: <FILE>" to save to a file.
+     ```
 
-        This is normal because gRPC is a binary protocol.
+     This is normal because gRPC is a binary protocol.
 
-    - If running with NGINX enabled, run using the loopback address: `curl 172.16.123.1:8150`. It should print
+   - If running with NGINX enabled, run using the loopback address: `curl 172.16.123.1:8150`. It should print
 
-        ```plaintext
-        WebSocket protocol violation: Connection header "close" does not contain Upgrade
-        ```
+     ```plaintext
+     WebSocket protocol violation: Connection header "close" does not contain Upgrade
+     ```
 
-        This is a normal response from `kas` for such a request because it's expecting a WebSocket connection upgrade.
+     This is a normal response from `kas` for such a request because it's expecting a WebSocket connection upgrade.
 
-1. Once your GitLab Agent Server is running, you can connect to a Kubernetes cluster by [installing `agentk` to the cluster](https://docs.gitlab.com/ee/user/clusters/agent/install/index.html#install-the-agent-in-the-cluster). The `kasAddress` should be the GitLab Agent Server URL outputted when you ran `gdk start` or from the listed URLs when you run `gdk status`.
+1. Once your GitLab Agent Server is running, you can connect to a Kubernetes cluster by
+   [installing `agentk` to the cluster](https://docs.gitlab.com/ee/user/clusters/agent/install/index.html#install-the-agent-in-the-cluster).
+   The `kasAddress` should be the GitLab Agent Server URL outputted when you ran `gdk start` or from the listed URLs when you run `gdk status`.
 
-    - To connect to a Kubernetes cluster on `k3d`, read the instructions below for [deploying `agentk` with `k3d`](#optional-deploy-the-gitlab-agent-agentk-with-k3d)
+   - To connect to a Kubernetes cluster on `k3d`, read the instructions below for [deploying `agentk` with `k3d`](#optional-deploy-the-gitlab-agent-agentk-with-k3d)
 
 ## (Optional) Connecting your project to `agentk` using CI Tunnel
 
@@ -95,50 +97,50 @@ The [GitLab Runner](runner.md) must be authorized to access the `https` address.
 
 If your runner is configured with a `docker` executor, you must add your certificate to the volumes in your runner's `config.toml`:
 
-  ```plaintext
-  [[runners]]
-    name = "GDK local runner"
-    url = "https://gdk.test:3443"
-    # other config here
-    [runners.docker]
-    volumes = [
-      "path/to/gdk/directory/gdk.test.crt:/etc/ssl/certs/gdk.test.crt",
-      # other volumes here
-      "/certs/client",
-      "/cache"
-    ]
-  ```
+```plaintext
+[[runners]]
+  name = "GDK local runner"
+  url = "https://gdk.test:3443"
+  # other config here
+  [runners.docker]
+  volumes = [
+    "path/to/gdk/directory/gdk.test.crt:/etc/ssl/certs/gdk.test.crt",
+    # other volumes here
+    "/certs/client",
+    "/cache"
+  ]
+```
 
 Alternatively, you can set the `certificate-authority` of `agentk`'s Kubernetes cluster:
 
 1. Add the `gdk.test` certificate into your project that is using CI Tunnel. You can also use the root certificate if there is one. For
    example, the `rootCA.pem` file generated by `mkcert`.
 
-    1. Copy the contents of the certificate to the clipboard
-    1. Add a [`File` type CI/CD variable](https://docs.gitlab.com/ee/ci/variables/#use-file-type-cicd-variables) in your project.
-       For example: key is `CA_CRT`, value is content of `.pem` or `.crt` file, and type is `File`. Unset all flags.
+   1. Copy the contents of the certificate to the clipboard
+   1. Add a [`File` type CI/CD variable](https://docs.gitlab.com/ee/ci/variables/#use-file-type-cicd-variables) in your project.
+      For example: key is `CA_CRT`, value is content of `.pem` or `.crt` file, and type is `File`. Unset all flags.
 
 1. In the project's `.gitlab-ci.yml`, for steps that need to connect to `agentk` (e.g.: the deploy step), add a command to set the certificate authority of the associated Kubernetes cluster:
 
-    ```shell
-    kubectl config set clusters.gitlab.certificate-authority $CA_CRT
-    ```
+   ```shell
+   kubectl config set clusters.gitlab.certificate-authority $CA_CRT
+   ```
 
-    This reads the certificate that you added to your project.
+   This reads the certificate that you added to your project.
 
-    An example `.gitlab-ci.yml`, extended from [this guide](https://docs.gitlab.com/ee/user/clusters/agent/ci_cd_workflow.html#update-your-gitlab-ciyml-file-to-run-kubectl-commands), looks like this:
+   An example `.gitlab-ci.yml`, extended from [this guide](https://docs.gitlab.com/ee/user/clusters/agent/ci_cd_workflow.html#update-your-gitlab-ciyml-file-to-run-kubectl-commands), looks like this:
 
-    ```yaml
-    deploy:
-      image:
-        name: bitnami/kubectl:latest
-        entrypoint: ['']
-      script:
-        - kubectl config get-contexts
-        - kubectl config use-context path/to/project:agentk-name
-        - kubectl config set clusters.gitlab.certificate-authority $CA_CRT
-        - kubectl get pods --namespace gitlab-agent
-    ```
+   ```yaml
+   deploy:
+     image:
+       name: bitnami/kubectl:latest
+       entrypoint: ['']
+     script:
+       - kubectl config get-contexts
+       - kubectl config use-context path/to/project:agentk-name
+       - kubectl config set clusters.gitlab.certificate-authority $CA_CRT
+       - kubectl get pods --namespace gitlab-agent
+   ```
 
 ## (Optional) Deploy the GitLab Agent (agentk) with k3d
 

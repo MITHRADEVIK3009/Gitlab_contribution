@@ -42,10 +42,10 @@ Once set up, you can follow the [instructions](#onboarding-projects-to-product-a
 1. Set the **Ultimate** plan on your test group.
 1. Enable Experiment & Beta features on your test group.
 
-    1. Go to **Settings > General**.
-    1. Expand **Permissions and group features**.
-    1. Enable **Experiment & Beta features** and **Product analytics**.
-    1. Select **Save changes**.
+   1. Go to **Settings > General**.
+   1. Expand **Permissions and group features**.
+   1. Enable **Experiment & Beta features** and **Product analytics**.
+   1. Select **Save changes**.
 
 1. [Set up the DevKit](#set-up-the-product-analytics-devkit) and connect it to your GDK.
 

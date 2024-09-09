@@ -1,7 +1,7 @@
 # Dependency Proxy
 
 This document describes how to enable the [dependency proxy](https://docs.gitlab.com/ee/user/packages/dependency_proxy/)
-in your GDK environment. 
+in your GDK environment.
 
 Some dependency proxy operations require token scopes that are only available when the container registry is enabled. You should
 [enable the registry](registry.md#set-up-pushing-and-pulling-of-images-over-http) when developing or testing features related to the dependency proxy.
@@ -50,7 +50,7 @@ Run `gdk reconfigure` and `gdk restart` to invoke the changes and visit the IP
 #### Reconfigure the Docker daemon
 
 Depending on the Docker daemon you are using, you will need to update your `daemon.json`
-to include the dependency proxy as an insecure registry. 
+to include the dependency proxy as an insecure registry.
 
 ##### Colima
 
@@ -60,18 +60,18 @@ The `daemon.json` file is located at:
 
 1. Add these values to the file:
 
-    ```yaml
-    docker:
-      insecure-registries:
-       - 0.0.0.0:3000
-       - 127.0.0.1:3000
-    ```
+   ```yaml
+   docker:
+     insecure-registries:
+      - 0.0.0.0:3000
+      - 127.0.0.1:3000
+   ```
 
 1. Restart Colima:
 
-    ```shell
-    colima restart
-    ```
+   ```shell
+   colima restart
+   ```
 
 ##### Docker
 

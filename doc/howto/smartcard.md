@@ -10,9 +10,9 @@ Configuring smart cards allows logging into your local GitLab tenant using [an X
 
 1. Generate a new self-signed certificate for the subdomain which will be used to gather and accept the certificate. For this guide, we will be using the domain `smartcard.gdk.test`. Place the certificate and key in your GDK root directory. The easiest way to do this is using [mkcert](https://github.com/FiloSottile/mkcert).
 
-  ```shell
-  mkcert smartcard.gdk.test
-  ```
+   ```shell
+   mkcert smartcard.gdk.test
+   ```
 
 1. Add the new hostname to `/etc/hosts`. This points to the same endpoint as the `hostfile` entry created for the [NGINX configuration](nginx.md#add-entry-to-etchosts). If you are using [a local loopback device](local_network.md), point the new `hostfile` entry to the same endpoint.
 

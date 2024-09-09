@@ -115,11 +115,11 @@ Before you start:
 
 1. Make sure your `kubectl config current-context` [points to the correct cluster](#change-your-current-context).
 1. Find the namespace that contains your Helm release data:
-    - All [GitLab-managed apps](https://docs.gitlab.com/ee/user/clusters/applications.html) are
-      installed using Helm under the `gitlab-managed-apps` namespace.
-    - [Auto DevOps](https://docs.gitlab.com/ee/topics/autodevops/index.html) also
-      uses Helm for its deployments. Generally, each environment gets its own
-      namespace, and each namespace has its own release data.
+   - All [GitLab-managed apps](https://docs.gitlab.com/ee/user/clusters/applications.html) are
+     installed using Helm under the `gitlab-managed-apps` namespace.
+   - [Auto DevOps](https://docs.gitlab.com/ee/topics/autodevops/index.html) also
+     uses Helm for its deployments. Generally, each environment gets its own
+     namespace, and each namespace has its own release data.
 
 #### Local Tiller
 

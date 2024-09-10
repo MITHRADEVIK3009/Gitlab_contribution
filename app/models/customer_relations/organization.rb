@@ -8,6 +8,7 @@ class CustomerRelations::Organization < ApplicationRecord
   self.table_name = "customer_relations_organizations"
 
   belongs_to :group, -> { where(type: Group.sti_name) }, foreign_key: 'group_id'
+  has_many :contacts
 
   strip_attributes! :name
 

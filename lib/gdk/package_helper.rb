@@ -6,18 +6,23 @@ require 'zlib'
 require 'net/http'
 require 'uri'
 
+require_relative '../gdk'
+
 module GDK
-  class PackageHelpers
+  class PackageHelper
     API_V4_URL = 'https://gitlab.com/api/v4'
 
-    attr_reader :bin_path, :package_path, :package_name, :package_version, :project_path, :project_id, :token
+    attr_reader :package_name, :package_path, :package_version, :project_path, :upload_path, :download_path, :project_id, :token
 
-    def initialize(bin_path:, package_path:, package_name:, package_version:, project_path:, project_id: ENV.fetch('CI_PROJECT_ID', '74823'), token: ENV.fetch('CI_JOB_TOKEN', ''))
-      @bin_path = bin_path
-      @package_path = package_path
-      @package_name = package_name
-      @package_version = package_version
-      @project_path = project_path
+    def initialize(package:, project_id: ENV.fetch('CI_PROJECT_ID', '74823'), token: ENV.fetch('CI_JOB_TOKEN', ''))
+      config = GDK::PackageConfig.project(package) { raise "Unknown package: #{package}" }
+
+      @package_name = config[:package_name]
+      @package_path = config[:package_path]
+      @package_version = config[:package_version]
+      @project_path = config[:project_path]
+      @upload_path = config[:upload_path]
+      @download_path = config[:download_path]
       @project_id = project_id
       @token = token
     end
@@ -26,7 +31,7 @@ module GDK
       File.open(package_path, 'wb') do |file|
         Zlib::GzipWriter.wrap(file) do |gzip|
           Gem::Package::TarWriter.new(gzip) do |tar|
-            Dir.glob(File.join(bin_path, '**/*')).each do |file_path|
+            upload_path.glob('**/*').each do |file_path|
               add_file_to_tar(tar, file_path)
             end
           end
@@ -40,6 +45,8 @@ module GDK
     end
 
     def upload_package
+      create_package
+
       uri = URI.parse("#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}/#{package_version}/#{package_path}")
       request = Net::HTTP::Put.new(uri)
       request['JOB-TOKEN'] = token
@@ -67,12 +74,13 @@ module GDK
 
       File.write(package_path, response.body)
       GDK::Output.success("Package downloaded successfully to #{package_path}")
+      extract_package
 
       store_commit_sha(current_commit_sha)
     end
 
     def extract_package
-      FileUtils.mkdir_p(bin_path)
+      download_path.mkpath
 
       File.open(package_path, 'rb') do |file|
         Zlib::GzipReader.wrap(file) do |gzip|
@@ -84,16 +92,16 @@ module GDK
         end
       end
 
-      GDK::Output.success("Package extracted successfully to #{bin_path}")
+      GDK::Output.success("Package extracted successfully to #{download_path}")
       FileUtils.rm_f(package_path)
     end
 
     private
 
     def add_file_to_tar(tar, file_path)
-      stat = File.stat(file_path)
-      tar.add_file_simple(file_path, stat.mode, stat.size) do |io|
-        io.write(File.binread(file_path))
+      stat = file_path.stat
+      tar.add_file_simple(file_path.to_s, stat.mode, stat.size) do |io|
+        io.write(file_path.binread)
         print '.'
       end
     end
@@ -104,14 +112,14 @@ module GDK
 
     def extract_entry(entry)
       entry_name = File.basename(entry.full_name)
-      relative_path = File.join(bin_path, entry_name)
+      relative_path = download_path.join(entry_name)
 
       FileUtils.rm_rf(relative_path)
 
       if entry.directory?
-        FileUtils.mkdir_p(relative_path)
+        relative_path.mkpath
       else
-        FileUtils.mkdir_p(File.dirname(relative_path))
+        relative_path.dirname.mkpath
         File.binwrite(relative_path, entry.read)
         File.chmod(entry.header.mode, relative_path)
       end

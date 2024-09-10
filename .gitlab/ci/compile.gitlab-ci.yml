@@ -21,7 +21,7 @@ compile:gitlab-shell:
     - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR
-    - support/upload-gitlab-shell
+    - support/package-helper gitlab_shell upload
   artifacts:
     when: on_success
     paths:
@@ -40,7 +40,7 @@ compile:gitlab-workhorse:
     - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR
-    - support/upload-gitlab-workhorse
+    - support/package-helper workhorse upload
   artifacts:
     when: on_success
     paths:
@@ -66,7 +66,7 @@ compile:gitaly:
     - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR
-    - support/upload-gitaly
+    - support/package-helper gitaly upload
   artifacts:
     when: on_success
     paths:

@@ -28,7 +28,7 @@ module EE
     def fetch_upstream(url, forced: false, check_tags_changed: false)
       fetch_remote(
         url,
-        refmap: ["+refs/heads/*:refs/remotes/#{MIRROR_REMOTE}/*"],
+        refmap: ["+refs/heads/*:refs/remotes/#{MIRROR_REMOTE}/*", "+refs/notes/*:refs/notes/*"],
         ssh_auth: project&.import_data,
         forced: forced,
         check_tags_changed: check_tags_changed

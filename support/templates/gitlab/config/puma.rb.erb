@@ -13,6 +13,7 @@
 rackup '<%= config.gitlab.dir %>/config.ru'
 pidfile '<%= config.gitlab.dir %>/tmp/pids/puma.pid'
 state_path '<%= config.gitlab.dir %>/tmp/pids/puma.state'
+directory '<%= config.gitlab.dir %>/tmp'
 
 ## Uncomment the lines if you would like to write puma stdout & stderr streams
 ## to a different location than rails logs.

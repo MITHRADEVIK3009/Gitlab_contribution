@@ -5,6 +5,7 @@ require 'rubygems/package'
 require 'zlib'
 require 'net/http'
 require 'uri'
+require 'tmpdir'
 
 require_relative '../gdk'
 
@@ -46,7 +47,6 @@ module GDK
       end
 
       GDK::Output.success("Package created at #{package_path}")
-
     rescue StandardError => e
       raise "Package creation failed: #{e.message}"
     end
@@ -96,22 +96,28 @@ module GDK
     def extract_package
       download_path.mkpath
 
-      matching_entries = []
+      Dir.mktmpdir do |tmp_dir|
+        tmp_download_path = Pathname.new(tmp_dir)
 
-      File.open(package_path, 'rb') do |file|
-        Zlib::GzipReader.wrap(file) do |gzip|
-          Gem::Package::TarReader.new(gzip) do |tar|
-            tar.each do |entry|
-              matching_entries << extract_entry(entry) if should_extract_entry?(entry.full_name)
+        matching_entries = []
+
+        File.open(package_path, 'rb') do |file|
+          Zlib::GzipReader.wrap(file) do |gzip|
+            Gem::Package::TarReader.new(gzip) do |tar|
+              tar.each do |entry|
+                matching_entries << extract_entry(entry, tmp_download_path) if should_extract_entry?(entry.full_name)
+              end
             end
           end
         end
+
+        raise "Extraction failed: No matching entries found in #{package_path}" unless matching_entries.any?
+
+        copy_entries(tmp_download_path, download_path)
+
+        GDK::Output.success("Package extracted successfully to #{download_path}")
+        FileUtils.rm_f(package_path)
       end
-
-      raise "Extraction failed: No matching entries found in #{package_path}" unless matching_entries.any?
-
-      GDK::Output.success("Package extracted successfully to #{download_path}")
-      FileUtils.rm_f(package_path)
     end
 
     private
@@ -124,23 +130,36 @@ module GDK
       end
     end
 
+    def copy_entries(source_dir, destination_dir)
+      source_dir.find do |entry|
+        next if entry.directory? && entry.find(&:file?).nil?
+
+        destination_path = destination_dir.join(entry.relative_path_from(source_dir))
+
+        FileUtils.mkdir_p(destination_path.dirname)
+        FileUtils.cp_r(entry, destination_path, remove_destination: true)
+      end
+    end
+
     def current_commit_sha
       Shellout.new(%W[git -C #{project_path} rev-parse HEAD]).run
     end
 
-    def extract_entry(entry)
-      entry_name = File.basename(entry.full_name)
-      relative_path = download_path.join(entry_name)
+    def extract_entry(entry, destination_path)
+      return if entry.full_name.include?('..')
 
-      FileUtils.rm_rf(relative_path)
+      target_path = destination_path.join(File.basename(entry.full_name))
+      parent_dir = target_path.dirname
 
       if entry.directory?
-        relative_path.mkpath
-      else
-        relative_path.dirname.mkpath
-        File.binwrite(relative_path, entry.read)
-        File.chmod(entry.header.mode, relative_path)
+        FileUtils.mkdir_p(parent_dir, mode: entry.header.mode)
+        return
       end
+
+      return unless entry.file?
+
+      File.binwrite(target_path, entry.read)
+      File.chmod(entry.header.mode, target_path)
     end
 
     def formatted_package_name

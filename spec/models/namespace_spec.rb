@@ -1168,7 +1168,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
     context 'for a sub-group' do
       let(:parent_namespace) { create(:group, organization: organization) }
-      let(:project_namespace) { create(:group, parent: parent_namespace, organization: organization) }
+      let(:project_namespace) { create(:group, parent: parent_namespace) }
 
       it { is_expected.to be_nil }
     end

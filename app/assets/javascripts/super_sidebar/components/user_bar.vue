@@ -200,7 +200,9 @@ export default {
         data-track-property="nav_core_menu"
       />
     </div>
+
     <button
+      v-if="!glFeatures.searchButtonTopRight"
       id="super-sidebar-search"
       v-gl-tooltip.bottom.html="searchTooltip"
       v-gl-modal="$options.SEARCH_MODAL_ID"

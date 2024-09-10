@@ -649,6 +649,7 @@ module GDK
       string(:service_version) { 'main' }
       port(:port, 'duo-workflow-service')
       string(:anthropic_api_key) { '' }
+      bool(:llm_cache) { false }
 
       # We build the executor for linux amd64 by default as we run
       # this in docker and assume you will be using linux amd64 docker

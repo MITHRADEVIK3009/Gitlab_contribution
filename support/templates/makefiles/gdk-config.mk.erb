@@ -118,6 +118,7 @@ ci_database_enabled = <%= config.gitlab.rails.databases.ci.enabled %>
 workhorse_skip_compile = <%= config.workhorse.skip_compile? %>
 workhorse_skip_setup = <%= config.workhorse.skip_setup? %>
 duo_workflow_enabled = <%= config.duo_workflow.enabled? %>
+duo_workflow_llm_cache = <%= config.duo_workflow.llm_cache %>
 duo_workflow_service_repo = <%= config.repositories.duo_workflow_service %>
 duo_workflow_service_version = <%= config.duo_workflow.service_version %>
 duo_workflow_anthropic_api_key = <%= config.duo_workflow.anthropic_api_key %>

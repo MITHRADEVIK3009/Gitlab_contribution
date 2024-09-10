@@ -111,18 +111,6 @@ asdf_install_update_plugins() {
   return 0
 }
 
-asdf_reshim() {
-  grep -Ev "^#|^$" "$ROOT_PATH/.tool-versions" | while IFS= read -r line
-  do
-    plugin=$(echo "$line" | cut -d ' ' -f1)
-    echo "$line" | cut -d ' ' -f2- | xargs -n1 | while IFS= read -r version
-    do
-      echo "Reshimming '$plugin': $version"
-      asdf reshim "$plugin" "$version"
-    done
-  done
-}
-
 asdf_is_available() {
   asdf version > /dev/null 2>&1
 }

@@ -26,7 +26,6 @@ ifeq ($(asdf_opt_out),false)
 	@echo "Installing asdf tools from ${zoekt_dir}/.tool-versions"
 	@echo "${DIVIDER}"
 	$(Q)cd ${zoekt_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${zoekt_dir}/.tool-versions" asdf install
-	$(Q)cd ${zoekt_dir} && asdf reshim
 else ifeq ($(mise_enabled),true)
 	@echo
 	@echo "${DIVIDER}"

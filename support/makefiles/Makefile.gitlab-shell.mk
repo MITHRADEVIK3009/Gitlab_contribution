@@ -72,7 +72,7 @@ ifeq ($(gitlab_shell_skip_compile),true)
 	@echo "${DIVIDER}"
 	@echo "Downloading gitlab-shell binaries (gitlab_shell.skip_compile set to true)"
 	@echo "${DIVIDER}"
-	$(Q)support/download-gitlab-shell
+	$(Q)support/package-helper gitlab_shell download
 else
 	@echo
 	@echo "${DIVIDER}"

@@ -60,7 +60,7 @@ ifeq ($(gitaly_skip_compile),true)
 	@echo "${DIVIDER}"
 	@echo "Downloading gitaly binaries (gitaly.skip_compile set to true)"
 	@echo "${DIVIDER}"
-	@support/download-gitaly
+	$(Q)support/package-helper gitaly download
 else
 	@echo
 	@echo "${DIVIDER}"

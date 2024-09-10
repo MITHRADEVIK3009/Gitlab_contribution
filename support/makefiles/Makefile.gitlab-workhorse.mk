@@ -47,7 +47,7 @@ ifeq ($(workhorse_skip_compile),true)
 	@echo "${DIVIDER}"
 	@echo "Downloading gitlab-workhorse binaries (workhorse.skip_compile set to true)"
 	@echo "${DIVIDER}"
-	$(Q)support/download-gitlab-workhorse
+	$(Q)support/package-helper workhorse download
 else
 	$(Q)$(MAKE) gitlab-workhorse-clean-bin
 	@echo

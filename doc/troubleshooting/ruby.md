@@ -378,3 +378,36 @@ To resolve this issue, run the following command to update the bundler:
 ```shell
 gem install bundler
 ```
+
+## Failed to build gem native extension error
+
+When you run `bundle install`, you might encounter the following error:
+
+```shell
+-> % bundle install
+Fetching gem metadata from https://rubygems.org/.......
+Installing ruby-debug-ide 0.7.3 with native extensions
+Gem::Ext::BuildError: ERROR: Failed to build gem native extension.
+
+[SNIPPED]
+
+No source for ruby-3.2.3-p157 (revision 52bb2ac0a6971d0391efa2275f7a66bff319087c) provided with
+debase-ruby_core_source gem. Falling back to ruby-3.2.0-p0.
+
+[SNIPPED]
+
+debase_internals.c:770:3: error: incompatible function pointer types passing 'void (VALUE, VALUE)' (aka 'void (unsigned long, unsigned long)') to parameter of type 'VALUE (*)(VALUE, VALUE)' (aka 'unsigned long
+(*)(unsigned long, unsigned long)') [-Wincompatible-function-pointer-types]
+  rb_define_module_function(mDebase, "set_trace_flag_to_iseq", Debase_set_trace_flag_to_iseq, 1);
+                                                          
+[SNIPPED]
+
+1 warning and 2 errors generated.
+make: *** [debase_internals.o] Error 1
+```
+
+To work around this issue, run this command:
+
+```shell
+gem install debase -v 0.2.5.beta2 -- --with-cflags=-Wno-incompatible-function-pointer-types
+```

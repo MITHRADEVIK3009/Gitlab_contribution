@@ -6,9 +6,11 @@ RSpec.describe Pajamas::AccordionItemComponent, type: :component, feature_catego
   let(:title) { "This is a title" }
   let(:content) { "This is the content" }
   let(:state) { :opened }
+  let(:variant) { :default }
+  let(:header_class) { "header-class" }
 
   before do
-    render_inline(described_class.new(title: title, state: state)) do |_c|
+    render_inline(described_class.new(title: title, state: state, header_class: header_class)) do |_c|
       content
     end
   end
@@ -54,6 +56,28 @@ RSpec.describe Pajamas::AccordionItemComponent, type: :component, feature_catego
 
     it "renders a button with the correct aria-expanded value" do
       expect(page).to have_selector('button[aria-expanded="false"]')
+    end
+  end
+
+  describe "header_class param" do
+    it "renders the header class" do
+      expect(page).to have_css "span.#{header_class}", text: title
+    end
+  end
+
+  describe "variant (link) param" do
+    it "renders the link variant" do
+      expect(page).to have_css '.gl-button.btn.btn-md.btn-link', text: title
+    end
+  end
+
+  describe "variant (default) param" do
+    before do
+      render_inline(described_class.new(title: title, state: state, variant: variant))
+    end
+
+    it "renders the default variant" do
+      expect(page).to have_css '.gl-button.btn.btn-md.btn-default.btn-default-tertiary', text: title
     end
   end
 end

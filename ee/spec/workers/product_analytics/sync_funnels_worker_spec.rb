@@ -11,7 +11,11 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
         create_valid_funnel
       end
 
-      it 'is successful', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/469177' do
+      after do
+        delete_funnel("example1.yml")
+      end
+
+      it 'is successful' do
         url_to_projects_regex.each do |url, projects_regex|
           expect(Gitlab::HTTP).to receive(:post)
                                     .with(URI.parse(url.to_s), {
@@ -23,14 +27,35 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
 
         worker
       end
+
+      context 'when the new funnel is invalid' do
+        before do
+          create_invalid_funnel
+        end
+
+        after do
+          delete_funnel("funnel_example_invalid_step.yml")
+        end
+
+        it 'does not attempt to post to the API' do
+          expect(Gitlab::HTTP).not_to receive(:post)
+
+          worker
+        end
+      end
     end
 
     context 'when an updated funnel is in the commit' do
       before do
+        create_valid_funnel
         update_funnel
       end
 
-      it 'is successful', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/469178' do
+      after do
+        delete_funnel("example1.yml")
+      end
+
+      it 'is successful' do
         url_to_projects_regex.each do |url, projects_regex|
           expect(Gitlab::HTTP).to receive(:post)
                                     .with(URI.parse(url.to_s), {
@@ -42,14 +67,36 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
 
         worker
       end
+
+      context 'when the updated funnel is invalid' do
+        before do
+          create_invalid_funnel
+          update_invalid_funnel
+        end
+
+        after do
+          delete_funnel("funnel_example_invalid_step.yml")
+        end
+
+        it 'does not attempt to post to the API' do
+          expect(Gitlab::HTTP).not_to receive(:post)
+
+          worker
+        end
+      end
     end
 
     context 'when an renamed funnel is in the commit' do
       before do
-        rename_funnel
+        create_valid_funnel
+        rename_valid_funnel
       end
 
-      it 'is successful', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/469456' do
+      after do
+        delete_funnel("example2.yml")
+      end
+
+      it 'is successful' do
         url_to_projects_regex.each do |url, _projects_regex|
           expect(Gitlab::HTTP).to receive(:post)
                                     .with(URI.parse(url.to_s), {
@@ -61,14 +108,32 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
 
         worker
       end
+
+      context 'when the renamed funnel is invalid' do
+        before do
+          create_invalid_funnel
+          rename_invalid_funnel
+        end
+
+        after do
+          delete_funnel("funnel_example_invalid_seconds.yml")
+        end
+
+        it 'does not attempt to post to the API' do
+          expect(Gitlab::HTTP).not_to receive(:post)
+
+          worker
+        end
+      end
     end
 
     context 'when a deleted funnel is in the commit' do
       before do
-        delete_funnel
+        create_valid_funnel
+        delete_funnel("example1.yml")
       end
 
-      it 'is successful', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/469176' do
+      it 'is successful' do
         url_to_projects_regex.each do |url, projects_regex|
           expect(Gitlab::HTTP).to receive(:post)
                                     .with(URI.parse(url.to_s), {
@@ -79,6 +144,26 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
         end
 
         worker
+      end
+
+      context 'when the deleted funnel is invalid' do
+        before do
+          create_invalid_funnel
+          delete_funnel("funnel_example_invalid_step.yml")
+        end
+
+        it 'is successful' do
+          url_to_projects_regex.each do |url, projects_regex|
+            expect(Gitlab::HTTP).to receive(:post)
+                                      .with(URI.parse(url.to_s), {
+                                        allow_local_requests: true,
+                                        body: Regexp.new(projects_regex.source + /.*\"state\":\"deleted\"/.source)
+                                      }).once
+                                      .and_return(instance_double("HTTParty::Response", body: { result: 'success' }))
+          end
+
+          worker
+        end
       end
     end
 
@@ -258,7 +343,17 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
     )
   end
 
-  def rename_funnel
+  def create_invalid_funnel
+    project.repository.create_file(
+      project.creator,
+      '.gitlab/analytics/funnels/funnel_example_invalid_step.yml',
+      File.read(Rails.root.join('ee/spec/fixtures/product_analytics/funnel_example_invalid_step_name.yaml')),
+      message: 'Add invalid funnel',
+      branch_name: 'master'
+    )
+  end
+
+  def rename_valid_funnel
     project.repository.update_file(
       project.creator,
       '.gitlab/analytics/funnels/example2.yml',
@@ -266,6 +361,17 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
       message: 'Rename funnel',
       branch_name: 'master',
       previous_path: '.gitlab/analytics/funnels/example1.yml'
+    )
+  end
+
+  def rename_invalid_funnel
+    project.repository.update_file(
+      project.creator,
+      '.gitlab/analytics/funnels/funnel_example_invalid_seconds.yml',
+      File.read(Rails.root.join('ee/spec/fixtures/product_analytics/funnel_example_invalid_seconds.yaml')),
+      message: 'Rename invalid funnel',
+      branch_name: 'master',
+      previous_path: '.gitlab/analytics/funnels/funnel_example_invalid_step.yml'
     )
   end
 
@@ -279,10 +385,20 @@ RSpec.describe ProductAnalytics::SyncFunnelsWorker, feature_category: :product_a
     )
   end
 
-  def delete_funnel
+  def update_invalid_funnel
+    project.repository.update_file(
+      project.creator,
+      '.gitlab/analytics/funnels/funnel_example_invalid_step.yml',
+      File.read(Rails.root.join('ee/spec/fixtures/product_analytics/funnel_example_invalid_step_name.yaml')),
+      message: 'Update invalid funnel',
+      branch_name: 'master'
+    )
+  end
+
+  def delete_funnel(filename)
     project.repository.delete_file(
       project.creator,
-      '.gitlab/analytics/funnels/example2.yml',
+      ".gitlab/analytics/funnels/#{filename}",
       message: 'delete funnel',
       branch_name: 'master'
     )

@@ -7,8 +7,6 @@ module API
       class ProjectPackages < ::API::Base
         feature_category :package_registry
 
-        REVISIONS = 'revisions'
-
         helpers ::API::Helpers::PackagesManagerClientsHelpers
         helpers ::API::Helpers::Packages::Conan::ApiHelpers
         helpers ::API::Helpers::RelatedResourcesHelpers
@@ -37,7 +35,7 @@ module API
             route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
 
             get 'ping', urgency: :default do
-              header 'X-Conan-Server-Capabilities', [REVISIONS].join(',')
+              header 'X-Conan-Server-Capabilities', x_conan_server_capabilities_header.join(',')
             end
 
             desc 'Search for packages' do

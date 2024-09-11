@@ -8,6 +8,7 @@ module API
 
       MAX_PACKAGE_FILE_SIZE = 50.megabytes.freeze
       def x_conan_server_capabilities_header
+        binding
         return [] unless Feature.enabled?(:conan_package_revisions_support, project)
 
         ['revisions']

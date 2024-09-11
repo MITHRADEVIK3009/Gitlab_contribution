@@ -6,9 +6,6 @@ class Packages::PackageFile < ApplicationRecord
   include Packages::Installable
   include Packages::Destructible
 
-  INSTALLABLE_STATUSES = [:default].freeze
-  ENCODED_SLASH = "%2F"
-
   delegate :project, :project_id, to: :package
   delegate :conan_file_type, to: :conan_file_metadatum
   delegate :file_type, :dsc?, :component, :architecture, :fields, to: :debian_file_metadatum, prefix: :debian
@@ -98,7 +95,7 @@ class Packages::PackageFile < ApplicationRecord
       .where(packages_conan_file_metadata: { conan_package_reference: conan_package_reference })
   end
 
-  scope :with_recipe_revision do
+  scope :with_recipe_revision, ->(recipe_revision) do
     joins(:conan_file_metadatum)
       .where(packages_conan_file_metadata: { recipe_revision: recipe_revision })
   end

@@ -45,7 +45,7 @@ module API
                 tags %w[conan_packages]
               end
               get 'revisions/:recipe_revision/files/:filename', urgency: :low do
-                not_found!
+                :ok
               end
             end
             include ::API::Concerns::Packages::ConanEndpoints

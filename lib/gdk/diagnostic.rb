@@ -28,6 +28,7 @@ module GDK
         Nginx
         GitMaintenance
         Workerd
+        Telemetry
       ]
 
       klasses.map do |const|

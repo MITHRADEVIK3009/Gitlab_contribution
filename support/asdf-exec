@@ -8,6 +8,7 @@ ROOT_PATH="$(cd "$(dirname "${BASH_SOURCE[${#BASH_SOURCE[@]} - 1]}")/.." || exit
 GDK_QUIET="${GDK_QUIET:-false}"
 ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
 ASDF_AVAILABLE=$("${ROOT_PATH}/support/asdf-available")
+MISE_AVAILABLE=$("${ROOT_PATH}/support/mise-available")
 
 asdf_exec() {
   local dir="${1}"
@@ -18,6 +19,8 @@ asdf_exec() {
   if [[ "${ASDF_AVAILABLE}" == "true" ]]; then
 		# shellcheck disable=SC1091 disable=SC1090
     source "${ASDF_DIR}/asdf.sh"
+  elif [[ "${MISE_AVAILABLE}" == "true" ]]; then
+    command="mise exec -- ${command}"
   fi
 
   eval "${command}"

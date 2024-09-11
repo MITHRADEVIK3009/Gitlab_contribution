@@ -25,8 +25,8 @@ gitlab-ai-gateway-poetry-install:
 	@echo "Performing poetry steps for ${gitlab_ai_gateway_dir}"
 	@echo "${DIVIDER}"
 	# Set Python version for poetry to fix Python upgrades.
-	$(Q)cd ${gitlab_ai_gateway_dir} && egrep '^python ' .tool-versions | awk '{ print $$2 }' | xargs -L 1 poetry env use
-	$(Q)cd ${gitlab_ai_gateway_dir} && poetry install
+	$(Q)egrep '^python ' ${gitlab_ai_gateway_dir}/.tool-versions | awk '{ print $$2 }' | support/asdf-exec ${gitlab_ai_gateway_dir} xargs -L 1 poetry env use
+	$(Q)support/asdf-exec ${gitlab_ai_gateway_dir} poetry install
 
 .PHONY: gitlab-ai-gateway-gcloud-setup
 gitlab-ai-gateway-gcloud-setup:

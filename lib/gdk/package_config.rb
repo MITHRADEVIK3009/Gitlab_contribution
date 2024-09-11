@@ -23,6 +23,13 @@ module GDK
         project_path: 'gitlab/workhorse',
         upload_path: 'build/darwin-arm64',
         download_path: '.'
+      },
+      graphql_schema: {
+        package_name: 'graphql-schema',
+        package_version: 'master',
+        project_path: 'gitlab',
+        upload_path: 'tmp/tests/graphql', # uploaded in gitlab-org/gitlab
+        download_path: 'tmp/tests/graphql'
       }
     }.freeze
 

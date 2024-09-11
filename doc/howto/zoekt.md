@@ -41,9 +41,7 @@ Now, if you create a new public project in the `flightjs` namespace or update
 any existing public project in this namespace, it is indexed in Zoekt. Code
 searches within this project are served by Zoekt.
 
-Group-level searches in `flightjs` are also served by Zoekt. You must
-enable [Elasticsearch](elasticsearch.md) to perform group-scoped code searches,
-but <https://gitlab.com/gitlab-org/gitlab/-/issues/389750> proposes to change this behavior.
+Group-level searches in `flightjs` are also served by Zoekt. 
 
 ### Switch to a different version of Zoekt
 

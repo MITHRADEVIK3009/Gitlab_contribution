@@ -2,7 +2,7 @@ duo_workflow_service_dir = ${gitlab_development_root}/duo-workflow-service
 
 .PHONY: duo-workflow-service-setup
 ifeq ($(duo_workflow_enabled),true)
-duo-workflow-service-setup: duo-workflow-service/poetry-install duo-workflow-service/.env
+duo-workflow-service-setup: duo-workflow-service/poetry-install duo-workflow-service/.env duo-workflow-service-llm-cache
 else
 duo-workflow-service-setup:
 	@true
@@ -46,6 +46,18 @@ duo-workflow-service/.env:
 	@echo "${DIVIDER}"
 	cat duo-workflow-service/.env.example |grep -v 'ANTHROPIC_API_KEY' > duo-workflow-service/.env
 	@echo "ANTHROPIC_API_KEY='${duo_workflow_anthropic_api_key}'" >> duo-workflow-service/.env
+
+.PHONY: duo-workflow-service-llm-cache
+ifeq ($(duo_workflow_llm_cache),true)
+duo-workflow-service-llm-cache: duo-workflow-service/.env
+	# Add LLM_CACHE=true only if no LLM_CACHE line exists
+	grep -q 'LLM_CACHE' duo-workflow-service/.env || echo 'LLM_CACHE=true' >> duo-workflow-service/.env
+else
+duo-workflow-service-llm-cache:
+	# Remove the LLM_CACHE line from the file
+	grep -v LLM_CACHE duo-workflow-service/.env > duo-workflow-service/.env.temp && mv duo-workflow-service/.env.temp duo-workflow-service/.env
+endif
+
 
 .PHONY: duo-workflow-service/poetry-install
 duo-workflow-service/poetry-install: duo-workflow-service/.git duo-workflow-service-asdf-install

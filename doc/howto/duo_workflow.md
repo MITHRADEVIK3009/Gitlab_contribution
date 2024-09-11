@@ -47,3 +47,16 @@ To change the version used:
    ```shell
    gdk reconfigure
    ```
+
+## Optional: Configure LLM Cache
+
+LLMs are slow and expensive. If you are doing lots of repetitive development
+with Duo Workflow you may wish to enable
+[LLM caching](https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service#llm-caching)
+to speed up iteration and save money. To enable the cache:
+
+```shell
+gdk config set duo_workflow.llm_cache true
+gdk reconfigure
+gdk restart duo-workflow-service rails
+```

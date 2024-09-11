@@ -154,7 +154,7 @@ export default {
     :data-item-path="item.referencePath"
     :style="cardStyle"
     data-testid="board-card"
-    class="board-card gl-border gl-relative gl-mb-3 gl-rounded-base gl-border-alpha-dark-16 gl-p-4 gl-leading-normal dark:gl-border-alpha-light-16"
+    class="board-card gl-border gl-relative gl-mb-3 gl-rounded-base gl-p-4 gl-leading-normal"
     @click="toggleIssue($event)"
   >
     <board-card-inner

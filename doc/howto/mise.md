@@ -1,25 +1,24 @@
-# Improving dependency management performance with `mise`
+# Migrate to `mise` for dependency management
 
-[`mise`](https://github.com/jdx/mise) is a dependency manager that works as a drop-in replacement to `asdf`.
-The benefits are:
+You can use [`mise`](https://mise.jdx.dev) instead of [`asdf`](https://asdf-vm.com) for GDK dependency management.
+You should use one or the other, but not both at the same time.
 
-- Written in Rust instead of shell scripts, which means that it is orders of magnitude faster than `asdf` when invoking
-  commands (20x-200x faster).
-- No need for shims, so the `which` command points to the right path.
-- `asdf`-compatible: `mise` is compatible with `asdf` plugins and `.tool-versions` files.
-  It can be used as a drop-in replacement.
-- [More benefits](https://mise.jdx.dev/dev-tools/comparison-to-asdf.html) in the `mise` documentation.
+Most existing GDK installations use `asdf`, which is the default. To migrate from `asdf` to `mise` (replace references
+to `$GDK_ROOT` with the directory GDK is located):
 
-To move from `asdf` to `mise`, follow these steps (assuming that `$GDK_ROOT` points to the directory where the GDK is
-installed in):
-
-1. Opt out of `asdf` in `$GDK_ROOT/gdk.yml`:
+1. Opt out of `asdf`:
 
    ```shell
    gdk config set asdf.opt_out true
    ```
 
-1. Create local `lefthook` hooks to ensure that `mise` gets a chance to install the current versions of dependencies:
+1. Enable `mise` support:
+
+   ```shell
+   gdk config set mise.enabled true
+   ```
+
+1. Create local `lefthook` hooks to ensure that `mise` can install the current versions of dependencies:
 
    ```shell
    cat << EOF >> $GDK_ROOT/lefthook-local.yml
@@ -45,10 +44,10 @@ installed in):
    (cd $GDK_ROOT && lefthook install)
    ```
 
-1. Remove `asdf` from your shell configuration and [install `mise`](https://mise.jdx.dev/faq.html#how-do-i-migrate-from-asdf):
+1. [Install `mise`](https://mise.jdx.dev/getting-started.html#_1-install-mise-cli).
+1. Reconfigure your shell (<https://mise.jdx.dev/faq.html#how-do-i-migrate-from-asdf>):
 
    ```shell
-   brew install mise
    eval "$(mise activate $SHELL)"
    eval "$(mise hook-env)"
    ```
@@ -59,7 +58,15 @@ installed in):
    (cd $GDK_ROOT/gitlab && mise install)
    ```
 
-1. Reconfigure and update the GDK. This time, `mise` is used to install the dependencies and `asdf` is not required
+1. Re-bootstrap GDK:
+
+   ```shell
+   cd $GDK_ROOT
+   rm .cache/.gdk_bootstrapped
+   make bootstrap
+   ```
+
+1. Reconfigure and update GDK. This time, `mise` is used to install the dependencies and `asdf` is not required
    anymore.
 
    ```shell
@@ -67,26 +74,3 @@ installed in):
    ```
 
 1. (Optional) [Uninstall asdf](https://asdf-vm.com/manage/core.html#uninstall).
-
-## Bootstrap with mise
-
-To bootstrap GDK with `mise` instead of `asdf`:
-
-1. [Install and configure `mise`](https://mise.jdx.dev/getting-started.html).
-1. Create a new clone of GDK.
-1. Opt out of `asdf` and set `mise` to enabled in `$GDK_ROOT/gdk.yml`:
-
-   ```yaml
-   ---
-   asdf:
-     opt_out: true
-   mise:
-     enabled: true
-   ```
-
-   NOTE:
-   As you're bootstrapping GDK, you will not have the command for `gdk config` ready yet.
-
-1. Run `make bootstrap`.
-
-`mise` then installs GDK and all the appropriate tools.

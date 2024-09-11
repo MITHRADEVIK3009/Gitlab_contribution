@@ -5,7 +5,7 @@ class PersonalSnippet < Snippet
 
   include WithUploads
 
-  validates :organization_id, presence: true
+  validates :organization, presence: true
 
   def parent_user
     author

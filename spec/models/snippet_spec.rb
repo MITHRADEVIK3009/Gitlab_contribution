@@ -94,7 +94,6 @@ RSpec.describe Snippet, feature_category: :source_code_management do
 
         it 'is valid when content is smaller than the limit' do
           snippet = build(:personal_snippet, content: 'Valid Content')
-
           expect(snippet).to be_valid
         end
 

@@ -65,7 +65,7 @@ RSpec.describe Projects::LabelsController, feature_category: :team_planning do
       end
 
       it 'does not include group labels when project does not belong to a group' do
-        project.update!(namespace: create(:namespace))
+        project.update!(namespace: create(:namespace, organization: project.organization))
 
         list_labels
 

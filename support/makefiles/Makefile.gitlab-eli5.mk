@@ -34,7 +34,7 @@ else ifeq ($(mise_enabled),true)
 	@echo "${DIVIDER}"
 	@echo "Installing mise tools from ${gitlab_eli5_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_eli5_dir} && mise insstall -y
+	$(Q)cd ${gitlab_eli5_dir} && mise install -y
 else
 	@true
 endif

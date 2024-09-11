@@ -28,7 +28,8 @@ module Geo
       # rubocop:disable Style/IfUnlessModifier
       override :replication_enabled?
       def replication_enabled?
-        if ::Gitlab::Geo.secondary?
+        # Only enable on DR
+        if ::Gitlab::Geo.secondary? && Gitlab.config.geo.dr
           return super && Geo::ContainerRepositoryRegistry.replication_enabled?
         end
 
@@ -71,6 +72,9 @@ module Geo
     end
 
     def sync
+      # Only sync if DR
+      return unless in_replicables_for_current_secondary? && Gitlab.config.geo.dr
+
       Geo::ContainerRepositorySyncService.new(model_record).execute
     end
     alias_method :resync, :sync # Backwards compatible with old docs, keep at least till 17.6

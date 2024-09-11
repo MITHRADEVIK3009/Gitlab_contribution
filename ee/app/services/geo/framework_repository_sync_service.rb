@@ -13,7 +13,7 @@ module Geo
 
     delegate :registry, to: :replicator
 
-    LEASE_TIMEOUT    = 8.hours
+    LEASE_TIMEOUT    = 1.hour # reduce replication lease timeout
     LEASE_KEY_PREFIX = 'geo_sync_ssf_service'
 
     def initialize(replicator)
@@ -27,6 +27,8 @@ module Geo
         log_info("Started #{replicable_name} sync")
 
         sync_repository
+        # Try a 2nd time on failure to bypass NFS issues
+        sync_repository if replicator.registry.failed?
 
         log_info("Finished #{replicable_name} sync")
       end

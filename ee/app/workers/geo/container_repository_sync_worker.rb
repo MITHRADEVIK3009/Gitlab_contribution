@@ -19,6 +19,9 @@ module Geo
     def perform(id)
       repository = ContainerRepository.find_by_id(id)
 
+      # Don'ttry unless DR site
+      return unless Gitlab.config.geo.dr
+
       if repository.nil?
         log_error("Couldn't find container repository, skipping syncing", container_repository_id: id)
         return

@@ -34,6 +34,9 @@ module Geo
 
     def sync_tag(tag)
       manifest = client.repository_raw_manifest(repository_path, tag[:name])
+
+      return if manifest.nil? # Skip invalid tags
+
       manifest_parsed = Gitlab::Json.parse(manifest)
 
       if LIST_MANIFESTS.include? manifest_parsed['mediaType']

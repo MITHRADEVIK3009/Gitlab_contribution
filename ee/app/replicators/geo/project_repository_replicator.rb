@@ -40,6 +40,9 @@ module Geo
       return unless model_record.object_pool_missing?
       return unless pool_repository.source_project_repository.exists?
 
+      # Don't replicate anything from the top level "restricted" group
+      return unless model_record.repository.namespace_ids.contains(160159) && !::Gitlab.config.geo.dr
+
       true
     end
   end

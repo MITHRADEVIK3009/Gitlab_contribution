@@ -18,25 +18,33 @@ module Geo
 
       feature_category :geo_replication
 
-      REGISTRY_CLASSES = [
-        Geo::ContainerRepositoryRegistry,
+      # Do not copy some data types unless DR
+      registry_classes = [
         Geo::DesignManagementRepositoryRegistry,
-        Geo::JobArtifactRegistry,
         Geo::LfsObjectRegistry,
-        Geo::MergeRequestDiffRegistry,
-        Geo::PackageFileRegistry,
-        Geo::PipelineArtifactRegistry,
-        Geo::TerraformStateVersionRegistry,
         Geo::UploadRegistry,
         Geo::SnippetRepositoryRegistry,
         Geo::GroupWikiRepositoryRegistry,
-        Geo::PagesDeploymentRegistry,
-        Geo::CiSecureFileRegistry,
-        Geo::DependencyProxyBlobRegistry,
-        Geo::DependencyProxyManifestRegistry,
         Geo::ProjectWikiRepositoryRegistry,
         Geo::ProjectRepositoryRegistry
-      ].freeze
+      ]
+
+      if ::Gitlab.config.geo.dr
+        registry_classes += [
+          Geo::ContainerRepositoryRegistry,
+          Geo::JobArtifactRegistry,
+          Geo::MergeRequestDiffRegistry,
+          Geo::PackageFileRegistry,
+          Geo::PipelineArtifactRegistry,
+          Geo::TerraformStateVersionRegistry,
+          Geo::PagesDeploymentRegistry,
+          Geo::CiSecureFileRegistry,
+          Geo::DependencyProxyBlobRegistry,
+          Geo::DependencyProxyManifestRegistry
+        ]
+      end
+
+      REGISTRY_CLASSES = registry_classes.freeze
 
       BATCH_SIZE = 10000
 

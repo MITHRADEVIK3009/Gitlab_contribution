@@ -22,8 +22,8 @@ FactoryBot.define do
                   end
 
       # TODO: Remove usage of default organization https://gitlab.com/gitlab-org/gitlab/-/issues/446293
-      user.assign_personal_namespace(create(:organization, :default)) if assign_ns
-      # user.assign_personal_namespace(create(:organization)) if assign_ns
+      # user.assign_personal_namespace(create(:organization, :default)) if assign_ns
+      user.assign_personal_namespace(create(:organization)) if assign_ns
     end
 
     trait :without_default_org do

@@ -28,6 +28,7 @@ module Support
       def print_report!(verb: "updated")
         @mutex.synchronize do
           next if @durations.empty?
+          next if @start.nil?
 
           puts
           puts DIVIDER

@@ -48,4 +48,11 @@ RSpec.describe Support::Rake::DurationTracker do
       expect { subject.print_report! }.to output('').to_stdout.and output('').to_stderr
     end
   end
+
+  context 'when report_start is never called' do
+    it 'prints nothing' do
+      subject.report_duration('bogus', 0.0)
+      expect { subject.print_report! }.to output('').to_stdout.and output('').to_stderr
+    end
+  end
 end

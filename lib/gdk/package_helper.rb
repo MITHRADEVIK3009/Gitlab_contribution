@@ -35,7 +35,6 @@ module GDK
               next if path == upload_path
 
               if path.directory?
-                p(path.stat.mode)
                 tar.mkdir(path.to_s, path.stat.mode)
               else
                 add_file_to_tar(tar, path)

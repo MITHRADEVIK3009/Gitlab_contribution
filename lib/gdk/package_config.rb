@@ -7,14 +7,14 @@ module GDK
         package_name: 'gitaly',
         package_version: 'main',
         project_path: 'gitaly',
-        upload_path: 'build/darwin-arm64',
+        upload_path: 'build',
         download_path: '_build/bin'
       },
       gitlab_shell: {
         package_name: 'gitlab-shell',
         package_version: 'main',
         project_path: 'gitlab-shell',
-        upload_path: 'build/darwin-arm64',
+        upload_path: 'build',
         download_path: 'bin'
       },
       workhorse: {

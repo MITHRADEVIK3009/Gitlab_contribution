@@ -43,7 +43,8 @@ class PushRule < ApplicationRecord
   belongs_to :organization, class_name: 'Organizations::Organization'
   has_one :group, inverse_of: :push_rule, autosave: true
 
-  validates :max_file_size, numericality: { greater_than_or_equal_to: 0, only_integer: true }
+  # Enforce max file size 5MB
+  validates :max_file_size, numericality: { greater_than: 0, only_integer: true, less_than_or_equal_to: 5 }
   validates(*REGEX_COLUMNS, untrusted_regexp: true)
   validates(*SHORT_REGEX_COLUMNS, length: { maximum: 511 })
   validates(*LONG_REGEX_COLUMNS, length: { maximum: 2047 })

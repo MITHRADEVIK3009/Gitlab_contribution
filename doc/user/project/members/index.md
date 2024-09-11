@@ -104,9 +104,6 @@ To add a user to a project:
    If you give a member the Maintainer role and select an expiration date, that member
    has full permissions for the time they are in the role. This includes the ability
    to extend their own time in the Maintainer role.
-   
-   WARNING:
-   [Starting with GitLab 17.4](https://gitlab.com/gitlab-org/gitlab/-/issues/471051) direct user membership from subgroups and projects does not expire.
 
 1. Select **Invite**.
    If you invited the user using their:

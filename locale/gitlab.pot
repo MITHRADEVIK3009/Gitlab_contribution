@@ -50152,6 +50152,9 @@ msgstr ""
 msgid "Service Accounts"
 msgstr ""
 
+msgid "Service Accounts are not permitted access; see FAQ"
+msgstr ""
+
 msgid "Service Accounts keys authorize GitLab to deploy your Google Cloud project"
 msgstr ""
 

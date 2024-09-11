@@ -21,7 +21,7 @@ class LdapGroupLink < ApplicationRecord
     validates :cn, absence: true
   end
 
-  validates :provider, presence: true
+  validates :provider, inclusion: { in: ::Gitlab::Auth::Ldap::Config.providers }, presence: true
 
   scope :with_provider, ->(provider) { where(provider: provider) }
 

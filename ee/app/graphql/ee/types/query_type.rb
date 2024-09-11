@@ -10,6 +10,7 @@ module EE
           null: true,
           description: 'Retrieve the active add-on purchase. ' \
                        'This query can be used in GitLab SaaS and self-managed environments.',
+          deprecated: { reason: 'Use add_on_purchases instead', milestone: '17.4' },
           resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchaseResolver
         field :add_on_purchases,
           [::Types::GitlabSubscriptions::AddOnPurchaseType],
@@ -44,13 +45,6 @@ module EE
         field :epic_board_list, ::Types::Boards::EpicListType,
           null: true,
           resolver: ::Resolvers::Boards::EpicListResolver
-        field :explain_vulnerability_prompt,
-          ::Types::Ai::Prompt::ExplainVulnerabilityPromptType,
-          null: true,
-          calls_gitaly: true,
-          alpha: { milestone: '16.2' },
-          description: "GitLab Duo Vulnerability Explanation prompt for a specified vulnerability",
-          resolver: ::Resolvers::Ai::ExplainVulnerabilityPromptResolver
         field :geo_node, ::Types::Geo::GeoNodeType,
           null: true,
           resolver: ::Resolvers::Geo::GeoNodeResolver,

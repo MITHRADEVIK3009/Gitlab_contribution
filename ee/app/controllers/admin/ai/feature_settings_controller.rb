@@ -16,6 +16,10 @@ module Admin
         @feature_settings = ::Ai::FeatureSetting.allowed_features.keys.map do |feature|
           feature_settings_by_name[feature] || ::Ai::FeatureSetting.new(feature: feature)
         end
+
+        return unless Feature.enabled?(:custom_models_feature_settings_vue_app, current_user)
+
+        @self_hosted_models = ::Ai::SelfHostedModel.all
       end
 
       # rubocop:disable CodeReuse/ActiveRecord -- Using find_or_initialize_by is reasonable
@@ -37,14 +41,16 @@ module Admin
       def update
         @feature_setting = ::Ai::FeatureSetting.find(params[:id])
 
-        if @feature_setting.update(feature_settings_params)
+        result = ::Ai::FeatureSettings::UpdateService.new(
+          @feature_setting, current_user, feature_settings_params
+        ).execute
+
+        if result.success?
           redirect_to admin_ai_feature_settings_url, notice: _("Feature settings updated successfully")
         else
           render :edit
         end
       end
-
-      private
 
       def feature_settings_params
         params.require(:feature_setting).permit(

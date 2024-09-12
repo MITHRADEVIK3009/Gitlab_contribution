@@ -48,7 +48,8 @@ to `$GDK_ROOT` with the directory GDK is located):
 1. Reconfigure your shell (<https://mise.jdx.dev/faq.html#how-do-i-migrate-from-asdf>):
 
    ```shell
-   eval "$(mise activate $SHELL)"
+   eval "$(mise activate [bash|zsh|<other_shell>])" # For example, `eval "$(mise activate zsh)"`
+
    eval "$(mise hook-env)"
    ```
 

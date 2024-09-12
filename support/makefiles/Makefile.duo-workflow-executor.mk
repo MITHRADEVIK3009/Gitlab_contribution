@@ -30,7 +30,7 @@ duo-workflow-executor/bin/duo-workflow-executor: duo-workflow-executor/.git/pull
 	@echo "${DIVIDER}"
 	@echo "Building duo-workflow-executor version ${duo_workflow_executor_version}"
 	@echo "${DIVIDER}"
-	$(Q)support/asdf-exec duo-workflow-executor GOOS=$(duo_workflow_executor_build_os) GOARCH=$(duo_workflow_executor_build_arch) $(MAKE) build ${QQ}
+	$(Q)GOOS=$(duo_workflow_executor_build_os) GOARCH=$(duo_workflow_executor_build_arch) support/asdf-exec duo-workflow-executor $(MAKE) build ${QQ}
 
 duo-workflow-executor/bin/duo-workflow-executor.tar.gz: duo-workflow-executor/bin/duo-workflow-executor
 	tar -C duo-workflow-executor/bin -czvf duo-workflow-executor/bin/duo-workflow-executor.tar.gz duo-workflow-executor

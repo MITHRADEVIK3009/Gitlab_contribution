@@ -7,6 +7,7 @@ RSpec.describe Pajamas::AccordionItemComponent, type: :component, feature_catego
   let(:content) { "This is the content" }
   let(:state) { :opened }
   let(:variant) { :default }
+  let(:category) { :default }
   let(:header_class) { "header-class" }
 
   before do
@@ -77,6 +78,26 @@ RSpec.describe Pajamas::AccordionItemComponent, type: :component, feature_catego
     end
 
     it "renders the default variant" do
+      expect(page).to have_css '.gl-button.btn.btn-md.btn-default', text: title
+    end
+  end
+
+  describe "category (default) param" do
+    before do
+      render_inline(described_class.new(title: title, state: state, variant: variant, category: category))
+    end
+
+    it "renders the default variant" do
+      expect(page).to have_css '.gl-button.btn.btn-md.btn-default.btn-default-', text: title
+    end
+  end
+
+  describe "category (tertiary) param" do
+    before do
+      render_inline(described_class.new(title: title, state: state, variant: variant, category: :tertiary))
+    end
+
+    it "renders the tertiary variant" do
       expect(page).to have_css '.gl-button.btn.btn-md.btn-default.btn-default-tertiary', text: title
     end
   end

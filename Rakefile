@@ -19,3 +19,4 @@ end
 Rake::Task.prepend(Support::Rake::TaskWithSpinner)
 Rake::Task.prepend(Support::Rake::TaskWithLogger)
 Rake::Task.prepend(Support::Rake::TaskWithDuration)
+Rake::Task.prepend(Support::Rake::TaskWithTelemetry)

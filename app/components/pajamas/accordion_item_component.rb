@@ -3,7 +3,7 @@
 # Renders a accordion component
 module Pajamas
   class AccordionItemComponent < Pajamas::Component
-    attr_reader :header_class, :variant
+    attr_reader :header_class, :variant, :category
 
     delegate :sprite_icon, to: :helpers
 
@@ -13,10 +13,11 @@ module Pajamas
     # @param [Symbol] state
     # @param [Symbol] variant
     # @param [String] header_class
-    def initialize(title: nil, state: :closed, variant: :link, header_class: nil)
+    def initialize(title: nil, state: :closed, variant: :link, category: :default, header_class: nil)
       @title = title
       @state = filter_attribute(state.to_sym, STATE_OPTIONS)
       @variant = variant
+      @category = category
       @header_class = header_class
     end
 

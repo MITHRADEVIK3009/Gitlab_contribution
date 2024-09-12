@@ -36,6 +36,9 @@ module EE
       #
       # @return [Array] Returns a Enumerator reader and the size of the object
       def pull_blob(name, digest)
+        # Download to /scm rather than /tmp
+        Tempfile.new("blob-#{digest}", "/scm/local/var/gitlab")
+
         blob_url = "/v2/#{name}/blobs/#{digest}"
 
         response = HTTP

@@ -27,7 +27,7 @@ module GDK
         return false unless ::GDK::Dependencies.homebrew_available?
 
         @chrome_driver_installed ||= begin
-          sh = ::Shellout.new(%w[brew list chromedriver], chdir: config.gdk_root)
+          sh = GDK::Shellout.new(%w[brew list chromedriver], chdir: config.gdk_root)
           sh.run
           sh.success?
         end

@@ -38,14 +38,14 @@ module GDK
     #
     # @return [Boolean] whether current architecture is using ARM64 architecture
     def self.arm64?
-      ARM64_VARIATIONS.any?(architecture)
+      ARM64_VARIATIONS.include?(RbConfig::CONFIG['target_cpu'])
     end
 
     # Is the machine running on an x86_64 processor?
     #
     # @return [Boolean] whether current CPU is using x86_64 architecture
     def self.x86_64?
-      X86_64_VARIATIONS.include?(architecture)
+      X86_64_VARIATIONS.include?(RbConfig::CONFIG['target_cpu'])
     end
 
     # The kernel type the machine is running on
@@ -64,9 +64,12 @@ module GDK
 
     # The CPU architecture of the machine
     #
-    # @return [String] the cpu architecture
+    # @return [String] arm64, amd64, unknown
     def self.architecture
-      RbConfig::CONFIG['target_cpu']
+      return 'arm64' if arm64?
+      return 'amd64' if x86_64?
+
+      'unknown'
     end
   end
 end

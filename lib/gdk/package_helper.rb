@@ -70,7 +70,7 @@ module GDK
     def download_package
       unless supported_os_arch?(os_arch_name)
         GDK::Output.info("Unsupported OS or architecture detected in #{os_arch_name}.
-          To continue, please compile the binaries manually by running `gdk config set #{formatted_package_name}.skip_compile false && gdk update`.
+          To continue, please enable local compilation and then update by running `gdk config set #{formatted_package_name}.skip_compile false && gdk update`.
         ")
         return
       end

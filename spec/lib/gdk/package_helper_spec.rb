@@ -115,14 +115,9 @@ RSpec.describe GDK::PackageHelper do
       allow(File).to receive(:write).with('test_package.tar.gz', 'package content')
     end
 
-    context 'when current commit SHA is different from stored SHA' do
-      it 'downloads the package successfully' do
-        expect(package_helper).to receive(:extract_package)
-        expect(File).to receive(:write).with(GDK.config.gdk_root.join('.cache', '.test_package_commit_sha'), current_sha)
-        expect(GDK::Output).to receive(:info).with(include('Downloading package from'))
-        expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
-
-        package_helper.download_package
+    context 'when OS and architecture are supported' do
+      before do
+        allow(GDK::Machine).to receive_messages(platform: 'darwin', architecture: 'arm64')
       end
 
       context 'when current commit SHA is different from stored SHA' do

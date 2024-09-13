@@ -1,7 +1,19 @@
 # Using feature flags
 
-To use feature flags, in the GDK, open the
-[Rails console](rails_console.md) and run these commands:
+To use feature flags in the GDK, you can:
+
+- Use the user interface.
+- Use the command line.
+
+## User interface
+
+To view and toggle feature flags in the UI:
+
+- Manually navigate to the `/rails/features` path in your GDK, for example <http://gdk.test:3000/rails/features>.
+
+## Command line
+
+Open the [Rails console](rails_console.md) and run these commands:
 
 - To enable a feature flag for the instance:
 

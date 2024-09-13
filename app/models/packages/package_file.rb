@@ -6,6 +6,8 @@ class Packages::PackageFile < ApplicationRecord
   include Packages::Installable
   include Packages::Destructible
 
+  INSTALLABLE_STATUSES = [:default, :hidden].freeze
+
   delegate :project, :project_id, to: :package
   delegate :conan_file_type, to: :conan_file_metadatum
   delegate :file_type, :dsc?, :component, :architecture, :fields, to: :debian_file_metadatum, prefix: :debian

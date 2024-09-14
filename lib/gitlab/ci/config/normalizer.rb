@@ -14,13 +14,13 @@ module Gitlab
           return {} unless @jobs_config
           return @jobs_config if parallelized_jobs.empty?
 
-          expand_parallelize_jobs do |job_name, config|
+          expand_parallelize_jobs do |job_name, config, matrix_variables|
             if config[:dependencies]
-              config[:dependencies] = expand_names(config[:dependencies])
+              config[:dependencies] = expand_names(config[:dependencies], matrix_variables)
             end
 
             if job_needs = config.dig(:needs, :job)
-              config[:needs][:job] = expand_needs(job_needs)
+              config[:needs][:job] = expand_needs(job_needs, matrix_variables)
             end
 
             config
@@ -29,15 +29,21 @@ module Gitlab
 
         private
 
-        def expand_names(job_names)
+        def expand_names(job_names, variables)
           return unless job_names
 
           job_names.flat_map do |job_name|
-            parallelized_jobs[job_name.to_sym]&.map(&:name) || job_name
+            if Feature.disabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
+              parallelized_jobs[job_name.to_sym]&.map(&:name) || job_name
+            else
+              (parallelized_jobs[job_name.to_sym]&.map(&:name) || [job_name]).map do |name|
+                ExpandVariables.expand_existing(name, -> { variables })
+              end
+            end
           end
         end
 
-        def expand_needs(job_needs)
+        def expand_needs(job_needs, variables)
           return unless job_needs
 
           job_needs.flat_map do |job_need|
@@ -48,11 +54,34 @@ module Gitlab
                 all_jobs = parallelize_job_config(job_need_name, job_need.delete(:parallel))
               end
 
-              all_jobs.map { |job| job_need.merge(name: job.name) }
-            else
+              if Feature.disabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
+                all_jobs.map { |job| job_need.merge(name: job.name) }
+              else
+                all_jobs.map do |job|
+                  job_need.merge(name: ExpandVariables.expand_existing(job.name, -> { variables }))
+                end
+              end
+            elsif Feature.disabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
               job_need
+            else
+              job_need.merge(name: ExpandVariables.expand_existing(job_need[:name], -> { variables }))
             end
           end
+        end
+
+        def duplicate_job_config(config)
+          job_config = config.dup
+
+          if config.dig(:needs, :job)
+            # Create a new instance of the needs:job hash for each
+            # parallelized jobs.
+            job_config[:needs] = config[:needs].deep_merge({ job: [] })
+            config[:needs][:job].each do |need_job|
+              job_config[:needs][:job] << need_job.dup
+            end
+          end
+
+          job_config
         end
 
         def parallelized_jobs
@@ -69,8 +98,17 @@ module Gitlab
           @jobs_config.each_with_object({}) do |(job_name, config), hash|
             if parallelized_jobs.key?(job_name)
               parallelized_jobs[job_name].each do |job|
-                hash[job.name.to_sym] =
-                  yield(job.name, config.deep_merge(job.attributes))
+                if Feature.disabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
+                  hash[job.name.to_sym] = yield(job.name, config.deep_merge(job.attributes))
+                else
+                  job_attributes = job.attributes
+                  parallelized_job_config = duplicate_job_config(config.deep_merge(job_attributes))
+                  if matrix_variables = job_attributes[:job_variables].dup
+                    matrix_variables.stringify_keys!
+                  end
+
+                  hash[job.name.to_sym] = yield(job.name, parallelized_job_config, matrix_variables)
+                end
               end
             else
               hash[job_name] = yield(job_name, config)

@@ -2182,6 +2182,8 @@ the [stage](#stages) precedence.
   [deleted](../jobs/job_artifacts.md#delete-job-log-and-artifacts), then the job fails.
 - To fetch artifacts from a job in the same stage, you must use [`needs:artifacts`](#needsartifacts).
   You should not combine `dependencies` with `needs` in the same job.
+- If you define [`parallel:matrix`](#parallelmatrix) for a job, you can use the variables from that matrix
+  to dynamically [name the dependent jobs](../jobs/job_control.md#define-dynamic-dependencies-from-parallelmatrix-variables).
 
 ### `environment`
 
@@ -3398,6 +3400,9 @@ The `linux:rspec` job runs as soon as the `linux:build: [aws, app1]` job finishe
               PROVIDER: aws
     script: echo "Running rspec on linux..."
   ```
+
+- You can create job dependencies based on specific variable combinations by using
+  [`parallel:matrix`](#parallelmatrix) variables to [match parallelized jobs with their dependent jobs](../jobs/job_control.md#use-matrix-variables-with-needs-in-parallelized-jobs).
 
 ### `pages`
 

@@ -281,6 +281,44 @@ deploy:
 
 Quotes around the `dependencies` entry are required.
 
+#### Define dynamic dependencies from `parallel:matrix` variables
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/396845) in GitLab 17.5 [with a flag](../../administration/feature_flags.md) named `expand_matrix_variables_in_dependencies_and_needs`. Disabled by default.
+
+FLAG:
+The availability of this feature is controlled by a feature flag. For more information, see the history.
+
+When you have parallelized jobs with matching parallelization parameters across stages,
+you can use the variables from [`parallel:matrix`](../yaml/index.md#parallelmatrix) to
+dynamically link dependent jobs.
+
+For example:
+
+```yaml
+.matrix:
+  parallel:
+    matrix:
+      - RUBY_VERSION: ["2.5", "2.6", "2.7", "3.0", "3.1"]
+        PROVIDER: [aws, gcp]
+
+stages: [build, test]
+
+build:
+  extends: .matrix
+  stage: build
+  script: echo "Building ..."
+
+rspec:
+  extends: .matrix
+  stage: test
+  dependencies:
+    - "build: [$RUBY_VERSION, $PROVIDER]"
+  script: echo "Testing ..."
+```
+
+This example dynamically specifies the `dependencies` based on the matrix variables,
+ensuring that each `rspec` job receives artifacts only from the matching `build` job.
+
 ## Specify a parallelized job using needs with multiple parallelized jobs
 
 > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/254821) in GitLab 16.3.
@@ -357,3 +395,142 @@ The jobs have three paths of execution:
 - macOS path: The `mac:rspec` job runs as soon as the `mac:build: [gcp, data]` and
   `mac:build: [vultr, data]` jobs finish, without waiting for `linux:build` to finish.
 - The `production` job runs as soon as all previous jobs finish.
+
+### Use matrix variables with `needs` in parallelized jobs
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/423553) in GitLab 17.5 [with a flag](../../administration/feature_flags.md) named `expand_matrix_variables_in_dependencies_and_needs`. Disabled by default.
+
+FLAG:
+The availability of this feature is controlled by a feature flag. For more information, see the history.
+
+You can use matrix variables defined in [`parallel:matrix`](../yaml/index.md#parallelmatrix)
+with [`needs:parallel:matrix`](../yaml/index.md#needsparallelmatrix) when a parallelized job
+depends on another parallelized job and follows the same parallelization scheme.
+
+For example:
+
+```yaml
+.matrix:
+  parallel:
+    matrix:
+      - PROVIDER: [aws, gcp]
+        STACK:
+          - monitoring
+          - app1
+          - app2
+
+stages: [build, test]
+
+linux:build:
+  extends: .matrix
+  stage: build
+  script: echo "Building on linux..."
+
+linux:rspec:
+  extends: .matrix
+  stage: test
+  needs:
+    - job: linux:build
+      artifacts: true
+      parallel:
+        matrix:
+          - PROVIDER: $PROVIDER
+            STACK: $STACK
+  script: echo "Running rspec on linux..."
+```
+
+This example shares the same `parallel:matrix` between the jobs `linux:build`
+and `linux:rspec`. This configuration creates:
+
+- Six parallel `linux:build` jobs (one for each combination of `PROVIDER` and `STACK`):
+
+  - `linux:build: [aws, monitoring]`
+  - `linux:build: [aws, app1]`
+  - `linux:build: [aws, app2]`
+  - `linux:build: [gcp, monitoring]`
+  - `linux:build: [gcp, app1]`
+  - `linux:build: [gcp, app2]`
+
+- Six parallel `linux:rspec` jobs (one for each combination of `PROVIDER` and `STACK`):
+
+  - `linux:rspec: [aws, monitoring]`
+  - `linux:rspec: [aws, app1]`
+  - `linux:rspec: [aws, app2]`
+  - `linux:rspec: [gcp, monitoring]`
+  - `linux:rspec: [gcp, app1]`
+  - `linux:rspec: [gcp, app2]`
+
+Each `linux:rspec` job depends only on its corresponding `linux:build` job.
+For example, `linux:rspec: [aws, app1]` starts when `linux:build: [aws, app1]`
+finishes and fetches artifacts only from that specific job.
+
+You can achieve the same result by writing the `linux:rspec` job as:
+
+```yaml
+linux:rspec:
+  extends: .matrix
+  stage: test
+  needs:
+    - job: "linux:build: [$PROVIDER, $STACK]"
+      artifacts: true
+  script: echo "Running rspec on linux..."
+```
+
+#### Using a `parallel:matrix` array with multiple entries
+
+When using `needs:job` or `needs:parallel:matrix`, variables are only expanded in
+each parallelized job. Matrix variables not present in a specific job are not expanded.
+
+For example:
+
+```yaml
+.matrix:
+  parallel:
+    matrix:
+      - PROVIDER: [aws, gcp]
+        STACK:
+          - monitoring
+          - app1
+          - app2
+      - TOOL: [ruby, python]
+        OS: [ linux ]
+
+linux:build:
+  extends: .matrix
+  stage: build
+  script: echo "Building on linux..."
+
+linux:rspec:
+  extends: .matrix
+  stage: test
+  needs:
+    - job: linux:build
+      artifacts: true
+      parallel:
+        matrix:
+          - PROVIDER: $PROVIDER
+            STACK: $STACK
+          - TOOL: $TOOL
+            OS: $OS
+  script: echo "Running rspec on linux..."
+```
+
+This configuration creates:
+
+- Two additional `linux:build` jobs: `[ruby, linux]` and `[python, linux]`
+- Two additional `linux:rspec` jobs: `[ruby, linux]` and `[python, linux]`
+
+In the `linux:rspec` jobs, `needs:parallel:matrix` refers to all variables in
+`parallel:matrix`. However, not all variables are defined for every job, so
+undefined variables are not expanded.
+
+For example, `linux:rspec: [ruby, linux]` needs:
+
+- `linux:build: [ruby, linux]`
+- `linux:build: [$PROVIDER, $STACK]`
+
+Because `PROVIDER` and `STACK` are undefined for this job, they remain unexpanded,
+resulting in a non-existent dependent job `linux:build: [$PROVIDER, $STACK]`.
+
+To handle dynamic job matching while ignoring mismatched jobs without duplication,
+use the [needs:optional](../yaml/index.md#needsoptional) keyword.

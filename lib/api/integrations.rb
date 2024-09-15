@@ -191,6 +191,54 @@ module API
         end
       end
 
+      SLASH_COMMAND_INTEGRATIONS.each do |integration_slug, settings|
+        helpers do
+          def slash_command_integration(project, integration_slug, params)
+            project.integrations.active.find do |integration|
+              integration.try(:token) == params[:token] && integration.to_param == integration_slug.underscore
+            end
+          end
+        end
+
+        params do
+          requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
+        end
+        resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
+          desc "Trigger a slash command for #{integration_slug}" do
+            detail 'Added in GitLab 8.13'
+            failure [
+              { code: 401, message: 'Unauthorized' },
+              { code: 404, message: 'Not found' }
+            ]
+            tags INTEGRATIONS_TAGS
+          end
+          params do
+            settings.each do |setting|
+              requires setting[:name], type: setting[:type], desc: setting[:desc]
+            end
+          end
+          post "#{path}/#{integration_slug.underscore}/trigger", urgency: :low do
+            project = find_project(params[:id])
+
+            # This is not accurate, but done to prevent leakage of the project names
+            not_found!('Integration') unless project
+
+            integration = slash_command_integration(project, integration_slug, params)
+            result = integration.try(:trigger, params)
+
+            if result
+              status result[:status] || 200
+              present result
+            else
+              not_found!('Integration')
+            end
+          end
+        end
+      end
+    end
+
+    # New API endpoints should use the `:id/integrations` path exclusively.
+    ':id/integrations'.tap do |path|
       resource :groups, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
         before { authenticate! }
         before { authorize_admin_group }
@@ -317,51 +365,6 @@ module API
           not_found!('Integration') unless integration&.persisted?
 
           present integration, with: Entities::ProjectIntegration
-        end
-      end
-
-      SLASH_COMMAND_INTEGRATIONS.each do |integration_slug, settings|
-        helpers do
-          def slash_command_integration(project, integration_slug, params)
-            project.integrations.active.find do |integration|
-              integration.try(:token) == params[:token] && integration.to_param == integration_slug.underscore
-            end
-          end
-        end
-
-        params do
-          requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
-        end
-        resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
-          desc "Trigger a slash command for #{integration_slug}" do
-            detail 'Added in GitLab 8.13'
-            failure [
-              { code: 401, message: 'Unauthorized' },
-              { code: 404, message: 'Not found' }
-            ]
-            tags INTEGRATIONS_TAGS
-          end
-          params do
-            settings.each do |setting|
-              requires setting[:name], type: setting[:type], desc: setting[:desc]
-            end
-          end
-          post "#{path}/#{integration_slug.underscore}/trigger", urgency: :low do
-            project = find_project(params[:id])
-
-            # This is not accurate, but done to prevent leakage of the project names
-            not_found!('Integration') unless project
-
-            integration = slash_command_integration(project, integration_slug, params)
-            result = integration.try(:trigger, params)
-
-            if result
-              status result[:status] || 200
-              present result
-            else
-              not_found!('Integration')
-            end
-          end
         end
       end
     end

@@ -112,7 +112,7 @@ RSpec.describe GDK::PackageHelper do
     context 'when current commit SHA is different from stored SHA' do
       it 'downloads the package successfully' do
         expect(package_helper).to receive(:extract_package)
-        expect(package_helper).to receive(:store_commit_sha).with(current_sha)
+        expect(File).to receive(:write).with(GDK.config.gdk_root.join('.cache', '.test_package_commit_sha'), current_sha)
         expect(GDK::Output).to receive(:info).with(include('Downloading package from'))
         expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
 
@@ -139,7 +139,7 @@ RSpec.describe GDK::PackageHelper do
 
       it 'does not download the package' do
         expect(package_helper).not_to receive(:extract_package)
-        expect(package_helper).not_to receive(:store_commit_sha)
+        expect(File).not_to receive(:write)
         expect(GDK::Output).to receive(:success).with(include('No changes detected'))
 
         package_helper.download_package

@@ -132,7 +132,7 @@ module GDK
     end
 
     def sha_file_path
-      File.join('.cache', ".#{package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha")
+      GDK.config.gdk_root.join('.cache', ".#{package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha")
     end
 
     def store_commit_sha(commit_sha)

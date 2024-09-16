@@ -109,13 +109,13 @@ RSpec.describe 'AiAction for chat', :saas, feature_category: :shared do
   context 'when additional_context is present' do
     let(:additional_context) do
       [
-        { type: 'SNIPPET', name: 'hello world', content: 'puts "Hello, world"' }
+        { category: 'SNIPPET', id: 'hello world', content: 'puts "Hello, world"', metadata: {} }
       ]
     end
 
     let(:expected_additional_context) do
       [
-        { type: 'snippet', name: 'hello world', content: 'puts "Hello, world"' }
+        { category: 'snippet', id: 'hello world', content: 'puts "Hello, world"', metadata: {} }
       ]
     end
 
@@ -136,6 +136,22 @@ RSpec.describe 'AiAction for chat', :saas, feature_category: :shared do
       post_graphql_mutation(mutation, current_user: current_user)
 
       expect(graphql_mutation_response(:ai_action)['errors']).to eq([])
+    end
+
+    it 'stores additional context into chat history' do
+      expect(Llm::CompletionWorker).to receive(:perform_for).with(
+        an_object_having_attributes(
+          user: current_user,
+          resource: resource,
+          ai_action: :chat,
+          content: "summarize"),
+        hash_including(additional_context: expected_additional_context)
+      )
+
+      post_graphql_mutation(mutation, current_user: current_user)
+
+      last_message = Gitlab::Llm::ChatStorage.new(current_user).messages.last
+      expect(last_message.additional_context).to eq(expected_additional_context.map(&:stringify_keys))
     end
   end
 end

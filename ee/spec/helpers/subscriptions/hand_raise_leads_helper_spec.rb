@@ -34,7 +34,8 @@ RSpec.describe Subscriptions::HandRaiseLeadsHelper, feature_category: :acquisiti
         button_attributes: {
           variant: 'confirm',
           category: 'secondary',
-          'data-testid': 'trial-discover-hand-raise-lead-button'
+          'data-testid': 'trial-discover-hand-raise-lead-button',
+          class: 'gl-w-full sm:gl-w-auto'
         }.to_json
       }
 
@@ -109,7 +110,8 @@ RSpec.describe Subscriptions::HandRaiseLeadsHelper, feature_category: :acquisiti
           }.to_json,
           button_attributes: {
             category: 'secondary',
-            variant: 'confirm'
+            variant: 'confirm',
+            class: 'gl-w-full sm:gl-w-auto'
           }.to_json
         }
 
@@ -122,7 +124,7 @@ RSpec.describe Subscriptions::HandRaiseLeadsHelper, feature_category: :acquisiti
 
       context 'when an active trial DuoPro add-on purchase exists' do
         before do
-          allow(GitlabSubscriptions::DuoPro).to receive(:active_trial_add_on_purchase_for_namespace?)
+          allow(GitlabSubscriptions::Trials::DuoPro).to receive(:active_add_on_purchase_for_namespace?)
             .with(namespace).and_return(true)
         end
 
@@ -133,7 +135,7 @@ RSpec.describe Subscriptions::HandRaiseLeadsHelper, feature_category: :acquisiti
 
       context 'when an expired trial DuoPro add-on purchase exists' do
         before do
-          allow(GitlabSubscriptions::DuoPro).to receive(:active_trial_add_on_purchase_for_namespace?)
+          allow(GitlabSubscriptions::Trials::DuoPro).to receive(:active_add_on_purchase_for_namespace?)
             .with(namespace).and_return(false)
         end
 

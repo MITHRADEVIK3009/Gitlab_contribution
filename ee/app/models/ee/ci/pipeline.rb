@@ -9,16 +9,10 @@ module EE
       prepended do
         include UsageStatistics
 
-        has_many :vulnerabilities_finding_pipelines, class_name: 'Vulnerabilities::FindingPipeline', inverse_of: :pipeline
-        has_many :vulnerability_findings, source: :finding, through: :vulnerabilities_finding_pipelines, class_name: 'Vulnerabilities::Finding'
-        has_many :vulnerability_state_transitions, foreign_key: :state_changed_at_pipeline_id, class_name: 'Vulnerabilities::StateTransition', inverse_of: :pipeline
-
         # Subscriptions to this pipeline
         has_many :downstream_bridges, class_name: '::Ci::Bridge', foreign_key: :upstream_pipeline_id
         has_many :security_scans, class_name: 'Security::Scan', inverse_of: :pipeline
-        has_many :security_findings, -> {
-          allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478406')
-        }, class_name: 'Security::Finding', through: :security_scans, source: :findings
+        has_many :security_findings, class_name: 'Security::Finding', through: :security_scans, source: :findings
 
         has_one :dast_profiles_pipeline, class_name: 'Dast::ProfilesPipeline', foreign_key: :ci_pipeline_id
         has_one :dast_profile, class_name: 'Dast::Profile', through: :dast_profiles_pipeline, disable_joins: true
@@ -74,6 +68,7 @@ module EE
           end
 
           after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
+            next if ::Feature.enabled?(:ai_enable_internal_repository_xray_service, pipeline.project)
             next unless pipeline.has_repository_xray_reports?
 
             pipeline.run_after_commit do
@@ -111,14 +106,6 @@ module EE
             end
           end
         end
-      end
-
-      def vulnerability_findings
-        unless ::Feature.enabled?(:deprecate_vulnerability_occurrence_pipelines, project)
-          return super.allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480363')
-        end
-
-        raise NotImplementedError, 'Use pipeline.project.vulnerability_findings instead'
       end
 
       def needs_touch?
@@ -239,15 +226,11 @@ module EE
       end
 
       def has_security_findings?
-        security_findings.allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478406'
-        ).exists?
+        security_findings.exists?
       end
 
       def has_security_findings_in_self_and_descendants?
-        Security::Finding.by_project_id_and_pipeline_ids(project_id, self_and_project_descendants.pluck(:id)).allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478406'
-        ).exists?
+        Security::Finding.by_project_id_and_pipeline_ids(project_id, self_and_project_descendants.pluck(:id)).exists?
       end
 
       def triggered_for_ondemand_dast_scan?

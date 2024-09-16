@@ -9,20 +9,25 @@ module AppSec
         def execute
           return unauthorized unless allowed?
           return error(_('Profile parameter missing')) unless dast_profile
+          return error(_('You are not authorized to update this profile')) unless can_push_to_branch?
 
           return error(_('Invalid tags')) unless valid_tags?
 
           build_auditors!
 
-          ApplicationRecord.transaction do
-            dast_profile.update!(update_params)
+          Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification
+            .allow_cross_database_modification_within_transaction(
+              url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/483010') do
+            ApplicationRecord.transaction do
+              dast_profile.update!(update_params)
 
-            if tag_list?
-              dast_profile.profile_runner_tags.delete_all(:delete_all)
-              tags.each { |tag| dast_profile.profile_runner_tags.create!(tag: tag) }
+              if tag_list?
+                dast_profile.profile_runner_tags.delete_all(:delete_all)
+                tags.each { |tag| dast_profile.profile_runner_tags.create!(tag: tag) }
+              end
+
+              update_or_create_schedule! if schedule_input_params
             end
-
-            update_or_create_schedule! if schedule_input_params
           end
 
           execute_auditors!
@@ -59,6 +64,12 @@ module AppSec
         def allowed?
           project.licensed_feature_available?(:security_on_demand_scans) &&
             can?(current_user, :create_on_demand_dast_scan, project)
+        end
+
+        def can_push_to_branch?
+          access = Gitlab::UserAccess.new(current_user, container: project)
+
+          access.can_push_to_branch?(dast_profile['branch_name'])
         end
 
         def update_or_create_schedule!

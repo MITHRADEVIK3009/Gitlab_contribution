@@ -3,6 +3,8 @@
 module Search
   module Zoekt
     class Repository < ApplicationRecord
+      include EachBatch
+
       self.table_name = 'zoekt_repositories'
 
       belongs_to :zoekt_index, inverse_of: :zoekt_repositories, class_name: '::Search::Zoekt::Index'
@@ -25,7 +27,10 @@ module Search
       enum state: {
         pending: 0,
         initializing: 1,
-        ready: 10
+        ready: 10,
+        orphaned: 230,
+        pending_deletion: 240,
+        failed: 255
       }
 
       scope :non_ready, -> { where.not(state: :ready) }
@@ -34,11 +39,18 @@ module Search
 
       scope :for_replica_id, ->(replica_id) { joins(:zoekt_index).where(zoekt_index: { zoekt_replica_id: replica_id }) }
 
+      scope :should_be_marked_as_orphaned, -> { where(project_id: nil).where.not(state: :orphaned) }
+
+      scope :should_be_deleted, -> do
+        where(state: [:orphaned, :pending_deletion])
+      end
+
       def self.create_tasks(project_id:, zoekt_index:, task_type:, perform_at:)
         project = Project.find_by_id(project_id)
         find_or_initialize_by(project_identifier: project_id, project: project, zoekt_index: zoekt_index).tap do |item|
           item.save! if item.new_record?
           break if item.tasks.pending.exists?(zoekt_node_id: zoekt_index.zoekt_node_id, task_type: task_type)
+          break if item.failed? && task_type != :delete_repo
 
           item.tasks.create!(zoekt_node_id: zoekt_index.zoekt_node_id, task_type: task_type, perform_at: perform_at)
         end

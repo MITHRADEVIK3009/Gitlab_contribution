@@ -3,25 +3,36 @@ import { GlFormCheckbox } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import RuleDrawer from '~/projects/settings/branch_rules/components/view/rule_drawer.vue';
 import ItemsSelector from 'ee_component/projects/settings/branch_rules/components/view/items_selector.vue';
-import { allowedToMergeDrawerProps } from 'ee_else_ce_jest/projects/settings/branch_rules/components/view/mock_data';
+import {
+  allowedToMergeDrawerProps,
+  allowedToPushDrawerProps,
+} from 'ee_else_ce_jest/projects/settings/branch_rules/components/view/mock_data';
 
 describe('Edit Rule Drawer', () => {
   let wrapper;
 
   const findCheckboxes = () => wrapper.findAllComponents(GlFormCheckbox);
-  const findAdministratorsCheckbox = () => findCheckboxes().at(0);
-  const findMaintainersCheckbox = () => findCheckboxes().at(1);
-  const findDevelopersAndMaintainersCheckbox = () => findCheckboxes().at(2);
-  const findNoOneCheckbox = () => findCheckboxes().at(3);
+  const findAdministratorsCheckbox = () => wrapper.findByTestId('admins-role-checkbox');
+  const findMaintainersCheckbox = () => wrapper.findByTestId('maintainers-role-checkbox');
+  const findDevelopersAndMaintainersCheckbox = () =>
+    wrapper.findByTestId('developers-role-checkbox');
+  const findNoOneCheckbox = () => wrapper.findByTestId('no-one-role-checkbox');
   const findUsersSelector = () => wrapper.findByTestId('users-selector');
   const findGroupsSelector = () => wrapper.findByTestId('groups-selector');
+  const findDeployKeysSelector = () => wrapper.findByTestId('deploy-keys-selector');
   const findSaveButton = () => wrapper.findByText('Save changes');
 
-  const createComponent = (props = allowedToMergeDrawerProps) => {
+  const createComponent = (
+    props = allowedToMergeDrawerProps,
+    showEnterpriseAccessLevels = true,
+  ) => {
     wrapper = shallowMountExtended(RuleDrawer, {
       components: { ItemsSelector },
       propsData: {
         ...props,
+      },
+      provide: {
+        showEnterpriseAccessLevels,
       },
     });
   };
@@ -50,7 +61,7 @@ describe('Edit Rule Drawer', () => {
     });
   });
 
-  it('Renders Item Selector with users', () => {
+  it('renders Item Selector with users', () => {
     expect(findUsersSelector().props('items')).toMatchObject([
       {
         __typename: 'UserCore',
@@ -63,13 +74,49 @@ describe('Edit Rule Drawer', () => {
     ]);
   });
 
-  it('Renders Item Selector with groups scoped to the project and without namespace dropdown', () => {
+  it('renders Item Selector with groups scoped to the project and without namespace dropdown', () => {
     expect(findGroupsSelector().props('items')).toMatchObject([]);
+  });
+
+  describe('for push access levels', () => {
+    it('renders Item Selector with deploy keys', () => {
+      createComponent({ ...allowedToPushDrawerProps, isPushAccessLevels: true });
+
+      expect(findDeployKeysSelector().props('items')).toMatchObject([
+        {
+          id: 123123,
+          title: 'Deploy key 1',
+          user: {
+            name: 'User 1',
+          },
+        },
+      ]);
+    });
+  });
+
+  describe('for merge access levels', () => {
+    it('renders Item Selector with deploy keys', () => {
+      createComponent({ ...allowedToMergeDrawerProps, isPushAccessLevels: false });
+
+      expect(findDeployKeysSelector().exists()).toBe(false);
+    });
   });
 
   it('enables the save button when users or groups are selected', async () => {
     findUsersSelector().vm.$emit('change', ['some data']);
     await nextTick();
     expect(findSaveButton().attributes('disabled')).toBeUndefined();
+  });
+
+  describe('when enterprise access levels are not enabled', () => {
+    beforeEach(() => createComponent(allowedToMergeDrawerProps, false));
+
+    it('does not render Item Selector with users', () => {
+      expect(findUsersSelector().exists()).toBe(false);
+    });
+
+    it('does not render Item Selector with groups', () => {
+      expect(findGroupsSelector().exists()).toBe(false);
+    });
   });
 });

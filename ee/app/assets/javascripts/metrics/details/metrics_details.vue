@@ -18,14 +18,14 @@ import RelatedIssuesBadge from '~/observability/components/related_issues_badge.
 import RelatedIssue from '~/observability/components/observability_related_issues.vue';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { ingestedAtTimeAgo } from '../utils';
-import { METRIC_TYPE } from '../constants';
 import { VIEW_METRICS_DETAILS_PAGE } from '../events';
 import MetricsLineChart from './metrics_line_chart.vue';
 import FilteredSearch from './filter_bar/metrics_filtered_search.vue';
 import { filterObjToQuery, queryToFilterObj } from './filters';
 import MetricsHeatMap from './metrics_heatmap.vue';
-import { createIssueUrlWithMetricDetails } from './utils';
+import { createIssueUrlWithMetricDetails, isHistogram } from './utils';
 import RelatedIssuesProvider from './related_issues/related_issues_provider.vue';
+import RelatedTraces from './related_traces.vue';
 
 const VISUAL_HEATMAP = 'heatmap';
 
@@ -52,6 +52,7 @@ export default {
     RelatedIssuesProvider,
     RelatedIssue,
     RelatedIssuesBadge,
+    RelatedTraces,
   },
   mixins: [InternalEvents.mixin()],
   props: {
@@ -79,6 +80,10 @@ export default {
       required: true,
       type: String,
     },
+    tracingIndexUrl: {
+      type: String,
+      required: true,
+    },
   },
   data() {
     return {
@@ -88,6 +93,7 @@ export default {
       apiAbortController: null,
       loading: false,
       queryCancelled: false,
+      selectedDatapoints: [],
     };
   },
   computed: {
@@ -119,12 +125,6 @@ export default {
     shouldShowLoadingIcon() {
       // only show the spinner on the first load or when there is no metric
       return this.loading && this.noMetric;
-    },
-    isHistogram() {
-      return (
-        this.metricType.toLowerCase() === METRIC_TYPE.ExponentialHistogram ||
-        this.metricType.toLowerCase() === METRIC_TYPE.Histogram
-      );
     },
     noMetric() {
       return !this.metricData || !this.metricData.length;
@@ -186,7 +186,7 @@ export default {
           {
             filters: this.filters,
             abortController: this.apiAbortController,
-            ...(this.isHistogram && { visual: VISUAL_HEATMAP }),
+            ...(isHistogram(this.metricType) && { visual: VISUAL_HEATMAP }),
           },
         );
         // gl-chart is merging data by default. As I workaround we can
@@ -230,7 +230,10 @@ export default {
       this.queryCancelled = true;
     },
     getChartComponent() {
-      return this.isHistogram ? MetricsHeatMap : MetricsLineChart;
+      return isHistogram(this.metricType) ? MetricsHeatMap : MetricsLineChart;
+    },
+    onChartSelected(datapoints) {
+      this.selectedDatapoints = datapoints;
     },
   },
   EMPTY_CHART_SVG,
@@ -262,7 +265,7 @@ export default {
                 :issues-total="issues.length"
                 :loading="fetchingIssues"
                 :error="error"
-                :anchor-id="`#${$options.relatedIssuesId}`"
+                :anchor-id="$options.relatedIssuesId"
               />
               <gl-button category="primary" variant="confirm" :href="createIssueUrlWithQuery">
                 {{ $options.i18n.createIssueTitle }}
@@ -295,14 +298,23 @@ export default {
             @cancel="onCancel"
           />
 
-          <component
-            :is="getChartComponent()"
-            v-if="metricData && metricData.length"
-            :metric-data="metricData"
-            :loading="loading"
-            :cancelled="queryCancelled"
-            data-testid="metric-chart"
-          />
+          <div v-if="metricData && metricData.length">
+            <component
+              :is="getChartComponent()"
+              :metric-data="metricData"
+              :loading="loading"
+              :cancelled="queryCancelled"
+              data-testid="metric-chart"
+              class="gl-mb-5"
+              @selected="onChartSelected"
+            />
+
+            <related-traces
+              class="gl-mb-5 gl-ml-11"
+              :data-points="selectedDatapoints"
+              :tracing-index-url="tracingIndexUrl"
+            />
+          </div>
 
           <gl-empty-state v-else :svg-path="$options.EMPTY_CHART_SVG">
             <template #title>

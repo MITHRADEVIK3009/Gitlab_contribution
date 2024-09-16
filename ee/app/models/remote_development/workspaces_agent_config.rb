@@ -13,6 +13,10 @@ module RemoteDevelopment
     #      https://gitlab.com/gitlab-org/gitlab/-/issues/471994
     MAXIMUM_HOURS_BEFORE_TERMINATION = 8760
 
+    has_paper_trail versions: {
+      class_name: 'RemoteDevelopment::WorkspacesAgentConfigVersion'
+    }
+
     belongs_to :agent,
       class_name: 'Clusters::Agent', foreign_key: 'cluster_agent_id', inverse_of: :workspaces_agent_config
 
@@ -46,6 +50,23 @@ module RemoteDevelopment
         less_than_or_equal_to: :max_hours_before_termination_limit
       }
 
+    validate :validate_allow_privilege_escalation
+
     scope :by_cluster_agent_ids, ->(ids) { where(cluster_agent_id: ids) }
+
+    private
+
+    # allow_privilege_escalation is allowed to be set to true only if
+    # - either use_kubernetes_user_namespaces is true
+    # - or default_runtime_class is set to a non-empty value
+    # This ensures that unsafe usage of allow_privilege_escalation is not allowed.
+    def validate_allow_privilege_escalation
+      return if allow_privilege_escalation == false
+      return if use_kubernetes_user_namespaces == true || default_runtime_class.present?
+
+      msg = 'can be true only if either use_kubernetes_user_namespaces is true or default_runtime_class is non-empty'
+      errors.add(:allow_privilege_escalation, format(_(msg)))
+      false
+    end
   end
 end

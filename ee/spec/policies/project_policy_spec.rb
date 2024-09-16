@@ -46,7 +46,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       %i[
         download_code download_wiki_code read_project read_issue_board read_issue_board_list
         read_project_for_iids read_issue_iid read_merge_request_iid read_wiki
-        read_issue read_label read_planning_hierarchy read_issue_link read_milestone
+        read_issue read_label read_issue_link read_milestone
         read_snippet read_project_member read_note read_cycle_analytics
         read_pipeline read_build read_commit_status read_container_image
         read_environment read_deployment read_merge_request read_pages
@@ -3023,6 +3023,16 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       it_behaves_like 'custom roles abilities'
     end
+
+    context 'for a member role with `admin_protected_branch` true' do
+      let(:member_role_abilities) { { admin_protected_branch: true } }
+      let(:allowed_abilities) do
+        [:admin_protected_branch, :read_protected_branch, :create_protected_branch,
+         :update_protected_branch, :destroy_protected_branch]
+      end
+
+      it_behaves_like 'custom roles abilities'
+    end
   end
 
   describe 'permissions for suggested reviewers bot', :saas do
@@ -3315,6 +3325,154 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           it { is_expected.to be_disallowed(:create_pipeline) }
           it { is_expected.to be_disallowed(:create_bot_pipeline) }
           it { is_expected.to be_disallowed(:build_download_code) }
+        end
+      end
+    end
+  end
+
+  describe 'download_code_spp_repository policy' do
+    let(:current_user) { guest }
+
+    it { is_expected.not_to be_allowed(:download_code_spp_repository) }
+
+    context 'when project is a security policy project' do
+      before do
+        create(:security_orchestration_policy_configuration, security_policy_management_project: project)
+      end
+
+      it { is_expected.not_to be_allowed(:download_code_spp_repository) }
+
+      context 'and project allows spp_repository_pipeline_access' do
+        before do
+          project.project_setting.update!(spp_repository_pipeline_access: true)
+        end
+
+        context 'and the project is private' do
+          let(:project) { private_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is internal' do
+          let(:project) { internal_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public' do
+          let(:project) { public_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public in group' do
+          let(:project) { public_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+      end
+
+      context 'and namespace allows spp_repository_pipeline_access' do
+        before do
+          project.group.namespace_settings.update!(spp_repository_pipeline_access: true)
+        end
+
+        context 'and the project is private in group' do
+          let(:project) { private_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is internal in group' do
+          let_it_be_with_refind(:internal_project_in_group) { create(:project, :internal, namespace: group) }
+          let(:project) { internal_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public in group' do
+          let(:project) { public_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+      end
+
+      context 'and application setting allows spp_repository_pipeline_access' do
+        before do
+          stub_application_setting(spp_repository_pipeline_access: true)
+        end
+
+        context 'and the project is private' do
+          let(:project) { private_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is internal' do
+          let(:project) { internal_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public' do
+          let(:project) { public_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public in group' do
+          let(:project) { public_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+      end
+    end
+
+    context 'when user is authenticated via CI_JOB_TOKEN', :request_store do
+      let(:job) { build_stubbed(:ci_build, project: scope_project, user: current_user) }
+      let(:scope_project) { project }
+
+      let_it_be(:other_private_project) { create(:project, :private) }
+
+      before do
+        current_user.set_ci_job_token_scope!(job)
+        create(:security_orchestration_policy_configuration, security_policy_management_project: project)
+        project.project_setting.update!(spp_repository_pipeline_access: true)
+        project.update!(
+          ci_outbound_job_token_scope_enabled: token_scope_enabled,
+          ci_inbound_job_token_scope_enabled: token_scope_enabled
+        )
+        scope_project.update!(
+          ci_outbound_job_token_scope_enabled: token_scope_enabled,
+          ci_inbound_job_token_scope_enabled: token_scope_enabled
+        )
+      end
+
+      context 'when token scope is disabled' do
+        let(:token_scope_enabled) { false }
+
+        context 'when accessing from the same project' do
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'when accessing from other project' do
+          let(:scope_project) { other_private_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+      end
+
+      context 'when token scope is enabled' do
+        let(:token_scope_enabled) { true }
+
+        context 'when accessing from the same project' do
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'when accessing from other project' do
+          let(:scope_project) { other_private_project }
+
+          it { is_expected.to be_disallowed(:download_code_spp_repository) }
         end
       end
     end
@@ -3974,11 +4132,18 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     with_them do
       before do
+        stub_licensed_features(pre_receive_secret_detection: true)
         stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
         stub_application_setting(gitlab_dedicated_instance: dedicated_instance)
       end
 
       it { is_expected.to match_expected_result }
+    end
+
+    describe 'when the project does not have the correct license' do
+      let(:current_user) { owner }
+
+      it { is_expected.to be_disallowed(:enable_pre_receive_secret_detection) }
     end
   end
 
@@ -4049,6 +4214,10 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
 
     with_them do
+      before do
+        stub_licensed_features(pre_receive_secret_detection: true)
+      end
+
       it { is_expected.to match_expected_result }
     end
   end
@@ -4063,6 +4232,54 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     with_them do
       it { is_expected.to match_expected_result }
+    end
+  end
+
+  describe 'manage_project_security_exclusions' do
+    let(:policy) { :manage_project_security_exclusions }
+
+    where(:role, :allowed) do
+      :guest      | false
+      :reporter   | false
+      :developer  | false
+      :maintainer | true
+      :auditor    | false
+      :owner      | true
+      :admin      | true
+    end
+
+    with_them do
+      let(:current_user) { public_send(role) }
+
+      before do
+        enable_admin_mode!(current_user) if role == :admin
+      end
+
+      it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+    end
+  end
+
+  describe 'read_project_security_exclusions' do
+    let(:policy) { :read_project_security_exclusions }
+
+    where(:role, :allowed) do
+      :guest      | false
+      :reporter   | false
+      :developer  | true
+      :maintainer | true
+      :auditor    | true
+      :owner      | true
+      :admin      | true
+    end
+
+    with_them do
+      let(:current_user) { public_send(role) }
+
+      before do
+        enable_admin_mode!(current_user) if role == :admin
+      end
+
+      it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
     end
   end
 end

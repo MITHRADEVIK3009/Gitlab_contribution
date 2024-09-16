@@ -1664,7 +1664,7 @@ Returned object:
 ]
 ```
 
-### Download an uploaded file
+### Download an uploaded file by ID
 
 > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/157066) in GitLab 17.2.
 
@@ -1674,10 +1674,14 @@ You must have at least the Maintainer role to use this endpoint.
 GET /groups/:id/uploads/:upload_id
 ```
 
+Supported attributes:
+
 | Attribute   | Type              | Required | Description |
 |-------------|-------------------|----------|-------------|
 | `id`        | integer or string | Yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding). |
 | `upload_id` | integer           | Yes      | The ID of the upload. |
+
+If successful, returns [`200`](rest/index.md#status-codes) and the uploaded file in the response body.
 
 Example request:
 
@@ -1685,7 +1689,33 @@ Example request:
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/5/uploads/1"
 ```
 
-### Delete an uploaded file
+### Download an uploaded file by secret and filename
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/164441) in GitLab 17.4.
+
+You must have at least the Guest role to use this endpoint.
+
+```plaintext
+GET /groups/:id/uploads/:secret/:filename
+```
+
+Supported attributes:
+
+| Attribute   | Type              | Required | Description |
+|-------------|-------------------|----------|-------------|
+| `id`        | integer or string | Yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding). |
+| `secret`    | string            | Yes      | The 32-character secret of the upload. |
+| `filename`  | string            | Yes      | The filename of the upload. |
+
+If successful, returns [`200`](rest/index.md#status-codes) and the uploaded file in the response body.
+
+Example request:
+
+```shell
+curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/5/uploads/648d97c6eef5fc5df8d1004565b3ee5a/sample.jpg"
+```
+
+### Delete an uploaded file by ID
 
 > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/157066) in GitLab 17.2.
 
@@ -1695,15 +1725,45 @@ You must have at least the Maintainer role to use this endpoint.
 DELETE /groups/:id/uploads/:upload_id
 ```
 
+Supported attributes:
+
 | Attribute   | Type              | Required | Description |
 |-------------|-------------------|----------|-------------|
 | `id`        | integer or string | Yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding). |
 | `upload_id` | integer           | Yes      | The ID of the upload. |
 
+If successful, returns [`204`](rest/index.md#status-codes) status code without any response body.
+
 Example request:
 
 ```shell
 curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/5/uploads/1"
+```
+
+### Delete an uploaded file by secret and filename
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/164441) in GitLab 17.4.
+
+You must have at least the Maintainer role to use this endpoint.
+
+```plaintext
+DELETE /groups/:id/uploads/:secret/:filename
+```
+
+Supported attributes:
+
+| Attribute   | Type              | Required | Description |
+|-------------|-------------------|----------|-------------|
+| `id`        | integer or string | Yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding). |
+| `secret`    | string            | Yes      | The 32-character secret of the upload. |
+| `filename`  | string            | Yes      | The filename of the upload. |
+
+If successful, returns [`204`](rest/index.md#status-codes) status code without any response body.
+
+Example request:
+
+```shell
+curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/5/uploads/648d97c6eef5fc5df8d1004565b3ee5a/sample.jpg"
 ```
 
 ## Group audit events
@@ -1733,261 +1793,6 @@ Parameters:
 ## Group members
 
 See the [Group Members](members.md) documentation.
-
-## LDAP Group Links
-
-List, add, and delete LDAP group links.
-
-### List LDAP group links
-
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** Self-managed
-
-Lists LDAP group links.
-
-```plaintext
-GET /groups/:id/ldap_group_links
-```
-
-| Attribute | Type           | Required | Description |
-| --------- | -------------- | -------- | ----------- |
-| `id`      | integer/string | yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-
-### Add LDAP group link with CN or filter
-
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** Self-managed
-
-Adds an LDAP group link using a CN or filter. Adding a group link by filter is only supported in the Premium and Ultimate tier.
-
-```plaintext
-POST /groups/:id/ldap_group_links
-```
-
-| Attribute | Type           | Required | Description |
-| --------- | -------------- | -------- | ----------- |
-| `id`      | integer/string | yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-| `cn`      | string         | no       | The CN of an LDAP group |
-| `filter`  | string         | no       | The LDAP filter for the group |
-| `group_access` | integer   | yes      | [Role (`access_level`)](members.md#roles) for members of the LDAP group |
-| `provider` | string        | yes      | LDAP provider for the LDAP group link |
-
-NOTE:
-To define the LDAP group link, provide either a `cn` or a `filter`, but not both.
-
-### Delete LDAP group link
-
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** Self-managed
-
-Deletes an LDAP group link. Deprecated. Scheduled for removal in a future release.
-
-```plaintext
-DELETE /groups/:id/ldap_group_links/:cn
-```
-
-| Attribute | Type           | Required | Description |
-| --------- | -------------- | -------- | ----------- |
-| `id`      | integer/string | yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-| `cn`      | string         | yes      | The CN of an LDAP group |
-
-Deletes an LDAP group link for a specific LDAP provider. Deprecated. Scheduled for removal in a future release.
-
-```plaintext
-DELETE /groups/:id/ldap_group_links/:provider/:cn
-```
-
-| Attribute | Type           | Required | Description |
-| --------- | -------------- | -------- | ----------- |
-| `id`      | integer/string | yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-| `cn`      | string         | yes      | The CN of an LDAP group |
-| `provider` | string        | yes      | LDAP provider for the LDAP group link |
-
-### Delete LDAP group link with CN or filter
-
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** Self-managed
-
-Deletes an LDAP group link using a CN or filter. Deleting by filter is only supported in the Premium and Ultimate tier.
-
-```plaintext
-DELETE /groups/:id/ldap_group_links
-```
-
-| Attribute | Type           | Required | Description |
-| --------- | -------------- | -------- | ----------- |
-| `id`      | integer/string | yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-| `cn`      | string         | no       | The CN of an LDAP group |
-| `filter`  | string         | no       | The LDAP filter for the group |
-| `provider` | string        | yes       | LDAP provider for the LDAP group link |
-
-NOTE:
-To delete the LDAP group link, provide either a `cn` or a `filter`, but not both.
-
-## SAML Group Links
-
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
-
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/290367) in GitLab 15.3.0.
-> - `access_level` type [changed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/95607) from `string` to `integer` in GitLab 15.3.3.
-> - `member_role_id` type [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/417201) in GitLab 16.7 [with a flag](../administration/feature_flags.md) named `custom_roles_for_saml_group_links`. Disabled by default.
-> - `member_role_id` type [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/417201) in GitLab 16.8. Feature flag `custom_roles_for_saml_group_links` removed.
-
-List, get, add, and delete SAML group links.
-
-### List SAML group links
-
-Lists SAML group links.
-
-```plaintext
-GET /groups/:id/saml_group_links
-```
-
-Supported attributes:
-
-| Attribute | Type           | Required | Description                                                              |
-|:----------|:---------------|:---------|:-------------------------------------------------------------------------|
-| `id`      | integer/string | yes      | ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-
-If successful, returns [`200`](rest/index.md#status-codes) and the following response attributes:
-
-| Attribute          | Type    | Description                                                                  |
-|:-------------------|:--------|:-----------------------------------------------------------------------------|
-| `[].name`          | string  | Name of the SAML group                                                       |
-| `[].access_level`  | integer | [Role (`access_level`)](members.md#roles) for members of the SAML group. The attribute had a string type from GitLab 15.3.0 to GitLab 15.3.3 |
-| `[].member_role_id` | integer | [Member Role ID (`member_role_id`)](member_roles.md) for members of the SAML group. |
-
-Example request:
-
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/1/saml_group_links"
-```
-
-Example response:
-
-```json
-[
-  {
-    "name": "saml-group-1",
-    "access_level": 10,
-    "member_role_id": 12
-  },
-  {
-    "name": "saml-group-2",
-    "access_level": 40,
-    "member_role_id": 99
-  }
-]
-```
-
-### Get SAML group link
-
-Get a SAML group link for the group.
-
-```plaintext
-GET /groups/:id/saml_group_links/:saml_group_name
-```
-
-Supported attributes:
-
-| Attribute          | Type           | Required | Description                                                              |
-|:-------------------|:---------------|:---------|:-------------------------------------------------------------------------|
-| `id`               | integer/string | yes      | ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-| `saml_group_name`  | string         | yes      | Name of an SAML group                                                    |
-
-If successful, returns [`200`](rest/index.md#status-codes) and the following response attributes:
-
-| Attribute      | Type    | Description                                                                  |
-|:---------------|:--------|:-----------------------------------------------------------------------------|
-| `name`         | string  | Name of the SAML group                                                       |
-| `access_level` | integer | [Role (`access_level`)](members.md#roles) for members of the SAML group. The attribute had a string type from GitLab 15.3.0 to GitLab 15.3.3 |
-| `member_role_id` | integer | [Member Role ID (`member_role_id`)](member_roles.md) for members of the SAML group. |
-
-Example request:
-
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/1/saml_group_links/saml-group-1"
-```
-
-Example response:
-
-```json
-{
-"name": "saml-group-1",
-"access_level": 10,
-"member_role_id": 12
-}
-```
-
-### Add SAML group link
-
-Adds a SAML group link for a group.
-
-```plaintext
-POST /groups/:id/saml_group_links
-```
-
-Supported attributes:
-
-| Attribute          | Type           | Required | Description                                                                  |
-|:-------------------|:---------------|:---------|:-----------------------------------------------------------------------------|
-| `id`               | integer or string | yes      | ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding)     |
-| `saml_group_name`  | string         | yes      | Name of a SAML group                                                         |
-| `access_level`     | integer        | yes      | [Role (`access_level`)](members.md#roles) for members of the SAML group |
-| `member_role_id`   | integer        | no       | [Member Role ID (`member_role_id`)](member_roles.md) for members of the SAML group. |
-
-If successful, returns [`201`](rest/index.md#status-codes) and the following response attributes:
-
-| Attribute      | Type    | Description                                                                  |
-|:---------------|:--------|:-----------------------------------------------------------------------------|
-| `name`         | string  | Name of the SAML group                                                       |
-| `access_level` | integer | [Role (`access_level`)](members.md#roles) for members of the for members of the SAML group. The attribute had a string type from GitLab 15.3.0 to GitLab 15.3.3 |
-| `member_role_id` | integer | [Member Role ID (`member_role_id`)](member_roles.md) for members of the SAML group. |
-
-Example request:
-
-```shell
-curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" --header "Content-Type: application/json" --data '{ "saml_group_name": "<your_saml_group_name`>", "access_level": <chosen_access_level>, "member_role_id": <chosen_member_role_id> }' --url  "https://gitlab.example.com/api/v4/groups/1/saml_group_links"
-```
-
-Example response:
-
-```json
-{
-"name": "saml-group-1",
-"access_level": 10,
-"member_role_id": 12
-}
-```
-
-### Delete SAML group link
-
-Deletes a SAML group link for the group.
-
-```plaintext
-DELETE /groups/:id/saml_group_links/:saml_group_name
-```
-
-Supported attributes:
-
-| Attribute          | Type           | Required | Description                                                              |
-|:-------------------|:---------------|:---------|:-------------------------------------------------------------------------|
-| `id`               | integer/string | yes      | ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-| `saml_group_name`  | string         | yes      | Name of a SAML group                                                     |
-
-If successful, returns [`204`](rest/index.md#status-codes) status code without any response body.
-
-Example request:
-
-```shell
-curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/1/saml_group_links/saml-group-1"
-```
 
 ## Namespaces in groups
 
@@ -2046,174 +1851,6 @@ DELETE /groups/:id/share/:group_id
 | --------- | -------------- | -------- | ----------- |
 | `id`      | integer/string | yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
 | `group_id` | integer | yes | The ID of the group to share with |
-
-## Push rules
-
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
-
-### Get group push rules
-
-Get the [push rules](../user/group/access_and_permissions.md#group-push-rules) of a group.
-
-Only available to group owners and administrators.
-
-```plaintext
-GET /groups/:id/push_rule
-```
-
-| Attribute | Type | Required | Description |
-| --------- | ---- | -------- | ----------- |
-| `id` | integer/string | yes | The ID of the group or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-
-```json
-{
-  "id": 2,
-  "created_at": "2020-08-17T19:09:19.580Z",
-  "commit_committer_check": true,
-  "commit_committer_name_check": true,
-  "reject_unsigned_commits": false,
-  "reject_non_dco_commits": false,
-  "commit_message_regex": "[a-zA-Z]",
-  "commit_message_negative_regex": "[x+]",
-  "branch_name_regex": "[a-z]",
-  "deny_delete_tag": true,
-  "member_check": true,
-  "prevent_secrets": true,
-  "author_email_regex": "^[A-Za-z0-9.]+@gitlab.com$",
-  "file_name_regex": "(exe)$",
-  "max_file_size": 100
-}
-```
-
-### Add group push rule
-
-Adds [push rules](../user/group/access_and_permissions.md#group-push-rules) to the specified group.
-
-Only available to group owners and administrators.
-
-```plaintext
-POST /groups/:id/push_rule
-```
-
-<!-- markdownlint-disable MD056 -->
-
-| Attribute                                     | Type           | Required | Description |
-| --------------------------------------------- | -------------- | -------- | ----------- |
-| `id`                                          | integer/string | yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-| `deny_delete_tag`                             | boolean        | no       | Deny deleting a tag |
-| `member_check`                                | boolean        | no       | Allows only GitLab users to author commits |
-| `prevent_secrets`                             | boolean        | no       | [Files that are likely to contain secrets](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/lib/gitlab/checks/files_denylist.yml) are rejected |
-| `commit_message_regex`                        | string         | no       | All commit messages must match the regular expression provided in this attribute, for example, `Fixed \d+\..*` |
-| `commit_message_negative_regex`               | string         | no       | Commit messages matching the regular expression provided in this attribute aren't allowed, for example, `ssh\:\/\/` |
-| `branch_name_regex`                           | string         | no       | All branch names must match the regular expression provided in this attribute, for example, `(feature|hotfix)\/.*` |
-| `author_email_regex`                          | string         | no       | All commit author emails must match the regular expression provided in this attribute, for example, `@my-company.com$` |
-| `file_name_regex`                             | string         | no       | Filenames matching the regular expression provided in this attribute are **not** allowed, for example, `(jar|exe)$` |
-| `max_file_size`                               | integer        | no       | Maximum file size (MB) allowed |
-| `commit_committer_check`                      | boolean        | no       | Users can only push commits to this repository if the committer email is one of their own verified emails |
-| `commit_committer_name_check`                 | boolean        | no       | Users can only push commits to this repository if the commit author name is consistent with their GitLab account name |
-| `reject_unsigned_commits`                     | boolean        | no       | Reject commit when it’s not signed |
-| `reject_non_dco_commits`                      | boolean        | no       | Reject commit when it’s not DCO certified |
-
-<!-- markdownlint-enable MD056 -->
-
-```shell
-curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/19/push_rule"
-```
-
-Response:
-
-```json
-{
-    "id": 19,
-    "created_at": "2020-08-31T15:53:00.073Z",
-    "commit_committer_check": false,
-    "commit_committer_name_check": false,
-    "reject_unsigned_commits": false,
-    "reject_non_dco_commits": false,
-    "commit_message_regex": "[a-zA-Z]",
-    "commit_message_negative_regex": "[x+]",
-    "branch_name_regex": null,
-    "deny_delete_tag": false,
-    "member_check": false,
-    "prevent_secrets": false,
-    "author_email_regex": "^[A-Za-z0-9.]+@gitlab.com$",
-    "file_name_regex": null,
-    "max_file_size": 100
-}
-```
-
-### Edit group push rule
-
-Edit push rules for a specified group.
-
-Only available to group owners and administrators.
-
-```plaintext
-PUT /groups/:id/push_rule
-```
-
-<!-- markdownlint-disable MD056 -->
-
-| Attribute                                     | Type           | Required | Description |
-| --------------------------------------------- | -------------- | -------- | ----------- |
-| `id`                                          | integer/string | yes      | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
-| `deny_delete_tag`                             | boolean        | no       | Deny deleting a tag |
-| `member_check`                                | boolean        | no       | Restricts commits to be authored by existing GitLab users only |
-| `prevent_secrets`                             | boolean        | no       | [Files that are likely to contain secrets](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/lib/gitlab/checks/files_denylist.yml) are rejected |
-| `commit_message_regex`                        | string         | no       | All commit messages must match the regular expression provided in this attribute, for example, `Fixed \d+\..*` |
-| `commit_message_negative_regex`               | string         | no       | Commit messages matching the regular expression provided in this attribute aren't allowed, for example, `ssh\:\/\/` |
-| `branch_name_regex`                           | string         | no       | All branch names must match the regular expression provided in this attribute, for example, `(feature|hotfix)\/.*` |
-| `author_email_regex`                          | string         | no       | All commit author emails must match the regular expression provided in this attribute, for example, `@my-company.com$` |
-| `file_name_regex`                             | string         | no       | Filenames matching the regular expression provided in this attribute are **not** allowed, for example, `(jar|exe)$` |
-| `max_file_size`                               | integer        | no       | Maximum file size (MB) allowed |
-| `commit_committer_check`                      | boolean        | no       | Users can only push commits to this repository if the committer email is one of their own verified emails |
-| `commit_committer_name_check`                 | boolean        | no       | Users can only push commits to this repository if the commit author name is consistent with their GitLab account name |
-| `reject_unsigned_commits`                     | boolean        | no       | Reject commit when it’s not signed |
-| `reject_non_dco_commits`                      | boolean        | no       | Reject commit when it’s not DCO certified |
-
-<!-- markdownlint-enable MD056 -->
-
-```shell
-curl --request PUT --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/19/push_rule"
-```
-
-Response:
-
-```json
-{
-    "id": 19,
-    "created_at": "2020-08-31T15:53:00.073Z",
-     "commit_committer_check": false,
-    "commit_committer_name_check": false,
-    "reject_unsigned_commits": false,
-    "reject_non_dco_commits": false,
-    "commit_message_regex": "[a-zA-Z]",
-    "commit_message_negative_regex": "[x+]",
-    "branch_name_regex": null,
-    "deny_delete_tag": false,
-    "member_check": false,
-    "prevent_secrets": false,
-    "author_email_regex": "^[A-Za-z0-9.]+@staging.gitlab.com$",
-    "file_name_regex": null,
-    "max_file_size": 100
-}
-```
-
-### Delete group push rule
-
-Deletes the [push rules](../user/group/access_and_permissions.md#group-push-rules) of a group.
-
-Only available to group owners and administrators.
-
-```plaintext
-DELETE /groups/:id/push_rule
-```
-
-| Attribute | Type | Required | Description |
-| --------- | ---- | -------- | ----------- |
-| `id` | integer/string | yes | The ID or [URL-encoded path of the group](rest/index.md#namespaced-path-encoding) |
 
 ## Revoke Token
 

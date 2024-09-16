@@ -202,6 +202,7 @@ export default {
         },
       },
     },
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     allowedChildTypes: {
       query: getAllowedWorkItemChildTypes,
       variables() {
@@ -370,7 +371,7 @@ export default {
       return !isEmpty(this.workItem);
     },
     isGroupWorkItem() {
-      return this.modalIsGroup ?? this.workItem.namespace?.id.includes(TYPENAME_GROUP);
+      return Boolean(this.modalIsGroup ?? this.workItem.namespace?.id.includes(TYPENAME_GROUP));
     },
   },
   mounted() {

@@ -197,16 +197,6 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       YAML
     end
 
-    shared_examples_for 'duplicate job pipeline error' do |job_name|
-      it 'responds with error', :aggregate_failures do
-        expect(execute).to be_error
-        expect(execute.payload.errors.full_messages)
-          .to contain_exactly(
-            "Pipeline execution policy error: job names must be unique (#{job_name})"
-          )
-      end
-    end
-
     shared_examples_for 'suffixed job added into pipeline' do
       it 'keeps both project job and the policy job, adding suffix for the conflicting job name', :aggregate_failures do
         expect(execute).to be_success
@@ -312,15 +302,13 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
           }] })
       end
 
-      it_behaves_like 'duplicate job pipeline error', 'policy_job'
-    end
-
-    context 'when feature flag "pipeline_execution_policies_suffix" is disabled' do
-      before do
-        stub_feature_flags(pipeline_execution_policy_suffix: false)
+      it 'responds with error', :aggregate_failures do
+        expect(execute).to be_error
+        expect(execute.payload.errors.full_messages)
+          .to contain_exactly(
+            "Pipeline execution policy error: job names must be unique (policy_job)"
+          )
       end
-
-      it_behaves_like 'duplicate job pipeline error', 'policy_job'
     end
   end
 
@@ -517,6 +505,31 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       project_test_job = test_stage.builds.find_by(name: 'project-test')
       expect(get_job_variable(project_test_job, 'POLICY_TOKEN')).to be_nil
     end
+
+    context 'when project variables could disable scanners from the included security templates' do
+      let(:project_policy_content) do
+        {
+          include: {
+            template: 'Jobs/Secret-Detection.gitlab-ci.yml'
+          },
+          variables: {
+            'SECRET_DETECTION_DISABLED' => 'false'
+          }
+        }
+      end
+
+      before do
+        create(:ci_variable, project: project, key: 'SECRET_DETECTION_DISABLED', value: 'true')
+      end
+
+      it 'enforces policy variables to prevent scanners from being disabled' do
+        stages = execute.payload.stages
+
+        test_stage = stages.find_by(name: 'test')
+
+        expect(test_stage.builds.map(&:name)).to include('secret_detection')
+      end
+    end
   end
 
   context 'when both Scan Execution Policy and Pipeline Execution Policy are applied on the project' do
@@ -584,6 +597,79 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       stages = execute.payload.stages
       expect(stages.find_by(name: 'build').builds.map(&:name)).to contain_exactly('build', 'namespace_policy_job')
       expect(stages.find_by(name: 'test').builds.map(&:name)).to contain_exactly('rspec', 'project_policy_job')
+    end
+  end
+
+  describe 'access to policy configs inside security policy project repository' do
+    let(:namespace_policy) do
+      build(:pipeline_execution_policy,
+        content: { include: [{
+          project: namespace_policies_project.full_path,
+          file: namespace_policy_file,
+          ref: namespace_policies_project.default_branch_or_main
+        }] })
+    end
+
+    let(:project_policy) do
+      build(:pipeline_execution_policy,
+        content: { include: [{
+          project: project_policies_project.full_path,
+          file: project_policy_file,
+          ref: project_policies_project.default_branch_or_main
+        }] })
+    end
+
+    around do |example|
+      create_and_delete_files(
+        project_policies_project, project_policy_file => project_policy_content.to_yaml
+      ) do
+        create_and_delete_files(
+          namespace_policies_project, namespace_policy_file => namespace_policy_content.to_yaml
+        ) do
+          example.run
+        end
+      end
+    end
+
+    context 'when user does not have access to the policy repository' do
+      it 'responds with error' do
+        expect(execute).to be_error
+        expect(execute.payload.errors.full_messages)
+          .to contain_exactly(
+            "Pipeline execution policy error: Project `#{project_policies_project.full_path}` not found " \
+              "or access denied! Make sure any includes in the pipeline configuration are correctly defined.")
+      end
+
+      context 'when security policy projects have the project setting `spp_repository_pipeline_access` enabled' do
+        before do
+          project_policies_project.project_setting.update!(spp_repository_pipeline_access: true)
+          namespace_policies_project.project_setting.update!(spp_repository_pipeline_access: true)
+        end
+
+        it 'responds with success' do
+          expect(execute).to be_success
+        end
+      end
+
+      context 'when group has setting `spp_repository_pipeline_access` enabled' do
+        before do
+          group.namespace_settings.update!(spp_repository_pipeline_access: true)
+        end
+
+        it 'responds with success' do
+          expect(execute).to be_success
+        end
+      end
+
+      context 'when application setting `spp_repository_pipeline_access` is enabled' do
+        before do
+          stub_application_setting(spp_repository_pipeline_access: true)
+        end
+
+        it 'responds with success' do
+          expect(execute).to be_success
+        end
+      end
     end
   end
 

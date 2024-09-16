@@ -4,11 +4,41 @@ module Ai
   class FeatureSetting < ApplicationRecord
     self.table_name = "ai_feature_settings"
 
+    STABLE_FEATURES = {
+      code_generations: 0,
+      code_completions: 1,
+      duo_chat: 2
+    }.freeze
+
+    FLAGGED_FEATURES = {
+      duo_chat_issue_reader: 3,
+      duo_chat_gitlab_documentation: 4,
+      duo_chat_epic_reader: 5,
+      duo_chat_ci_editor_assistant: 6,
+      duo_chat_explain_code: 7,
+      duo_chat_write_tests: 8,
+      duo_chat_refactor_code: 9,
+      duo_chat_fix_code: 10,
+      duo_chat_explain_vulnerability: 11,
+      duo_chat_troubleshoot_job: 12,
+      duo_chat_summarize_comments: 13,
+      duo_chat_merge_request_reader: 14
+    }.freeze
+
+    FEATURE_METADATA_PATH = Rails.root.join('ee/lib/gitlab/ai/feature_settings/feature_metadata.yml')
+    FEATURE_METADATA = YAML.load_file(FEATURE_METADATA_PATH)
+
+    FeatureMetadata = Struct.new(:title, :main_feature, :compatible_llms, :release_state, keyword_init: true)
+
     belongs_to :self_hosted_model, foreign_key: :ai_self_hosted_model_id, inverse_of: :feature_settings
 
     validates :self_hosted_model, presence: true, if: :self_hosted?
     validates :feature, presence: true, uniqueness: true
     validates :provider, presence: true
+
+    validate :validate_model, if: :self_hosted?
+
+    scope :find_or_initialize_by_feature, ->(feature) { find_or_initialize_by(feature: feature) }
 
     enum provider: {
       disabled: 0,
@@ -16,11 +46,9 @@ module Ai
       self_hosted: 2
     }, _default: :vendored
 
-    enum feature: {
-      code_generations: 0,
-      code_completions: 1,
-      duo_chat: 2
-    }
+    enum feature: STABLE_FEATURES.merge(FLAGGED_FEATURES)
+
+    delegate :title, :main_feature, :compatible_llms, :release_state, to: :metadata, allow_nil: true
 
     def self.code_suggestions_self_hosted?
       exists?(feature: [:code_generations, :code_completions], provider: :self_hosted)
@@ -34,11 +62,50 @@ module Ai
       }.with_indifferent_access.freeze
     end
 
+    def self.allowed_features
+      allowed_features = STABLE_FEATURES
+
+      allowed_features = allowed_features.merge(FLAGGED_FEATURES) if Feature.enabled?(:ai_duo_chat_sub_features_settings) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- The feature flag is global
+
+      allowed_features.stringify_keys
+    end
+
     def provider_title
       title = self.class.provider_titles[provider]
       return title unless self_hosted?
 
       "#{title} (#{self_hosted_model.name})"
+    end
+
+    def base_url
+      return Gitlab::AiGateway.url if self_hosted?
+
+      Gitlab::AiGateway.cloud_connector_url
+    end
+
+    def metadata
+      feature_metadata = FEATURE_METADATA[feature.to_s] || {}
+
+      FeatureMetadata.new(feature_metadata)
+    end
+
+    def compatible_self_hosted_models
+      if compatible_llms.present?
+        ::Ai::SelfHostedModel.where(model: compatible_llms)
+      else
+        ::Ai::SelfHostedModel.all
+      end
+    end
+
+    def validate_model
+      return unless compatible_llms.present?
+      return unless self_hosted_model.present?
+
+      selected_model = self_hosted_model.model
+
+      return if compatible_llms.include?(selected_model)
+
+      errors.add(:self_hosted_model, "Model #{selected_model} is incompatible with the #{title} feature")
     end
   end
 end

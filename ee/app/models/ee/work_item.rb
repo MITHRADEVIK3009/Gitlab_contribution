@@ -35,7 +35,10 @@ module EE
         )
       end
       scope :grouped_by_work_item, -> { group(:id) }
-      scope :preload_for_indexing, -> { includes(:namespace, :sync_object, project: :project_feature) }
+
+      scope :preload_indexing_data, -> do
+        includes(:namespace, :sync_object, :work_item_type, project: :project_feature)
+      end
     end
 
     class_methods do
@@ -73,9 +76,7 @@ module EE
 
     override :use_elasticsearch?
     def use_elasticsearch?
-      elasticsearch_available = ::Feature.enabled?(:elastic_index_work_items) && # rubocop:disable Gitlab/FeatureFlagWithoutActor -- We do not need an actor here
-        ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
-      return super unless elasticsearch_available
+      return super unless ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
 
       namespace.use_elasticsearch?
     end

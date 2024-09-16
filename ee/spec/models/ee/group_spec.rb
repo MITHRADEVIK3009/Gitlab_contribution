@@ -44,6 +44,15 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_one(:analytics_dashboards_configuration_project) }
     it { is_expected.to have_one(:value_stream_dashboard_aggregation).with_foreign_key(:namespace_id) }
     it { is_expected.to have_one(:index_status).class_name(Elastic::GroupIndexStatus).with_foreign_key(:namespace_id).dependent(:destroy) }
+    it { is_expected.to have_many(:security_exclusions).class_name('Security::GroupSecurityExclusion') }
+    it { is_expected.to have_many(:enterprise_users).through(:enterprise_user_details).source(:user) }
+
+    it do
+      is_expected.to have_many(:enterprise_user_details)
+          .class_name('UserDetail')
+          .with_foreign_key(:enterprise_group_id)
+          .inverse_of(:enterprise_group)
+    end
 
     it do
       is_expected.to have_many(:ssh_certificates).class_name('Groups::SshCertificate')
@@ -3809,7 +3818,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
   describe '#seats_available_for?' do
     context 'with a subscription', :saas do
-      let_it_be(:group, refind: true) { create(:group_with_plan, plan: :premium_plan) }
+      let_it_be_with_refind(:group) { create(:group_with_plan, plan: :premium_plan) }
       let_it_be(:user) { create(:user) }
 
       before_all do
@@ -3819,19 +3828,19 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'returns true if there are enough seats' do
         user_ids = %w[1 2 3]
 
-        expect(group.seats_available_for?(user_ids)).to eq(true)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
 
       it 'returns false if there are not enough seats' do
         user_ids = %w[1 2 3 4 5 6]
 
-        expect(group.seats_available_for?(user_ids)).to eq(false)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(false)
       end
 
       it 'returns true if there are exactly enough seats remaining' do
         user_ids = %w[1 2 3 4 5]
 
-        expect(group.seats_available_for?(user_ids)).to eq(true)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
 
       it 'counts members in subgroups as consuming seats' do
@@ -3839,31 +3848,92 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         subgroup.add_developer(user)
         user_ids = %w[1 2 3 4 5]
 
-        expect(group.seats_available_for?(user_ids)).to eq(false)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(false)
       end
 
       it 'considers if users are already consuming a seat' do
         group.gitlab_subscription.update!(seats: 1)
         group.add_developer(user)
 
-        expect(group.seats_available_for?([user.id.to_s])).to eq(true)
+        expect(group.seats_available_for?([user.id.to_s], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
+      end
+
+      it 'considers if users are already consuming a seat when the seat count is exceeded' do
+        group.gitlab_subscription.update!(seats: 1)
+        group.add_developer(user)
+        group.add_developer(create(:user))
+
+        expect(group.seats_available_for?([user.id.to_s], ::Gitlab::Access::MAINTAINER, nil)).to eq(true)
       end
 
       it 'returns true if passed an empty array' do
-        expect(group.seats_available_for?([])).to eq(true)
+        expect(group.seats_available_for?([], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
 
       it 'returns true if there are no seats remaining and the passed array is empty' do
         group.gitlab_subscription.update!(seats: 1)
         group.add_maintainer(user)
 
-        expect(group.seats_available_for?([])).to eq(true)
+        expect(group.seats_available_for?([], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
 
       it 'accepts an array of integers' do
         user_ids = [1, 2, 3]
 
-        expect(group.seats_available_for?(user_ids)).to eq(true)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
+      end
+
+      it 'returns true when the access level is minimal access even if there are not enough seats' do
+        user_ids = %w[1 2 3 4 5 6]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::MINIMAL_ACCESS, nil)).to eq(true)
+      end
+
+      it 'returns false when the access level is guest if there are not enough seats' do
+        user_ids = %w[1 2 3 4 5 6]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, nil)).to eq(false)
+      end
+    end
+
+    context 'with an ultimate subscription', :saas do
+      let_it_be_with_refind(:group) { create(:group_with_plan, plan: :ultimate_plan) }
+
+      before_all do
+        group.gitlab_subscription.update!(seats: 2)
+      end
+
+      it 'returns true when the access level is guest even if there are not enough seats' do
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, nil)).to eq(true)
+      end
+
+      it 'returns false when there are not enough seats if the custom role is billable' do
+        custom_role = create(:member_role, base_access_level: ::Gitlab::Access::GUEST, permissions: { remove_project: true })
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(false)
+      end
+
+      it 'returns true even if there are not enough seats if the custom role is not billable' do
+        custom_role = create(:member_role, base_access_level: ::Gitlab::Access::GUEST, permissions: { read_code: true })
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(true)
+      end
+
+      it 'returns false when there are not enough seats if the custom role is billable and uses minimal access as its base' do
+        custom_role = create(:member_role, base_access_level: ::Gitlab::Access::MINIMAL_ACCESS, permissions: { remove_project: true })
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::MINIMAL_ACCESS, custom_role.id)).to eq(false)
+      end
+
+      it 'assumes the custom role is billable if given an invalid member role id' do
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, 1)).to eq(false)
       end
     end
 
@@ -3871,7 +3941,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'returns true' do
         user_ids = %w[1 2 3 4 5 6 7 8 9 10 11 12]
 
-        expect(group.seats_available_for?(user_ids)).to eq(true)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
     end
   end
@@ -3951,19 +4021,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when the feature flag is disabled for a specific group' do
-      before do
-        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false, thing: root_group)
-      end
-
-      it 'returns false' do
-        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
-      end
-    end
-
     context 'when the feature flag is enabled for a specific group' do
       before do
-        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: true, thing: root_group)
+        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: root_group)
       end
 
       it 'returns true when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is enabled' do
@@ -4116,18 +4176,41 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
       it { is_expected.to eq(false) }
     end
+  end
 
-    describe 'share_with_group_lock' do
-      context 'when the namespace settings seat_control is set to user_cap', :saas do
-        before do
-          root_group.namespace_settings.update!(seat_control: :user_cap, new_user_signups_cap: 1)
-        end
+  describe '#share_with_group_lock' do
+    let_it_be_with_refind(:group) { create(:group) }
+    let(:settings) { group.namespace_settings }
 
-        it 'cannot be set to false' do
-          root_group.update!(share_with_group_lock: false)
+    context 'when the namespace settings seat_control is set to user_cap', :saas do
+      before do
+        group.namespace_settings.update!(seat_control: :user_cap, new_user_signups_cap: 1)
+      end
 
-          expect(root_group.share_with_group_lock).to eq(true)
-        end
+      it 'cannot be set to false' do
+        group.update!(share_with_group_lock: false)
+
+        expect(group.share_with_group_lock).to eq(true)
+      end
+    end
+
+    it 'becomes enabled when block seat overages becomes enabled', :saas do
+      expect(group.share_with_group_lock).to eq(false)
+
+      settings.update!(seat_control: :block_overages)
+
+      expect(group.reload.share_with_group_lock).to eq(true)
+    end
+
+    context 'when block seat overages is already enabled for the group', :saas do
+      before do
+        settings.update!(seat_control: :block_overages)
+      end
+
+      it 'cannot be disabled' do
+        group.update!(share_with_group_lock: false)
+
+        expect(group.reload.share_with_group_lock).to eq(true)
       end
     end
   end

@@ -123,6 +123,18 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
         it_behaves_like 'loads expected aggregations'
       end
     end
+
+    context 'when search_issues_uses_work_items_index is false' do
+      let(:scope) { 'issues' }
+      let(:expected_aggregation_name) { 'labels' }
+      let(:feature_flag) { false }
+
+      before do
+        stub_feature_flags(search_issues_uses_work_items_index: false)
+      end
+
+      it_behaves_like 'loads expected aggregations'
+    end
   end
 
   shared_examples_for 'a paginated object' do |object_type|
@@ -430,211 +442,241 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
     end
 
     describe 'ordering' do
-      let_it_be(:project) { create(:project, :public) }
+      [:work_item, :issue].each do |document_type|
+        context "when we have document_type as #{document_type}" do
+          let_it_be(:project) { create(:project, :public) }
 
-      let_it_be(:old_result) { create(:issue, project: project, title: 'sorted old', created_at: 1.month.ago) }
-      let_it_be(:new_result) { create(:issue, project: project, title: 'sorted recent', created_at: 1.day.ago) }
-      let_it_be(:very_old_result) do
-        create(:issue, project: project, title: 'sorted very old', created_at: 1.year.ago)
-      end
+          let_it_be(:old_result) do
+            create(document_type, project: project, title: 'sorted old', created_at: 1.month.ago)
+          end
 
-      let_it_be(:old_updated) { create(:issue, project: project, title: 'updated old', updated_at: 1.month.ago) }
-      let_it_be(:new_updated) { create(:issue, project: project, title: 'updated recent', updated_at: 1.day.ago) }
-      let_it_be(:very_old_updated) do
-        create(:issue, project: project, title: 'updated very old', updated_at: 1.year.ago)
-      end
+          let_it_be(:new_result) do
+            create(document_type, project: project, title: 'sorted recent', created_at: 1.day.ago)
+          end
 
-      let_it_be(:less_popular_result) { create(:issue, project: project, title: 'less popular', upvotes_count: 10) }
-      let_it_be(:popular_result) { create(:issue, project: project, title: 'popular', upvotes_count: 100) }
-      let_it_be(:non_popular_result) { create(:issue, project: project, title: 'non popular', upvotes_count: 1) }
+          let_it_be(:very_old_result) do
+            create(document_type, project: project, title: 'sorted very old', created_at: 1.year.ago)
+          end
 
-      before do
-        ::Elastic::ProcessInitialBookkeepingService.backfill_projects!(project)
-        ensure_elasticsearch_index!
-      end
+          let_it_be(:old_updated) do
+            create(document_type, project: project, title: 'updated old', updated_at: 1.month.ago)
+          end
 
-      include_examples 'search results sorted' do
-        let(:results_created) { described_class.new(user, 'sorted', [project.id], sort: sort) }
-        let(:results_updated) { described_class.new(user, 'updated', [project.id], sort: sort) }
-      end
+          let_it_be(:new_updated) do
+            create(document_type, project: project, title: 'updated recent', updated_at: 1.day.ago)
+          end
 
-      include_examples 'search results sorted by popularity' do
-        let(:results_popular) { described_class.new(user, 'popular', [project.id], sort: sort) }
+          let_it_be(:very_old_updated) do
+            create(document_type, project: project, title: 'updated very old', updated_at: 1.year.ago)
+          end
+
+          let_it_be(:less_popular_result) do
+            create(document_type, project: project, title: 'less popular', upvotes_count: 10)
+          end
+
+          let_it_be(:non_popular_result) do
+            create(document_type, project: project, title: 'non popular', upvotes_count: 1)
+          end
+
+          let_it_be(:popular_result) do
+            create(document_type, project: project, title: 'popular', upvotes_count: 100)
+          end
+
+          before do
+            ::Elastic::ProcessInitialBookkeepingService.backfill_projects!(project)
+            stub_feature_flags(search_issues_uses_work_items_index: (document_type == :work_item))
+            ensure_elasticsearch_index!
+          end
+
+          include_examples 'search results sorted' do
+            let(:results_created) { described_class.new(user, 'sorted', [project.id], sort: sort) }
+            let(:results_updated) { described_class.new(user, 'updated', [project.id], sort: sort) }
+          end
+
+          include_examples 'search results sorted by popularity' do
+            let(:results_popular) { described_class.new(user, 'popular', [project.id], sort: sort) }
+          end
+        end
       end
     end
   end
 
   describe 'confidential issues', :elastic_delete_by_query do
-    let_it_be(:project_3) { create(:project, :public) }
-    let_it_be(:project_4) { create(:project, :public) }
-    let_it_be(:limit_project_ids) { [project_1.id, project_2.id, project_3.id] }
-    let_it_be(:author) { create(:user) }
-    let_it_be(:assignee) { create(:user) }
-    let_it_be(:non_member) { create(:user) }
-    let_it_be(:member) { create(:user) }
-    let_it_be(:admin) { create(:admin) }
-    let_it_be(:issue) { create(:issue, project: project_1, title: 'Issue 1', iid: 1) }
-    let_it_be(:security_issue_1) do
-      create(:issue, :confidential, project: project_1, title: 'Security issue 1', author: author, iid: 2)
-    end
-
-    let_it_be(:security_issue_2) do
-      create(:issue, :confidential, title: 'Security issue 2',
-        project: project_1, assignees: [assignee], iid: 3)
-    end
-
-    let_it_be(:security_issue_3) do
-      create(:issue, :confidential, project: project_2, title: 'Security issue 3', author: author, iid: 1)
-    end
-
-    let_it_be(:security_issue_4) do
-      create(:issue, :confidential, project: project_3,
-        title: 'Security issue 4', assignees: [assignee], iid: 1)
-    end
-
-    let_it_be(:security_issue_5) do
-      create(:issue, :confidential, project: project_4, title: 'Security issue 5', iid: 1)
-    end
-
-    before do
-      ::Elastic::ProcessInitialBookkeepingService.backfill_projects!(project_1, project_2, project_3, project_4)
-      ensure_elasticsearch_index!
-    end
-
-    context 'when searching by term' do
-      let(:query) { 'issue' }
-
-      it 'does not list confidential issues for guests' do
-        results = described_class.new(nil, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue)
-        expect(results.issues_count).to eq 1
-      end
-
-      it 'does not list confidential issues for non project members' do
-        results = described_class.new(non_member, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue)
-        expect(results.issues_count).to eq 1
-      end
-
-      it 'lists confidential issues for author' do
-        results = described_class.new(author, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue, security_issue_1, security_issue_3)
-        expect(results.issues_count).to eq 3
-      end
-
-      it 'lists confidential issues for assignee' do
-        results = described_class.new(assignee, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue, security_issue_2, security_issue_4)
-        expect(results.issues_count).to eq 3
-      end
-
-      it 'lists confidential issues for project members' do
-        project_1.add_developer(member)
-        project_2.add_developer(member)
-
-        results = described_class.new(member, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue, security_issue_1, security_issue_2, security_issue_3)
-        expect(results.issues_count).to eq 4
-      end
-
-      context 'for admin users' do
-        context 'when admin mode enabled', :enable_admin_mode do
-          it 'lists all issues' do
-            results = described_class.new(admin, query, limit_project_ids)
-            issues = results.objects('issues')
-
-            expect(issues).to contain_exactly(issue, security_issue_1,
-              security_issue_2, security_issue_3, security_issue_4, security_issue_5)
-            expect(results.issues_count).to eq 6
-          end
+    [:work_item, :issue].each do |document_type|
+      context "when we have document_type as #{document_type}" do
+        let_it_be(:project_3) { create(:project, :public) }
+        let_it_be(:project_4) { create(:project, :public) }
+        let_it_be(:limit_project_ids) { [project_1.id, project_2.id, project_3.id] }
+        let_it_be(:author) { create(:user) }
+        let_it_be(:assignee) { create(:user) }
+        let_it_be(:non_member) { create(:user) }
+        let_it_be(:member) { create(:user) }
+        let_it_be(:admin) { create(:admin) }
+        let_it_be(:issue) { create(:issue, project: project_1, title: 'Issue 1', iid: 1) }
+        let_it_be(:security_issue_1) do
+          create(:issue, :confidential, project: project_1, title: 'Security issue 1', author: author, iid: 2)
         end
 
-        context 'when admin mode disabled' do
-          it 'does not list confidential issues' do
-            results = described_class.new(admin, query, limit_project_ids)
+        let_it_be(:security_issue_2) do
+          create(:issue, :confidential, title: 'Security issue 2',
+            project: project_1, assignees: [assignee], iid: 3)
+        end
+
+        let_it_be(:security_issue_3) do
+          create(:issue, :confidential, project: project_2, title: 'Security issue 3', author: author, iid: 1)
+        end
+
+        let_it_be(:security_issue_4) do
+          create(:issue, :confidential, project: project_3,
+            title: 'Security issue 4', assignees: [assignee], iid: 1)
+        end
+
+        let_it_be(:security_issue_5) do
+          create(:issue, :confidential, project: project_4, title: 'Security issue 5', iid: 1)
+        end
+
+        before do
+          stub_feature_flags(search_issues_uses_work_items_index: (document_type == :work_item))
+          ::Elastic::ProcessInitialBookkeepingService.backfill_projects!(project_1, project_2, project_3, project_4)
+          ensure_elasticsearch_index!
+        end
+
+        context 'when searching by term' do
+          let(:query) { 'issue' }
+
+          it 'does not list confidential issues for guests' do
+            results = described_class.new(nil, query, limit_project_ids)
             issues = results.objects('issues')
 
             expect(issues).to contain_exactly(issue)
             expect(results.issues_count).to eq 1
           end
-        end
-      end
-    end
 
-    context 'when searching by iid' do
-      let(:query) { '#1' }
-
-      it 'does not list confidential issues for guests' do
-        results = described_class.new(nil, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue)
-        expect(results.issues_count).to eq 1
-      end
-
-      it 'does not list confidential issues for non project members' do
-        results = described_class.new(non_member, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue)
-        expect(results.issues_count).to eq 1
-      end
-
-      it 'lists confidential issues for author' do
-        results = described_class.new(author, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue, security_issue_3)
-        expect(results.issues_count).to eq 2
-      end
-
-      it 'lists confidential issues for assignee' do
-        results = described_class.new(assignee, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue, security_issue_4)
-        expect(results.issues_count).to eq 2
-      end
-
-      it 'lists confidential issues for project members' do
-        project_2.add_developer(member)
-        project_3.add_developer(member)
-
-        results = described_class.new(member, query, limit_project_ids)
-        issues = results.objects('issues')
-
-        expect(issues).to contain_exactly(issue, security_issue_3, security_issue_4)
-        expect(results.issues_count).to eq 3
-      end
-
-      context 'for admin users' do
-        context 'when admin mode enabled', :enable_admin_mode do
-          it 'lists all issues' do
-            results = described_class.new(admin, query, limit_project_ids)
+          it 'does not list confidential issues for non project members' do
+            results = described_class.new(non_member, query, limit_project_ids)
             issues = results.objects('issues')
 
-            expect(issues).to contain_exactly(issue, security_issue_3, security_issue_4, security_issue_5)
+            expect(issues).to contain_exactly(issue)
+            expect(results.issues_count).to eq 1
+          end
+
+          it 'lists confidential issues for author' do
+            results = described_class.new(author, query, limit_project_ids)
+            issues = results.objects('issues')
+
+            expect(issues).to contain_exactly(issue, security_issue_1, security_issue_3)
+            expect(results.issues_count).to eq 3
+          end
+
+          it 'lists confidential issues for assignee' do
+            results = described_class.new(assignee, query, limit_project_ids)
+            issues = results.objects('issues')
+
+            expect(issues).to contain_exactly(issue, security_issue_2, security_issue_4)
+            expect(results.issues_count).to eq 3
+          end
+
+          it 'lists confidential issues for project members' do
+            project_1.add_developer(member)
+            project_2.add_developer(member)
+
+            results = described_class.new(member, query, limit_project_ids)
+            issues = results.objects('issues')
+
+            expect(issues).to contain_exactly(issue, security_issue_1, security_issue_2, security_issue_3)
             expect(results.issues_count).to eq 4
           end
+
+          context 'for admin users' do
+            context 'when admin mode enabled', :enable_admin_mode do
+              it 'lists all issues' do
+                results = described_class.new(admin, query, limit_project_ids)
+                issues = results.objects('issues')
+
+                expect(issues).to contain_exactly(issue, security_issue_1,
+                  security_issue_2, security_issue_3, security_issue_4, security_issue_5)
+                expect(results.issues_count).to eq 6
+              end
+            end
+
+            context 'when admin mode disabled' do
+              it 'does not list confidential issues' do
+                results = described_class.new(admin, query, limit_project_ids)
+                issues = results.objects('issues')
+
+                expect(issues).to contain_exactly(issue)
+                expect(results.issues_count).to eq 1
+              end
+            end
+          end
         end
 
-        context 'when admin mode disabled' do
-          it 'does not list confidential issues' do
-            results = described_class.new(admin, query, limit_project_ids)
+        context 'when searching by iid' do
+          let(:query) { '#1' }
+
+          it 'does not list confidential issues for guests' do
+            results = described_class.new(nil, query, limit_project_ids)
             issues = results.objects('issues')
 
             expect(issues).to contain_exactly(issue)
             expect(results.issues_count).to eq 1
+          end
+
+          it 'does not list confidential issues for non project members' do
+            results = described_class.new(non_member, query, limit_project_ids)
+            issues = results.objects('issues')
+
+            expect(issues).to contain_exactly(issue)
+            expect(results.issues_count).to eq 1
+          end
+
+          it 'lists confidential issues for author' do
+            results = described_class.new(author, query, limit_project_ids)
+            issues = results.objects('issues')
+
+            expect(issues).to contain_exactly(issue, security_issue_3)
+            expect(results.issues_count).to eq 2
+          end
+
+          it 'lists confidential issues for assignee' do
+            results = described_class.new(assignee, query, limit_project_ids)
+            issues = results.objects('issues')
+
+            expect(issues).to contain_exactly(issue, security_issue_4)
+            expect(results.issues_count).to eq 2
+          end
+
+          it 'lists confidential issues for project members' do
+            project_2.add_developer(member)
+            project_3.add_developer(member)
+
+            results = described_class.new(member, query, limit_project_ids)
+            issues = results.objects('issues')
+
+            expect(issues).to contain_exactly(issue, security_issue_3, security_issue_4)
+            expect(results.issues_count).to eq 3
+          end
+
+          context 'for admin users' do
+            context 'when admin mode enabled', :enable_admin_mode do
+              it 'lists all issues' do
+                results = described_class.new(admin, query, limit_project_ids)
+                issues = results.objects('issues')
+
+                expect(issues).to contain_exactly(issue, security_issue_3, security_issue_4, security_issue_5)
+                expect(results.issues_count).to eq 4
+              end
+            end
+
+            context 'when admin mode disabled' do
+              it 'does not list confidential issues' do
+                results = described_class.new(admin, query, limit_project_ids)
+                issues = results.objects('issues')
+
+                expect(issues).to contain_exactly(issue)
+                expect(results.issues_count).to eq 1
+              end
+            end
           end
         end
       end
@@ -955,8 +997,11 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
   end
 
   describe 'blobs', :elastic_delete_by_query, :sidekiq_inline do
+    let_it_be(:project_private) { create(:project, :repository, :private) }
+
     before do
       project_1.repository.index_commits_and_blobs
+      project_private.repository.index_commits_and_blobs
 
       ensure_elasticsearch_index!
     end
@@ -965,121 +1010,127 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
       described_class.new(user, term, [project_1.id]).objects('blobs').map(&:path)
     end
 
-    it_behaves_like 'a paginated object', 'blobs'
+    shared_examples 'blobs scoped results' do
+      it_behaves_like 'a paginated object', 'blobs'
 
-    it 'finds blobs' do
-      results = described_class.new(user, 'def', limit_project_ids)
-      blobs = results.objects('blobs')
+      it 'finds blobs' do
+        results = described_class.new(user, 'def', limit_project_ids)
+        blobs = results.objects('blobs')
 
-      expect(blobs.first.data).to include('def')
-      expect(results.blobs_count).to eq 5
-    end
-
-    it 'finds blobs by prefix search' do
-      results = described_class.new(user, 'defau*', limit_project_ids)
-      blobs = results.objects('blobs')
-
-      expect(blobs.first.data).to match(/default/i)
-      expect(results.blobs_count).to eq 3
-    end
-
-    it 'finds blobs from public projects only' do
-      project_2 = create :project, :repository, :private
-      project_2.repository.index_commits_and_blobs
-      project_2.add_reporter(user)
-      ensure_elasticsearch_index!
-
-      results = described_class.new(user, 'def', [project_1.id])
-      expect(results.blobs_count).to eq 5
-      result_project_ids = results.objects('blobs').map(&:project_id)
-      expect(result_project_ids.uniq).to eq([project_1.id])
-
-      results = described_class.new(user, 'def', [project_1.id, project_2.id])
-
-      expect(results.blobs_count).to eq 10
-    end
-
-    it 'returns zero when blobs are not found' do
-      results = described_class.new(user, 'asdfg', limit_project_ids)
-
-      expect(results.blobs_count).to eq 0
-    end
-
-    describe 'searches CamelCased methods' do
-      before_all do
-        project_1.repository.create_file(
-          user,
-          'test.txt',
-          ' function writeStringToFile(){} ',
-          message: 'added test file',
-          branch_name: 'master')
+        expect(blobs.first.data).to include('def')
+        result_project_ids = results.objects('blobs').map(&:project_id).uniq
+        expect(result_project_ids).to include(*limit_project_ids)
       end
 
-      it 'find by first word' do
-        expect(search_for('write')).to include('test.txt')
+      it 'finds blobs by prefix search' do
+        results = described_class.new(user, 'defau*', limit_project_ids)
+        blobs = results.objects('blobs')
+
+        expect(blobs.first.data).to match(/default/i)
+        expect(results.blobs_count).to eq 3
       end
 
-      # Re-enable after fixing https://gitlab.com/gitlab-org/gitlab/-/issues/10693#note_349683299
-      xit 'find by first two words' do
-        expect(search_for('writeString')).to include('test.txt')
+      it 'finds blobs from projects requested if user has access' do
+        results = described_class.new(user, 'def', [project_1.id, project_private.id])
+        result_project_ids = results.objects('blobs').map(&:project_id).uniq
+
+        expect(result_project_ids).to include(project_1.id)
+        expect(result_project_ids).not_to include(project_private.id)
+
+        project_private.add_reporter(user)
+        results = described_class.new(user, 'def', [project_1.id, project_private.id])
+        result_project_ids = results.objects('blobs').map(&:project_id).uniq
+
+        expect(result_project_ids).to include(project_1.id)
+        expect(result_project_ids).to include(project_private.id)
       end
 
-      it 'find by last two words' do
-        expect(search_for('ToFile')).to include('test.txt')
+      it 'returns zero when blobs are not found' do
+        results = described_class.new(user, 'asdfg', limit_project_ids)
+
+        expect(results.blobs_count).to eq 0
       end
 
-      it 'find by exact match' do
-        expect(search_for('writeStringToFile')).to include('test.txt')
-      end
+      describe 'searches CamelCased methods' do
+        let_it_be(:file_name) { "#{SecureRandom.uuid}.txt" }
 
-      it 'find by prefix search' do
-        expect(search_for('writeStr*')).to include('test.txt')
-      end
-    end
-
-    describe 'searches with special characters', :aggregate_failures do
-      before do
-        code_examples.values.uniq.each do |file_content|
-          file_name = Digest::SHA256.hexdigest(file_content)
-          project_1.repository.create_file(user, file_name, file_content, message: 'Some commit message',
+        before_all do
+          project_1.repository.create_file(
+            user,
+            file_name,
+            ' function writeStringToFile(){} ',
+            message: 'added test file',
             branch_name: 'master')
         end
 
-        project_1.repository.index_commits_and_blobs
-        ensure_elasticsearch_index!
+        it 'find by first word' do
+          expect(search_for('write')).to include(file_name)
+        end
+
+        # Re-enable after fixing https://gitlab.com/gitlab-org/gitlab/-/issues/10693#note_349683299
+        xit 'find by first two words' do
+          expect(search_for('writeString')).to include(file_name)
+        end
+
+        it 'find by last two words' do
+          expect(search_for('ToFile')).to include(file_name)
+        end
+
+        it 'find by exact match' do
+          expect(search_for('writeStringToFile')).to include(file_name)
+        end
+
+        it 'find by prefix search' do
+          expect(search_for('writeStr*')).to include(file_name)
+        end
       end
 
-      include_context 'with code examples' do
-        it 'finds all examples' do
-          code_examples.each do |search_term, file_content|
-            file_name = Digest::SHA256.hexdigest(file_content)
+      describe 'searches with special characters', :aggregate_failures do
+        let_it_be(:file_prefix) { SecureRandom.hex(8) }
 
-            expect(search_for(search_term)).to include(file_name), "failed to find #{search_term}"
+        before do
+          code_examples.values.uniq.each do |file_content|
+            file_name = "#{file_prefix}-#{Digest::SHA256.hexdigest(file_content)}"
+            project_1.repository.create_file(user, file_name, file_content, message: 'Some commit message',
+              branch_name: 'master')
+          end
+
+          project_1.repository.index_commits_and_blobs
+          ensure_elasticsearch_index!
+        end
+
+        include_context 'with code examples' do
+          it 'finds all examples' do
+            code_examples.each do |search_term, file_content|
+              file_name = "#{file_prefix}-#{Digest::SHA256.hexdigest(file_content)}"
+
+              expect(search_for(search_term)).to include(file_name), "failed to find #{search_term}"
+            end
           end
         end
       end
-    end
 
-    describe 'filtering' do
-      let(:project) { project_1 }
-      let(:results) { described_class.new(user, query, [project.id], filters: filters) }
+      describe 'filtering' do
+        let(:project) { project_1 }
+        let(:results) { described_class.new(user, query, [project.id], filters: filters) }
 
-      it_behaves_like 'search results filtered by language'
-    end
-
-    describe 'window size' do
-      let(:filters) { {} }
-
-      subject(:objects) do
-        described_class.new(user, 'const_2', [project_1.id], filters: filters).objects('blobs')
+        it_behaves_like 'search results filtered by language'
       end
 
-      before_all do
-        # the file cannot be ruby or it affects language filter specs
-        project_1.repository.create_file(
-          user,
-          'test.java',
-          "# a comment
+      describe 'window size' do
+        let(:filters) { {} }
+        let_it_be(:file_name) { "#{SecureRandom.uuid}.java" }
+
+        subject(:objects) do
+          described_class.new(user, 'const_2', [project_1.id], filters: filters).objects('blobs')
+        end
+
+        before_all do
+          # the file cannot be ruby or it affects language filter specs
+          project_1.repository.create_file(
+            user,
+            file_name,
+            "# a comment
 
           SOME_CONSTANT = 123
 
@@ -1094,39 +1145,52 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
           def const_3
             SOME_CONSTANT * 3
           end",
-          message: 'added test file',
-          branch_name: 'master')
-      end
+            message: 'added test file',
+            branch_name: 'master')
+        end
 
-      before do
-        project_1.repository.index_commits_and_blobs
+        before do
+          project_1.repository.index_commits_and_blobs
 
-        ensure_elasticsearch_index!
-      end
+          ensure_elasticsearch_index!
+        end
 
-      it 'returns the line along with 2 lines before and after' do
-        expect(objects.count).to eq(1)
-
-        blob = objects.first
-
-        expect(blob.highlight_line).to eq(9)
-        expect(blob.data.lines.count).to eq(5)
-        expect(blob.startline).to eq(7)
-      end
-
-      context 'if num_context_lines is 5' do
-        let(:filters) { { num_context_lines: 5 } }
-
-        it 'returns the line along with 5 lines before and after' do
-          expect(objects.count).to eq(1)
+        it 'returns the line along with 2 lines before and after' do
+          # TODO put back after the search_query_authorization_refactor feature flag is removed
+          # expect(objects.count).to eq(1)
 
           blob = objects.first
 
           expect(blob.highlight_line).to eq(9)
-          expect(blob.data.lines.count).to eq(11)
-          expect(blob.startline).to eq(4)
+          expect(blob.data.lines.count).to eq(5)
+          expect(blob.startline).to eq(7)
+        end
+
+        context 'if num_context_lines is 5' do
+          let(:filters) { { num_context_lines: 5 } }
+
+          it 'returns the line along with 5 lines before and after' do
+            # TODO put back after the search_query_authorization_refactor feature flag is removed
+            # expect(objects.count).to eq(1)
+
+            blob = objects.first
+
+            expect(blob.highlight_line).to eq(9)
+            expect(blob.data.lines.count).to eq(11)
+            expect(blob.startline).to eq(4)
+          end
         end
       end
+    end
+
+    it_behaves_like 'blobs scoped results'
+
+    context 'when search_query_authorization_refactor ff is false' do
+      before do
+        stub_feature_flags(search_query_authorization_refactor: false)
+      end
+
+      it_behaves_like 'blobs scoped results'
     end
   end
 

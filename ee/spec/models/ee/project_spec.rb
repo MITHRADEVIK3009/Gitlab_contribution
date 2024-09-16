@@ -60,6 +60,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:security_policy_management_project_linked_configurations).class_name('Security::OrchestrationPolicyConfiguration') }
     it { is_expected.to have_many(:security_policy_project_linked_projects).through(:security_policy_management_project_linked_configurations) }
     it { is_expected.to have_many(:security_policy_project_linked_namespaces).through(:security_policy_management_project_linked_configurations) }
+    it { is_expected.to have_many(:security_policy_project_linked_groups).through(:security_policy_management_project_linked_configurations) }
 
     it { is_expected.to have_many(:observability_logs).class_name('Observability::LogsIssuesConnection') }
 
@@ -95,6 +96,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     it { is_expected.to have_many(:software_licenses) }
     it { is_expected.to have_many(:custom_software_licenses) }
+
+    it { is_expected.to have_many(:security_exclusions).class_name('Security::ProjectSecurityExclusion') }
 
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
@@ -1820,16 +1823,14 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#any_online_runners?' do
+  describe '#any_online_runners?', :freeze_time do
     let!(:shared_runner) { create(:ci_runner, :instance, :online) }
 
     it { expect(project.any_online_runners?).to be_truthy }
 
     context 'with used compute minutes' do
       let(:namespace) { create(:namespace, :with_used_build_minutes_limit) }
-      let(:project) do
-        create(:project, namespace: namespace, shared_runners_enabled: true)
-      end
+      let(:project) { create(:project, namespace: namespace, shared_runners_enabled: true) }
 
       it 'does not have any online runners' do
         expect(project.any_online_runners?).to be_falsey
@@ -3845,6 +3846,62 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     subject { project.visible_approval_rules }
 
     it { is_expected.not_to include(scan_finding_rule, license_scanning_rule, any_merge_request_rule) }
+  end
+
+  describe '#affected_by_security_policy_management_project?' do
+    subject { project.affected_by_security_policy_management_project?(security_policy_management_project) }
+
+    let_it_be(:spp_project) { create(:project, :repository) }
+    let_it_be(:other_spp_project) { create(:project, :repository) }
+
+    let(:security_policy_management_project) { spp_project }
+
+    it { is_expected.to be(false) }
+
+    context 'when security orchestration policy is configured for project' do
+      let_it_be(:project) { create(:project) }
+      let_it_be(:project_security_orchestration_policy_configuration) do
+        create(:security_orchestration_policy_configuration, project: project,
+          security_policy_management_project: spp_project)
+      end
+
+      it { is_expected.to be(true) }
+
+      context 'with other security policy management project' do
+        let(:security_policy_management_project) { other_spp_project }
+
+        it { is_expected.to be(false) }
+      end
+    end
+
+    context 'when security orchestration policy is configured for a parent namespace' do
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:child_group) { create(:group, parent: parent_group) }
+      let_it_be(:project) { create(:project, group: child_group) }
+
+      let_it_be(:parent_group_security_orchestration_policy_configuration) do
+        create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group,
+          security_policy_management_project: spp_project)
+      end
+
+      it { is_expected.to be(true) }
+
+      context 'with other security policy management project' do
+        let(:security_policy_management_project) { other_spp_project }
+
+        it { is_expected.to be(false) }
+      end
+    end
+
+    context 'when security orchestration policy is configured for another project' do
+      let_it_be(:another_project) { create(:project) }
+      let_it_be(:project_security_orchestration_policy_configuration) do
+        create(:security_orchestration_policy_configuration, project: another_project,
+          security_policy_management_project: spp_project)
+      end
+
+      it { is_expected.to be(false) }
+    end
   end
 
   describe '#all_security_orchestration_policy_configurations' do

@@ -28,7 +28,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
 
   let(:additional_context) do
     [
-      { type: 'snippet', name: 'hello world', content: 'puts "Hello, world"' }
+      { category: 'snippet', id: 'hello world', content: 'puts "Hello, world"', metadata: {} }
     ]
   end
 
@@ -83,8 +83,12 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
 
   subject { described_class.new(prompt_message, nil, **options).execute }
 
+  before do
+    stub_feature_flags(v2_chat_agent_integration_override: false)
+  end
+
   shared_examples 'success' do
-    xit 'calls the SingleAction Agent with the right parameters', :snowplow do
+    it 'calls the SingleAction Agent with the right parameters', :snowplow do
       expected_params = [
         user_input: content,
         tools: match_array(tools),
@@ -131,7 +135,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
 
       let(:stream_response_handler) { instance_double(Gitlab::Llm::ResponseService) }
 
-      xit 'correctly initializes response handlers' do
+      it 'correctly initializes response handlers' do
         expected_params = [
           user_input: content,
           tools: an_instance_of(Array),
@@ -170,7 +174,7 @@ client_subscription_id: 'someid' }
         )
       end
 
-      xit 'sends process_gitlab_duo_question snowplow event with value eql 0' do
+      it 'sends process_gitlab_duo_question snowplow event with value eql 0' do
         allow_next_instance_of(::Gitlab::Llm::Chain::Agents::SingleActionExecutor) do |instance|
           expect(instance).to receive(:execute).and_return(answer)
         end
@@ -270,6 +274,7 @@ client_subscription_id: 'someid' }
     context 'with merge request reader allowed' do
       before do
         stub_feature_flags(ai_merge_request_reader_for_chat: true)
+        allow(ai_request).to receive(:request)
       end
 
       let(:tools) do
@@ -283,6 +288,43 @@ client_subscription_id: 'someid' }
       end
 
       it_behaves_like 'tool behind a feature flag'
+
+      it 'pushes feature flag to AI Gateway' do
+        expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
+          .with(:ai_commit_reader_for_chat, user).and_return(:ai_commit_reader_for_chat)
+        expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
+          .with(:ai_merge_request_reader_for_chat, user).and_return(:ai_merge_request_reader_for_chat)
+
+        subject
+      end
+    end
+
+    context 'with commit reader allowed' do
+      before do
+        stub_feature_flags(ai_commit_reader_for_chat: true)
+        allow(ai_request).to receive(:request)
+      end
+
+      let(:tools) do
+        [
+          ::Gitlab::Llm::Chain::Tools::IssueReader,
+          ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
+          ::Gitlab::Llm::Chain::Tools::EpicReader,
+          ::Gitlab::Llm::Chain::Tools::CiEditorAssistant,
+          ::Gitlab::Llm::Chain::Tools::CommitReader
+        ]
+      end
+
+      it_behaves_like 'tool behind a feature flag'
+
+      it 'pushes feature flag to AI Gateway' do
+        expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
+          .with(:ai_commit_reader_for_chat, user).and_return(:ai_commit_reader_for_chat)
+        expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
+         .with(:ai_merge_request_reader_for_chat, user).and_return(:ai_merge_request_reader_for_chat)
+
+        subject
+      end
     end
 
     context 'when message is a slash command' do
@@ -419,7 +461,7 @@ client_subscription_id: 'someid' }
         stub_feature_flags(v2_chat_agent_integration: false)
       end
 
-      xit 'calls the ZeroShot Agent with the right parameters', :snowplow do
+      it 'calls the ZeroShot Agent with the right parameters', :snowplow do
         expected_params = [
           user_input: content,
           tools: match_array(tools),
@@ -435,6 +477,51 @@ client_subscription_id: 'someid' }
         expect(response_handler).to receive(:execute)
         expect(::Gitlab::Llm::ResponseService).to receive(:new).with(context, { request_id: 'uuid', ai_action: :chat })
           .and_return(response_handler)
+        expect(::Gitlab::Llm::Chain::GitlabContext).to receive(:new)
+          .with(current_user: user, container: expected_container, resource: resource, ai_request: ai_request,
+            extra_resource: extra_resource, request_id: 'uuid', current_file: current_file,
+            agent_version: agent_version, additional_context: additional_context)
+          .and_return(context)
+        expect(categorize_service).to receive(:execute)
+        expect(::Llm::ExecuteMethodService).to receive(:new)
+          .with(user, user, :categorize_question, categorize_service_params)
+          .and_return(categorize_service)
+
+        subject
+
+        expect_snowplow_event(
+          category: described_class.to_s,
+          label: "IssueReader",
+          action: 'process_gitlab_duo_question',
+          property: 'uuid',
+          namespace: container,
+          user: user,
+          value: 1
+        )
+      end
+    end
+
+    context 'with enabled v2_chat_agent_integration_override flag' do
+      before do
+        stub_feature_flags(v2_chat_agent_integration_override: true)
+      end
+
+      it 'calls the ZeroShot Agent with the right parameters', :snowplow do
+        expected_params = [
+          user_input: content,
+          tools: match_array(tools),
+          context: context,
+          response_handler: response_handler,
+          stream_response_handler: stream_response_handler
+        ]
+
+        expect_next_instance_of(::Gitlab::Llm::Chain::Agents::ZeroShot::Executor, *expected_params) do |instance|
+          expect(instance).to receive(:execute).and_return(answer)
+        end
+
+        expect(response_handler).to receive(:execute)
+        expect(::Gitlab::Llm::ResponseService).to receive(:new).with(context, { request_id: 'uuid', ai_action: :chat })
+                                                               .and_return(response_handler)
         expect(::Gitlab::Llm::Chain::GitlabContext).to receive(:new)
           .with(current_user: user, container: expected_container, resource: resource, ai_request: ai_request,
             extra_resource: extra_resource, request_id: 'uuid', current_file: current_file,

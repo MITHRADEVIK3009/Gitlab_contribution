@@ -252,7 +252,7 @@ module SaasRegistrationHelpers
   end
 
   def expect_to_be_on_trial_user_registration
-    expect(page).to have_content('Free 30-day trial')
+    expect(page).to have_content('Free 60-day trial')
   end
 
   def expect_to_be_on_user_sign_in
@@ -288,6 +288,8 @@ module SaasRegistrationHelpers
       namespace_id: anything,
       gitlab_com_trial: true,
       sync_to_gl: true,
+      add_on: 'duo_enterprise',
+      with_add_on: true,
       namespace: {
         id: anything,
         name: 'Test Group',
@@ -374,6 +376,8 @@ module SaasRegistrationHelpers
       namespace_id: anything,
       gitlab_com_trial: true,
       sync_to_gl: true,
+      add_on: 'duo_enterprise',
+      with_add_on: true,
       namespace: {
         id: anything,
         name: 'Test Group',

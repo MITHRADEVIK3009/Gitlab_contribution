@@ -40,7 +40,7 @@ module RemoteDevelopment
               return agent
                        .workspaces.desired_state_not_terminated
                        .or(agent.workspaces.actual_state_not_terminated)
-                       .all
+                       .order_id_asc
             end
 
             # For a PARTIAL update, return:

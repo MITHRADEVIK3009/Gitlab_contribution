@@ -12,7 +12,7 @@ module Security
     POLICY_CONTENT_FIELDS = {
       approval_policy: %i[actions approval_settings fallback_behavior],
       scan_execution_policy: %i[actions],
-      pipeline_execution_policy: %i[content pipeline_config_strategy]
+      pipeline_execution_policy: %i[content pipeline_config_strategy suffix]
     }.freeze
 
     belongs_to :security_orchestration_policy_configuration, class_name: 'Security::OrchestrationPolicyConfiguration'
@@ -44,6 +44,8 @@ module Security
 
     validates :content, exclusion: { in: [nil] }
 
+    scope :undeleted, -> { where('policy_index >= 0') }
+
     def self.checksum(policy_hash)
       Digest::SHA256.hexdigest(policy_hash.to_json)
     end
@@ -67,20 +69,64 @@ module Security
     end
 
     def self.upsert_policy(policy_type, policies, policy_hash, policy_index, policy_configuration)
-      transaction do
-        policy = policies.find_or_initialize_by(policy_index: policy_index, type: policy_type)
-        policy.update!(attributes_from_policy_hash(policy_type, policy_hash, policy_configuration))
+      policy = policies.find_or_initialize_by(policy_index: policy_index, type: policy_type)
+      policy.update!(attributes_from_policy_hash(policy_type, policy_hash, policy_configuration))
 
-        Array.wrap(policy_hash[:rules]).map.with_index do |rule_hash, rule_index|
-          Security::PolicyRule.for_policy_type(policy_type)
-              .find_or_initialize_by(security_policy_id: policy.id, rule_index: rule_index)
-              .update!(rule_attributes_from_rule_hash(policy_type, rule_hash, policy_configuration))
-        end
+      Array.wrap(policy_hash[:rules]).map.with_index do |rule_hash, rule_index|
+        policy.upsert_rule(rule_index, rule_hash)
       end
+
+      policy
     end
 
     def self.delete_by_ids(ids)
       id_in(ids).delete_all
+    end
+
+    def upsert_rule(rule_index, rule_hash)
+      Security::PolicyRule
+        .for_policy_type(type.to_sym)
+        .find_or_initialize_by(security_policy_id: id, rule_index: rule_index)
+        .update!(
+          self.class.rule_attributes_from_rule_hash(type.to_sym, rule_hash, security_orchestration_policy_configuration)
+        )
+    end
+
+    def to_policy_hash
+      {
+        name: name,
+        description: description,
+        enabled: enabled,
+        policy_scope: scope,
+        metadata: metadata
+      }.merge(content_by_type)
+    end
+
+    def content_by_type
+      content_hash = content.deep_symbolize_keys.slice(*POLICY_CONTENT_FIELDS[type.to_sym])
+
+      case type
+      when 'approval_policy', 'scan_execution_policy'
+        content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
+      when 'pipeline_execution_policy'
+        content_hash
+      end
+    end
+
+    def rules
+      if type_approval_policy?
+        approval_policy_rules.undeleted
+      elsif type_scan_execution_policy?
+        scan_execution_policy_rules.undeleted
+      else
+        []
+      end
+    end
+
+    def scope_applicable?(project)
+      policy_scope_checker = Security::SecurityOrchestrationPolicies::PolicyScopeChecker.new(project: project)
+
+      policy_scope_checker.security_policy_applicable?(self)
     end
   end
 end

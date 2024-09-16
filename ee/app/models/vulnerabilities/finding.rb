@@ -1,12 +1,15 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Finding < ApplicationRecord
+  class Finding < Gitlab::Database::SecApplicationRecord
     include ShaAttribute
     include ::Gitlab::Utils::StrongMemoize
     include Presentable
     include ::VulnerabilityFindingHelpers
     include EachBatch
+    include IgnorableColumns
+
+    ignore_columns :confidence, remove_with: '17.4', remove_after: '2024-09-22'
 
     # https://gitlab.com/groups/gitlab-org/-/epics/3148
     # https://gitlab.com/gitlab-org/gitlab/-/issues/214563#note_370782508 is why the table names are not renamed
@@ -16,6 +19,8 @@ module Vulnerabilities
     MAX_NUMBER_OF_IDENTIFIERS = 20
     REPORT_TYPES_WITH_LOCATION_IMAGE = %w[container_scanning cluster_image_scanning].freeze
     SECRET_DETECTION_DEFAULT_COMMIT_SHA = "0000000"
+
+    AI_ALLOWED_REPORT_TYPES = %w[sast].freeze
 
     # https://gitlab.com/gitlab-org/gitlab/-/issues/472861
     HIGH_CONFIDENCE_AI_RESOLUTION_CWES = %w[
@@ -62,7 +67,7 @@ module Vulnerabilities
       CWE-770
       CWE-1004
       CWE-1275
-    ].freeze
+    ].to_set.freeze
 
     paginates_per FINDINGS_PER_PAGE
 
@@ -117,7 +122,6 @@ module Vulnerabilities
     attr_writer :sha
     attr_accessor :scan, :found_by_pipeline
 
-    enum confidence: ::Enums::Vulnerability.confidence_levels, _prefix: :confidence
     enum report_type: ::Enums::Vulnerability.report_types
     enum severity: ::Enums::Vulnerability.severity_levels, _prefix: :severity
     enum detection_method: ::Enums::Vulnerability.detection_methods
@@ -161,7 +165,6 @@ module Vulnerabilities
     scope :by_projects, ->(values) { where(project_id: values) }
     scope :by_scanners, ->(values) { where(scanner_id: values) }
     scope :by_severities, ->(values) { where(severity: values) }
-    scope :by_confidences, ->(values) { where(confidence: values) }
     scope :by_location_fingerprints, ->(values) { where(location_fingerprint: values) }
     scope :by_uuid, ->(uuids) { where(uuid: uuids) }
     scope :excluding_uuids, ->(uuids) { where.not(uuid: uuids) }
@@ -178,7 +181,7 @@ module Vulnerabilities
       where(
         false_positive ? 'EXISTS (?)' : 'NOT EXISTS (?)',
         ::Vulnerabilities::Flag.select(1).false_positive.where(flags[:vulnerability_occurrence_id].eq(arel_table[:id]))
-      ).allow_cross_joins_across_databases(url: "https://gitlab.com/groups/gitlab-org/-/epics/14197#cross-db-issues-to-be-resolved")
+      ).allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/474747")
     end
 
     scope :with_fix_available, ->(fix_available) do
@@ -294,8 +297,10 @@ module Vulnerabilities
     end
 
     def issue_feedback
-      related_issues = vulnerability&.related_issues
-      related_issues.blank? ? feedback(feedback_type: 'issue') : Vulnerabilities::Feedback.find_by(issue: related_issues)
+      Gitlab::Database.allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474747') do
+        related_issues = vulnerability&.related_issues
+        related_issues.blank? ? feedback(feedback_type: 'issue') : Vulnerabilities::Feedback.find_by(issue: related_issues)
+      end
     end
 
     def merge_request_feedback
@@ -469,10 +474,6 @@ module Vulnerabilities
       self.class.severities[self.severity]
     end
 
-    def confidence_value
-      self.class.confidences[self.confidence]
-    end
-
     # We will eventually have only UUIDv5 values for the `uuid`
     # attribute of the finding records.
     def uuid_v5
@@ -505,19 +506,11 @@ module Vulnerabilities
     end
 
     def first_finding_pipeline
-      if Feature.enabled?(:deprecate_vulnerability_occurrence_pipelines, project)
-        initial_finding_pipeline
-      else
-        finding_pipelines.first&.pipeline
-      end
+      initial_finding_pipeline
     end
 
     def last_finding_pipeline
-      if Feature.enabled?(:deprecate_vulnerability_occurrence_pipelines, project)
-        latest_finding_pipeline
-      else
-        finding_pipelines.last&.pipeline
-      end
+      latest_finding_pipeline
     end
 
     def vulnerable_lines
@@ -552,8 +545,12 @@ module Vulnerabilities
       identifiers.pluck(:name)
     end
 
+    def ai_explanation_available?
+      AI_ALLOWED_REPORT_TYPES.include?(report_type)
+    end
+
     def ai_resolution_available?
-      HIGH_CONFIDENCE_AI_RESOLUTION_CWES.include?(cwe_value&.upcase)
+      AI_ALLOWED_REPORT_TYPES.include?(report_type) && HIGH_CONFIDENCE_AI_RESOLUTION_CWES.include?(cwe_value&.upcase)
     end
 
     protected

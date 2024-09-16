@@ -74,6 +74,7 @@ module EE
           ::Types::Dast::ProfileType,
           null: true,
           resolver: ::Resolvers::AppSec::Dast::ProfileResolver.single,
+          calls_gitaly: true,
           description: 'DAST Profile associated with the project.'
 
         field :dast_profiles,
@@ -82,6 +83,7 @@ module EE
           extras: [:lookahead],
           late_extensions: [::Gitlab::Graphql::Project::DastProfileConnectionExtension],
           resolver: ::Resolvers::AppSec::Dast::ProfileResolver,
+          calls_gitaly: true,
           description: 'DAST Profiles associated with the project.'
 
         field :dast_site_profile,
@@ -215,7 +217,13 @@ module EE
         field :security_policy_project_linked_namespaces,
           ::Types::NamespaceType.connection_type,
           null: true,
-          description: 'Namespaces linked to the project, when used as Security Policy Project.'
+          description: 'Namespaces linked to the project, when used as Security Policy Project.',
+          deprecated: { reason: :renamed, replacement: 'security_policy_project_linked_groups', milestone: '17.4' }
+
+        field :security_policy_project_linked_groups,
+          ::Types::GroupType.connection_type,
+          null: true,
+          description: 'Groups linked to the project, when used as Security Policy Project.'
 
         field :security_policy_project_suggestions,
           ::Types::ProjectType.connection_type,
@@ -311,6 +319,7 @@ module EE
           description: 'Software dependencies used by the project.',
           alpha: { milestone: '15.9' },
           resolver: ::Resolvers::Sbom::DependenciesResolver
+
         field :merge_requests_disable_committers_approval, GraphQL::Types::Boolean,
           null: false,
           description: 'Indicates that committers of the given merge request cannot approve.'
@@ -458,6 +467,20 @@ module EE
           alpha: { milestone: '17.4' },
           description: 'Traces attached to the project.',
           resolver: ::Resolvers::Observability::TracesResolver
+
+        field :security_exclusions,
+          ::Types::Security::ProjectSecurityExclusionType.connection_type,
+          null: true,
+          alpha: { milestone: '17.4' },
+          description: 'Security exclusions of the project.',
+          resolver: ::Resolvers::Security::ProjectSecurityExclusionResolver
+
+        field :security_exclusion,
+          ::Types::Security::ProjectSecurityExclusionType,
+          null: true,
+          alpha: { milestone: '17.4' },
+          description: 'A single security exclusion of a project.',
+          resolver: ::Resolvers::Security::ProjectSecurityExclusionResolver.single
       end
 
       def tracking_key

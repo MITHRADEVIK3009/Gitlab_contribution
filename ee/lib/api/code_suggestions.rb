@@ -32,7 +32,9 @@ module API
       end
 
       def connector_public_headers
-        Gitlab::CloudConnector.headers(current_user).merge(saas_headers).merge('X-Gitlab-Authentication-Type' => 'oidc')
+        Gitlab::CloudConnector.ai_headers(current_user)
+          .merge(saas_headers)
+          .merge('X-Gitlab-Authentication-Type' => 'oidc')
       end
 
       def saas_headers
@@ -95,7 +97,12 @@ module API
           ).task
 
           service = CloudConnector::AvailableServices.find_by_name(task.feature_name)
-          unauthorized! unless service.free_access? || service.allowed_for?(current_user)
+
+          if Feature.enabled?(:self_hosted_models_beta_ended, current_user)
+            unauthorized! unless service.allowed_for?(current_user)
+          else
+            unauthorized! unless service.free_access? || service.allowed_for?(current_user)
+          end
 
           token = service.access_token(current_user)
           unauthorized! if token.nil?

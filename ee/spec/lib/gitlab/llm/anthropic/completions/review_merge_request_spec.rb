@@ -100,7 +100,7 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
         allow(client)
           .to receive(:messages_complete)
           .with(summary_prompt)
-          .and_return(summary_response.to_json)
+          .and_return(summary_response&.to_json)
       end
     end
 
@@ -196,6 +196,17 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
         end
       end
 
+      context 'when review response is nil' do
+        let(:review_response) { nil }
+
+        it 'updates progress note with a success message' do
+          completion.execute
+
+          expect(merge_request.notes.count).to eq 1
+          expect(merge_request.notes.last.note).to eq(review_no_comment_note)
+        end
+      end
+
       context 'when there were some comments' do
         context 'when summary returns a successful response' do
           let(:summary_answer) { 'Helpful review summary' }
@@ -245,6 +256,18 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
             expect(merge_request.notes.non_diff_notes.last.note).to eq(review_error_note)
           end
         end
+
+        context 'when summary response is nil' do
+          let(:summary_response) { nil }
+
+          it 'updates progress note with an error message' do
+            completion.execute
+
+            expect(merge_request.notes.count).to eq 3
+            expect(merge_request.notes.diff_notes.count).to eq 2
+            expect(merge_request.notes.non_diff_notes.last.note).to eq(review_error_note)
+          end
+        end
       end
 
       context 'when draft notes limit is reached' do
@@ -270,6 +293,20 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
             ignore_whitespace_change: false
           })
         end
+      end
+    end
+
+    context 'when the AI response is <no_issues_found/>' do
+      let(:review_response) { { content: [{ text: ' <no_issues_found/> ' }] } }
+
+      it 'does not call DraftNote#new' do
+        expect(DraftNote).not_to receive(:new)
+
+        completion.execute
+      end
+
+      it 'does not raise an error' do
+        expect { completion.execute }.not_to raise_error
       end
     end
 

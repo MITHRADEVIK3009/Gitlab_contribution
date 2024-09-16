@@ -353,6 +353,7 @@ module EE
         enable :read_product_analytics
         enable :create_workspace
         enable :enable_continuous_vulnerability_scans
+        enable :read_project_security_exclusions
       end
 
       rule { can?(:reporter_access) & iterations_available }.policy do
@@ -501,6 +502,8 @@ module EE
         enable :admin_push_rules
         enable :manage_deploy_tokens
         enable :read_runner_usage
+        enable :manage_project_security_exclusions
+        enable :read_project_security_exclusions
       end
 
       rule { ~runner_performance_insights_available }.prevent :read_runner_usage
@@ -528,6 +531,7 @@ module EE
         enable :read_on_demand_dast_scan
 
         enable :read_project_runners
+        enable :read_project_security_exclusions
       end
 
       rule { auditor & ~guest & private_project }.policy do
@@ -774,6 +778,14 @@ module EE
         enable :destroy_deploy_token
       end
 
+      rule { custom_role_enables_admin_protected_branch }.policy do
+        enable :read_protected_branch
+        enable :create_protected_branch
+        enable :update_protected_branch
+        enable :destroy_protected_branch
+        enable :admin_protected_branch
+      end
+
       rule { can?(:create_issue) & okrs_enabled }.policy do
         enable :create_objective
         enable :create_key_result
@@ -811,6 +823,16 @@ module EE
         enable :create_pipeline
         enable :create_bot_pipeline
         enable :build_download_code
+      end
+
+      desc "SPP project access to read policy config for pipeline execution policy"
+      condition(:spp_repository_access_allowed) do
+        Security::OrchestrationPolicyConfiguration.policy_management_project?(project) &&
+          project.project_setting.spp_repository_pipeline_access
+      end
+
+      rule { spp_repository_access_allowed & project_allowed_for_job_token_by_scope }.policy do
+        enable :download_code_spp_repository
       end
 
       rule do
@@ -882,7 +904,8 @@ module EE
       end
 
       condition(:pre_receive_secret_detection_available) do
-        ::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
+        @subject.licensed_feature_available?(:pre_receive_secret_detection) &&
+          (::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject))
       end
 
       rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do

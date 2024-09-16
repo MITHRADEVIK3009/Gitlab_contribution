@@ -4,7 +4,7 @@ require 'spec_helper'
 require_relative './shared'
 
 RSpec.describe 'Query.namespace.remote_development_cluster_agents(filter: AVAILABLE)',
-  feature_category: :remote_development do
+  feature_category: :workspaces do
   include GraphqlHelpers
   include StubFeatureFlags
 
@@ -65,7 +65,6 @@ RSpec.describe 'Query.namespace.remote_development_cluster_agents(filter: AVAILA
   end
 
   include_examples "checks for remote_development licensed feature"
-  include_examples "checks whether the feature flag is enabled"
 
   context 'when the provided namespace is not a group namespace' do
     let(:namespace) { agent.project.project_namespace }

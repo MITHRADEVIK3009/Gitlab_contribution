@@ -72,6 +72,7 @@ module EE
           subscribe_to_external_issue_links_events(store)
           subscribe_to_work_item_events(store)
           subscribe_to_milestone_events(store)
+          subscribe_to_zoekt_events(store)
         end
 
         def register_threat_insights_subscribers(store)
@@ -99,16 +100,10 @@ module EE
 
         def subscribe_to_external_issue_links_events(store)
           store.subscribe ::VulnerabilityExternalIssueLinks::UpdateVulnerabilityRead,
-            to: ::Vulnerabilities::LinkToExternalIssueTrackerCreated,
-            if: ->(event) {
-                  ::Feature.enabled?(:handle_vulnerability_external_issue_link_via_events, event.project)
-                }
+            to: ::Vulnerabilities::LinkToExternalIssueTrackerCreated
 
           store.subscribe ::VulnerabilityExternalIssueLinks::UpdateVulnerabilityRead,
-            to: ::Vulnerabilities::LinkToExternalIssueTrackerRemoved,
-            if: ->(event) {
-                  ::Feature.enabled?(:handle_vulnerability_external_issue_link_via_events, event.project)
-                }
+            to: ::Vulnerabilities::LinkToExternalIssueTrackerRemoved
         end
 
         def subscribe_to_work_item_events(store)
@@ -153,6 +148,20 @@ module EE
             if: ->(event) {
               ::WorkItems::RolledupDates::UpdateMilestoneRelatedWorkItemDatesEventHandler.can_handle?(event)
             }
+        end
+
+        def subscribe_to_zoekt_events(store)
+          store.subscribe ::Search::Zoekt::OrphanedIndexEventWorker,
+            to: ::Search::Zoekt::OrphanedIndexEvent
+
+          store.subscribe ::Search::Zoekt::IndexMarkedAsToDeleteEventWorker,
+            to: ::Search::Zoekt::IndexMarkedAsToDeleteEvent
+
+          store.subscribe ::Search::Zoekt::OrphanedRepoEventWorker,
+            to: ::Search::Zoekt::OrphanedRepoEvent
+
+          store.subscribe ::Search::Zoekt::RepoMarkedAsToDeleteEventWorker,
+            to: ::Search::Zoekt::RepoMarkedAsToDeleteEvent
         end
       end
     end

@@ -105,10 +105,10 @@ module Groups
                           :per_page,
                           :sort,
                           :sort_by,
-                          component_names: [],
                           licenses: [],
                           package_managers: [],
-                          project_ids: []
+                          project_ids: [],
+                          component_ids: []
                         )
                       else
                         params.permit(:cursor, :page, :per_page, :sort, :sort_by)

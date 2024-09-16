@@ -1,4 +1,4 @@
-import { PROMO_URL } from 'jh_else_ce/lib/utils/url_utility';
+import { PROMO_URL } from '~/constants';
 import { __, s__ } from '~/locale';
 
 export const DUO_PRO = 'pro';
@@ -19,7 +19,7 @@ export const DUO_HEALTH_CHECK_CATEGORIES = [
     ),
   },
   {
-    values: ['license_probe', 'access_probe'],
+    values: ['license_probe', 'access_probe', 'token_probe'],
     title: __('Synchronization'),
     description: s__(
       'CodeSuggestions|The active subscription must sync with customers.gitlab.com every 72 hours.',
@@ -112,6 +112,7 @@ export const SORT_OPTIONS = [
   },
 ];
 
+export const DEFAULT_SORT_OPTION = 'ID_ASC';
 export const ASSIGN_SEATS_BULK_ACTION = 'ASSIGN_BULK_ACTION';
 export const UNASSIGN_SEATS_BULK_ACTION = 'UNASSIGN_BULK_ACTION';
 export const VIEW_ADMIN_CODE_SUGGESTIONS_PAGELOAD = 'view_admin_code_suggestions_pageload';

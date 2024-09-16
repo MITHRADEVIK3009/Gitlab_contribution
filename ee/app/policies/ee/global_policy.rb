@@ -65,23 +65,26 @@ module EE
 
         next false unless ::Ai::FeatureSetting.code_suggestions_self_hosted?
 
-        self_hosted_models = CloudConnector::AvailableServices.find_by_name(:self_hosted_models)
-        self_hosted_models.free_access? || self_hosted_models.allowed_for?(@user)
+        self_hosted_models_available_for?(@user)
+      end
+
+      condition(:glab_ask_git_command_licensed) do
+        if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas) # check if we are on SaaS
+          next @user.any_group_with_ga_ai_available?(:glab_ask_git_command)
+        end
+
+        next false unless ::Gitlab::CurrentSettings.duo_features_enabled?
+
+        ::License.feature_available?(:glab_ask_git_command)
       end
 
       condition(:user_allowed_to_use_glab_ask_git_command) do
-        next true if glab_ask_git_command_data.allowed_for?(@user)
+        next true if glab_ask_git_command_data.free_access?
 
-        next false unless glab_ask_git_command_data.free_access?
-
-        if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas) # check if we are on SaaS
-          @user.any_group_with_ga_ai_available?(:glab_ask_git_command)
-        else
-          ::License.feature_available?(:glab_ask_git_command)
-        end
+        glab_ask_git_command_data.allowed_for?(@user)
       end
 
-      rule { user_allowed_to_use_glab_ask_git_command }.policy do
+      rule { glab_ask_git_command_licensed & user_allowed_to_use_glab_ask_git_command }.policy do
         enable :access_glab_ask_git_command
       end
 
@@ -214,30 +217,6 @@ module EE
       rule { security_policy_bot }.policy do
         enable :access_git
       end
-
-      condition(:generate_commit_message_enabled) do
-        ::Feature.enabled?(:generate_commit_message_flag, @user)
-      end
-
-      condition(:user_allowed_to_use_generate_commit_message) do
-        next true if generate_commit_message_data.allowed_for?(@user)
-
-        next false unless generate_commit_message_data.free_access?
-
-        if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas) # check if we are on SaaS
-          @user.any_group_with_ga_ai_available?(:generate_commit_message)
-        else
-          ::License.feature_available?(:generate_commit_message)
-        end
-      end
-
-      rule { generate_commit_message_enabled & user_allowed_to_use_generate_commit_message }.policy do
-        enable :access_generate_commit_message
-      end
-    end
-
-    def generate_commit_message_data
-      CloudConnector::AvailableServices.find_by_name(:generate_commit_message)
     end
 
     def glab_ask_git_command_data
@@ -276,6 +255,7 @@ module EE
     def self_hosted_models_available_for?(user)
       service = CloudConnector::AvailableServices.find_by_name(:self_hosted_models)
       return false unless service
+      return service.allowed_for?(user) if ::Feature.enabled?(:self_hosted_models_beta_ended, user)
 
       service.free_access? || service.allowed_for?(user)
     end

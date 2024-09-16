@@ -12,6 +12,9 @@ export const i18n = {
   SETTINGS_FORM_CREATED: s__(
     "CreateValueStreamForm|'%{name}' Value Stream has been successfully created.",
   ),
+  SETTINGS_FORM_UPDATED: s__(
+    "CreateValueStreamForm|'%{name}' Value Stream has been successfully saved.",
+  ),
   RECOVER_HIDDEN_STAGE: s__('CreateValueStreamForm|Recover hidden stage'),
   RESTORE_HIDDEN_STAGE: s__('CreateValueStreamForm|Restore stage'),
   RESTORE_DEFAULTS: s__('CreateValueStreamForm|Restore defaults'),
@@ -29,7 +32,7 @@ export const i18n = {
   DEFAULT_FIELD_START_EVENT_LABEL: s__('CreateValueStreamForm|Start event: '),
   DEFAULT_FIELD_END_EVENT_LABEL: s__('CreateValueStreamForm|End event: '),
   BTN_UPDATE_STAGE: s__('CreateValueStreamForm|Update stage'),
-  BTN_ADD_STAGE: s__('CreateValueStreamForm|Add stage'),
+  BTN_ADD_STAGE: s__('CreateValueStreamForm|Add a stage'),
   BTN_ADD_ANOTHER_STAGE: s__('CreateValueStreamForm|Add another stage'),
   TITLE_EDIT_STAGE: s__('CreateValueStreamForm|Editing stage'),
   TITLE_ADD_STAGE: s__('CreateValueStreamForm|New stage'),

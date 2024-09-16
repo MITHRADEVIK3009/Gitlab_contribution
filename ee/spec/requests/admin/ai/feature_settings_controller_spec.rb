@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::Ai::FeatureSettingsController, :enable_admin_mode, feature_category: :custom_models do
+RSpec.describe Admin::Ai::FeatureSettingsController, :enable_admin_mode, feature_category: :"self-hosted_models" do
   let(:admin) { create(:admin) }
 
   before do
@@ -50,6 +50,28 @@ RSpec.describe Admin::Ai::FeatureSettingsController, :enable_admin_mode, feature
   end
 
   describe 'GET #index' do
+    context 'when custom_models_feature_settings_vue_app feature flag is enabled' do
+      let_it_be(:model) { create(:ai_self_hosted_model) }
+
+      before do
+        stub_feature_flags(custom_models_feature_settings_vue_app: true)
+      end
+
+      it 'returns self-hosted models' do
+        get admin_ai_feature_settings_path
+
+        expect(assigns(:self_hosted_models)).to match_array([model])
+      end
+    end
+
+    it 'returns `flagged_features` if ai_duo_chat_sub_features_settings is enabled' do
+      # it expect to go through the ::Ai::FeatureSetting.flagged_features method
+      # So it only shows the stable features
+      expect(::Ai::FeatureSetting).to receive(:allowed_features).and_call_original
+
+      get admin_ai_feature_settings_path
+    end
+
     it 'returns a list of AI powered features' do
       create(:ai_feature_setting)
 
@@ -98,7 +120,7 @@ RSpec.describe Admin::Ai::FeatureSettingsController, :enable_admin_mode, feature
   end
 
   describe 'POST #create' do
-    let(:self_hosted_model) { create(:ai_self_hosted_model) }
+    let(:self_hosted_model) { create(:ai_self_hosted_model, model: :codestral) }
     let(:params) do
       {
         feature_setting: {

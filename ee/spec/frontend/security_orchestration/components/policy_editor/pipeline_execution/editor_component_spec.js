@@ -22,6 +22,7 @@ import {
   mockPipelineExecutionManifest,
   mockWithoutRefPipelineExecutionManifest,
   mockWithoutRefPipelineExecutionObject,
+  customYamlUrlParams,
 } from 'ee_jest/security_orchestration/mocks/mock_pipeline_execution_policy_data';
 import { goToYamlMode } from '../policy_editor_helper';
 
@@ -55,6 +56,8 @@ describe('EditorComponent', () => {
     wrapper = shallowMountExtended(EditorComponent, {
       propsData: {
         assignedPolicyProject: DEFAULT_ASSIGNED_POLICY_PROJECT,
+        isCreating: false,
+        isDeleting: false,
         isEditing: false,
         ...propsData,
       },
@@ -68,14 +71,14 @@ describe('EditorComponent', () => {
     });
   };
 
-  const factoryWithExistingPolicy = ({ policy = {}, glFeatures = {} } = {}) => {
+  const factoryWithExistingPolicy = ({ policy = {}, provide = {} } = {}) => {
     return factory({
       propsData: {
         assignedPolicyProject: ASSIGNED_POLICY_PROJECT,
         existingPolicy: { ...mockWithoutRefPipelineExecutionObject, ...policy },
         isEditing: true,
       },
-      glFeatures,
+      provide,
     });
   };
 
@@ -83,6 +86,49 @@ describe('EditorComponent', () => {
   const findPolicyEditorLayout = () => wrapper.findComponent(EditorLayout);
   const findActionSection = () => wrapper.findComponent(ActionSection);
   const findRuleSection = () => wrapper.findComponent(RuleSection);
+
+  describe('when url params are passed', () => {
+    beforeEach(() => {
+      Object.defineProperty(window, 'location', {
+        writable: true,
+        value: { search: '' },
+      });
+
+      window.location.search = new URLSearchParams(Object.entries(customYamlUrlParams)).toString();
+    });
+
+    it('configures initial policy from passed url params', () => {
+      factory();
+      expect(findPolicyEditorLayout().props('policy')).toMatchObject({
+        type: customYamlUrlParams.type,
+        content: {
+          include: [{ file: 'foo', project: 'bar' }],
+        },
+        pipeline_config_strategy: 'override_project_ci',
+        metadata: {
+          compliance_pipeline_migration: true,
+        },
+      });
+    });
+
+    it('saves a new policy with correct title and description', async () => {
+      factory();
+      findPolicyEditorLayout().vm.$emit('save-policy');
+      await waitForPromises();
+
+      expect(goToPolicyMR).toHaveBeenCalledTimes(1);
+      expect(goToPolicyMR.mock.calls.at(-1)[0]).toMatchObject({
+        extraMergeRequestInput: expect.objectContaining({
+          title: 'Compliance pipeline migration to pipeline execution policy',
+          description: expect.stringContaining('This merge request migrates compliance pipeline'),
+        }),
+      });
+    });
+
+    afterEach(() => {
+      window.location.search = '';
+    });
+  });
 
   describe('rule mode', () => {
     it('renders the editor', () => {
@@ -146,7 +192,21 @@ describe('EditorComponent', () => {
     });
   });
 
-  describe('saving a policy', () => {
+  describe('modifying a policy w/ securityPoliciesProjectBackgroundWorker true', () => {
+    it.each`
+      status                           | action                             | event              | factoryFn                    | yamlEditorValue
+      ${'creating a new policy'}       | ${SECURITY_POLICY_ACTIONS.APPEND}  | ${'save-policy'}   | ${factory}                   | ${DEFAULT_PIPELINE_EXECUTION_POLICY}
+      ${'updating an existing policy'} | ${SECURITY_POLICY_ACTIONS.REPLACE} | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest}
+      ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE}  | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest}
+    `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
+      factoryFn({ provide: { glFeatures: { securityPoliciesProjectBackgroundWorker: true } } });
+      findPolicyEditorLayout().vm.$emit(event);
+      await waitForPromises();
+      expect(wrapper.emitted('save')).toEqual([[{ action, policy: yamlEditorValue }]]);
+    });
+  });
+
+  describe('saving a policy w/ securityPoliciesProjectBackgroundWorker false', () => {
     it.each`
       status                            | action                             | event              | factoryFn                    | yamlEditorValue                            | currentlyAssignedPolicyProject
       ${'to save a new policy'}         | ${SECURITY_POLICY_ACTIONS.APPEND}  | ${'save-policy'}   | ${factory}                   | ${DEFAULT_PIPELINE_EXECUTION_POLICY}       | ${NEW_POLICY_PROJECT}
@@ -167,6 +227,7 @@ describe('EditorComponent', () => {
               ? fromYaml({ manifest: yamlEditorValue }).name
               : mockWithoutRefPipelineExecutionObject.name,
           namespacePath: defaultProjectPath,
+          extraMergeRequestInput: null,
           yamlEditorValue,
         });
       },

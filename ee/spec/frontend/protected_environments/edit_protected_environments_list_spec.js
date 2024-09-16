@@ -135,7 +135,10 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
   describe('on the project level', () => {
     beforeEach(() => {
       mock = new MockAdapter(axios);
-      window.gon = { api_version: 'v4' };
+      window.gon = {
+        api_version: 'v4',
+        abilities: { adminProject: true },
+      };
       mock
         .onGet('/api/v4/projects/8/protected_environments/')
         .reply(HTTP_STATUS_OK, DEFAULT_ENVIRONMENTS);
@@ -307,6 +310,10 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
 
       it('puts the access level dropdown into the modal form', () => {
         expect(findAddApprovers().exists()).toBe(true);
+      });
+
+      it('provides current rules list for the the access level dropdown', () => {
+        expect(findAddApprovers().props('approvalRules')).toBe(environment[APPROVER_RULE_KEY]);
       });
 
       it('sends new rules to be added', async () => {

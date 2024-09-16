@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Duo::Administration::VerifySelfHostedSetup, :gitlab_duo, :silence_stdout, feature_category: :custom_models do
+RSpec.describe Gitlab::Duo::Administration::VerifySelfHostedSetup, :gitlab_duo, :silence_stdout, feature_category: :"self-hosted_models" do
   include RakeHelpers
 
   let_it_be(:user) { create(:user, :admin, id: 1) }
@@ -43,14 +43,6 @@ RSpec.describe Gitlab::Duo::Administration::VerifySelfHostedSetup, :gitlab_duo, 
 
   context 'when AI_GATEWAY_URL is not set' do
     let(:ai_gateway_url) { nil }
-
-    it 'raises error' do
-      expect { verify_setup }.to raise_error(RuntimeError)
-    end
-  end
-
-  context 'when CLOUD_CONNECTOR_SELF_SIGN_TOKENS is not set' do
-    let(:use_self_signed_token) { "0" }
 
     it 'raises error' do
       expect { verify_setup }.to raise_error(RuntimeError)

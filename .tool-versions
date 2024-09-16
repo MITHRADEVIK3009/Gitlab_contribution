@@ -9,7 +9,6 @@
 #       declarations.
 #
 # For more information, see doc/asdf.md.
-
 nodejs 20.12.2
 yarn 1.22.19
 redis 7.0.14
@@ -27,6 +26,7 @@ ruby 3.2.4 3.2.5
 shellcheck 0.10.0
 
 # For linting GDK documentation
+markdownlint-cli2 0.14.0
 vale 3.7.1
 
 # For lib/gdk/dependencies/checker.rb

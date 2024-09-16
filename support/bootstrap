@@ -45,6 +45,8 @@ asdf_install_tools() {
     fi
   fi
 
+  # Install Node.js first for later installation of markdownlint-cli2
+  generic_install_tools "asdf install nodejs" "${asdf_arch_opts}"
   generic_install_tools "asdf install" "${asdf_arch_opts}"
 
   return $?

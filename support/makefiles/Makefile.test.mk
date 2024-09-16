@@ -52,7 +52,7 @@ endif
 .PHONY: markdownlint
 markdownlint: yarn-install
 	@echo -n "Markdownlint: "
-	@${YARN} run --silent markdownlint && echo "OK"
+	@markdownlint-cli2 doc/**/*.md && echo "OK"
 
 # Doesn't check external links
 .PHONY: check-links

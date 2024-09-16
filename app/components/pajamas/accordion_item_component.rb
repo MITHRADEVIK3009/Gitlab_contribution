@@ -13,7 +13,7 @@ module Pajamas
     # @param [Symbol] state
     # @param [Symbol] variant
     # @param [String] header_class
-    def initialize(title: nil, state: :closed, variant: :link, category: :default, header_class: nil)
+    def initialize(title: nil, state: :closed, variant: :link, category: :primary, header_class: nil)
       @title = title
       @state = filter_attribute(state.to_sym, STATE_OPTIONS)
       @variant = variant

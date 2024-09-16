@@ -7,6 +7,7 @@ class Packages::PackageFile < ApplicationRecord
   include Packages::Destructible
 
   INSTALLABLE_STATUSES = [:default, :hidden].freeze
+  ENCODED_SLASH = "%2F"
 
   delegate :project, :project_id, to: :package
   delegate :conan_file_type, to: :conan_file_metadatum

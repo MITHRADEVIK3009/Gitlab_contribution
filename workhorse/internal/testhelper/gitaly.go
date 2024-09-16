@@ -74,9 +74,7 @@ func NewGitalyServer(finalMessageCode codes.Code) *GitalyTestServer {
 
 // InfoRefsUploadPack is a method on GitalyTestServer that handles the InfoRefsUploadPack RPC call.
 func (s *GitalyTestServer) InfoRefsUploadPack(in *gitalypb.InfoRefsRequest, stream gitalypb.SmartHTTPService_InfoRefsUploadPackServer) error {
-	s.handleWaitGroup()
-
-	if err := validateRepository(in.GetRepository()); err != nil {
+	if err := s.handleEndpoint(in.GetRepository()); err != nil {
 		return err
 	}
 
@@ -103,13 +101,9 @@ func (s *GitalyTestServer) InfoRefsUploadPack(in *gitalypb.InfoRefsRequest, stre
 
 // InfoRefsReceivePack is a method on GitalyTestServer that handles the InfoRefsReceivePack RPC call.
 func (s *GitalyTestServer) InfoRefsReceivePack(in *gitalypb.InfoRefsRequest, stream gitalypb.SmartHTTPService_InfoRefsReceivePackServer) error {
-	s.handleWaitGroup()
-
-	if err := validateRepository(in.GetRepository()); err != nil {
+	if err := s.handleEndpoint(in.GetRepository()); err != nil {
 		return err
 	}
-
-	fmt.Printf("Result: %+v\n", in)
 
 	jsonString, err := marshalJSON(in)
 	if err != nil {
@@ -153,7 +147,8 @@ func (s *GitalyTestServer) sendInfoRefs(stream infoRefsSender, data []byte) erro
 
 // PostReceivePack is a method on GitalyTestServer that handles the PostReceivePack RPC call.
 func (s *GitalyTestServer) PostReceivePack(stream gitalypb.SmartHTTPService_PostReceivePackServer) error {
-	s.handleWaitGroup()
+	s.WaitGroup.Add(1)
+	defer s.WaitGroup.Done()
 
 	req, err := stream.Recv()
 	if err != nil {
@@ -199,9 +194,7 @@ func (s *GitalyTestServer) PostReceivePack(stream gitalypb.SmartHTTPService_Post
 
 // PostUploadPackWithSidechannel is a method on GitalyTestServer that handles the PostUploadPackWithSidechannel RPC call.
 func (s *GitalyTestServer) PostUploadPackWithSidechannel(ctx context.Context, req *gitalypb.PostUploadPackWithSidechannelRequest) (*gitalypb.PostUploadPackWithSidechannelResponse, error) {
-	s.handleWaitGroup()
-
-	if err := validateRepository(req.GetRepository()); err != nil {
+	if err := s.handleEndpoint(req.GetRepository()); err != nil {
 		return nil, err
 	}
 
@@ -237,9 +230,7 @@ func (s *GitalyTestServer) CommitIsAncestor(_ context.Context, _ *gitalypb.Commi
 
 // GetBlob is a method on GitalyTestServer that handles the GetBlob RPC call.
 func (s *GitalyTestServer) GetBlob(in *gitalypb.GetBlobRequest, stream gitalypb.BlobService_GetBlobServer) error {
-	s.handleWaitGroup()
-
-	if err := validateRepository(in.GetRepository()); err != nil {
+	if err := s.handleEndpoint(in.GetRepository()); err != nil {
 		return err
 	}
 
@@ -271,9 +262,7 @@ func (s *GitalyTestServer) GetBlob(in *gitalypb.GetBlobRequest, stream gitalypb.
 
 // GetArchive simulates the GetArchive RPC call by sending mock archive data.
 func (s *GitalyTestServer) GetArchive(in *gitalypb.GetArchiveRequest, stream gitalypb.RepositoryService_GetArchiveServer) error {
-	s.handleWaitGroup()
-
-	if err := validateRepository(in.GetRepository()); err != nil {
+	if err := s.handleEndpoint(in.GetRepository()); err != nil {
 		return err
 	}
 
@@ -309,9 +298,7 @@ func (s *GitalyTestServer) RawDiff(_ *gitalypb.RawDiffRequest, stream gitalypb.D
 
 // RawPatch simulates the RawPatch RPC call by sending mock patch data.
 func (s *GitalyTestServer) RawPatch(in *gitalypb.RawPatchRequest, stream gitalypb.DiffService_RawPatchServer) error {
-	s.handleWaitGroup()
-
-	if err := validateRepository(in.GetRepository()); err != nil {
+	if err := s.handleEndpoint(in.GetRepository()); err != nil {
 		return err
 	}
 
@@ -332,9 +319,7 @@ func (s *GitalyTestServer) RawPatch(in *gitalypb.RawPatchRequest, stream gitalyp
 
 // GetSnapshot simulates the GetSnapshot RPC call by sending mock snapshot data.
 func (s *GitalyTestServer) GetSnapshot(in *gitalypb.GetSnapshotRequest, stream gitalypb.RepositoryService_GetSnapshotServer) error {
-	s.handleWaitGroup()
-
-	if err := validateRepository(in.GetRepository()); err != nil {
+	if err := s.handleEndpoint(in.GetRepository()); err != nil {
 		return err
 	}
 
@@ -369,11 +354,15 @@ func sendBytes(data []byte, sender func([]byte) error) (int, error) {
 	return i, nil
 }
 
-func (s *GitalyTestServer) handleWaitGroup() {
+func (s *GitalyTestServer) handleEndpoint(repo *gitalypb.Repository) error {
 	s.WaitGroup.Add(1)
-	go func() {
-		defer s.WaitGroup.Done()
-	}()
+	defer s.WaitGroup.Done()
+
+	if err := validateRepository(repo); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (s *GitalyTestServer) finalError() error {

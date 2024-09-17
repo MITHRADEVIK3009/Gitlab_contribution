@@ -52,7 +52,7 @@ module WebHooks
         case response_category
         when :ok
           hook.enable!
-        when :error
+        when :error, :too_many_requests
           hook.backoff!
         when :failed
           hook.failed!

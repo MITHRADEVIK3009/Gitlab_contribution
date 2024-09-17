@@ -11,6 +11,7 @@ module WebHooks
       def execute
         return unauthorized_response unless authorized?
         return url_changed_response unless web_hook_log.url_current?
+        return too_many_requests unless web_hook_log.back_off_expired?
 
         web_hook_log.web_hook.execute(web_hook_log.request_data, web_hook_log.trigger,
           idempotency_key: web_hook_log.idempotency_key)
@@ -34,6 +35,12 @@ module WebHooks
       def url_changed_response
         ServiceResponse.error(
           message: _('The hook URL has changed, and this log entry cannot be retried')
+        )
+      end
+
+      def too_many_requests
+        ServiceResponse.error(
+          message: _('The hook URL has replied with too many requests and cannot be retried at this time')
         )
       end
 

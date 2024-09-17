@@ -274,6 +274,60 @@ RSpec.describe WebHookLog, feature_category: :webhooks do
     end
   end
 
+  describe "back_off_expired?" do
+    let(:created_at) { Time.current }
+    let(:response_headers) { {} }
+    let(:web_hook_log) do
+      build(:web_hook_log,
+        response_status: status,
+        created_at: created_at,
+        response_headers: response_headers
+      )
+    end
+
+    context 'when response status is success' do
+      let(:status) { '200' }
+
+      it { expect(web_hook_log.back_off_expired?).to be_truthy }
+    end
+
+    context 'when response status is 429' do
+      let(:status) { '429' }
+
+      context('and Retry-After is NOT set') do
+        let(:response_headers) { { 'Retry-After' => nil } }
+
+        context('and wait period HAS NOT elapsed') do
+          let(:created_at) { 59.seconds.ago }
+
+          it { expect(web_hook_log.back_off_expired?).to be_falsey }
+        end
+
+        context('and wait period has elapsed') do
+          let(:created_at) { 61.seconds.ago }
+
+          it { expect(web_hook_log.back_off_expired?).to be_truthy }
+        end
+      end
+
+      context('and Retry-After is set') do
+        let(:response_headers) { { 'Retry-After' => '30' } }
+
+        context('and wait period HAS NOT elapsed') do
+          let(:created_at) { 20.seconds.ago }
+
+          it { expect(web_hook_log.back_off_expired?).to be_falsey }
+        end
+
+        context('and wait period has elapsed') do
+          let(:created_at) { 40.seconds.ago }
+
+          it { expect(web_hook_log.back_off_expired?).to be_truthy }
+        end
+      end
+    end
+  end
+
   describe 'Scopes' do
     describe '.by_status_code' do
       it 'returns web hook logs with status code 200' do

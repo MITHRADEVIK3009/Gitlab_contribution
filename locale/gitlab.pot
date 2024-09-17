@@ -54648,6 +54648,9 @@ msgstr ""
 msgid "The hook URL has changed, and this log entry cannot be retried"
 msgstr ""
 
+msgid "The hook URL has replied with too many requests and cannot be retried at this time"
+msgstr ""
+
 msgid "The hostname of your PlantUML server."
 msgstr ""
 

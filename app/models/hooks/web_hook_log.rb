@@ -77,6 +77,13 @@ class WebHookLog < ApplicationRecord
     Gitlab::CryptoHelper.sha256(web_hook.interpolated_url) == url_hash
   end
 
+  def back_off_expired?
+    return true unless response_status == "429"
+
+    wait_time = response_headers["Retry-After"] || "60"
+    (created_at.to_datetime + wait_time.to_i.seconds) < DateTime.now
+  end
+
   private
 
   def obfuscate_basic_auth

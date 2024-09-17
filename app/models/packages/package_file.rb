@@ -6,7 +6,7 @@ class Packages::PackageFile < ApplicationRecord
   include Packages::Installable
   include Packages::Destructible
 
-  INSTALLABLE_STATUSES = [:default, :hidden].freeze
+  INSTALLABLE_STATUSES = [:default].freeze
   ENCODED_SLASH = "%2F"
 
   delegate :project, :project_id, to: :package
@@ -96,11 +96,6 @@ class Packages::PackageFile < ApplicationRecord
   scope :with_conan_package_reference, ->(conan_package_reference) do
     joins(:conan_file_metadatum)
       .where(packages_conan_file_metadata: { conan_package_reference: conan_package_reference })
-  end
-
-  scope :with_recipe_revision, ->(recipe_revision) do
-    joins(:conan_file_metadatum)
-      .where(packages_conan_file_metadata: { recipe_revision: recipe_revision })
   end
 
   def self.most_recent!

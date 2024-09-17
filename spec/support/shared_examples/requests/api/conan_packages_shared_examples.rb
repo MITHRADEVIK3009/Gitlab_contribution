@@ -224,18 +224,18 @@ RSpec.shared_examples 'empty recipe for not found package' do
 
     before do
       allow(::Packages::Conan::PackagePresenter).to receive(:new)
-        .with(package, user, package.project, any_args)
-        .and_return(presenter)
+                                                      .with(package, user, package.project, any_args)
+                                                      .and_return(presenter)
     end
 
     it 'returns not found' do
       allow(::Packages::Conan::PackagePresenter).to receive(:new)
-        .with(
-          nil,
-          user,
-          project,
-          any_args
-        ).and_return(presenter)
+                                                      .with(
+                                                        nil,
+                                                        user,
+                                                        project,
+                                                        any_args
+                                                      ).and_return(presenter)
       allow(presenter).to receive(:recipe_snapshot) { {} }
       allow(presenter).to receive(:package_snapshot) { {} }
 
@@ -255,7 +255,7 @@ RSpec.shared_examples 'not selecting a package with the wrong type' do
 
     it 'calls the presenter with a nil package' do
       expect(::Packages::Conan::PackagePresenter).to receive(:new)
-        .with(nil, user, project, any_args)
+                                                       .with(nil, user, project, any_args)
 
       subject
     end
@@ -508,7 +508,7 @@ RSpec.shared_examples 'delete package endpoint' do
     it 'triggers an internal event' do
       expect { subject }
         .to trigger_internal_events('delete_package_from_registry')
-          .with(user: user, project: project, property: 'user', label: 'conan', category: 'InternalEventTracking')
+              .with(user: user, project: project, property: 'user', label: 'conan', category: 'InternalEventTracking')
     end
 
     it 'deletes a package' do
@@ -757,7 +757,7 @@ RSpec.shared_examples 'uploads a package file' do
       it 'creates package and stores package file' do
         expect { subject }
           .to change { project.packages.count }.by(1)
-          .and change { Packages::PackageFile.count }.by(1)
+                                               .and change { Packages::PackageFile.count }.by(1)
 
         expect(response).to have_gitlab_http_status(:ok)
 
@@ -775,8 +775,8 @@ RSpec.shared_examples 'uploads a package file' do
         it 'does not create a new package' do
           expect { subject }
             .to not_change { project.packages.count }
-            .and not_change { Packages::Conan::Metadatum.count }
-            .and change { Packages::PackageFile.count }.by(1)
+                  .and not_change { Packages::Conan::Metadatum.count }
+                         .and change { Packages::PackageFile.count }.by(1)
         end
 
         context 'marked as pending_destruction' do
@@ -785,8 +785,8 @@ RSpec.shared_examples 'uploads a package file' do
 
             expect { subject }
               .to change { project.packages.count }.by(1)
-              .and change { Packages::Conan::Metadatum.count }.by(1)
-              .and change { Packages::PackageFile.count }.by(1)
+                                                   .and change { Packages::Conan::Metadatum.count }.by(1)
+                                                                                                   .and change { Packages::PackageFile.count }.by(1)
           end
         end
       end
@@ -836,7 +836,7 @@ RSpec.shared_examples 'uploads a package file' do
         it 'creates package and stores package file' do
           expect { subject }
             .to change { project.packages.count }.by(1)
-            .and change { Packages::PackageFile.count }.by(1)
+                                                 .and change { Packages::PackageFile.count }.by(1)
 
           expect(response).to have_gitlab_http_status(:ok)
 

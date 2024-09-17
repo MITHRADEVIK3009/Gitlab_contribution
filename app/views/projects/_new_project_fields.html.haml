@@ -3,7 +3,7 @@
 - hide_init_with_readme = local_assigns.fetch(:hide_init_with_readme, false)
 - include_description = local_assigns.fetch(:include_description, true)
 - track_label = local_assigns.fetch(:track_label, 'blank_project')
-- display_sha256_repository = true
+- display_sha256_repository = Feature.enabled?(:support_sha256_repositories, current_user)
 
 .row{ id: project_name_id }
   = f.hidden_field :ci_cd_only, value: ci_cd_only

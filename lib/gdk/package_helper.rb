@@ -12,7 +12,7 @@ module GDK
   class PackageHelper
     API_V4_URL = 'https://gitlab.com/api/v4'
 
-    attr_reader :package_name, :package_path, :package_version, :project_path, :upload_path, :download_path, :project_id, :token
+    attr_reader :package_name, :package_path, :package_version, :project_path, :upload_path, :download_path, :platform_specific, :project_id, :token
 
     def initialize(package:, project_id: ENV.fetch('CI_PROJECT_ID', '74823'), token: ENV.fetch('CI_JOB_TOKEN', ''))
       config = GDK::PackageConfig.project(package) { raise "Unknown package: #{package}" }
@@ -23,6 +23,7 @@ module GDK
       @project_path = config[:project_path]
       @upload_path = config[:upload_path]
       @download_path = config[:download_path]
+      @platform_specific = config[:platform_specific]
       @project_id = project_id
       @token = token
     end
@@ -68,7 +69,7 @@ module GDK
     end
 
     def download_package
-      unless supported_os_arch?(os_arch_name)
+      if platform_specific && !supported_os_arch?(os_arch_name)
         GDK::Output.info("Unsupported OS or architecture detected in #{os_arch_name}.
           To continue, please enable local compilation and then update by running `gdk config set #{formatted_package_name}.skip_compile false && gdk update`.
         ")
@@ -155,6 +156,8 @@ module GDK
     end
 
     def should_extract_entry?(entry_name)
+      return true unless platform_specific
+
       entry_name.include?(os_arch_name)
     end
 

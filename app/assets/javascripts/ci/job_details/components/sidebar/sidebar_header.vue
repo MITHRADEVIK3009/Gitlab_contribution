@@ -176,5 +176,6 @@ export default {
         @click="toggleSidebar"
       />
     </div>
+    <p class="gl-mb-0 gl-mt-2 gl-break-all">{{ restJob.description }}</p>
   </div>
 </template>

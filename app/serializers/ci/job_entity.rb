@@ -6,6 +6,7 @@ module Ci
 
     expose :id
     expose :name
+    expose :description
 
     expose :started?, as: :started
     expose :started_at, if: ->(job) { job.started? }
@@ -94,6 +95,10 @@ module Ci
 
     def job_presenter
       @job_presenter ||= job.present
+    end
+
+    def description
+      job.try(:metadata).try(:config_options).try(:[], :description)
     end
   end
 end

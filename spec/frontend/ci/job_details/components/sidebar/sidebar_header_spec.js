@@ -98,5 +98,10 @@ describe('Sidebar Header', () => {
       await createComponentWithApollo({ restJob: { terminal_path: 'terminal/path' } });
       expect(findTerminalLink().attributes('href')).toBe('terminal/path');
     });
+
+    it('should render job description', async () => {
+      await createComponentWithApollo({ restJob: { description: 'job description' } });
+      expect(wrapper.text()).toContain('job description');
+    });
   });
 });

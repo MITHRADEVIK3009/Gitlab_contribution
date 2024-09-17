@@ -14,7 +14,7 @@ module Gitlab
           ALLOWED_KEYS = %i[tags script image services start_in artifacts
                             cache dependencies before_script after_script hooks
                             coverage retry parallel timeout
-                            release id_tokens publish pages manual_confirmation run].freeze
+                            release id_tokens publish pages manual_confirmation run description].freeze
 
           validations do
             validates :config, allowed_keys: Gitlab::Ci::Config::Entry::Job.allowed_keys + PROCESSABLE_ALLOWED_KEYS
@@ -30,6 +30,7 @@ module Gitlab
               validates :dependencies, array_of_strings: true
               validates :allow_failure, hash_or_boolean: true
               validates :manual_confirmation, type: String
+              validates :description_value, type: String
               validates :run, json_schema: {
                 base_directory: 'app/validators/json_schemas',
                 detail_errors: true,
@@ -186,7 +187,13 @@ module Gitlab
               pages: pages,
               manual_confirmation: self.manual_confirmation,
               run: run
+              description: description_value,
+              run: run
             ).compact
+          end
+
+          def description_value
+            config[:description] if config.is_a?(Hash)
           end
 
           def parsed_timeout

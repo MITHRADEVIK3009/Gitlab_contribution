@@ -243,6 +243,14 @@ RSpec.describe Ci::JobEntity, feature_category: :continuous_integration do
     end
   end
 
+  context 'when job has description' do
+    let(:job) { create(:ci_build, :with_description) }
+
+    it 'contain description' do
+      expect(subject[:description]).to eq('this is a description')
+    end
+  end
+
   context 'when job is a bridge' do
     let(:job) { create(:ci_bridge) }
 

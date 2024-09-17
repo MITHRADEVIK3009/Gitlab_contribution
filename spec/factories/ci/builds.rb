@@ -181,6 +181,14 @@ FactoryBot.define do
       manual
     end
 
+    trait :with_description do
+      options do
+        {
+          description: 'this is a description'
+        }
+      end
+    end
+
     trait :with_manual_confirmation do
       options do
         {

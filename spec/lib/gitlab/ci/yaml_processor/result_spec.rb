@@ -32,6 +32,18 @@ module Gitlab
             end
           end
 
+          context 'when a job has description' do
+            let(:config_content) do
+              YAML.dump(
+                test: { stage: 'test', script: 'echo', description: 'this is a description' }
+              )
+            end
+
+            it 'includes `description`' do
+              expect(result.builds.first[:options][:description]).to eq('this is a description')
+            end
+          end
+
           context 'when a job has manual_confirmation' do
             let(:config_content) do
               YAML.dump(

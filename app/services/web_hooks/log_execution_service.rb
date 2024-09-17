@@ -54,8 +54,6 @@ module WebHooks
           hook.enable!
         when :error
           hook.backoff!
-        when :failed
-          hook.failed!
         end
 
         hook.parent.update_last_webhook_failure(hook) if hook.parent

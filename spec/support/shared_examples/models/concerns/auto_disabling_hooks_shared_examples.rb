@@ -167,6 +167,7 @@ RSpec.shared_examples 'a hook that gets automatically disabled on failure' do
   describe '#enable!' do
     it 'makes a hook executable if it was marked as failed' do
       hook.recent_failures = 1000
+      hook.disabled_until = 1.minute.from_now
 
       expect { hook.enable! }.to change { hook.executable? }.from(false).to(true)
     end
@@ -206,6 +207,7 @@ RSpec.shared_examples 'a hook that gets automatically disabled on failure' do
     include_examples 'is tolerant of invalid records' do
       def run_expectation
         hook.recent_failures = 1000
+        hook.disabled_until = 1.minute.from_now
 
         expect { hook.enable! }.to change { hook.executable? }.from(false).to(true)
       end

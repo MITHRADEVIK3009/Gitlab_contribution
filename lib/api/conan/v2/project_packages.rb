@@ -36,7 +36,7 @@ module API
 
               route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
               desc 'Download package files' do
-                detail 'This feature was introduced in GitLab 17.4'
+                detail 'This feature was introduced in GitLab 17.5'
                 success code: 200
                 failure [
                   { code: 401, message: 'Unauthorized' },

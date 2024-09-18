@@ -12,13 +12,10 @@ endif
 gitlab-eli5-setup-run: gitlab-eli5/.git gitlab-eli5-common-setup
 
 .PHONY: gitlab-eli5-common-setup
-gitlab-eli5-common-setup: ${gitlab_eli5_dir}/evaluation_scripts/chat/.env ${gitlab_eli5_dir}/evaluation_scripts/code_suggestions/.env gitlab-eli5-asdf-install gitlab-eli5-local-setup
+gitlab-eli5-common-setup: ${gitlab_eli5_dir}/.env gitlab-eli5-asdf-install gitlab-eli5-local-setup
 
-${gitlab_eli5_dir}/evaluation_scripts/chat/.env:
-	$(Q)cd ${gitlab_eli5_dir} && cp evaluation_scripts/chat/.env.example evaluation_scripts/chat/.env
-
-${gitlab_eli5_dir}/evaluation_scripts/code_suggestions/.env:
-	$(Q)cd ${gitlab_eli5_dir} && cp evaluation_scripts/code_suggestions/.env.example evaluation_scripts/code_suggestions/.env
+${gitlab_eli5_dir}/.env:
+	$(Q)cd ${gitlab_eli5_dir} && cp .env.example .env
 
 .PHONY: gitlab-eli5-asdf-install
 gitlab-eli5-asdf-install:

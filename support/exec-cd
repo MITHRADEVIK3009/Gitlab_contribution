@@ -12,6 +12,10 @@ abort "Usage: #{$PROGRAM_NAME} DIRECTORY COMMAND [ARGUMENTS ...]" if ARGV.count 
 Dir.chdir(ARGV.shift)
 
 cmd = ARGV
-cmd = %w[asdf env ruby] + cmd if GDK::Dependencies.asdf_available?
+if GDK::Dependencies.asdf_available?
+  cmd = %w[asdf env ruby] + cmd
+elsif GDK::Dependencies.mise_available?
+  cmd = %w[mise exec --] + cmd
+end
 
 exec(*cmd)

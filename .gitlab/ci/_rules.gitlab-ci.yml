@@ -141,7 +141,7 @@
     - <<: *if-merge-request
       changes: *gitlab-remote-code-changes
 
-.rules:deploy-gitpod-workspace-image:
+.rules:deploy-image:
   rules:
     - <<: *if-release-image
 

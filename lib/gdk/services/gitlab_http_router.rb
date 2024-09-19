@@ -5,7 +5,7 @@ require 'pathname'
 module GDK
   module Services
     class GitlabHttpRouter < Base
-      BASE_COMMAND = "support/exec-cd gitlab-http-router npx wrangler dev -e dev"
+      BASE_COMMAND = "support/exec-cd gitlab-http-router npx wrangler dev -e dev -c wrangler.gdk.toml"
       TOPOLOGY_SERVICE_COMMAND = ' --var GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:%{port}'
       HTTPS_COMMAND = ' --local-protocol https --https-key-path %{key_path} --https-cert-path %{certificate_path}'
 

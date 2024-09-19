@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'helpers/measure_helper'
-
 RSpec.describe GDK::Command::MeasureUrl do
   include MeasureHelper
 

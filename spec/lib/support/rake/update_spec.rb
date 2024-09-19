@@ -41,6 +41,7 @@ RSpec.describe Support::Rake::Update do
         zoekt-update
         duo-workflow-service-update
         openbao-update
+        gitlab-runner-update
       ])
     end
 
@@ -63,6 +64,7 @@ RSpec.describe Support::Rake::Update do
         zoekt-update
         duo-workflow-service-update
         openbao-update
+        gitlab-runner-update
       ])
     end
 

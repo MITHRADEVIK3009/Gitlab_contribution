@@ -156,7 +156,7 @@ RSpec.describe GDK::Machine do
       it 'returns x86_64' do
         stub_x86_64
 
-        expect(subject.architecture).to eq('x86_64')
+        expect(subject.architecture).to eq('amd64')
       end
     end
 

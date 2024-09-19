@@ -104,6 +104,7 @@ module GDK
       string(:openbao) { 'https://github.com/openbao/openbao.git' }
       string(:zoekt) { 'https://github.com/sourcegraph/zoekt.git' }
       string(:duo_workflow_service) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git' }
+      string(:duo_workflow_executor) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor.git' }
     end
 
     settings :dev do
@@ -648,6 +649,15 @@ module GDK
       string(:service_version) { 'main' }
       port(:port, 'duo-workflow-service')
       string(:anthropic_api_key) { '' }
+      bool(:llm_cache) { false }
+
+      # We build the executor for linux amd64 by default as we run
+      # this in docker and assume you will be using linux amd64 docker
+      # images. This means it may not run directly on your host.
+      string(:executor_build_os) { 'linux' }
+      string(:executor_build_arch) { 'amd64' }
+
+      string(:executor_binary_url) { "http://#{config.hostname}:#{config.port}/assets/duo-workflow-executor.tar.gz" }
     end
 
     settings :tracer do
@@ -816,7 +826,7 @@ module GDK
             path_style = !!connection['path_style']
             region_endpoint = connection.slice('region', 'endpoint')
             other_params = "&#{URI.encode_www_form(region_endpoint)}" unless region_endpoint.empty?
-            "s3://#{bucket}?disableSSL=#{disable_ssl}&s3ForcePathStyle=#{path_style}#{other_params}"
+            "s3://#{bucket}?awssdk=v1&disableSSL=#{disable_ssl}&s3ForcePathStyle=#{path_style}#{other_params}"
           when 'AzureRM'
             storage_account = connection['azure_storage_account_name']
             "azblob://#{bucket}?storage_account=#{storage_account}"

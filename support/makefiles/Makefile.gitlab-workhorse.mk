@@ -25,7 +25,12 @@ ifeq ($(asdf_opt_out),false)
 	@echo "Installing asdf tools from ${workhorse_dir}/.tool-versions"
 	@echo "${DIVIDER}"
 	$(Q)cd ${workhorse_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${workhorse_dir}/.tool-versions" asdf install
-	$(Q)cd ${workhorse_dir} && asdf reshim
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing tools from ${workhorse_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${workhorse_dir} && mise install -y
 else
 	@true
 endif
@@ -41,7 +46,7 @@ ifeq ($(workhorse_skip_compile),true)
 	@echo "${DIVIDER}"
 	@echo "Downloading gitlab-workhorse binaries (workhorse.skip_compile set to true)"
 	@echo "${DIVIDER}"
-	$(Q)support/download-gitlab-workhorse
+	$(Q)support/package-helper workhorse download
 else
 	$(Q)$(MAKE) gitlab-workhorse-clean-bin
 	@echo

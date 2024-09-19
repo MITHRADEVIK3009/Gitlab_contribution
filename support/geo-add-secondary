@@ -263,13 +263,13 @@ class GeoSecondaryAdder
   end
 
   def run_command_arr(dir, cmd_arr)
-    # sh = Shellout.new(*cmd_arr, chdir: dir.to_s)
+    # sh = GDK::Shellout.new(*cmd_arr, chdir: dir.to_s)
     # TODO: Prefer `chdir` option and tokenized commands.
     # But `chdir` does not work when calling `gdk`.
     # Begin hack
     cmd_arr = %W[cd #{dir} &&] + cmd_arr
     cmd = cmd_arr.join(' ')
-    sh = Shellout.new(cmd)
+    sh = GDK::Shellout.new(cmd)
     # End hack
 
     $stdout.puts sh.command
@@ -281,10 +281,10 @@ class GeoSecondaryAdder
   end
 
   def run_command_for_stdout(dir, cmd)
-    # sh = Shellout.new(cmd, chdir: dir.to_s)
+    # sh = GDK::Shellout.new(cmd, chdir: dir.to_s)
     # Begin hack
     cmd = "cd #{dir} && #{cmd}"
-    sh = Shellout.new(cmd)
+    sh = GDK::Shellout.new(cmd)
     # End hack
 
     $stdout.puts sh.command
@@ -298,7 +298,7 @@ class GeoSecondaryAdder
   def run_rails_command(dir, cmd)
     # TODO: Tokenizing shell commands is preferred. However it seems that
     # tokenizing a `bin/rails runner "foo"` command does not actually succeed,
-    # with `system` or `Open3.capture3` or `Shellout`. AND it returns exit code 0 and no
+    # with `system` or `Open3.capture3` or `GDK::Shellout`. AND it returns exit code 0 and no
     # output! Why??
     cmd = "bundle exec rails runner \"#{cmd}\""
 

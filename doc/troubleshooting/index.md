@@ -390,21 +390,21 @@ If you encounter a blank page after performing an update, this is because of a h
 
 1. Identify the hanging process ID (PID) bound to port `3000`:
 
-    ```script
-    lsof -i tcp:3000
-    ```
+   ```script
+   lsof -i tcp:3000
+   ```
 
 1. Using the returned PID, kill the hanging process:
 
-    ```shell
-    kill -9 <process id>
-    ```
+   ```shell
+   kill -9 <process id>
+   ```
 
 1. Restart GDK services:
 
-    ``` shell
-    gdk restart
-    ```
+   ``` shell
+   gdk restart
+   ```
 
 If you've changed your default port, use the following command to find your custom port number: `gdk config get port`
 
@@ -432,7 +432,7 @@ ERROR:  While executing gem ... (Gem::RemoteFetcher::FetchError)
 
 This can happen if the IPv6 access to `rubygems.org` is having an outage, but IPv4 access is still working.
 
-Using [this comment](https://github.com/rubygems/rubygems/pull/2662#issuecomment-779730989) as an example, you can add `:ipv4_fallback_enabled: true` to your `~/.gemrc`` to work around this until [this rubygems pull request](https://github.com/ruby/ruby/pull/4038) gets merged.
+Using [this comment](https://github.com/rubygems/rubygems/pull/2662#issuecomment-779730989) as an example, you can add `:ipv4_fallback_enabled: true` to your `~/.gemrc` to work around this until [this rubygems pull request](https://github.com/ruby/ruby/pull/4038) gets merged.
 
 If that doens't work for some reason, you can alternately go into your operating system network settings and disable IPv6 for your network adapter. Refer to your
 operating system documentation for detailed instructions.
@@ -498,17 +498,17 @@ For more information about the Ruby on Rails console in GitLab, see [Rails conso
 
 1. Open a new Rails console:
 
-    ```shell
-    cd <gdk-dir>/gitlab
-    bundle exec rails console
-    ```
+   ```shell
+   cd <gdk-dir>/gitlab
+   bundle exec rails console
+   ```
 
 1. In the Rails console, update the password for the `root` user:
 
-    ```ruby
-    user = User.find_by_username('root')
-    user.update!(password: 'newpassword')
-    ```
+   ```ruby
+   user = User.find_by_username('root')
+   user.update!(password: 'newpassword')
+   ```
 
 To find the user IDs for all current users, run:
 
@@ -518,7 +518,7 @@ User.all
 
 ## Orphaned `workerd` processes
 
-Sometimes, `workerd` hungs and prevents GDK from working. You can try and kill
+Sometimes, `workerd` hangs and prevents GDK from working. You can try and kill
 all `workerd` processes:
 
 ```shell

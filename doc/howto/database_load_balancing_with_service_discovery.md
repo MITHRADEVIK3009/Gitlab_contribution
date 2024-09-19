@@ -34,9 +34,9 @@ For these instructions, we assume that you are running all commands from the GDK
 
 1. Reconfigure GDK:
 
-    ```shell
-    gdk reconfigure
-    ```
+   ```shell
+   gdk reconfigure
+   ```
 
 1. You should now have 3 Postgres clusters:
 
@@ -46,21 +46,21 @@ For these instructions, we assume that you are running all commands from the GDK
 
 1. Restart GDK:
 
-    ```shell
-    gdk restart
-    ```
+   ```shell
+   gdk restart
+   ```
 
 ## Validate that rails is correctly discovering all replicas
 
 1. Validate that Consul service discovery is correctly finding the PgBouncer processes:
 
-    ```shell
-    $ dig +short @127.0.0.1 -p 8600 replica.pgbouncer.service.consul -t SRV
-    1 1 6433 localhost.
-    1 1 6432 localhost.
-    1 1 6435 localhost.
-    1 1 6434 localhost.
-    ```
+   ```shell
+   $ dig +short @127.0.0.1 -p 8600 replica.pgbouncer.service.consul -t SRV
+   1 1 6433 localhost.
+   1 1 6432 localhost.
+   1 1 6435 localhost.
+   1 1 6434 localhost.
+   ```
 
 1. Confirm that Rails has connected to all the replicas:
 

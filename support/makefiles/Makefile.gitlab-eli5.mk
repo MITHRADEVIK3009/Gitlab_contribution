@@ -29,7 +29,12 @@ ifeq ($(asdf_opt_out),false)
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitlab_eli5_dir} && egrep -v '^#' .tool-versions | awk '{ print $$1 }' | xargs -L 1 asdf plugin add
 	$(Q)cd ${gitlab_eli5_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_eli5_dir}/.tool-versions" asdf install
-	$(Q)cd ${gitlab_eli5_dir} && asdf reshim
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing mise tools from ${gitlab_eli5_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_eli5_dir} && mise install -y
 else
 	@true
 endif

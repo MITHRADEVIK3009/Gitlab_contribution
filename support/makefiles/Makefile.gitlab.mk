@@ -49,7 +49,12 @@ ifeq ($(asdf_opt_out),false)
 	@echo "Installing asdf tools from ${gitlab_dir}/.tool-versions"
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitlab_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_dir}/.tool-versions" asdf install
-	$(Q)cd ${gitlab_dir} && asdf reshim
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing mise tools from ${gitlab_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_dir} && mise install -y
 else
 	@true
 endif
@@ -133,6 +138,6 @@ gitlab-translations-run: .gitlab-translations
 	@echo "${DIVIDER}"
 	@echo "Generating gitlab-org/gitlab Rails translations"
 	@echo "${DIVIDER}"
-	$(Q)$(gitlab_rake_cmd) gettext:compile > ${gitlab_dir}/log/gettext.log
+	$(Q)rake gitlab:recompile_translations
 	$(Q)$(gitlab_git_cmd) checkout locale/*/gitlab.po
 	$(Q)touch $@

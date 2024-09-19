@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require_relative '../gdk/output'
-
 module Git
   class Configure
     def initialize(global: false)

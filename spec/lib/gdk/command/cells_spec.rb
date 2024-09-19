@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::Cells do
+  include ShelloutHelper
+
   let(:args) { [] }
 
   subject(:run) { described_class.new.run(args) }
@@ -49,7 +51,7 @@ RSpec.describe GDK::Command::Cells do
     let(:args) { %w[cell-1 config get cells.enabled] }
     let(:cell_exist) { true }
     let(:success) { true }
-    let(:sh) { instance_double(Shellout, success?: success) }
+    let(:sh) { gdk_shellout_double(success?: success) }
 
     before do
       allow_any_instance_of(CellManager).to receive(:cell_exist?).with('cell-1').and_return(cell_exist)

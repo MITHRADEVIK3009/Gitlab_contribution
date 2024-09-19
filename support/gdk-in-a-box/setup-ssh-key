@@ -12,4 +12,5 @@ chmod 600 ~/.ssh/gdk.local_rsa
 echo >> ~/.ssh/config
 echo "Host gdk.local" >> ~/.ssh/config
 echo "IdentityFile ~/.ssh/gdk.local_rsa" >> ~/.ssh/config
+echo "User debian" >> ~/.ssh/config
 echo "SSH key imported."

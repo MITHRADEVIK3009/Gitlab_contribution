@@ -148,34 +148,34 @@ Here's the Google Cloud REST API equivalent:
 
 1. Set up SSH agent forwarding on your local machine (in `~/.ssh/config`)
 
-    ```plain
-    Host remote-workstation
-      HostName [REMOTE_WORKSTATION_EXTERNAL_IP]
-      User [YOUR_USERNAME]
-      ForwardAgent yes
-    ```
+   ```plain
+   Host remote-workstation
+     HostName [REMOTE_WORKSTATION_EXTERNAL_IP]
+     User [YOUR_USERNAME]
+     ForwardAgent yes
+   ```
 
 1. SSH into your remote machine:
 
-    ```shell
-    ssh remote-workstation
-    ```
+   ```shell
+   ssh remote-workstation
+   ```
 
 1. Make sure the VM is up to date:
 
-    ```shell
-    sudo apt update && sudo apt upgrade && sudo apt autoremove
-    ```
+   ```shell
+   sudo apt update && sudo apt upgrade && sudo apt autoremove
+   ```
 
 1. Verify SSH authentication to GitLab.com and GitHub.com works as expected:
 
-    ```shell
-    ssh git@gitlab.com
-    # Welcome to GitLab, @[YOUR_GITLAB_HANDLE]!
+   ```shell
+   ssh git@gitlab.com
+   # Welcome to GitLab, @[YOUR_GITLAB_HANDLE]!
 
-    ssh git@github.com
-    # Hi [YOUR_GITHUB_HANDLE]! You've successfully authenticated, but GitHub does not provide shell access.
-    ```
+   ssh git@github.com
+   # Hi [YOUR_GITHUB_HANDLE]! You've successfully authenticated, but GitHub does not provide shell access.
+   ```
 
 ## Use GDK to install GitLab
 
@@ -185,48 +185,48 @@ These steps are based on the instructions in <https://gitlab.com/gitlab-org/gitl
 
 1. Install `git` and `make`:
 
-    ```shell
-    sudo apt install git make
-    ```
+   ```shell
+   sudo apt install git make
+   ```
 
 1. Use GDK to install GitLab:
 
-    ```shell
-    curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/install" | bash
-    ```
+   ```shell
+   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/install" | bash
+   ```
 
 ### Manual installation
 
 These steps are based on the instructions in <https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/advanced.md#ubuntu-and-debian>.
 
 1. Install `git`, `make`, `yarn`, PostgreSQL, and Go:
-    1. `sudo apt install git`
-    1. `sudo apt install make`
-    1. `sudo apt install yarnpkg`
-        1. `sudo ln -s /usr/bin/yarnpkg /usr/bin/yarn`
-    1. `sudo apt install postgresql postgresql-contrib`
-    1. `sudo apt install golang`
+   1. `sudo apt install git`
+   1. `sudo apt install make`
+   1. `sudo apt install yarnpkg`
+   1. `sudo ln -s /usr/bin/yarnpkg /usr/bin/yarn`
+   1. `sudo apt install postgresql postgresql-contrib`
+   1. `sudo apt install golang`
 1. Clone the GDK repository from the home directory on your remote machine:
-    1. `git clone git@gitlab.com:gitlab-org/gitlab-development-kit.git`
-    1. `cd gitlab-development-kit`
+   1. `git clone git@gitlab.com:gitlab-org/gitlab-development-kit.git`
+   1. `cd gitlab-development-kit`
 1. Install the pre-requisite packages:
-    1. `make bootstrap-packages`
+   1. `make bootstrap-packages`
 1. Install `minio`:
-    1. `sudo curl "https://dl.min.io/server/minio/release/linux-amd64/minio" --output /usr/local/bin/minio`
-    1. `sudo chmod +x /usr/local/bin/minio`
+   1. `sudo curl "https://dl.min.io/server/minio/release/linux-amd64/minio" --output /usr/local/bin/minio`
+   1. `sudo chmod +x /usr/local/bin/minio`
 1. Install `ruby`:
-    1. `sudo apt install rbenv`
-    1. `mkdir -p "$(rbenv root)"/plugins`
-    1. `git clone git@github.com:rbenv/ruby-build.git "$(rbenv root)"/plugins/ruby-build`
-    1. Install the Ruby versions listed in `.tool-versions`:
-        1. For example: `rbenv install 2.7.4`
-        1. For example: `rbenv install 3.0.2`
-    1. Set the global Ruby version to the first Ruby version listed in `.tool-versions`, for example, `rbenv global 2.7.4`.
-    1. `echo $'\n### rbenv ###\n\neval "$(rbenv init -)"' >> ~/.bashrc`
-    1. `source ~/.bashrc`
+   1. `sudo apt install rbenv`
+   1. `mkdir -p "$(rbenv root)"/plugins`
+   1. `git clone git@github.com:rbenv/ruby-build.git "$(rbenv root)"/plugins/ruby-build`
+   1. Install the Ruby versions listed in `.tool-versions`:
+      1. For example: `rbenv install 2.7.4`
+      1. For example: `rbenv install 3.0.2`
+   1. Set the global Ruby version to the first Ruby version listed in `.tool-versions`, for example, `rbenv global 2.7.4`.
+   1. `echo $'\n### rbenv ###\n\neval "$(rbenv init -)"' >> ~/.bashrc`
+   1. `source ~/.bashrc`
 1. Use GDK to install GitLab:
-    1. `gem install gitlab-development-kit`
-    1. `gdk install gitlab_repo=git@gitlab.com:gitlab-org/gitlab.git`
+   1. `gem install gitlab-development-kit`
+   1. `gdk install gitlab_repo=git@gitlab.com:gitlab-org/gitlab.git`
 
 ## Set up VS Code Remote
 

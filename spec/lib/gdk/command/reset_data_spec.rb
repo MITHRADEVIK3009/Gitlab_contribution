@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::ResetData do
+  include ShelloutHelper
+
   let!(:root) { GDK.root }
   let!(:backup_base_dir) { root.join('.backups') }
 
@@ -80,7 +82,7 @@ RSpec.describe GDK::Command::ResetData do
           travel_to(now) do
             stub_data_moves
 
-            sh = instance_double(Shellout, success?: false, stderr_str: 'Error')
+            sh = gdk_shellout_double(success?: false, stderr_str: 'Error')
             expect(GDK).to receive(:make).with('ensure-databases-setup', 'reconfigure').and_return(sh)
 
             expect(GDK::Output).to receive(:error).with('Failed to reset data.', 'Error')
@@ -97,7 +99,7 @@ RSpec.describe GDK::Command::ResetData do
           travel_to(now) do
             stub_data_moves
 
-            sh = instance_double(Shellout, success?: true)
+            sh = gdk_shellout_double(success?: true)
             expect(GDK).to receive(:make).with('ensure-databases-setup', 'reconfigure').and_return(sh)
 
             expect(GDK::Output).to receive(:notice).with("Moving PostgreSQL data from '#{postgresql_data_directory}' to '#{backup_postgresql_data_directory}/'")
@@ -171,8 +173,8 @@ RSpec.describe GDK::Command::ResetData do
       allow_make_backup_base_dir(backup_git_repositories_data_directory)
       allow(git_repositories_data_directory).to receive(:exist?).and_return(true)
 
-      shellout_double = instance_double(Shellout, try_run: '', success?: true)
-      expect(Shellout).to receive(:new).with('git restore repositories', chdir: root).and_return(shellout_double)
+      shellout_double = gdk_shellout_double(try_run: '', success?: true)
+      expect_gdk_shellout_command('git restore repositories', chdir: root).and_return(shellout_double)
     end
 
     def stub_git_repository_storages_data_move

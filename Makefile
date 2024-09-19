@@ -96,6 +96,7 @@ openssh-setup \
 nginx-setup \
 registry-setup \
 elasticsearch-setup \
+gitlab-runner-setup \
 runner-setup \
 geo-config \
 gitlab-http-router-setup \
@@ -118,6 +119,7 @@ prom-setup \
 snowplow-micro-setup \
 zoekt-setup \
 duo-workflow-service-setup \
+duo-workflow-executor-setup \
 postgresql-sensible-defaults \
 postgresql-replica-setup \
 postgresql-replica-2-setup
@@ -152,6 +154,7 @@ openssh-setup \
 nginx-setup \
 registry-setup \
 elasticsearch-setup \
+gitlab-runner-setup \
 runner-setup \
 geo-config \
 gitlab-topology-service-setup \
@@ -172,6 +175,7 @@ prom-setup \
 snowplow-micro-setup \
 zoekt-setup \
 duo-workflow-service-setup \
+duo-workflow-executor-setup \
 postgresql-replica-setup \
 postgresql-replica-2-setup \
 openbao-setup

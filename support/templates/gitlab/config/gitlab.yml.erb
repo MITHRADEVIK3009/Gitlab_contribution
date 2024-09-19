@@ -985,8 +985,11 @@ development:
 
   <%- if config.duo_workflow.enabled? -%>
   duo_workflow:
-    service_url: "localhost:<%= config.duo_workflow.port %>"
+    service_url: "<%= config.gitlab.rails.hostname %>:<%= config.duo_workflow.port %>"
     secure: false
+    executor_binary_url: "<%= config.duo_workflow.executor_binary_url %>"
+    executor_version: "<%= File.read(File.join(gdk_root, 'gitlab', 'DUO_WORKFLOW_EXECUTOR_VERSION')).chomp %>"
+
   <%- end -%>
 
 test:

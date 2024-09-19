@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Diagnostic::GitMaintenance do
+  include ShelloutHelper
+
   let(:maintenance_repos) { [] }
 
   subject { described_class.new }
@@ -8,8 +10,8 @@ RSpec.describe GDK::Diagnostic::GitMaintenance do
   before do
     stub_gdk_yaml({})
 
-    sh = instance_double(Shellout)
-    allow(Shellout).to receive(:new).with('git config --global --get-all maintenance.repo').once.and_return(sh)
+    sh = gdk_shellout_double
+    allow_gdk_shellout_command('git config --global --get-all maintenance.repo').once.and_return(sh)
 
     allow(sh).to receive(:execute).with(display_output: false, display_error: false).and_return(sh)
     allow(sh).to receive(:read_stdout).and_return(maintenance_repos.join("\n"))

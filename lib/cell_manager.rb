@@ -90,7 +90,7 @@ class CellManager
       return Result.new(false)
     end
 
-    sh = Shellout.new("gdk #{args.join ' '};", chdir: dir)
+    sh = GDK::Shellout.new("gdk #{args.join ' '};", chdir: dir)
     sh.execute(display_output: !quiet)
 
     sh
@@ -111,7 +111,7 @@ class CellManager
     unless Dir.exist?(gdk_directory)
       GDK::Output.info("Cloning into GDK for #{cell[:name]}")
       # TODO use YAML value, or default
-      sh = Shellout.new(*%W[git clone #{GDK.root} #{gdk_directory}])
+      sh = GDK::Shellout.new(*%W[git clone #{GDK.root} #{gdk_directory}])
       sh.execute
       return false unless sh.success?
 
@@ -140,7 +140,7 @@ class CellManager
     # This is necessary to make `gdk` command work in the right directory.
     cmd = "gdk config set #{key} #{value};"
 
-    sh = Shellout.new(cmd, chdir: dir)
+    sh = GDK::Shellout.new(cmd, chdir: dir)
     sh.execute
 
     raise "Failed to gdk set" unless sh.success?
@@ -153,7 +153,7 @@ class CellManager
     # This is necessary to make `gdk` command work in the right directory.
     cmd = "gdk config get #{key};"
 
-    sh = Shellout.new(cmd, chdir: dir)
+    sh = GDK::Shellout.new(cmd, chdir: dir)
     sh.execute(display_output: false)
 
     raise "#{dir}: failed to gdk get #{key}" unless sh.success?
@@ -170,7 +170,7 @@ class CellManager
     # This is necessary to make `gdk` command work in the right directory.
     # TODO use YAML value, or default
     cmd = "gdk install gitlab_repo=#{gitlab_repo};"
-    sh = Shellout.new(cmd, chdir: pathname)
+    sh = GDK::Shellout.new(cmd, chdir: pathname)
     sh.execute
 
     raise "Failed to gdk install" unless sh.success?

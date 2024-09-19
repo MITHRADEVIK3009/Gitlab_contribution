@@ -52,7 +52,7 @@ endif
 .PHONY: markdownlint
 markdownlint: yarn-install
 	@echo -n "Markdownlint: "
-	@${YARN} run --silent markdownlint && echo "OK"
+	@markdownlint-cli2 doc/**/*.md && echo "OK"
 
 # Doesn't check external links
 .PHONY: check-links
@@ -89,11 +89,6 @@ ${dev_checkmake_binary}:
 verify-gdk-example-yml:
 	@echo -n "Checking gdk.example.yml: "
 	@support/ci/verify-gdk-example-yml && echo "OK"
-
-.PHONY: verify-asdf-combine
-verify-asdf-combine:
-	@echo -n "Checking if .tool-versions is up-to-date: "
-	@support/ci/verify-asdf-combine && echo "OK"
 
 .PHONY: verify-makefile-config
 verify-makefile-config:

@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'fileutils'
+require 'net/http'
+
 UPDATE_TASKS = %w[
   make:gdk_bundle_install
   gitlab
@@ -25,6 +28,14 @@ namespace :update do
     end
   end
 
+  desc 'Download GraphQL schema'
+  task 'graphql' do
+    GDK::PackageHelper.new(
+      package: :graphql_schema,
+      project_id: 278964 # gitlab-org/gitlab
+    ).download_package
+  end
+
   desc nil
   task 'gitlab' => %w[
     make:gitlab-git-pull
@@ -35,7 +46,7 @@ namespace :update do
   desc nil
   multitask 'subprojects' => %w[
     make:gitlab-db-migrate
-    make:gitlab/doc/api/graphql/reference/gitlab_schema.json
+    update:graphql
     make:gitlab-translations-unlock
     make:gitaly-update
     make:ensure-databases-setup
@@ -58,5 +69,6 @@ namespace :update do
     make:pgvector-update
     make:zoekt-update
     make:openbao-update
+    make:gitlab-runner-update
   ]
 end

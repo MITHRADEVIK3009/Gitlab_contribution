@@ -18,10 +18,12 @@ compile:gitlab-shell:
     - mkdir -p build/{darwin-arm64,linux-amd64}
     - CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 make build
     - mv bin/* build/darwin-arm64
+    - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 make build
+    - mv bin/* build/linux-amd64
     - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR
-    - support/upload-gitlab-shell
+    - support/package-helper gitlab_shell upload
   artifacts:
     when: on_success
     paths:
@@ -37,10 +39,12 @@ compile:gitlab-workhorse:
     - mkdir -p build/{darwin-arm64,linux-amd64}
     - GOOS=darwin GOARCH=arm64 make
     - mv gitlab-* build/darwin-arm64
+    - GOOS=linux GOARCH=amd64 make
+    - mv gitlab-* build/linux-amd64
     - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR
-    - support/upload-gitlab-workhorse
+    - support/package-helper workhorse upload
   artifacts:
     when: on_success
     paths:
@@ -63,10 +67,12 @@ compile:gitaly:
     - asdf install
     - GOOS=darwin GOARCH=arm64 make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
     - mv _build/bin/* build/darwin-arm64
+    - GOOS=linux GOARCH=amd64 make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
+    - mv _build/bin/* build/linux-amd64
     - find build -type f | xargs sha256sum > checksums.txt
     - cat checksums.txt
     - cd $CI_PROJECT_DIR
-    - support/upload-gitaly
+    - support/package-helper gitaly upload
   artifacts:
     when: on_success
     paths:

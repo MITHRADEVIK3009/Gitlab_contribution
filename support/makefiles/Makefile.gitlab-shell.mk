@@ -54,7 +54,12 @@ ifeq ($(asdf_opt_out),false)
 	@echo "Installing asdf tools from ${gitlab_shell_dir}/.tool-versions"
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitlab_shell_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_shell_dir}/.tool-versions" asdf install
-	$(Q)cd ${gitlab_shell_dir} && asdf reshim
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing mise tools from ${gitlab_shell_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_shell_dir} && mise install -y
 else
 	@true
 endif
@@ -66,7 +71,7 @@ ifeq ($(gitlab_shell_skip_compile),true)
 	@echo "${DIVIDER}"
 	@echo "Downloading gitlab-shell binaries (gitlab_shell.skip_compile set to true)"
 	@echo "${DIVIDER}"
-	$(Q)support/download-gitlab-shell
+	$(Q)support/package-helper gitlab_shell download
 else
 	@echo
 	@echo "${DIVIDER}"

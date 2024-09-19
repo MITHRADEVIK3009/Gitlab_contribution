@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::ResetPraefectData do
+  include ShelloutHelper
+
   let(:gdk_root) { Pathname.new('/home/git/gdk') }
   let(:prompt_response) { nil }
 
@@ -49,7 +51,7 @@ RSpec.describe GDK::Command::ResetPraefectData do
   end
 
   def expect_shellout_stream(command, output: '', success: true)
-    double = instance_double(Shellout, stream: output, success?: success)
-    expect(Shellout).to receive(:new).with(command, chdir: gdk_root).and_return(double)
+    double = gdk_shellout_double(stream: output, success?: success)
+    expect_gdk_shellout_command(command, chdir: gdk_root).and_return(double)
   end
 end

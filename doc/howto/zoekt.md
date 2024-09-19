@@ -30,7 +30,7 @@ assuming your local instance has a namespace called `flightjs` (which is a GDK
 seed by default), run the following from the Rails console:
 
 ```ruby
-ApplicationSetting.current.update!(zoekt_settings: { zoekt_indexing_enabled: true, zoekt_indexing_paused: false, zoekt_search_enabled: true })
+ApplicationSetting.current.update!(zoekt_settings: { zoekt_indexing_enabled: true, zoekt_indexing_paused: false, zoekt_search_enabled: true, zoekt_cpu_to_tasks_ratio: 1.0 })
 zoekt_node = ::Search::Zoekt::Node.online.last
 namespace = Namespace.find_by_full_path("flightjs") # Some namespace you want to enable
 enabled_namespace = Search::Zoekt::EnabledNamespace.find_or_create_by(namespace: namespace)
@@ -41,9 +41,7 @@ Now, if you create a new public project in the `flightjs` namespace or update
 any existing public project in this namespace, it is indexed in Zoekt. Code
 searches within this project are served by Zoekt.
 
-Group-level searches in `flightjs` are also served by Zoekt. You must
-enable [Elasticsearch](elasticsearch.md) to perform group-scoped code searches,
-but <https://gitlab.com/gitlab-org/gitlab/-/issues/389750> proposes to change this behavior.
+Group-level searches in `flightjs` are also served by Zoekt. 
 
 ### Switch to a different version of Zoekt
 

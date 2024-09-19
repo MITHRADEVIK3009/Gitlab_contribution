@@ -36,6 +36,10 @@ duo_workflow:
   anthropic_api_key: ''
   auto_update: true
   enabled: false
+  executor_binary_url: http://127.0.0.1:3000/assets/duo-workflow-executor.tar.gz
+  executor_build_arch: amd64
+  executor_build_os: linux
+  llm_cache: false
   port: 50052
   service_version: main
 elasticsearch:
@@ -85,7 +89,7 @@ gitaly:
   auto_update: true
   backup:
     enabled: false
-    go_cloud_url: s3://gitaly-backups?disableSSL=true&s3ForcePathStyle=true&region=gdk&endpoint=http%3A%2F%2F127.0.0.1%3A9000
+    go_cloud_url: s3://gitaly-backups?awssdk=v1&disableSSL=true&s3ForcePathStyle=true&region=gdk&endpoint=http%3A%2F%2F127.0.0.1%3A9000
   config_file: "/home/git/gdk/gitaly/gitaly.config.toml"
   dir: "/home/git/gdk/gitaly"
   enable_all_feature_flags: false
@@ -449,6 +453,7 @@ registry:
 relative_url_root: ''
 repositories:
   charts_gitlab: https://gitlab.com/gitlab-org/charts/gitlab.git
+  duo_workflow_executor: https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor.git
   duo_workflow_service: https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git
   gitaly: https://gitlab.com/gitlab-org/gitaly.git
   gitlab: https://gitlab.com/gitlab-org/gitlab.git

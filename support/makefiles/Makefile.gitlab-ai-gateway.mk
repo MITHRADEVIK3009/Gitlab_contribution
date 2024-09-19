@@ -25,8 +25,8 @@ gitlab-ai-gateway-poetry-install:
 	@echo "Performing poetry steps for ${gitlab_ai_gateway_dir}"
 	@echo "${DIVIDER}"
 	# Set Python version for poetry to fix Python upgrades.
-	$(Q)cd ${gitlab_ai_gateway_dir} && egrep '^python ' .tool-versions | awk '{ print $$2 }' | xargs -L 1 poetry env use
-	$(Q)cd ${gitlab_ai_gateway_dir} && poetry install
+	$(Q)egrep '^python ' ${gitlab_ai_gateway_dir}/.tool-versions | awk '{ print $$2 }' | support/asdf-exec ${gitlab_ai_gateway_dir} xargs -L 1 poetry env use
+	$(Q)support/asdf-exec ${gitlab_ai_gateway_dir} poetry install
 
 .PHONY: gitlab-ai-gateway-gcloud-setup
 gitlab-ai-gateway-gcloud-setup:
@@ -60,7 +60,12 @@ ifeq ($(asdf_opt_out),false)
 	@# markdownlint-cli2 requires nodejs to be installed already so we need to explicitly install the required nodejs version first
 	$(Q)cd ${gitlab_ai_gateway_dir} && egrep '^nodejs ' .tool-versions | awk '{ print $$1 " " $$2 }' | xargs -L 1 asdf install
 	$(Q)cd ${gitlab_ai_gateway_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_ai_gateway_dir}/.tool-versions" asdf install
-	$(Q)cd ${gitlab_ai_gateway_dir} && asdf reshim
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing mise tools from ${gitlab_ai_gateway_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_ai_gateway_dir} && mise install -y
 else
 	@true
 endif

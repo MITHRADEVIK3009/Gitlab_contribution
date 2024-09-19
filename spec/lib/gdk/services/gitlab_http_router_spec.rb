@@ -8,7 +8,7 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
   describe '#command' do
     let(:key_path) { Pathname.new('localhost.key').expand_path }
     let(:cert_path) { Pathname.new('localhost.crt').expand_path }
-    let(:base_command) { 'support/exec-cd gitlab-http-router npx wrangler dev -e dev' }
+    let(:base_command) { 'support/exec-cd gitlab-http-router npx wrangler dev -e dev -c wrangler.gdk.toml' }
     let(:https_args) { "--local-protocol https --https-key-path #{key_path} --https-cert-path #{cert_path}" }
 
     it 'returns the necessary command to run gitlab-http-router' do

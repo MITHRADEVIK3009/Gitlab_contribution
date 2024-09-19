@@ -42,7 +42,7 @@ pages:
 gitpod-workspace-image:
   extends:
     - .deploy-job
-    - .rules:deploy-gitpod-workspace-image
+    - .rules:deploy-image
   needs:
     - build-gitpod-workspace-image
     - gitpod-docker-image
@@ -57,7 +57,7 @@ gitpod-workspace-image:
 trigger-rollout-update-daemonset:
   extends:
     - .deploy-job
-    - .rules:gitlab-remote-code-changes
+    - .rules:deploy-image
   needs:
     - build-gitlab-remote-workspace-image
   inherit:

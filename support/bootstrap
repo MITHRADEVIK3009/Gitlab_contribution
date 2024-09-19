@@ -45,6 +45,8 @@ asdf_install_tools() {
     fi
   fi
 
+  # Install Node.js first for later installation of markdownlint-cli2
+  generic_install_tools "asdf install nodejs" "${asdf_arch_opts}"
   generic_install_tools "asdf install" "${asdf_arch_opts}"
 
   return $?
@@ -61,6 +63,8 @@ generic_install_tools() {
   MISC_RUBY_PATCHES_3_1_4=$'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.1/fix-ruby-xfree-for-libxml2.patch\nhttps://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.1/thread-memory-allocations.patch'
   # shellcheck disable=SC2034
   MISC_RUBY_PATCHES_3_2_4=$'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.2/thread-memory-allocations.patch'
+# shellcheck disable=SC2034
+  MISC_RUBY_PATCHES_3_2_5=$'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.2/thread-memory-allocations.patch'
 
   grep -E "^ruby " ".tool-versions" | while IFS= read -r line
   do
@@ -137,11 +141,6 @@ if ! asdf_opt_out; then
   echo "INFO: Installing asdf tools.."
   if ! asdf_install_tools; then
     error "Failed to install some asdf tools." >&2
-  fi
-
-  echo "INFO: Reshimming asdf.."
-  if ! asdf_reshim; then
-    error "Failed to reshim asdf." >&2
   fi
 elif mise_enabled; then
   echo "INFO: Installing mise tools"

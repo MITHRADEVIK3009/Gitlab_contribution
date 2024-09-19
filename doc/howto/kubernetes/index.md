@@ -158,14 +158,14 @@ the unused orphaned persistent disks from deleted clusters.
 You can find and delete any unused persistent disks following these steps:
 
 1. Open [Compute Engine Disks page](https://console.cloud.google.com/compute/disks?diskssize=200&disksquery=%255B%257B_22k_22_3A_22userNames_22_2C_22t_22_3A10_2C_22v_22_3A_22_5C_22%27%27_5C_22_22%257D%255D)
-  in the GCP console
+   in the GCP console
 1. Be sure you are filtered by `In use by: ''` and you should also notice the
-  `In use by` column is empty to verify they are not in use
+   `In use by` column is empty to verify they are not in use
 1. Search this list for a `Name` that matches how you were naming your
-  clusters. For example a cluster called `mycluster` would end up with
-  persistent disks named `gke-mycluster-pvc-<random-suffix>`. If they match
-  the name you are expecting and they are not in use it is safe to delete
-  them.
+   clusters. For example a cluster called `mycluster` would end up with
+   persistent disks named `gke-mycluster-pvc-<random-suffix>`. If they match
+   the name you are expecting and they are not in use it is safe to delete
+   them.
 
 NOTE:
 When running the integration tests, it creates clusters named

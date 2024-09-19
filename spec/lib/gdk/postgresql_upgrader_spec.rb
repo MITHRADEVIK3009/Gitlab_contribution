@@ -3,6 +3,8 @@
 require 'gdk/postgresql_upgrader'
 
 RSpec.describe GDK::PostgresqlUpgrader do
+  include ShelloutHelper
+
   let(:target_version) { 14 }
 
   subject { described_class.new(target_version) }
@@ -31,15 +33,15 @@ RSpec.describe GDK::PostgresqlUpgrader do
 
     context 'with asdf' do
       let(:result) { "  13.12\n  13.9\n  14.8\n  14.9\n  15.1\n  15.2\n  15.3\n" }
-      let(:version_list_double) { instance_double(Shellout, try_run: result) }
+      let(:version_list_double) { gdk_shellout_double(try_run: result) }
 
       before do
         allow(GDK::Dependencies).to receive_messages(asdf_available?: true, asdf_available_versions: [13, 14, 15])
 
-        shellout_double = instance_double(Shellout, try_run: '', exit_code: 0)
+        shellout_double = gdk_shellout_double(try_run: '', exit_code: 0)
 
-        allow(Shellout).to receive(:new).with(anything).and_return(shellout_double)
-        allow(Shellout).to receive(:new).with(%w[asdf list postgres]).and_return(version_list_double)
+        allow_gdk_shellout_command(anything).and_return(shellout_double)
+        allow_gdk_shellout_command(%w[asdf list postgres]).and_return(version_list_double)
       end
 
       describe '#bin_path' do
@@ -59,10 +61,11 @@ RSpec.describe GDK::PostgresqlUpgrader do
 
         context 'when asdf fails' do
           before do
-            shellout_err = instance_double(Shellout, try_run: 'something went wrong', exit_code: 1)
-            allow(Shellout).to receive(:new).with(%w[asdf list postgres]).and_return(shellout_err)
-            shellout_pg = instance_double(Shellout, run: '/home/on/the/range/.local/share/mise/installs/postgres/14.9/bin', exit_code: 0)
-            allow(Shellout).to receive(:new).with(%w[pg_config --bindir], chdir: GDK.root).and_return(shellout_pg)
+            shellout_err = gdk_shellout_double(try_run: 'something went wrong', exit_code: 1)
+            allow_gdk_shellout_command(%w[asdf list postgres]).and_return(shellout_err)
+
+            shellout_pg = gdk_shellout_double(run: '/home/on/the/range/.local/share/mise/installs/postgres/14.9/bin', exit_code: 0)
+            allow_gdk_shellout_command(%w[pg_config --bindir], chdir: GDK.root).and_return(shellout_pg)
           end
 
           it 'returns the output of `pg_config --bindir`' do

@@ -35,13 +35,13 @@ The steps below set up a new configuration with RubyMine that allows you to Run/
 1. Select the **+** icon and select **Ruby**
 1. Give the new configuration a meaningful name
 1. Fill in the **Configuration** tab with the following
-    - Ruby script: `<Path to GDK folder>/gitlab/qa/bin/qa`
-    - Script arguments: `Test::Instance::All <GitLab URL> -- qa/specs/features/browser_ui/1_manage/login/log_in_spec.rb`
-    - Working directory: `<Path to GDK folder>/gitlab/qa`
-    - Environment variables: Optional
-        - If you'd like to see your script run; `WEBDRIVER_HEADLESS=false`
-        - If you have a token to use, you can save time from creating one; `GITLAB_QA_ACCESS_TOKEN=<token>`
-    - Ruby SDK: Use project SDK: `qa`
+   - Ruby script: `<Path to GDK folder>/gitlab/qa/bin/qa`
+   - Script arguments: `Test::Instance::All <GitLab URL> -- qa/specs/features/browser_ui/1_manage/login/log_in_spec.rb`
+   - Working directory: `<Path to GDK folder>/gitlab/qa`
+   - Environment variables: Optional
+     - If you'd like to see your script run; `WEBDRIVER_HEADLESS=false`
+     - If you have a token to use, you can save time from creating one; `GITLAB_QA_ACCESS_TOKEN=<token>`
+   - Ruby SDK: Use project SDK: `qa`
 1. Select the **Bundler** tab and check the box for **Run the script in context of the bundle**
 1. Save
 
@@ -82,13 +82,13 @@ need to alter the configuration after it is created.
 1. Select **Edit Configurations...** from the **Run** menu
 1. Expand the **Templates** option and select the **RSpec** template
 1. Fill in the **Configuration** tab with the following:
-    - Enable the "Use custom RSpec runner script" option and set it to `<Path to GDK folder>/gitlab/qa/bin/rubymine`
-    - Working directory: `<Path to GDK folder>/gitlab/qa`
-    - Environment variables:
-        - URL for GitLab, this is a mandatory variable; `GITLAB_URL=<GitLab URL>`
-        - If you'd like to see your script run; `WEBDRIVER_HEADLESS=false`
-        - If you have a token to use, you can save time from creating one; `GITLAB_QA_ACCESS_TOKEN=<token>`
-    - Ruby SDK: Use project SDK: `qa`
+   - Enable the "Use custom RSpec runner script" option and set it to `<Path to GDK folder>/gitlab/qa/bin/rubymine`
+   - Working directory: `<Path to GDK folder>/gitlab/qa`
+   - Environment variables:
+     - URL for GitLab, this is a mandatory variable; `GITLAB_URL=<GitLab URL>`
+     - If you'd like to see your script run; `WEBDRIVER_HEADLESS=false`
+     - If you have a token to use, you can save time from creating one; `GITLAB_QA_ACCESS_TOKEN=<token>`
+   - Ruby SDK: Use project SDK: `qa`
 1. Select the **Bundler** tab and check the box for **Run the script in context of the bundle**
 1. Save
 

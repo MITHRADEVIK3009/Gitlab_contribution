@@ -76,4 +76,21 @@ RSpec.describe Gitlab::I18n, feature_category: :internationalization do
       expect(described_class.trimmed_language_name('_invalid_code_')).to be_nil
     end
   end
+
+  describe '.percentage_translated_for' do
+    context 'when content is read from the external translations data file' do
+      let(:mock_translation_data_path) { 'spec/fixtures/i18n/translation_info.yml' }
+
+      it 'reads the information file and processes it correctly', :aggregate_failures do
+        # these have values in the file
+        expect(described_class.percentage_translated_for('en', mock_translation_data_path)).to eq(100)
+        expect(described_class.percentage_translated_for('es', mock_translation_data_path)).to eq(22)
+        expect(described_class.percentage_translated_for('pt_BR', mock_translation_data_path)).to eq(84)
+
+        # these do not have values in the file
+        expect(described_class.percentage_translated_for('eo', mock_translation_data_path)).to eq(0)
+        expect(described_class.percentage_translated_for('fr', mock_translation_data_path)).to eq(0)
+      end
+    end
+  end
 end

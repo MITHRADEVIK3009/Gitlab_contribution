@@ -961,9 +961,9 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
               },
               PASSWORD_2: {
                 gcp_secret_manager: {
-                    name: 'my-secret-2'
-                  },
-                  token: '$ID_TOKEN'
+                  name: 'my-secret-2'
+                },
+                token: '$ID_TOKEN'
                 }
               }
             end

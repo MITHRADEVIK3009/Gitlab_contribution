@@ -10,6 +10,7 @@ module EE
           secret['vault']['server'] = vault_server(secret) if secret['vault']
           secret['azure_key_vault']['server'] = azure_key_vault_server(secret) if secret['azure_key_vault']
           secret['gcp_secret_manager']['server'] = gcp_secret_manager_server(secret) if secret['gcp_secret_manager']
+          secret['aws_secret_manager']['server'] = gaws_secret_manager_server(secret) if secret['aws_secret_manager']
 
           if ::Feature.enabled?(:ci_akeyless_secret, project) && (secret['akeyless'])
             secret['akeyless']['server'] = akeyless_server(secret)
@@ -70,6 +71,15 @@ module EE
           'k8s_service_account_token' => secret.dig('akeyless', 'k8s_service_account_token') || "",
           'k8s_auth_config_name' => secret.dig('akeyless', 'k8s_auth_config_name') || "",
           'gateway_ca_certificate' => secret.dig('akeyless', 'gateway_ca_certificate') || "",
+          'jwt' => secret['token']
+        }
+      end
+
+      def aws_secret_manager_server(secret)
+        @aws_secret_manager_server ||= {
+          'project_number' => variable_value('AWS_PROJECT_NUMBER'),
+          'workload_identity_federation_pool_id' => variable_value('AWS_WORKLOAD_IDENTITY_FEDERATION_POOL_ID'),
+          'workload_identity_federation_provider_id' => variable_value('AWS_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID'),
           'jwt' => secret['token']
         }
       end

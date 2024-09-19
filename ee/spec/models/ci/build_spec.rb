@@ -804,6 +804,14 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
               name: 'my-secret'
             }
           }
+        },
+        aws_secret_manager: {
+          PASSWORD_4: {
+            aws_secret_manager: {
+              name: 'my-secret'
+            },
+            token: '$ID_TOKEN'
+          }
         }
       }
     end

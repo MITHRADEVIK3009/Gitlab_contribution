@@ -30,4 +30,4 @@ markdownlint-cli2 0.14.0
 vale 3.7.1
 
 # For lib/gdk/dependencies/checker.rb
-golang 1.22.5
+golang 1.22.6

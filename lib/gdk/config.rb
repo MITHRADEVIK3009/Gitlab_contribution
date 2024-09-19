@@ -408,8 +408,7 @@ module GDK
 
       string :image do
         read!('registry_image') ||
-          'registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:' \
-            'v4.6.0-gitlab'
+          'registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v4.9.0-gitlab'
       end
 
       bool(:self_signed) { false }

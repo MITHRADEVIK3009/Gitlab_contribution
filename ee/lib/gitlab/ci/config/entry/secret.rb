@@ -23,7 +23,6 @@ module Gitlab
           entry :akeyless, Entry::Akeyless::Secret, description: 'Akeyless Key Vault configuration'
           entry :aws_secret_manager, Entry::AwsSecretManager::Secret, description: 'AWS Secrets Manager configuration'
 
-
           validations do
             validates :config, allowed_keys: ALLOWED_KEYS, only_one_of_keys: SUPPORTED_PROVIDERS
             validates :token, type: String, allow_nil: true

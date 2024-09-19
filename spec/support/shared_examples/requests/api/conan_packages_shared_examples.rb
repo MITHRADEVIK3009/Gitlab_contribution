@@ -223,19 +223,12 @@ RSpec.shared_examples 'empty recipe for not found package' do
     let(:presenter) { double('::Packages::Conan::PackagePresenter') }
 
     before do
-      allow(::Packages::Conan::PackagePresenter).to receive(:new)
-                                                      .with(package, user, package.project, any_args)
-                                                      .and_return(presenter)
+      allow(::Packages::Conan::PackagePresenter).to receive(:new).with(package, user, package.project, any_args)
+                                                                 .and_return(presenter)
     end
 
     it 'returns not found' do
-      allow(::Packages::Conan::PackagePresenter).to receive(:new)
-                                                      .with(
-                                                        nil,
-                                                        user,
-                                                        project,
-                                                        any_args
-                                                      ).and_return(presenter)
+      allow(::Packages::Conan::PackagePresenter).to receive(:new).with(nil, user, project, any_args).and_return(presenter)
       allow(presenter).to receive(:recipe_snapshot) { {} }
       allow(presenter).to receive(:package_snapshot) { {} }
 

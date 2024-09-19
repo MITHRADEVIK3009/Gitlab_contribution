@@ -15,6 +15,12 @@ module API
           def search_project
             project
           end
+
+          def x_conan_server_capabilities_header
+            return [] unless Feature.enabled?(:conan_package_revisions_support, project)
+
+            ['revisions']
+          end
         end
 
         params do

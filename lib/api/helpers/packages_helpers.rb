@@ -7,12 +7,6 @@ module API
       include ::Gitlab::Utils::StrongMemoize
 
       MAX_PACKAGE_FILE_SIZE = 50.megabytes.freeze
-      def x_conan_server_capabilities_header
-        binding
-        return [] unless Feature.enabled?(:conan_package_revisions_support, project)
-
-        ['revisions']
-      end
 
       def require_packages_enabled!
         not_found! unless ::Gitlab.config.packages.enabled

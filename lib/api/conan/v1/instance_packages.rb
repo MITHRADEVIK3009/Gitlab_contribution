@@ -9,6 +9,10 @@ module API
           def search_project
             nil
           end
+
+          def x_conan_server_capabilities_header
+            []
+          end
         end
 
         namespace 'packages/conan/v1' do

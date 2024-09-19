@@ -43,69 +43,7 @@ RSpec.describe API::Conan::V1::ProjectPackages, feature_category: :package_regis
   describe 'GET /api/v4/projects/:id/packages/conan/v1/conans/search' do
     let(:url) { "/projects/#{project.id}/packages/conan/v1/conans/search" }
 
-    using RSpec::Parameterized::TableSyntax
-
-    subject { json_response['results'] }
-
-    context 'with a public project' do
-      before do
-        project.update!(visibility: 'public')
-
-        # Do not pass the HTTP_AUTHORIZATION header,
-        # in order to test that this public project's packages
-        # are visible to anonymous search.
-        get api(url), params: params
-      end
-
-      context 'when it returns packages with a matching name' do
-        let(:params) { { q: package.conan_recipe } }
-
-        it { is_expected.to contain_exactly(package.conan_recipe) }
-      end
-
-      context 'when it returns packages using a * wildcard' do
-        let(:params) { { q: "#{package.name[0, 3]}*" } }
-
-        it { is_expected.to contain_exactly(package.conan_recipe) }
-      end
-
-      context 'when it does not return non-matching packages' do
-        let(:params) { { q: "foo" } }
-
-        it { is_expected.to be_blank }
-      end
-    end
-
-    context 'with a private project' do
-      let(:params) { { q: "#{package.name[0, 3]}*" } }
-
-      where(:role, :packages_visible) do
-        :maintainer | true
-        :developer  | true
-        :reporter   | true
-        :guest      | false
-        :anonymous  | false
-      end
-
-      with_them do
-        before do
-          project.update!(visibility: 'private')
-          project.team.truncate
-          user.project_authorizations.delete_all
-          project.add_member(user, role) unless role == :anonymous
-
-          get api(url), params: params, headers: headers
-        end
-
-        if params[:packages_visible]
-          it { is_expected.to contain_exactly(package.conan_recipe) }
-        else
-          it { is_expected.to be_blank }
-        end
-      end
-    end
-
-    ##
+    it_behaves_like 'conan search endpoint'
 
     it_behaves_like 'conan FIPS mode' do
       let(:params) { { q: package.conan_recipe } }

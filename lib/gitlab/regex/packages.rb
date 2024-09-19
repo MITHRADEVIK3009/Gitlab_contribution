@@ -20,7 +20,8 @@ module Gitlab
       end
 
       def conan_revision_regex
-        @conan_revision_regex ||= %r{\A0\z}
+        # https://jfrog.com/help/r/jfrog-artifactory-documentation/view-individual-conan-v2-package-information
+        @conan_revision_regex ||= %r{\A[0-9a-f]{40}\z}
       end
 
       def conan_recipe_user_channel_regex

@@ -158,6 +158,21 @@ module API
             end
           end
           strong_memoize_attr :token
+          def download_package_file(file_type)
+            authorize_read_package!(project)
+
+            package_file = ::Packages::Conan::PackageFileFinder
+                             .new(
+                               package,
+                               params[:file_name].to_s,
+                               conan_file_type: file_type,
+                               conan_package_reference: params[:conan_package_reference]
+                             ).execute!
+
+            track_package_event('pull_package', :conan, category: 'API::ConanPackages', project: project, namespace: project.namespace) if params[:file_name] == ::Packages::Conan::FileMetadatum::PACKAGE_BINARY
+
+            present_package_file!(package_file)
+          end
 
           def find_or_create_package
             package || ::Packages::Conan::CreatePackageService.new(

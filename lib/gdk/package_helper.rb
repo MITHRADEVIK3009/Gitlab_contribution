@@ -12,7 +12,7 @@ module GDK
   class PackageHelper
     API_V4_URL = 'https://gitlab.com/api/v4'
 
-    attr_reader :package_name, :package_path, :package_version, :project_path, :upload_path, :download_path, :project_id, :token
+    attr_reader :package_name, :package_path, :package_version, :project_path, :upload_path, :download_path, :platform_specific, :project_id, :token
 
     def initialize(package:, project_id: ENV.fetch('CI_PROJECT_ID', '74823'), token: ENV.fetch('CI_JOB_TOKEN', ''))
       config = GDK::PackageConfig.project(package) { raise "Unknown package: #{package}" }
@@ -23,6 +23,7 @@ module GDK
       @project_path = config[:project_path]
       @upload_path = config[:upload_path]
       @download_path = config[:download_path]
+      @platform_specific = config[:platform_specific]
       @project_id = project_id
       @token = token
     end
@@ -31,8 +32,14 @@ module GDK
       File.open(package_path, 'wb') do |file|
         Zlib::GzipWriter.wrap(file) do |gzip|
           Gem::Package::TarWriter.new(gzip) do |tar|
-            upload_path.glob('**/*').each do |file_path|
-              add_file_to_tar(tar, file_path)
+            upload_path.find do |path|
+              next if path == upload_path
+
+              if path.directory?
+                tar.mkdir(path.to_s, path.stat.mode)
+              else
+                add_file_to_tar(tar, path)
+              end
             end
           end
         end
@@ -62,6 +69,13 @@ module GDK
     end
 
     def download_package
+      if platform_specific && !supported_os_arch?(os_arch_name)
+        GDK::Output.info("Unsupported OS or architecture detected in #{os_arch_name}.
+          To continue, please enable local compilation and then update by running `gdk config set #{formatted_package_name}.skip_compile false && gdk update`.
+        ")
+        return
+      end
+
       return GDK::Output.success("No changes detected in #{project_path}, skipping package download and extraction.") if current_commit_sha == stored_commit_sha
 
       uri = URI.parse("#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}/#{package_version}/#{File.basename(package_path)}")
@@ -82,15 +96,19 @@ module GDK
     def extract_package
       download_path.mkpath
 
+      matching_entries = []
+
       File.open(package_path, 'rb') do |file|
         Zlib::GzipReader.wrap(file) do |gzip|
           Gem::Package::TarReader.new(gzip) do |tar|
             tar.each do |entry|
-              extract_entry(entry)
+              matching_entries << extract_entry(entry) if should_extract_entry?(entry.full_name)
             end
           end
         end
       end
+
+      raise "Extraction failed: No matching entries found in #{package_path}" unless matching_entries.any?
 
       GDK::Output.success("Package extracted successfully to #{download_path}")
       FileUtils.rm_f(package_path)
@@ -125,18 +143,36 @@ module GDK
       end
     end
 
-    def stored_commit_sha
-      return nil unless File.exist?(sha_file_path)
+    def formatted_package_name
+      package_name.gsub(/[^a-z0-9]+/i, '_')
+    end
 
-      File.read(sha_file_path).chomp
+    def os_arch_name
+      "#{GDK::Machine.platform}-#{GDK::Machine.architecture}"
     end
 
     def sha_file_path
       GDK.config.gdk_root.join('.cache', ".#{package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha")
     end
 
+    def should_extract_entry?(entry_name)
+      return true unless platform_specific
+
+      entry_name.include?(os_arch_name)
+    end
+
     def store_commit_sha(commit_sha)
       File.write(sha_file_path, commit_sha)
+    end
+
+    def stored_commit_sha
+      return nil unless File.exist?(sha_file_path)
+
+      File.read(sha_file_path).chomp
+    end
+
+    def supported_os_arch?(os_arch_name)
+      %w[darwin-arm64 linux-amd64].include?(os_arch_name)
     end
   end
 end

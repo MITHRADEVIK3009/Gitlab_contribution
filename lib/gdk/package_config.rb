@@ -7,29 +7,33 @@ module GDK
         package_name: 'gitaly',
         package_version: 'main',
         project_path: 'gitaly',
-        upload_path: 'build/darwin-arm64',
-        download_path: '_build/bin'
+        upload_path: 'build',
+        download_path: '_build/bin',
+        platform_specific: true
       },
       gitlab_shell: {
         package_name: 'gitlab-shell',
         package_version: 'main',
         project_path: 'gitlab-shell',
-        upload_path: 'build/darwin-arm64',
-        download_path: 'bin'
+        upload_path: 'build',
+        download_path: 'bin',
+        platform_specific: true
       },
       workhorse: {
         package_name: 'workhorse',
         package_version: 'main',
         project_path: 'gitlab/workhorse',
-        upload_path: 'build/darwin-arm64',
-        download_path: '.'
+        upload_path: 'build',
+        download_path: '.',
+        platform_specific: true
       },
       graphql_schema: {
         package_name: 'graphql-schema',
         package_version: 'master',
         project_path: 'gitlab',
         upload_path: 'tmp/tests/graphql', # uploaded in gitlab-org/gitlab
-        download_path: 'tmp/tests/graphql'
+        download_path: 'tmp/tests/graphql',
+        platform_specific: false
       }
     }.freeze
 

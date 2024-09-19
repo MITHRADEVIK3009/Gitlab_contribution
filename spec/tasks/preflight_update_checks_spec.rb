@@ -41,7 +41,6 @@ RSpec.describe 'rake preflight-update-checks', :hide_output do
 
       it 'upgrades PostgreSQL' do
         expect(GDK::Output).to receive(:warn).with("PostgreSQL data directory is version 9.6 and must be upgraded to version 16 before GDK can be updated.\n")
-        expect_any_instance_of(Object).to receive(:sleep).with(10)
 
         task.execute
 

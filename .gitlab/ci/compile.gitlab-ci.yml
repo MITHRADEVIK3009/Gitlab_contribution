@@ -5,6 +5,8 @@
   image: golang:1.22.4
   tags:
     - gitlab-org
+  variables:
+    REPOSITORY_FILES_API_URL: "https://gitlab.com/api/v4/projects/278964/repository/files" # Refers to https://gitlab.com/gitlab-org/gitlab
   before_script:
     - apt-get update && apt-get install -y ruby3.1
     - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
@@ -12,8 +14,11 @@
 compile:gitlab-shell:
   extends:
     - .compile-job
+  variables:
+    GITLAB_SHELL_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITLAB_SHELL_VERSION/raw?ref=master"
   script:
-    - git clone --branch main --single-branch https://gitlab.com/gitlab-org/gitlab-shell.git
+    - GITLAB_SHELL_VERSION=$(curl --url "$GITLAB_SHELL_VERSION_FILE_URL")
+    - git clone --branch "v$GITLAB_SHELL_VERSION" --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab-shell.git
     - cd gitlab-shell
     - mkdir -p build/{darwin-arm64,linux-amd64}
     - CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 make build
@@ -57,12 +62,16 @@ compile:gitaly:
   image: macos-14-xcode-15
   tags:
     - saas-macos-medium-m1
+  variables:
+    GITALY_SERVER_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITALY_SERVER_VERSION/raw?ref=master"
   before_script:
     - brew install libyaml
     - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
   script:
+    - GITALY_SERVER_VERSION=$(curl --url "$GITALY_SERVER_VERSION_FILE_URL")
     - git clone --branch master --single-branch https://gitlab.com/gitlab-org/gitaly.git
     - cd gitaly
+    - git checkout $GITALY_SERVER_VERSION
     - mkdir -p build/{darwin-arm64,linux-amd64}
     - asdf install
     - GOOS=darwin GOARCH=arm64 make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment

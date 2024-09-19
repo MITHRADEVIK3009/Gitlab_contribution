@@ -10,6 +10,7 @@ module EE
           secret['vault']['server'] = vault_server(secret) if secret['vault']
           secret['azure_key_vault']['server'] = azure_key_vault_server(secret) if secret['azure_key_vault']
           secret['gcp_secret_manager']['server'] = gcp_secret_manager_server(secret) if secret['gcp_secret_manager']
+
           if ::Feature.enabled?(:ci_akeyless_secret, project) && (secret['akeyless'])
             secret['akeyless']['server'] = akeyless_server(secret)
           end

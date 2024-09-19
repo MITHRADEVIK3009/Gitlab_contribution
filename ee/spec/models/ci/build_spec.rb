@@ -798,16 +798,8 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
             token: '$ID_TOKEN'
           }
         },
-        aws_secret_manager: {
-          PASSWORD_3: {
-            aws_secret_manager: {
-              name: 'my-secret'
-            },
-            token: '$ID_TOKEN'
-          }
-        },
         azure_key_vault: {
-          PASSWORD_4: {
+          PASSWORD_3: {
             azure_key_vault: {
               name: 'my-secret'
             }

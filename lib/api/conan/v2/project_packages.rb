@@ -38,18 +38,23 @@ module API
 
               params do
                 requires :recipe_revision, type: String,
-                  regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_REGEX,
+                  regexp: ::API::Concerns::Packages::Conan::ConanEndpoints::CONAN_REVISION_REGEX,
                   desc: 'Recipe revision', documentation: { example: 'df28fd816be3a119de5ce4d374436b25' }
-                requires :file_name, type: String, regexp: FILE_NAME_REQUIREMENTS, desc: 'Package file name',
-                  values: ::API::Concerns::Packages::ConanEndpoints::CONAN_FILES,
+                requires :file_name, type: String,
+                  regexp: ::API::Concerns::Packages::Conan::ConanEndpoints::FILE_NAME_REQUIREMENTS,
+                  desc: 'Package file name', values: ::API::Concerns::Packages::Conan::ConanEndpoints::CONAN_FILES,
                   documentation: { example: 'conanfile.py' }
-                requires :package_name, type: String, regexp: PACKAGE_COMPONENT_REGEX, desc: 'Package name',
-                  documentation: { example: 'my-package' }
-                requires :package_version, type: String, regexp: PACKAGE_COMPONENT_REGEX, desc: 'Package version',
-                  documentation: { example: '1.0' }
-                requires :package_username, type: String, regexp: CONAN_REVISION_USER_CHANNEL_REGEX,
+                requires :package_name, type: String,
+                  regexp: ::API::Concerns::Packages::Conan::ConanEndpoints::PACKAGE_COMPONENT_REGEX,
+                  desc: 'Package name', documentation: { example: 'my-package' }
+                requires :package_version, type: String,
+                  regexp: ::API::Concerns::Packages::Conan::ConanEndpoints::PACKAGE_COMPONENT_REGEX,
+                  desc: 'Package version', documentation: { example: '1.0' }
+                requires :package_username, type: String,
+                  regexp: ::API::Concerns::Packages::Conan::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
                   desc: 'Package username', documentation: { example: 'my-group+my-project' }
-                requires :package_channel, type: String, regexp: CONAN_REVISION_USER_CHANNEL_REGEX,
+                requires :package_channel, type: String,
+                  regexp: ::API::Concerns::Packages::Conan::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
                   desc: 'Package channel', documentation: { example: 'stable' }
               end
 
@@ -59,7 +64,7 @@ module API
                 :not_found!
               end
             end
-            include ::API::Concerns::Packages::ConanEndpoints
+            include ::API::Concerns::Packages::Conan::ConanEndpoints
           end
         end
       end

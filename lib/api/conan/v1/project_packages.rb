@@ -67,20 +67,22 @@ module API
 
             params do
               requires :package_name, type: String,
-                regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX, desc: 'Package name',
+                regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::PACKAGE_COMPONENT_REGEX,
+                desc: 'Package name',
                 documentation: { example: 'my-package' }
               requires :package_version, type: String,
-                regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX, desc: 'Package version',
+                regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::PACKAGE_COMPONENT_REGEX,
+                desc: 'Package version',
                 documentation: { example: '1.0' }
               requires :package_username, type: String,
-                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
+                regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
                 desc: 'Package username', documentation: { example: 'my-group+my-project' }
               requires :package_channel, type: String,
-                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
+                regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
                 desc: 'Package channel', documentation: { example: 'stable' }
             end
             namespace 'conans/:package_name/:package_version/:package_username/:package_channel',
-              requirements: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_REQUIREMENTS do
+              requirements: ::API::Concerns::Packages::Conan::ConanV1Endpoints::PACKAGE_REQUIREMENTS do
               after_validation do
                 check_username_channel
               end
@@ -307,23 +309,25 @@ module API
 
             params do
               requires :package_name, type: String,
-                regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX, desc: 'Package name',
+                regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::PACKAGE_COMPONENT_REGEX,
+                desc: 'Package name',
                 documentation: { example: 'my-package' }
               requires :package_version, type: String,
-                regexp: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_COMPONENT_REGEX, desc: 'Package version',
+                regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::PACKAGE_COMPONENT_REGEX,
+                desc: 'Package version',
                 documentation: { example: '1.0' }
               requires :package_username, type: String,
-                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
+                regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
                 desc: 'Package username', documentation: { example: 'my-group+my-project' }
               requires :package_channel, type: String,
-                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
+                regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
                 desc: 'Package channel', documentation: { example: 'stable' }
               requires :recipe_revision, type: String,
-                regexp: ::API::Concerns::Packages::ConanEndpoints::CONAN_REVISION_REGEX,
+                regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::CONAN_REVISION_REGEX,
                 desc: 'Conan Recipe Revision', documentation: { example: '0' }
             end
             namespace 'files/:package_name/:package_version/:package_username/:package_channel/:recipe_revision',
-              requirements: ::API::Concerns::Packages::ConanEndpoints::PACKAGE_REQUIREMENTS do
+              requirements: ::API::Concerns::Packages::Conan::ConanV1Endpoints::PACKAGE_REQUIREMENTS do
               before do
                 authenticate_non_get!
               end
@@ -334,12 +338,12 @@ module API
 
               params do
                 requires :file_name, type: String, desc: 'Package file name',
-                  values: ::API::Concerns::Packages::ConanEndpoints::CONAN_FILES,
+                  values: ::API::Concerns::Packages::Conan::ConanV1Endpoints::CONAN_FILES,
                   documentation: { example: 'conanfile.py' }
               end
 
               namespace 'export/:file_name',
-                requirements: ::API::Concerns::Packages::ConanEndpoints::FILE_NAME_REQUIREMENTS do
+                requirements: ::API::Concerns::Packages::Conan::ConanV1Endpoints::FILE_NAME_REQUIREMENTS do
                 desc 'Download recipe files' do
                   detail 'This feature was introduced in GitLab 12.6'
                   success code: 200
@@ -406,11 +410,11 @@ module API
                 requires :package_revision, type: String, desc: 'Conan Package Revision',
                   documentation: { example: '0' }
                 requires :file_name, type: String, desc: 'Package file name',
-                  values: ::API::Concerns::Packages::ConanEndpoints::CONAN_FILES,
+                  values: ::API::Concerns::Packages::Conan::ConanV1Endpoints::CONAN_FILES,
                   documentation: { example: 'conaninfo.txt' }
               end
               namespace 'package/:conan_package_reference/:package_revision/:file_name',
-                requirements: ::API::Concerns::Packages::ConanEndpoints::FILE_NAME_REQUIREMENTS do
+                requirements: ::API::Concerns::Packages::Conan::ConanV1Endpoints::FILE_NAME_REQUIREMENTS do
                 desc 'Download package files' do
                   detail 'This feature was introduced in GitLab 12.5'
                   success code: 200
@@ -471,7 +475,7 @@ module API
               end
             end
 
-            include ::API::Concerns::Packages::ConanEndpoints
+            include ::API::Concerns::Packages::Conan::ConanV1Endpoints
           end
         end
       end

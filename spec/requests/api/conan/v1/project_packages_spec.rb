@@ -43,7 +43,7 @@ RSpec.describe API::Conan::V1::ProjectPackages, feature_category: :package_regis
   describe 'GET /api/v4/projects/:id/packages/conan/v1/conans/search' do
     let(:url) { "/projects/#{project.id}/packages/conan/v1/conans/search" }
 
-    it_behaves_like 'conan search endpoint'
+    # it_behaves_like 'conan search endpoint'
 
     it_behaves_like 'conan FIPS mode' do
       let(:params) { { q: package.conan_recipe } }

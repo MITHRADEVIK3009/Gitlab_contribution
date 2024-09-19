@@ -1,5 +1,91 @@
 # frozen_string_literal: true
 
+RSpec.shared_examples 'conan ping endpoint' do
+  it_behaves_like 'conan FIPS mode' do
+    subject { get api(url) }
+  end
+
+  it 'responds with 200 OK when no token provided' do
+    get api(url)
+
+    expect(response).to have_gitlab_http_status(:ok)
+    expect(response.headers['X-Conan-Server-Capabilities']).to eq("")
+  end
+
+  context 'packages feature disabled' do
+    it 'responds with 404 Not Found' do
+      stub_packages_setting(enabled: false)
+      get api(url)
+
+      expect(response).to have_gitlab_http_status(:not_found)
+    end
+  end
+end
+
+RSpec.shared_examples 'conan search endpoint' do
+  using RSpec::Parameterized::TableSyntax
+
+  subject { json_response['results'] }
+
+  context 'with a public project' do
+    before do
+      project.update!(visibility: 'public')
+
+      # Do not pass the HTTP_AUTHORIZATION header,
+      # in order to test that this public project's packages
+      # are visible to anonymous search.
+      get api(url), params: params
+    end
+
+    context 'returns packages with a matching name' do
+      let(:params) { { q: package.conan_recipe } }
+
+      it { is_expected.to contain_exactly(package.conan_recipe) }
+    end
+
+    context 'returns packages using a * wildcard' do
+      let(:params) { { q: "#{package.name[0, 3]}*" } }
+
+      it { is_expected.to contain_exactly(package.conan_recipe) }
+    end
+
+    context 'does not return non-matching packages' do
+      let(:params) { { q: "foo" } }
+
+      it { is_expected.to be_blank }
+    end
+  end
+
+  context 'with a private project' do
+    let(:params) { { q: "#{package.name[0, 3]}*" } }
+
+    where(:role, :packages_visible) do
+      :maintainer | true
+      :developer  | true
+      :reporter   | true
+      :guest      | false
+      :anonymous  | false
+    end
+
+    with_them do
+      before do
+        project.update!(visibility: 'private')
+        project.team.truncate
+        user.project_authorizations.delete_all
+        project.add_member(user, role) unless role == :anonymous
+
+        get api(url), params: params, headers: headers
+      end
+
+      if params[:packages_visible]
+        it { is_expected.to contain_exactly(package.conan_recipe) }
+      else
+        it { is_expected.to be_blank }
+      end
+    end
+  end
+end
+
 RSpec.shared_examples 'conan authenticate endpoint' do
   subject { get api(url), headers: headers }
 
@@ -223,12 +309,19 @@ RSpec.shared_examples 'empty recipe for not found package' do
     let(:presenter) { double('::Packages::Conan::PackagePresenter') }
 
     before do
-      allow(::Packages::Conan::PackagePresenter).to receive(:new).with(package, user, package.project, any_args)
-                                                                 .and_return(presenter)
+      allow(::Packages::Conan::PackagePresenter).to receive(:new)
+                                                      .with(package, user, package.project, any_args)
+                                                      .and_return(presenter)
     end
 
     it 'returns not found' do
-      allow(::Packages::Conan::PackagePresenter).to receive(:new).with(nil, user, project, any_args).and_return(presenter)
+      allow(::Packages::Conan::PackagePresenter).to receive(:new)
+                                                      .with(
+                                                        nil,
+                                                        user,
+                                                        project,
+                                                        any_args
+                                                      ).and_return(presenter)
       allow(presenter).to receive(:recipe_snapshot) { {} }
       allow(presenter).to receive(:package_snapshot) { {} }
 

@@ -6,7 +6,7 @@ FactoryBot.define do
     sequence(:name) { |n| "package-#{n}" }
     version { '1.0.0' }
 
-    conan_metadatum
+    association :conan_metadatum, factory: :conan_metadatum
 
     transient do
       without_package_files { false }

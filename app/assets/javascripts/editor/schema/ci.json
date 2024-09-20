@@ -909,6 +909,9 @@
           "dependencies": {
             "gcp_secret_manager": [
               "token"
+            ],
+            "aws_secret_manager": [
+              "token"
             ]
           },
           "additionalProperties": false

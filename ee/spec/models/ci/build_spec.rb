@@ -964,9 +964,9 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
                   name: 'my-secret-2'
                 },
                 token: '$ID_TOKEN'
-                }
               }
-            end
+            }
+          end
 
           let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
 

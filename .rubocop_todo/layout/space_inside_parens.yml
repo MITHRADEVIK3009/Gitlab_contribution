@@ -11,8 +11,6 @@ Layout/SpaceInsideParens:
     - 'spec/lib/bitbucket_server/representation/comment_spec.rb'
     - 'spec/lib/bulk_imports/common/pipelines/lfs_objects_pipeline_spec.rb'
     - 'spec/lib/bulk_imports/groups/pipelines/namespace_settings_pipeline_spec.rb'
-    - 'spec/lib/error_tracking/sentry_client/projects_spec.rb'
-    - 'spec/lib/error_tracking/sentry_client/repo_spec.rb'
     - 'spec/lib/feature/gitaly_spec.rb'
     - 'spec/lib/gitlab/app_text_logger_spec.rb'
     - 'spec/lib/gitlab/auth/o_auth/auth_hash_spec.rb'

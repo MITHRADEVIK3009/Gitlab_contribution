@@ -9,15 +9,6 @@
 <%     "#{feature_category.humanize}" %>
 <%   end %>
 <% end %>
-<% def enabled_link(ability) %>
-<%   return unless ability[:feature_flag_enabled_milestone] || ability[:feature_flag_enabled_mr] %>
-<%   return "GitLab #{ability[:feature_flag_enabled_milestone]}" unless ability[:feature_flag_enabled_mr] %>
-<%   "GitLab [#{ability[:feature_flag_enabled_milestone]}](#{ability[:feature_flag_enabled_mr]})" %>
-<% end %>
-<% def feature_flag(ability) %>
-<%   return unless ability[:feature_flag] %>
-<%   "`#{ability[:feature_flag]}`" %>
-<% end %>
 <% def scope(ability) %>
 <%   scopes = [] %>
 <%   scopes << 'Group' if ability[:group_ability]%>

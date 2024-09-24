@@ -844,8 +844,6 @@ class Group < Namespace
   end
 
   def find_or_initialize_integration(integration)
-    return if disabled_integrations.include?(integration)
-
     Integration.find_or_initialize_non_project_specific_integration(integration, group_id: id)
   end
 

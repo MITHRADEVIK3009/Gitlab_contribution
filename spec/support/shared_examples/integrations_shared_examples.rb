@@ -204,7 +204,7 @@ RSpec.shared_examples 'set up a group integration' do |endpoint:, integration:|
     expect(response).to have_gitlab_http_status(:ok)
     expect(json_response['slug']).to eq(dashed_integration)
 
-    current_integration = group.integrations.first
+    current_integration = group.integrations.by_name(integration).first
     expect(current_integration).to have_attributes(integration_attrs)
     expect(json_response['properties'].keys).to match_array(current_integration.api_field_names)
     expect(json_response['properties'].keys).not_to include(*current_integration.secret_fields)
@@ -218,7 +218,7 @@ RSpec.shared_examples 'set up a group integration' do |endpoint:, integration:|
 
       put url, params: flipped_attrs
       expect(response).to have_gitlab_http_status(:ok)
-      expect(group.integrations.first).to have_attributes(flipped_attrs)
+      expect(group.integrations.by_name(integration).first).to have_attributes(flipped_attrs)
     end
   end
 
@@ -254,20 +254,6 @@ RSpec.shared_examples 'set up a group integration' do |endpoint:, integration:|
       expect(response).to have_gitlab_http_status(:bad_request)
     end
   end
-
-  context 'when an integration is disabled at the group-level' do
-    before do
-      allow_next_found_instance_of(Group) do |group|
-        allow(group).to receive(:disabled_integrations).and_return([integration])
-      end
-    end
-
-    it 'returns bad request' do
-      put url, params: integration_attrs
-
-      expect(response).to have_gitlab_http_status(:bad_request)
-    end
-  end
 end
 
 RSpec.shared_examples 'disable a group integration' do |endpoint:, integration:|
@@ -278,7 +264,7 @@ RSpec.shared_examples 'disable a group integration' do |endpoint:, integration:|
   end
 
   before do
-    create(integration_factory, :group, group: group)
+    group_integrations_map[integration].activate!
   end
 
   it "deletes #{integration}" do
@@ -300,7 +286,7 @@ end
 RSpec.shared_examples 'get a group integration settings' do |endpoint:, integration:|
   include_context 'with integration'
 
-  let!(:initialized_integration) { create(integration_factory, :group, group: group) }
+  let!(:initialized_integration) { group_integrations_map[integration] }
 
   let_it_be(:group2) do
     create(:group)
@@ -316,69 +302,54 @@ RSpec.shared_examples 'get a group integration settings' do |endpoint:, integrat
     initialized_integration.save!
   end
 
+  def activate_integration!
+    return initialized_integration.activate! unless initialized_integration.is_a?(::Integrations::Prometheus)
+
+    # Integrations::Prometheus sets `#active` itself within a `before_save`:
+    initialized_integration.manual_configuration = true
+    initialized_integration.save!
+  end
+
   it 'returns authentication error when unauthenticated' do
     get api("/groups/#{group.id}/#{endpoint}/#{dashed_integration}")
     expect(response).to have_gitlab_http_status(:unauthorized)
   end
 
-  it "returns all properties of active integration #{integration}, except password fields" do
-    group.add_owner(user)
-    get api("/groups/#{group.id}/#{endpoint}/#{dashed_integration}", user)
-
-    expect(initialized_integration).to be_active
-    expect(response).to have_gitlab_http_status(:ok)
-
-    if dashed_integration == 'slack'
-      slack_group_integration_api_field_name = %w[username channel notify_only_broken_pipelines branches_to_be_notified
-        labels_to_be_notified labels_to_be_notified_behavior push_channel issue_channel confidential_issue_channel
-        merge_request_channel note_channel confidential_note_channel tag_push_channel pipeline_channel
-        wiki_page_channel deployment_channel incident_channel vulnerability_channel alert_channel
-        group_mention_channel group_confidential_mention_channel]
-      expect(json_response['properties'].keys).to match_array(slack_group_integration_api_field_name)
-    else
-      expect(json_response['properties'].keys).to match_array(integration_instance.api_field_names)
+  context 'when the integration is active' do
+    before do
+      group.add_owner(user)
+      activate_integration!
     end
 
-    expect(json_response['properties'].keys).not_to include(*integration_instance.secret_fields)
+    it "returns all properties of active integration #{integration}, except password fields" do
+      get api("/groups/#{group.id}/#{endpoint}/#{dashed_integration}", user)
+
+      expect(initialized_integration).to be_active
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response['properties'].keys).to match_array(initialized_integration.api_field_names)
+      expect(json_response['properties'].keys).not_to include(*initialized_integration.secret_fields)
+    end
   end
 
-  it "returns all properties of inactive integration #{integration}, except password fields" do
-    deactive_integration!
-    group.add_owner(user)
-    get api("/groups/#{group.id}/#{endpoint}/#{dashed_integration}", user)
-
-    expect(initialized_integration).not_to be_active
-    expect(response).to have_gitlab_http_status(:ok)
-
-    if dashed_integration == 'slack'
-      slack_group_integration_api_field_name = %w[username channel notify_only_broken_pipelines branches_to_be_notified
-        labels_to_be_notified labels_to_be_notified_behavior push_channel issue_channel confidential_issue_channel
-        merge_request_channel note_channel confidential_note_channel tag_push_channel pipeline_channel
-        wiki_page_channel deployment_channel incident_channel vulnerability_channel alert_channel
-        group_mention_channel group_confidential_mention_channel]
-      expect(json_response['properties'].keys).to match_array(slack_group_integration_api_field_name)
-    else
-      expect(json_response['properties'].keys).to match_array(integration_instance.api_field_names)
+  context 'when the integration is not active' do
+    before do
+      group.add_owner(user)
+      deactive_integration!
     end
 
-    expect(json_response['properties'].keys).not_to include(*integration_instance.secret_fields)
+    it "returns all properties of inactive integration #{integration}, except password fields" do
+      get api("/groups/#{group.id}/#{endpoint}/#{dashed_integration}", user)
+
+      expect(initialized_integration).not_to be_active
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response['properties'].keys).to match_array(initialized_integration.api_field_names)
+      expect(json_response['properties'].keys).not_to include(*initialized_integration.secret_fields)
+    end
   end
 
   it "returns not found if integration does not exist" do
     group2.add_owner(user)
     get api("/groups/#{group2.id}/#{endpoint}/#{dashed_integration}", user)
-
-    expect(response).to have_gitlab_http_status(:not_found)
-    expect(json_response['message']).to eq('404 Integration Not Found')
-  end
-
-  it "returns not found if integration exists but is in `Group#disabled_integrations`" do
-    expect_next_found_instance_of(Group) do |group|
-      expect(group).to receive(:disabled_integrations).at_least(:once).and_return([integration])
-    end
-
-    group.add_owner(user)
-    get api("/groups/#{group.id}/#{endpoint}/#{dashed_integration}", user)
 
     expect(response).to have_gitlab_http_status(:not_found)
     expect(json_response['message']).to eq('404 Integration Not Found')

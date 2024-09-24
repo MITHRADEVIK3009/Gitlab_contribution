@@ -29,6 +29,12 @@ RSpec.describe API::Integrations, feature_category: :integrations do
     create(:group, :public)
   end
 
+  let_it_be(:group_integrations_map) do
+    available_integration_names.index_with do |name|
+      create(integration_factory(name), :inactive, group: group, project: nil)
+    end
+  end
+
   %w[integrations services].each do |endpoint|
     describe "GET /projects/:id/#{endpoint}" do
       it 'returns authentication error when unauthenticated' do
@@ -53,39 +59,6 @@ RSpec.describe API::Integrations, feature_category: :integrations do
             expect(json_response).to be_an Array
             expect(json_response.count).to eq(1)
             expect(json_response.first['slug']).to eq('prometheus')
-            expect(response).to match_response_schema('public_api/v4/integrations')
-          end
-        end
-      end
-    end
-
-    describe "GET /groups/:id/#{endpoint}" do
-      it 'returns authentication error when unauthenticated' do
-        get api("/groups/#{group.id}/#{endpoint}")
-
-        expect(response).to have_gitlab_http_status(:unauthorized)
-      end
-
-      it "returns error when authenticated but user is not a group owner" do
-        group.add_developer(user4)
-        get api("/groups/#{group.id}/#{endpoint}", user4)
-
-        expect(response).to have_gitlab_http_status(:forbidden)
-      end
-
-      context 'with integrations' do
-        let!(:active_integration) { create(:emails_on_push_integration, group: group, active: true, project: nil) }
-        let!(:integration) { create(:custom_issue_tracker_integration, group: group, active: false, project: nil) }
-
-        it "returns a list of all active integrations" do
-          group.add_owner(user3)
-          get api("/groups/#{group.id}/#{endpoint}", user3)
-
-          aggregate_failures 'expect successful response with all active integrations' do
-            expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response).to be_an Array
-            expect(json_response.count).to eq(1)
-            expect(json_response.first['slug']).to eq('emails-on-push')
             expect(response).to match_response_schema('public_api/v4/integrations')
           end
         end
@@ -118,38 +91,6 @@ RSpec.describe API::Integrations, feature_category: :integrations do
 
       describe "GET /projects/:id/#{endpoint}/#{integration.dasherize}" do
         it_behaves_like 'get an integration settings', endpoint: endpoint, integration: integration
-      end
-    end
-
-    where(:integration) do
-      # You cannot create a GitLab for Slack app. You must install the app from the GitLab UI.
-      unavailable_integration_names = [
-        Integrations::GitlabSlackApplication.to_param,
-        Integrations::Zentao.to_param,
-        Integrations::AppleAppStore.to_param,
-        Integrations::GooglePlay.to_param,
-        Integrations::Jenkins.to_param,
-        Integrations::Prometheus.to_param,
-        Integrations::Github.to_param
-      ]
-
-      names = Integration.available_integration_names(include_instance_specific: false)
-      names.reject { |name| name.in?(unavailable_integration_names) }
-    end
-
-    with_them do
-      integration = params[:integration]
-
-      describe "PUT /groups/:id/#{endpoint}/#{integration.dasherize}" do
-        it_behaves_like 'set up a group integration', endpoint: endpoint, integration: integration
-      end
-
-      describe "DELETE /groups/:id/#{endpoint}/#{integration.dasherize}" do
-        it_behaves_like 'disable a group integration', endpoint: endpoint, integration: integration
-      end
-
-      describe "GET /groups/:id/#{endpoint}/#{integration.dasherize}" do
-        it_behaves_like 'get a group integration settings', endpoint: endpoint, integration: integration
       end
     end
 
@@ -506,6 +447,70 @@ RSpec.describe API::Integrations, feature_category: :integrations do
 
     def assert_secret_fields_filtered(response_keys, integration)
       expect(response_keys).not_to include(*integration.secret_fields)
+    end
+  end
+
+  'integrations'.tap do |endpoint|
+    describe "GET /groups/:id/#{endpoint}" do
+      it 'returns authentication error when unauthenticated' do
+        get api("/groups/#{group.id}/#{endpoint}")
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+
+      it "returns error when authenticated but user is not a group owner" do
+        group.add_developer(user4)
+        get api("/groups/#{group.id}/#{endpoint}", user4)
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+
+      context 'with integrations' do
+        it "returns a list of all active integrations" do
+          group.add_owner(user3)
+          get api("/groups/#{group.id}/#{endpoint}", user3)
+
+          aggregate_failures 'expect successful response with all active integrations' do
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response).to be_an Array
+            expect(json_response.count).to eq(1)
+            expect(json_response.first['slug']).to eq('prometheus')
+            expect(response).to match_response_schema('public_api/v4/integrations')
+          end
+        end
+      end
+    end
+
+    where(:integration) do
+      # You cannot create a GitLab for Slack app. You must install the app from the GitLab UI.
+      unavailable_integration_names = [
+        Integrations::GitlabSlackApplication.to_param,
+        Integrations::Zentao.to_param,
+        Integrations::AppleAppStore.to_param,
+        Integrations::GooglePlay.to_param,
+        Integrations::Jenkins.to_param,
+        Integrations::Prometheus.to_param,
+        Integrations::Github.to_param
+      ]
+
+      names = Integration.available_integration_names(include_instance_specific: false)
+      names.reject { |name| name.in?(unavailable_integration_names) }
+    end
+
+    with_them do
+      integration = params[:integration]
+
+      describe "PUT /groups/:id/#{endpoint}/#{integration.dasherize}" do
+        it_behaves_like 'set up a group integration', endpoint: endpoint, integration: integration
+      end
+
+      describe "DELETE /groups/:id/#{endpoint}/#{integration.dasherize}" do
+        it_behaves_like 'disable a group integration', endpoint: endpoint, integration: integration
+      end
+
+      describe "GET /groups/:id/#{endpoint}/#{integration.dasherize}" do
+        it_behaves_like 'get a group integration settings', endpoint: endpoint, integration: integration
+      end
     end
   end
 

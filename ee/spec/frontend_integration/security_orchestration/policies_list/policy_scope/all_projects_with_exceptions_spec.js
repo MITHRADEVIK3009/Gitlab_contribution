@@ -122,7 +122,7 @@ const defaultRequestHandlers = {
   linkedSppItemsResponse: mockLinkedSppItemsResponse(),
 };
 
-describe('Policies List all projects without exceptions', () => {
+describe('Policies List all projects without exceptions policy scope', () => {
   let wrapper;
   let requestHandlers;
 

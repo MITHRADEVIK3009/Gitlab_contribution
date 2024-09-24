@@ -486,14 +486,10 @@ RSpec.describe API::Integrations, feature_category: :integrations do
       unavailable_integration_names = [
         Integrations::GitlabSlackApplication.to_param,
         Integrations::Zentao.to_param,
-        Integrations::AppleAppStore.to_param,
-        Integrations::GooglePlay.to_param,
-        Integrations::Jenkins.to_param,
-        Integrations::Prometheus.to_param,
-        Integrations::Github.to_param
+        Integrations::Prometheus.to_param
       ]
 
-      names = Integration.available_integration_names(include_instance_specific: false)
+      names = Integration.available_integration_names(include_instance_specific: false, include_project_specific: false)
       names.reject { |name| name.in?(unavailable_integration_names) }
     end
 

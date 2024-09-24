@@ -630,6 +630,12 @@ RSpec.describe Ci::Processable, feature_category: :continuous_integration do
       end
     end
 
+    context 'when job has no metadata' do
+      subject { build(:ci_build, :manual) }
+
+      it { expect(subject.manual_confirmation_message).to be_nil }
+    end
+
     context 'when job is not manual' do
       subject { build(:ci_build) }
 

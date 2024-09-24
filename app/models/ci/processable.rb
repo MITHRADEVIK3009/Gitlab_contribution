@@ -256,7 +256,7 @@ module Ci
     end
 
     def manual_confirmation_message
-      metadata.manual_confirmation_message if manual_job?
+      metadata.manual_confirmation_message if manual_job? && metadata
     end
 
     private

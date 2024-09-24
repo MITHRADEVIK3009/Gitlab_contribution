@@ -27,6 +27,12 @@ module Vulnerabilities
         solution: @params[:vulnerability][:solution]
       )
 
+      unless validate_quota!
+        return ServiceResponse.error(
+          message: "Vulnerability count has passed its limit. Vulnerabilities cannot be created."
+        )
+      end
+
       response = nil
       Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
         %w[
@@ -35,7 +41,11 @@ module Vulnerabilities
           vulnerability_occurrences
           vulnerability_occurrence_identifiers
           vulnerability_reads
+          vulnerability_identifiers
+          project_settings
+          project_statistics
           vulnerability_scanners
+          vulnerability_identifiers
         ], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/476175'
       ) do
         response = Vulnerability.transaction do

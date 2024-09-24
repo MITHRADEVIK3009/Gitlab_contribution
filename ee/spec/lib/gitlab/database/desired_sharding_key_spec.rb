@@ -61,6 +61,9 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
         'vulnerability_occurrence_pipelines' => {
           'vulnerability_occurrences' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/475058'
         },
+        'vulnerability_issue_links' => {
+          'vulnerabilities' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/475058'
+        },
         'vulnerability_finding_evidences' => {
           'vulnerability_occurrences' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/480344'
         },
@@ -76,17 +79,9 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
         'vulnerability_merge_request_links' => {
           'vulnerabilities' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/480344'
         },
-        'dast_site_validations' => {
-          'dast_site_tokens' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/474985'
-        },
-        'dast_scanner_profiles_builds' => {
-          'dast_scanner_profiles' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/479866'
-        },
         'sbom_occurrences_vulnerabilities' => {
-          'vulnerabilities' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/475058'
-        },
-        'dast_site_profiles_builds' => {
-          'dast_site_profiles' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/477706'
+          'vulnerabilities' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/475058',
+          'sbom_occurrences' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/475058'
         }
       }
     end
@@ -96,11 +91,14 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
         .each do |entry|
           entry.desired_sharding_key.each do |desired_column, details|
             table = entry.table_name
+            next if Gitlab::Database::PostgresPartition.partition_exists?(table)
+
             connection = Gitlab::Database.schemas_to_base_models[entry.gitlab_schema].first.connection
             sharding_key = desired_column
             parent = details['backfill_via']['parent']
             foreign_key = parent['foreign_key']
             parent_table = parent['table']
+            parent_table_primary_key = parent['table_primary_key'] || 'id'
             parent_sharding_key = parent['sharding_key']
 
             connection.execute("ALTER TABLE #{table} ADD COLUMN IF NOT EXISTS #{sharding_key} bigint")
@@ -111,7 +109,7 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
               EXPLAIN UPDATE #{table}
               SET #{sharding_key} = #{parent_table}.#{parent_sharding_key}
                 FROM #{parent_table}
-              WHERE #{table}.#{foreign_key} = #{parent_table}.id
+              WHERE #{table}.#{foreign_key} = #{parent_table}.#{parent_table_primary_key}
               SQL
             end
           end

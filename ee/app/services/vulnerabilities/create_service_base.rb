@@ -18,8 +18,14 @@ module Vulnerabilities
 
     attr_reader :project, :original_archived_value, :original_traversal_ids_value
 
+    delegate :vulnerability_quota, to: :project, private: true
+
     def authorized?
       can?(@author, :admin_vulnerability, @project)
+    end
+
+    def validate_quota!
+      vulnerability_quota.validate!
     end
 
     def location_fingerprint(_location_hash)
@@ -40,7 +46,6 @@ module Vulnerabilities
           description
                  state
                  severity
-                 confidence
                  detected_at
                  confirmed_at
                  resolved_at
@@ -123,7 +128,6 @@ module Vulnerabilities
         vulnerability: vulnerability,
         name: vulnerability.title,
         severity: vulnerability.severity,
-        confidence: vulnerability.confidence,
         report_type: vulnerability.report_type,
         project_fingerprint: Digest::SHA1.hexdigest(identifiers.first.name),
         location: location,

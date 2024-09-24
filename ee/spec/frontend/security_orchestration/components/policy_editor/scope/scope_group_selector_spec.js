@@ -20,6 +20,7 @@ describe('ScopeGroupSelector', () => {
     wrapper = shallowMountExtended(ScopeGroupSelector, {
       propsData: {
         groupFullPath: 'gitlab-org',
+        fullPath: 'gitlab-org',
         groups: { including: [] },
         ...propsData,
       },
@@ -36,6 +37,7 @@ describe('ScopeGroupSelector', () => {
 
       expect(findExceptionTypeSelector().exists()).toBe(true);
       expect(findGroupsDropdown().exists()).toBe(true);
+      expect(findGroupsDropdown().props('includeDescendants')).toBe(true);
     });
   });
 
@@ -152,7 +154,7 @@ describe('ScopeGroupSelector', () => {
     it('emits error when groups loading fails', () => {
       createComponent();
 
-      findGroupsDropdown().vm.$emit('projects-query-error');
+      findGroupsDropdown().vm.$emit('linked-items-query-error');
 
       expect(wrapper.emitted('error')).toEqual([['Failed to load groups']]);
     });
@@ -167,9 +169,29 @@ describe('ScopeGroupSelector', () => {
 
       expect(wrapper.emitted('error')).toEqual([['Failed to load projects']]);
     });
+
+    it('does not render initial error state for a dropdown', () => {
+      createComponent();
+      expect(findGroupsDropdown().props('state')).toBe(true);
+    });
+
+    it('renders error state for a dropdown when form is dirty', () => {
+      createComponent({
+        isDirty: true,
+      });
+      expect(findGroupsDropdown().props('state')).toBe(false);
+    });
   });
 
   describe('exception type', () => {
+    it('does not render exception list box when there are no groups', async () => {
+      createComponent();
+
+      await findGroupsDropdown().vm.$emit('loaded', []);
+
+      expect(findExceptionTypeSelector().exists()).toBe(false);
+    });
+
     it('should select exception type EXCEPT_PROJECTS', () => {
       createComponent();
 

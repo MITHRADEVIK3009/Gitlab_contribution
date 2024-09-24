@@ -14,7 +14,7 @@ import { convertObjectPropsToSnakeCase } from '~/lib/utils/common_utils';
 import download from '~/lib/utils/downloader';
 import { visitUrl } from '~/lib/utils/url_utility';
 import UsersCache from '~/lib/utils/users_cache';
-import { __, s__ } from '~/locale';
+import { s__ } from '~/locale';
 import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completion_response.subscription.graphql';
 import aiResolveVulnerability from '../graphql/ai_resolve_vulnerability.mutation.graphql';
 import {
@@ -43,14 +43,6 @@ export const EXPLAIN_VULNERABILITY_AI_ACTION = {
   action: 'explain-vulnerability',
   icon: 'tanuki-ai',
   category: 'primary',
-};
-
-export const CREATE_MR_AI_ACTION_DEPRECATED = {
-  ...CREATE_MR_AI_ACTION,
-  badge: __('Experiment'),
-  tooltip: s__(
-    'AI|This is an experiment feature that uses AI to provide recommendations for resolving this vulnerability. Use this feature with caution.',
-  ),
 };
 
 export const CLIENT_SUBSCRIPTION_ID = uuidv4();
@@ -98,7 +90,7 @@ export default {
       }
 
       if (this.glAbilities.resolveVulnerabilityWithAi) {
-        buttons.push(CREATE_MR_AI_ACTION_DEPRECATED);
+        buttons.push(CREATE_MR_AI_ACTION);
       }
 
       if (this.glAbilities.explainVulnerabilityWithAi) {
@@ -178,6 +170,7 @@ export default {
   },
   apollo: {
     $subscribe: {
+      // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
       aiCompletionResponse: {
         query: aiResponseSubscription,
         skip: true, // We manually start and stop the subscription.
@@ -382,9 +375,11 @@ export default {
           :loading="isProcessingAction"
           :show-download-patch="canDownloadPatch"
           :show-create-merge-request="canCreateMergeRequest"
-          :show-resolve-with-ai="glAbilities.resolveVulnerabilityWithAi"
-          :show-explain-with-ai="glAbilities.explainVulnerabilityWithAi"
+          :resolve-with-ai-ability="glAbilities.resolveVulnerabilityWithAi"
+          :explain-with-ai-ability="glAbilities.explainVulnerabilityWithAi"
+          :ai-explanation-available="vulnerability.aiExplanationAvailable"
           :ai-resolution-available="vulnerability.aiResolutionAvailable"
+          :ai-resolution-enabled="vulnerability.aiResolutionEnabled"
           @create-merge-request="createMergeRequest"
           @download-patch="downloadPatch"
           @explain-vulnerability="explainVulnerability"

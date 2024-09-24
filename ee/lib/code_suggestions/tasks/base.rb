@@ -5,14 +5,15 @@ module CodeSuggestions
     class Base
       AI_GATEWAY_CONTENT_SIZE = 100_000
 
-      def initialize(params: {}, unsafe_passthrough_params: {})
+      def initialize(params: {}, unsafe_passthrough_params: {}, current_user: nil)
         @feature_setting = ::Ai::FeatureSetting.find_by_feature(feature_setting_name)
         @params = params
         @unsafe_passthrough_params = unsafe_passthrough_params
+        @current_user = current_user
       end
 
-      def self.base_url
-        Gitlab::AiGateway.url
+      def base_url
+        feature_setting&.base_url || Gitlab::AiGateway.url
       end
 
       def self_hosted?
@@ -28,7 +29,7 @@ module CodeSuggestions
       end
 
       def endpoint
-        "#{self.class.base_url}/v2/code/#{endpoint_name}"
+        "#{base_url}/v2/code/#{endpoint_name}"
       end
 
       def body
@@ -41,7 +42,7 @@ module CodeSuggestions
 
       private
 
-      attr_reader :params, :unsafe_passthrough_params, :feature_setting
+      attr_reader :params, :unsafe_passthrough_params, :feature_setting, :current_user
 
       def endpoint_name
         raise NotImplementedError

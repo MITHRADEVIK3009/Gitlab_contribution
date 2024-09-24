@@ -128,7 +128,13 @@ export default {
     },
   },
   mixins: [glFeatureFlagMixin()],
-  inject: ['existingPolicy', 'namespacePath', 'rootNamespacePath', 'namespaceType'],
+  inject: [
+    'assignedPolicyProject',
+    'existingPolicy',
+    'namespacePath',
+    'rootNamespacePath',
+    'namespaceType',
+  ],
   props: {
     policyScope: {
       type: Object,
@@ -174,8 +180,14 @@ export default {
     };
   },
   computed: {
+    assignedPolicyProjectPath() {
+      return this.isGroupLevel ? this.assignedPolicyProject?.fullPath || '' : this.namespacePath;
+    },
     showPolicyGroupScope() {
-      return this.glFeatures.policyGroupScope;
+      return (
+        this.glFeatures.policyGroupScope ||
+        (this.glFeatures.policyGroupScopeProject && this.hasMultipleProjectsLinked)
+      );
     },
     scopeItems() {
       return [
@@ -396,6 +408,7 @@ export default {
                   title: $options.i18n.defaultModePopover,
                   disabled: !disableScopeSelector,
                 }"
+                fluid-width
                 data-testid="project-scope-type"
                 :items="scopeItems"
                 :selected="selectedProjectScopeType"
@@ -431,10 +444,12 @@ export default {
               <scope-group-selector
                 v-if="showScopeGroupSelector && showPolicyGroupScope"
                 class="gl-basis-full"
+                :is-dirty="isFormDirty"
                 :exception-type="selectedExceptionType"
                 :groups="groups"
                 :projects="projects"
                 :disabled="disableScopeSelector"
+                :full-path="assignedPolicyProjectPath"
                 :group-full-path="rootNamespacePath"
                 @select-exception-type="selectExceptionType"
                 @changed="setSelectedItems"
@@ -442,6 +457,7 @@ export default {
               <scope-project-selector
                 v-if="showGroupProjectsDropdown"
                 :disabled="disableScopeSelector"
+                :is-dirty="isFormDirty"
                 :exception-type="selectedExceptionType"
                 :projects="projects"
                 :group-full-path="groupProjectsFullPath"

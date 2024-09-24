@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Creating a self-hosted model', feature_category: :custom_models do
+RSpec.describe 'Creating a self-hosted model', feature_category: :"self-hosted_models" do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:admin) }
@@ -64,7 +64,7 @@ RSpec.describe 'Creating a self-hosted model', feature_category: :custom_models 
         post_graphql_mutation(mutation, current_user: current_user)
 
         expect(mutation_response['selfHostedModel']).to be(nil)
-        expect(mutation_response['errors']).to include("Validation failed: Name can't be blank")
+        expect(mutation_response['errors']).to include("Name can't be blank")
       end
 
       it 'does not create a self-hosted model' do

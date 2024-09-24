@@ -18,7 +18,8 @@ module AppSec
           return ServiceResponse.error(message: _('Insufficient permissions')) unless allowed?
 
           ApplicationRecord.transaction do
-            @dast_site = ::AppSec::Dast::Sites::FindOrCreateService.new(project, current_user).execute!(url: target_url)
+            @dast_site = ::AppSec::Dast::Sites::FindOrCreateService.new(project,
+              current_user).execute!(url: target_url)
             params.merge!(project: project, dast_site: dast_site, name: name).compact!
 
             @dast_site_validation = find_existing_dast_site_validation
@@ -27,9 +28,10 @@ module AppSec
             @dast_site_profile = DastSiteProfile.create!(params.except(:request_headers, :auth_password))
             create_secret_variable!(::Dast::SiteProfileSecretVariable::PASSWORD, params[:auth_password])
             create_secret_variable!(::Dast::SiteProfileSecretVariable::REQUEST_HEADERS, params[:request_headers])
+          end
 
+          if @dast_site_profile
             create_audit_event
-
             ServiceResponse.success(payload: dast_site_profile)
           end
         rescue Rollback => e

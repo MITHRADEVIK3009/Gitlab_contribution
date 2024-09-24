@@ -285,6 +285,7 @@ module ApplicationSettingImplementation
         group_projects_api_limit: 600,
         group_shared_groups_api_limit: 60,
         groups_api_limit: 200,
+        create_organization_api_limit: 10,
         project_api_limit: 400,
         project_invited_groups_api_limit: 60,
         projects_api_limit: 2000,
@@ -295,7 +296,8 @@ module ApplicationSettingImplementation
         ai_action_api_rate_limit: 160,
         code_suggestions_api_rate_limit: 60,
         require_personal_access_token_expiry: true,
-        pages_extra_deployments_default_expiry_seconds: 86400
+        pages_extra_deployments_default_expiry_seconds: 86400,
+        scan_execution_policies_action_limit: 10
       }.tap do |hsh|
         hsh.merge!(non_production_defaults) unless Rails.env.production?
       end

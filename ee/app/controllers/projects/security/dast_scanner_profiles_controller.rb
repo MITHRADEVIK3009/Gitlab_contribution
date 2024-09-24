@@ -12,13 +12,14 @@ module Projects
       feature_category :dynamic_application_security_testing
       urgency :low
 
-      def new
-      end
+      def new; end
 
       def edit
         @scanner_profile = @project
           .dast_scanner_profiles
           .find(params[:id])
+
+        render_404 unless @scanner_profile&.can_edit_profile?(current_user)
       end
     end
   end

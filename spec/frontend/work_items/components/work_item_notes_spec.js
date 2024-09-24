@@ -143,7 +143,9 @@ describe('WorkItemNotes component', () => {
   });
 
   describe('when notes have been loaded', () => {
-    it('does not render skeleton loader', () => {
+    it('does not render skeleton loader', async () => {
+      await waitForPromises();
+
       expect(findNotesLoading().exists()).toBe(true);
     });
 
@@ -153,7 +155,7 @@ describe('WorkItemNotes component', () => {
         after: undefined,
         fullPath: 'test-path',
         iid: '1',
-        pageSize: 30,
+        pageSize: 20,
       });
       expect(findAllSystemNotes()).toHaveLength(mockNotesWidgetResponse.discussions.nodes.length);
     });

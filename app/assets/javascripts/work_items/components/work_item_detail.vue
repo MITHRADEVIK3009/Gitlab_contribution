@@ -202,6 +202,7 @@ export default {
         },
       },
     },
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     allowedChildTypes: {
       query: getAllowedWorkItemChildTypes,
       variables() {
@@ -213,10 +214,7 @@ export default {
         return !this.workItem?.id;
       },
       update(data) {
-        return (
-          findHierarchyWidgetDefinition(data.workItem.workItemType.widgetDefinitions)
-            ?.allowedChildTypes?.nodes || []
-        );
+        return findHierarchyWidgetDefinition(data.workItem)?.allowedChildTypes?.nodes || [];
       },
     },
   },
@@ -370,7 +368,7 @@ export default {
       return !isEmpty(this.workItem);
     },
     isGroupWorkItem() {
-      return this.modalIsGroup ?? this.workItem.namespace?.id.includes(TYPENAME_GROUP);
+      return Boolean(this.modalIsGroup ?? this.workItem.namespace?.id.includes(TYPENAME_GROUP));
     },
   },
   mounted() {
@@ -426,9 +424,6 @@ export default {
     setEmptyState() {
       this.error = this.$options.i18n.fetchError;
       document.title = s__('404|Not found');
-    },
-    updateHasNotes() {
-      this.$emit('has-notes');
     },
     updateUrl(modalWorkItem) {
       updateHistory({
@@ -680,6 +675,7 @@ export default {
                 :work-item-id="workItem.id"
                 :work-item-iid="workItem.iid"
                 :update-in-progress="updateInProgress"
+                :without-heading-anchors="isDrawer"
                 @updateWorkItem="updateWorkItem"
                 @updateDraft="updateDraft('description', $event)"
                 @cancelEditing="cancelEditing"
@@ -759,7 +755,6 @@ export default {
               class="gl-pt-5"
               :use-h2="!isModal"
               @error="updateError = $event"
-              @has-notes="updateHasNotes"
               @openReportAbuse="openReportAbuseModal"
             />
           </div>

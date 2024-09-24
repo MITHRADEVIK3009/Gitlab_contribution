@@ -99,6 +99,12 @@ module EE
         @subject.feature_available?(:security_dashboard)
       end
 
+      condition(:security_scans_api_enabled, scope: :subject) do
+        # We use free_access? to check that the backend is globally availabile
+        security_scans_service.free_access? &&
+          @subject.licensed_feature_available?(:security_scans_api)
+      end
+
       condition(:coverage_fuzzing_enabled, scope: :subject) do
         @subject.feature_available?(:coverage_fuzzing)
       end
@@ -334,6 +340,7 @@ module EE
 
       rule { can?(:reporter_access) }.policy do
         enable :admin_issue_board
+        enable :read_product_analytics
       end
 
       rule { monitor_disabled }.policy do
@@ -350,9 +357,9 @@ module EE
         enable :admin_issue_board
         enable :admin_feature_flags_issue_links
         enable :read_project_audit_events
-        enable :read_product_analytics
         enable :create_workspace
         enable :enable_continuous_vulnerability_scans
+        enable :read_project_security_exclusions
       end
 
       rule { can?(:reporter_access) & iterations_available }.policy do
@@ -399,6 +406,10 @@ module EE
 
       rule { security_dashboard_enabled & can?(:developer_access) }.policy do
         enable :read_security_resource
+      end
+
+      rule { security_scans_api_enabled & can?(:developer_access) }.policy do
+        enable :access_security_scans_api
       end
 
       rule { coverage_fuzzing_enabled & can?(:developer_access) }.policy do
@@ -457,6 +468,14 @@ module EE
         enable :read_vulnerability_scanner
       end
 
+      condition(:resolve_vulnerability_authorized) do
+        ::Gitlab::Llm::Utils::UserAuthorizer.new(@user, subject, :resolve_vulnerability).allowed?
+      end
+
+      rule { can?(:read_security_resource) & resolve_vulnerability_authorized }.policy do
+        enable :resolve_vulnerability_with_ai
+      end
+
       rule { security_and_compliance_disabled }.policy do
         prevent :admin_vulnerability
         prevent :read_vulnerability
@@ -501,6 +520,8 @@ module EE
         enable :admin_push_rules
         enable :manage_deploy_tokens
         enable :read_runner_usage
+        enable :manage_project_security_exclusions
+        enable :read_project_security_exclusions
       end
 
       rule { ~runner_performance_insights_available }.prevent :read_runner_usage
@@ -528,6 +549,7 @@ module EE
         enable :read_on_demand_dast_scan
 
         enable :read_project_runners
+        enable :read_project_security_exclusions
       end
 
       rule { auditor & ~guest & private_project }.policy do
@@ -681,7 +703,7 @@ module EE
         @user.assigned_to_duo_enterprise?(@subject)
       end
 
-      rule { (admin | reporter) & ai_analytics_available }.enable :read_ai_analytics
+      rule { can?(:read_product_analytics) & ai_analytics_available }.enable :read_ai_analytics
 
       rule { combined_project_analytics_dashboards_enabled }.enable :read_combined_project_analytics_dashboards
 
@@ -774,6 +796,14 @@ module EE
         enable :destroy_deploy_token
       end
 
+      rule { custom_role_enables_admin_protected_branch }.policy do
+        enable :read_protected_branch
+        enable :create_protected_branch
+        enable :update_protected_branch
+        enable :destroy_protected_branch
+        enable :admin_protected_branch
+      end
+
       rule { can?(:create_issue) & okrs_enabled }.policy do
         enable :create_objective
         enable :create_key_result
@@ -811,6 +841,16 @@ module EE
         enable :create_pipeline
         enable :create_bot_pipeline
         enable :build_download_code
+      end
+
+      desc "SPP project access to read policy config for pipeline execution policy"
+      condition(:spp_repository_access_allowed) do
+        Security::OrchestrationPolicyConfiguration.policy_management_project?(project) &&
+          project.project_setting.spp_repository_pipeline_access
+      end
+
+      rule { spp_repository_access_allowed & project_allowed_for_job_token_by_scope }.policy do
+        enable :download_code_spp_repository
       end
 
       rule do
@@ -882,7 +922,8 @@ module EE
       end
 
       condition(:pre_receive_secret_detection_available) do
-        ::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
+        @subject.licensed_feature_available?(:pre_receive_secret_detection) &&
+          (::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject))
       end
 
       rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
@@ -951,6 +992,10 @@ module EE
       return false if ::Gitlab::CurrentSettings.personal_access_tokens_disabled?
 
       super
+    end
+
+    def security_scans_service
+      CloudConnector::AvailableServices.find_by_name(:sast)
     end
   end
 end

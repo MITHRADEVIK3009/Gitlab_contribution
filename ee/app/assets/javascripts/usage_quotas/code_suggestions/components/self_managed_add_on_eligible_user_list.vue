@@ -1,7 +1,9 @@
 <script>
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { __ } from '~/locale';
 import { DEFAULT_PER_PAGE } from '~/api';
 import { fetchPolicies } from '~/lib/graphql';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import getAddOnEligibleUsers from 'ee/usage_quotas/add_on/graphql/self_managed_add_on_eligible_users.query.graphql';
 import {
   ADD_ON_ELIGIBLE_USERS_FETCH_ERROR_CODE,
@@ -14,7 +16,15 @@ import {
   ADD_ON_DUO_ENTERPRISE,
   DUO_PRO,
   DUO_ENTERPRISE,
+  SORT_OPTIONS,
+  DEFAULT_SORT_OPTION,
 } from 'ee/usage_quotas/code_suggestions/constants';
+import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_token.vue';
+import {
+  OPERATORS_IS,
+  TOKEN_TITLE_ASSIGNED_SEAT,
+  TOKEN_TYPE_ASSIGNED_SEAT,
+} from '~/vue_shared/components/filtered_search_bar/constants';
 import SearchAndSortBar from 'ee/usage_quotas/code_suggestions/components/search_and_sort_bar.vue';
 
 export default {
@@ -24,6 +34,7 @@ export default {
     ErrorAlert,
     AddOnEligibleUserList,
   },
+  mixins: [glFeatureFlagMixin()],
   props: {
     addOnPurchaseId: {
       type: String,
@@ -50,6 +61,7 @@ export default {
         before: null,
       },
       filterOptions: {},
+      sort: DEFAULT_SORT_OPTION,
     };
   },
   apollo: {
@@ -70,14 +82,38 @@ export default {
     },
   },
   computed: {
+    isFilteringEnabled() {
+      return this.glFeatures.enableAddOnUsersFiltering;
+    },
+    sortOptions() {
+      return this.isFilteringEnabled ? SORT_OPTIONS : [];
+    },
     queryVariables() {
       return {
         addOnType:
           this.duoTier === DUO_ENTERPRISE ? ADD_ON_DUO_ENTERPRISE : ADD_ON_CODE_SUGGESTIONS,
         addOnPurchaseIds: [this.addOnPurchaseId],
+        sort: this.sort,
         ...this.filterOptions,
         ...this.pagination,
       };
+    },
+    filterTokens() {
+      if (!this.isFilteringEnabled) return [];
+      return [
+        {
+          options: [
+            { value: 'true', title: __('Yes') },
+            { value: 'false', title: __('No') },
+          ],
+          icon: 'user',
+          operators: OPERATORS_IS,
+          title: TOKEN_TITLE_ASSIGNED_SEAT,
+          token: BaseToken,
+          type: TOKEN_TYPE_ASSIGNED_SEAT,
+          unique: true,
+        },
+      ];
     },
   },
   methods: {
@@ -113,6 +149,9 @@ export default {
       };
       this.filterOptions = filterOptions;
     },
+    handleSort(sort) {
+      this.sort = sort;
+    },
   },
 };
 </script>
@@ -129,7 +168,12 @@ export default {
     @prev="handlePrev"
   >
     <template #search-and-sort-bar>
-      <search-and-sort-bar @onFilter="handleFilter" />
+      <search-and-sort-bar
+        :sort-options="sortOptions"
+        :tokens="filterTokens"
+        @onFilter="handleFilter"
+        @onSort="handleSort"
+      />
     </template>
     <template #error-alert>
       <error-alert

@@ -8,12 +8,15 @@ module Security
       case policy_type
       when :approval_policy then Security::ApprovalPolicyRule
       when :scan_execution_policy then Security::ScanExecutionPolicyRule
+      when :vulnerability_management_policy then Security::VulnerabilityManagementPolicyRule
       else raise ArgumentError, "unrecognized policy_type"
       end
     end
 
     included do
       self.inheritance_column = :_type_disabled
+
+      scope :undeleted, -> { where('rule_index >= 0') }
     end
 
     class_methods do

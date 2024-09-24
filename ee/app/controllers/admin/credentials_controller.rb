@@ -6,15 +6,12 @@ class Admin::CredentialsController < Admin::ApplicationController
   include ProductAnalyticsTracking
 
   helper_method :credentials_inventory_path, :user_detail_path, :personal_access_token_revoke_path,
-    :ssh_key_delete_path, :gpg_keys_available?
+    :ssh_key_delete_path, :gpg_keys_available?, :resource_access_tokens_available?
 
   before_action :check_license_credentials_inventory_available!, only: [:index, :revoke, :destroy]
 
-  track_event :index,
-    name: 'i_compliance_credential_inventory',
-    action: 'visit_compliance_credential_inventory',
-    label: 'redis_hll_counters.compliance.compliance_total_unique_counts_monthly',
-    destinations: [:redis_hll, :snowplow]
+  track_internal_event :index,
+    name: 'visit_compliance_credential_inventory'
 
   feature_category :user_management
 
@@ -59,6 +56,11 @@ class Admin::CredentialsController < Admin::ApplicationController
 
   override :gpg_keys_available?
   def gpg_keys_available?
+    true
+  end
+
+  override :resource_access_tokens_available?
+  def resource_access_tokens_available?
     true
   end
 

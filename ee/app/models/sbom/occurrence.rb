@@ -24,6 +24,7 @@ module Sbom
     has_many :vulnerabilities, through: :occurrences_vulnerabilities
 
     enum highest_severity: ::Enums::Vulnerability.severity_levels
+    enum reachability: ::Enums::Sbom.reachability_types, _suffix: true
 
     validates :commit_sha, presence: true
     validates :uuid, presence: true, uniqueness: { case_sensitive: false }
@@ -57,7 +58,8 @@ module Sbom
           Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
             attribute_name: "spdx_identifier_#{index}",
             order_expression: direction == "desc" ? sql.desc : sql.asc,
-            sql_type: 'text'
+            sql_type: 'text',
+            nullable: :nulls_last
           )
         end
       ))

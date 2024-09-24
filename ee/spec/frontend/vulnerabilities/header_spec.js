@@ -350,6 +350,7 @@ describe('Vulnerability Header', () => {
           canCreateMergeRequest: actionsEnabled,
           canDownloadPatch: actionsEnabled,
           aiResolutionAvailable: actionsEnabled,
+          aiResolutionEnabled: actionsEnabled,
         }),
         glAbilities: {
           resolveVulnerabilityWithAi: actionsEnabled,
@@ -363,9 +364,10 @@ describe('Vulnerability Header', () => {
         loading: false,
         showDownloadPatch: actionsEnabled,
         showCreateMergeRequest: actionsEnabled,
-        showExplainWithAi: actionsEnabled,
-        showResolveWithAi: actionsEnabled,
+        explainWithAiAbility: actionsEnabled,
+        resolveWithAiAbility: actionsEnabled,
         aiResolutionAvailable: actionsEnabled,
+        aiResolutionEnabled: actionsEnabled,
       });
     });
   });
@@ -393,28 +395,6 @@ describe('Vulnerability Header', () => {
       expect(buttons[0].name).toBe('Resolve with merge request');
       expect(buttons[1].name).toBe('Download patch to resolve');
       expect(buttons[2].name).toBe('Explain vulnerability');
-    });
-  });
-
-  describe('when using experimental "Resolve with AI" (deprecated)', () => {
-    it('passes the experiment badge, tooltip, category, and tanuki icon', () => {
-      createWrapper({
-        glFeatures: {
-          explainVulnerabilityTool: false,
-          resolveVulnerability: true,
-          vulnerabilityResolutionGa: false,
-        },
-        vulnerability: getVulnerability(),
-      });
-
-      const buttons = findSplitButton().props('buttons');
-      expect(buttons[0]).toMatchObject({
-        badge: 'Experiment',
-        tooltip:
-          'This is an experiment feature that uses AI to provide recommendations for resolving this vulnerability. Use this feature with caution.',
-        icon: 'tanuki-ai',
-        category: 'primary',
-      });
     });
   });
 
@@ -687,19 +667,6 @@ describe('Vulnerability Header', () => {
             icon: 'tanuki-ai',
             category: 'primary',
           });
-        });
-
-        // Note: when the `resolveVulnerability` is removed, these tests can be deleted as well
-        it('does not pass the experimental badge or tooltip', () => {
-          createWrapper({
-            vulnerability: getVulnerability(),
-            glFeatures: {
-              vulnerabilityResolutionGa: false,
-            },
-          });
-
-          expect(findResolveWithAIButton()).toHaveProperty('badge');
-          expect(findResolveWithAIButton()).toHaveProperty('tooltip');
         });
 
         it('continues to show the loading state into the redirect call', async () => {

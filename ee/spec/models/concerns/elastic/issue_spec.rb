@@ -100,6 +100,14 @@ RSpec.describe Issue, :elastic_delete_by_query, feature_category: :global_search
       })
     end
 
+    it 'returns empty hash if project is nil' do
+      issue.project = nil
+
+      expect(issue.__elasticsearch__.as_indexed_json).to eq({})
+
+      issue.project = project
+    end
+
     it 'returns json with all needed elements' do
       expect(issue.__elasticsearch__.as_indexed_json).to eq(expected_hash)
     end
@@ -111,13 +119,6 @@ RSpec.describe Issue, :elastic_delete_by_query, feature_category: :global_search
 
       keys = issue.__elasticsearch__.as_indexed_json.keys
       expect(keys).to match_array(expected_keys)
-    end
-
-    context 'when add_work_item_type_id_to_issues migration is not finished' do
-      it 'does not include work_item_type_id' do
-        set_elasticsearch_migration_to :add_work_item_type_id_to_issues, including: false
-        expect(issue.__elasticsearch__.as_indexed_json).not_to include('work_item_type_id')
-      end
     end
 
     context 'when add_routing_to_issues migration is not finished' do

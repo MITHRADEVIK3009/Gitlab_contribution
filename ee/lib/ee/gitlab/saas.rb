@@ -9,10 +9,10 @@ module EE
 
       FEATURES =
         %i[
-          duo_workflow
           ai_vertex_embeddings
           experimentation
           marketing_google_tag_manager
+          marketing_site_language
           namespaces_storage_limit
           onboarding
           purchases_additional_minutes
@@ -20,12 +20,14 @@ module EE
           subscriptions_trials
           gitlab_com_subscriptions
           duo_chat_categorize_question
+          gitlab_terms
           google_cloud_support
           duo_chat_on_saas
           exact_code_search
           overage_members_modal
           advanced_search
           code_suggestions_x_ray
+          group_credentials_inventory
           identity_verification
           gitlab_duo_saas_only
           pipl_compliance

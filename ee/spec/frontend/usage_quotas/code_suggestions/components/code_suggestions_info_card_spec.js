@@ -4,7 +4,8 @@ import Vue, { nextTick } from 'vue';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import Tracking from '~/tracking';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import { visitUrl, PROMO_URL } from 'jh_else_ce/lib/utils/url_utility';
+import { PROMO_URL } from '~/constants';
+import { visitUrl } from 'jh_else_ce/lib/utils/url_utility';
 import CodeSuggestionsInfoCard from 'ee/usage_quotas/code_suggestions/components/code_suggestions_info_card.vue';
 import { getSubscriptionPermissionsData } from 'ee/fulfillment/shared_queries/subscription_actions_reason.customer.query.graphql';
 import { createMockClient } from 'helpers/mock_apollo_helper';
@@ -142,7 +143,7 @@ describe('CodeSuggestionsInfoCard', () => {
       });
 
       it('renders the title text', () => {
-        expect(findCodeSuggestionsInfoTitle().text()).toBe('GitLab Duo Pro');
+        expect(findCodeSuggestionsInfoTitle().text()).toBe('Subscription');
       });
 
       it('tracks the page view correctly', () => {
@@ -165,7 +166,7 @@ describe('CodeSuggestionsInfoCard', () => {
       });
 
       it('renders the title text', () => {
-        expect(findCodeSuggestionsInfoTitle().text()).toBe('GitLab Duo Enterprise');
+        expect(findCodeSuggestionsInfoTitle().text()).toBe('Subscription');
       });
     });
 
@@ -249,7 +250,7 @@ describe('CodeSuggestionsInfoCard', () => {
       });
 
       it('renders the title text', () => {
-        expect(findCodeSuggestionsInfoTitle().text()).toBe('GitLab Duo Pro trial');
+        expect(findCodeSuggestionsInfoTitle().text()).toBe('Trial');
       });
 
       it('renders the trial start date', () => {

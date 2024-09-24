@@ -190,10 +190,10 @@ module EE
           alpha: { milestone: '15.10' }
 
         field :ai_metrics,
-          ::Types::Analytics::AiMetrics,
+          ::Types::Analytics::AiMetrics::NamespaceMetricsType,
           null: true,
           description: 'AI-related metrics.',
-          resolver: ::Resolvers::Analytics::AiMetricsResolver,
+          resolver: ::Resolvers::Analytics::AiMetrics::NamespaceMetricsResolver,
           extras: [:lookahead],
           alpha: { milestone: '16.11' }
 
@@ -251,7 +251,8 @@ module EE
         field :value_streams,
           description: 'Value streams available to the group.',
           null: true,
-          resolver: ::Resolvers::Analytics::CycleAnalytics::ValueStreamsResolver
+          resolver: ::Resolvers::Analytics::CycleAnalytics::ValueStreamsResolver,
+          max_page_size: 20
 
         field :saved_replies,
           ::Types::Groups::SavedReplyType.connection_type,
@@ -311,6 +312,11 @@ module EE
           alpha: { milestone: '17.3' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::MemberApprovalResolver,
           description: 'Pending member promotions of the group.'
+
+        field :dependencies, ::Types::Sbom::DependencyType.connection_type,
+          null: true,
+          resolver: ::Resolvers::Sbom::DependenciesResolver,
+          description: 'Software dependencies used by projects under this group.'
 
         def billable_members_count(requested_hosted_plan: nil)
           object.billable_members_count(requested_hosted_plan)

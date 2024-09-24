@@ -215,35 +215,35 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
 
         let(:fields) do
           <<~FIELDS
-          workItem {
-            workItemType {
-              name
+            workItem {
+              workItemType {
+                name
+              }
+              widgets {
+                type
+                  ... on WorkItemWidgetRolledupDates {
+                    startDate
+                    startDateFixed
+                    startDateIsFixed
+                    startDateSourcingWorkItem {
+                      id
+                    }
+                    startDateSourcingMilestone {
+                      id
+                    }
+                    dueDate
+                    dueDateFixed
+                    dueDateIsFixed
+                    startDateSourcingWorkItem {
+                      id
+                    }
+                    dueDateSourcingMilestone {
+                      id
+                    }
+                  }
+              }
             }
-            widgets {
-              type
-                ... on WorkItemWidgetRolledupDates {
-                  startDate
-                  startDateFixed
-                  startDateIsFixed
-                  startDateSourcingWorkItem {
-                    id
-                  }
-                  startDateSourcingMilestone {
-                    id
-                  }
-                  dueDate
-                  dueDateFixed
-                  dueDateIsFixed
-                  startDateSourcingWorkItem {
-                    id
-                  }
-                  dueDateSourcingMilestone {
-                    id
-                  }
-                }
-            }
-          }
-          errors
+            errors
           FIELDS
         end
 

@@ -1,11 +1,11 @@
 <script>
 import { GlFilteredSearchToken, GlButton, GlLink, GlIcon, GlTooltipDirective } from '@gitlab/ui';
 import { isEmpty } from 'lodash';
+import ApprovalCount from 'ee_else_ce/merge_requests/components/approval_count.vue';
 import { createAlert } from '~/alert';
 import Api from '~/api';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { STATUS_ALL, STATUS_CLOSED, STATUS_OPEN, STATUS_MERGED } from '~/issues/constants';
-import axios from '~/lib/utils/axios_utils';
 import { fetchPolicies } from '~/lib/graphql';
 import { isPositiveInteger } from '~/lib/utils/number_utils';
 import { scrollUp } from '~/lib/utils/scroll_utils';
@@ -17,6 +17,8 @@ import { DEFAULT_PAGE_SIZE, mergeRequestListTabs } from '~/vue_shared/issuable/l
 import {
   OPERATORS_IS,
   OPERATORS_IS_NOT,
+  TOKEN_TITLE_APPROVED_BY,
+  TOKEN_TYPE_APPROVED_BY,
   TOKEN_TITLE_AUTHOR,
   TOKEN_TYPE_AUTHOR,
   TOKEN_TITLE_DRAFT,
@@ -29,6 +31,8 @@ import {
   TOKEN_TYPE_ASSIGNEE,
   TOKEN_TITLE_REVIEWER,
   TOKEN_TYPE_REVIEWER,
+  TOKEN_TYPE_MERGE_USER,
+  TOKEN_TITLE_MERGE_USER,
   TOKEN_TITLE_MILESTONE,
   TOKEN_TYPE_MILESTONE,
   TOKEN_TITLE_MY_REACTION,
@@ -37,7 +41,12 @@ import {
   TOKEN_TYPE_LABEL,
   TOKEN_TITLE_RELEASE,
   TOKEN_TYPE_RELEASE,
+  TOKEN_TITLE_DEPLOYED_BEFORE,
+  TOKEN_TYPE_DEPLOYED_BEFORE,
+  TOKEN_TITLE_DEPLOYED_AFTER,
+  TOKEN_TYPE_DEPLOYED_AFTER,
 } from '~/vue_shared/components/filtered_search_bar/constants';
+import { AutocompleteCache } from '~/issues/dashboard/utils';
 import {
   convertToApiParams,
   convertToSearchQuery,
@@ -58,12 +67,14 @@ import {
 } from '~/issues/list/constants';
 import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 import setSortPreferenceMutation from '~/issues/list/queries/set_sort_preference.mutation.graphql';
+import issuableEventHub from '~/issues/list/eventhub';
 import { i18n } from '../constants';
 import getMergeRequestsQuery from '../queries/get_merge_requests.query.graphql';
 import getMergeRequestsCountsQuery from '../queries/get_merge_requests_counts.query.graphql';
 import searchLabelsQuery from '../queries/search_labels.query.graphql';
 import MergeRequestStatistics from './merge_request_statistics.vue';
 import MergeRequestMoreActionsDropdown from './more_actions_dropdown.vue';
+import EmptyState from './empty_state.vue';
 
 const UserToken = () => import('~/vue_shared/components/filtered_search_bar/tokens/user_token.vue');
 const BranchToken = () =>
@@ -75,6 +86,7 @@ const LabelToken = () =>
 const ReleaseToken = () => import('./tokens/release_client_search_token.vue');
 const EmojiToken = () =>
   import('~/vue_shared/components/filtered_search_bar/tokens/emoji_token.vue');
+const DateToken = () => import('~/vue_shared/components/filtered_search_bar/tokens/date_token.vue');
 
 export default {
   name: 'MergeRequestsListApp',
@@ -88,6 +100,8 @@ export default {
     CiIcon,
     MergeRequestStatistics,
     MergeRequestMoreActionsDropdown,
+    ApprovalCount,
+    EmptyState,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -102,6 +116,7 @@ export default {
     'isSignedIn',
     'newMergeRequestPath',
     'releasesEndpoint',
+    'canBulkUpdate',
   ],
   data() {
     return {
@@ -114,6 +129,7 @@ export default {
       sortKey: CREATED_DESC,
       state: STATUS_OPEN,
       pageSize: DEFAULT_PAGE_SIZE,
+      showBulkEditSidebar: false,
     };
   },
   apollo: {
@@ -193,6 +209,19 @@ export default {
       const preloadedUsers = [];
       const tokens = [
         {
+          type: TOKEN_TYPE_APPROVED_BY,
+          title: TOKEN_TITLE_APPROVED_BY,
+          icon: 'approval',
+          token: UserToken,
+          dataType: 'user',
+          operators: OPERATORS_IS_NOT,
+          fullPath: this.fullPath,
+          isProject: true,
+          recentSuggestionsStorageKey: `${this.fullPath}-merge_requests-recent-tokens-approved_by`,
+          preloadedUsers,
+          multiSelect: false,
+        },
+        {
           type: TOKEN_TYPE_ASSIGNEE,
           title: TOKEN_TITLE_ASSIGNEE,
           icon: 'user',
@@ -250,6 +279,21 @@ export default {
           unique: true,
         },
         {
+          type: TOKEN_TYPE_MERGE_USER,
+          title: TOKEN_TITLE_MERGE_USER,
+          icon: 'merge',
+          token: UserToken,
+          dataType: 'user',
+          defaultUsers: [],
+          operators: OPERATORS_IS,
+          fullPath: this.fullPath,
+          isProject: true,
+          recentSuggestionsStorageKey: `${this.fullPath}-merge_requests-recent-tokens-merged_by`,
+          preloadedUsers,
+          multiselect: false,
+          unique: true,
+        },
+        {
           type: TOKEN_TYPE_MILESTONE,
           title: TOKEN_TITLE_MILESTONE,
           icon: 'milestone',
@@ -298,6 +342,20 @@ export default {
           token: ReleaseToken,
           operators: OPERATORS_IS_NOT,
           releasesEndpoint: this.releasesEndpoint,
+        },
+        {
+          type: TOKEN_TYPE_DEPLOYED_BEFORE,
+          title: TOKEN_TITLE_DEPLOYED_BEFORE,
+          icon: 'clock',
+          token: DateToken,
+          operators: OPERATORS_IS,
+        },
+        {
+          type: TOKEN_TYPE_DEPLOYED_AFTER,
+          title: TOKEN_TITLE_DEPLOYED_AFTER,
+          icon: 'clock',
+          token: DateToken,
+          operators: OPERATORS_IS,
         },
       ];
 
@@ -364,9 +422,22 @@ export default {
         })
       );
     },
+    isOpenTab() {
+      return this.state === STATUS_OPEN;
+    },
+    isBulkEditButtonDisabled() {
+      return this.showBulkEditSidebar || !this.mergeRequests.length;
+    },
   },
   created() {
     this.updateData(this.initialSort);
+    this.autocompleteCache = new AutocompleteCache();
+  },
+  mounted() {
+    issuableEventHub.$on('issuables:toggleBulkEdit', this.toggleBulkEditSidebar);
+  },
+  beforeDestroy() {
+    issuableEventHub.$off('issuables:toggleBulkEdit', this.toggleBulkEditSidebar);
   },
   methods: {
     fetchBranches(search) {
@@ -380,8 +451,13 @@ export default {
           });
         });
     },
-    fetchEmojis() {
-      return axios.get(this.autocompleteAwardEmojisPath);
+    fetchEmojis(search) {
+      return this.autocompleteCache.fetch({
+        url: this.autocompleteAwardEmojisPath,
+        cacheName: 'emojis',
+        searchProperty: 'name',
+        search,
+      });
     },
     fetchLabelsWithFetchPolicy(search, fetchPolicy = fetchPolicies.CACHE_FIRST) {
       return this.$apollo
@@ -496,6 +572,26 @@ export default {
         mergeRequest.conflicts
       );
     },
+    toggleBulkEditSidebar(showBulkEditSidebar) {
+      this.showBulkEditSidebar = showBulkEditSidebar;
+    },
+    async handleBulkUpdateClick() {
+      if (!this.hasInitBulkEdit) {
+        const bulkUpdateSidebar = await import('~/issuable');
+        bulkUpdateSidebar.initBulkUpdateSidebar('issuable_');
+
+        this.hasInitBulkEdit = true;
+      }
+
+      issuableEventHub.$emit('issuables:enableBulkEdit');
+    },
+    handleUpdateLegacyBulkEdit() {
+      // If "select all" checkbox was checked, wait for all checkboxes
+      // to be checked before updating IssuableBulkUpdateSidebar class
+      this.$nextTick(() => {
+        issuableEventHub.$emit('issuables:updateBulkEdit');
+      });
+    },
   },
   STATUS_OPEN,
 };
@@ -523,14 +619,27 @@ export default {
     use-keyset-pagination
     :has-next-page="pageInfo.hasNextPage"
     :has-previous-page="pageInfo.hasPreviousPage"
+    issuable-item-class="merge-request"
+    :show-bulk-edit-sidebar="showBulkEditSidebar"
     @click-tab="handleClickTab"
     @next-page="handleNextPage"
     @previous-page="handlePreviousPage"
     @sort="handleSort"
     @filter="handleFilter"
+    @update-legacy-bulk-edit="handleUpdateLegacyBulkEdit"
   >
     <template #nav-actions>
       <div class="gl-flex gl-gap-3">
+        <gl-button
+          v-if="canBulkUpdate"
+          class="gl-grow"
+          :disabled="isBulkEditButtonDisabled"
+          data-testid="bulk-edit"
+          @click="handleBulkUpdateClick"
+        >
+          {{ __('Bulk edit') }}
+        </gl-button>
+
         <gl-button
           v-if="newMergeRequestPath"
           variant="confirm"
@@ -562,6 +671,10 @@ export default {
       <merge-request-statistics :merge-request="issuable" />
     </template>
 
+    <template #approval-status="{ issuable = {} }">
+      <approval-count :merge-request="issuable" full-text />
+    </template>
+
     <template #pipeline-status="{ issuable = {} }">
       <li
         v-if="issuable.headPipeline && issuable.headPipeline.detailedStatus"
@@ -570,5 +683,10 @@ export default {
         <ci-icon :status="issuable.headPipeline.detailedStatus" use-link show-tooltip />
       </li>
     </template>
+
+    <template #empty-state>
+      <empty-state :has-search="hasSearch" :is-open-tab="isOpenTab" />
+    </template>
   </issuable-list>
+  <empty-state v-else :has-merge-requests="false" />
 </template>

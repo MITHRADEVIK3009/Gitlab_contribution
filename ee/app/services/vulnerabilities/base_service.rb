@@ -13,13 +13,24 @@ module Vulnerabilities
     private
 
     def update_vulnerability_with(params)
-      @vulnerability.transaction do
-        yield if block_given?
+      Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
+        %w[
+          notes
+          system_note_metadata
+          vulnerability_user_mentions
+          vulnerability_state_transitions
+          vulnerability_feedback
+          vulnerabilities
+        ], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/482672'
+      ) do
+        @vulnerability.transaction do
+          yield if block_given?
 
-        update_with_note(params)
+          update_with_note(params)
+        end
+
+        update_statistics
       end
-
-      update_statistics
     end
 
     def update_with_note(params)

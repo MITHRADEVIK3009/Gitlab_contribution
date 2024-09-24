@@ -14,6 +14,7 @@ module GitlabSubscriptions
           end
         end
 
+        mount ::GitlabSubscriptions::API::Internal::AddOnPurchases
         mount ::GitlabSubscriptions::API::Internal::Members
         mount ::GitlabSubscriptions::API::Internal::Namespaces
         mount ::GitlabSubscriptions::API::Internal::Subscriptions
@@ -26,10 +27,6 @@ module GitlabSubscriptions
         mount ::API::GitlabSubscriptions::AddOnPurchases
         mount ::API::Ci::Minutes
         mount ::API::GitlabSubscriptions::Subscriptions
-
-        # this API is deprecated, it will be removed in https://gitlab.com/gitlab-org/gitlab/-/issues/473625.
-        # Please use GitlabSubscriptions::API::Internal::UpcomingReconciliations instead.
-        mount ::API::Internal::UpcomingReconciliations
       end
     end
   end

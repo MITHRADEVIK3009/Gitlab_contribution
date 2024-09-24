@@ -1,0 +1,7 @@
+fragment MemberRole on MemberRole {
+  id
+  name
+  description
+  membersCount
+  editPath
+}

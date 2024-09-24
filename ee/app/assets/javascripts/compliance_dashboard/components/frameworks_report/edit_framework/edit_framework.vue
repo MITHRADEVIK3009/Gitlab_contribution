@@ -3,11 +3,17 @@ import { GlAlert, GlButton, GlForm, GlLoadingIcon, GlTooltip } from '@gitlab/ui'
 
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 
+import { sprintf } from '~/locale';
+
 import { SAVE_ERROR } from 'ee/groups/settings/compliance_frameworks/constants';
 import {
   getSubmissionParams,
   initialiseFormData,
 } from 'ee/groups/settings/compliance_frameworks/utils';
+import { fromYaml } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/utils';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { ROUTE_NEW_FRAMEWORK_SUCCESS } from '../../../constants';
+
 import { convertFrameworkIdToGraphQl } from '../../../utils';
 
 import createComplianceFrameworkMutation from '../../../graphql/mutations/create_compliance_framework.mutation.graphql';
@@ -45,9 +51,11 @@ export default {
       isBasicInformationValid: true,
       isSaving: false,
       isDeleting: false,
+      hasMigratedPipeline: false,
     };
   },
   apollo: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     namespace: {
       query: getComplianceFrameworkQuery,
       variables() {
@@ -57,10 +65,24 @@ export default {
         };
       },
       result({ data }) {
-        const [complianceFramework] = data?.namespace.complianceFrameworks?.nodes || [];
+        const [complianceFramework] = data?.namespace?.complianceFrameworks?.nodes || [];
         if (complianceFramework) {
           this.formData = { ...complianceFramework };
           this.originalName = complianceFramework.name;
+          const policyBlob =
+            data.namespace.securityPolicyProject?.repository?.blobs?.nodes?.[0]?.rawBlob;
+          if (policyBlob) {
+            const id = getIdFromGraphQLId(this.graphqlId);
+            const contents = fromYaml({ manifest: policyBlob });
+            this.hasMigratedPipeline = Boolean(
+              contents?.pipeline_execution_policy?.find((policy) => {
+                return (
+                  policy?.policy_scope?.compliance_frameworks?.find((f) => f.id === id) &&
+                  policy?.metadata?.compliance_pipeline_migration
+                );
+              }),
+            );
+          }
         } else {
           this.errorMessage = this.$options.i18n.fetchError;
         }
@@ -115,7 +137,7 @@ export default {
     title() {
       return this.isNewFramework
         ? this.$options.i18n.addFrameworkTitle
-        : this.$options.i18n.editFrameworkTitle;
+        : sprintf(this.$options.i18n.editFrameworkTitle, { frameworkName: this.originalName });
     },
 
     saveButtonText() {
@@ -144,7 +166,7 @@ export default {
       Sentry.captureException(error);
     },
 
-    onCancel() {
+    navigateBack() {
       this.$router.back();
     },
 
@@ -171,18 +193,28 @@ export default {
               params,
             },
           },
-          ...this.refetchConfig,
         });
 
         const [error] = data?.createComplianceFramework?.errors || [];
-
+        const id = getIdFromGraphQLId(data?.createComplianceFramework?.framework?.id);
         if (error) {
           this.setError(new Error(error), error);
         } else {
-          this.$router.back();
+          this.handleMutationSuccess(id);
         }
       } catch (e) {
         this.setError(e, SAVE_ERROR);
+      }
+    },
+
+    handleMutationSuccess(id) {
+      if (this.isNewFramework) {
+        this.$router.push({
+          name: ROUTE_NEW_FRAMEWORK_SUCCESS,
+          params: { id },
+        });
+      } else {
+        this.navigateBack();
       }
     },
 
@@ -212,7 +244,6 @@ export default {
         this.setError(new Error(error), error, 'isDeleting');
       }
     },
-
     onDelete() {
       this.$refs.deleteModal.show();
     },
@@ -223,19 +254,20 @@ export default {
 </script>
 
 <template>
-  <div class="gl-border-t-1 gl-border-t-gray-100 gl-pt-5 gl-border-t-solid">
-    <gl-alert v-if="errorMessage" class="gl-mb-5" variant="danger" :dismissible="false">
+  <div class="gl-mt-7">
+    <gl-alert v-if="errorMessage" class="gl-mb-7" variant="danger" :dismissible="false">
       {{ errorMessage }}
     </gl-alert>
     <gl-loading-icon v-if="isLoading" size="lg" />
 
     <template v-else>
-      <h2>{{ title }}</h2>
+      <h2 class="gl-heading-2 gl-mb-7">{{ title }}</h2>
       <gl-form @submit.prevent="onSubmit">
         <basic-information-section
           v-if="formData"
           v-model="formData"
-          :expandable="!isNewFramework"
+          :is-expanded="isNewFramework"
+          :has-migrated-pipeline="hasMigratedPipeline"
           @valid="isBasicInformationValid = $event"
         />
 
@@ -247,7 +279,7 @@ export default {
 
         <projects-section v-if="!isNewFramework" :compliance-framework="formData" />
 
-        <div class="gl-flex gl-gap-3 gl-pt-5">
+        <div class="gl-flex gl-gap-3 gl-px-5 gl-pt-6">
           <gl-button
             type="submit"
             variant="confirm"
@@ -257,7 +289,7 @@ export default {
           >
             {{ saveButtonText }}
           </gl-button>
-          <gl-button data-testid="cancel-btn" @click="onCancel">{{ __('Cancel') }}</gl-button>
+          <gl-button data-testid="cancel-btn" @click="navigateBack">{{ __('Cancel') }}</gl-button>
           <template v-if="graphqlId">
             <gl-tooltip
               v-if="deleteBtnDisabled"

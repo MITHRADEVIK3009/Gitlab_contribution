@@ -23,6 +23,8 @@ RSpec.describe WorkItems::Callbacks::RolledupDates, feature_category: :portfolio
         due_date: due_date,
         due_date_fixed: due_date,
         due_date_is_fixed: true)
+
+    stub_licensed_features(epics: true)
   end
 
   describe '#after_save' do

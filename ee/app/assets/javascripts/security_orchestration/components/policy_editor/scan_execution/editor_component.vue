@@ -2,8 +2,14 @@
 import { GlEmptyState, GlButton } from '@gitlab/ui';
 import { setUrlFragment } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import getGroupProjectsCount from 'ee/security_orchestration/graphql/queries/get_group_project_count.query.graphql';
-import { isGroup } from 'ee/security_orchestration/components/utils';
+import {
+  checkForPerformanceRisk,
+  hasScheduledRule,
+  isGroup,
+} from 'ee/security_orchestration/components/utils';
+import OverloadWarningModal from 'ee/security_orchestration/components/overload_warning_modal.vue';
 import {
   EDITOR_MODE_RULE,
   EDITOR_MODE_YAML,
@@ -18,7 +24,6 @@ import DimDisableContainer from '../dim_disable_container.vue';
 import { assignSecurityPolicyProject, goToPolicyMR, parseError } from '../utils';
 import RuleSection from './rule/rule_section.vue';
 import ScanAction from './action/scan_action.vue';
-import OverloadWarningModal from './overload_warning_modal.vue';
 import {
   buildScannerAction,
   buildDefaultPipeLineRule,
@@ -33,8 +38,6 @@ import {
   ADD_CONDITION_LABEL,
   CONDITIONS_LABEL,
   ERROR_MESSAGE_MAP,
-  SCAN_EXECUTION_RULES_SCHEDULE_KEY,
-  PROJECTS_COUNT_PERFORMANCE_LIMIT,
 } from './constants';
 
 export default {
@@ -67,7 +70,7 @@ export default {
         return data.group?.projects?.count || 0;
       },
       skip() {
-        return !isGroup(this.namespaceType) || !this.hasScheduledRule;
+        return !isGroup(this.namespaceType) || !hasScheduledRule(this.policy);
       },
       error() {
         this.projectsCount = 0;
@@ -83,6 +86,7 @@ export default {
     OverloadWarningModal,
     RuleSection,
   },
+  mixins: [glFeatureFlagsMixin()],
   inject: [
     'disableScanPolicyUpdate',
     'policyEditorEmptyStateSvgPath',
@@ -95,15 +99,26 @@ export default {
       type: Object,
       required: true,
     },
+    errorSources: {
+      type: Array,
+      required: true,
+    },
     existingPolicy: {
       type: Object,
       required: false,
       default: null,
     },
+    isCreating: {
+      type: Boolean,
+      required: true,
+    },
+    isDeleting: {
+      type: Boolean,
+      required: true,
+    },
     isEditing: {
       type: Boolean,
-      required: false,
-      default: false,
+      required: true,
     },
   },
   data() {
@@ -118,7 +133,7 @@ export default {
     const parsingError = hasParsingError ? this.$options.i18n.PARSING_ERROR_MESSAGE : '';
 
     return {
-      errorSources: [],
+      errorSourcesOld: [],
       projectsCount: 0,
       showPerformanceWarningModal: false,
       dismissPerformanceWarningModal: false,
@@ -138,16 +153,16 @@ export default {
     };
   },
   computed: {
-    projectsPerformanceLimitReached() {
-      return this.projectsCount > PROJECTS_COUNT_PERFORMANCE_LIMIT;
+    errorSourcesTemp() {
+      return this.glFeatures.securityPoliciesProjectBackgroundWorker
+        ? this.errorSources
+        : this.errorSourcesOld;
     },
-    hasScheduledRule() {
-      return this.policy?.rules?.some(({ type }) => type === SCAN_EXECUTION_RULES_SCHEDULE_KEY);
+    isCreatingMRTemp() {
+      return this.isCreatingMR || this.isCreating;
     },
-    hasPerformanceRisk() {
-      return (
-        this.projectsPerformanceLimitReached && this.hasScheduledRule && isGroup(this.namespaceType)
-      );
+    isRemovingPolicyTemp() {
+      return this.isRemovingPolicy || this.isDeleting;
     },
     originalName() {
       return this.existingPolicy?.name;
@@ -195,7 +210,7 @@ export default {
       }
 
       // Process error to pass to specific component
-      this.errorSources = parseError(error);
+      this.errorSourcesOld = parseError(error);
     },
     handleActionBuilderParsingError(key) {
       this.hasParsingError = true;
@@ -210,6 +225,13 @@ export default {
       this.policy[property] = value;
       this.updateYamlEditorValue(this.policy);
     },
+    hasPerformanceRisk() {
+      return checkForPerformanceRisk({
+        namespaceType: this.namespaceType,
+        policy: this.policy,
+        projectsCount: this.projectsCount,
+      });
+    },
     async getSecurityPolicyProject() {
       if (!this.newlyCreatedPolicyProject && !this.assignedPolicyProject.fullPath) {
         this.newlyCreatedPolicyProject = await assignSecurityPolicyProject(this.namespacePath);
@@ -218,12 +240,20 @@ export default {
       return this.newlyCreatedPolicyProject || this.assignedPolicyProject;
     },
     async handleModifyPolicy(act) {
-      if (this.hasPerformanceRisk && !this.dismissPerformanceWarningModal) {
+      if (this.hasPerformanceRisk() && !this.dismissPerformanceWarningModal) {
         this.showPerformanceWarningModal = true;
         return;
       }
 
       this.policyModificationAction = act || this.policyActionName;
+
+      if (this.glFeatures.securityPoliciesProjectBackgroundWorker) {
+        this.$emit('save', {
+          action: this.policyModificationAction,
+          policy: this.yamlEditorValue,
+        });
+        return;
+      }
 
       this.$emit('error', '');
       this.setLoadingFlag(true);
@@ -271,8 +301,8 @@ export default {
     :custom-save-button-text="$options.i18n.createMergeRequest"
     :has-parsing-error="hasParsingError"
     :is-editing="isEditing"
-    :is-removing-policy="isRemovingPolicy"
-    :is-updating-policy="isCreatingMR"
+    :is-removing-policy="isRemovingPolicyTemp"
+    :is-updating-policy="isCreatingMRTemp"
     :parsing-error="parsingError"
     :policy="policy"
     :yaml-editor-value="yamlEditorValue"

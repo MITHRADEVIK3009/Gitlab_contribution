@@ -391,8 +391,12 @@ module EE
       return if merged?
 
       project_rules = target_project.approval_rules.report_approver.includes(:users, :groups)
+      feature_enabled = ::Feature.enabled?(:policy_mergability_check, project)
+
       project_rules.find_each do |project_rule|
-        project_rule.apply_report_approver_rules_to(self)
+        project_rule.apply_report_approver_rules_to(self) do |rule_attributes|
+          rule_attributes[:approvals_required] = 0 if feature_enabled
+        end
       end
     end
 
@@ -534,6 +538,10 @@ module EE
     override :destroy_requested_changes
     def destroy_requested_changes(user)
       requested_changes.where(user_id: user.id).delete_all
+    end
+
+    def requested_changes_for_users(user_ids)
+      requested_changes.where(user_id: user_ids)
     end
 
     def ai_review_merge_request_allowed?(user)

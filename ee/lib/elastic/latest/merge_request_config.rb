@@ -11,8 +11,8 @@ module Elastic
 
       settings Elastic::Latest::Config.settings.to_hash.deep_merge(
         index: {
-          number_of_shards: Elastic::AsJSON.new { Elastic::IndexSetting[self.index_name].number_of_shards },
-          number_of_replicas: Elastic::AsJSON.new { Elastic::IndexSetting[self.index_name].number_of_replicas }
+          number_of_shards: Elastic::AsJSON.new { Elastic::IndexSetting[index_name].number_of_shards },
+          number_of_replicas: Elastic::AsJSON.new { Elastic::IndexSetting[index_name].number_of_replicas }
         }
       )
 
@@ -21,7 +21,8 @@ module Elastic
         indexes :id, type: :integer
         indexes :iid, type: :integer
 
-        indexes :title, type: :text, index_options: 'positions', analyzer: :title_analyzer
+        indexes :title, type: :text, index_options: 'positions', analyzer: :title_analyzer,
+          fields: { completion: { type: :search_as_you_type, analyzer: :title_completion_analyzer } }
         indexes :description, type: :text, index_options: 'positions', analyzer: :code_analyzer
         indexes :state, type: :keyword
         indexes :project_id, type: :integer

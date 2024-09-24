@@ -344,7 +344,7 @@ class User < ApplicationRecord
   validate :notification_email_verified, if: :notification_email_changed?
   validate :public_email_verified, if: :public_email_changed?
   validate :commit_email_verified, if: :commit_email_changed?
-  validate :email_allowed_by_restrictions?, if: ->(user) { user.new_record? ? !user.created_by_id : user.email_changed? }
+  validate :email_allowed_by_restrictions, if: ->(user) { user.new_record? ? !user.created_by_id : user.email_changed? }
   validate :check_username_format, if: :username_changed?
 
   validates :theme_id, allow_nil: true, inclusion: { in: Gitlab::Themes.valid_ids,
@@ -415,7 +415,6 @@ class User < ApplicationRecord
     :tab_width, :tab_width=,
     :sourcegraph_enabled, :sourcegraph_enabled=,
     :gitpod_enabled, :gitpod_enabled=,
-    :use_web_ide_extension_marketplace, :use_web_ide_extension_marketplace=,
     :extensions_marketplace_opt_in_status, :extensions_marketplace_opt_in_status=,
     :organization_groups_projects_sort, :organization_groups_projects_sort=,
     :organization_groups_projects_display, :organization_groups_projects_display=,
@@ -434,6 +433,7 @@ class User < ApplicationRecord
     :enabled_following, :enabled_following=,
     :home_organization, :home_organization_id, :home_organization_id=,
     :dpop_enabled, :dpop_enabled=,
+    :use_work_items_view, :use_work_items_view=,
     to: :user_preference
 
   delegate :path, to: :namespace, allow_nil: true, prefix: true
@@ -1248,6 +1248,15 @@ class User < ApplicationRecord
 
       errors.add(:email, _('is linked to an account pending deletion.'), help_page_url: help_page_url)
     end
+
+    banned_user_email_reuse_check unless errors.include?(:email)
+  end
+
+  def banned_user_email_reuse_check
+    return unless ::Feature.enabled?(:block_banned_user_normalized_email_reuse, ::Feature.current_request)
+    return unless ::Users::BannedUser.by_detumbled_email(email).exists?
+
+    errors.add(:email, _('is not allowed. Please enter a different email address and try again.'))
   end
 
   def commit_email_or_default
@@ -2041,21 +2050,20 @@ class User < ApplicationRecord
 
   def assigned_open_merge_requests_count(force: false)
     Rails.cache.fetch(['users', id, 'assigned_open_merge_requests_count', merge_request_dashboard_enabled?], force: force, expires_in: COUNT_CACHE_VALIDITY_PERIOD) do
-      review_states = if merge_request_dashboard_enabled?
-                        %w[requested_changes reviewed]
-                      end
+      params = { assignee_id: id, state: 'opened', non_archived: true }
+      params[:reviewer_id] = 'none' if merge_request_dashboard_enabled?
 
-      MergeRequestsFinder.new(self, assignee_id: self.id, review_states: review_states, state: 'opened', non_archived: true).execute.count
+      MergeRequestsFinder.new(self, params).execute.count
     end
   end
 
   def review_requested_open_merge_requests_count(force: false)
     Rails.cache.fetch(['users', id, 'review_requested_open_merge_requests_count', merge_request_dashboard_enabled?], force: force, expires_in: COUNT_CACHE_VALIDITY_PERIOD) do
-      review_state = if merge_request_dashboard_enabled?
-                       'unreviewed'
-                     end
-
-      MergeRequestsFinder.new(self, reviewer_id: id, review_state: review_state, state: 'opened', non_archived: true).execute.count
+      if merge_request_dashboard_enabled?
+        MergeRequestsFinder.new(self, assigned_user_id: id, reviewer_review_states: %w[unreviewed unapproved review_started], assigned_review_states: %w[requested_changes reviewed], state: 'opened', non_archived: true).execute.count
+      else
+        MergeRequestsFinder.new(self, reviewer_id: id, state: 'opened', non_archived: true).execute.count
+      end
     end
   end
 
@@ -2539,6 +2547,8 @@ class User < ApplicationRecord
   end
 
   def should_delay_delete?(deleted_by)
+    return false if placeholder?
+
     is_deleting_own_record = deleted_by.id == id
 
     is_deleting_own_record &&
@@ -2621,7 +2631,9 @@ class User < ApplicationRecord
     end
   end
 
-  def email_allowed_by_restrictions?
+  def email_allowed_by_restrictions
+    return if placeholder? || import_user?
+
     error = validate_admin_signup_restrictions(email)
 
     errors.add(:email, error) if error

@@ -96,6 +96,22 @@ RSpec.describe Admin::ApplicationSettingsController do
       it_behaves_like 'settings for licensed features'
     end
 
+    context 'boolean attributes' do
+      shared_examples_for 'updates boolean attribute' do |attribute|
+        specify do
+          existing_value = ApplicationSetting.current.public_send(attribute)
+          new_value = !existing_value
+
+          put :update, params: { application_setting: { attribute => new_value } }
+
+          expect(response).to redirect_to(general_admin_application_settings_path)
+          expect(ApplicationSetting.current.public_send(attribute)).to eq(new_value)
+        end
+      end
+
+      it_behaves_like 'updates boolean attribute', :receptive_cluster_agents_enabled
+    end
+
     context 'default project deletion protection' do
       let(:settings) { { default_project_deletion_protection: true } }
       let(:feature) { :default_project_deletion_protection }
@@ -260,6 +276,43 @@ RSpec.describe Admin::ApplicationSettingsController do
       let(:feature) { :group_ip_restriction }
 
       it_behaves_like 'settings for licensed features'
+    end
+
+    context 'required instance ci template' do
+      let(:settings) { { required_instance_ci_template: 'Auto-DevOps' } }
+      let(:feature) { :required_ci_templates }
+
+      it_behaves_like 'settings for licensed features'
+
+      context 'when ApplicationSetting already has a required_instance_ci_template value' do
+        before do
+          ApplicationSetting.current.update!(required_instance_ci_template: 'Auto-DevOps')
+        end
+
+        context 'with a valid value' do
+          let(:settings) { { required_instance_ci_template: 'Code-Quality' } }
+
+          it_behaves_like 'settings for licensed features'
+        end
+
+        context 'with an empty value' do
+          it 'sets required_instance_ci_template as nil' do
+            stub_licensed_features(required_ci_templates: true)
+
+            put :update, params: { application_setting: { required_instance_ci_template: '' } }
+
+            expect(ApplicationSetting.current.required_instance_ci_template).to be_nil
+          end
+        end
+
+        context 'without key' do
+          it 'does not set required_instance_ci_template to nil' do
+            put :update, params: { application_setting: {} }
+
+            expect(ApplicationSetting.current.required_instance_ci_template).to be == 'Auto-DevOps'
+          end
+        end
+      end
     end
 
     context 'secret detection settings' do

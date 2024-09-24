@@ -10,11 +10,13 @@ module EE
       def initialize(*args)
         super
 
+        @queued_users = {}
         @added_member_ids_with_users = []
       end
 
       private
 
+      attr_reader :queued_users
       attr_accessor :added_member_ids_with_users
 
       def create_params
@@ -23,6 +25,16 @@ module EE
         return super unless top_level_group.custom_roles_enabled?
 
         super.merge(member_role_id: params[:member_role_id])
+      end
+
+      override :cannot_assign_owner_responsibilities_to_member_in_project?
+      def cannot_assign_owner_responsibilities_to_member_in_project?
+        # The purpose of this check is
+        # to allow member modification when called through an admin authorized
+        # flow, where we might not have admin's current_user object available.
+        return false if current_user.nil? && params[:skip_authorization]
+
+        super
       end
 
       def validate_invitable!
@@ -54,7 +66,7 @@ module EE
         root_namespace = source.root_ancestor
 
         return unless root_namespace.block_seat_overages?
-        return if root_namespace.seats_available_for?(invites)
+        return if root_namespace.seats_available_for?(invites, params[:access_level], params[:member_role_id])
 
         notify_owners(invites)
 
@@ -99,10 +111,18 @@ module EE
       def after_add_hooks
         super
 
+        enqueue_onboarding_progress_action
+
         return unless execute_notification_worker?
 
         ::Namespaces::FreeUserCap::GroupOverLimitNotificationWorker
           .perform_async(source.id, added_member_ids_with_users)
+      end
+
+      def enqueue_onboarding_progress_action
+        return unless at_least_one_member_created?
+
+        ::Onboarding::ProgressTrackingWorker.perform_async(member_created_namespace_id, 'user_added')
       end
 
       def execute_notification_worker?
@@ -168,6 +188,22 @@ module EE
 
       def add_on_purchase
         @add_on_purchase ||= GitlabSubscriptions::DuoPro.add_on_purchase_for_namespace(source.root_ancestor)
+      end
+
+      override :process_result
+      def process_result(member)
+        if member.errors.added?(:base, :queued)
+          queued_users[member.user.username] = member.errors.delete(:base, :queued).first
+        end
+
+        super(member)
+      end
+
+      override :result
+      def result(pass_back = {})
+        pass_back[:queued_users] = queued_users if queued_users.any?
+
+        super(pass_back)
       end
     end
   end

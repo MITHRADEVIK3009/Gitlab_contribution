@@ -27,15 +27,7 @@ class EpicPolicy < BasePolicy
   condition(:summarize_notes_enabled, scope: :subject) do
     next false unless @user
 
-    next true if summarize_comments_service.allowed_for?(@user)
-
-    next false unless summarize_comments_service.free_access?
-
-    if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas) # check if we are on SaaS
-      @user.any_group_with_ai_available?
-    else
-      ::License.feature_available?(:ai_features)
-    end
+    @user.allowed_to_use?(:summarize_comments)
   end
 
   condition(:summarize_notes_allowed) do
@@ -46,10 +38,18 @@ class EpicPolicy < BasePolicy
   end
 
   condition(:relations_for_non_members_available, scope: :subject) do
-    ::Feature.enabled?(:epic_relations_for_non_members,  @subject.group)
+    ::Feature.enabled?(:epic_relations_for_non_members, @subject.group)
   end
 
   condition(:locked, scope: :subject, score: 0) { @subject.work_item.discussion_locked? }
+
+  condition(:can_resolve_discussion) do
+    can?(:resolve_note, @subject.work_item)
+  end
+
+  rule { can_resolve_discussion }.policy do
+    enable :resolve_note
+  end
 
   rule { can?(:read_epic) }.policy do
     enable :read_epic_iid
@@ -147,9 +147,5 @@ class EpicPolicy < BasePolicy
     prevent :create_note
     prevent :admin_note
     prevent :award_emoji
-  end
-
-  def summarize_comments_service
-    CloudConnector::AvailableServices.find_by_name(:summarize_comments)
   end
 end

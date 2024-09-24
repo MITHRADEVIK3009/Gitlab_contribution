@@ -54,6 +54,10 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignments::SelfManaged::CreateSer
         expect { subject }.not_to change { add_on_purchase.assigned_users.count }
         expect(response.errors).to include(error)
       end
+
+      it 'does not enqueue the seat assignment email' do
+        expect { subject }.not_to have_enqueued_mail(GitlabSubscriptions::DuoSeatAssignmentMailer, :duo_pro_email)
+      end
     end
 
     it_behaves_like 'success response'
@@ -66,6 +70,10 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignments::SelfManaged::CreateSer
       it 'does not create new record' do
         expect { response }.not_to change { add_on_purchase.assigned_users.count }
         expect(response).to be_success
+      end
+
+      it 'does not enqueue the seat assignment email' do
+        expect { response }.not_to have_enqueued_mail(GitlabSubscriptions::DuoSeatAssignmentMailer, :duo_pro_email)
       end
     end
 
@@ -131,6 +139,35 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignments::SelfManaged::CreateSer
 
           expect { response }.not_to raise_error
           expect(response.errors).to include('NO_SEATS_AVAILABLE')
+        end
+      end
+    end
+
+    context 'with duo pro seat assignment email' do
+      it 'sends seat assignment email' do
+        expect { response }.to have_enqueued_mail(
+          GitlabSubscriptions::DuoSeatAssignmentMailer, :duo_pro_email).with(user)
+      end
+
+      context 'when the add_on is not duo_pro' do
+        let(:add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+        let(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: add_on) }
+        let(:user) { create(:user) }
+
+        it 'does not enqueue the seat assignment email' do
+          expect { response }.not_to have_enqueued_mail(GitlabSubscriptions::DuoSeatAssignmentMailer, :duo_pro_email)
+        end
+      end
+
+      context 'when duo_seat_assignment_email_for_sm flag is off' do
+        before do
+          stub_feature_flags(duo_seat_assignment_email_for_sm: false)
+        end
+
+        it 'does not enqueue the seat assignment email' do
+          expect do
+            response
+          end.not_to have_enqueued_mail(GitlabSubscriptions::DuoSeatAssignmentMailer, :duo_pro_email)
         end
       end
     end

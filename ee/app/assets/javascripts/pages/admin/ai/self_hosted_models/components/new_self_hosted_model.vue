@@ -1,9 +1,8 @@
 <script>
 import { s__ } from '~/locale';
 import selfHostedModelCreateMutation from '../graphql/mutations/create_self_hosted_model.mutation.graphql';
+import { SELF_HOSTED_MODEL_MUTATIONS } from '../constants';
 import SelfHostedModelForm from './self_hosted_model_form.vue';
-
-const MUTATION_NAME = 'aiSelfHostedModelCreate';
 
 export default {
   name: 'NewSelfHostedModel',
@@ -27,7 +26,7 @@ export default {
     ),
   },
   mutationData: {
-    name: MUTATION_NAME,
+    name: SELF_HOSTED_MODEL_MUTATIONS.CREATE,
     mutation: selfHostedModelCreateMutation,
   },
 };

@@ -7,6 +7,7 @@ module Gitlab
         module SummarizeComments
           class Executor < SlashCommandTool
             include Gitlab::Utils::StrongMemoize
+            prepend Concerns::UseAiGatewayAgentPrompt
 
             NAME = "SummarizeComments"
             DESCRIPTION = "This tool is useful when you need to create a summary of all notes, " \
@@ -70,11 +71,7 @@ module Gitlab
             end
 
             def perform
-              error_message = if disabled?
-                                _('This feature is not enabled yet.')
-                              elsif !notes.any?
-                                _("This resource has no comments to summarize")
-                              end
+              error_message = _("This resource has no comments to summarize") unless notes.any?
 
               return error_with_message(error_message) if error_message
 
@@ -112,8 +109,11 @@ module Gitlab
 
             def can_summarize?
               ability = Ability.allowed?(context.current_user, :summarize_comments, context.resource)
-              logger.info_or_debug(context.current_user, message: "Supported Issuable Typees Ability Allowed",
-                content: ability)
+              log_conditional_info(context.current_user,
+                message: "Supported Issuable Typees Ability Allowed",
+                event_name: 'permission',
+                ai_component: 'feature',
+                allowed: ability)
 
               ::Llm::GenerateSummaryService::SUPPORTED_ISSUABLE_TYPES.include?(resource.to_ability_name) &&
                 ability
@@ -121,10 +121,6 @@ module Gitlab
 
             def authorize
               can_summarize? && Utils::ChatAuthorizer.context(context: context).allowed?
-            end
-
-            def disabled?
-              Feature.disabled?(:summarize_notes_with_duo, context.current_user)
             end
 
             def resource

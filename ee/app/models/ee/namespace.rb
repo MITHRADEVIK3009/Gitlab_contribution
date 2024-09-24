@@ -161,7 +161,6 @@ module EE
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
         :additional_purchased_storage_ends_on, :additional_purchased_storage_ends_on=,
         to: :namespace_limit, allow_nil: true
-      delegate :enforce_ssh_certificates=, to: :namespace_settings
       delegate :duo_features_enabled, :lock_duo_features_enabled, :duo_availability, to: :namespace_settings, allow_nil: true
 
       # `eligible_additional_purchased_storage_size` uses a FF to start checking `additional_purchased_storage_ends_on`
@@ -190,6 +189,8 @@ module EE
         :product_analytics_enabled,
         :product_analytics_enabled=,
         :early_access_program_participant,
+        :enforce_ssh_certificates,
+        :enforce_ssh_certificates=,
         to: :namespace_settings,
         allow_nil: true
       )
@@ -200,7 +201,7 @@ module EE
 
       # Changing the plan or other details may invalidate this cache
       before_save :clear_feature_available_cache
-      before_save :disable_project_sharing, if: -> { share_with_group_lock_changed? && namespace_settings&.user_cap_enabled? }
+      before_save :disable_project_sharing, if: :disable_project_sharing?
 
       attr_accessor :skip_sync_with_customers_dot
 
@@ -599,7 +600,7 @@ module EE
     end
 
     def enforce_ssh_certificates?
-      root? && namespace_settings.enforce_ssh_certificates?
+      root? && namespace_settings&.enforce_ssh_certificates?
     end
 
     def ssh_certificates_available?
@@ -663,6 +664,10 @@ module EE
 
     def disable_project_sharing
       self.share_with_group_lock = true
+    end
+
+    def disable_project_sharing?
+      share_with_group_lock_changed? && (namespace_settings&.user_cap_enabled? || namespace_settings&.seat_control_block_overages?)
     end
 
     def mark_skip_sync_with_customers_dot

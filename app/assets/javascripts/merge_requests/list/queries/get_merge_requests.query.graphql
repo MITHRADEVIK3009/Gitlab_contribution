@@ -7,6 +7,7 @@ query getMergeRequests(
   $fullPath: ID!
   $sort: MergeRequestSort
   $state: MergeRequestState
+  $approvedBy: [String!]
   $assigneeUsernames: String
   $assigneeWildcardId: AssigneeWildcardId
   $reviewerUsername: String
@@ -15,11 +16,14 @@ query getMergeRequests(
   $draft: Boolean
   $labelName: [String!]
   $releaseTag: String
+  $mergeUser: String
   $milestoneTitle: String
   $milestoneWildcardId: MilestoneWildcardId
   $myReactionEmoji: String
   $sourceBranches: [String!]
   $targetBranches: [String!]
+  $deployedBefore: Time
+  $deployedAfter: Time
   $not: MergeRequestsResolverNegatedParams
   $beforeCursor: String
   $afterCursor: String
@@ -31,6 +35,7 @@ query getMergeRequests(
     mergeRequests(
       sort: $sort
       state: $state
+      approvedBy: $approvedBy
       assigneeUsername: $assigneeUsernames
       assigneeWildcardId: $assigneeWildcardId
       reviewerUsername: $reviewerUsername
@@ -39,11 +44,14 @@ query getMergeRequests(
       draft: $draft
       labelName: $labelName
       releaseTag: $releaseTag
+      mergedBy: $mergeUser
       milestoneTitle: $milestoneTitle
       milestoneWildcardId: $milestoneWildcardId
       myReactionEmoji: $myReactionEmoji
       sourceBranches: $sourceBranches
       targetBranches: $targetBranches
+      deployedBefore: $deployedBefore
+      deployedAfter: $deployedAfter
       not: $not
       before: $beforeCursor
       after: $afterCursor

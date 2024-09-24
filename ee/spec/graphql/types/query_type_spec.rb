@@ -20,7 +20,6 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :duo_workflow_events,
       :duo_workflow_workflows,
       :epic_board_list,
-      :explain_vulnerability_prompt,
       :geo_node,
       :instance_security_dashboard,
       :iteration,
@@ -47,6 +46,7 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :audit_events_instance_streaming_destinations,
       :self_managed_users_queued_for_role_promotion,
       :ai_self_hosted_models,
+      :ai_self_hosted_model_feature_settings,
       :cloud_connector_status,
       :project_secrets_manager,
       :components

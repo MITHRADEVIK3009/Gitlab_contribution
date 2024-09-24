@@ -62,6 +62,18 @@ export const getQueryResponse = {
             conflicts: false,
             sourceBranchExists: true,
             targetBranchExists: true,
+            approved: false,
+            approvedBy: {
+              nodes: [
+                {
+                  id: 1,
+                },
+              ],
+            },
+            taskCompletionStatus: {
+              completedCount: 0,
+              count: 1,
+            },
           },
         ],
       },

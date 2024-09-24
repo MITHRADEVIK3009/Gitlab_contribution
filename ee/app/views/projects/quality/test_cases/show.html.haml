@@ -10,11 +10,11 @@
   can_edit_test_case: can?(current_user, :admin_issue, @project).to_s,
   can_move_test_case: @issuable_sidebar.dig(:current_user, :can_move).to_s,
   description_preview_path: preview_markdown_path(@project),
-  description_help_path: help_page_path('user/markdown'),
+  description_help_path: help_page_path('user/markdown.md'),
   project_full_path: @project.full_path,
   labels_manage_path: project_labels_path(@project),
   labels_fetch_path: project_labels_path(@project, format: :json),
   test_cases_path: project_quality_test_cases_path(@project),
   test_case_new_path: new_project_quality_test_case_path(@project),
-  sidebar_options: issuable_sidebar_options(@issuable_sidebar).to_json.html_safe,
+  sidebar_options: issuable_sidebar_options(@issuable_sidebar, @project).to_json.html_safe,
   test_case_id: @test_case.iid } }

@@ -19,7 +19,6 @@ module EE
 
       before_action do
         push_licensed_feature(:remote_development)
-        push_frontend_feature_flag(:ai_settings_vue_project, project)
       end
 
       feature_category :groups_and_projects, [:restore]
@@ -108,6 +107,10 @@ module EE
 
       if project&.licensed_feature_available?(:external_status_checks)
         attributes << :only_allow_merge_if_all_status_checks_passed
+      end
+
+      if project&.licensed_feature_available?(:security_orchestration_policies)
+        attributes << :spp_repository_pipeline_access
       end
 
       super + attributes

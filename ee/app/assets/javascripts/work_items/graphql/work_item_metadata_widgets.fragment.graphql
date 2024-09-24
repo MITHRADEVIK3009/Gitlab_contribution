@@ -22,6 +22,10 @@ fragment WorkItemMetadataWidgets on WorkItemWidget {
   }
   ... on WorkItemWidgetHealthStatus {
     healthStatus
+    rolledUpHealthStatus {
+      count
+      healthStatus
+    }
   }
   ... on WorkItemWidgetMilestone {
     milestone {
@@ -42,6 +46,14 @@ fragment WorkItemMetadataWidgets on WorkItemWidget {
     labels {
       nodes {
         ...Label
+      }
+    }
+  }
+  ... on WorkItemWidgetLinkedItems {
+    linkedItems {
+      nodes {
+        linkId
+        linkType
       }
     }
   }

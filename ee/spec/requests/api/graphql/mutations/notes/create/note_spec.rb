@@ -66,6 +66,14 @@ RSpec.describe 'Adding a Note to an Epic', feature_category: :portfolio_manageme
 
       it_behaves_like 'a Note mutation that creates a Note'
 
+      context 'without group level work item license' do
+        before do
+          stub_licensed_features(epics: false)
+        end
+
+        it_behaves_like 'a Note mutation when the user does not have permission'
+      end
+
       context 'when work item has synced epic' do
         let_it_be(:synced_epic) { create(:epic, :with_synced_work_item, group: group) }
         let_it_be(:noteable) { synced_epic.work_item }

@@ -1,10 +1,6 @@
 import { withVuexStore } from 'storybook_addons/vuex_store';
 import TypeOfWorkCharts from './type_of_work_charts.vue';
-import {
-  tasksByTypeChartData,
-  selectedTasksByTypeFilters,
-  defaultGroupLabels,
-} from './stories_constants';
+import { defaultGroupLabels } from './stories_constants';
 
 export default {
   component: TypeOfWorkCharts,
@@ -20,13 +16,25 @@ const createStoryWithState = ({ typeOfWork: { getters, state } = {} }) => {
     store: createVuexStore({
       state: {
         defaultGroupLabels,
+        namespace: { name: 'Some namespace' },
+        createdAfter: new Date('2023-01-01'),
+        createdBefore: new Date('2023-12-31'),
+      },
+      getters: {
+        selectedProjectIds: () => [],
+        cycleAnalyticsRequestParams: () => ({
+          project_ids: null,
+          created_after: '2024-01-01',
+          created_before: '2024-03-01',
+          author_username: null,
+          milestone_title: null,
+          assignee_username: null,
+        }),
       },
       modules: {
         typeOfWork: {
           namespaced: true,
           getters: {
-            selectedTasksByTypeFilters: () => selectedTasksByTypeFilters,
-            tasksByTypeChartData: () => tasksByTypeChartData,
             selectedLabelNames: () => [],
             ...getters,
           },
@@ -35,6 +43,10 @@ const createStoryWithState = ({ typeOfWork: { getters, state } = {} }) => {
             errorMessage: null,
             topRankedLabels: [],
             ...state,
+          },
+          actions: {
+            fetchTopRankedGroupLabels: () => {},
+            setTasksByTypeFilters: () => {},
           },
         },
       },
@@ -45,10 +57,7 @@ const createStoryWithState = ({ typeOfWork: { getters, state } = {} }) => {
 const defaultState = {};
 export const Default = createStoryWithState(defaultState).bind({});
 
-const noDataState = {
-  typeOfWork: { getters: { tasksByTypeChartData: () => ({ ...tasksByTypeChartData, data: [] }) } },
-};
-
+const noDataState = { typeOfWork: { state: { data: [] } } };
 export const NoData = createStoryWithState(noDataState).bind({});
 
 const isLoadingState = {

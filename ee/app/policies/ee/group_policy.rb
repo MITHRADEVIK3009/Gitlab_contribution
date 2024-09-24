@@ -52,6 +52,11 @@ module EE
         @subject.feature_available?(:group_level_devops_adoption)
       end
 
+      condition(:group_credentials_inventory_available, scope: :subject) do
+        ::Gitlab::Saas.feature_available?(:group_credentials_inventory) &&
+          @subject.licensed_feature_available?(:credentials_inventory)
+      end
+
       condition(:group_devops_adoption_enabled, scope: :global) do
         ::License.feature_available?(:group_level_devops_adoption)
       end
@@ -276,6 +281,7 @@ module EE
         enable :admin_issue_board_list
         enable :view_productivity_analytics
         enable :download_wiki_code
+        enable :read_product_analytics
       end
 
       rule { maintainer }.policy do
@@ -340,7 +346,7 @@ module EE
         @user.assigned_to_duo_enterprise?(@subject)
       end
 
-      rule { (admin | reporter) & ai_analytics_available }.enable :read_ai_analytics
+      rule { can?(:read_product_analytics) & ai_analytics_available }.enable :read_ai_analytics
 
       rule { reporter & group_repository_analytics_available }
         .enable :read_group_repository_analytics
@@ -480,7 +486,6 @@ module EE
         enable :create_wiki
         enable :admin_merge_request
         enable :read_group_audit_events
-        enable :read_product_analytics
       end
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -561,10 +566,6 @@ module EE
         enable :admin_member_role
       end
 
-      rule { custom_roles_allowed & can?(:admin_group_member) }.policy do
-        enable :admin_member_role
-      end
-
       rule { custom_role_enables_admin_cicd_variables }.policy do
         enable :admin_cicd_variables
       end
@@ -642,9 +643,12 @@ module EE
       rule { admin | owner }.policy do
         enable :owner_access
         enable :read_billable_member
+        enable :admin_ci_minutes
+      end
+
+      rule { (admin | owner) & group_credentials_inventory_available }.policy do
         enable :read_group_credentials_inventory
         enable :admin_group_credentials_inventory
-        enable :admin_ci_minutes
       end
 
       rule { (admin | owner | auditor) & group_level_compliance_dashboard_enabled }.policy do
@@ -787,7 +791,8 @@ module EE
       rule { ~clickhouse_main_database_available }.prevent :read_runner_usage
 
       condition(:pre_receive_secret_detection_available) do
-        ::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
+        @subject.licensed_feature_available?(:pre_receive_secret_detection) &&
+          (::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject))
       end
 
       # At present, the security_setting feature is exclusively accessible for projects.

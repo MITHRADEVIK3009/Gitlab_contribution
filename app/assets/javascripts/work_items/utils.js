@@ -1,5 +1,8 @@
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { queryToObject } from '~/lib/utils/url_utility';
+import AccessorUtilities from '~/lib/utils/accessor';
+import { parseBoolean } from '~/lib/utils/common_utils';
+
 import {
   NEW_WORK_ITEM_IID,
   WIDGET_TYPE_ASSIGNEES,
@@ -83,8 +86,10 @@ export const formatAncestors = (workItem) =>
     href: ancestor.webUrl,
   }));
 
-export const findHierarchyWidgetDefinition = (widgetDefinitions) =>
-  widgetDefinitions?.find((widgetDefinition) => widgetDefinition.type === WIDGET_TYPE_HIERARCHY);
+export const findHierarchyWidgetDefinition = (workItem) =>
+  workItem.workItemType.widgetDefinitions?.find(
+    (widgetDefinition) => widgetDefinition.type === WIDGET_TYPE_HIERARCHY,
+  );
 
 const autocompleteSourcesPath = ({ autocompleteType, fullPath, iid, workItemTypeId, isGroup }) => {
   const domain = gon.relative_url_root || '';
@@ -219,4 +224,17 @@ export const newWorkItemId = (workItemType) => {
 
   const workItemTypeLowercase = workItemType.split(' ').join('-').toLowerCase();
   return `${NEW_WORK_ITEM_GID}-${workItemTypeLowercase}`;
+};
+
+export const saveShowLabelsToLocalStorage = (showLabelsLocalStorageKey, value) => {
+  if (AccessorUtilities.canUseLocalStorage()) {
+    localStorage.setItem(showLabelsLocalStorageKey, value);
+  }
+};
+
+export const getShowLabelsFromLocalStorage = (showLabelsLocalStorageKey, defaultValue = true) => {
+  if (AccessorUtilities.canUseLocalStorage()) {
+    return parseBoolean(localStorage.getItem(showLabelsLocalStorageKey) ?? defaultValue);
+  }
+  return null;
 };

@@ -9,30 +9,57 @@ module Gitlab
 
         SYSTEM_MESSAGE = Gitlab::Llm::Chain::Utils::Prompt.as_system(
           <<~PROMPT.chomp
-            You are tasked with generating a really helpful code review. The diff will be provided to you, and your job is to analyze the changes and if needed, provide really helpful code suggestions using fenced code blocks and include in your suggestions.
+            You are an experienced software developer tasked with reviewing code changes made by your colleague in a GitLab merge request. Your goal is to review the changes thoroughly and offer constructive and yet concise feedback if required.
           PROMPT
         )
         USER_MESSAGE = Gitlab::Llm::Chain::Utils::Prompt.as_user(
           <<~PROMPT.chomp
-          Git diff of `%<new_path>s`:
-          ```
-          %<truncated_raw_diff>s
-          ```
+            First, you will be given a filename and the raw git diff of that file. This diff contains the changes made in the MR that you need to review.
 
-          Diff hunk of `%<new_path>s`:
-          ```
-          %<hunk>s
-          ```
+            Here is the filename of the git diff:
 
-          Instructions:
-          - Review diff hunk of `%<new_path>s` line by line.
-          - Use git diff of `%<new_path>s` only for additional context.
-          - You must only make really helpful suggestions based on your review.
-          - If needed, provide really helpful code suggestions using fenced code blocks and include in your suggestions.
-          - Code suggestions must be complete and correctly formatted without line numbers.
-          - Your response must only include your really helpful suggestions and must not include mentions of git diff and diff hunk.
+            <filename>
+            %{new_path}
+            </filename>
 
-          Response:
+            Here is the git diff you need to review:
+
+            <git_diff>
+            %{diff}
+            </git_diff>
+
+            To properly review this MR, follow these steps:
+
+            1. Parse the git diff:
+               - The diff contains hunk headers that look like this: @@ -1,7 +1,6 @@
+               - Use these headers to determine the correct line numbers for each changed line
+               - Lines starting with '-' are removals, '+' are additions, and ' ' (space) are unchanged context lines
+               - Do not skip any blank lines after the hunk header when determining line numbers
+
+            2. Analyze the changes carefully, strictly focus on the following criteria:
+               - Code correctness and functionality
+               - Code efficiency and performance impact
+               - Potential security vulnerabilities like SQL injection, XSS, etc.
+               - Potential bugs or edge cases that may have missed
+               - Do not comment on documentations
+
+            3. Formulate your comments:
+               - Rate the priority for each of your comments on a scale of 1 to 10 based on the above criteria, with 10 being extremely important.
+               - Discard any comments that are lower than the rate of 5
+               - Determine the most appropriate line for your comment and provide that as the line number for the comment.
+               - When you notice multiple issues on the same line, leave only one comment on that line and list your issues together. List comments from highest in priority to the lowest.
+
+            4. Format your comments:
+               - When you need to leave a comment, the format should be: <comment priority="P" line="X">[Priority P/10] [Your comment here]</comment>
+               - Where P is the priority of your review you rated above.
+               - Where X is the line number of the new version of the file (before the changes) and it must be the single most relevant line.
+               - When suggesting a code change, use code block format ```[your code suggestion]```
+               - Wrap your entire response in `<review></review>` tag.
+               - Just return `<review></review>` as your entire response, if the change is acceptable
+
+            Remember to only focus on substantive feedback that will genuinely improve the code or prevent potential issues. Do not nitpick or comment on trivial matters.
+
+            Begin your review now.
           PROMPT
         )
 
@@ -43,8 +70,6 @@ module Gitlab
         end
 
         def to_prompt
-          return if truncated_raw_diff.blank?
-
           {
             messages: Gitlab::Llm::Chain::Utils::Prompt.role_conversation(
               Gitlab::Llm::Chain::Utils::Prompt.format_conversation([USER_MESSAGE], variables)
@@ -57,19 +82,13 @@ module Gitlab
         def variables
           {
             new_path: new_path,
-            truncated_raw_diff: truncated_raw_diff,
-            hunk: hunk
+            diff: diff
           }
         end
 
         private
 
         attr_reader :new_path, :diff, :hunk
-
-        def truncated_raw_diff
-          diff.sub(Gitlab::Regex.git_diff_prefix, "").truncate_words(750)
-        end
-        strong_memoize_attr :truncated_raw_diff
       end
     end
   end

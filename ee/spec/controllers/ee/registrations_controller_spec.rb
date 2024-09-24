@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe RegistrationsController, feature_category: :system_access do
+RSpec.describe RegistrationsController, :with_current_organization, feature_category: :system_access do
   let(:member) { nil }
 
   shared_examples 'an unrestricted IP address' do
@@ -123,10 +123,6 @@ RSpec.describe RegistrationsController, feature_category: :system_access do
     let_it_be(:user_params) { { user: base_user_params.merge(email: new_user_email) } }
     let(:params) { {} }
     let(:session) { {} }
-
-    around do |example|
-      Namespace.with_disabled_organization_validation { example.run }
-    end
 
     subject(:post_create) { post :create, params: params.merge(user_params), session: session }
 

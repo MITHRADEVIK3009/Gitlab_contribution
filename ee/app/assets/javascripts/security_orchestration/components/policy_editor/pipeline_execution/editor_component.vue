@@ -1,8 +1,9 @@
 <script>
 import { GlEmptyState } from '@gitlab/ui';
 import { debounce } from 'lodash';
-import { setUrlFragment } from '~/lib/utils/url_utility';
+import { setUrlFragment, queryToObject } from '~/lib/utils/url_utility';
 import { s__, __ } from '~/locale';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import {
   ACTIONS_LABEL,
@@ -12,12 +13,17 @@ import {
   PARSING_ERROR_MESSAGE,
   SECURITY_POLICY_ACTIONS,
 } from '../constants';
-import { assignSecurityPolicyProject, doesFileExist, goToPolicyMR } from '../utils';
+import {
+  assignSecurityPolicyProject,
+  doesFileExist,
+  getMergeRequestConfig,
+  goToPolicyMR,
+} from '../utils';
 import EditorLayout from '../editor_layout.vue';
 import DimDisableContainer from '../dim_disable_container.vue';
 import ActionSection from './action/action_section.vue';
 import RuleSection from './rule/rule_section.vue';
-import { createPolicyObject, fromYaml, policyToYaml } from './utils';
+import { createPolicyObject, fromYaml, policyToYaml, getInitialPolicy } from './utils';
 import { CONDITIONS_LABEL, DEFAULT_PIPELINE_EXECUTION_POLICY } from './constants';
 
 export default {
@@ -39,6 +45,7 @@ export default {
     EditorLayout,
     RuleSection,
   },
+  mixins: [glFeatureFlagsMixin()],
   inject: [
     'disableScanPolicyUpdate',
     'policyEditorEmptyStateSvgPath',
@@ -55,10 +62,17 @@ export default {
       required: false,
       default: null,
     },
+    isCreating: {
+      type: Boolean,
+      required: true,
+    },
+    isDeleting: {
+      type: Boolean,
+      required: true,
+    },
     isEditing: {
       type: Boolean,
-      required: false,
-      default: false,
+      required: true,
     },
   },
   data() {
@@ -67,7 +81,10 @@ export default {
     if (this.existingPolicy) {
       yamlEditorValue = policyToYaml(this.existingPolicy);
     } else {
-      yamlEditorValue = DEFAULT_PIPELINE_EXECUTION_POLICY;
+      yamlEditorValue = getInitialPolicy(
+        DEFAULT_PIPELINE_EXECUTION_POLICY,
+        queryToObject(window.location.search),
+      );
     }
 
     const { policy, hasParsingError } = createPolicyObject(yamlEditorValue);
@@ -91,6 +108,12 @@ export default {
     };
   },
   computed: {
+    isCreatingMRTemp() {
+      return this.isCreatingMR || this.isCreating;
+    },
+    isRemovingPolicyTemp() {
+      return this.isRemovingPolicy || this.isDeleting;
+    },
     originalName() {
       return this.existingPolicy?.name;
     },
@@ -143,17 +166,32 @@ export default {
     async handleModifyPolicy(act) {
       this.policyModificationAction = act || this.policyActionName;
 
+      if (this.glFeatures.securityPoliciesProjectBackgroundWorker) {
+        this.$emit('save', {
+          action: this.policyModificationAction,
+          policy: this.yamlEditorValue,
+        });
+        return;
+      }
+
       this.$emit('error', '');
       this.setLoadingFlag(true);
 
       try {
         const assignedPolicyProject = await this.getSecurityPolicyProject();
+        const extraMergeRequestInput = getMergeRequestConfig(
+          queryToObject(window.location.search),
+          {
+            namespacePath: this.namespacePath,
+          },
+        );
         await goToPolicyMR({
           action: this.policyModificationAction,
           assignedPolicyProject,
           name: this.originalName || fromYaml({ manifest: this.yamlEditorValue })?.name,
           namespacePath: this.namespacePath,
           yamlEditorValue: this.yamlEditorValue,
+          extraMergeRequestInput,
         });
       } catch (e) {
         this.handleError(e);
@@ -208,8 +246,8 @@ export default {
     :custom-save-button-text="$options.i18n.createMergeRequest"
     :has-parsing-error="hasParsingError"
     :is-editing="isEditing"
-    :is-removing-policy="isRemovingPolicy"
-    :is-updating-policy="isCreatingMR"
+    :is-removing-policy="isRemovingPolicyTemp"
+    :is-updating-policy="isCreatingMRTemp"
     :parsing-error="parsingError"
     :policy="policy"
     :yaml-editor-value="yamlEditorValue"

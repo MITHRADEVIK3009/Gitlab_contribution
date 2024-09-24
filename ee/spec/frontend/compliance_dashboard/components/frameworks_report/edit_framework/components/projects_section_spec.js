@@ -1,6 +1,7 @@
-import { GlTable } from '@gitlab/ui';
+import { GlTable, GlLink } from '@gitlab/ui';
 
 import ProjectsSection from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/projects_section.vue';
+import VisibilityIcon from '~/vue_shared/components/visibility_icon.vue';
 
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 
@@ -14,22 +15,32 @@ describe('Basic information section', () => {
   const findTable = () => wrapper.findComponent(GlTable);
   const findTableRow = (idx) => findTable().findAll('tbody > tr').at(idx);
   const findTableRowData = (idx) => findTableRow(idx).findAll('td');
+  const findInfoText = () => wrapper.findByTestId('info-text');
+  const findLink = () => findInfoText().findComponent(GlLink);
 
-  function createComponent() {
-    return mountExtended(ProjectsSection, {
+  const createComponent = () => {
+    wrapper = mountExtended(ProjectsSection, {
       propsData: {
         complianceFramework: framework,
       },
     });
-  }
+  };
 
   describe('when loaded', () => {
     beforeEach(() => {
-      wrapper = createComponent();
+      createComponent();
     });
 
-    it('correctly displays title', () => {
-      expect(wrapper.text()).toContain('Total projects linked to framework: 3');
+    it('renders title', () => {
+      const title = wrapper.findByText('Projects');
+      expect(title.exists()).toBe(true);
+    });
+
+    it('correctly displays description', () => {
+      const description = wrapper.findByText(
+        'All selected projects will be covered by the framework’s selected requirements and the policies.',
+      );
+      expect(description.exists()).toBe(true);
     });
 
     it('correctly calculates projects', () => {
@@ -39,8 +50,28 @@ describe('Basic information section', () => {
 
     it.each(Object.keys(projects))('has the correct data for row %s', (idx) => {
       const frameworkProjects = findTableRowData(idx).wrappers.map((d) => d.text());
+
       expect(frameworkProjects[0]).toMatch(projects[idx].name);
-      expect(frameworkProjects[1]).toMatch(projects[idx].description);
+      expect(frameworkProjects[1]).toMatch(projects[idx].fullPath);
+      expect(frameworkProjects[2]).toMatch(projects[idx].description);
+    });
+
+    it.each(Object.keys(projects))('has the correct visibility icon for row %s', (idx) => {
+      const frameworkProjects = findTableRowData(idx).wrappers.map((d) => d);
+
+      const visibilityIcon = frameworkProjects[0].findComponent(VisibilityIcon);
+      expect(visibilityIcon.props('visibilityLevel')).toMatch(projects[idx].visibility);
+    });
+
+    it('renders information text with correct action', () => {
+      expect(findInfoText().text()).toMatchInterpolatedText(
+        'Go to the compliance center / project page to apply projects for this framework.',
+      );
+    });
+
+    it('renders correct atrributes for the info link', () => {
+      expect(findLink().attributes('to')).toBe('/projects');
+      expect(findLink().attributes('href')).toBe('/projects');
     });
   });
 });

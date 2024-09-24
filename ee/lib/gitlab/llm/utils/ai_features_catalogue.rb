@@ -6,10 +6,10 @@ module Gitlab
       class AiFeaturesCatalogue
         LIST = {
           explain_vulnerability: {
-            service_class: ::Gitlab::Llm::Completions::ExplainVulnerability,
-            prompt_class: ::Gitlab::Llm::Templates::ExplainVulnerability,
+            service_class: nil,
+            prompt_class: nil,
             feature_category: :vulnerability_management,
-            execute_method: ::Llm::ExplainVulnerabilityService,
+            execute_method: nil,
             maturity: :ga,
             self_managed: true,
             internal: false
@@ -28,8 +28,8 @@ module Gitlab
             prompt_class: nil,
             feature_category: :ai_abstraction_layer,
             execute_method: ::Llm::GenerateSummaryService,
-            maturity: :beta,
-            self_managed: false,
+            maturity: :ga,
+            self_managed: true,
             internal: false
           },
           summarize_review: {
@@ -52,6 +52,7 @@ module Gitlab
           },
           generate_description: {
             service_class: ::Gitlab::Llm::Anthropic::Completions::GenerateDescription,
+            aigw_service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateDescription,
             prompt_class: ::Gitlab::Llm::Templates::GenerateDescription,
             feature_category: :ai_abstraction_layer,
             execute_method: ::Llm::GenerateDescriptionService,

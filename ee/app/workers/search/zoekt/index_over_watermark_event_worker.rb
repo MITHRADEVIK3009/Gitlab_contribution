@@ -17,10 +17,15 @@ module Search
 
       def watermark_state(event)
         watermark = event.data[:watermark]
+        index_ids_count = event.data[:index_ids].length
 
         case watermark
-        when Search::Zoekt::Index::STORAGE_HIGH_WATERMARK then :high_watermark_exceeded
-        when Search::Zoekt::Index::STORAGE_LOW_WATERMARK then :low_watermark_exceeded
+        when Search::Zoekt::Index::STORAGE_HIGH_WATERMARK
+          log_extra_metadata_on_done(:index_over_high_watermark, index_ids_count)
+          :high_watermark_exceeded
+        when Search::Zoekt::Index::STORAGE_LOW_WATERMARK
+          log_extra_metadata_on_done(:index_over_low_watermark, index_ids_count)
+          :low_watermark_exceeded
         else
           raise "Unhandled watermark state: #{watermark}"
         end

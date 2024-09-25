@@ -24,8 +24,15 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
   context 'when running the task' do
     before do
       allow(GDK::Output).to receive(:prompt).with('Enter your Anthropic API key').and_return('test_api_key')
-      allow(GDK::Output).to receive(:prompt).with('Do you want to set additional environment variables for debugging? [y/N]').and_return('y')
-      allow(GDK::Output).to receive(:prompt).with('Do you want to enable hot reload?[y/N]').and_return('y')
+      allow(GDK::Output).to receive(:prompt)
+        .with('Do you want to set additional environment variables for debugging? [y/N]')
+        .and_return('y')
+      allow(GDK::Output).to receive(:prompt)
+        .with('Do you want to enable Duo Features in SaaS (GitLab.com) Mode? [y/N]')
+        .and_return('y')
+      allow(GDK::Output).to receive(:prompt)
+        .with('Do you want to enable hot reload?[y/N]')
+        .and_return('y')
       allow(File).to receive(:exist?).with(env_file.to_s).and_return(false)
     end
 
@@ -36,7 +43,10 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
       expect(GDK).to receive(:make).with('gitlab-ai-gateway-gcloud-setup')
       expect(File).to receive(:write).with(env_file.to_s, "AIGW_LOGGING__LEVEL=debug\n")
       expect(File).to receive(:write).with(env_file.to_s, "AIGW_LOGGING__FORMAT_JSON=false\n")
-      expect(File).to receive(:write).with(env_file.to_s, %r{AIGW_LOGGING__TO_FILE=.*/log/gitlab-ai-gateway/gateway_debug\.log\n})
+      expect(File).to receive(:write).with(
+        env_file.to_s,
+        %r{AIGW_LOGGING__TO_FILE=.*/log/gitlab-ai-gateway/gateway_debug\.log\n}
+      )
       expect(File).to receive(:write).with(env_file.to_s, "AIGW_FASTAPI__RELOAD=true\n")
       expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
 
@@ -49,7 +59,8 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
 
     before do
       allow(GDK::Output).to receive(:prompt).with('Enter your Anthropic API key').and_return('test_api_key')
-      allow(GDK::Output).to receive(:prompt).with('Do you want to set additional environment variables for debugging? [y/N]').and_return('n')
+      allow(GDK::Output).to receive(:prompt).with(/Do you want to set additional environment variables for debugging?/)
+                                            .and_return('n')
       allow(GDK::Output).to receive(:prompt).with('Do you want to enable hot reload?[y/N]').and_return('n')
     end
 
@@ -61,18 +72,71 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
     end
   end
 
-  context 'when GITLAB_SIMULATE_SAAS is already set' do
+  context 'when export variables already exist' do
     let(:gateway_enabled) { true }
+
+    let(:content) do
+      "export GITLAB_SIMULATE_SAAS=#{simulate_saas ? '1' : '0'}"
+    end
 
     before do
       allow(File).to receive(:exist?).with(env_runit_file.to_s).and_return(true)
-      allow(File).to receive(:read).with(env_runit_file.to_s).and_return('export GITLAB_SIMULATE_SAAS=1')
     end
 
-    it 'does not update env.runit file' do
-      expect(File).not_to receive(:open).with(env_runit_file.to_s, 'a')
+    context 'GITLAB_SIMULATE_SAAS exists' do
+      before do
+        allow(File).to receive(:read).with(env_runit_file.to_s).and_return(content)
+        allow(GDK::Output).to receive(:prompt).with('Do you want to enable AI Gateway in Saas? [y/N]')
+                                              .and_return(simulate_saas)
+      end
 
-      task.execute
+      context 'simulated saas is enabled' do
+        let(:simulate_saas) { true }
+
+        it 'writes the AI_GATEWAY_URL export variable' do
+          expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
+
+          task.execute
+        end
+      end
+
+      context 'simulated saas is disabled' do
+        let(:simulate_saas) { false }
+
+        it 'writes the AI_GATEWAY_URL export variable' do
+          expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
+
+          task.execute
+        end
+      end
+    end
+
+    context 'AI_GATEWAY_URL already exists' do
+      before do
+        allow(File).to receive(:read).with(env_runit_file.to_s).and_return('export AI_GATEWAY_URL=http://0.0.0.0:5052')
+      end
+
+      it 'updates env.runit file with GITLAB_SIMULATE_SAAS' do
+        expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
+
+        task.execute
+      end
+    end
+
+    context 'when env.runit file already set' do
+      let(:gateway_enabled) { true }
+
+      before do
+        allow(File).to receive(:exist?).with(env_runit_file.to_s).and_return(true)
+        allow(File).to receive(:read).with(env_runit_file.to_s).and_return("export GITLAB_SIMULATE_SAAS=1\n" \
+          'export AI_GATEWAY_URL=http://0.0.0.0:5052')
+      end
+
+      it 'does not update env.runit file' do
+        expect(File).not_to receive(:open).with(env_runit_file.to_s, 'a')
+
+        task.execute
+      end
     end
   end
 
@@ -84,20 +148,6 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
     end
 
     it 'creates the file and adds GITLAB_SIMULATE_SAAS export' do
-      expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
-      task.execute
-    end
-  end
-
-  context 'when env.runit file exists without GITLAB_SIMULATE_SAAS export' do
-    let(:gateway_enabled) { true }
-
-    before do
-      allow(File).to receive(:exist?).with(env_runit_file.to_s).and_return(true)
-      allow(File).to receive(:read).with(env_runit_file.to_s).and_return('')
-    end
-
-    it 'adds GITLAB_SIMULATE_SAAS export to the file' do
       expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
       task.execute
     end

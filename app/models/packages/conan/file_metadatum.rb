@@ -2,6 +2,11 @@
 
 class Packages::Conan::FileMetadatum < ApplicationRecord
   belongs_to :package_file, inverse_of: :conan_file_metadatum
+  belongs_to :recipe_revision, inverse_of: :file_metadata, class_name: 'Packages::Conan::RecipeRevision', optional: true
+  belongs_to :package_revision, inverse_of: :file_metadata, class_name: 'Packages::Conan::PackageRevision',
+    optional: true
+  belongs_to :package_reference, inverse_of: :file_metadata, class_name: 'Packages::Conan::PackageReference',
+    optional: true
 
   DEFAULT_PACKAGE_REVISION = '0'
   DEFAULT_RECIPE_REVISION = '0'

@@ -5,6 +5,21 @@ require 'spec_helper'
 RSpec.describe Packages::Conan::FileMetadatum, type: :model do
   describe 'relationships' do
     it { is_expected.to belong_to(:package_file) }
+
+    it do
+      is_expected.to belong_to(:recipe_revision).class_name('Packages::Conan::RecipeRevision')
+        .inverse_of(:file_metadata)
+    end
+
+    it do
+      is_expected.to belong_to(:package_revision).class_name('Packages::Conan::PackageRevision')
+        .inverse_of(:file_metadata)
+    end
+
+    it do
+      is_expected.to belong_to(:package_reference).class_name('Packages::Conan::PackageReference')
+        .inverse_of(:file_metadata)
+    end
   end
 
   describe 'validations' do

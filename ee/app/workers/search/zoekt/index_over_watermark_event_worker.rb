@@ -7,6 +7,7 @@ module Search
       prepend ::Geo::SkipSecondary
 
       feature_category :global_search
+      deduplicate :until_executed
       idempotent!
 
       def handle_event(event)

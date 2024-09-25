@@ -29,13 +29,6 @@ module Search
         pending_deletion: 240
       }
 
-      enum watermark_level: {
-        healthy: 0,
-        low_watermark_exceeded: 10,
-        high_watermark_exceeded: 20,
-        critical_watermark_exceeded: 90
-      }
-
       scope :for_node, ->(node) do
         where(node: node)
       end

@@ -30,6 +30,7 @@ task :setup_ai_gateway do
   GDK::Output.puts 'Setting up GitLab AI Gateway...'
   anthropic_key = GDK::Output.prompt('Enter your Anthropic API key')
   enable_debug = GDK::Output.prompt('Do you want to set additional environment variables for debugging? [y/N]')
+  saas_mode_enabled = GDK::Output.prompt('Do you want to enable Duo Features in SaaS (GitLab.com) Mode? [y/N]')
   enable_hot_reload = GDK::Output.prompt('Do you want to enable hot reload?[y/N]')
 
   GDK::Output.puts 'Enabling GitLab AI Gateway in GDK config...'
@@ -59,12 +60,27 @@ task :setup_ai_gateway do
   end
 
   env_runit_contents = File.exist?(ENV_RUNIT_FILE) ? File.read(ENV_RUNIT_FILE) : ''
-  unless env_runit_contents.include?('export GITLAB_SIMULATE_SAAS=1')
+
+  unless env_runit_contents.include?('export GITLAB_SIMULATE_SAAS=') && env_runit_contents.include?('export AI_GATEWAY_URL=http://0.0.0.0:5052')
     File.open(ENV_RUNIT_FILE, 'a') do |f|
       f.puts "\n# Added by GitLab AI Gateway setup" unless env_runit_contents.empty?
-      f.puts 'export GITLAB_SIMULATE_SAAS=1'
+
+      unless env_runit_contents.include?(`export GITLAB_SIMULATE_SAAS`)
+        if saas_mode_enabled
+          f.puts "export GITLAB_SIMULATE_SAAS=1\n"
+        else
+          f.puts "export GITLAB_SIMULATE_SAAS=0\n"
+        end
+      end
+
+      f.puts "export AI_GATEWAY_URL=http://0.0.0.0:5052\n" unless env_runit_contents.include?('export AI_GATEWAY_URL=http://0.0.0.0:5052')
     end
-    GDK::Output.puts 'Updated env.runit file with GITLAB_SIMULATE_SAAS=1.'
+
+    if saas_mode_enabled
+      GDK::Output.puts 'Updated env.runit file with GITLAB_SIMULATE_SAAS=1.'
+    else
+      GDK::Output.puts 'Updated env.runit file with GITLAB_SIMULATE_SAAS=0.'
+    end
   end
 
   GDK::Output.puts 'Restarting services...'

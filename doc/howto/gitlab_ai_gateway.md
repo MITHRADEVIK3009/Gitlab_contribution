@@ -14,27 +14,23 @@ This installation method is a simpler alternative to
 
 ## Set up the AI Gateway
 
-1. From your GDK root directory, run `rake setup_ai_gateway` and follow the prompts.
+1. Run this Rake task and follow the prompts:
 
-   This Rake task:
-   - Prompts for your Anthropic API key.
-   - Sets your Anthropic API key as an environment variable.
-   - Asks if you want to enable logging.
-   - Asks if you want to enable hot reloading.
-   - Sets your GitLab instance to SaaS mode.
-   - Signs in to your Google Cloud CLI.
-   - Installs the GitLab AI Gateway directory as `<GDK root>/gitlab-ai-gateway`.
+   ```shell
+   rake gdk:setup_ai_gateway
+   ```
 
-   NOTE:
+   The prompts are:
+
+   1. **Enter your Anthropic API key**: The key you enter will be used to authenticate requests to Anthropic's AI services. It's essential for accessing their API and using their AI models.
+   1. **Set additional environment variables for debugging**: It will set additional environment variables that provide more detailed logs and information, useful for troubleshooting and development.
+   1. **Enable AI Gateway in SaaS**: Option to enable the AI Gateway in a SaaS configuration. If you answer no (`N`), the GDK runs in self-managed mode.
+   1. **Enable hot reload**: It will enable hot reloading, which allows the application to update in real-time as you make code changes, without requiring a full restart.
+
+   **NOTE**:
    If you update steps or documentation for setting up AI Gateway, check and update this Rake task as well if necessary.
 
    You can watch the status of the service by running `gdk tail gitlab-ai-gateway`.
-
-1. Set the `AI_GATEWAY_URL` environment variable in your `<GDK-root>/env.runit` file.
-
-   ```shell
-   export AI_GATEWAY_URL=http://0.0.0.0:5052
-   ```
 
    To check if your monolith is using the correct URL after restarting, run `bundle exec rake cache:clear` and then visit `http://<your-gdk-url>/help/instance_configuration#ai_gateway_url`.
 

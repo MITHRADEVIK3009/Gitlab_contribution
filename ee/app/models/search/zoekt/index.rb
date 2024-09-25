@@ -7,7 +7,10 @@ module Search
       include EachBatch
       include NamespaceValidateable
 
+      WATERMARKED_STATES = %i[low_watermark_exceeded high_watermark_exceeded].freeze
       SEARCHEABLE_STATES = %i[ready].freeze
+      STORAGE_LOW_WATERMARK = 0.7
+      STORAGE_HIGH_WATERMARK = 0.85
 
       belongs_to :zoekt_enabled_namespace, inverse_of: :indices, class_name: '::Search::Zoekt::EnabledNamespace'
       belongs_to :node, foreign_key: :zoekt_node_id, inverse_of: :indices, class_name: '::Search::Zoekt::Node'
@@ -27,6 +30,13 @@ module Search
         reallocating: 20,
         orphaned: 230,
         pending_deletion: 240
+      }
+
+      enum watermark_level: {
+        healthy: 0,
+        low_watermark_exceeded: 10,
+        high_watermark_exceeded: 20,
+        critical_watermark_exceeded: 90
       }
 
       scope :for_node, ->(node) do
@@ -63,6 +73,21 @@ module Search
 
       scope :should_be_deleted, -> do
         where(state: [:orphaned, :pending_deletion])
+      end
+
+      scope :should_have_low_watermark, -> do
+        where.not(watermark_level: WATERMARKED_STATES).with_storage_over_percent(STORAGE_LOW_WATERMARK)
+      end
+
+      scope :should_have_high_watermark, -> do
+        where.not(watermark_level: :high_watermark_exceeded).with_storage_over_percent(STORAGE_HIGH_WATERMARK)
+      end
+
+      scope :with_storage_over_percent, ->(percent) do
+        joins(:zoekt_repositories)
+        .where('reserved_storage_bytes > 0')
+        .group(:id)
+        .having('(used_storage_bytes / reserved_storage_bytes::double precision) >= ?', percent)
       end
 
       def used_storage_bytes

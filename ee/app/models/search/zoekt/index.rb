@@ -8,7 +8,7 @@ module Search
       include NamespaceValidateable
 
       WATERMARKED_STATES = %i[low_watermark_exceeded high_watermark_exceeded].freeze
-      SEARCHEABLE_STATES = (%i[ready] + WATERMARKED_STATES).freeze
+      SEARCHEABLE_STATES = %i[ready].freeze
       STORAGE_LOW_WATERMARK = 0.7
       STORAGE_HIGH_WATERMARK = 0.85
 
@@ -28,10 +28,15 @@ module Search
         initializing: 2,
         ready: 10,
         reallocating: 20,
-        low_watermark_exceeded: 30,
-        high_watermark_exceeded: 35,
         orphaned: 230,
         pending_deletion: 240
+      }
+
+      enum watermark_level: {
+        healthy: 0,
+        low_watermark_exceeded: 10,
+        high_watermark_exceeded: 20,
+        critical_watermark_exceeded: 90
       }
 
       scope :for_node, ->(node) do
@@ -71,11 +76,11 @@ module Search
       end
 
       scope :should_have_low_watermark, -> do
-        where.not(state: WATERMARKED_STATES).with_storage_over_percent(STORAGE_LOW_WATERMARK)
+        where.not(watermark_level: WATERMARKED_STATES).with_storage_over_percent(STORAGE_LOW_WATERMARK)
       end
 
       scope :should_have_high_watermark, -> do
-        where.not(state: :high_watermark_exceeded).with_storage_over_percent(STORAGE_HIGH_WATERMARK)
+        where.not(watermark_level: :high_watermark_exceeded).with_storage_over_percent(STORAGE_HIGH_WATERMARK)
       end
 
       scope :with_storage_over_percent, ->(percent) do

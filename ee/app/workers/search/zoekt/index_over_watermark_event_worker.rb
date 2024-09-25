@@ -10,16 +10,19 @@ module Search
       idempotent!
 
       def handle_event(event)
-        Search::Zoekt::Index.id_in(event.data[:index_ids]).update_all(state: watermark_state(event))
+        Search::Zoekt::Index.id_in(event.data[:index_ids]).update_all(watermark_level: watermark_state(event))
       end
 
       private
 
       def watermark_state(event)
-        case event.data[:watermark]
+        watermark = event.data[:watermark]
+
+        case watermark
         when Search::Zoekt::Index::STORAGE_HIGH_WATERMARK then :high_watermark_exceeded
+        when Search::Zoekt::Index::STORAGE_LOW_WATERMARK then :low_watermark_exceeded
         else
-          :low_watermark_exceeded
+          raise "Unhandled watermark state: #{watermark}"
         end
       end
     end

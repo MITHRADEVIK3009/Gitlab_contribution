@@ -219,10 +219,10 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       it 'does not return indices that already have any watermarked state' do
         saturated_storage = zoekt_index.reserved_storage_bytes * Search::Zoekt::Index::STORAGE_LOW_WATERMARK
 
-        zoekt_index.update!(used_storage_bytes: saturated_storage, state: :low_watermark_exceeded)
+        zoekt_index.update!(used_storage_bytes: saturated_storage, watermark_level: :low_watermark_exceeded)
         expect(described_class.should_have_low_watermark).to be_empty
 
-        zoekt_index.update!(reserved_storage_bytes: saturated_storage, state: :high_watermark_exceeded)
+        zoekt_index.update!(reserved_storage_bytes: saturated_storage, watermark_level: :high_watermark_exceeded)
         expect(described_class.should_have_low_watermark).to be_empty
       end
     end
@@ -241,7 +241,7 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       it 'does not return indices that already have high watermark state' do
         saturated_storage = zoekt_index.reserved_storage_bytes * Search::Zoekt::Index::STORAGE_HIGH_WATERMARK
 
-        zoekt_index.update!(used_storage_bytes: saturated_storage, state: :high_watermark_exceeded)
+        zoekt_index.update!(used_storage_bytes: saturated_storage, watermark_level: :high_watermark_exceeded)
         expect(described_class.should_have_high_watermark).to be_empty
       end
     end

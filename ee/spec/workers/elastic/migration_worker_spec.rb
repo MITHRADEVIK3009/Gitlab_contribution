@@ -298,6 +298,9 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
           allow(helper).to receive(:alias_exists?).and_return(true)
           allow(Elastic::MigrationRecord).to receive(:load_versions).and_return([])
           allow(Elastic::DataMigrationService).to receive(:migrations).and_return([migration])
+          allow(migration).to receive(:space_requirements?).and_return(false)
+          allow(migration).to receive(:started?).and_return(false)
+          allow(migration).to receive(:batched?).and_return(false)
         end
 
         it 'executes the first migration' do

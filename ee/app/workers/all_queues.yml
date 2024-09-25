@@ -507,6 +507,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: cronjob:package_metadata_cve_enrichment_sync
+  :worker_name: PackageMetadata::CveEnrichmentSyncWorker
+  :feature_category: :software_composition_analysis
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:package_metadata_licenses_sync
   :worker_name: PackageMetadata::LicensesSyncWorker
   :feature_category: :software_composition_analysis
@@ -1405,7 +1414,7 @@
   :urgency: :low
   :resource_boundary: :cpu
   :weight: 1
-  :idempotent: false
+  :idempotent: true
   :tags: []
 - :name: elastic_commit_indexer
   :worker_name: ElasticCommitIndexerWorker
@@ -1450,7 +1459,7 @@
   :urgency: :low
   :resource_boundary: :cpu
   :weight: 1
-  :idempotent: false
+  :idempotent: true
   :tags: []
 - :name: elastic_namespace_rollout
   :worker_name: ElasticNamespaceRolloutWorker
@@ -1535,6 +1544,15 @@
   :tags: []
 - :name: gitlab_subscriptions_add_on_purchases_refresh_user_assignments
   :worker_name: GitlabSubscriptions::AddOnPurchases::RefreshUserAssignmentsWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: gitlab_subscriptions_member_management_apply_pending_member_approvals
+  :worker_name: GitlabSubscriptions::MemberManagement::ApplyPendingMemberApprovalsWorker
   :feature_category: :seat_cost_management
   :has_external_dependencies: false
   :urgency: :low

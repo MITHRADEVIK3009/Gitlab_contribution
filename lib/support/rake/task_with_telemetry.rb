@@ -25,7 +25,7 @@ module Support
         return unless GDK::Telemetry.telemetry_enabled?
 
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - @telemetry_start
-        GDK::Telemetry.send_telemetry(success, telemetry_name, { duration: duration, platform: GDK::Telemetry.platform })
+        GDK::Telemetry.send_telemetry(success, telemetry_name, { duration: duration, environment: GDK::Telemetry.environment, platform: GDK::Machine.platform, architecture: GDK::Machine.architecture })
         GDK::Telemetry.flush_events
       end
     end

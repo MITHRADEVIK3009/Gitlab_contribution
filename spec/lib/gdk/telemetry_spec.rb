@@ -19,7 +19,7 @@ RSpec.describe GDK::Telemetry do
       expect(described_class).to receive(:with_telemetry).and_call_original
 
       allow(GDK).to receive_message_chain(:config, :telemetry, :username).and_return('testuser')
-      allow(GDK).to receive_message_chain(:config, :telemetry, :platform).and_return('native')
+      allow(GDK).to receive_message_chain(:config, :telemetry, :environment).and_return('native')
       allow(described_class).to receive_messages(client: client)
 
       stub_const('ARGV', args)
@@ -35,7 +35,7 @@ RSpec.describe GDK::Telemetry do
 
     it 'tracks the finish of the command' do
       expect(client).to receive(:identify).with('testuser')
-      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :platform))
+      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :environment, :platform, :architecture))
 
       described_class.with_telemetry(command) { true }
     end
@@ -43,7 +43,7 @@ RSpec.describe GDK::Telemetry do
     context 'when the block returns false' do
       it 'tracks the failure of the command' do
         expect(client).to receive(:identify).with('testuser')
-        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :platform))
+        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture))
 
         described_class.with_telemetry(command) { false }
       end
@@ -190,10 +190,11 @@ RSpec.describe GDK::Telemetry do
       it 'captures the given exception' do
         described_class.capture_exception(raised)
 
-        expect(Sentry).to have_received(:capture_exception) do |exception|
+        expect(Sentry).to have_received(:capture_exception) do |exception, options|
           expect(exception).to be_a(RuntimeError)
           expect(exception.message).to eq(raised.message)
           expect(exception.backtrace.first).not_to include(__FILE__)
+          expect(options[:extra]).to include(:environment, :platform, :architecture)
         end
       end
     end
@@ -204,10 +205,11 @@ RSpec.describe GDK::Telemetry do
       it 'captures a new exception with the given message' do
         described_class.capture_exception(message)
 
-        expect(Sentry).to have_received(:capture_exception) do |exception|
+        expect(Sentry).to have_received(:capture_exception) do |exception, options|
           expect(exception).to be_a(StandardError)
           expect(exception.message).to eq(message)
           expect(exception.backtrace.first).not_to include(__FILE__)
+          expect(options[:extra]).to include(:environment, :platform, :architecture)
         end
       end
     end

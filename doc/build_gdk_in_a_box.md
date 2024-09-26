@@ -93,7 +93,7 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
 
       ```shell
       gdk config set telemetry.enabled true
-      gdk config set telemetry.platform 'gdk-in-a-box'
+      gdk config set telemetry.environment 'gdk-in-a-box'
       ```
 
    1. Apply configuration changes: ```gdk reconfigure```.

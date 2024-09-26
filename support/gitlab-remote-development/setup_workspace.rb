@@ -65,7 +65,7 @@ class SetupWorkspace
       'vite.enabled' => true,
       'vite.hot_module_reloading' => false,
       'webpack.enabled' => false,
-      'telemetry.platform' => 'remote-development'
+      'telemetry.environment' => 'remote-development'
     }
 
     GDK.config.bury_multiple!(new_values)
@@ -78,7 +78,7 @@ class SetupWorkspace
   end
 
   def send_telemetry(success, duration)
-    GDK::Telemetry.send_telemetry(success, 'setup-workspace', { duration: duration, platform: 'remote-development' })
+    GDK::Telemetry.send_telemetry(success, 'setup-workspace', { duration: duration, environment: 'remote-development', platform: GDK::Machine.platform, architecture: GDK::Machine.architecture })
     GDK::Telemetry.flush_events
   end
 

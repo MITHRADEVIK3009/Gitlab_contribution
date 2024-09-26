@@ -524,7 +524,7 @@ sshd:
   web_listen: ''
 telemetry:
   enabled: false
-  platform: native
+  environment: native
   username: ''
 tracer:
   build_tags: tracer_static tracer_static_jaeger

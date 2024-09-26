@@ -79,7 +79,7 @@ module GDK
     settings :telemetry do
       string(:username) { '' }
       bool(:enabled) { false }
-      string(:platform) { 'native' }
+      string(:environment) { 'native' }
     end
 
     settings :repositories do

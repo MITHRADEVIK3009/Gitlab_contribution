@@ -31,7 +31,9 @@ RSpec.describe Support::Rake::TaskWithTelemetry do
 
         expect(GDK::Telemetry).to receive(:send_telemetry).with(true, 'rake test-task', hash_including(
           :duration,
-          platform: GDK::Telemetry.platform
+          environment: GDK::Telemetry.environment,
+          platform: GDK::Machine.platform,
+          architecture: GDK::Machine.architecture
         ))
         expect(GDK::Telemetry).to receive(:flush_events)
 
@@ -46,7 +48,9 @@ RSpec.describe Support::Rake::TaskWithTelemetry do
 
           expect(GDK::Telemetry).to receive(:send_telemetry).with(false, 'rake test-task', hash_including(
             :duration,
-            platform: GDK::Telemetry.platform
+            environment: GDK::Telemetry.environment,
+            platform: GDK::Machine.platform,
+            architecture: GDK::Machine.architecture
           ))
           expect(GDK::Telemetry).to receive(:flush_events)
 

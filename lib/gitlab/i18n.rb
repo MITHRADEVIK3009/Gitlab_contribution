@@ -4,6 +4,7 @@ require 'yaml'
 
 module Gitlab
   module I18n
+    include Gitlab::Utils::StrongMemoize
     extend self
 
     AVAILABLE_LANGUAGES = {
@@ -53,9 +54,8 @@ module Gitlab
       end
     end
 
-    def percentage_translated_for(code, translation_info_file_path = TRANSLATION_INFO_FILE_PATH)
-      load_translation_data_file(translation_info_file_path)
-        .fetch(code, { TRANSLATION_LEVEL_FIELD_NAME => 0 })[TRANSLATION_LEVEL_FIELD_NAME]
+    def percentage_translated_for(code)
+      translation_levels.fetch(code, { TRANSLATION_LEVEL_FIELD_NAME => 0 })[TRANSLATION_LEVEL_FIELD_NAME]
     end
 
     def trimmed_language_name(code)
@@ -109,8 +109,6 @@ module Gitlab
 
     private
 
-    attr_accessor :translation_levels
-
     def custom_pluralization
       Gitlab::I18n::Pluralization.install_on(FastGettext)
     end
@@ -146,13 +144,9 @@ module Gitlab
       ::I18n.available_locales = available_locales
     end
 
-    def load_translation_data_file(translation_info_file_path)
-      if translation_levels.nil? || translation_levels.empty?
-        translation_levels = YAML.load_file(translation_info_file_path)
-        translation_levels.freeze
-      end
-
-      translation_levels
+    def translation_levels
+      YAML.load_file(TRANSLATION_INFO_FILE_PATH)
     end
+    strong_memoize_attr :translation_levels
   end
 end

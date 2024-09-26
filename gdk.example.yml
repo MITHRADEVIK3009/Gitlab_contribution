@@ -556,7 +556,7 @@ webpack:
   vue_version: 2
 workhorse:
   configured_port: 3333
-  skip_compile: false
+  skip_compile: true
   skip_setup: false
 zoekt:
   auto_update: true

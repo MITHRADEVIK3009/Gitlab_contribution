@@ -12,6 +12,7 @@ module Pajamas
     # @param [String] title
     # @param [Symbol] state
     # @param [Symbol] variant
+    # @param [Symbol] category
     # @param [String] header_class
     def initialize(title: nil, state: :closed, variant: :link, category: :primary, header_class: nil)
       @title = title

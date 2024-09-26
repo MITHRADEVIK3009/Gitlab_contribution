@@ -1,4 +1,62 @@
-registry-setup: registry/storage registry/config.yml localhost.crt
+registry_dir = ${gitlab_development_root}/container-registry
+
+ifeq ($(registry_enabled),true)
+registry-setup: registry/bin/registry registry/storage registry/config.yml localhost.crt
+else
+registry-setup:
+	@true
+endif
+
+.PHONY: registry-update
+registry-update:
+ifeq ($(registry_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Setting up container-registry ${registry_version}"
+	@echo "${DIVIDER}"
+	$(Q)$(MAKE) registry-update-timed
+else
+	@true
+endif
+
+.PHONY: registry-update-run
+registry-update-run: registry/.git/pull registry-clean-bin registry/bin/registry
+
+registry-clean-bin:
+	$(Q)rm -rf container-registry/bin
+
+registry/.git:
+	$(Q)if [ -e container-registry ]; then mv container-registry .backups/$(shell date +container-registry.old.%Y-%m-%d_%H.%M.%S); fi
+	$(Q)support/component-git-clone ${git_params} ${registry_repo} ${registry_dir}
+	$(Q)support/component-git-update registry "${registry_dir}" "${registry_version}" master
+
+registry/bin/registry: registry/.git/pull registry-asdf-install
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Building container-registry version ${registry_version}"
+	@echo "${DIVIDER}"
+	$(Q)support/asdf-exec container-registry $(MAKE) ${QQ}
+
+.PHONY: registry/.git/pull
+registry/.git/pull: registry/.git
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Updating registry"
+	@echo "${DIVIDER}"
+
+registry-asdf-install:
+ifeq ($(asdf_opt_out),false)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing asdf tools from ${registry_dir}/.tool-versions (or default to Go 1.22)"
+	@echo "${DIVIDER}"
+	$(Q)cd ${registry_dir} && if [ ! -f .tool-versions ]; then echo "golang 1.22.0" > .tool-versions; fi
+	$(Q)cd ${registry_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${registry_dir}/.tool-versions" asdf install
+	$(Q)cd ${registry_dir} && asdf reshim
+else
+	@true
+endif
+
 
 localhost.crt: localhost.key
 

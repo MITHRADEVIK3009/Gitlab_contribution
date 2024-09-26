@@ -11,7 +11,7 @@ RSpec.describe 'support/templates/registry/config.yml.erb' do
           'autoredirect' => false,
           'issuer' => 'gitlab-issuer',
           'realm' => 'http://127.0.0.1:3000/jwt/auth',
-          'rootcertbundle' => '/etc/docker/registry/localhost.crt',
+          'rootcertbundle' => '/builds/gitlab-org/gitlab-development-kit/tmp/localhost.crt',
           'service' => 'container_registry'
         }
       },
@@ -21,7 +21,7 @@ RSpec.describe 'support/templates/registry/config.yml.erb' do
       'storage' => {
         'cache' => { 'blobdescriptor' => 'inmemory' },
         'delete' => { 'enabled' => true },
-        'filesystem' => { 'rootdirectory' => '/var/lib/registry' },
+        'filesystem' => { 'rootdirectory' => '/builds/gitlab-org/gitlab-development-kit/tmp/registry/storage' },
         'maintenance' => {
           'uploadpurging' => { 'age' => '8h', 'dryrun' => false, 'enabled' => true, 'interval' => '1h' }
         }

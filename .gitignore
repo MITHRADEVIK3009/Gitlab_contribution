@@ -39,6 +39,7 @@
 /charts-gitlab
 /clickhouse
 /consul/
+/container-registry
 /coverage
 /db_backup
 /dev/
@@ -125,7 +126,6 @@
 /registry_enabled
 /registry_external_port
 /registry_host
-/registry_image
 /registry_port
 /relative_url_root
 /repositories/

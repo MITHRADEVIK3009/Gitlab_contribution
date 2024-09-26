@@ -5,7 +5,7 @@ storage:
   cache:
     blobdescriptor: inmemory
   filesystem:
-    rootdirectory: /var/lib/registry
+    rootdirectory: <%= gdk_root.join('registry/storage') %>
   delete:
     enabled: true
   maintenance:
@@ -20,8 +20,8 @@ http:
     X-Content-Type-Options: [nosniff]
   <%- if config.registry.self_signed -%>
   tls:
-    certificate: /etc/docker/registry/registry_host.crt
-    key: /etc/docker/registry/registry_host.key
+    certificate: <%= gdk_root.join('registry_host.crt') %>
+    key: <%= gdk_root.join('registry_host.key') %>
   <%- end -%>
 health:
   storagedriver:
@@ -34,7 +34,7 @@ auth:
     realm: <%= "#{config.__uri}/jwt/auth" %>
     service: container_registry
     issuer: gitlab-issuer
-    rootcertbundle: /etc/docker/registry/localhost.crt
+    rootcertbundle: "<%= gdk_root.join('localhost.crt') %>"
     autoredirect: false
 <%- end -%>
 validation:

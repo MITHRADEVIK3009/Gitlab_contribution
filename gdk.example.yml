@@ -440,16 +440,15 @@ redis_cluster:
 registry:
   api_host: 127.0.0.1
   auth_enabled: true
+  auto_update: true
   compatibility_schema1_enabled: false
   enabled: false
-  gid: ''
   host: 127.0.0.1
-  image: registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v4.9.0-gitlab
   listen_address: 127.0.0.1
   notifications_enabled: false
   port: 5000
   self_signed: false
-  uid: ''
+  version: v4.9.0-gitlab
 relative_url_root: ''
 repositories:
   charts_gitlab: https://gitlab.com/gitlab-org/charts/gitlab.git
@@ -473,6 +472,7 @@ repositories:
   gitlab_zoekt_indexer: https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git
   omnibus_gitlab: https://gitlab.com/gitlab-org/omnibus-gitlab.git
   openbao: https://github.com/openbao/openbao.git
+  registry: https://gitlab.com/gitlab-org/container-registry.git
   zoekt: https://github.com/sourcegraph/zoekt.git
 repositories_root: "/home/git/gdk/repositories"
 repository_storages: "/home/git/gdk/repository_storages"

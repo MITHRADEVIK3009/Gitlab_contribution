@@ -52,7 +52,7 @@ configure_webpack() {
 }
 
 configure_telemetry_platform() {
-  gdk config set telemetry.platform 'gitpod'
+  gdk config set telemetry.environment 'gitpod'
 }
 
 configure_telemetry() {

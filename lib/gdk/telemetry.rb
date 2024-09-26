@@ -10,7 +10,7 @@ module GDK
     ANALYTICS_BASE_URL = 'https://collector.prod-1.gl-product-analytics.com'
     SENTRY_DSN = 'https://glet_d59ce9a0092b7f3e0dcecc954e4d1666@observe.gitlab.com:443/errortracking/api/v1/projects/74823'
     PROMPT_TEXT = <<-TEXT
-      To improve GDK, GitLab would like to collect basic error and usage data. Please choose one of the following options:
+      To improve GDK, GitLab would like to collect basic error and usage, including your platform and architecture. Please choose one of the following options:
 
       - To send data to GitLab, enter your GitLab username.
       - To send data to GitLab anonymously, leave blank.
@@ -26,7 +26,7 @@ module GDK
 
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
 
-      send_telemetry(result, command, { duration: duration, platform: platform })
+      send_telemetry(result, command, { duration: duration, environment: environment, platform: GDK::Machine.platform, architecture: GDK::Machine.architecture })
 
       result
     end
@@ -43,8 +43,8 @@ module GDK
       client.flush_events(async: async)
     end
 
-    def self.platform
-      GDK.config.telemetry.platform
+    def self.environment
+      GDK.config.telemetry.environment
     end
 
     def self.client
@@ -92,7 +92,7 @@ module GDK
       exception.set_backtrace(exception.backtrace.drop(1)) if exception.backtrace
 
       init_sentry
-      Sentry.capture_exception(exception)
+      Sentry.capture_exception(exception, extra: { environment: environment, platform: GDK::Machine.platform, architecture: GDK::Machine.architecture })
     end
 
     def self.telemetry_enabled?

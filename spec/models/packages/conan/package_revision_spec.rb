@@ -16,7 +16,7 @@ RSpec.describe Packages::Conan::PackageRevision, type: :model, feature_category:
     it { is_expected.to belong_to(:project) }
 
     it do
-      is_expected.to have_many(:file_metadata).inverse_of(:package_revision)
+      is_expected.to have_many(:file_metadata).inverse_of(:new_package_revision)
         .class_name('Packages::Conan::FileMetadatum')
     end
   end

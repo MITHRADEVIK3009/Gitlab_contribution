@@ -7,12 +7,12 @@ RSpec.describe Packages::Conan::FileMetadatum, type: :model do
     it { is_expected.to belong_to(:package_file) }
 
     it do
-      is_expected.to belong_to(:recipe_revision).class_name('Packages::Conan::RecipeRevision')
+      is_expected.to belong_to(:new_recipe_revision).class_name('Packages::Conan::RecipeRevision')
         .inverse_of(:file_metadata)
     end
 
     it do
-      is_expected.to belong_to(:package_revision).class_name('Packages::Conan::PackageRevision')
+      is_expected.to belong_to(:new_package_revision).class_name('Packages::Conan::PackageRevision')
         .inverse_of(:file_metadata)
     end
 

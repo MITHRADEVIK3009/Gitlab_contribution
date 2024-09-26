@@ -2,9 +2,12 @@
 
 class Packages::Conan::FileMetadatum < ApplicationRecord
   belongs_to :package_file, inverse_of: :conan_file_metadatum
-  belongs_to :recipe_revision, inverse_of: :file_metadata, class_name: 'Packages::Conan::RecipeRevision', optional: true
-  belongs_to :package_revision, inverse_of: :file_metadata, class_name: 'Packages::Conan::PackageRevision',
-    optional: true
+  # call new_recipe_revision to avoid collision with recipe_revision that will be removed later
+  belongs_to :new_recipe_revision, inverse_of: :file_metadata, class_name: 'Packages::Conan::RecipeRevision',
+    foreign_key: 'recipe_revision_id', optional: true
+  # call new_package_revision to avoid collision with package_revision that will be removed later
+  belongs_to :new_package_revision, inverse_of: :file_metadata, class_name: 'Packages::Conan::PackageRevision',
+    foreign_key: 'package_revision_id', optional: true
   belongs_to :package_reference, inverse_of: :file_metadata, class_name: 'Packages::Conan::PackageReference',
     optional: true
 

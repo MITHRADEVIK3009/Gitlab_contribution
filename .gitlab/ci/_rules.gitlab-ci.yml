@@ -10,6 +10,9 @@
 .if-default-branch-schedule: &if-default-branch-schedule
   if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"'
 
+.if-default-branch-schedule-maintenance: &if-default-branch-schedule-maintenance
+  if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "maintenance"'
+
 .if-release-image: &if-release-image
   if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "gitpod-image-release"'
 
@@ -122,6 +125,14 @@
       when: never
     - <<: *if-default-branch-schedule
     - changes: *code-changes
+
+.rules:packages-cleanup:
+  rules:
+    - <<: *if-merge-request
+      when: never
+    - <<: *if-fork
+      when: never
+    - <<: *if-default-branch-schedule-maintenance
 
 .rules:docs-code-changes:
   rules:

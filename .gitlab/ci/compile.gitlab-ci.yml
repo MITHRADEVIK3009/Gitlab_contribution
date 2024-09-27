@@ -6,7 +6,7 @@
   tags:
     - gitlab-org
   variables:
-    REPOSITORY_FILES_API_URL: "https://gitlab.com/api/v4/projects/278964/repository/files" # Refers to https://gitlab.com/gitlab-org/gitlab
+    REPOSITORY_FILES_API_URL: "${CI_API_V4_URL}/projects/278964/repository/files" # Refers to https://gitlab.com/gitlab-org/gitlab
   before_script:
     - apt-get update && apt-get install -y ruby3.1
     - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
@@ -87,3 +87,14 @@ compile:gitaly:
     paths:
       - gitaly/checksums.txt
     expire_in: 14d
+
+packages-cleanup:
+  extends:
+    - .rules:packages-cleanup
+  stage: pre
+  image: ruby:${RUBY_VERSION}
+  before_script:
+    - gem install httparty --no-document --version 0.20.0
+    - gem install gitlab --no-document --version 4.19.0
+  script:
+    - support/package-cleanup

@@ -9,6 +9,7 @@ stages:
   - deploy
 
 .default_variables: &default_variables
+  CI_API_V4_URL: https://gitlab.com/api/v4
   DEFAULT_IMAGE_WITHOUT_TAG: "${CI_REGISTRY_IMAGE}/asdf-bootstrapped-verify"
   DEFAULT_BRANCH_IMAGE: "${DEFAULT_IMAGE_WITHOUT_TAG}:${CI_COMMIT_REF_SLUG}"
   DEFAULT_MAIN_IMAGE: "${DEFAULT_IMAGE_WITHOUT_TAG}:main"
@@ -33,6 +34,7 @@ stages:
   GITLAB_LAST_VERIFIED_SHA_PATH: gitlab-last-verified-sha.json
   REGISTRY_HOST: "registry.gitlab.com"
   REGISTRY_GROUP: "gitlab-org"
+  RUBY_VERSION: "3.2"
   FF_TIMESTAMPS: true
 
 variables:

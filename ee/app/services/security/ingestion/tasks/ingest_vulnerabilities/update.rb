@@ -10,6 +10,7 @@ module Security
           include Gitlab::Ingestion::BulkUpdatableTask
 
           self.model = Vulnerability
+          self.scope = 'vulnerabilities.present_on_default_branch IS TRUE'
 
           private
 
@@ -31,7 +32,6 @@ module Security
               confidence: report_finding.confidence,
               resolved_on_default_branch: false,
               updated_at: Time.zone.now,
-              present_on_default_branch: true,
               cvss: report_finding.cvss,
               finding_id: finding_id
             }

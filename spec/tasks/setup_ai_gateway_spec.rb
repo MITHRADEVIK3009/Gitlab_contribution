@@ -54,6 +54,74 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
     end
   end
 
+  context 'when exporting env_runit variables' do
+    let(:env_runit_contents) { '' }
+
+    before do
+      allow(GDK::Output).to receive(:prompt).with(/Do you want to enable Duo Features in SaaS \(GitLab\.com\) Mode?/).and_return('y')
+      allow(File).to receive(:exist?).with(env_runit_file.to_s).and_return(true)
+      allow(File).to receive(:read).with(env_runit_file.to_s).and_return(env_runit_contents)
+    end
+
+    shared_examples 'writes correct content' do |saas_input, expected_saas_value|
+      before do
+        allow(GDK::Output).to receive(:prompt).with(/Do you want to enable Duo Features in SaaS \(GitLab\.com\) Mode?/).and_return(saas_input)
+      end
+
+      it "writes correct content for saas_mode_enabled '#{saas_input}'" do
+        allow(File).to receive(:open).with(env_runit_file.to_s, 'a') do |file|
+          expect(file).to receive(:write).with("export GITLAB_SIMULATE_SAAS=#{expected_saas_value}\n")
+          expect(file).to receive(:write).with("export AI_GATEWAY_URL=http://0.0.0.0:5052\n")
+        end
+      end
+    end
+
+    context 'when env_runit_contents is empty' do
+      let(:env_runit_contents) { '' }
+
+      it_behaves_like 'writes correct content', 'y', '1'
+      it_behaves_like 'writes correct content', 'n', '0'
+    end
+
+    context 'when GITLAB_SIMULATE_SAAS is not present' do
+      let(:env_runit_contents) { 'EXISTING_VAR=value\n' }
+
+      it_behaves_like 'writes correct content', 'y', '1'
+      it_behaves_like 'writes correct content', 'n', '0'
+    end
+
+    context 'when GITLAB_SIMULATE_SAAS is already present' do
+      let(:env_runit_contents) { "export GITLAB_SIMULATE_SAAS=1\n" }
+
+      it 'does not write GITLAB_SIMULATE_SAAS again' do
+        expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
+
+        task.execute
+      end
+    end
+
+    context 'when AI_GATEWAY_URL is already present' do
+      let(:env_runit_contents) { "export AI_GATEWAY_URL=http://0.0.0.0:5052\n" }
+
+      it 'writes GITLAB_SIMULATE_SAAS but not AI_GATEWAY_URL' do
+        expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
+
+        task.execute
+      end
+    end
+
+    context 'when both GITLAB_SIMULATE_SAAS and AI_GATEWAY_URL are present' do
+      let(:env_runit_contents) { "export GITLAB_SIMULATE_SAAS=1\nexport AI_GATEWAY_URL=http://0.0.0.0:5052" }
+
+      it 'does not write anything' do
+        expect(File).not_to receive(:open).with(env_runit_file.to_s, 'a')
+        expect(File).not_to receive(:write).with(env_runit_file.to_s, anything)
+
+        task.execute
+      end
+    end
+  end
+
   context 'when user declines debug variables and hot reload' do
     let(:gateway_enabled) { true }
 
@@ -68,87 +136,6 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
       expect(File).not_to receive(:write).with(env_file.to_s, /AIGW_LOGGING__LEVEL=debug/)
       expect(File).not_to receive(:write).with(env_file.to_s, /AIGW_FASTAPI__RELOAD=true/)
 
-      task.execute
-    end
-  end
-
-  context 'when export variables already exist' do
-    let(:gateway_enabled) { true }
-
-    let(:content) do
-      "export GITLAB_SIMULATE_SAAS=#{simulate_saas ? '1' : '0'}"
-    end
-
-    before do
-      allow(File).to receive(:exist?).with(env_runit_file.to_s).and_return(true)
-    end
-
-    context 'GITLAB_SIMULATE_SAAS exists' do
-      before do
-        allow(File).to receive(:read).with(env_runit_file.to_s).and_return(content)
-        allow(GDK::Output).to receive(:prompt).with('Do you want to enable AI Gateway in Saas? [y/N]')
-                                              .and_return(simulate_saas)
-      end
-
-      context 'simulated saas is enabled' do
-        let(:simulate_saas) { true }
-
-        it 'writes the AI_GATEWAY_URL export variable' do
-          expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
-
-          task.execute
-        end
-      end
-
-      context 'simulated saas is disabled' do
-        let(:simulate_saas) { false }
-
-        it 'writes the AI_GATEWAY_URL export variable' do
-          expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
-
-          task.execute
-        end
-      end
-    end
-
-    context 'AI_GATEWAY_URL already exists' do
-      before do
-        allow(File).to receive(:read).with(env_runit_file.to_s).and_return('export AI_GATEWAY_URL=http://0.0.0.0:5052')
-      end
-
-      it 'updates env.runit file with GITLAB_SIMULATE_SAAS' do
-        expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
-
-        task.execute
-      end
-    end
-
-    context 'when env.runit file already set' do
-      let(:gateway_enabled) { true }
-
-      before do
-        allow(File).to receive(:exist?).with(env_runit_file.to_s).and_return(true)
-        allow(File).to receive(:read).with(env_runit_file.to_s).and_return("export GITLAB_SIMULATE_SAAS=1\n" \
-          'export AI_GATEWAY_URL=http://0.0.0.0:5052')
-      end
-
-      it 'does not update env.runit file' do
-        expect(File).not_to receive(:open).with(env_runit_file.to_s, 'a')
-
-        task.execute
-      end
-    end
-  end
-
-  context 'when env.runit file does not exist' do
-    let(:gateway_enabled) { true }
-
-    before do
-      allow(File).to receive(:exist?).with(env_runit_file.to_s).and_return(false)
-    end
-
-    it 'creates the file and adds GITLAB_SIMULATE_SAAS export' do
-      expect(File).to receive(:open).with(env_runit_file.to_s, 'a')
       task.execute
     end
   end

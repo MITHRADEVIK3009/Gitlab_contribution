@@ -63,23 +63,22 @@ task :setup_ai_gateway do
 
   unless env_runit_contents.include?('export GITLAB_SIMULATE_SAAS=') && env_runit_contents.include?('export AI_GATEWAY_URL=http://0.0.0.0:5052')
     File.open(ENV_RUNIT_FILE, 'a') do |f|
-      f.puts "\n# Added by GitLab AI Gateway setup" unless env_runit_contents.empty?
+      new_content = []
+      new_content << "\n# Added by GitLab AI Gateway setup" unless env_runit_contents.empty?
 
-      unless env_runit_contents.include?(`export GITLAB_SIMULATE_SAAS`)
-        if saas_mode_enabled
-          f.puts "export GITLAB_SIMULATE_SAAS=1\n"
-        else
-          f.puts "export GITLAB_SIMULATE_SAAS=0\n"
-        end
+      unless env_runit_contents.include?('export GITLAB_SIMULATE_SAAS')
+        new_content << if saas_mode_enabled.match?(/\Ay(?:es)*\z/i)
+                         'export GITLAB_SIMULATE_SAAS=1'
+                       else
+                         'export GITLAB_SIMULATE_SAAS=0'
+                       end
       end
 
-      f.puts "export AI_GATEWAY_URL=http://0.0.0.0:5052\n" unless env_runit_contents.include?('export AI_GATEWAY_URL=http://0.0.0.0:5052')
-    end
+      env_runit_contents.include?('export AI_GATEWAY_URL=http://0.0.0.0:5052') ||
+        (new_content << 'export AI_GATEWAY_URL=http://0.0.0.0:5052')
 
-    if saas_mode_enabled
-      GDK::Output.puts 'Updated env.runit file with GITLAB_SIMULATE_SAAS=1.'
-    else
-      GDK::Output.puts 'Updated env.runit file with GITLAB_SIMULATE_SAAS=0.'
+      f.write("#{new_content.join("\n")}\n")
+      GDK::Output.puts "Updated env.runit file with #{new_content}"
     end
   end
 

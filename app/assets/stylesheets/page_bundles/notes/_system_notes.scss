@@ -115,12 +115,11 @@
     margin: 0;
     padding: 0;
   }
-}
 
-.system-note-dot {
-  top: 0;
-  margin-top: $gl-spacing-scale-4;
-  margin-left: $gl-spacing-scale-5;
+  .system-note-dot {
+    margin-top: $gl-spacing-scale-4;
+    margin-left: $gl-spacing-scale-5;
+  }
 }
 
 // Legacy system notes (commits and snippets)

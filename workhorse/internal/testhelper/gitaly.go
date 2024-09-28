@@ -356,7 +356,9 @@ func sendBytes(data []byte, sender func([]byte) error) (int, error) {
 
 func (s *GitalyTestServer) handleEndpoint(repo *gitalypb.Repository) error {
 	s.WaitGroup.Add(1)
-	defer s.WaitGroup.Done()
+	defer func() {
+		s.WaitGroup.Done()
+	}()
 
 	if err := validateRepository(repo); err != nil {
 		return err

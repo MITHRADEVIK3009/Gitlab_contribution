@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"sync"
 	"testing"
 )
 
@@ -35,23 +36,40 @@ func runAndCaptureOutput(args []string) (string, string, error) {
 
 	oldStdout := os.Stdout
 	oldStderr := os.Stderr
-	stdoutBuf := new(bytes.Buffer)
-	stderrBuf := new(bytes.Buffer)
 	os.Stdout = stdoutWriter
 	os.Stderr = stderrWriter
-	defer func() {
+
+	stdoutBuf := new(bytes.Buffer)
+	stderrBuf := new(bytes.Buffer)
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+
+	wg.Add(2)
+
+	go func() {
+		defer wg.Done()
+		io.Copy(stdoutBuf, stdoutReader)
+		mu.Lock()
 		os.Stdout = oldStdout
-		os.Stderr = oldStderr
+		mu.Unlock()
 	}()
 
 	go func() {
-		io.Copy(stdoutBuf, stdoutReader)
-	}()
-	go func() {
+		defer wg.Done()
 		io.Copy(stderrBuf, stderrReader)
+		mu.Lock()
+		os.Stderr = oldStderr
+		mu.Unlock()
 	}()
+
+	stdoutWriter.Close()
+	stderrWriter.Close()
+
+	wg.Wait()
 
 	err := run(args)
+
 	return stdoutBuf.String(), stderrBuf.String(), err
 }
 

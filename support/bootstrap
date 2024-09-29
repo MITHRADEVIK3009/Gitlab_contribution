@@ -83,6 +83,13 @@ generic_install_tools() {
 }
 
 mise_install_tools() {
+  if [[ ! "$PATH" =~ "mise/shims" ]]; then
+    # We need to enable shims here so mise picks up new tools as they're added
+    # We need this as we're not running interactively
+    # https://mise.jdx.dev/dev-tools/shims.html#shims-vs-path
+    eval "$(mise activate --shims)"
+  fi
+
   generic_install_tools "mise install -y"
 
   return $?

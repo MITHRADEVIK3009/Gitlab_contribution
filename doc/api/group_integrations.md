@@ -20,10 +20,10 @@ This API requires an access token with the Maintainer or Owner role.
 > - `inherited` field [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/154915) in GitLab 17.2 [with a flag](../administration/feature_flags.md) named `integration_api_inheritance`. Disabled by default.
 > - `inherited` field [generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/467186) in GitLab 17.3. Feature flag `integration_api_inheritance` removed.
 
-Get a list of all active project integrations. The `vulnerability_events` field is only available for GitLab Enterprise Edition.
+Get a list of all active group integrations. The `vulnerability_events` field is only available for GitLab Enterprise Edition.
 
 ```plaintext
-GET /projects/:id/integrations
+GET /groups/:id/integrations
 ```
 
 Example response:
@@ -88,10 +88,10 @@ Example response:
 
 ### Set up Apple App Store Connect
 
-Set up the Apple App Store Connect integration for a project.
+Set up the Apple App Store Connect integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/apple_app_store
+PUT /groups/:id/integrations/apple_app_store
 ```
 
 Parameters:
@@ -107,18 +107,18 @@ Parameters:
 
 ### Disable Apple App Store Connect
 
-Disable the Apple App Store Connect integration for a project. Integration settings are reset.
+Disable the Apple App Store Connect integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/apple_app_store
+DELETE /groups/:id/integrations/apple_app_store
 ```
 
 ### Get Apple App Store Connect settings
 
-Get the Apple App Store Connect integration settings for a project.
+Get the Apple App Store Connect integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/apple_app_store
+GET /groups/:id/integrations/apple_app_store
 ```
 
 ## Asana
@@ -128,10 +128,10 @@ GET /projects/:id/integrations/apple_app_store
 
 ### Set up Asana
 
-Set up the Asana integration for a project.
+Set up the Asana integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/asana
+PUT /groups/:id/integrations/asana
 ```
 
 Parameters:
@@ -144,18 +144,18 @@ Parameters:
 
 ### Disable Asana
 
-Disable the Asana integration for a project. Integration settings are reset.
+Disable the Asana integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/asana
+DELETE /groups/:id/integrations/asana
 ```
 
 ### Get Asana settings
 
-Get the Asana integration settings for a project.
+Get the Asana integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/asana
+GET /groups/:id/integrations/asana
 ```
 
 ## Assembla
@@ -165,10 +165,10 @@ GET /projects/:id/integrations/asana
 
 ### Set up Assembla
 
-Set up the Assembla integration for a project.
+Set up the Assembla integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/assembla
+PUT /groups/:id/integrations/assembla
 ```
 
 Parameters:
@@ -181,18 +181,18 @@ Parameters:
 
 ### Disable Assembla
 
-Disable the Assembla integration for a project. Integration settings are reset.
+Disable the Assembla integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/assembla
+DELETE /groups/:id/integrations/assembla
 ```
 
 ### Get Assembla settings
 
-Get the Assembla integration settings for a project.
+Get the Assembla integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/assembla
+GET /groups/:id/integrations/assembla
 ```
 
 ## Atlassian Bamboo
@@ -202,12 +202,12 @@ GET /projects/:id/integrations/assembla
 
 ### Set up Atlassian Bamboo
 
-Set up the Atlassian Bamboo integration for a project.
+Set up the Atlassian Bamboo integration for a group.
 
 You must configure automatic revision labeling and a repository trigger in Bamboo.
 
 ```plaintext
-PUT /projects/:id/integrations/bamboo
+PUT /groups/:id/integrations/bamboo
 ```
 
 Parameters:
@@ -223,18 +223,18 @@ Parameters:
 
 ### Disable Atlassian Bamboo
 
-Disable the Atlassian Bamboo integration for a project. Integration settings are reset.
+Disable the Atlassian Bamboo integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/bamboo
+DELETE /groups/:id/integrations/bamboo
 ```
 
 ### Get Atlassian Bamboo settings
 
-Get the Atlassian Bamboo integration settings for a project.
+Get the Atlassian Bamboo integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/bamboo
+GET /groups/:id/integrations/bamboo
 ```
 
 ## Bugzilla
@@ -244,10 +244,10 @@ GET /projects/:id/integrations/bamboo
 
 ### Set up Bugzilla
 
-Set up the Bugzilla integration for a project.
+Set up the Bugzilla integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/bugzilla
+PUT /groups/:id/integrations/bugzilla
 ```
 
 Parameters:
@@ -261,18 +261,18 @@ Parameters:
 
 ### Disable Bugzilla
 
-Disable the Bugzilla integration for a project. Integration settings are reset.
+Disable the Bugzilla integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/bugzilla
+DELETE /groups/:id/integrations/bugzilla
 ```
 
 ### Get Bugzilla settings
 
-Get the Bugzilla integration settings for a project.
+Get the Bugzilla integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/bugzilla
+GET /groups/:id/integrations/bugzilla
 ```
 
 ## Buildkite
@@ -282,10 +282,10 @@ GET /projects/:id/integrations/bugzilla
 
 ### Set up Buildkite
 
-Set up the Buildkite integration for a project.
+Set up the Buildkite integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/buildkite
+PUT /groups/:id/integrations/buildkite
 ```
 
 Parameters:
@@ -302,18 +302,18 @@ Parameters:
 
 ### Disable Buildkite
 
-Disable the Buildkite integration for a project. Integration settings are reset.
+Disable the Buildkite integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/buildkite
+DELETE /groups/:id/integrations/buildkite
 ```
 
 ### Get Buildkite settings
 
-Get the Buildkite integration settings for a project.
+Get the Buildkite integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/buildkite
+GET /groups/:id/integrations/buildkite
 ```
 
 ## Campfire Classic
@@ -326,10 +326,10 @@ You can integrate with Campfire Classic. However, Campfire Classic is an old pro
 
 ### Set up Campfire Classic
 
-Set up the Campfire Classic integration for a project.
+Set up the Campfire Classic integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/campfire
+PUT /groups/:id/integrations/campfire
 ```
 
 Parameters:
@@ -343,18 +343,18 @@ Parameters:
 
 ### Disable Campfire Classic
 
-Disable the Campfire Classic integration for a project. Integration settings are reset.
+Disable the Campfire Classic integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/campfire
+DELETE /groups/:id/integrations/campfire
 ```
 
 ### Get Campfire Classic settings
 
-Get the Campfire Classic integration settings for a project.
+Get the Campfire Classic integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/campfire
+GET /groups/:id/integrations/campfire
 ```
 
 ## ClickUp
@@ -365,10 +365,10 @@ GET /projects/:id/integrations/campfire
 
 ### Set up ClickUp
 
-Set up the ClickUp integration for a project.
+Set up the ClickUp integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/clickup
+PUT /groups/:id/integrations/clickup
 ```
 
 Parameters:
@@ -381,18 +381,18 @@ Parameters:
 
 ### Disable ClickUp
 
-Disable the ClickUp integration for a project. Integration settings are reset.
+Disable the ClickUp integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/clickup
+DELETE /groups/:id/integrations/clickup
 ```
 
 ### Get ClickUp settings
 
-Get the ClickUp integration settings for a project.
+Get the ClickUp integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/clickup
+GET /groups/:id/integrations/clickup
 ```
 
 ## Confluence Workspace
@@ -402,10 +402,10 @@ GET /projects/:id/integrations/clickup
 
 ### Set up Confluence Workspace
 
-Set up the Confluence Workspace integration for a project.
+Set up the Confluence Workspace integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/confluence
+PUT /groups/:id/integrations/confluence
 ```
 
 Parameters:
@@ -417,18 +417,18 @@ Parameters:
 
 ### Disable Confluence Workspace
 
-Disable the Confluence Workspace integration for a project. Integration settings are reset.
+Disable the Confluence Workspace integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/confluence
+DELETE /groups/:id/integrations/confluence
 ```
 
 ### Get Confluence Workspace settings
 
-Get the Confluence Workspace integration settings for a project.
+Get the Confluence Workspace integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/confluence
+GET /groups/:id/integrations/confluence
 ```
 
 ## Custom issue tracker
@@ -438,10 +438,10 @@ GET /projects/:id/integrations/confluence
 
 ### Set up a custom issue tracker
 
-Set up a custom issue tracker for a project.
+Set up a custom issue tracker for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/custom-issue-tracker
+PUT /groups/:id/integrations/custom-issue-tracker
 ```
 
 Parameters:
@@ -455,18 +455,18 @@ Parameters:
 
 ### Disable a custom issue tracker
 
-Disable a custom issue tracker for a project. Integration settings are reset.
+Disable a custom issue tracker for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/custom-issue-tracker
+DELETE /groups/:id/integrations/custom-issue-tracker
 ```
 
 ### Get custom issue tracker settings
 
-Get the custom issue tracker settings for a project.
+Get the custom issue tracker settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/custom-issue-tracker
+GET /groups/:id/integrations/custom-issue-tracker
 ```
 
 ## Datadog
@@ -476,10 +476,10 @@ GET /projects/:id/integrations/custom-issue-tracker
 
 ### Set up Datadog
 
-Set up the Datadog integration for a project.
+Set up the Datadog integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/datadog
+PUT /groups/:id/integrations/datadog
 ```
 
 Parameters:
@@ -497,18 +497,18 @@ Parameters:
 
 ### Disable Datadog
 
-Disable the Datadog integration for a project. Integration settings are reset.
+Disable the Datadog integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/datadog
+DELETE /groups/:id/integrations/datadog
 ```
 
 ### Get Datadog settings
 
-Get the Datadog integration settings for a project.
+Get the Datadog integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/datadog
+GET /groups/:id/integrations/datadog
 ```
 
 ## Diffblue Cover
@@ -518,10 +518,10 @@ GET /projects/:id/integrations/datadog
 
 ### Set up Diffblue Cover
 
-Set up the Diffblue Cover integration for a project.
+Set up the Diffblue Cover integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/diffblue-cover
+PUT /groups/:id/integrations/diffblue-cover
 ```
 
 Parameters:
@@ -535,18 +535,18 @@ Parameters:
 
 ### Disable Diffblue Cover
 
-Disable the Diffblue Cover integration for a project. Integration settings are reset.
+Disable the Diffblue Cover integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/diffblue-cover
+DELETE /groups/:id/integrations/diffblue-cover
 ```
 
 ### Get Diffblue Cover settings
 
-Get the Diffblue Cover integration settings for a project.
+Get the Diffblue Cover integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/diffblue-cover
+GET /groups/:id/integrations/diffblue-cover
 ```
 
 ## Discord Notifications
@@ -557,10 +557,10 @@ GET /projects/:id/integrations/diffblue-cover
 
 ### Set up Discord Notifications
 
-Set up Discord Notifications for a project.
+Set up Discord Notifications for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/discord
+PUT /groups/:id/integrations/discord
 ```
 
 Parameters:
@@ -598,18 +598,18 @@ Parameters:
 
 ### Disable Discord Notifications
 
-Disable Discord Notifications for a project. Integration settings are reset.
+Disable Discord Notifications for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/discord
+DELETE /groups/:id/integrations/discord
 ```
 
 ### Get Discord Notifications settings
 
-Get the Discord Notifications settings for a project.
+Get the Discord Notifications settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/discord
+GET /groups/:id/integrations/discord
 ```
 
 ## Drone
@@ -619,10 +619,10 @@ GET /projects/:id/integrations/discord
 
 ### Set up Drone
 
-Set up the Drone integration for a project.
+Set up the Drone integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/drone-ci
+PUT /groups/:id/integrations/drone-ci
 ```
 
 Parameters:
@@ -639,18 +639,18 @@ Parameters:
 
 ### Disable Drone
 
-Disable the Drone integration for a project. Integration settings are reset.
+Disable the Drone integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/drone-ci
+DELETE /groups/:id/integrations/drone-ci
 ```
 
 ### Get Drone settings
 
-Get the Drone integration settings for a project.
+Get the Drone integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/drone-ci
+GET /groups/:id/integrations/drone-ci
 ```
 
 ## Emails on push
@@ -660,10 +660,10 @@ GET /projects/:id/integrations/drone-ci
 
 ### Set up emails on push
 
-Set up the emails on push integration for a project.
+Set up the emails on push integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/emails-on-push
+PUT /groups/:id/integrations/emails-on-push
 ```
 
 Parameters:
@@ -680,18 +680,18 @@ Parameters:
 
 ### Disable emails on push
 
-Disable the emails on push integration for a project. Integration settings are reset.
+Disable the emails on push integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/emails-on-push
+DELETE /groups/:id/integrations/emails-on-push
 ```
 
 ### Get emails on push settings
 
-Get the emails on push integration settings for a project.
+Get the emails on push integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/emails-on-push
+GET /groups/:id/integrations/emails-on-push
 ```
 
 ## Engineering Workflow Management (EWM)
@@ -701,10 +701,10 @@ GET /projects/:id/integrations/emails-on-push
 
 ### Set up EWM
 
-Set up the EWM integration for a project.
+Set up the EWM integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/ewm
+PUT /groups/:id/integrations/ewm
 ```
 
 Parameters:
@@ -718,18 +718,18 @@ Parameters:
 
 ### Disable EWM
 
-Disable the EWM integration for a project. Integration settings are reset.
+Disable the EWM integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/ewm
+DELETE /groups/:id/integrations/ewm
 ```
 
 ### Get EWM settings
 
-Get the EWM integration settings for a project.
+Get the EWM integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/ewm
+GET /groups/:id/integrations/ewm
 ```
 
 ## External wiki
@@ -739,10 +739,10 @@ GET /projects/:id/integrations/ewm
 
 ### Set up an external wiki
 
-Set up an external wiki for a project.
+Set up an external wiki for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/external-wiki
+PUT /groups/:id/integrations/external-wiki
 ```
 
 Parameters:
@@ -754,18 +754,18 @@ Parameters:
 
 ### Disable an external wiki
 
-Disable an external wiki for a project. Integration settings are reset.
+Disable an external wiki for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/external-wiki
+DELETE /groups/:id/integrations/external-wiki
 ```
 
 ### Get external wiki settings
 
-Get the external wiki settings for a project.
+Get the external wiki settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/external-wiki
+GET /groups/:id/integrations/external-wiki
 ```
 
 ## GitGuardian
@@ -801,10 +801,10 @@ show how to mitigate some of these problems.
 
 ### Set up GitGuardian
 
-Set up the GitGuardian integration for a project.
+Set up the GitGuardian integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/git-guardian
+PUT /groups/:id/integrations/git-guardian
 ```
 
 Parameters:
@@ -816,18 +816,18 @@ Parameters:
 
 ### Disable GitGuardian
 
-Disable the GitGuardian integration for a project. Integration settings are reset.
+Disable the GitGuardian integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/git-guardian
+DELETE /groups/:id/integrations/git-guardian
 ```
 
 ### Get GitGuardian settings
 
-Get the GitGuardian integration settings for a project.
+Get the GitGuardian integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/git-guardian
+GET /groups/:id/integrations/git-guardian
 ```
 
 ## GitHub
@@ -841,10 +841,10 @@ DETAILS:
 
 ### Set up GitHub
 
-Set up the GitHub integration for a project.
+Set up the GitHub integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/github
+PUT /groups/:id/integrations/github
 ```
 
 Parameters:
@@ -858,18 +858,18 @@ Parameters:
 
 ### Disable GitHub
 
-Disable the GitHub integration for a project. Integration settings are reset.
+Disable the GitHub integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/github
+DELETE /groups/:id/integrations/github
 ```
 
 ### Get GitHub settings
 
-Get the GitHub integration settings for a project.
+Get the GitHub integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/github
+GET /groups/:id/integrations/github
 ```
 
 ## GitLab for Jira Cloud app
@@ -878,12 +878,12 @@ GET /projects/:id/integrations/github
 
 The GitLab for Jira Cloud app integration is enabled or disabled automatically through [group linking and unlinking in Jira](../integration/jira/connect-app.md#configure-the-gitlab-for-jira-cloud-app). You cannot enable or disable the integration with the GitLab integrations form or the API.
 
-### Update integration for a project
+### Update integration for a group
 
 Use this API endpoint to update an integration you create with group linking in Jira.
 
 ```plaintext
-PUT /projects/:id/integrations/jira-cloud-app
+PUT /groups/:id/integrations/jira-cloud-app
 ```
 
 Parameters:
@@ -896,10 +896,10 @@ Parameters:
 
 ### Get GitLab for Jira Cloud app settings
 
-Get the GitLab for Jira Cloud app integration settings for a project.
+Get the GitLab for Jira Cloud app integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/jira-cloud-app
+GET /groups/:id/integrations/jira-cloud-app
 ```
 
 ## GitLab for Slack app
@@ -909,7 +909,7 @@ GET /projects/:id/integrations/jira-cloud-app
 
 ### Set up GitLab for Slack app
 
-Update the GitLab for Slack app integration for a project.
+Update the GitLab for Slack app integration for a group.
 
 You cannot create a GitLab for Slack app through the API because the integration
 requires an OAuth 2.0 token that you cannot get from the GitLab API alone.
@@ -917,7 +917,7 @@ Instead, you must [install the app](../user/project/integrations/gitlab_slack_ap
 You can then use this API endpoint to update the integration.
 
 ```plaintext
-PUT /projects/:id/integrations/gitlab-slack-application
+PUT /groups/:id/integrations/gitlab-slack-application
 ```
 
 Parameters:
@@ -960,18 +960,18 @@ Parameters:
 
 ### Disable GitLab for Slack app
 
-Disable the GitLab for Slack app integration for a project. Integration settings are reset.
+Disable the GitLab for Slack app integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/gitlab-slack-application
+DELETE /groups/:id/integrations/gitlab-slack-application
 ```
 
 ### Get GitLab for Slack app settings
 
-Get the GitLab for Slack app integration settings for a project.
+Get the GitLab for Slack app integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/gitlab-slack-application
+GET /groups/:id/integrations/gitlab-slack-application
 ```
 
 ## Google Chat
@@ -981,10 +981,10 @@ GET /projects/:id/integrations/gitlab-slack-application
 
 ### Set up Google Chat
 
-Set up the Google Chat integration for a project.
+Set up the Google Chat integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/hangouts-chat
+PUT /groups/:id/integrations/hangouts-chat
 ```
 
 Parameters:
@@ -1008,18 +1008,18 @@ Parameters:
 
 ### Disable Google Chat
 
-Disable the Google Chat integration for a project. Integration settings are reset.
+Disable the Google Chat integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/hangouts-chat
+DELETE /groups/:id/integrations/hangouts-chat
 ```
 
 ### Get Google Chat settings
 
-Get the Google Chat integration settings for a project.
+Get the Google Chat integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/hangouts-chat
+GET /groups/:id/integrations/hangouts-chat
 ```
 
 ## Google Artifact Management
@@ -1038,10 +1038,10 @@ This feature is in [beta](../policy/experiment-beta-support.md).
 
 ### Set up Google Artifact Management
 
-Set up the Google Artifact Management integration for a project.
+Set up the Google Artifact Management integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/google-cloud-platform-artifact-registry
+PUT /groups/:id/integrations/google-cloud-platform-artifact-registry
 ```
 
 Parameters:
@@ -1055,18 +1055,18 @@ Parameters:
 
 ### Disable Google Artifact Management
 
-Disable the Google Artifact Management integration for a project. Integration settings are reset.
+Disable the Google Artifact Management integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/google-cloud-platform-artifact-registry
+DELETE /groups/:id/integrations/google-cloud-platform-artifact-registry
 ```
 
 ### Get Google Artifact Management settings
 
-Get the Google Artifact Management integration settings for a project.
+Get the Google Artifact Management integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/google-cloud-platform-artifact-registry
+GET /groups/:id/integrations/google-cloud-platform-artifact-registry
 ```
 
 ## Google Cloud Identity and Access Management (IAM)
@@ -1085,10 +1085,10 @@ This feature is in [beta](../policy/experiment-beta-support.md).
 
 ### Set up Google Cloud Identity and Access Management
 
-Set up the Google Cloud Identity and Access Management integration for a project.
+Set up the Google Cloud Identity and Access Management integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/google-cloud-platform-workload-identity-federation
+PUT /groups/:id/integrations/google-cloud-platform-workload-identity-federation
 ```
 
 Parameters:
@@ -1103,18 +1103,18 @@ Parameters:
 
 ### Disable Google Cloud Identity and Access Management
 
-Disable the Google Cloud Identity and Access Management integration for a project. Integration settings are reset.
+Disable the Google Cloud Identity and Access Management integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/google-cloud-platform-workload-identity-federation
+DELETE /groups/:id/integrations/google-cloud-platform-workload-identity-federation
 ```
 
 ### Get Google Cloud Identity and Access Management
 
-Get the settings for the Google Cloud Identity and Access Management for a project.
+Get the settings for the Google Cloud Identity and Access Management for a group.
 
 ```plaintext
-GET /projects/:id/integration/google-cloud-platform-workload-identity-federation
+GET /groups/:id/integration/google-cloud-platform-workload-identity-federation
 ```
 
 ## Google Play
@@ -1124,10 +1124,10 @@ GET /projects/:id/integration/google-cloud-platform-workload-identity-federation
 
 ### Set up Google Play
 
-Set up the Google Play integration for a project.
+Set up the Google Play integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/google-play
+PUT /groups/:id/integrations/google-play
 ```
 
 Parameters:
@@ -1142,18 +1142,18 @@ Parameters:
 
 ### Disable Google Play
 
-Disable the Google Play integration for a project. Integration settings are reset.
+Disable the Google Play integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/google-play
+DELETE /groups/:id/integrations/google-play
 ```
 
 ### Get Google Play settings
 
-Get the Google Play integration settings for a project.
+Get the Google Play integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/google-play
+GET /groups/:id/integrations/google-play
 ```
 
 ## Harbor
@@ -1163,10 +1163,10 @@ GET /projects/:id/integrations/google-play
 
 ### Set up Harbor
 
-Set up the Harbor integration for a project.
+Set up the Harbor integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/harbor
+PUT /groups/:id/integrations/harbor
 ```
 
 Parameters:
@@ -1181,18 +1181,18 @@ Parameters:
 
 ### Disable Harbor
 
-Disable the Harbor integration for a project. Integration settings are reset.
+Disable the Harbor integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/harbor
+DELETE /groups/:id/integrations/harbor
 ```
 
 ### Get Harbor settings
 
-Get the Harbor integration settings for a project.
+Get the Harbor integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/harbor
+GET /groups/:id/integrations/harbor
 ```
 
 ## irker (IRC gateway)
@@ -1202,10 +1202,10 @@ GET /projects/:id/integrations/harbor
 
 ### Set up irker
 
-Set up the irker integration for a project.
+Set up the irker integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/irker
+PUT /groups/:id/integrations/irker
 ```
 
 Parameters:
@@ -1221,18 +1221,18 @@ Parameters:
 
 ### Disable irker
 
-Disable the irker integration for a project. Integration settings are reset.
+Disable the irker integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/irker
+DELETE /groups/:id/integrations/irker
 ```
 
 ### Get irker settings
 
-Get the irker integration settings for a project.
+Get the irker integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/irker
+GET /groups/:id/integrations/irker
 ```
 
 ## Jenkins
@@ -1242,10 +1242,10 @@ GET /projects/:id/integrations/irker
 
 ### Set up Jenkins
 
-Set up the Jenkins integration for a project.
+Set up the Jenkins integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/jenkins
+PUT /groups/:id/integrations/jenkins
 ```
 
 Parameters:
@@ -1264,18 +1264,18 @@ Parameters:
 
 ### Disable Jenkins
 
-Disable the Jenkins integration for a project. Integration settings are reset.
+Disable the Jenkins integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/jenkins
+DELETE /groups/:id/integrations/jenkins
 ```
 
 ### Get Jenkins settings
 
-Get the Jenkins integration settings for a project.
+Get the Jenkins integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/jenkins
+GET /groups/:id/integrations/jenkins
 ```
 
 ## JetBrains TeamCity
@@ -1285,13 +1285,13 @@ GET /projects/:id/integrations/jenkins
 
 ### Set up JetBrains TeamCity
 
-Set up the JetBrains TeamCity integration for a project.
+Set up the JetBrains TeamCity integration for a group.
 
 The build configuration in TeamCity must use the build number format `%build.vcs.number%`.
 In the advanced settings for VCS root, configure monitoring for all branches so merge requests can build.
 
 ```plaintext
-PUT /projects/:id/integrations/teamcity
+PUT /groups/:id/integrations/teamcity
 ```
 
 Parameters:
@@ -1309,18 +1309,18 @@ Parameters:
 
 ### Disable JetBrains TeamCity
 
-Disable the JetBrains TeamCity integration for a project. Integration settings are reset.
+Disable the JetBrains TeamCity integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/teamcity
+DELETE /groups/:id/integrations/teamcity
 ```
 
 ### Get JetBrains TeamCity settings
 
-Get the JetBrains TeamCity integration settings for a project.
+Get the JetBrains TeamCity integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/teamcity
+GET /groups/:id/integrations/teamcity
 ```
 
 ## Jira
@@ -1330,10 +1330,10 @@ GET /projects/:id/integrations/teamcity
 
 ### Set up Jira
 
-Set up the Jira integration for a project.
+Set up the Jira integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/jira
+PUT /groups/:id/integrations/jira
 ```
 
 Parameters:
@@ -1359,18 +1359,18 @@ Parameters:
 
 ### Disable Jira
 
-Disable the Jira integration for a project. Integration settings are reset.
+Disable the Jira integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/jira
+DELETE /groups/:id/integrations/jira
 ```
 
 ### Get Jira settings
 
-Get the Jira integration settings for a project.
+Get the Jira integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/jira
+GET /groups/:id/integrations/jira
 ```
 
 ## Matrix notifications
@@ -1380,10 +1380,10 @@ GET /projects/:id/integrations/jira
 
 ### Set up Matrix notifications
 
-Set up Matrix notifications for a project.
+Set up Matrix notifications for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/matrix
+PUT /groups/:id/integrations/matrix
 ```
 
 Parameters:
@@ -1408,18 +1408,18 @@ Parameters:
 
 ### Disable Matrix notifications
 
-Disable Matrix notifications for a project. Integration settings are reset.
+Disable Matrix notifications for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/matrix
+DELETE /groups/:id/integrations/matrix
 ```
 
 ### Get Matrix notifications settings
 
-Get the Matrix notifications settings for a project.
+Get the Matrix notifications settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/matrix
+GET /groups/:id/integrations/matrix
 ```
 
 ## Mattermost notifications
@@ -1429,10 +1429,10 @@ GET /projects/:id/integrations/matrix
 
 ### Set up Mattermost notifications
 
-Set up Mattermost notifications for a project.
+Set up Mattermost notifications for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/mattermost
+PUT /groups/:id/integrations/mattermost
 ```
 
 Parameters:
@@ -1469,18 +1469,18 @@ Parameters:
 
 ### Disable Mattermost notifications
 
-Disable Mattermost notifications for a project. Integration settings are reset.
+Disable Mattermost notifications for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/mattermost
+DELETE /groups/:id/integrations/mattermost
 ```
 
 ### Get Mattermost notifications settings
 
-Get the Mattermost notifications settings for a project.
+Get the Mattermost notifications settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/mattermost
+GET /groups/:id/integrations/mattermost
 ```
 
 ## Mattermost slash commands
@@ -1490,10 +1490,10 @@ GET /projects/:id/integrations/mattermost
 
 ### Set up Mattermost slash commands
 
-Set up Mattermost slash commands for a project.
+Set up Mattermost slash commands for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/mattermost-slash-commands
+PUT /groups/:id/integrations/mattermost-slash-commands
 ```
 
 Parameters:
@@ -1505,18 +1505,18 @@ Parameters:
 
 ### Disable Mattermost slash commands
 
-Disable Mattermost slash commands for a project. Integration settings are reset.
+Disable Mattermost slash commands for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/mattermost-slash-commands
+DELETE /groups/:id/integrations/mattermost-slash-commands
 ```
 
 ### Get Mattermost slash commands settings
 
-Get the Mattermost slash commands settings for a project.
+Get the Mattermost slash commands settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/mattermost-slash-commands
+GET /groups/:id/integrations/mattermost-slash-commands
 ```
 
 ## Microsoft Teams notifications
@@ -1526,10 +1526,10 @@ GET /projects/:id/integrations/mattermost-slash-commands
 
 ### Set up Microsoft Teams notifications
 
-Set up Microsoft Teams notifications for a project.
+Set up Microsoft Teams notifications for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/microsoft-teams
+PUT /groups/:id/integrations/microsoft-teams
 ```
 
 Parameters:
@@ -1553,18 +1553,18 @@ Parameters:
 
 ### Disable Microsoft Teams notifications
 
-Disable Microsoft Teams notifications for a project. Integration settings are reset.
+Disable Microsoft Teams notifications for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/microsoft-teams
+DELETE /groups/:id/integrations/microsoft-teams
 ```
 
 ### Get Microsoft Teams notifications settings
 
-Get the Microsoft Teams notifications settings for a project.
+Get the Microsoft Teams notifications settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/microsoft-teams
+GET /groups/:id/integrations/microsoft-teams
 ```
 
 ## Mock CI
@@ -1577,10 +1577,10 @@ For an example Mock CI server, see [`gitlab-org/gitlab-mock-ci-service`](https:/
 
 ### Set up Mock CI
 
-Set up the Mock CI integration for a project.
+Set up the Mock CI integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/mock-ci
+PUT /groups/:id/integrations/mock-ci
 ```
 
 Parameters:
@@ -1593,18 +1593,18 @@ Parameters:
 
 ### Disable Mock CI
 
-Disable the Mock CI integration for a project. Integration settings are reset.
+Disable the Mock CI integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/mock-ci
+DELETE /groups/:id/integrations/mock-ci
 ```
 
 ### Get Mock CI settings
 
-Get the Mock CI integration settings for a project.
+Get the Mock CI integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/mock-ci
+GET /groups/:id/integrations/mock-ci
 ```
 
 ## Packagist
@@ -1614,10 +1614,10 @@ GET /projects/:id/integrations/mock-ci
 
 ### Set up Packagist
 
-Set up the Packagist integration for a project.
+Set up the Packagist integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/packagist
+PUT /groups/:id/integrations/packagist
 ```
 
 Parameters:
@@ -1634,18 +1634,18 @@ Parameters:
 
 ### Disable Packagist
 
-Disable the Packagist integration for a project. Integration settings are reset.
+Disable the Packagist integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/packagist
+DELETE /groups/:id/integrations/packagist
 ```
 
 ### Get Packagist settings
 
-Get the Packagist integration settings for a project.
+Get the Packagist integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/packagist
+GET /groups/:id/integrations/packagist
 ```
 
 ## Phorge
@@ -1656,10 +1656,10 @@ GET /projects/:id/integrations/packagist
 
 ### Set up Phorge
 
-Set up the Phorge integration for a project.
+Set up the Phorge integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/phorge
+PUT /groups/:id/integrations/phorge
 ```
 
 Parameters:
@@ -1672,18 +1672,18 @@ Parameters:
 
 ### Disable Phorge
 
-Disable the Phorge integration for a project. Integration settings are reset.
+Disable the Phorge integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/phorge
+DELETE /groups/:id/integrations/phorge
 ```
 
 ### Get Phorge settings
 
-Get the Phorge integration settings for a project.
+Get the Phorge integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/phorge
+GET /groups/:id/integrations/phorge
 ```
 
 ## Pipeline status emails
@@ -1693,10 +1693,10 @@ GET /projects/:id/integrations/phorge
 
 ### Set up pipeline status emails
 
-Set up pipeline status emails for a project.
+Set up pipeline status emails for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/pipelines-email
+PUT /groups/:id/integrations/pipelines-email
 ```
 
 Parameters:
@@ -1712,18 +1712,18 @@ Parameters:
 
 ### Disable pipeline status emails
 
-Disable pipeline status emails for a project. Integration settings are reset.
+Disable pipeline status emails for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/pipelines-email
+DELETE /groups/:id/integrations/pipelines-email
 ```
 
 ### Get pipeline status emails settings
 
-Get the pipeline status emails settings for a project.
+Get the pipeline status emails settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/pipelines-email
+GET /groups/:id/integrations/pipelines-email
 ```
 
 ## Pivotal Tracker
@@ -1733,10 +1733,10 @@ GET /projects/:id/integrations/pipelines-email
 
 ### Set up Pivotal Tracker
 
-Set up the Pivotal Tracker integration for a project.
+Set up the Pivotal Tracker integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/pivotaltracker
+PUT /groups/:id/integrations/pivotaltracker
 ```
 
 Parameters:
@@ -1749,18 +1749,18 @@ Parameters:
 
 ### Disable Pivotal Tracker
 
-Disable the Pivotal Tracker integration for a project. Integration settings are reset.
+Disable the Pivotal Tracker integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/pivotaltracker
+DELETE /groups/:id/integrations/pivotaltracker
 ```
 
 ### Get Pivotal Tracker settings
 
-Get the Pivotal Tracker integration settings for a project.
+Get the Pivotal Tracker integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/pivotaltracker
+GET /groups/:id/integrations/pivotaltracker
 ```
 
 ## Pumble
@@ -1770,10 +1770,10 @@ GET /projects/:id/integrations/pivotaltracker
 
 ### Set up Pumble
 
-Set up the Pumble integration for a project.
+Set up the Pumble integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/pumble
+PUT /groups/:id/integrations/pumble
 ```
 
 Parameters:
@@ -1796,18 +1796,18 @@ Parameters:
 
 ### Disable Pumble
 
-Disable the Pumble integration for a project. Integration settings are reset.
+Disable the Pumble integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/pumble
+DELETE /groups/:id/integrations/pumble
 ```
 
 ### Get Pumble settings
 
-Get the Pumble integration settings for a project.
+Get the Pumble integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/pumble
+GET /groups/:id/integrations/pumble
 ```
 
 ## Pushover
@@ -1817,10 +1817,10 @@ GET /projects/:id/integrations/pumble
 
 ### Set up Pushover
 
-Set up the Pushover integration for a project.
+Set up the Pushover integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/pushover
+PUT /groups/:id/integrations/pushover
 ```
 
 Parameters:
@@ -1836,18 +1836,18 @@ Parameters:
 
 ### Disable Pushover
 
-Disable the Pushover integration for a project. Integration settings are reset.
+Disable the Pushover integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/pushover
+DELETE /groups/:id/integrations/pushover
 ```
 
 ### Get Pushover settings
 
-Get the Pushover integration settings for a project.
+Get the Pushover integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/pushover
+GET /groups/:id/integrations/pushover
 ```
 
 ## Redmine
@@ -1857,10 +1857,10 @@ GET /projects/:id/integrations/pushover
 
 ### Set up Redmine
 
-Set up the Redmine integration for a project.
+Set up the Redmine integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/redmine
+PUT /groups/:id/integrations/redmine
 ```
 
 Parameters:
@@ -1874,18 +1874,18 @@ Parameters:
 
 ### Disable Redmine
 
-Disable the Redmine integration for a project. Integration settings are reset.
+Disable the Redmine integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/redmine
+DELETE /groups/:id/integrations/redmine
 ```
 
 ### Get Redmine settings
 
-Get the Redmine integration settings for a project.
+Get the Redmine integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/redmine
+GET /groups/:id/integrations/redmine
 ```
 
 ## Slack notifications
@@ -1895,10 +1895,10 @@ GET /projects/:id/integrations/redmine
 
 ### Set up Slack notifications
 
-Set up Slack notifications for a project.
+Set up Slack notifications for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/slack
+PUT /groups/:id/integrations/slack
 ```
 
 Parameters:
@@ -1943,18 +1943,18 @@ Parameters:
 
 ### Disable Slack notifications
 
-Disable Slack notifications for a project. Integration settings are reset.
+Disable Slack notifications for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/slack
+DELETE /groups/:id/integrations/slack
 ```
 
 ### Get Slack notifications settings
 
-Get the Slack notifications settings for a project.
+Get the Slack notifications settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/slack
+GET /groups/:id/integrations/slack
 ```
 
 ## Slack slash commands
@@ -1964,10 +1964,10 @@ GET /projects/:id/integrations/slack
 
 ### Set up Slack slash commands
 
-Set up Slack slash commands for a project.
+Set up Slack slash commands for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/slack-slash-commands
+PUT /groups/:id/integrations/slack-slash-commands
 ```
 
 Parameters:
@@ -1979,18 +1979,18 @@ Parameters:
 
 ### Disable Slack slash commands
 
-Disable Slack slash commands for a project. Integration settings are reset.
+Disable Slack slash commands for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/slack-slash-commands
+DELETE /groups/:id/integrations/slack-slash-commands
 ```
 
 ### Get Slack slash commands settings
 
-Get the Slack slash commands settings for a project.
+Get the Slack slash commands settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/slack-slash-commands
+GET /groups/:id/integrations/slack-slash-commands
 ```
 
 Example response:
@@ -2027,10 +2027,10 @@ Example response:
 
 ### Set up Squash TM
 
-Set up the Squash TM integration settings for a project.
+Set up the Squash TM integration settings for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/squash-tm
+PUT /groups/:id/integrations/squash-tm
 ```
 
 Parameters:
@@ -2043,18 +2043,18 @@ Parameters:
 
 ### Disable Squash TM
 
-Disable the Squash TM integration for a project. Integration settings are preserved.
+Disable the Squash TM integration for a group. Integration settings are preserved.
 
 ```plaintext
-DELETE /projects/:id/integrations/squash-tm
+DELETE /groups/:id/integrations/squash-tm
 ```
 
 ### Get Squash TM settings
 
-Get the Squash TM integration settings for a project.
+Get the Squash TM integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/squash-tm
+GET /groups/:id/integrations/squash-tm
 ```
 
 ## Telegram
@@ -2064,10 +2064,10 @@ GET /projects/:id/integrations/squash-tm
 
 ### Set up Telegram
 
-Set up the Telegram integration for a project.
+Set up the Telegram integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/telegram
+PUT /groups/:id/integrations/telegram
 ```
 
 Parameters:
@@ -2093,18 +2093,18 @@ Parameters:
 
 ### Disable Telegram
 
-Disable the Telegram integration for a project. Integration settings are reset.
+Disable the Telegram integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/telegram
+DELETE /groups/:id/integrations/telegram
 ```
 
 ### Get Telegram settings
 
-Get the Telegram integration settings for a project.
+Get the Telegram integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/telegram
+GET /groups/:id/integrations/telegram
 ```
 
 ## Unify Circuit
@@ -2114,10 +2114,10 @@ GET /projects/:id/integrations/telegram
 
 ### Set up Unify Circuit
 
-Set up the Unify Circuit integration for a project.
+Set up the Unify Circuit integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/unify-circuit
+PUT /groups/:id/integrations/unify-circuit
 ```
 
 Parameters:
@@ -2140,18 +2140,18 @@ Parameters:
 
 ### Disable Unify Circuit
 
-Disable the Unify Circuit integration for a project. Integration settings are reset.
+Disable the Unify Circuit integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/unify-circuit
+DELETE /groups/:id/integrations/unify-circuit
 ```
 
 ### Get Unify Circuit settings
 
-Get the Unify Circuit integration settings for a project.
+Get the Unify Circuit integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/unify-circuit
+GET /groups/:id/integrations/unify-circuit
 ```
 
 ## Webex Teams
@@ -2161,10 +2161,10 @@ GET /projects/:id/integrations/unify-circuit
 
 ### Set up Webex Teams
 
-Set up Webex Teams for a project.
+Set up Webex Teams for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/webex-teams
+PUT /groups/:id/integrations/webex-teams
 ```
 
 Parameters:
@@ -2187,18 +2187,18 @@ Parameters:
 
 ### Disable Webex Teams
 
-Disable Webex Teams for a project. Integration settings are reset.
+Disable Webex Teams for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/webex-teams
+DELETE /groups/:id/integrations/webex-teams
 ```
 
 ### Get Webex Teams settings
 
-Get the Webex Teams settings for a project.
+Get the Webex Teams settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/webex-teams
+GET /groups/:id/integrations/webex-teams
 ```
 
 ## YouTrack
@@ -2208,10 +2208,10 @@ GET /projects/:id/integrations/webex-teams
 
 ### Set up YouTrack
 
-Set up the YouTrack integration for a project.
+Set up the YouTrack integration for a group.
 
 ```plaintext
-PUT /projects/:id/integrations/youtrack
+PUT /groups/:id/integrations/youtrack
 ```
 
 Parameters:
@@ -2224,16 +2224,16 @@ Parameters:
 
 ### Disable YouTrack
 
-Disable the YouTrack integration for a project. Integration settings are reset.
+Disable the YouTrack integration for a group. Integration settings are reset.
 
 ```plaintext
-DELETE /projects/:id/integrations/youtrack
+DELETE /groups/:id/integrations/youtrack
 ```
 
 ### Get YouTrack settings
 
-Get the YouTrack integration settings for a project.
+Get the YouTrack integration settings for a group.
 
 ```plaintext
-GET /projects/:id/integrations/youtrack
+GET /groups/:id/integrations/youtrack
 ```

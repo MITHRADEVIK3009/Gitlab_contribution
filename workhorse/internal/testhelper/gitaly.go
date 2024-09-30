@@ -147,16 +147,12 @@ func (s *GitalyTestServer) sendInfoRefs(stream infoRefsSender, data []byte) erro
 
 // PostReceivePack is a method on GitalyTestServer that handles the PostReceivePack RPC call.
 func (s *GitalyTestServer) PostReceivePack(stream gitalypb.SmartHTTPService_PostReceivePackServer) error {
-	s.WaitGroup.Add(1)
-	defer s.WaitGroup.Done()
-
 	req, err := stream.Recv()
 	if err != nil {
 		return err
 	}
 
-	repo := req.GetRepository()
-	if err = validateRepository(repo); err != nil {
+	if err := s.handleEndpoint(req.GetRepository()); err != nil {
 		return err
 	}
 

@@ -10,18 +10,20 @@ import GroupsToggleList from 'ee/security_orchestration/components/policy_drawer
 import ScopeDefaultLabel from 'ee/security_orchestration/components/scope_default_label.vue';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
+import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import { mockLinkedSppItemsResponse } from 'ee_jest/security_orchestration/mocks/mock_apollo';
 
 describe('ScopeInfoRow', () => {
   let wrapper;
   let requestHandler;
 
+  const items = [{ id: 1 }, { id: 2 }];
+
   const createMockApolloProvider = (handler) => {
     Vue.use(VueApollo);
     requestHandler = handler;
 
-    return createMockApollo([[getSppLinkedProjectsNamespaces, requestHandler]]);
+    return createMockApollo([[getSppLinkedProjectsGroups, requestHandler]]);
   };
 
   const createComponent = ({
@@ -130,8 +132,6 @@ describe('ScopeInfoRow', () => {
     });
 
     describe('group scope', () => {
-      const items = [{ id: 1 }, { id: 2 }];
-
       it('does not render group scope when ff is off', () => {
         createComponent({
           propsData: {
@@ -252,6 +252,31 @@ describe('ScopeInfoRow', () => {
       expect(findPolicyScopeProjectText().text()).toBe(
         'This policy is applied to current project.',
       );
+    });
+
+    it('renders group scope when groups and project exceptions are provided on project level', () => {
+      createComponent({
+        propsData: {
+          policyScope: {
+            includingGroups: {
+              nodes: items,
+            },
+            excludingProjects: {
+              nodes: items,
+            },
+          },
+        },
+        provide: {
+          namaspaceType: NAMESPACE_TYPES.PROJECT,
+          glFeatures: {
+            policyGroupScope: true,
+          },
+        },
+      });
+
+      expect(findGroupsToggleList().exists()).toBe(true);
+      expect(findGroupsToggleList().props('groups')).toEqual(items);
+      expect(findGroupsToggleList().props('projects')).toEqual(items);
     });
   });
 });

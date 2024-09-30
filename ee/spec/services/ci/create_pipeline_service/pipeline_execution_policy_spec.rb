@@ -119,10 +119,10 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
     # Stub value for current partition to return one value for the first call (project pipeline)
     # and a different value for subsequent calls (policy pipelines)
     allow(::Ci::Pipeline).to receive(:current_partition_value)
-                               .and_return(ci_testing_partition_id_for_check_constraints)
+                               .and_return(ci_testing_partition_id)
 
     builds = execute.payload.builds
-    expect(builds.map(&:partition_id)).to all(eq(ci_testing_partition_id_for_check_constraints))
+    expect(builds.map(&:partition_id)).to all(eq(ci_testing_partition_id))
   end
 
   context 'when policy pipeline stage is not defined in the main pipeline' do
@@ -195,16 +195,6 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
           script:
             - echo 'duplicate'
       YAML
-    end
-
-    shared_examples_for 'duplicate job pipeline error' do |job_name|
-      it 'responds with error', :aggregate_failures do
-        expect(execute).to be_error
-        expect(execute.payload.errors.full_messages)
-          .to contain_exactly(
-            "Pipeline execution policy error: job names must be unique (#{job_name})"
-          )
-      end
     end
 
     shared_examples_for 'suffixed job added into pipeline' do
@@ -312,15 +302,13 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
           }] })
       end
 
-      it_behaves_like 'duplicate job pipeline error', 'policy_job'
-    end
-
-    context 'when feature flag "pipeline_execution_policies_suffix" is disabled' do
-      before do
-        stub_feature_flags(pipeline_execution_policy_suffix: false)
+      it 'responds with error', :aggregate_failures do
+        expect(execute).to be_error
+        expect(execute.payload.errors.full_messages)
+          .to contain_exactly(
+            "Pipeline execution policy error: job names must be unique (policy_job)"
+          )
       end
-
-      it_behaves_like 'duplicate job pipeline error', 'policy_job'
     end
   end
 
@@ -517,6 +505,31 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       project_test_job = test_stage.builds.find_by(name: 'project-test')
       expect(get_job_variable(project_test_job, 'POLICY_TOKEN')).to be_nil
     end
+
+    context 'when project variables could disable scanners from the included security templates' do
+      let(:project_policy_content) do
+        {
+          include: {
+            template: 'Jobs/Secret-Detection.gitlab-ci.yml'
+          },
+          variables: {
+            'SECRET_DETECTION_DISABLED' => 'false'
+          }
+        }
+      end
+
+      before do
+        create(:ci_variable, project: project, key: 'SECRET_DETECTION_DISABLED', value: 'true')
+      end
+
+      it 'enforces policy variables to prevent scanners from being disabled' do
+        stages = execute.payload.stages
+
+        test_stage = stages.find_by(name: 'test')
+
+        expect(test_stage.builds.map(&:name)).to include('secret_detection')
+      end
+    end
   end
 
   context 'when both Scan Execution Policy and Pipeline Execution Policy are applied on the project' do
@@ -627,10 +640,30 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
               "or access denied! Make sure any includes in the pipeline configuration are correctly defined.")
       end
 
-      context 'when security policy projects enable `spp_repository_pipeline_access` project setting' do
+      context 'when security policy projects have the project setting `spp_repository_pipeline_access` enabled' do
         before do
           project_policies_project.project_setting.update!(spp_repository_pipeline_access: true)
           namespace_policies_project.project_setting.update!(spp_repository_pipeline_access: true)
+        end
+
+        it 'responds with success' do
+          expect(execute).to be_success
+        end
+      end
+
+      context 'when group has setting `spp_repository_pipeline_access` enabled' do
+        before do
+          group.namespace_settings.update!(spp_repository_pipeline_access: true)
+        end
+
+        it 'responds with success' do
+          expect(execute).to be_success
+        end
+      end
+
+      context 'when application setting `spp_repository_pipeline_access` is enabled' do
+        before do
+          stub_application_setting(spp_repository_pipeline_access: true)
         end
 
         it 'responds with success' do

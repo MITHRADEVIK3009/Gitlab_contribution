@@ -15,7 +15,7 @@ DETAILS:
 > - Operational container scanning [introduced](https://gitlab.com/groups/gitlab-org/-/epics/3410) in GitLab 15.5
 > - Support for custom CI variables in the Scan Execution Policies editor [introduced](https://gitlab.com/groups/gitlab-org/-/epics/9566) in GitLab 16.2.
 > - Enforcement of scan execution policies on projects with an existing GitLab CI/CD configuration [introduced](https://gitlab.com/groups/gitlab-org/-/epics/6880) in GitLab 16.2 [with a flag](../../../administration/feature_flags.md) named `scan_execution_policy_pipelines`. Feature flag `scan_execution_policy_pipelines` removed in GitLab 16.5.
-> - Overriding predefined variables in scan execution policies [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/440855) in GitLab 16.10 [with a flag](../../../administration/feature_flags.md) named `allow_restricted_variables_at_policy_level`. Enabled by default.
+> - Overriding predefined variables in scan execution policies [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/440855) in GitLab 16.10 [with a flag](../../../administration/feature_flags.md) named `allow_restricted_variables_at_policy_level`. Enabled by default. Feature flag `allow_restricted_variables_at_policy_level` removed in GitLab 17.5.
 
 Use scan execution policies to enforce security scans, either as part of the pipeline or on a
 specified schedule. The security scans run with multiple project pipelines if you define the policy
@@ -103,6 +103,7 @@ the following sections and tables provide an alternative.
 FLAG:
 The availability of this feature is controlled by a feature flag.
 For more information, see the history.
+
 | Field | Type | Required | Possible values | Description |
 |-------|------|----------|-----------------|-------------|
 | `name` | `string` | true |  | Name of the policy. Maximum of 255 characters.|
@@ -191,7 +192,7 @@ When using the `schedule` rule type with the `branches` field:
 - If a policy is enforced on a large number of projects or branches, the policy is processed in
   batches, and may take some time to create all pipelines.
 
-![A diagram showing how scheduled security scans are processed and executed with potential delays.](img/scheduled_scan_execution_policies_diagram.png)
+![A diagram showing how scheduled security scans are processed and executed with potential delays.](img/scheduled_scan_execution_policies_diagram_v15_10.png)
 
 ### `agent` schema
 
@@ -283,9 +284,9 @@ The following requirements apply when enforcing Dynamic Application Security Tes
   [site profile](../dast/on-demand_scan.md#site-profile) and
   [scanner profile](../dast/on-demand_scan.md#scanner-profile) must exist. If these are not
   available, the policy is not applied and a job with an error message is created instead.
-- After you associate the site profile and scanner profile by name in the policy, it is not possible
-  to modify or delete them. If you want to modify them, you must first disable the policy by setting
-  the `active` flag to `false`.
+- When a DAST site profile or scanner profile is named in an enabled scan execution policy, the
+  profile cannot be modified or deleted. To edit or delete the profile, you must first set the
+  policy to **Disabled** in the policy editor or set `enabled: false` in the YAML mode.
 - When configuring policies with a scheduled DAST scan, the author of the commit in the security
   policy project's repository must have access to the scanner and site profiles. Otherwise, the scan
   is not scheduled successfully.
@@ -322,7 +323,7 @@ In GitLab 16.9 and earlier:
 - If the CI/CD variables suffixed `_EXCLUDED_ANALYZERS` were declared in a policy, their values were
   ignored, regardless of where they were defined: policy, group, or project.
 
-## Scope security policies to projects
+## Scope security policies
 
 > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/135398) in GitLab 16.7 [with a flag](../../../administration/feature_flags.md) named `security_policies_policy_scope`. Enabled by default.
 > - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/443594) in GitLab 16.11. Feature flag `security_policies_policy_scope` removed.
@@ -337,7 +338,7 @@ For example, if you are linking policies to a group, a group owner must create t
 the security policy project. Then, all policies in the security policy project are inherited by all
 projects in the group.
 
-You scope security policies to projects by setting the scopes in the `policy.yml` file to:
+You scope security policies by setting the scopes in the `policy.yml` file to:
 
 - _Include_ only projects with an applied [compliance framework](../../group/compliance_frameworks.md) by using
   the compliance framework's ID. To include projects, use `policy_scope.compliance_frameworks.id` to specify IDs of

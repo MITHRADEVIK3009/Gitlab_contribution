@@ -162,17 +162,57 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       }
     end
 
+    let(:v3_saas_code_generation_prompt_components) do
+      {
+        "prompt_components" => [
+          {
+            "type" => "code_editor_generation",
+            "payload" => {
+              "file_name" => "test.py",
+              "content_above_cursor" => "def is_even(n: int) ->\n# A " \
+                "function that outputs the first 20 fibonacci numbers\n",
+              "content_below_cursor" => "",
+              "language_identifier" => "Python",
+              "prompt_id" => "code_suggestions/generations",
+              "prompt_enhancer" => {
+                "examples_array" => [
+                  {
+                    "example" => "class Project:\n  def __init__(self, name, public):\n    " \
+                      "self.name = name\n    self.visibility = 'PUBLIC' if public\n\n    " \
+                      "# is this project public?\n{{cursor}}\n\n    # print name of this project",
+                    "response" => "<new_code>def is_public(self):\n  return self.visibility == 'PUBLIC'",
+                    "trigger_type" => "comment"
+                  },
+                  {
+                    "example" => "def get_user(session):\n  # get the current user's " \
+                      "name from the session data\n{{cursor}}\n\n# is the current user an admin",
+                    "response" => "<new_code>username = None\nif 'username' in session:\n  " \
+                      "username = session['username']\nreturn username",
+                    "trigger_type" => "comment"
+                  }
+                ],
+                "trimmed_prefix" => "def is_even(n: int) ->\n# A " \
+                  "function that outputs the first 20 fibonacci numbers\n",
+                "trimmed_suffix" => ""
+              }
+            }
+          }
+        ]
+      }
+    end
+
+    let(:service) { instance_double('::CloudConnector::SelfSigned::AvailableServiceData') }
+
     subject(:post_api) do
       post api('/code_suggestions/completions', current_user), headers: headers, params: body.to_json
     end
 
     before do
       allow(Gitlab::ApplicationRateLimiter).to receive(:threshold).and_return(0)
-
-      service = instance_double('::CloudConnector::SelfSigned::AvailableServiceData')
       allow(::CloudConnector::AvailableServices).to receive(:find_by_name).and_return(service)
       allow(service).to receive_messages({ free_access?: false, allowed_for?: true, access_token: token,
         enabled_by_namespace_ids: enabled_by_namespace_ids })
+      stub_feature_flags(use_codestral_for_code_completions: false)
     end
 
     shared_examples 'code completions endpoint' do
@@ -589,22 +629,40 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               ]
             end
 
-            it 'sends requests to the code generation endpoint' do
-              expected_body = body.merge(
-                model_provider: 'anthropic',
-                model_name: 'claude-3-5-sonnet-20240620',
-                prompt_version: 3,
-                prompt: prompt,
-                current_file: {
-                  file_name: file_name,
-                  content_above_cursor: prefix,
-                  content_below_cursor: ''
-                }
-              )
+            context 'when FF `anthropic_code_gen_aigw_migration` is disabled' do
+              before do
+                stub_feature_flags(anthropic_code_gen_aigw_migration: false)
+              end
+
+              it 'sends requests to the code generation v2 endpoint' do
+                expected_body = body.merge(
+                  model_provider: 'anthropic',
+                  model_name: 'claude-3-5-sonnet-20240620',
+                  prompt_version: 3,
+                  prompt: prompt,
+                  current_file: {
+                    file_name: file_name,
+                    content_above_cursor: prefix,
+                    content_below_cursor: ''
+                  }
+                )
+                expect(Gitlab::Workhorse)
+                  .to receive(:send_url)
+                        .with(
+                          'https://cloud.gitlab.com/ai/v2/code/generations',
+                          hash_including(body: expected_body.to_json)
+                        )
+
+                post_api
+              end
+            end
+
+            it 'sends requests to the code generation v3 endpoint' do
+              expected_body = body.merge(v3_saas_code_generation_prompt_components)
               expect(Gitlab::Workhorse)
                 .to receive(:send_url)
                 .with(
-                  'https://cloud.gitlab.com/ai/v2/code/generations',
+                  'https://cloud.gitlab.com/ai/v3/code/completions',
                   hash_including(body: expected_body.to_json)
                 )
 
@@ -644,6 +702,34 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 post_api
 
                 expect(response).to have_gitlab_http_status(:bad_request)
+              end
+            end
+
+            context 'when code suggestions feature is self hosted' do
+              let_it_be(:feature_setting) { create(:ai_feature_setting) }
+
+              before do
+                allow(service).to receive_messages({ free_access?: true, allowed_for?: false, access_token: token })
+              end
+
+              context 'and requested before cut off date' do
+                it 'is unauthorized' do
+                  post_api
+
+                  expect(response).to have_gitlab_http_status(:unauthorized)
+                end
+
+                context 'when self_hosted_models_beta_ended is disabled' do
+                  before do
+                    stub_feature_flags(self_hosted_models_beta_ended: false)
+                  end
+
+                  it 'is unauthorized' do
+                    post_api
+
+                    expect(response).to have_gitlab_http_status(:ok)
+                  end
+                end
               end
             end
           end

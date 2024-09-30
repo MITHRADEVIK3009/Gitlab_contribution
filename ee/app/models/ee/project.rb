@@ -464,7 +464,11 @@ module EE
       with_replicator Geo::ProjectRepositoryReplicator
 
       def pipeline_configuration_full_path
-        compliance_management_frameworks.first&.pipeline_configuration_full_path
+        compliance_framework_settings
+          .order(:id)
+          .joins(:compliance_management_framework)
+          .where.not(compliance_management_framework: { pipeline_configuration_full_path: nil })
+          .pick(:pipeline_configuration_full_path)
       end
 
       def verification_state_object
@@ -1398,6 +1402,10 @@ module EE
       ::Feature.enabled?(:prevent_blocking_non_deployment_jobs, self)
     end
     strong_memoize_attr :prevent_blocking_non_deployment_jobs?
+
+    def vulnerability_quota
+      @vulnerability_quota ||= Vulnerabilities::Quota.new(self)
+    end
 
     private
 

@@ -10,7 +10,7 @@ import ScopeGroupSelector from 'ee/security_orchestration/components/policy_edit
 import ScopeProjectSelector from 'ee/security_orchestration/components/policy_editor/scope/scope_project_selector.vue';
 import LoaderWithMessage from 'ee/security_orchestration/components/loader_with_message.vue';
 import ScopeSectionAlert from 'ee/security_orchestration/components/policy_editor/scope/scope_section_alert.vue';
-import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
+import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import {
   PROJECTS_WITH_FRAMEWORK,
@@ -41,7 +41,7 @@ describe('PolicyScope', () => {
             nodes: projects,
             pageInfo: { ...defaultPageInfo },
           },
-          securityPolicyProjectLinkedNamespaces: {
+          securityPolicyProjectLinkedGroups: {
             nodes: namespaces,
             pageInfo: { ...defaultPageInfo },
           },
@@ -53,7 +53,7 @@ describe('PolicyScope', () => {
     Vue.use(VueApollo);
     requestHandler = handler;
 
-    return createMockApollo([[getSppLinkedProjectsNamespaces, requestHandler]]);
+    return createMockApollo([[getSppLinkedProjectsGroups, requestHandler]]);
   };
 
   const createComponent = ({
@@ -304,7 +304,7 @@ describe('PolicyScope', () => {
               { id: '1', name: 'name1', fullPath: 'fullPath1', descendantGroups: { nodes: [] } },
               { id: '2', name: 'name2', fullPath: 'fullPath2', descendantGroups: { nodes: [] } },
             ],
-            namespaces: [
+            groups: [
               { id: '1', name: 'name1', fullPath: 'fullPath1', descendantGroups: { nodes: [] } },
               { id: '2', name: 'name2', fullPath: 'fullPath2', descendantGroups: { nodes: [] } },
             ],
@@ -327,6 +327,68 @@ describe('PolicyScope', () => {
           expect(findPolicyScopeProjectText().exists()).toBe(false);
           expect(findProjectScopeTypeDropdown().props('disabled')).toBe(false);
           expect(findScopeProjectSelector().exists()).toBe(true);
+        });
+      });
+
+      describe('project level with policy group scope', () => {
+        it('does not renders group selector when SPP has linked items but flag is disabled', async () => {
+          await createComponentForSPP();
+
+          await findProjectScopeTypeDropdown().vm.$emit('select', ALL_PROJECTS_IN_LINKED_GROUPS);
+          expect(findScopeGroupSelector().exists()).toBe(false);
+        });
+
+        it('renders group selector when SPP has linked items', async () => {
+          await createComponentForSPP({
+            provide: {
+              glFeatures: {
+                policyGroupScopeProject: true,
+              },
+            },
+          });
+
+          await findProjectScopeTypeDropdown().vm.$emit('select', ALL_PROJECTS_IN_LINKED_GROUPS);
+          expect(findScopeGroupSelector().exists()).toBe(true);
+          expect(findScopeGroupSelector().props('fullPath')).toBe('gitlab-org');
+        });
+
+        it('selects policy group scope on project level for SPP', async () => {
+          await createComponentForSPP({
+            provide: {
+              glFeatures: {
+                policyGroupScopeProject: true,
+              },
+            },
+          });
+
+          await findProjectScopeTypeDropdown().vm.$emit('select', ALL_PROJECTS_IN_LINKED_GROUPS);
+          await findScopeGroupSelector().vm.$emit('changed', {
+            groups: {
+              including: [{ id: 1 }, { id: 2 }],
+            },
+          });
+
+          expect(wrapper.emitted('changed')).toEqual([
+            [{ projects: { excluding: [] } }],
+            [{ groups: { including: [] } }],
+            [{ groups: { including: [{ id: 1 }, { id: 2 }] } }],
+          ]);
+        });
+
+        it('does not renders group selector when SPP has no linked items but flag is enabled', async () => {
+          createComponent({
+            provide: {
+              namespaceType: NAMESPACE_TYPES.PROJECT,
+              glFeatures: {
+                policyGroupScopeProject: true,
+              },
+            },
+          });
+
+          await waitForPromises();
+
+          expect(findProjectScopeTypeDropdown().exists()).toBe(false);
+          expect(findPolicyScopeProjectText().text()).toBe('Apply this policy to current project.');
         });
       });
 
@@ -410,7 +472,7 @@ describe('PolicyScope', () => {
             { id: '1', name: 'name1', fullPath: 'fullPath1' },
             { id: '2', name: 'name2', fullPath: 'fullPath2' },
           ],
-          namespaces: [
+          groups: [
             { id: '1', name: 'name1', fullPath: 'fullPath1', descendantGroups: { nodes: [] } },
             { id: '2', name: 'name2', fullPath: 'fullPath2', descendantGroups: { nodes: [] } },
           ],
@@ -462,7 +524,7 @@ describe('PolicyScope', () => {
             { id: '1', name: 'name1', fullPath: 'fullPath1' },
             { id: '2', name: 'name2', fullPath: 'fullPath2' },
           ],
-          namespaces: [
+          groups: [
             { id: '1', name: 'name1', fullPath: 'fullPath1', descendantGroups: { nodes: [] } },
             { id: '2', name: 'name2', fullPath: 'fullPath2', descendantGroups: { nodes: [] } },
           ],
@@ -504,7 +566,7 @@ describe('PolicyScope', () => {
               { id: '1', name: 'name1', fullPath: 'fullPath1' },
               { id: '2', name: 'name2', fullPath: 'fullPath2' },
             ],
-            namespaces: [
+            groups: [
               { id: '1', name: 'name1', fullPath: 'fullPath1', descendantGroups: { nodes: [] } },
               { id: '2', name: 'name2', fullPath: 'fullPath2', descendantGroups: { nodes: [] } },
             ],
@@ -619,6 +681,9 @@ describe('PolicyScope', () => {
 
         expect(findScopeProjectSelector().exists()).toBe(false);
         expect(findScopeGroupSelector().exists()).toBe(true);
+        expect(findScopeGroupSelector().props('fullPath')).toBe(
+          defaultAssignedPolicyProject.fullPath,
+        );
 
         findScopeGroupSelector().vm.$emit('changed', {
           groups: {

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Read < ApplicationRecord
+  class Read < Gitlab::Database::SecApplicationRecord
     include VulnerabilityScopes
     include EachBatch
     include UnnestedInFilters::Dsl
@@ -47,6 +47,10 @@ module Vulnerabilities
     scope :by_uuid, ->(uuids) { where(uuid: uuids) }
     scope :by_vulnerabilities, ->(vulnerabilities) { where(vulnerability: vulnerabilities) }
 
+    class << self
+      alias_method :by_vulnerability, :by_vulnerabilities
+    end
+
     scope :order_severity_asc, -> { reorder(severity: :asc, vulnerability_id: :desc) }
     scope :order_severity_desc, -> { reorder(severity: :desc, vulnerability_id: :desc) }
     scope :order_detected_at_asc, -> { reorder(vulnerability_id: :asc) }
@@ -90,6 +94,7 @@ module Vulnerabilities
     scope :with_container_image_starting_with, ->(image) { where(arel_table[:location_image].matches("#{image}%")) }
     scope :with_cluster_agent_ids, ->(agent_ids) { where(cluster_agent_id: agent_ids) }
     scope :with_resolution, ->(has_resolution = true) { where(resolved_on_default_branch: has_resolution) }
+    scope :with_ai_resolution, ->(resolution = true) { where(has_vulnerability_resolution: resolution) }
     scope :with_issues, ->(has_issues = true) { where(has_issues: has_issues) }
     scope :with_merge_request, ->(has_merge_request = true) { where(has_merge_request: has_merge_request) }
     scope :with_remediations, ->(has_remediations = true) { where(has_remediations: has_remediations) }

@@ -2,6 +2,7 @@
 import { GlTableLite, GlDisclosureDropdown, GlDisclosureDropdownItem, GlIcon } from '@gitlab/ui';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { __, s__ } from '~/locale';
+import DeleteSelfHostedModelDisclosureItem from './delete_self_hosted_model_disclosure_item.vue';
 
 export default {
   name: 'SelfHostedModelsTable',
@@ -10,6 +11,7 @@ export default {
     GlDisclosureDropdown,
     GlDisclosureDropdownItem,
     GlIcon,
+    DeleteSelfHostedModelDisclosureItem,
   },
   props: {
     models: {
@@ -24,32 +26,32 @@ export default {
   fields: [
     {
       key: 'name',
-      label: __('Name'),
-      thClass: 'w-15p',
+      label: s__('AdminSelfHostedModels|Name'),
+      thClass: 'gl-w-2/8',
       tdClass: 'gl-content-center',
     },
     {
       key: 'model',
-      label: __('Model'),
-      thClass: 'w-15p',
+      label: s__('AdminSelfHostedModels|Model'),
+      thClass: 'gl-w-2/8',
       tdClass: 'gl-content-center',
     },
     {
       key: 'endpoint',
       label: s__('AdminSelfHostedModels|Endpoint'),
-      thClass: 'w-15p',
+      thClass: 'gl-w-2/8',
       tdClass: 'gl-content-center gl-text-ellipsis',
     },
     {
       key: 'has_api_key',
-      label: __('API key'),
-      thClass: 'w-15p',
-      tdClass: 'gl-content-center',
+      label: s__('AdminSelfHostedModels|API token'),
+      thClass: 'gl-w-1/8 gl-text-center',
+      tdClass: 'gl-content-center gl-text-center',
     },
     {
       key: 'edit',
       label: '',
-      thClass: 'w-15p',
+      thClass: 'gl-w-1/8',
       tdClass: 'gl-content-center gl-text-right',
     },
   ],
@@ -58,15 +60,6 @@ export default {
       return {
         text: __('Edit'),
         to: `${this.basePath}/${getIdFromGraphQLId(model.id)}/edit`,
-      };
-    },
-    deleteModelItem() {
-      /** TODO: implement delete functionality https://gitlab.com/gitlab-org/gitlab/-/issues/463137 */
-      return {
-        text: s__('AdminSelfHostedModels|Delete model'),
-        extraAttrs: {
-          class: 'gl-text-danger',
-        },
       };
     },
   },
@@ -84,28 +77,21 @@ export default {
     <template #cell(has_api_key)="{ item }">
       <gl-icon
         v-if="item.hasApiToken"
-        :aria-label="s__('AdminSelfHostedModels|Model has API key')"
-        name="check-xs"
-      />
-      <gl-icon
-        v-else
-        :aria-label="s__('AdminSelfHostedModels|Model does not have API key')"
-        name="close-xs"
+        :aria-label="s__('AdminSelfHostedModels|Model uses an API token')"
+        name="check-circle"
       />
     </template>
     <template #cell(edit)="{ item }">
-      <div>
-        <gl-disclosure-dropdown
-          category="tertiary"
-          variant="default"
-          size="small"
-          icon="ellipsis_v"
-          :no-caret="true"
-        >
-          <gl-disclosure-dropdown-item :item="editModelItem(item)" />
-          <gl-disclosure-dropdown-item :item="deleteModelItem()" />
-        </gl-disclosure-dropdown>
-      </div>
+      <gl-disclosure-dropdown
+        class="gl-py-2"
+        category="tertiary"
+        size="small"
+        icon="ellipsis_v"
+        :no-caret="true"
+      >
+        <gl-disclosure-dropdown-item data-testid="model-edit-button" :item="editModelItem(item)" />
+        <delete-self-hosted-model-disclosure-item :model="item" />
+      </gl-disclosure-dropdown>
     </template>
   </gl-table-lite>
 </template>

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ProductAnalyticsHelpers, feature_category: :product_analytics_data_management do
+RSpec.describe ProductAnalyticsHelpers, feature_category: :product_analytics do
   using RSpec::Parameterized::TableSyntax
 
   let_it_be(:group) { create(:group) }
@@ -71,42 +71,6 @@ RSpec.describe ProductAnalyticsHelpers, feature_category: :product_analytics_dat
       end
 
       it { is_expected.to eq(5_000_000) }
-    end
-  end
-
-  describe '#project_value_streams_dashboards_enabled?' do
-    context 'with a project' do
-      subject { project.project_value_streams_dashboards_enabled? }
-
-      where(:flag, :outcome) do
-        false | false
-        true | true
-      end
-
-      with_them do
-        before do
-          stub_feature_flags(project_analytics_dashboard_dynamic_vsd: flag)
-        end
-
-        it { is_expected.to eq(outcome) }
-      end
-    end
-
-    context 'with a group' do
-      subject { group.project_value_streams_dashboards_enabled? }
-
-      where(:flag, :outcome) do
-        false | true
-        true | true
-      end
-
-      with_them do
-        before do
-          stub_feature_flags(project_analytics_dashboard_dynamic_vsd: flag)
-        end
-
-        it { is_expected.to eq(outcome) }
-      end
     end
   end
 

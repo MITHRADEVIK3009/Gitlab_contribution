@@ -28,14 +28,13 @@ module Gitlab
             @tracking_context = tracking_context
             @ai_client = ::Gitlab::Llm::AiGateway::Client.new(user, service_name: processed_service_name(service_name),
               tracking_context: tracking_context)
-            @logger = Gitlab::Llm::Logger.build
           end
 
           def request(prompt, unit_primitive: nil)
             options = default_options.merge(prompt.fetch(:options, {}))
             return unless model_provider_valid?(options)
 
-            v2_chat_schema = Feature.enabled?(:v2_chat_agent_integration, user) && options.delete(:single_action_agent)
+            v2_chat_schema = options.delete(:single_action_agent)
 
             response = ai_client.stream(
               url: endpoint(unit_primitive, v2_chat_schema, options[:use_ai_gateway_agent_prompt]),
@@ -44,8 +43,13 @@ module Gitlab
               yield data if block_given?
             end
 
-            logger.info_or_debug(user, message: "Made request to AI Client",
-              class: self.class.to_s, prompt: prompt[:prompt], response: response)
+            log_conditional_info(user,
+              message: "Made request to AI Client",
+              event_name: 'response_received',
+              ai_component: 'duo_chat',
+              prompt: prompt[:prompt],
+              response_from_llm: response,
+              unit_primitive: unit_primitive)
 
             track_prompt_size(token_size(prompt[:prompt]), provider(options))
             track_response_size(token_size(response), provider(options))
@@ -55,7 +59,7 @@ module Gitlab
 
           private
 
-          attr_reader :user, :logger
+          attr_reader :user
 
           def default_options
             {

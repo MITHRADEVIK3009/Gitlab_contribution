@@ -19,6 +19,7 @@ RSpec.describe 'registrations/groups/new', feature_category: :onboarding do
                   })
     allow(view).to receive(:current_user).and_return(user)
     allow(view).to receive(:import_sources_enabled?).and_return(false)
+    allow(view).to receive(:tracking_label).and_return('free_registration')
   end
 
   context 'when Google Tag Manager is enabled' do
@@ -44,6 +45,19 @@ RSpec.describe 'registrations/groups/new', feature_category: :onboarding do
 
     it 'does not contain a Google Tag Manager tag' do
       is_expected.not_to match(/www.googletagmanager.com/)
+    end
+  end
+
+  context 'for form action path' do
+    before do
+      controller.params[:glm_content] = '_glm_content_'
+      controller.params[:glm_source] = '_glm_source_'
+    end
+
+    subject { render && rendered }
+
+    it do
+      is_expected.to have_css('form[action="/users/sign_up/groups?glm_content=_glm_content_&glm_source=_glm_source_"]')
     end
   end
 

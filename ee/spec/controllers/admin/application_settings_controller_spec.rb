@@ -278,6 +278,43 @@ RSpec.describe Admin::ApplicationSettingsController do
       it_behaves_like 'settings for licensed features'
     end
 
+    context 'required instance ci template' do
+      let(:settings) { { required_instance_ci_template: 'Auto-DevOps' } }
+      let(:feature) { :required_ci_templates }
+
+      it_behaves_like 'settings for licensed features'
+
+      context 'when ApplicationSetting already has a required_instance_ci_template value' do
+        before do
+          ApplicationSetting.current.update!(required_instance_ci_template: 'Auto-DevOps')
+        end
+
+        context 'with a valid value' do
+          let(:settings) { { required_instance_ci_template: 'Code-Quality' } }
+
+          it_behaves_like 'settings for licensed features'
+        end
+
+        context 'with an empty value' do
+          it 'sets required_instance_ci_template as nil' do
+            stub_licensed_features(required_ci_templates: true)
+
+            put :update, params: { application_setting: { required_instance_ci_template: '' } }
+
+            expect(ApplicationSetting.current.required_instance_ci_template).to be_nil
+          end
+        end
+
+        context 'without key' do
+          it 'does not set required_instance_ci_template to nil' do
+            put :update, params: { application_setting: {} }
+
+            expect(ApplicationSetting.current.required_instance_ci_template).to be == 'Auto-DevOps'
+          end
+        end
+      end
+    end
+
     context 'secret detection settings' do
       let(:settings) { { pre_receive_secret_detection_enabled: true } }
       let(:feature) { :pre_receive_secret_detection }
@@ -612,7 +649,7 @@ RSpec.describe Admin::ApplicationSettingsController do
     end
   end
 
-  describe 'GET #analytics', feature_category: :product_analytics_data_management do
+  describe 'GET #analytics', feature_category: :product_analytics do
     before do
       sign_in(admin)
     end
@@ -627,6 +664,18 @@ RSpec.describe Admin::ApplicationSettingsController do
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to render_template('admin/application_settings/analytics')
+      end
+    end
+
+    context 'when flag is disabled' do
+      before do
+        stub_feature_flags(product_analytics_admin_settings: false)
+      end
+
+      it 'returns not found' do
+        get :analytics
+
+        expect(response).to have_gitlab_http_status(:not_found)
       end
     end
 

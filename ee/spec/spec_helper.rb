@@ -17,7 +17,7 @@ RSpec.configure do |config|
     metadata[:with_license] = metadata.fetch(:with_license, true)
 
     location = metadata[:location]
-    metadata[:geo] = metadata.fetch(:geo, true) if location =~ %r{[/_]geo[/_]}
+    metadata[:geo] = metadata.fetch(:geo, true) if %r{[/_]geo[/_]}.match?(location)
   end
 
   config.define_derived_metadata do |metadata|
@@ -27,6 +27,13 @@ RSpec.configure do |config|
     next if metadata.has_key?(:with_license)
 
     metadata[:without_license] = true
+  end
+
+  config.before do |example|
+    if example.metadata.fetch(:stub_feature_flags, true)
+      # Specs should not require cut_off_date to be expired by default for cloud connector features.
+      stub_feature_flags(cloud_connector_cut_off_date_expired: false)
+    end
   end
 
   config.before(:context, :with_license) do

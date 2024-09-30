@@ -9,8 +9,7 @@ class Admin::PushRulesController < Admin::ApplicationController
 
   feature_category :source_code_management
 
-  def show
-  end
+  def show; end
 
   def update
     @push_rule.update(push_rule_params.merge(organization_id: Organizations::Organization::DEFAULT_ORGANIZATION_ID))
@@ -31,8 +30,8 @@ class Admin::PushRulesController < Admin::ApplicationController
 
   def push_rule_params
     allowed_fields = %i[deny_delete_tag delete_branch_regex commit_message_regex commit_message_negative_regex
-                        branch_name_regex force_push_regex author_email_regex
-                        member_check file_name_regex max_file_size prevent_secrets]
+      branch_name_regex force_push_regex author_email_regex
+      member_check file_name_regex max_file_size prevent_secrets]
 
     if @push_rule.available?(:reject_unsigned_commits)
       allowed_fields << :reject_unsigned_commits

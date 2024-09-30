@@ -188,12 +188,10 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
   def redirect_authorize_identity_link(identity_linker)
     state = SecureRandom.uuid
     session[:identity_link_state] = state
+    session[:identity_link_provider] = identity_linker.provider
+    session[:identity_link_extern_uid] = identity_linker.uid
 
-    redirect_to new_user_settings_identities_path(
-      provider: identity_linker.provider,
-      extern_uid: identity_linker.uid,
-      state: state
-    )
+    redirect_to new_user_settings_identities_path(state: state)
   end
 
   def build_auth_user(auth_user_class)
@@ -202,7 +200,7 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
     end
   end
 
-  # Overrided in EE
+  # Overridden in EE
   def set_session_active_since(id); end
 
   def sign_in_user_flow(auth_user_class)

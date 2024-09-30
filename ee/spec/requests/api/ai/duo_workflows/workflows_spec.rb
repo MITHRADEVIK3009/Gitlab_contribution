@@ -264,7 +264,7 @@ message: "could not generate token" })
 
     context 'when success' do
       it 'returns access payload' do
-        expect(Gitlab::CloudConnector).to receive(:headers).with(user).and_return({ header_key: 'header_value' })
+        expect(Gitlab::CloudConnector).to receive(:ai_headers).with(user).and_return({ header_key: 'header_value' })
         expect_next_instance_of(::Ai::DuoWorkflows::CreateOauthAccessTokenService) do |service|
           expect(service).to receive(:execute).and_return({ status: :success,
 oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 'oauth_token') })
@@ -347,6 +347,42 @@ oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 
         expect(response).to have_gitlab_http_status(:bad_request)
         expect(json_response['pipeline']).to be(nil)
         expect(json_response['message']).to eq('Pipeline creation failed')
+      end
+    end
+  end
+
+  describe 'PATCH /ai/duo_workflows/workflows/:id' do
+    let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}" }
+
+    context 'when update workflow status service returns error' do
+      before do
+        allow_next_instance_of(::Ai::DuoWorkflows::UpdateWorkflowStatusService) do |service|
+          allow(service).to receive(:execute).and_return(ServiceResponse.error(reason: :bad_request,
+            message: 'Cannot update workflow status'))
+        end
+      end
+
+      it 'returns http error status and error message' do
+        patch api(path, user), params: { status_event: "finish" }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq('Cannot update workflow status')
+      end
+    end
+
+    context 'when update workflow status service returns success' do
+      before do
+        allow_next_instance_of(::Ai::DuoWorkflows::UpdateWorkflowStatusService) do |service|
+          allow(service).to receive(:execute).and_return(ServiceResponse.success(payload: { workflow: workflow },
+            message: 'Workflow status updated'))
+        end
+      end
+
+      it 'returns http status ok' do
+        patch api(path, user), params: { status_event: "finish" }
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['workflow']['id']).to eq(workflow.id)
       end
     end
   end

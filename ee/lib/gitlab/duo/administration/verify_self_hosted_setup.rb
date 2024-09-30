@@ -8,7 +8,7 @@ module Gitlab
 
         def initialize
           @root_user = User.find_by_id(1)
-          @ai_gateway_url = ENV['AI_GATEWAY_URL']
+          @ai_gateway_url = ::Gitlab::AiGateway.self_hosted_url
         end
 
         def execute
@@ -26,12 +26,6 @@ module Gitlab
 
         def verify_environmental_variables!
           puts "Verifying environmental variables..."
-
-          unless ENV['CLOUD_CONNECTOR_SELF_SIGN_TOKENS'] == "1"
-            raise "Set 'CLOUD_CONNECTOR_SELF_SIGN_TOKENS' environmental variable to 1"
-          end
-
-          puts ">> CLOUD_CONNECTOR_SELF_SIGN_TOKENS set to 1 ✔"
 
           raise "Set 'AI_GATEWAY_URL' to point to your AI Gateway Instance" unless ai_gateway_url
 

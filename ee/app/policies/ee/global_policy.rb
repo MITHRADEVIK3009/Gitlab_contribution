@@ -65,8 +65,7 @@ module EE
 
         next false unless ::Ai::FeatureSetting.code_suggestions_self_hosted?
 
-        self_hosted_models = CloudConnector::AvailableServices.find_by_name(:self_hosted_models)
-        self_hosted_models.free_access? || self_hosted_models.allowed_for?(@user)
+        self_hosted_models_available_for?(@user)
       end
 
       condition(:glab_ask_git_command_licensed) do
@@ -233,10 +232,7 @@ module EE
     end
 
     def duo_chat_free_access_was_cut_off_for_gitlab_com?
-      duo_chat_free_cutoff = Time.utc(2024, 10, 17)
-      free_access_expired = Time.now.utc >= duo_chat_free_cutoff
-
-      free_access_expired || user.belongs_to_group_requires_licensed_seat_for_chat?
+      !duo_chat.free_access? || user.belongs_to_group_requires_licensed_seat_for_chat?
     end
 
     def duo_chat_free_access_was_cut_off_for_sm?
@@ -256,6 +252,7 @@ module EE
     def self_hosted_models_available_for?(user)
       service = CloudConnector::AvailableServices.find_by_name(:self_hosted_models)
       return false unless service
+      return service.allowed_for?(user) if ::Feature.enabled?(:self_hosted_models_beta_ended, user)
 
       service.free_access? || service.allowed_for?(user)
     end

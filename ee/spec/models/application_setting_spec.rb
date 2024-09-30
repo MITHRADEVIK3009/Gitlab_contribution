@@ -117,6 +117,13 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.not_to allow_value(nil).for(:future_subscriptions) }
     end
 
+    describe 'required_instance', feature_category: :pipeline_composition do
+      it { is_expected.to allow_value(nil).for(:required_instance_ci_template) }
+      it { is_expected.not_to allow_value("").for(:required_instance_ci_template) }
+      it { is_expected.not_to allow_value("  ").for(:required_instance_ci_template) }
+      it { is_expected.to allow_value("template_name").for(:required_instance_ci_template) }
+    end
+
     describe 'max_personal_access_token', feature_category: :user_management do
       it { is_expected.to validate_numericality_of(:max_personal_access_token_lifetime).only_integer.is_greater_than(0).is_less_than_or_equal_to(365).allow_nil }
     end
@@ -142,7 +149,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe 'dashboard', feature_category: :metrics do
+    describe 'dashboard', feature_category: :observability do
       it { is_expected.to validate_numericality_of(:dashboard_limit).only_integer.is_greater_than_or_equal_to(0) }
     end
 
@@ -284,7 +291,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    context 'Sentry validations', feature_category: :error_tracking do
+    context 'Sentry validations', feature_category: :observability do
       context 'when Sentry is enabled' do
         before do
           setting.sentry_enabled = true
@@ -438,7 +445,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe 'when validating product analytics settings', feature_category: :product_analytics_data_management do
+    describe 'when validating product analytics settings', feature_category: :product_analytics do
       context 'when product analytics is enabled' do
         before do
           setting.product_analytics_enabled = true

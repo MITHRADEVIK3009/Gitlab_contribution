@@ -26,7 +26,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   context 'basic permissions' do
     let(:additional_guest_permissions) { %i[read_limit_alert] }
     let(:additional_reporter_permissions) do
-      %i[read_software_license_policy admin_value_stream]
+      %i[read_software_license_policy admin_value_stream read_product_analytics]
     end
 
     let(:additional_developer_permissions) do
@@ -3371,6 +3371,61 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           it { is_expected.to be_allowed(:download_code_spp_repository) }
         end
       end
+
+      context 'and namespace allows spp_repository_pipeline_access' do
+        before do
+          project.group.namespace_settings.update!(spp_repository_pipeline_access: true)
+        end
+
+        context 'and the project is private in group' do
+          let(:project) { private_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is internal in group' do
+          let_it_be_with_refind(:internal_project_in_group) { create(:project, :internal, namespace: group) }
+          let(:project) { internal_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public in group' do
+          let(:project) { public_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+      end
+
+      context 'and application setting allows spp_repository_pipeline_access' do
+        before do
+          stub_application_setting(spp_repository_pipeline_access: true)
+        end
+
+        context 'and the project is private' do
+          let(:project) { private_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is internal' do
+          let(:project) { internal_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public' do
+          let(:project) { public_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public in group' do
+          let(:project) { public_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+      end
     end
 
     context 'when user is authenticated via CI_JOB_TOKEN', :request_store do
@@ -4077,11 +4132,18 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     with_them do
       before do
+        stub_licensed_features(pre_receive_secret_detection: true)
         stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
         stub_application_setting(gitlab_dedicated_instance: dedicated_instance)
       end
 
       it { is_expected.to match_expected_result }
+    end
+
+    describe 'when the project does not have the correct license' do
+      let(:current_user) { owner }
+
+      it { is_expected.to be_disallowed(:enable_pre_receive_secret_detection) }
     end
   end
 
@@ -4152,6 +4214,10 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
 
     with_them do
+      before do
+        stub_licensed_features(pre_receive_secret_detection: true)
+      end
+
       it { is_expected.to match_expected_result }
     end
   end
@@ -4214,6 +4280,47 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
 
       it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+    end
+  end
+
+  describe 'access_security_scans_api' do
+    context 'when feature is disabled' do
+      let(:current_user) { owner }
+
+      before do
+        stub_licensed_features(security_scans_api: false)
+      end
+
+      it 'is not allowed' do
+        is_expected.to be_disallowed(:access_security_scans_api)
+      end
+    end
+
+    context 'when feature is enabled' do
+      where(:free_access, :current_user, :allowed) do
+        true  | ref(:owner)      | true
+        true  | ref(:maintainer) | true
+        true  | ref(:developer)  | true
+        true  | ref(:guest)      | false
+        true  | ref(:reporter)   | false
+        true  | ref(:non_member) | false
+        false | ref(:owner) | false
+        false | ref(:maintainer) | false
+        false | ref(:developer) | false
+        false | ref(:guest)      | false
+        false | ref(:reporter)   | false
+        false | ref(:non_member) | false
+      end
+
+      with_them do
+        before do
+          stub_licensed_features(security_scans_api: true)
+          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:sast).and_return(
+            instance_double(CloudConnector::BaseAvailableServiceData, free_access?: free_access))
+        end
+
+        it { is_expected.to(allowed ? be_allowed(:access_security_scans_api) : be_disallowed(:access_security_scans_api)) }
+      end
     end
   end
 end

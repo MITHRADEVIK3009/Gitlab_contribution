@@ -8555,12 +8555,15 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   shared_examples 'all_runners' do
-    let_it_be_with_refind(:project) { create(:project, group: create(:group)) }
+    let_it_be(:group) { create(:group) }
+    let_it_be_with_refind(:project) { create(:project, group: group) }
+    let_it_be(:other_group) { create(:group) }
+    let_it_be(:other_project) { create(:project) }
     let_it_be(:instance_runner) { create(:ci_runner, :instance) }
-    let_it_be(:group_runner) { create(:ci_runner, :group, groups: [project.group]) }
-    let_it_be(:other_group_runner) { create(:ci_runner, :group) }
+    let_it_be(:group_runner) { create(:ci_runner, :group, groups: [group]) }
+    let_it_be(:other_group_runner) { create(:ci_runner, :group, groups: [other_group]) }
     let_it_be(:project_runner) { create(:ci_runner, :project, projects: [project]) }
-    let_it_be(:other_project_runner) { create(:ci_runner, :project) }
+    let_it_be(:other_project_runner) { create(:ci_runner, :project, projects: [other_project]) }
 
     subject { project.all_runners }
 
@@ -9653,6 +9656,35 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
       expect(control.by_command('set').count).to eq 1
 
       expect(project.lfs_file_locks_changed_epoch).to eq(refreshed_epoch)
+    end
+  end
+
+  describe '.by_any_traversal_id_overlap' do
+    let_it_be(:project_1) { create(:project, :in_group) }
+    let_it_be(:sub_group) { create(:group, parent: project_1.namespace) }
+    let_it_be(:project_2) { create(:project, group: sub_group) }
+
+    it 'returns projects that contain any overlap with the provided traversal_ids array' do
+      expect(described_class.by_any_overlap_with_traversal_ids(project_1.namespace_id)).to contain_exactly(project_1, project_2)
+    end
+  end
+
+  describe '#crm_group' do
+    context 'when project does not belong to group' do
+      let(:project) { build(:project) }
+
+      it 'returns nil' do
+        expect(project.crm_group).to be_nil
+      end
+    end
+
+    context 'when project belongs to a group' do
+      let(:group) { build(:group) }
+      let(:project) { build(:project, group: group) }
+
+      it 'returns the group.crm_group' do
+        expect(project.crm_group).to be(group.crm_group)
+      end
     end
   end
 end

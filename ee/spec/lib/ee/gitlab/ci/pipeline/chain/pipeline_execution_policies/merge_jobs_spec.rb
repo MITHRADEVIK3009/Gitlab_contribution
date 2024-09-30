@@ -61,17 +61,6 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::PipelineExecutionPolicies::MergeJobs
       let_it_be(:namespace) { group }
     end
 
-    it 'marks the jobs as execution_policy_jobs' do
-      run_chain
-
-      test_stage = pipeline.stages.find { |stage| stage.name == 'test' }
-      project_rake_job = test_stage.statuses.find { |status| status.name == 'rake' }
-      policy_rspec_job = test_stage.statuses.find { |status| status.name == 'rspec' }
-
-      expect(project_rake_job.execution_policy_job?).to eq(false)
-      expect(policy_rspec_job.execution_policy_job?).to eq(true)
-    end
-
     context 'with conflicting jobs' do
       let(:conflicting_job_script) { 'echo "job with suffix"' }
       let(:non_conflicting_job_script) { 'echo "job without suffix"' }
@@ -165,14 +154,6 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::PipelineExecutionPolicies::MergeJobs
           end
         end
 
-        context 'when feature flag "pipeline_execution_policy_suffix" is disabled' do
-          before do
-            stub_feature_flags(pipeline_execution_policy_suffix: false)
-          end
-
-          it_behaves_like 'results in duplicate job error', 'rspec'
-        end
-
         context 'when suffix is set to "never"' do
           let(:execution_policy_pipelines) do
             [
@@ -198,14 +179,6 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::PipelineExecutionPolicies::MergeJobs
         end
 
         it_behaves_like 'merges both jobs using suffix for conflicts', 'rake'
-
-        context 'when feature flag "pipeline_execution_policy_suffix" is disabled' do
-          before do
-            stub_feature_flags(pipeline_execution_policy_suffix: false)
-          end
-
-          it_behaves_like 'results in duplicate job error', 'rake'
-        end
 
         context 'when suffix is set to "never"' do
           context 'when a policy with duplicate job uses "never" suffix' do

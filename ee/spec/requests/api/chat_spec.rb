@@ -35,14 +35,16 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
     }
   end
 
+  let(:chat_response) { instance_double(Gitlab::Llm::Chain::ResponseModifier) }
+
   before do
     group.add_member(authorized_user, :developer)
     stub_licensed_features(epics: true)
     allow(SecureRandom).to receive(:uuid).and_return('uuid')
 
     # Bypass actual requests of AI Gateway client
-    allow_next_instance_of(Gitlab::CloudConnector::SelfIssuedToken) do |access_token|
-      allow(access_token).to receive(:encoded).and_return(nil)
+    allow_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+      allow(react_agent).to receive(:step).and_return([])
     end
   end
 
@@ -311,11 +313,13 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
         end
 
         context 'with additional context' do
-          let(:additional_context) { [{ type: "file", name: "test.py", content: "print('hello world')" }] }
+          let(:additional_context) do
+            [{ category: "file", id: "test.py", content: "print('hello world')", metadata: {} }]
+          end
+
           let(:options) { { additional_context: additional_context } }
 
-          xit 'sends additional context to the chat' do
-            pending 'Fix in https://gitlab.com/gitlab-org/gitlab/-/merge_requests/164944/'
+          it 'sends additional context to the chat' do
             expect(chat_message).to receive(:save!)
             expect(Gitlab::Llm::ChatMessage).to receive(:new).with(chat_message_params).and_return(chat_message)
             expect(Llm::Internal::CompletionService).to receive(:new).with(chat_message, options).and_return(chat)

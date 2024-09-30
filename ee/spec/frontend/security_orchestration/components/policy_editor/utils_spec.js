@@ -1,6 +1,7 @@
 import {
   addIdsToPolicy,
   assignSecurityPolicyProject,
+  assignSecurityPolicyProjectAsync,
   doesFileExist,
   getPolicyLimitDetails,
   goToPolicyMR,
@@ -24,9 +25,11 @@ import {
   parseError,
   removeIdsFromPolicy,
   validateBranchProjectFormat,
+  getMergeRequestConfig,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import { DEFAULT_ASSIGNED_POLICY_PROJECT } from 'ee/security_orchestration/constants';
 import createPolicyProject from 'ee/security_orchestration/graphql/mutations/create_policy_project.mutation.graphql';
+import createPolicyProjectAsync from 'ee/security_orchestration/graphql/mutations/create_policy_project_async.mutation.graphql';
 import createPolicy from 'ee/security_orchestration/graphql/mutations/create_policy.mutation.graphql';
 import { gqClient } from 'ee/security_orchestration/utils';
 import createMergeRequestMutation from '~/graphql_shared/mutations/create_merge_request.mutation.graphql';
@@ -65,6 +68,15 @@ const mockApolloResponses = (shouldReject) => {
         data: {
           securityPolicyProjectCreate: {
             project: newAssignedPolicyProject,
+            errors: shouldReject ? [error] : [],
+          },
+        },
+      });
+    }
+    if (mutation === createPolicyProjectAsync) {
+      return Promise.resolve({
+        data: {
+          securityPolicyProjectCreateAsync: {
             errors: shouldReject ? [error] : [],
           },
         },
@@ -155,6 +167,24 @@ describe('assignSecurityPolicyProject', () => {
 
     await expect(async () => {
       await assignSecurityPolicyProject(projectPath);
+    }).rejects.toThrow(error);
+  });
+});
+
+describe('assignSecurityPolicyProjectAsync', () => {
+  it('returns undefined if successful', async () => {
+    gqClient.mutate.mockImplementation(mockApolloResponses());
+
+    const newlyCreatedPolicyProject = await assignSecurityPolicyProjectAsync(projectPath);
+
+    expect(newlyCreatedPolicyProject).toBe(undefined);
+  });
+
+  it('throws when an error is detected', async () => {
+    gqClient.mutate.mockImplementation(mockApolloResponses(true));
+
+    await expect(async () => {
+      await assignSecurityPolicyProjectAsync(projectPath);
     }).rejects.toThrow(error);
   });
 });
@@ -564,6 +594,29 @@ describe('mapBranchesToExceptions', () => {
       gqClient.query.mockRejectedValue({});
       const exists = await doesFileExist({ fullPath: 'fullPath', ref: 'main' });
       expect(exists).toBe(false);
+    });
+  });
+
+  describe('getMergeRequestConfig', () => {
+    const fullConfig = {
+      compliance_framework_name: 'test',
+      compliance_framework_id: '1',
+      path: 'foo@bar',
+    };
+
+    it('returns correct title and description if all required data is supplied', () => {
+      const output = getMergeRequestConfig(fullConfig, { namespacePath: 'foo' });
+      expect(output).toMatchObject({
+        title: 'Compliance pipeline migration to pipeline execution policy',
+        description: expect.stringContaining('This merge request migrates compliance pipeline'),
+      });
+    });
+
+    it.each(Object.keys(fullConfig).map((k) => [k]))('returns null if %s key is missing', (key) => {
+      const params = { ...fullConfig };
+      delete params[key];
+
+      expect(getMergeRequestConfig(params, { namespacePath: 'foo ' })).toBe(null);
     });
   });
 });

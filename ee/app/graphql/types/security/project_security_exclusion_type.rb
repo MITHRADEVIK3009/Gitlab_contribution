@@ -7,7 +7,7 @@ module Types
       graphql_name 'ProjectSecurityExclusion'
       description 'Represents a project-level security scanner exclusion'
 
-      field :id, GraphQL::Types::ID,
+      field :id, ::Types::GlobalIDType[::Security::ProjectSecurityExclusion],
         null: false,
         description: 'ID of the exclusion.'
 
@@ -30,6 +30,14 @@ module Types
       field :active, GraphQL::Types::Boolean,
         null: false,
         description: 'Whether the exclusion is active.'
+
+      field :created_at, Types::TimeType,
+        null: false,
+        description: 'Timestamp of when the exclusion was created.'
+
+      field :updated_at, Types::TimeType,
+        null: false,
+        description: 'Timestamp of when the exclusion was updated.'
     end
     # rubocop: enable Graphql/AuthorizeTypes
   end

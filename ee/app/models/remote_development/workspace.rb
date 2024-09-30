@@ -2,12 +2,9 @@
 
 module RemoteDevelopment
   class Workspace < ApplicationRecord
-    include IgnorableColumns
     include Sortable
     include RemoteDevelopment::WorkspaceOperations::States
     include ::Gitlab::Utils::StrongMemoize
-
-    ignore_column :url_domain, remove_with: '16.9', remove_after: '2019-01-19'
 
     belongs_to :user, inverse_of: :workspaces
     belongs_to :project, inverse_of: :workspaces
@@ -56,6 +53,7 @@ module RemoteDevelopment
     end
 
     scope :forced_to_include_all_resources, -> { where(force_include_all_resources: true) }
+    scope :by_names, ->(names) { where(name: names) }
     scope :by_user_ids, ->(ids) { where(user_id: ids) }
     scope :by_project_ids, ->(ids) { where(project_id: ids) }
     scope :by_agent_ids, ->(ids) { where(cluster_agent_id: ids) }

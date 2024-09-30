@@ -88,38 +88,54 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
   context 'blobs', :sidekiq_inline do
     let(:scope) { 'blobs' }
 
-    context 'filter by language' do
-      let_it_be(:project) { create(:project, :public, :repository, group: group) }
+    shared_examples 'a blob scoped search result' do
+      context 'filter by language' do
+        let_it_be(:project) { create(:project, :public, :repository, group: group) }
 
-      it_behaves_like 'search results filtered by language'
-    end
-
-    it_behaves_like 'namespace ancestry_filter for aggregations'
-
-    context 'filter by archived' do
-      before do
-        unarchived_project.repository.index_commits_and_blobs
-        archived_project.repository.index_commits_and_blobs
-
-        ensure_elasticsearch_index!
-
-        allow(Gitlab::Search::FoundBlob).to receive(:new).and_return(instance_double(Gitlab::Search::FoundBlob))
-
-        allow(Gitlab::Search::FoundBlob).to receive(:new)
-          .with(a_hash_including(project_id: unarchived_project.id, ref: unarchived_project.commit.id)).and_return(unarchived_result)
-
-        allow(Gitlab::Search::FoundBlob).to receive(:new)
-          .with(a_hash_including(project_id: archived_project.id, ref: archived_project.commit.id)).and_return(archived_result)
+        it_behaves_like 'search results filtered by language'
       end
 
-      let_it_be(:unarchived_project) { create(:project, :public, :repository, group: group) }
-      let_it_be(:archived_project) { create(:project, :archived, :repository, :public, group: group) }
+      context 'filter by archived' do
+        before do
+          unarchived_project.repository.index_commits_and_blobs
+          archived_project.repository.index_commits_and_blobs
 
-      let(:unarchived_result) { instance_double(Gitlab::Search::FoundBlob, project: unarchived_project) }
-      let(:archived_result) { instance_double(Gitlab::Search::FoundBlob, project: archived_project) }
-      let(:query) { 'something went wrong' }
+          ensure_elasticsearch_index!
 
-      include_examples 'search results filtered by archived', nil, nil
+          allow(Gitlab::Search::FoundBlob).to receive(:new).and_return(instance_double(Gitlab::Search::FoundBlob))
+
+          allow(Gitlab::Search::FoundBlob).to receive(:new)
+            .with(a_hash_including(project_id: unarchived_project.id, ref: unarchived_project.commit.id)).and_return(unarchived_result)
+
+          allow(Gitlab::Search::FoundBlob).to receive(:new)
+            .with(a_hash_including(project_id: archived_project.id, ref: archived_project.commit.id)).and_return(archived_result)
+        end
+
+        let_it_be(:unarchived_project) { create(:project, :public, :repository, group: group) }
+        let_it_be(:archived_project) { create(:project, :archived, :repository, :public, group: group) }
+
+        let(:unarchived_result) { instance_double(Gitlab::Search::FoundBlob, project: unarchived_project) }
+        let(:archived_result) { instance_double(Gitlab::Search::FoundBlob, project: archived_project) }
+        let(:query) { 'something went wrong' }
+
+        include_examples 'search results filtered by archived', nil, nil
+      end
+    end
+
+    context 'when search_query_authorization_refactor ff is false' do
+      before do
+        stub_feature_flags(search_query_authorization_refactor: false)
+      end
+
+      it_behaves_like 'a blob scoped search result'
+
+      it_behaves_like 'namespace ancestry_filter for aggregations'
+    end
+
+    it_behaves_like 'a blob scoped search result'
+
+    it_behaves_like 'namespace ancestry_filter for aggregations' do
+      let(:query_name) { 'filters:permissions:group:ancestry_filter:descendants' }
     end
   end
 
@@ -182,18 +198,6 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
       end
     end
 
-    context 'when migration reindex_wikis_to_fix_routing_and_backfill_archived is not finished' do
-      before do
-        set_elasticsearch_migration_to(:reindex_wikis_to_fix_routing_and_backfill_archived, including: false)
-      end
-
-      it 'includes results from the archived project' do
-        collection = results.objects(scope)
-        expect(collection.size).to eq 3
-        expect(collection.map(&:project)).to include(archived_project)
-      end
-    end
-
     it 'excludes the wikis from the archived project' do
       collection = results.objects(scope)
       expect(collection.size).to eq 2
@@ -232,6 +236,61 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     end
   end
 
+  context 'group level work_items search', :sidekiq_inline do
+    let(:query) { 'foo' }
+    let(:scope) { 'epics' }
+
+    let_it_be(:public_parent_group) { create(:group, :public) }
+    let_it_be(:group) { create(:group, :private, parent: public_parent_group) }
+    let_it_be(:child_group) { create(:group, :private, parent: group) }
+    let_it_be(:child_of_child_group) { create(:group, :private, parent: child_group) }
+    let_it_be(:another_group) { create(:group, :private, parent: public_parent_group) }
+    let!(:parent_group_epic) { create(:work_item, :group_level, :epic_with_legacy_epic, namespace: public_parent_group, title: query) }
+    let!(:group_epic) { create(:work_item, :group_level, :epic_with_legacy_epic, namespace: group, title: query) }
+    let!(:child_group_epic) { create(:work_item, :group_level, :epic_with_legacy_epic, namespace: child_group, title: query) }
+    let!(:confidential_child_group_epic) { create(:work_item, :group_level, :epic_with_legacy_epic, :confidential, namespace: child_group, title: query) }
+    let!(:confidential_child_of_child_epic) { create(:work_item, :group_level, :epic_with_legacy_epic, :confidential, namespace: child_of_child_group, title: query) }
+    let!(:another_group_epic) { create(:work_item, :group_level, :epic_with_legacy_epic, namespace: another_group, title: query) }
+
+    before do
+      ensure_elasticsearch_index!
+    end
+
+    it 'returns no epics' do
+      expect(results.objects('epics')).to be_empty
+    end
+
+    context 'when the user is a developer on the group' do
+      before_all do
+        group.add_developer(user)
+      end
+
+      it 'returns matching epics belonging to the group or its descendants, including confidential epics' do
+        epics = results.objects('epics')
+
+        expect(epics).to include(group_epic)
+        expect(epics).to include(child_group_epic)
+        expect(epics).to include(confidential_child_group_epic)
+
+        expect(epics).not_to include(parent_group_epic)
+        expect(epics).not_to include(another_group_epic)
+      end
+
+      context 'when searching from the child group' do
+        it 'returns matching epics belonging to the child group, including confidential epics' do
+          epics = described_class.new(user, query, [], group: child_group, filters: filters).objects('epics')
+
+          expect(epics).to include(child_group_epic)
+          expect(epics).to include(confidential_child_group_epic)
+
+          expect(epics).not_to include(group_epic)
+          expect(epics).not_to include(parent_group_epic)
+          expect(epics).not_to include(another_group_epic)
+        end
+      end
+    end
+  end
+
   context 'epics search', :sidekiq_inline do
     let(:query) { 'foo' }
     let(:scope) { 'epics' }
@@ -249,6 +308,7 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     let!(:another_group_epic) { create(:epic, group: another_group, title: query) }
 
     before do
+      stub_feature_flags(search_epics_uses_work_items_index: false)
       ensure_elasticsearch_index!
     end
 

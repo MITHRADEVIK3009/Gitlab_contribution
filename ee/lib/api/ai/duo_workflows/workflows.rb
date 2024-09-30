@@ -56,9 +56,7 @@ module API
           end
 
           def create_workflow_params
-            declared_params(include_missing: false).except(
-              :goal, :start_workflow
-            )
+            declared_params(include_missing: false).except(:start_workflow)
           end
 
           def render_response(response)
@@ -159,6 +157,26 @@ module API
                 workflow = find_workflow!(params[:id])
 
                 present workflow, with: ::API::Entities::Ai::DuoWorkflows::Workflow
+              end
+
+              desc 'Updates the workflow status' do
+                success code: 200
+              end
+              params do
+                requires :id, type: Integer, desc: 'The ID of the workflow', documentation: { example: 1 }
+                requires :status_event, type: String, desc: 'The status event',
+                  documentation: { example: 'finish' }
+              end
+              patch '/:id' do
+                workflow = find_workflow!(params[:id])
+
+                service = ::Ai::DuoWorkflows::UpdateWorkflowStatusService.new(
+                  workflow: workflow,
+                  status_event: params[:status_event],
+                  current_user: current_user
+                )
+
+                render_response(service.execute)
               end
 
               params do

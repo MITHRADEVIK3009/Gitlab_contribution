@@ -15,11 +15,13 @@ module Search
         auto_index_self_managed
         update_replica_states
         report_metrics
+        index_should_be_marked_as_orphaned_check
+        index_to_delete_check
+        repo_should_be_marked_as_orphaned_check
+        repo_to_delete_check
       ].freeze
 
       BUFFER_FACTOR = 3
-      WATERMARK_LIMIT_LOW = 0.6
-      WATERMARK_LIMIT_HIGH = 0.7
 
       DOT_COM_ROLLOUT_TARGET_BYTES = 300.gigabytes
       DOT_COM_ROLLOUT_LIMIT = 2000
@@ -75,12 +77,12 @@ module Search
 
         execute_every 5.minutes, cache_key: :eviction do
           nodes = ::Search::Zoekt::Node.online.find_each.to_a
-          over_watermark_nodes = nodes.select { |n| (n.used_bytes / n.total_bytes.to_f) >= WATERMARK_LIMIT_HIGH }
+          over_watermark_nodes = nodes.select(&:watermark_exceeded_high?)
 
           break if over_watermark_nodes.empty?
 
           info(:eviction, message: 'Detected nodes over watermark',
-            watermark_limit_high: WATERMARK_LIMIT_HIGH,
+            watermark_limit_high: ::Search::Zoekt::Node::WATERMARK_LIMIT_HIGH,
             count: over_watermark_nodes.count)
 
           over_watermark_nodes.each do |node|
@@ -106,7 +108,7 @@ module Search
               namespaces_to_move << namespace_id
               total_repository_size += repository_size
 
-              break if (node.used_bytes / node.total_bytes.to_f) < WATERMARK_LIMIT_LOW
+              break unless node.watermark_exceeded_low?
             end
 
             unassign_namespaces_from_node(node, namespaces_to_move, node_original_used_bytes, total_repository_size)
@@ -118,7 +120,7 @@ module Search
         return if namespaces_to_move.empty?
 
         info(:eviction, message: 'Unassigning namespaces from node',
-          watermark_limit_high: WATERMARK_LIMIT_HIGH,
+          watermark_limit_high: ::Search::Zoekt::Node::WATERMARK_LIMIT_HIGH,
           count: namespaces_to_move.count,
           node_used_bytes: node_original_used_bytes,
           node_expected_used_bytes: node.used_bytes,
@@ -132,7 +134,10 @@ module Search
           # Mark namespaces as not searchable so that it has enough time to re-index these
           Search::Zoekt::EnabledNamespace.id_in(scope.select(:zoekt_enabled_namespace_id))
                                          .update_all(search: false, updated_at: Time.zone.now)
-          scope.destroy_all # rubocop:disable Cop/DestroyAll -- we need to execute the on_destroy callbacks
+
+          scope.each_batch do |batch|
+            batch.update_all(state: :pending_deletion)
+          end
         end
       end
 
@@ -229,7 +234,7 @@ module Search
 
             node = nodes.max_by { |n| n.total_bytes - n.used_bytes }
 
-            if (node.used_bytes + space_required) <= node.total_bytes * WATERMARK_LIMIT_LOW
+            if (node.used_bytes + space_required) <= node.total_bytes * ::Search::Zoekt::Node::WATERMARK_LIMIT_LOW
               zoekt_index = Search::Zoekt::Index.new(
                 namespace_id: zoekt_enabled_namespace.root_namespace_id,
                 zoekt_node_id: node.id,
@@ -282,30 +287,8 @@ module Search
         return false if Feature.disabled?(:zoekt_initial_indexing_task)
 
         execute_every 10.minutes, cache_key: :initial_indexing do
-          Index.in_progress.preload_zoekt_enabled_namespace_and_namespace.preload_node.find_each do |index|
-            namespace = index.zoekt_enabled_namespace&.namespace
-            next unless namespace
-
-            count = namespace.all_project_ids.count
-            repo_count = index.zoekt_repositories.count
-            if repo_count >= count
-              index.initializing!
-              node = index.node
-              log_data = build_structured_payload(
-                meta: node.metadata_json.merge('zoekt.index_id' => index.id),
-                namespace_id: namespace.id, message: 'index moved to initializing',
-                repo_count: repo_count, project_count: count, task: :initial_indexing
-              )
-              logger.info(log_data)
-            end
-          end
-
-          Index.pending.each_batch do |batch, i|
-            NamespaceInitialIndexingWorker.bulk_perform_in_with_contexts(
-              i * 5.minutes, batch.preload_zoekt_enabled_namespace_and_namespace,
-              arguments_proc: ->(zoekt_index) { zoekt_index.id },
-              context_proc: ->(zoekt_index) { { namespace: zoekt_index.zoekt_enabled_namespace&.namespace } }
-            )
+          Index.pending.find_each do |index|
+            Gitlab::EventStore.publish(InitialIndexingEvent.new(data: { index_id: index.id }))
           end
         end
       end
@@ -346,6 +329,54 @@ module Search
           )
 
           logger.info(log_data)
+        end
+      end
+
+      def index_should_be_marked_as_orphaned_check
+        execute_every 10.minutes, cache_key: :index_should_be_marked_as_orphaned_check do
+          Search::Zoekt::Index.should_be_marked_as_orphaned.each_batch do |batch|
+            Gitlab::EventStore.publish(
+              Search::Zoekt::OrphanedIndexEvent.new(
+                data: { index_ids: batch.pluck_primary_key }
+              )
+            )
+          end
+        end
+      end
+
+      def index_to_delete_check
+        execute_every 10.minutes, cache_key: :index_to_delete_check do
+          Search::Zoekt::Index.should_be_deleted.each_batch do |batch|
+            Gitlab::EventStore.publish(
+              Search::Zoekt::IndexMarkedAsToDeleteEvent.new(
+                data: { index_ids: batch.pluck_primary_key }
+              )
+            )
+          end
+        end
+      end
+
+      def repo_should_be_marked_as_orphaned_check
+        execute_every 10.minutes, cache_key: :repo_should_be_marked_as_orphaned_check do
+          Search::Zoekt::Repository.should_be_marked_as_orphaned.each_batch do |batch|
+            Gitlab::EventStore.publish(
+              Search::Zoekt::OrphanedRepoEvent.new(
+                data: { zoekt_repo_ids: batch.pluck_primary_key }
+              )
+            )
+          end
+        end
+      end
+
+      def repo_to_delete_check
+        execute_every 10.minutes, cache_key: :repo_to_delete_check do
+          Search::Zoekt::Repository.should_be_deleted.each_batch do |batch|
+            Gitlab::EventStore.publish(
+              Search::Zoekt::RepoMarkedAsToDeleteEvent.new(
+                data: { zoekt_repo_ids: batch.pluck_primary_key }
+              )
+            )
+          end
         end
       end
     end

@@ -281,6 +281,7 @@ module EE
         enable :admin_issue_board_list
         enable :view_productivity_analytics
         enable :download_wiki_code
+        enable :read_product_analytics
       end
 
       rule { maintainer }.policy do
@@ -345,7 +346,7 @@ module EE
         @user.assigned_to_duo_enterprise?(@subject)
       end
 
-      rule { (admin | reporter) & ai_analytics_available }.enable :read_ai_analytics
+      rule { can?(:read_product_analytics) & ai_analytics_available }.enable :read_ai_analytics
 
       rule { reporter & group_repository_analytics_available }
         .enable :read_group_repository_analytics
@@ -485,7 +486,6 @@ module EE
         enable :create_wiki
         enable :admin_merge_request
         enable :read_group_audit_events
-        enable :read_product_analytics
       end
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -563,10 +563,6 @@ module EE
       end
 
       rule { custom_roles_allowed & owner }.policy do
-        enable :admin_member_role
-      end
-
-      rule { custom_roles_allowed & can?(:admin_group_member) }.policy do
         enable :admin_member_role
       end
 
@@ -795,7 +791,8 @@ module EE
       rule { ~clickhouse_main_database_available }.prevent :read_runner_usage
 
       condition(:pre_receive_secret_detection_available) do
-        ::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
+        @subject.licensed_feature_available?(:pre_receive_secret_detection) &&
+          (::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject))
       end
 
       # At present, the security_setting feature is exclusively accessible for projects.

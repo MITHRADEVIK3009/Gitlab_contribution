@@ -116,7 +116,27 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
     include_examples 'sends streaming audit event'
   end
 
-  describe 'when auto assigning a duo pro seat' do
+  context 'with onboarding progress' do
+    context 'when member creation is successful' do
+      it 'schedules an onboarding progress update' do
+        expect(Onboarding::ProgressTrackingWorker).to receive(:perform_async).with(project.namespace_id, 'user_added')
+
+        execute_service
+      end
+    end
+
+    context 'when member creation fails' do
+      let(:invites) { '' }
+
+      it 'does not schedule an onboarding progress update' do
+        expect(Onboarding::ProgressTrackingWorker).not_to receive(:perform_async)
+
+        execute_service
+      end
+    end
+  end
+
+  context 'when auto assigning a duo pro seat' do
     subject(:execute_service) { described_class.new(user, params).execute }
 
     let_it_be(:group) { root_ancestor }
@@ -445,8 +465,7 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
   context 'with block seat overages enabled', :saas do
     let_it_be(:user) { create(:user) }
     let_it_be(:owner) { create(:user) }
-    let_it_be(:group) { create(:group_with_plan, plan: :premium_plan) }
-
+    let_it_be_with_refind(:group) { create(:group_with_plan, plan: :ultimate_plan) }
     let_it_be_with_refind(:project) { create(:project, group: group) }
 
     before_all do
@@ -455,12 +474,15 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
 
     before do
       stub_saas_features(gitlab_com_subscriptions: true)
+      stub_licensed_features(custom_roles: true)
       group.add_owner(owner)
       group.gitlab_subscription.update!(seats: 1)
       group.namespace_settings.update!(seat_control: :block_overages)
     end
 
-    it 'notifies the admin about the requested membership' do
+    it 'notifies the group owner about the rejected membership' do
+      params[:access_level] = ::Gitlab::Access::DEVELOPER
+
       notification_service = double
 
       expect(::NotificationService).to receive(:new).and_return(notification_service)
@@ -472,16 +494,10 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
 
     context 'when current user is the owner' do
       let_it_be(:owner) { user }
-      let_it_be(:group) { create(:group_with_plan, plan: :premium_plan) }
-      let_it_be_with_refind(:project) { create(:project, group: group) }
 
-      let(:invites) { create(:user).id.to_s }
+      it 'does not notify the group owner about the rejected membership' do
+        params[:access_level] = ::Gitlab::Access::DEVELOPER
 
-      before do
-        group.namespace_settings.update!(seat_control: :block_overages)
-      end
-
-      it 'does not notify the admin about the requested membership' do
         expect(::NotificationService).not_to receive(:new)
 
         execute_service
@@ -491,11 +507,50 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
     context 'with invited emails' do
       let(:invites) { ['email@example.com'] }
 
-      it 'removes invite emails from the seat check' do
+      it 'does not notify the owner of rejected email invites' do
+        params[:access_level] = ::Gitlab::Access::DEVELOPER
+
         expect(::NotificationService).not_to receive(:new)
 
         execute_service
       end
+    end
+
+    it 'adds guest users even if there are no seats available' do
+      expect { execute_service }.to change { project.members.count }.by(2)
+    end
+
+    it 'rejects members with a billable custom role when there are no seats available' do
+      custom_role = create(:member_role, namespace: group, base_access_level: Gitlab::Access::GUEST,
+        permissions: { remove_project: true })
+      params[:member_role_id] = custom_role.id
+
+      expect { execute_service }.not_to change { project.members.count }
+    end
+
+    it 'accepts members with a non-billable custom role when there are no seats available' do
+      custom_role = create(:member_role, namespace: group, base_access_level: Gitlab::Access::GUEST,
+        permissions: { read_code: true })
+      params[:member_role_id] = custom_role.id
+
+      expect { execute_service }.to change { project.members.count }.by(2)
+    end
+
+    it 'rejects members with a custom role from another namespace' do
+      other_group = create(:group)
+      custom_role = create(:member_role, namespace: other_group, base_access_level: Gitlab::Access::GUEST,
+        permissions: { read_code: true })
+      user = create(:user)
+      params[:member_role_id] = custom_role.id
+      params[:user_id] = user.id.to_s
+
+      result = execute_service
+
+      expect(project.members.count).to eq(1)
+      expect(result).to eq({
+        status: :error,
+        message: "#{user.username}: Member namespace must be in same hierarchy as custom role's namespace"
+      })
     end
   end
 
@@ -529,6 +584,178 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
           expect(execute_service).to eq({ status: :success })
         end
       end
+    end
+  end
+
+  context 'with billable promotion management' do
+    let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+    let(:params) do
+      {
+        user_id: invites,
+        access_level: Gitlab::Access::DEVELOPER,
+        invite_source: '_invite_source_'
+      }
+    end
+
+    before do
+      stub_application_setting(enable_member_promotion_management: true)
+      allow(License).to receive(:current).and_return(license)
+    end
+
+    shared_examples 'does not trigger event' do
+      it 'does not publish a MembershipModifiedByAdminEvent' do
+        expect(Gitlab::EventStore)
+          .not_to receive(:publish)
+                    .with(an_instance_of(::Members::MembershipModifiedByAdminEvent))
+
+        execute_service
+      end
+    end
+
+    context 'when feature is disabled' do
+      before do
+        stub_feature_flags(member_promotion_management: false)
+      end
+
+      it { expect { execute_service }.to change { project.members.count }.by(2) }
+    end
+
+    context 'when setting is disabled' do
+      before do
+        stub_application_setting(enable_member_promotion_management: false)
+      end
+
+      it { expect { execute_service }.to change { project.members.count }.by(2) }
+    end
+
+    context 'when license is not Ultimate' do
+      let(:license) { create(:license, plan: License::PREMIUM_PLAN) }
+
+      it { expect { execute_service }.to change { project.members.count }.by(2) }
+    end
+
+    context 'queues member for admin approval' do
+      it { expect { execute_service }.not_to change { project.members.count } }
+
+      it { expect { execute_service }.to change { ::Members::MemberApproval.count }.by(2) }
+
+      it 'returns queued_users in the response' do
+        expect(execute_service).to eq({
+          status: :success,
+          queued_users: {
+            project_users[0].username => 'Request queued for administrator approval.',
+            project_users[1].username => 'Request queued for administrator approval.'
+          }
+        })
+      end
+
+      context 'with error and queued users' do
+        before do
+          root_ancestor.add_owner(project_users[0])
+        end
+
+        it 'returns message and queued_users in the response' do
+          error_message = "#{project_users[0].username}: Access level should be greater than or equal to " \
+            "Owner inherited membership from group #{root_ancestor.name}"
+
+          expect(execute_service).to eq({
+            status: :error,
+            message: error_message,
+            queued_users: {
+              project_users[1].username => 'Request queued for administrator approval.'
+            }
+          })
+        end
+      end
+
+      it_behaves_like 'does not trigger event'
+    end
+
+    context 'when admin modifies members', :enable_admin_mode do
+      let_it_be(:user) { create(:admin) }
+
+      shared_examples 'triggers event' do |call_count = 1|
+        it 'publishes MembershipModifiedByAdminEvent' do
+          allow(Gitlab::EventStore).to receive(:publish).and_call_original
+          expect(Gitlab::EventStore)
+            .to receive(:publish)
+                  .with(an_instance_of(::Members::MembershipModifiedByAdminEvent))
+                  .and_call_original
+                  .exactly(call_count).times
+
+          execute_service
+        end
+      end
+
+      context 'when adding user to billable DEVELOPER role' do
+        before do
+          params[:access_level] = Gitlab::Access::DEVELOPER
+        end
+
+        it_behaves_like 'triggers event', 2
+
+        context 'when one member has error' do
+          before do
+            root_ancestor.add_owner(project_users[0])
+          end
+
+          it_behaves_like 'triggers event', 1
+        end
+
+        context 'when feature is disabled' do
+          before do
+            stub_feature_flags(member_promotion_management: false)
+          end
+
+          it_behaves_like 'does not trigger event'
+        end
+
+        context 'when setting is disabled' do
+          before do
+            stub_application_setting(enable_member_promotion_management: false)
+          end
+
+          it_behaves_like 'does not trigger event'
+        end
+
+        context 'when license is not Ultimate' do
+          let(:license) { create(:license, plan: License::STARTER_PLAN) }
+
+          it_behaves_like 'does not trigger event'
+        end
+
+        context 'when new user not present in system is invited with email' do
+          let(:invites) { ['new_user@example.com'] }
+
+          it_behaves_like 'does not trigger event'
+        end
+      end
+
+      context 'when adding user to a non billable GUEST role' do
+        before do
+          params[:access_level] = Gitlab::Access::GUEST
+        end
+
+        it_behaves_like 'does not trigger event'
+      end
+    end
+
+    context 'when current_user is nil' do
+      let(:user) { nil }
+
+      before do
+        params[:skip_authorization] = true
+      end
+
+      it_behaves_like 'does not trigger event'
+    end
+
+    context 'when saas', :saas do
+      before_all do
+        root_ancestor.add_owner(user)
+      end
+
+      it_behaves_like 'does not trigger event'
     end
   end
 end

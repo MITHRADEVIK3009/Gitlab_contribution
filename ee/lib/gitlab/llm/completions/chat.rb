@@ -121,6 +121,7 @@ module Gitlab
 
           Gitlab::AiGateway.push_feature_flag(:ai_commit_reader_for_chat, user)
           Gitlab::AiGateway.push_feature_flag(:ai_merge_request_reader_for_chat, user)
+          Gitlab::AiGateway.push_feature_flag(:expanded_ai_logging, user)
 
           return execute_with_slash_command_tool(stream_response_handler) if slash_command
 
@@ -128,7 +129,9 @@ module Gitlab
         end
 
         def execute_with_tool_chosen_by_ai(response_handler, stream_response_handler)
-          if Feature.enabled?(:v2_chat_agent_integration, user)
+          if Feature.enabled?(:v2_chat_agent_integration, user) &&
+              Feature.disabled?(:v2_chat_agent_integration_override, user)
+
             Gitlab::Llm::Chain::Agents::SingleActionExecutor.new(
               user_input: prompt_message.content,
               tools: tools,

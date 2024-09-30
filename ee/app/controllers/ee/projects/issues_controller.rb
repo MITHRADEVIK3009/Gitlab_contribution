@@ -36,8 +36,6 @@ module EE
             push_licensed_feature(:summarize_comments, project)
           end
 
-          push_frontend_feature_flag(:summarize_notes_with_duo, current_user)
-
           push_frontend_ability(ability: :summarize_comments, resource: issue, user: current_user)
         end
 
@@ -50,7 +48,7 @@ module EE
 
         before_action do
           push_frontend_feature_flag(:namespace_level_work_items, project&.group)
-          push_force_frontend_feature_flag(:work_item_epics, project&.group&.work_item_epics_enabled?(current_user))
+          push_force_frontend_feature_flag(:work_item_epics, project&.group&.work_item_epics_enabled?)
         end
 
         before_action only: %i[show index] do

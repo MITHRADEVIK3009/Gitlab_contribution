@@ -5,7 +5,7 @@ module ProductAnalytics
     include ApplicationWorker
 
     data_consistency :sticky
-    feature_category :product_analytics_data_management
+    feature_category :product_analytics
     idempotent!
 
     def perform(project_id, previous_custom_project_id, new_custom_project_id)
@@ -56,6 +56,8 @@ module ProductAnalytics
       end
 
       funnels_to_create.each do |funnel|
+        next unless funnel.valid?
+
         funnels_to_send << {
           state: 'created',
           name: funnel.name,

@@ -45,7 +45,15 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Milestones::MilestoneUpdatedEvent,
         ::WorkItems::BulkUpdatedEvent,
         ::Users::ActivityEvent,
-        Sbom::SbomIngestedEvent
+        Sbom::SbomIngestedEvent,
+        Search::Zoekt::IndexMarkedAsToDeleteEvent,
+        Search::Zoekt::InitialIndexingEvent,
+        Search::Zoekt::OrphanedIndexEvent,
+        Search::Zoekt::OrphanedRepoEvent,
+        Search::Zoekt::RepoMarkedAsToDeleteEvent,
+        Search::Zoekt::TaskFailedEvent,
+        Security::PolicyDeletedEvent,
+        ::Members::MembershipModifiedByAdminEvent
       ])
     end
   end

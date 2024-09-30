@@ -1,21 +1,21 @@
 export const mockSelfHostedModel = {
-  id: 'gid://gitlab/SelfHostedModel/1',
+  id: 'gid://gitlab/Ai::SelfHostedModel/1',
   name: 'mock-self-hosted-model',
   model: 'mixtral',
   endpoint: 'https://mock-endpoint.com',
-  hasApiToken: false,
+  apiToken: '',
 };
 
 export const mockSelfHostedModelsList = [
   {
-    id: 'gid://gitlab/SelfHostedModel/1',
+    id: 'gid://gitlab/Ai::SelfHostedModel/1',
     name: 'mock-self-hosted-model-1',
     model: 'mixtral',
     endpoint: 'https://mock-endpoint-1.com',
-    hasApiToken: false,
+    hasApiToken: true,
   },
   {
-    id: 'gid://gitlab/SelfHostedModel/2',
+    id: 'gid://gitlab/Ai::SelfHostedModel/2',
     name: 'mock-self-hosted-model-1',
     model: 'mistral',
     endpoint: 'https://mock-endpoint-2.com',
@@ -45,4 +45,8 @@ export const SELF_HOSTED_MODEL_OPTIONS = [
   { modelValue: 'MISTRAL_TEXT', modelName: 'Mistral Text 7B' },
   { modelValue: 'MIXTRAL_TEXT', modelName: 'Mixtral Text 8x7B' },
   { modelValue: 'MIXTRAL_8X22B_TEXT', modelName: 'Mixtral Text 8X22B' },
+  { modelValue: 'LLAMA3', modelName: 'LLaMA 3 - 13B' },
+  { modelValue: 'LLAMA3_TEXT', modelName: 'LLaMA 3 - 13B Text' },
+  { modelValue: 'LLAMA3_70B', modelName: 'LLaMA 3 - 70B' },
+  { modelValue: 'LLAMA3_70B_TEXT', modelName: 'LLaMA 3 - 70B Text' },
 ];

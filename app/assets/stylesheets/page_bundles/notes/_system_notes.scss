@@ -37,10 +37,10 @@
     }
 
     .gfm-project_member {
-      @apply gl-text-blue-700;
+      color: var(--gl-link-mention-text-color-default);
 
       &.current-user {
-        @apply gl-text-orange-800;
+        color: var(--gl-link-mention-text-color-current);
       }
     }
   }
@@ -110,10 +110,21 @@
 }
 
 // System notes on diffs
-.system-note-variant-diff {
+.card .notes {
+  .system-note {
+    margin: 0;
+    padding: 0;
+  }
+
   .system-note-dot {
-    top: 0;
     margin-top: $gl-spacing-scale-4;
     margin-left: $gl-spacing-scale-5;
+  }
+}
+
+// Legacy system notes (commits and snippets)
+.system-note-legacy {
+  .note-headline-light p {
+    margin-bottom: 0;
   }
 }

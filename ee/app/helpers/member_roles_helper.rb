@@ -5,8 +5,6 @@ module MemberRolesHelper
 
   def member_roles_data(group = nil)
     {
-      documentation_path: help_page_path('user/custom_roles'),
-      empty_state_svg_path: image_path('illustrations/empty-state/empty-user-settings-md.svg'),
       new_role_path: new_role_path(group),
       group_full_path: group&.full_path
     }
@@ -28,6 +26,14 @@ module MemberRolesHelper
       Gitlab::Routing.url_helpers.edit_group_settings_roles_and_permission_path(role.namespace, role)
     else
       Gitlab::Routing.url_helpers.edit_admin_application_settings_roles_and_permission_path(role)
+    end
+  end
+
+  def member_role_details_path(role)
+    if gitlab_com_subscription?
+      Gitlab::Routing.url_helpers.group_settings_roles_and_permission_path(role.namespace, role)
+    else
+      Gitlab::Routing.url_helpers.admin_application_settings_roles_and_permission_path(role)
     end
   end
 

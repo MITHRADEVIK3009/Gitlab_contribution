@@ -74,6 +74,7 @@ module EE
           ::Types::Dast::ProfileType,
           null: true,
           resolver: ::Resolvers::AppSec::Dast::ProfileResolver.single,
+          calls_gitaly: true,
           description: 'DAST Profile associated with the project.'
 
         field :dast_profiles,
@@ -82,6 +83,7 @@ module EE
           extras: [:lookahead],
           late_extensions: [::Gitlab::Graphql::Project::DastProfileConnectionExtension],
           resolver: ::Resolvers::AppSec::Dast::ProfileResolver,
+          calls_gitaly: true,
           description: 'DAST Profiles associated with the project.'
 
         field :dast_site_profile,
@@ -236,10 +238,10 @@ module EE
           description: "Project's DORA metrics."
 
         field :ai_metrics,
-          ::Types::Analytics::AiMetrics,
+          ::Types::Analytics::AiMetrics::NamespaceMetricsType,
           null: true,
           description: 'AI-related metrics.',
-          resolver: ::Resolvers::Analytics::AiMetricsResolver,
+          resolver: ::Resolvers::Analytics::AiMetrics::NamespaceMetricsResolver,
           extras: [:lookahead],
           alpha: { milestone: '16.11' }
 
@@ -472,6 +474,13 @@ module EE
           alpha: { milestone: '17.4' },
           description: 'Security exclusions of the project.',
           resolver: ::Resolvers::Security::ProjectSecurityExclusionResolver
+
+        field :security_exclusion,
+          ::Types::Security::ProjectSecurityExclusionType,
+          null: true,
+          alpha: { milestone: '17.4' },
+          description: 'A single security exclusion of a project.',
+          resolver: ::Resolvers::Security::ProjectSecurityExclusionResolver.single
       end
 
       def tracking_key

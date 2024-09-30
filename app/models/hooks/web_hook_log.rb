@@ -77,7 +77,7 @@ class WebHookLog < ApplicationRecord
     Gitlab::CryptoHelper.sha256(web_hook.interpolated_url) == url_hash
   end
 
-  def back_off_expired?
+  def retry_after_expired?
     return true unless response_status == "429"
 
     wait_time = response_headers["Retry-After"] || "60"

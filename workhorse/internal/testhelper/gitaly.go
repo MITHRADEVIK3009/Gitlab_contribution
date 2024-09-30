@@ -152,7 +152,7 @@ func (s *GitalyTestServer) PostReceivePack(stream gitalypb.SmartHTTPService_Post
 		return err
 	}
 
-	if err := s.handleEndpoint(req.GetRepository()); err != nil {
+	if err = s.handleEndpoint(req.GetRepository()); err != nil {
 		return err
 	}
 

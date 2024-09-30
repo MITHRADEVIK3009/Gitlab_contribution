@@ -19,5 +19,4 @@ brew "openssl@1.1", link: :force
 brew "pkg-config"
 brew "runit"
 brew "sqlite"
-brew "vault"
 brew "yamllint"

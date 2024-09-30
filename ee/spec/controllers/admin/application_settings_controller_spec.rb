@@ -649,7 +649,7 @@ RSpec.describe Admin::ApplicationSettingsController do
     end
   end
 
-  describe 'GET #analytics', feature_category: :product_analytics_data_management do
+  describe 'GET #analytics', feature_category: :product_analytics do
     before do
       sign_in(admin)
     end
@@ -664,6 +664,18 @@ RSpec.describe Admin::ApplicationSettingsController do
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to render_template('admin/application_settings/analytics')
+      end
+    end
+
+    context 'when flag is disabled' do
+      before do
+        stub_feature_flags(product_analytics_admin_settings: false)
+      end
+
+      it 'returns not found' do
+        get :analytics
+
+        expect(response).to have_gitlab_http_status(:not_found)
       end
     end
 

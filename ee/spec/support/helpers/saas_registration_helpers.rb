@@ -98,7 +98,7 @@ module SaasRegistrationHelpers
 
     visit new_user_registration_path(params)
 
-    fill_in_sign_up_form(new_user, 'Register')
+    fill_in_sign_up_form(new_user)
   end
 
   def user_signs_up_with_sso(params = {}, provider: 'google_oauth2', name: 'Registering User')
@@ -203,7 +203,7 @@ module SaasRegistrationHelpers
     new_user = build(:user, name: 'Registering User', email: user_email)
 
     perform_enqueued_jobs do
-      fill_in_sign_up_form(new_user, 'Continue')
+      fill_in_sign_up_form(new_user)
     end
   end
 
@@ -228,7 +228,7 @@ module SaasRegistrationHelpers
     visit new_subscriptions_path(plan_id: 'bronze_id')
 
     perform_enqueued_jobs do
-      fill_in_sign_up_form(new_user, 'Register')
+      fill_in_sign_up_form(new_user)
     end
   end
 
@@ -284,12 +284,15 @@ module SaasRegistrationHelpers
 
     expect(service_instance).to receive(:execute).and_return(ServiceResponse.success)
 
+    expect_to_call_apply_trial(glm)
+  end
+
+  def expect_to_call_apply_trial(glm = nil)
     trial_user_information = {
       namespace_id: anything,
       gitlab_com_trial: true,
       sync_to_gl: true,
-      add_on: 'duo_enterprise',
-      with_add_on: true,
+      with_addon: true,
       namespace: {
         id: anything,
         name: 'Test Group',
@@ -304,7 +307,7 @@ module SaasRegistrationHelpers
     expect(GitlabSubscriptions::Trials::ApplyTrialWorker)
       .to receive(:perform_async).with(
         user.id,
-        trial_user_information
+        trial_user_information.deep_stringify_keys
       ).and_call_original
   end
 
@@ -376,8 +379,7 @@ module SaasRegistrationHelpers
       namespace_id: anything,
       gitlab_com_trial: true,
       sync_to_gl: true,
-      add_on: 'duo_enterprise',
-      with_add_on: true,
+      with_addon: true,
       namespace: {
         id: anything,
         name: 'Test Group',
@@ -392,7 +394,7 @@ module SaasRegistrationHelpers
     expect(GitlabSubscriptions::Trials::ApplyTrialWorker)
       .to receive(:perform_async).with(
         user.id,
-        trial_user_information
+        trial_user_information.deep_stringify_keys
       ).and_call_original
   end
 

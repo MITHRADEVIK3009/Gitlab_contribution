@@ -190,10 +190,10 @@ module EE
           alpha: { milestone: '15.10' }
 
         field :ai_metrics,
-          ::Types::Analytics::AiMetrics,
+          ::Types::Analytics::AiMetrics::NamespaceMetricsType,
           null: true,
           description: 'AI-related metrics.',
-          resolver: ::Resolvers::Analytics::AiMetricsResolver,
+          resolver: ::Resolvers::Analytics::AiMetrics::NamespaceMetricsResolver,
           extras: [:lookahead],
           alpha: { milestone: '16.11' }
 
@@ -317,6 +317,14 @@ module EE
           null: true,
           resolver: ::Resolvers::Sbom::DependenciesResolver,
           description: 'Software dependencies used by projects under this group.'
+
+        field :components,
+          [::Types::Sbom::ComponentType],
+          null: true,
+          authorize: :read_dependency,
+          description: 'Find software dependencies by name.',
+          resolver: ::Resolvers::Sbom::ComponentResolver,
+          alpha: { milestone: '17.5' }
 
         def billable_members_count(requested_hosted_plan: nil)
           object.billable_members_count(requested_hosted_plan)

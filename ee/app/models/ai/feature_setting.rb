@@ -39,6 +39,7 @@ module Ai
     validate :validate_model, if: :self_hosted?
 
     scope :find_or_initialize_by_feature, ->(feature) { find_or_initialize_by(feature: feature) }
+    scope :for_self_hosted_model, ->(self_hosted_model_id) { where(ai_self_hosted_model_id: self_hosted_model_id) }
 
     enum provider: {
       disabled: 0,
@@ -105,7 +106,10 @@ module Ai
 
       return if compatible_llms.include?(selected_model)
 
-      errors.add(:self_hosted_model, "Model #{selected_model} is incompatible with the #{title} feature")
+      message = format(s_('AdminAiPoweredFeatures|%{selected_model} is incompatible with the %{title} feature'),
+        selected_model: selected_model.capitalize,
+        title: title)
+      errors.add(:base, message)
     end
   end
 end

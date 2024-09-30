@@ -99,6 +99,12 @@ module EE
         @subject.feature_available?(:security_dashboard)
       end
 
+      condition(:security_scans_api_enabled, scope: :subject) do
+        # We use free_access? to check that the backend is globally availabile
+        security_scans_service.free_access? &&
+          @subject.licensed_feature_available?(:security_scans_api)
+      end
+
       condition(:coverage_fuzzing_enabled, scope: :subject) do
         @subject.feature_available?(:coverage_fuzzing)
       end
@@ -334,6 +340,7 @@ module EE
 
       rule { can?(:reporter_access) }.policy do
         enable :admin_issue_board
+        enable :read_product_analytics
       end
 
       rule { monitor_disabled }.policy do
@@ -350,7 +357,6 @@ module EE
         enable :admin_issue_board
         enable :admin_feature_flags_issue_links
         enable :read_project_audit_events
-        enable :read_product_analytics
         enable :create_workspace
         enable :enable_continuous_vulnerability_scans
         enable :read_project_security_exclusions
@@ -400,6 +406,10 @@ module EE
 
       rule { security_dashboard_enabled & can?(:developer_access) }.policy do
         enable :read_security_resource
+      end
+
+      rule { security_scans_api_enabled & can?(:developer_access) }.policy do
+        enable :access_security_scans_api
       end
 
       rule { coverage_fuzzing_enabled & can?(:developer_access) }.policy do
@@ -456,6 +466,14 @@ module EE
       rule { can?(:read_vulnerability) }.policy do
         enable :read_vulnerability_feedback
         enable :read_vulnerability_scanner
+      end
+
+      condition(:resolve_vulnerability_authorized) do
+        ::Gitlab::Llm::Utils::UserAuthorizer.new(@user, subject, :resolve_vulnerability).allowed?
+      end
+
+      rule { can?(:read_security_resource) & resolve_vulnerability_authorized }.policy do
+        enable :resolve_vulnerability_with_ai
       end
 
       rule { security_and_compliance_disabled }.policy do
@@ -685,7 +703,7 @@ module EE
         @user.assigned_to_duo_enterprise?(@subject)
       end
 
-      rule { (admin | reporter) & ai_analytics_available }.enable :read_ai_analytics
+      rule { can?(:read_product_analytics) & ai_analytics_available }.enable :read_ai_analytics
 
       rule { combined_project_analytics_dashboards_enabled }.enable :read_combined_project_analytics_dashboards
 
@@ -974,6 +992,10 @@ module EE
       return false if ::Gitlab::CurrentSettings.personal_access_tokens_disabled?
 
       super
+    end
+
+    def security_scans_service
+      CloudConnector::AvailableServices.find_by_name(:sast)
     end
   end
 end

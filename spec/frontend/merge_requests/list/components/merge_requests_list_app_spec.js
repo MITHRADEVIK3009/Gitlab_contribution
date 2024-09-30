@@ -15,6 +15,7 @@ import { TYPENAME_USER } from '~/graphql_shared/constants';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import {
   TOKEN_TYPE_APPROVED_BY,
+  TOKEN_TYPE_APPROVER,
   TOKEN_TYPE_AUTHOR,
   TOKEN_TYPE_DRAFT,
   TOKEN_TYPE_LABEL,
@@ -26,6 +27,9 @@ import {
   TOKEN_TYPE_ASSIGNEE,
   TOKEN_TYPE_REVIEWER,
   TOKEN_TYPE_RELEASE,
+  TOKEN_TYPE_ENVIRONMENT,
+  TOKEN_TYPE_DEPLOYED_AFTER,
+  TOKEN_TYPE_DEPLOYED_BEFORE,
   OPERATOR_IS,
   OPERATOR_NOT,
 } from '~/vue_shared/components/filtered_search_bar/constants';
@@ -35,6 +39,7 @@ import MergeRequestsListApp from '~/merge_requests/list/components/merge_request
 import getMergeRequestsQuery from '~/merge_requests/list/queries/get_merge_requests.query.graphql';
 import getMergeRequestsCountQuery from '~/merge_requests/list/queries/get_merge_requests_counts.query.graphql';
 import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_root.vue';
+import issuableEventHub from '~/issues/list/eventhub';
 
 Vue.use(VueApollo);
 Vue.use(VueRouter);
@@ -46,6 +51,7 @@ let getCountsQueryResponseMock;
 
 const findIssuableList = () => wrapper.findComponent(IssuableList);
 const findNewMrButton = () => wrapper.findByTestId('new-merge-request-button');
+const findBulkEditButton = () => wrapper.findByTestId('bulk-edit');
 
 function createComponent({
   provide = {},
@@ -77,6 +83,8 @@ function createComponent({
       email: '',
       exportCsvPath: '',
       rssUrl: '',
+      canBulkUpdate: true,
+      environmentNamesPath: '',
       ...provide,
     },
     apolloProvider,
@@ -146,6 +154,7 @@ describe('Merge requests list app', () => {
       it('does not have preloaded users when gon.current_user_id does not exist', () => {
         expect(findIssuableList().props('searchTokens')).toMatchObject([
           { type: TOKEN_TYPE_APPROVED_BY, preloadedUsers: [] },
+          { type: TOKEN_TYPE_APPROVER, preloadedUsers: [] },
           { type: TOKEN_TYPE_ASSIGNEE },
           { type: TOKEN_TYPE_REVIEWER, preloadedUsers: [] },
           { type: TOKEN_TYPE_AUTHOR, preloadedUsers: [] },
@@ -156,6 +165,9 @@ describe('Merge requests list app', () => {
           { type: TOKEN_TYPE_SOURCE_BRANCH },
           { type: TOKEN_TYPE_LABEL },
           { type: TOKEN_TYPE_RELEASE },
+          { type: TOKEN_TYPE_ENVIRONMENT },
+          { type: TOKEN_TYPE_DEPLOYED_BEFORE },
+          { type: TOKEN_TYPE_DEPLOYED_AFTER },
           { type: TOKEN_TYPE_MY_REACTION },
         ]);
       });
@@ -164,6 +176,7 @@ describe('Merge requests list app', () => {
     describe('when all tokens are available', () => {
       const urlParams = {
         'approved_by_usernames[]': 'anthony',
+        'approver[]': 'angus',
         assignee_username: 'bob',
         reviewer_username: 'bill',
         draft: 'yes',
@@ -201,6 +214,7 @@ describe('Merge requests list app', () => {
 
         expect(findIssuableList().props('searchTokens')).toMatchObject([
           { type: TOKEN_TYPE_APPROVED_BY, preloadedUsers },
+          { type: TOKEN_TYPE_APPROVER, preloadedUsers },
           { type: TOKEN_TYPE_ASSIGNEE },
           { type: TOKEN_TYPE_REVIEWER, preloadedUsers },
           { type: TOKEN_TYPE_AUTHOR, preloadedUsers },
@@ -211,6 +225,9 @@ describe('Merge requests list app', () => {
           { type: TOKEN_TYPE_SOURCE_BRANCH },
           { type: TOKEN_TYPE_LABEL },
           { type: TOKEN_TYPE_RELEASE },
+          { type: TOKEN_TYPE_ENVIRONMENT },
+          { type: TOKEN_TYPE_DEPLOYED_BEFORE },
+          { type: TOKEN_TYPE_DEPLOYED_AFTER },
           { type: TOKEN_TYPE_MY_REACTION },
         ]);
       });
@@ -218,6 +235,7 @@ describe('Merge requests list app', () => {
       it('pre-displays tokens that are in the url search parameters', () => {
         expect(findIssuableList().props('initialFilterValue')).toMatchObject([
           { type: TOKEN_TYPE_APPROVED_BY },
+          { type: TOKEN_TYPE_APPROVER },
           { type: TOKEN_TYPE_ASSIGNEE },
           { type: TOKEN_TYPE_REVIEWER },
           { type: TOKEN_TYPE_DRAFT },
@@ -356,5 +374,59 @@ describe('Merge requests list app', () => {
     expect(wrapper.findComponent(ApprovalCount).props('mergeRequest')).toEqual(
       getQueryResponse.data.project.mergeRequests.nodes[0],
     );
+  });
+
+  describe('bulk edit', () => {
+    it('renders when user has permissions', () => {
+      createComponent({ provide: { canBulkUpdate: true }, mountFn: mountExtended });
+
+      expect(findBulkEditButton().exists()).toBe(true);
+    });
+
+    it('does not render when user does not have permissions', () => {
+      createComponent({ provide: { canBulkUpdate: false }, mountFn: mountExtended });
+
+      expect(findBulkEditButton().exists()).toBe(false);
+    });
+
+    it('emits "issuables:enableBulkEdit" event to legacy bulk edit class', async () => {
+      createComponent({ provide: { canBulkUpdate: true }, mountFn: mountExtended });
+      jest.spyOn(issuableEventHub, '$emit');
+
+      findBulkEditButton().vm.$emit('click');
+      await waitForPromises();
+
+      expect(issuableEventHub.$emit).toHaveBeenCalledWith('issuables:enableBulkEdit');
+    });
+
+    describe.each([true, false])(
+      'when "issuables:toggleBulkEdit" event is received with payload `%s`',
+      (isBulkEdit) => {
+        beforeEach(() => {
+          createComponent();
+
+          issuableEventHub.$emit('issuables:toggleBulkEdit', isBulkEdit);
+        });
+
+        it(`${isBulkEdit ? 'enables' : 'disables'} bulk edit`, () => {
+          expect(findIssuableList().props('showBulkEditSidebar')).toBe(isBulkEdit);
+        });
+      },
+    );
+
+    describe('when "update-legacy-bulk-edit" event is emitted by IssuableList', () => {
+      beforeEach(() => {
+        createComponent();
+        jest.spyOn(issuableEventHub, '$emit');
+      });
+
+      it('emits an "issuables:updateBulkEdit" event to the legacy bulk edit class', async () => {
+        findIssuableList().vm.$emit('update-legacy-bulk-edit');
+
+        await nextTick();
+
+        expect(issuableEventHub.$emit).toHaveBeenCalledWith('issuables:updateBulkEdit');
+      });
+    });
   });
 });

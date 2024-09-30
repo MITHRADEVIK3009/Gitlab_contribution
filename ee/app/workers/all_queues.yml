@@ -482,7 +482,7 @@
   :tags: []
 - :name: cronjob:observability_alert_query
   :worker_name: Observability::AlertQueryWorker
-  :feature_category: :metrics
+  :feature_category: :observability
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -500,6 +500,15 @@
   :tags: []
 - :name: cronjob:package_metadata_advisories_sync
   :worker_name: PackageMetadata::AdvisoriesSyncWorker
+  :feature_category: :software_composition_analysis
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:package_metadata_cve_enrichment_sync
+  :worker_name: PackageMetadata::CveEnrichmentSyncWorker
   :feature_category: :software_composition_analysis
   :has_external_dependencies: true
   :urgency: :low
@@ -614,6 +623,15 @@
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: false
+  :tags: []
+- :name: cronjob:usage_events_dump_write_buffer_cron
+  :worker_name: UsageEvents::DumpWriteBufferCronWorker
+  :feature_category: :database
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
   :tags: []
 - :name: cronjob:users_unconfirmed_users_deletion_cron
   :worker_name: Users::UnconfirmedUsersDeletionCronWorker
@@ -1396,7 +1414,7 @@
   :urgency: :low
   :resource_boundary: :cpu
   :weight: 1
-  :idempotent: false
+  :idempotent: true
   :tags: []
 - :name: elastic_commit_indexer
   :worker_name: ElasticCommitIndexerWorker
@@ -1441,7 +1459,7 @@
   :urgency: :low
   :resource_boundary: :cpu
   :weight: 1
-  :idempotent: false
+  :idempotent: true
   :tags: []
 - :name: elastic_namespace_rollout
   :worker_name: ElasticNamespaceRolloutWorker
@@ -1526,6 +1544,15 @@
   :tags: []
 - :name: gitlab_subscriptions_add_on_purchases_refresh_user_assignments
   :worker_name: GitlabSubscriptions::AddOnPurchases::RefreshUserAssignmentsWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: gitlab_subscriptions_member_management_apply_pending_member_approvals
+  :worker_name: GitlabSubscriptions::MemberManagement::ApplyPendingMemberApprovalsWorker
   :feature_category: :seat_cost_management
   :has_external_dependencies: false
   :urgency: :low
@@ -1904,7 +1931,7 @@
   :tags: []
 - :name: product_analytics_initialize_snowplow_product_analytics
   :worker_name: ProductAnalytics::InitializeSnowplowProductAnalyticsWorker
-  :feature_category: :product_analytics_data_management
+  :feature_category: :product_analytics
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -1913,7 +1940,7 @@
   :tags: []
 - :name: product_analytics_move_funnels
   :worker_name: ProductAnalytics::MoveFunnelsWorker
-  :feature_category: :product_analytics_data_management
+  :feature_category: :product_analytics
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1922,7 +1949,7 @@
   :tags: []
 - :name: product_analytics_post_push
   :worker_name: ProductAnalytics::PostPushWorker
-  :feature_category: :product_analytics_data_management
+  :feature_category: :product_analytics
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1931,7 +1958,7 @@
   :tags: []
 - :name: product_analytics_sync_funnels
   :worker_name: ProductAnalytics::SyncFunnelsWorker
-  :feature_category: :product_analytics_data_management
+  :feature_category: :product_analytics
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -2172,6 +2199,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_initial_indexing_event
+  :worker_name: Search::Zoekt::InitialIndexingEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: search_zoekt_namespace_indexer
   :worker_name: Search::Zoekt::NamespaceIndexerWorker
   :feature_category: :global_search
@@ -2226,6 +2262,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_task_failed_event
+  :worker_name: Search::Zoekt::TaskFailedEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: secrets_management_provision_project_secrets_manager
   :worker_name: SecretsManagement::ProvisionProjectSecretsManagerWorker
   :feature_category: :secrets_management
@@ -2246,6 +2291,15 @@
   :tags: []
 - :name: security_delete_orchestration_configuration
   :worker_name: Security::DeleteOrchestrationConfigurationWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: security_delete_security_policy
+  :worker_name: Security::DeleteSecurityPolicyWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low
@@ -2412,6 +2466,15 @@
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :cpu
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: security_sync_policy
+  :worker_name: Security::SyncPolicyWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
   :tags: []

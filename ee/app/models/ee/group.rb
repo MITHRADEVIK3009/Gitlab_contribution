@@ -298,13 +298,12 @@ module EE
     end
 
     override :namespace_work_items_enabled?
-    def namespace_work_items_enabled?(user = nil)
-      super || work_item_epics_enabled?(user)
+    def namespace_work_items_enabled?
+      super || work_item_epics_enabled?
     end
 
-    def work_item_epics_enabled?(user)
+    def work_item_epics_enabled?
       ::Feature.enabled?(:work_item_epics, root_ancestor) &&
-        ::Feature.enabled?(:work_item_epics_rollout, user) &&
         licensed_feature_available?(:epics)
     end
 
@@ -593,7 +592,7 @@ module EE
 
     override :block_seat_overages?
     def block_seat_overages?
-      ::Feature.enabled?(:block_seat_overages, self, type: :gitlab_com_derisk) &&
+      ::Feature.enabled?(:block_seat_overages, self, type: :beta) &&
         ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
         namespace_settings.seat_control_block_overages?
     end
@@ -696,7 +695,7 @@ module EE
     def vulnerabilities
       ::Vulnerability.where(
         project: ::Project.for_group_and_its_subgroups(self).without_deleted
-      )
+      ).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/486216')
     end
 
     def vulnerability_reads
@@ -708,7 +707,7 @@ module EE
     end
 
     def vulnerability_scanners
-      ::Vulnerabilities::Scanner.where(project: projects_for_group_and_its_subgroups_without_deleted).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478017')
+      ::Vulnerabilities::Scanner.where(project: projects_for_group_and_its_subgroups_without_deleted).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/486216')
     end
 
     def vulnerability_historical_statistics

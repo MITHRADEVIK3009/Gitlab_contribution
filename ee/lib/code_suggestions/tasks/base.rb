@@ -5,10 +5,11 @@ module CodeSuggestions
     class Base
       AI_GATEWAY_CONTENT_SIZE = 100_000
 
-      def initialize(params: {}, unsafe_passthrough_params: {})
+      def initialize(params: {}, unsafe_passthrough_params: {}, current_user: nil)
         @feature_setting = ::Ai::FeatureSetting.find_by_feature(feature_setting_name)
         @params = params
         @unsafe_passthrough_params = unsafe_passthrough_params
+        @current_user = current_user
       end
 
       def base_url
@@ -28,7 +29,16 @@ module CodeSuggestions
       end
 
       def endpoint
-        "#{base_url}/v2/code/#{endpoint_name}"
+        # TODO: After their migration to AIGW, both generations and
+        # completions will use the same `/completions` endpoint in v3.
+        # See https://gitlab.com/gitlab-org/gitlab/-/issues/477891.
+        if endpoint_name == "generations" &&
+            !self_hosted? &&
+            ::Feature.enabled?(:anthropic_code_gen_aigw_migration, current_user)
+          "#{base_url}/v3/code/completions"
+        else
+          "#{base_url}/v2/code/#{endpoint_name}"
+        end
       end
 
       def body
@@ -41,7 +51,7 @@ module CodeSuggestions
 
       private
 
-      attr_reader :params, :unsafe_passthrough_params, :feature_setting
+      attr_reader :params, :unsafe_passthrough_params, :feature_setting, :current_user
 
       def endpoint_name
         raise NotImplementedError

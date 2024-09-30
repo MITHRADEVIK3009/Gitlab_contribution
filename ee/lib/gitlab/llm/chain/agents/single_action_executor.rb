@@ -8,10 +8,12 @@ module Gitlab
         class SingleActionExecutor
           include Gitlab::Utils::StrongMemoize
           include Langsmith::RunHelpers
+          include ::Gitlab::Llm::Concerns::Logger
 
           ToolNotFoundError = Class.new(StandardError)
           EmptyEventsError = Class.new(StandardError)
           ExhaustedLoopError = Class.new(StandardError)
+          AgentEventError = Class.new(StandardError)
 
           attr_reader :tools, :user_input, :context, :response_handler
           attr_accessor :iterations
@@ -28,7 +30,6 @@ module Gitlab
             @tools = tools
             @context = context
             @iterations = 0
-            @logger = Gitlab::Llm::Logger.build
             @response_handler = response_handler
             @stream_response_handler = stream_response_handler
           end
@@ -64,12 +65,14 @@ module Gitlab
                 error: error,
                 context: context,
                 content: _("I'm sorry, I couldn't respond in time. Please try again."),
+                source: "chat_v2",
                 error_code: "A1000"
               )
             when Gitlab::Llm::AiGateway::Client::ConnectionError
               Answer.error_answer(
                 error: error,
                 context: context,
+                source: "chat_v2",
                 error_code: "A1001"
               )
             when EmptyEventsError
@@ -77,14 +80,30 @@ module Gitlab
                 error: error,
                 context: context,
                 content: _("I'm sorry, I couldn't respond in time. Please try again."),
+                source: "chat_v2",
                 error_code: "A1002"
               )
             when ExhaustedLoopError
               Answer.default_final_answer(context: context)
+            when EOFError
+              Answer.error_answer(
+                error: error,
+                context: context,
+                source: "chat_v2",
+                error_code: "A1003"
+              )
+            when AgentEventError
+              Answer.error_answer(
+                error: error,
+                context: context,
+                source: "chat_v2",
+                error_code: "A1004"
+              )
             else
               Answer.error_answer(
                 error: error,
                 context: context,
+                source: "chat_v2",
                 error_code: "A9999"
               )
             end
@@ -129,7 +148,9 @@ module Gitlab
 
             return unless event
 
-            logger.warn(message: "Surface an unknown event as a final answer to the user")
+            log_warn(message: "Surface an unknown event as a final answer to the user",
+              event_name: 'unknown_event',
+              ai_component: 'duo_chat')
 
             Answer.final_answer(context: context, content: event.text)
           end
@@ -142,6 +163,8 @@ module Gitlab
             streamed_answer = Gitlab::Llm::Chain::StreamedAnswer.new
 
             step_executor.step(step_params) do |event|
+              raise AgentEventError, event.message if event.instance_of? Gitlab::Duo::Chat::AgentEvents::Error
+
               next unless stream_response_handler
               next unless event.instance_of? Gitlab::Duo::Chat::AgentEvents::FinalAnswerDelta
 
@@ -177,7 +200,10 @@ module Gitlab
 
             unless tool_class
               # Make sure that the v2/chat/agent endpoint in AI Gateway and the GitLab-Rails are compatible.
-              logger.error(message: "Failed to find a tool in GitLab Rails", tool_name: tool_name)
+              log_error(message: "Failed to find a tool in GitLab Rails",
+                event_name: 'tool_not_find',
+                ai_component: 'duo_chat',
+                tool_name: tool_name)
               raise ToolNotFoundError, tool: tool_name
             end
 
@@ -192,7 +218,7 @@ module Gitlab
             resources
           end
 
-          attr_reader :logger, :stream_response_handler
+          attr_reader :stream_response_handler
 
           def model_metadata_params
             return unless chat_feature_setting&.self_hosted?
@@ -203,14 +229,14 @@ module Gitlab
               provider: :openai, # for self-hosted models we support Messages API format at the moment
               name: self_hosted_model.model,
               endpoint: self_hosted_model.endpoint,
-              api_key: self_hosted_model.api_token
+              api_key: self_hosted_model.api_token,
+              identifier: self_hosted_model.identifier
             }
           end
 
           def conversation
             Utils::ChatConversation.new(context.current_user)
               .truncated_conversation_list
-              .join(", ")
           end
 
           def current_resource_params

@@ -4,17 +4,20 @@ module EE
   module Members
     module CreateService
       include ::Gitlab::Utils::StrongMemoize
+      include ::GitlabSubscriptions::MemberManagement::PromotionManagementUtils
       extend ::Gitlab::Utils::Override
 
       override :initialize
       def initialize(*args)
         super
 
+        @queued_users = {}
         @added_member_ids_with_users = []
       end
 
       private
 
+      attr_reader :queued_users
       attr_accessor :added_member_ids_with_users
 
       def create_params
@@ -109,10 +112,18 @@ module EE
       def after_add_hooks
         super
 
+        enqueue_onboarding_progress_action
+
         return unless execute_notification_worker?
 
         ::Namespaces::FreeUserCap::GroupOverLimitNotificationWorker
           .perform_async(source.id, added_member_ids_with_users)
+      end
+
+      def enqueue_onboarding_progress_action
+        return unless at_least_one_member_created?
+
+        ::Onboarding::ProgressTrackingWorker.perform_async(member_created_namespace_id, 'user_added')
       end
 
       def execute_notification_worker?
@@ -178,6 +189,55 @@ module EE
 
       def add_on_purchase
         @add_on_purchase ||= GitlabSubscriptions::DuoPro.add_on_purchase_for_namespace(source.root_ancestor)
+      end
+
+      override :process_result
+      def process_result(member)
+        if member.errors.added?(:base, :queued)
+          queued_users[member.user.username] = member.errors.delete(:base, :queued).first
+        end
+
+        super(member)
+      end
+
+      override :result
+      def result(pass_back = {})
+        pass_back[:queued_users] = queued_users if queued_users.any?
+
+        super(pass_back)
+      end
+
+      override :publish_event!
+      def publish_event!
+        super
+
+        return unless should_publish_admin_events?
+
+        members.each do |member|
+          next unless member_eligible_for_admin_event?(member)
+
+          ::Gitlab::EventStore.publish(
+            ::Members::MembershipModifiedByAdminEvent.new(data: {
+              member_user_id: member.user_id
+            })
+          )
+        end
+      end
+
+      def should_publish_admin_events?
+        promotion_management_applicable? &&
+          current_user&.can_admin_all_resources? &&
+          at_least_one_member_created?
+      end
+
+      def member_eligible_for_admin_event?(member)
+        member.persisted? &&
+          member.errors.empty? &&
+          member.user_id.present? &&
+          promotion_management_required_for_role?(
+            new_access_level: member.access_level,
+            member_role_id: member.member_role_id
+          )
       end
     end
   end

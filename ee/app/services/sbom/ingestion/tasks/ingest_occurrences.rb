@@ -82,7 +82,8 @@ module Sbom
                 vulnerability_count: vulnerability_data.count,
                 traversal_ids: project.namespace.traversal_ids,
                 archived: project.archived,
-                ancestors: occurrence_map.ancestors
+                ancestors: occurrence_map.ancestors,
+                reachability: occurrence_map.reachability
               }
 
               occurrence_map.vulnerability_ids = vulnerability_data.vulnerability_ids
@@ -219,7 +220,8 @@ module Sbom
                 :name,
                 :purl_type,
                 :version
-              ).merge(path: occurrence_map.input_file_path))
+              ).merge(path: occurrence_map.input_file_path,
+                licenses: occurrence_map.report_component&.licenses || []))
             end
           end
 
@@ -231,7 +233,8 @@ module Sbom
 
           def licenses
             finder = Gitlab::LicenseScanning::PackageLicenses.new(
-              components: components
+              components: components,
+              project: project
             )
             finder.fetch.each_with_object({}) do |result, hash|
               licenses = result

@@ -16,7 +16,7 @@ RSpec.describe WorkItems::RolledupDates::UpdateMultipleRolledupDatesWorker, feat
 
       expect_next_instance_of(
         ::WorkItems::Widgets::RolledupDatesService::HierarchiesUpdateService,
-        work_items
+        match_array(work_items)
       ) do |service|
         expect(service).to receive(:execute)
       end

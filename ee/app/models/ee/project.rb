@@ -77,6 +77,7 @@ module EE
       has_many :compliance_management_frameworks, through: :compliance_framework_settings, source: 'compliance_management_framework'
       has_one :security_setting, class_name: 'ProjectSecuritySetting'
       has_one :vulnerability_statistic, class_name: 'Vulnerabilities::Statistic'
+      has_one :security_statistics, class_name: 'Security::ProjectStatistics'
 
       has_one :dependency_proxy_packages_setting, class_name: '::DependencyProxy::Packages::Setting', inverse_of: :project
       has_one :zoekt_repository, class_name: '::Search::Zoekt::Repository', inverse_of: :project
@@ -463,8 +464,16 @@ module EE
 
       with_replicator Geo::ProjectRepositoryReplicator
 
+      def security_statistics
+        super || (self.security_statistics = Security::ProjectStatistics.create_for(self))
+      end
+
       def pipeline_configuration_full_path
-        compliance_management_frameworks.first&.pipeline_configuration_full_path
+        compliance_framework_settings
+          .order(:id)
+          .joins(:compliance_management_framework)
+          .where.not(compliance_management_framework: { pipeline_configuration_full_path: nil })
+          .pick(:pipeline_configuration_full_path)
       end
 
       def verification_state_object
@@ -1398,6 +1407,10 @@ module EE
       ::Feature.enabled?(:prevent_blocking_non_deployment_jobs, self)
     end
     strong_memoize_attr :prevent_blocking_non_deployment_jobs?
+
+    def vulnerability_quota
+      @vulnerability_quota ||= Vulnerabilities::Quota.new(self)
+    end
 
     private
 

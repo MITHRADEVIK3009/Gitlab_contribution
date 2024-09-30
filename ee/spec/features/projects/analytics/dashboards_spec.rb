@@ -3,8 +3,8 @@
 require 'spec_helper'
 require_relative '../product_analytics/dashboards_shared_examples'
 
-RSpec.describe 'Analytics Dashboard - Product Analytics', :js, feature_category: :product_analytics_data_management do
-  let_it_be(:current_user) { create(:user) }
+RSpec.describe 'Analytics Dashboard - Product Analytics', :js, feature_category: :product_analytics do
+  let_it_be(:current_user) { create(:user, :with_namespace) }
   let_it_be(:user) { current_user }
   let_it_be(:group) { create(:group, :with_organization) }
   let_it_be(:project) { create(:project, :repository, namespace: group) }
@@ -86,11 +86,7 @@ RSpec.describe 'Analytics Dashboard - Value Streams Dashboard', :js, feature_cat
 
           it_behaves_like 'VSD renders as an analytics dashboard'
 
-          it_behaves_like 'renders link to the feedback survey'
-
           it_behaves_like 'does not render contributor count'
-
-          it_behaves_like 'renders usage overview background aggregation not enabled alert'
 
           it 'does not render dora performers score panel' do
             # Currently does not support project namespaces
@@ -180,19 +176,6 @@ RSpec.describe 'Analytics Dashboard - Value Streams Dashboard', :js, feature_cat
             end
           end
         end
-      end
-    end
-
-    context 'with project_analytics_dashboard_dynamic_vsd feature flag disabled' do
-      before do
-        stub_feature_flags(project_analytics_dashboard_dynamic_vsd: false)
-
-        visit_project_analytics_dashboards_list(project)
-      end
-
-      it 'does not render the value streams dashboard link' do
-        expect(page).not_to have_content _('Value Streams Dashboard')
-        expect(page).not_to have_selector dashboard_by_gitlab_testid
       end
     end
   end

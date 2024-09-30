@@ -1,8 +1,0 @@
-fragment ProjectSecurityExclusionFragment on ProjectSecurityExclusion {
-  id
-  scanner
-  type
-  active
-  description
-  value
-}

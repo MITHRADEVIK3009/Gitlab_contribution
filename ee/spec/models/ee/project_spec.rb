@@ -32,6 +32,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:compliance_standards_adherence).class_name('Projects::ComplianceStandards::Adherence') }
     it { is_expected.to have_one(:security_setting).class_name('ProjectSecuritySetting') }
     it { is_expected.to have_one(:vulnerability_statistic).class_name('Vulnerabilities::Statistic') }
+    it { is_expected.to have_one(:security_statistics).class_name('Security::ProjectStatistics') }
     it { is_expected.to have_one(:security_orchestration_policy_configuration).class_name('Security::OrchestrationPolicyConfiguration').inverse_of(:project) }
     it { is_expected.to have_one(:dependency_proxy_packages_setting).class_name('DependencyProxy::Packages::Setting').inverse_of(:project) }
 
@@ -4866,6 +4867,85 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#vulnerability_quota' do
+    subject { project.vulnerability_quota }
+
+    it { is_expected.to be_an_instance_of(Vulnerabilities::Quota) }
+  end
+
+  describe '#pipeline_configuration_full_path' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:project) { create(:project, group: namespace) }
+    let_it_be(:framework_1_with_pipeline) { create(:compliance_framework, namespace: namespace, name: 'With pipeline 1', pipeline_configuration_full_path: ".compliance-gitlab-ci.yml@test-project-1") }
+    let_it_be(:framework_2_with_pipeline) { create(:compliance_framework, namespace: namespace, name: 'With pipeline 2', pipeline_configuration_full_path: ".compliance-gitlab-ci.yml@test-project-2") }
+    let_it_be(:framework_1_without_pipeline) { create(:compliance_framework, namespace: namespace, name: 'Without pipeline 1') }
+    let_it_be(:framework_2_without_pipeline) { create(:compliance_framework, namespace: namespace, name: 'Without pipeline 2') }
+
+    context 'when the first associated framework has pipeline configuration' do
+      let_it_be(:framework_settings_1) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_1_with_pipeline) }
+      let_it_be(:framework_settings_2) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_2_with_pipeline) }
+
+      it 'returns the path of pipeline config associated with first framework' do
+        expect(project.pipeline_configuration_full_path).to eq(framework_1_with_pipeline.pipeline_configuration_full_path)
+      end
+    end
+
+    context 'when no framework has pipeline configuration' do
+      let_it_be(:framework_settings_1) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_1_without_pipeline) }
+      let_it_be(:framework_settings_2) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_2_without_pipeline) }
+
+      it 'returns nil' do
+        expect(project.pipeline_configuration_full_path).to eq(nil)
+      end
+    end
+
+    context 'when initial frameworks do not have pipeline configuration' do
+      let_it_be(:framework_settings_1) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_1_without_pipeline) }
+      let_it_be(:framework_settings_2) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_2_without_pipeline) }
+      let_it_be(:framework_settings_3) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_2_with_pipeline) }
+      let_it_be(:framework_settings_4) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_1_with_pipeline) }
+
+      it 'returns the pipeline of first framework which has pipeline' do
+        expect(project.pipeline_configuration_full_path).to eq(framework_2_with_pipeline.pipeline_configuration_full_path)
+      end
+    end
+
+    context 'when there is no associated framework' do
+      it 'returns nil' do
+        expect(project.pipeline_configuration_full_path).to eq(nil)
+      end
+    end
+  end
+
+  describe '#security_statistics' do
+    let_it_be(:project) { create(:project) }
+
+    subject(:security_statistics) { project.security_statistics }
+
+    context 'when there is no `project_security_statistics` for the project' do
+      it 'returns a new persisted `Security::ProjectStatistics` instance' do
+        expect(security_statistics).to be_an_instance_of(Security::ProjectStatistics)
+                                   .and have_attributes(project_id: project.id)
+      end
+
+      it 'does not fire additional queries after the first access' do
+        security_statistics # warmup
+
+        queries = ActiveRecord::QueryRecorder.new { security_statistics }
+
+        expect(queries.count).to be_zero
+      end
+    end
+
+    context 'when there is already a `project_security_statistics` for the project' do
+      let_it_be(:statistics) { create(:project_security_statistics, project: project) }
+
+      it 'returns the existing record' do
+        expect(security_statistics).to eq(statistics)
+      end
     end
   end
 end

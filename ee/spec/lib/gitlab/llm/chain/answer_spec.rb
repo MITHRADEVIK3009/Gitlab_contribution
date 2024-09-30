@@ -137,7 +137,8 @@ RSpec.describe Gitlab::Llm::Chain::Answer, feature_category: :duo_chat do
         context: context,
         content: "error",
         error_code: error_code,
-        error: error
+        error: error,
+        source: "chat_v2"
       )
     end
 
@@ -156,7 +157,7 @@ RSpec.describe Gitlab::Llm::Chain::Answer, feature_category: :duo_chat do
 
     context 'when answer has an error code' do
       let(:error_code) { "A2000" }
-      let(:logger) { instance_double('Gitlab::Llm::Logger') }
+      let(:logger) { instance_double(Gitlab::Llm::Logger) }
 
       before do
         allow(Gitlab::Llm::Logger).to receive(:build).and_return(logger)
@@ -172,8 +173,8 @@ RSpec.describe Gitlab::Llm::Chain::Answer, feature_category: :duo_chat do
       it 'logs the error code' do
         answer
 
-        expect(logger).to have_received(:error).with(error: "error", error_code: error_code,
-          message: 'hello world')
+        expect(logger).to have_received(:error).with(a_hash_including(error: "error", duo_chat_error_code: error_code,
+          message: 'hello world', source: "chat_v2"))
       end
 
       context 'when error has no message' do
@@ -182,8 +183,8 @@ RSpec.describe Gitlab::Llm::Chain::Answer, feature_category: :duo_chat do
         it 'logs the error code' do
           answer
 
-          expect(logger).to have_received(:error).with(error: "error", error_code: error_code,
-            message: 'StandardError')
+          expect(logger).to have_received(:error).with(a_hash_including(error: "error", duo_chat_error_code: error_code,
+            message: 'StandardError', source: "chat_v2"))
         end
       end
 
@@ -199,7 +200,9 @@ RSpec.describe Gitlab::Llm::Chain::Answer, feature_category: :duo_chat do
         it 'logs the error code' do
           answer
 
-          expect(logger).to have_received(:error).with(message: "Error", error: "error", error_code: error_code)
+          expect(logger).to have_received(:error).with(
+            a_hash_including(message: "Error", error: "error", duo_chat_error_code: error_code, source: "unknown")
+          )
         end
       end
     end

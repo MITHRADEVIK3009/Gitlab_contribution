@@ -33,7 +33,7 @@ module EE
         feature_category :global_search, [:advanced_search]
         feature_category :software_composition_analysis, [:security_and_compliance]
         feature_category :consumables_cost_management, [:namespace_storage]
-        feature_category :product_analytics_data_management, [:analytics]
+        feature_category :product_analytics, [:analytics]
         urgency :low, [:advanced_search, :seat_link_payload]
 
         def elasticsearch_reindexing_task
@@ -213,7 +213,8 @@ module EE
       end
 
       def analytics
-        not_found unless ::License.feature_available?(:product_analytics)
+        not_found if !::License.feature_available?(:product_analytics) ||
+          ::Feature.disabled?(:product_analytics_admin_settings, :instance)
       end
 
       def push_disable_private_profiles_feature

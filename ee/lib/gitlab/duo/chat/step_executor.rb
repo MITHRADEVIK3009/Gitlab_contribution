@@ -6,9 +6,12 @@ module Gitlab
       class StepExecutor
         include Gitlab::Utils::StrongMemoize
         include Langsmith::RunHelpers
+        include ::Gitlab::Llm::Concerns::Logger
 
-        DEFAULT_TIMEOUT = 30.seconds
+        DEFAULT_TIMEOUT = 60.seconds
         CHAT_V2_ENDPOINT = '/v2/chat/agent'
+        EVENT_DELIMITER = "\n"
+        EVENT_REGEX = /(\{.*\})#{EVENT_DELIMITER}/i
 
         ConnectionError = Class.new(StandardError)
 
@@ -16,9 +19,8 @@ module Gitlab
 
         def initialize(user)
           @user = user
-          @logger = Gitlab::Llm::Logger.build
           @agent_steps = []
-          @event_parser = AgentEventParser.new(logger)
+          @event_parser = AgentEventParser.new
         end
 
         def step(params)
@@ -26,12 +28,13 @@ module Gitlab
 
           params = update_params(params)
 
-          perform_agent_request(params) do |chunk|
-            event = event_parser.parse(chunk)
-
-            logger.info_or_debug(user, message: "Received an event from v2/chat/agent", event: event)
+          perform_agent_request(params) do |event_json|
+            event = event_parser.parse(event_json)
 
             next unless event
+
+            log_conditional_info(user, message: "Received an event from v2/chat/agent", event_name: 'event_received',
+              ai_component: 'duo_chat', ai_event: event)
 
             yield event if block_given?
 
@@ -53,7 +56,8 @@ module Gitlab
 
         def update_observation(observation)
           if @agent_steps.empty?
-            logger.error(message: "Failed to update observation")
+            log_error(message: "Failed to update observation", event_name: 'agent_steps_empty',
+              ai_component: 'duo_chat')
             return
           end
 
@@ -62,7 +66,7 @@ module Gitlab
 
         private
 
-        attr_reader :user, :logger, :event_parser
+        attr_reader :user, :event_parser
 
         def update_params(params)
           params.deep_merge(
@@ -78,7 +82,17 @@ module Gitlab
         end
 
         def perform_agent_request(params)
-          logger.info_or_debug(user, message: "Request to v2/chat/agent", params: params)
+          log_conditional_info(user, message: "Request to v2/chat/agent",
+            event_name: 'performing_request',
+            ai_component: 'duo_chat',
+            params: params)
+
+          # V2 Chat Agent in AI Gateway streams events as response, however,
+          # Gitlab::HTTP_V2::BufferedIo (or Net::BufferedIo) splits the event further
+          # per `BUFSIZE = 1024 * 16`, hence if the size of the event exceeds the buffer size,
+          # it will yield incomplete event data.
+          # Ref: https://github.com/ruby/net-protocol/blob/master/lib/net/protocol.rb#L214
+          buffer = ""
 
           response = Gitlab::HTTP.post(
             "#{Gitlab::AiGateway.url}#{CHAT_V2_ENDPOINT}",
@@ -88,15 +102,30 @@ module Gitlab
             allow_local_requests: true,
             stream_body: true
           ) do |fragment|
-            yield fragment if block_given?
+            log_conditional_info(user, message: "Received a chunk from v2/chat/agent", event_name: 'chunk_received',
+              ai_component: 'duo_chat', fragment: fragment)
+
+            buffer += fragment
+            events = buffer.scan(EVENT_REGEX).flatten
+
+            next if events.empty?
+
+            events.each do |e|
+              buffer.sub!(e, "")
+
+              yield e if block_given?
+            end
           end
 
           if response.success?
-            logger.info_or_debug(user, message: "Finished streaming from v2/chat/agent")
+            log_info(
+              message: "Finished streaming from v2/chat/agent", event_name: 'streaming_finished',
+              ai_component: 'duo_chat')
             return
           end
 
-          logger.error(message: "Received error from Duo Chat Agent", status: response.code)
+          log_error(message: "Received error from Duo Chat Agent", event_name: 'error_returned',
+            ai_component: 'duo_chat', status: response.code)
 
           # TODO: Improve error handling
           raise Gitlab::AiGateway::ForbiddenError if response.forbidden?

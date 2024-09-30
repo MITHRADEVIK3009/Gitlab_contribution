@@ -6,9 +6,9 @@ RSpec.describe Issuable::DiscussionsListService, feature_category: :team_plannin
   let_it_be(:current_user) { create(:user) }
   let_it_be(:group) { create(:group, :private) }
   let_it_be(:project) { create(:project, :repository, :private, group: group) }
-  let_it_be(:milestone) { create(:milestone, project: project) }
-  let_it_be(:label) { create(:label, project: project) }
-  let_it_be(:label_2) { create(:label, project: project) }
+  let_it_be(:milestone) { create(:milestone, group: group) }
+  let_it_be(:label) { create(:group_label, group: group) }
+  let_it_be(:label_2) { create(:group_label, group: group) }
 
   let(:finder_params_for_issuable) { {} }
 
@@ -138,7 +138,6 @@ RSpec.describe Issuable::DiscussionsListService, feature_category: :team_plannin
 
   describe 'fetching notes for issue' do
     before do
-      stub_feature_flags(enforce_check_group_level_work_items_license: true)
       stub_licensed_features(epics: true)
     end
 

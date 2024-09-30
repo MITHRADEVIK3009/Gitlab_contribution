@@ -4,6 +4,7 @@ module Security
   class UnenforceablePolicyRulesNotificationService
     include Gitlab::Utils::StrongMemoize
     include ::Security::ScanResultPolicies::PolicyViolationCommentGenerator
+    include ::Security::ScanResultPolicies::RelatedPipelines
 
     def initialize(merge_request)
       @merge_request = merge_request
@@ -11,8 +12,10 @@ module Security
     end
 
     def execute
-      notify_for_report_type(merge_request, :scan_finding, merge_request.approval_rules.scan_finding)
-      notify_for_report_type(merge_request, :license_scanning, merge_request.approval_rules.license_scanning)
+      approval_rules = merge_request.approval_rules.including_scan_result_policy_read
+
+      notify_for_report_type(merge_request, :scan_finding, approval_rules.scan_finding)
+      notify_for_report_type(merge_request, :license_scanning, approval_rules.license_scanning)
     end
 
     private
@@ -30,9 +33,10 @@ module Security
 
       violations = Security::SecurityOrchestrationPolicies::UpdateViolationsService.new(merge_request, report_type)
       applicable_rules.each do |rule|
-        next if rule.scan_result_policy_read&.fail_open?
+        next if rule.scan_result_policy_read.nil? || rule.scan_result_policy_read&.fail_open?
 
-        violations.add_error(rule.scan_result_policy_id, :artifacts_missing)
+        violations.add_error(rule.scan_result_policy_read, :artifacts_missing,
+          context: related_pipelines_context(pipeline, merge_request, report_type))
       end
       violations.execute
 
@@ -53,11 +57,7 @@ module Security
     end
 
     def related_pipelines
-      related_pipelines_id = Security::RelatedPipelinesFinder.new(pipeline, {
-        sources: Enums::Ci::Pipeline.ci_and_security_orchestration_sources.values
-      }).execute
-
-      project.all_pipelines.id_in(related_pipelines_id)
+      project.all_pipelines.id_in(related_pipeline_ids(pipeline))
     end
     strong_memoize_attr :related_pipelines
 

@@ -3,6 +3,7 @@
 module Security
   class Policy < ApplicationRecord
     include IgnorableColumns
+    include EachBatch
 
     self.table_name = 'security_policies'
     self.inheritance_column = :_type_disabled
@@ -12,13 +13,16 @@ module Security
     POLICY_CONTENT_FIELDS = {
       approval_policy: %i[actions approval_settings fallback_behavior],
       scan_execution_policy: %i[actions],
-      pipeline_execution_policy: %i[content pipeline_config_strategy suffix]
+      pipeline_execution_policy: %i[content pipeline_config_strategy suffix],
+      vulnerability_management_policy: %i[actions]
     }.freeze
 
     belongs_to :security_orchestration_policy_configuration, class_name: 'Security::OrchestrationPolicyConfiguration'
     has_many :approval_policy_rules, class_name: 'Security::ApprovalPolicyRule', foreign_key: 'security_policy_id',
       inverse_of: :security_policy
     has_many :scan_execution_policy_rules, class_name: 'Security::ScanExecutionPolicyRule',
+      foreign_key: 'security_policy_id', inverse_of: :security_policy
+    has_many :vulnerability_management_policy_rules, class_name: 'Security::VulnerabilityManagementPolicyRule',
       foreign_key: 'security_policy_id', inverse_of: :security_policy
     has_many :security_policy_project_links, class_name: 'Security::PolicyProjectLink',
       foreign_key: :security_policy_id, inverse_of: :security_policy
@@ -28,7 +32,8 @@ module Security
     enum type: {
       approval_policy: 0,
       scan_execution_policy: 1,
-      pipeline_execution_policy: 2
+      pipeline_execution_policy: 2,
+      vulnerability_management_policy: 3
     }, _prefix: true
 
     validates :security_orchestration_policy_configuration_id,
@@ -41,10 +46,13 @@ module Security
     validates :content, json_schema: { filename: "pipeline_execution_policy_content" },
       if: :type_pipeline_execution_policy?
     validates :content, json_schema: { filename: "scan_execution_policy_content" }, if: :type_scan_execution_policy?
+    validates :content, json_schema: { filename: "vulnerability_management_policy_content" },
+      if: :type_vulnerability_management_policy?
 
     validates :content, exclusion: { in: [nil] }
 
     scope :undeleted, -> { where('policy_index >= 0') }
+    scope :order_by_index, -> { order(policy_index: :asc) }
 
     def self.checksum(policy_hash)
       Digest::SHA256.hexdigest(policy_hash.to_json)
@@ -106,7 +114,7 @@ module Security
       content_hash = content.deep_symbolize_keys.slice(*POLICY_CONTENT_FIELDS[type.to_sym])
 
       case type
-      when 'approval_policy', 'scan_execution_policy'
+      when 'approval_policy', 'scan_execution_policy', 'vulnerability_management_policy'
         content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
       when 'pipeline_execution_policy'
         content_hash
@@ -118,6 +126,8 @@ module Security
         approval_policy_rules.undeleted
       elsif type_scan_execution_policy?
         scan_execution_policy_rules.undeleted
+      elsif type_vulnerability_management_policy?
+        vulnerability_management_policy_rules.undeleted
       else
         []
       end
@@ -127,6 +137,49 @@ module Security
       policy_scope_checker = Security::SecurityOrchestrationPolicies::PolicyScopeChecker.new(project: project)
 
       policy_scope_checker.security_policy_applicable?(self)
+    end
+
+    def delete_approval_policy_rules
+      relation_in_batch(approval_policy_rules) do |batch|
+        delete_approval_rules(batch)
+        delete_policy_violations(batch)
+        delete_software_license_policies(batch)
+      end
+
+      delete_in_batches(approval_policy_rules)
+    end
+
+    def delete_scan_execution_policy_rules
+      delete_in_batches(scan_execution_policy_rules)
+    end
+
+    private
+
+    def delete_approval_rules(rules_batch)
+      delete_in_batches(ApprovalProjectRule.where(approval_policy_rule_id: rules_batch.select(:id)))
+      delete_in_batches(
+        ApprovalMergeRequestRule
+          .for_unmerged_merge_requests
+          .where(approval_policy_rule_id: rules_batch.select(:id))
+      )
+    end
+
+    def delete_policy_violations(rules_batch)
+      delete_in_batches(Security::ScanResultPolicyViolation.where(approval_policy_rule_id: rules_batch.select(:id)))
+    end
+
+    def delete_software_license_policies(rules_batch)
+      delete_in_batches(SoftwareLicensePolicy.where(approval_policy_rule_id: rules_batch.select(:id)))
+    end
+
+    def delete_in_batches(relation)
+      relation_in_batch(relation, &:delete_all)
+    end
+
+    def relation_in_batch(relation)
+      relation.each_batch(order_hint: :updated_at) do |batch|
+        yield batch
+      end
     end
   end
 end

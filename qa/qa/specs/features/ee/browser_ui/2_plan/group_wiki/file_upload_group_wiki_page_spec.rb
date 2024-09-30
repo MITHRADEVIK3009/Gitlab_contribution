@@ -1,12 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', product_group: :knowledge,
-    quarantine: {
-      only: { job: 'relative-url' },
-      issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/409542',
-      type: :bug
-    } do
+  RSpec.describe 'Plan', product_group: :knowledge do
     describe 'Testing group wiki file upload' do
       let(:initial_wiki) { create(:group_wiki_page) }
       let(:page_title) { 'Content Editor Page' }
@@ -18,6 +13,10 @@ module QA
       end
 
       it 'by creating a formatted page with an image uploaded', :blocking,
+        quarantine: {
+          issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/409542',
+          type: :bug
+        },
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/375655' do
         initial_wiki.visit!
 

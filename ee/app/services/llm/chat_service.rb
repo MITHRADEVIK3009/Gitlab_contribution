@@ -13,8 +13,11 @@ module Llm
     end
 
     def perform
-      if Feature.enabled?(:require_resource_id, @group) && invalid_slash_command_request?
-        logger.info(message: "Returning from Service due to missing resource id. Associated group: #{@group}")
+      if Feature.enabled?(:require_resource_id, user) && invalid_slash_command_request?
+        log_info(message: 'aborting: missing resource',
+          event_name: 'missing_resource',
+          ai_component: 'duo_chat')
+
         return error(MISSING_RESOURCE_ID_MESSAGE)
       end
 

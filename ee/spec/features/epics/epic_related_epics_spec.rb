@@ -13,7 +13,7 @@ RSpec.describe 'Related Epics', :js, feature_category: :portfolio_management do
 
   def visit_epic(related_epics: true)
     group.add_developer(user)
-    stub_feature_flags(work_item_epics_rollout: false, namespace_level_work_items: false)
+    stub_feature_flags(namespace_level_work_items: false, work_item_epics: false)
     stub_licensed_features(epics: true, related_epics: related_epics)
     sign_in(user)
     visit group_epic_path(group, epic1)
@@ -49,7 +49,7 @@ RSpec.describe 'Related Epics', :js, feature_category: :portfolio_management do
         title = find_by_testid('crud-title')
         empty_message = find_by_testid('crud-empty')
         expect(title).to have_content('Linked epics')
-        expect(empty_message).to have_link('', href: '/help/user/group/epics/linked_epics')
+        expect(empty_message).to have_link('', href: '/help/user/group/epics/linked_epics.md')
         actions = find_by_testid('crud-actions')
         expect(actions).to have_selector('button', text: 'Add')
       end

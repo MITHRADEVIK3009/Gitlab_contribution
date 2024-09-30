@@ -78,11 +78,12 @@ The one-line setup command enables all product analytics related feature flags.
 
 | Feature flag                                 | Default enabled | Introduced by                                                  |
 |----------------------------------------------|-----------------|----------------------------------------------------------------|
+| `product_analytics_admin_settings`           | `false`         | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/167192` |
+| `product_analytics_features`                 | `false`         | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/167296` |
 | `product_analytics_billing`                  | `true`          | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/141624` |
 | `product_analytics_billing_override`         | `false`         | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148991` |
 | `product_analytics_usage_quota_annual_data`  | `false`         | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/136932` |
 | `generate_cube_query`                        | `false`         | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/140107` |
-| `analytics_visualization_designer_filtering` | `false`         | `https://gitlab.com/gitlab-org/gitlab/-/merge_requests/153638` |
 
 To enable a feature flag, run:
 

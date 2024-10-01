@@ -109,10 +109,7 @@ module Gitlab
                 if FeatureFlags.enabled?(:expand_matrix_variables_in_dependencies_and_needs, type: :beta)
                   job_attributes = job.attributes
                   parallelized_job_config = duplicate_job_config(config.deep_merge(job_attributes))
-                  if matrix_variables = job_attributes[:job_variables].dup
-                    matrix_variables.stringify_keys!
-                  end
-
+                  matrix_variables = (job_attributes[:job_variables] || {}).stringify_keys
                   hash[job.name.to_sym] = yield(job.name, parallelized_job_config, matrix_variables)
                 else
                   hash[job.name.to_sym] = yield(job.name, config.deep_merge(job.attributes))

@@ -15,7 +15,7 @@ gitlab-topology-service/.git:
 	$(Q)support/component-git-clone ${git_params} ${gitlab_topology_service_repo} gitlab-topology-service
 
 .PHONY: gitlab-topology-service-common-setup
-gitlab-topology-service-common-setup: gitlab-topology-service-make-deps-install
+gitlab-topology-service-common-setup: touch-examples gitlab-topology-service/config.toml gitlab-topology-service-make-deps-install
 
 .PHONY: gitlab-topology-service-make-deps-install
 gitlab-topology-service-make-deps-install:

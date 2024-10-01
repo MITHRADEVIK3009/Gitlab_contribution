@@ -79,7 +79,7 @@ module GDK
           tasks.add_template(name: 'gitlab/config/redis.rate_limiting.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :rate_limiting })
         end
 
-        tasks.add_template(name: 'gitlab-topology-service/config.toml')
+        tasks.add_template(name: 'gitlab-topology-service/config.toml', hide_diff: true)
         tasks.add_template(name: 'gitlab-http-router/wrangler.gdk.toml', hide_diff: true)
         tasks.add_template(name: 'gitlab/config/vite.gdk.json')
         tasks.add_template(name: 'gitlab/workhorse/config.toml')

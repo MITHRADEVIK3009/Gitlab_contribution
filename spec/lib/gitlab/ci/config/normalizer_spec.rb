@@ -434,7 +434,7 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
         dependent_job = ["rspec: [$PLATFORM, $STACK]"]
         all_jobs = ["job_a: [centos, ruby]", "job_a: [centos, python]", "job_a: [centos, java]"]
         all_jobs.each do |job|
-          expect(subject.dig(job.to_sym, :dependencies)).to eq(dependent_job)
+          expect(subject.dig(job.to_sym, :dependencies)).to match_array(dependent_job)
         end
       end
 
@@ -442,7 +442,7 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
         dependent_job = "rspec: [$PLATFORM, $STACK]"
         all_jobs = ["job_b: [centos, ruby]", "job_b: [centos, python]", "job_b: [centos, java]"]
         all_jobs.each do |job|
-          expect(subject.dig(job.to_sym, :needs, :job)).to eq([{ name: dependent_job }])
+          expect(subject.dig(job.to_sym, :needs, :job)).to match_array([{ name: dependent_job }])
         end
       end
 
@@ -450,7 +450,7 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
         dependent_job = "rspec: [$PLATFORM, $STACK]"
         all_jobs = ["job_c: [centos, ruby]", "job_c: [centos, python]", "job_c: [centos, java]"]
         all_jobs.each do |job|
-          expect(subject.dig(job.to_sym, :needs, :job)).to eq([{ name: dependent_job }])
+          expect(subject.dig(job.to_sym, :needs, :job)).to match_array([{ name: dependent_job }])
         end
       end
 
@@ -577,21 +577,21 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
       it "'dependencies' with matrix variables should be expanded", :aggregate_failures do
         all_jobs = ["job_a: [centos, ruby]", "job_a: [centos, python]", "job_a: [centos, java]"]
         all_jobs.each do |job|
-          expect(subject.dig(job.to_sym, :dependencies)).to eq([job.gsub("job_a", "rspec")])
+          expect(subject.dig(job.to_sym, :dependencies)).to match_array([job.gsub("job_a", "rspec")])
         end
       end
 
       it "'needs:job' with matrix variables should be expanded", :aggregate_failures do
         all_jobs = ["job_b: [centos, ruby]", "job_b: [centos, python]", "job_b: [centos, java]"]
         all_jobs.each do |job|
-          expect(subject.dig(job.to_sym, :needs, :job)).to eq([{ name: job.gsub("job_b", "rspec") }])
+          expect(subject.dig(job.to_sym, :needs, :job)).to match_array([{ name: job.gsub("job_b", "rspec") }])
         end
       end
 
       it "'needs:parallel:matrix' with matrix variables should be expanded", :aggregate_failures do
         all_jobs = ["job_c: [centos, ruby]", "job_c: [centos, python]", "job_c: [centos, java]"]
         all_jobs.each do |job|
-          expect(subject.dig(job.to_sym, :needs, :job)).to eq([{ name: job.gsub("job_c", "rspec") }])
+          expect(subject.dig(job.to_sym, :needs, :job)).to match_array([{ name: job.gsub("job_c", "rspec") }])
         end
       end
 

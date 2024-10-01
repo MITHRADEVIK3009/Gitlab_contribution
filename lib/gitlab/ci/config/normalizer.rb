@@ -33,7 +33,7 @@ module Gitlab
           return unless job_names
 
           job_names.flat_map do |job_name|
-            if FeatureFlags.enabled?(:expand_matrix_variables_in_dependencies_and_needs, type: :beta)
+            if Config::FeatureFlags.enabled?(:expand_matrix_variables_in_dependencies_and_needs, type: :beta)
               (parallelized_jobs[job_name.to_sym]&.map(&:name) || [job_name]).map do |name|
                 ExpandVariables.expand_existing(name, -> { variables })
               end
@@ -49,7 +49,7 @@ module Gitlab
           job_needs.flat_map do |job_need|
             job_need_name = job_need[:name].to_sym
 
-            if FeatureFlags.enabled?(:expand_matrix_variables_in_dependencies_and_needs, type: :beta)
+            if Config::FeatureFlags.enabled?(:expand_matrix_variables_in_dependencies_and_needs, type: :beta)
               if all_jobs = parallelized_jobs[job_need_name]
                 if job_need.key?(:parallel)
                   all_jobs = parallelize_job_config(job_need_name, job_need.delete(:parallel))
@@ -106,7 +106,7 @@ module Gitlab
           @jobs_config.each_with_object({}) do |(job_name, config), hash|
             if parallelized_jobs.key?(job_name)
               parallelized_jobs[job_name].each do |job|
-                if FeatureFlags.enabled?(:expand_matrix_variables_in_dependencies_and_needs, type: :beta)
+                if Config::FeatureFlags.enabled?(:expand_matrix_variables_in_dependencies_and_needs, type: :beta)
                   job_attributes = job.attributes
                   parallelized_job_config = duplicate_job_config(config.deep_merge(job_attributes))
                   matrix_variables = (job_attributes[:job_variables] || {}).stringify_keys

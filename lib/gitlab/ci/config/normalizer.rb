@@ -33,12 +33,12 @@ module Gitlab
           return unless job_names
 
           job_names.flat_map do |job_name|
-            if Feature.disabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
-              parallelized_jobs[job_name.to_sym]&.map(&:name) || job_name
-            else
+            if Feature.enabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
               (parallelized_jobs[job_name.to_sym]&.map(&:name) || [job_name]).map do |name|
                 ExpandVariables.expand_existing(name, -> { variables })
               end
+            else
+              parallelized_jobs[job_name.to_sym]&.map(&:name) || job_name
             end
           end
         end
@@ -49,22 +49,26 @@ module Gitlab
           job_needs.flat_map do |job_need|
             job_need_name = job_need[:name].to_sym
 
-            if all_jobs = parallelized_jobs[job_need_name]
+            if Feature.enabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
+              if all_jobs = parallelized_jobs[job_need_name]
+                if job_need.key?(:parallel)
+                  all_jobs = parallelize_job_config(job_need_name, job_need.delete(:parallel))
+                end
+
+                all_jobs.map do |job|
+                  job_need.merge(name: ExpandVariables.expand_existing(job.name, -> { variables }))
+                end
+              else
+                job_need.merge(name: ExpandVariables.expand_existing(job_need[:name], -> { variables }))
+              end
+            elsif all_jobs = parallelized_jobs[job_need_name]
               if job_need.key?(:parallel)
                 all_jobs = parallelize_job_config(job_need_name, job_need.delete(:parallel))
               end
 
-              if Feature.disabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
-                all_jobs.map { |job| job_need.merge(name: job.name) }
-              else
-                all_jobs.map do |job|
-                  job_need.merge(name: ExpandVariables.expand_existing(job.name, -> { variables }))
-                end
-              end
-            elsif Feature.disabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
-              job_need
+              all_jobs.map { |job| job_need.merge(name: job.name) }
             else
-              job_need.merge(name: ExpandVariables.expand_existing(job_need[:name], -> { variables }))
+              job_need
             end
           end
         end
@@ -98,9 +102,7 @@ module Gitlab
           @jobs_config.each_with_object({}) do |(job_name, config), hash|
             if parallelized_jobs.key?(job_name)
               parallelized_jobs[job_name].each do |job|
-                if Feature.disabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
-                  hash[job.name.to_sym] = yield(job.name, config.deep_merge(job.attributes))
-                else
+                if Feature.enabled?(:expand_matrix_variables_in_dependencies_and_needs, Feature.current_request)
                   job_attributes = job.attributes
                   parallelized_job_config = duplicate_job_config(config.deep_merge(job_attributes))
                   if matrix_variables = job_attributes[:job_variables].dup
@@ -108,6 +110,8 @@ module Gitlab
                   end
 
                   hash[job.name.to_sym] = yield(job.name, parallelized_job_config, matrix_variables)
+                else
+                  hash[job.name.to_sym] = yield(job.name, config.deep_merge(job.attributes))
                 end
               end
             else

@@ -23,7 +23,7 @@ module Gitlab
       MAX_ADMIN_MODE_TIME = 6.hours
       ADMIN_MODE_REQUESTED_GRACE_PERIOD = 5.minutes
       AUTH_MODE_PROVIDER_KEY = :auth_mode_auth_provider
-      AUTH_MODE_PROVIDER_EXTRA_VALUES_KEY = :auth_mode_auth_provider_extra_values
+      AUTH_MODE_PROVIDER_ID_TOKEN_KEY = :auth_mode_auth_provider_id_token
 
       class << self
         # Admin mode activation requires storing a flag in the user session. Using this
@@ -162,15 +162,15 @@ module Gitlab
       end
       strong_memoize_attr :current_session_data
 
-      def set_auth_mode_metadata(provider:, provider_extra_values:)
+      def set_auth_mode_metadata(provider:, provider_id_token:)
         current_session_data[AUTH_MODE_PROVIDER_KEY] = provider
-        current_session_data[AUTH_MODE_PROVIDER_EXTRA_VALUES_KEY] = provider_extra_values
+        current_session_data[AUTH_MODE_PROVIDER_ID_TOKEN_KEY] = provider_id_token
       end
 
       def get_auth_mode_metadata
         {
           provider: current_session_data[AUTH_MODE_PROVIDER_KEY],
-          provider_extra_values: current_session_data[AUTH_MODE_PROVIDER_EXTRA_VALUES_KEY]
+          provider_id_token: current_session_data[AUTH_MODE_PROVIDER_ID_TOKEN_KEY]
         }
       end
 

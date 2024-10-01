@@ -350,7 +350,7 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
   def set_current_user_auth_mode
     current_user_mode.set_auth_mode_metadata(
       provider: oauth.provider,
-      provider_extra_values: oauth.extra.raw_info
+      provider_id_token: oauth.extra.raw_info
     )
   end
 

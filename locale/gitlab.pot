@@ -44918,7 +44918,10 @@ msgstr ""
 msgid "Re-authentication required"
 msgstr ""
 
-msgid "Re-authentication with authentication context required. Current auth context: %{current_auth_mode} . Expected auth context: %{expected_auth_mode}"
+msgid "Re-authentication requires step-up authentication. Given id token claims: %{given_id_token_claims} . Expected included id token claims: %{expected_included_id_token_claims}"
+msgstr ""
+
+msgid "Re-authentication with authentication context required. Given id token claims: %{given_id_token_claims} . Expected required id token claims: %{expected_required_id_token_claims}"
 msgstr ""
 
 msgid "Re-import"

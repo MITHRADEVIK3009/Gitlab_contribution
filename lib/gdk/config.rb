@@ -990,20 +990,6 @@ module GDK
       port(:cluster_port, 'openbao_cluster')
       string(:root_token) { '' }
       string(:unseal_key) { '' }
-      bool(:__safe_enabled) do
-        if config.openbao?
-          if config.vault?
-            raise UnsupportedConfiguration, <<~MSG.strip
-              Running openbao and vault at the same time is unsupported.
-              Consider running `gdk config set vault.enabled false` to disable vault
-            MSG
-          end
-
-          true
-        else
-          false
-        end
-      end
     end
 
     settings :openldap do
@@ -1032,14 +1018,6 @@ module GDK
       bool(:enabled) { false }
       port(:port, 'mattermost')
       string(:image) { 'mattermost/mattermost-preview' }
-    end
-
-    settings :vault do
-      bool(:enabled) { false }
-      path(:bin) { find_executable!('vault') || '/usr/local/bin/vault' }
-      string(:__server_command) { "#{bin} server --dev --dev-listen-address=#{__listen}" }
-      string(:__listen) { "#{config.hostname}:#{port}" }
-      port(:port, 'vault')
     end
 
     settings :gitlab do

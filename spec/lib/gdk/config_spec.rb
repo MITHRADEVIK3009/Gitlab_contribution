@@ -3566,41 +3566,6 @@ RSpec.describe GDK::Config do
     end
   end
 
-  describe 'vault' do
-    describe '#bin' do
-      it 'defaults bin to /usr/local/bin/vault when no executable can be found' do
-        stub_env('PATH', tmp_path)
-
-        expect(default_config.vault.bin).to eq(Pathname.new('/usr/local/bin/vault'))
-      end
-
-      it 'returns bin full path based on find_executable' do
-        stub_env('PATH', tmp_path)
-        custom_bin_path = Pathname.new(create_dummy_executable('vault'))
-
-        expect(default_config.vault.bin).to eq(custom_bin_path)
-      end
-    end
-
-    describe '#__server_command' do
-      it 'defaults to dev mode' do
-        expect(config.vault.__server_command).to eq("#{config.vault.bin} server --dev --dev-listen-address=#{config.vault.__listen}")
-      end
-    end
-
-    describe '#__listen' do
-      it 'defaults to gdk hostname on port 8200' do
-        expect(config.vault.__listen).to eq("#{config.hostname}:8200")
-      end
-    end
-
-    describe '#port' do
-      it 'defaults to 8200' do
-        expect(config.vault.port).to eq(8200)
-      end
-    end
-  end
-
   describe 'gitlab_shell' do
     context 'lfs' do
       describe '#pure_ssh_protocol_enabled' do
@@ -3727,38 +3692,6 @@ RSpec.describe GDK::Config do
     describe '#port' do
       it 'defaults to 8200' do
         expect(config.openbao.port).to eq(8200)
-      end
-    end
-
-    describe '#__safe_enabled?' do
-      it 'is false by default' do
-        expect(config.openbao.__safe_enabled?).to be(false)
-      end
-
-      context 'when openbao enabled' do
-        before do
-          yaml['openbao'] = { 'enabled' => true }
-        end
-
-        context 'and vault is enabled as well' do
-          before do
-            yaml['vault'] = { 'enabled' => true }
-          end
-
-          it 'raises UnsupportedConfiguration error' do
-            expect { config.openbao.__safe_enabled? }.to raise_error(described_class::UnsupportedConfiguration)
-          end
-        end
-
-        context 'and vault is disabled' do
-          before do
-            yaml['vault'] = { 'enabled' => false }
-          end
-
-          it 'is true' do
-            expect(config.openbao.__safe_enabled?).to be true
-          end
-        end
       end
     end
   end

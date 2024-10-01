@@ -1,6 +1,6 @@
 ---
 name: expand_matrix_variables_in_dependencies_and_needs
-feature_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/423553
+feature_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/396845
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/166073
 rollout_issue_url:
 milestone: '17.5'

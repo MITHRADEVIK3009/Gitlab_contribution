@@ -13,7 +13,7 @@ module Ai
           #    #supported-languages-and-package-managers.
           #
           # This ordering affects the result of
-          # ConfigFileParser#find_config_file_paths_with_class.
+          # ConfigFileParser#config_file_classes_by_path.
           #
           CONFIG_FILE_CLASSES = [
             ConfigFiles::CConanPy,
@@ -27,6 +27,7 @@ module Ai
             ConfigFiles::JavaGradle,
             ConfigFiles::JavaMaven,
             ConfigFiles::KotlinGradle,
+            ConfigFiles::PhpComposerLock,
             ConfigFiles::PythonConda,
             ConfigFiles::PythonPip,
             ConfigFiles::PythonPoetry,

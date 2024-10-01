@@ -82,7 +82,7 @@ module EE
         allow_multi_rule: project.multiple_approval_rules_available?.to_s,
         eligible_approvers_docs_path: help_page_path('user/project/merge_requests/approvals/rules', anchor: 'eligible-approvers'),
         security_configuration_path: project_security_configuration_path(project),
-        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage', anchor: 'coverage-check-approval-rule'),
+        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage', anchor: 'add-a-coverage-check-approval-rule'),
         group_name: project.root_ancestor.name,
         full_path: project.full_path,
         new_policy_path: expose_path(new_project_security_policy_path(project))
@@ -260,6 +260,7 @@ module EE
           dismissal_descriptions: dismissal_descriptions.to_json,
           hide_third_party_offers: ::Gitlab::CurrentSettings.current_application_settings.hide_third_party_offers?.to_s
         }.merge!(security_dashboard_pipeline_data(project))
+         .merge!(vulnerability_quota: vulnerability_quota_information(project))
       end
     end
 
@@ -429,6 +430,14 @@ module EE
       end
 
       pipelines
+    end
+
+    def vulnerability_quota_information(project)
+      {
+        full: project.vulnerability_quota.full?.to_s,
+        critical: project.vulnerability_quota.critical?.to_s,
+        enforced: project.vulnerability_quota.enforced?.to_s
+      }
     end
 
     def allowed_subgroups(group_id)

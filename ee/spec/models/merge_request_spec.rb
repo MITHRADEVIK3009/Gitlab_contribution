@@ -2021,7 +2021,9 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
   context 'after_commit hooks' do
     describe 'create_pending_status_check_responses' do
-      subject(:create_merge_request) { create(:merge_request, source_project: project, target_project: project, state: :opened) }
+      subject(:create_merge_request) do
+        create :merge_request, :opened, source_project: project, target_project: project
+      end
 
       let_it_be(:status_check) { create(:external_status_check, project: project) }
       let_it_be(:another_status_check) { create(:external_status_check, project: project) }
@@ -2036,6 +2038,14 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
           expect(ComplianceManagement::PendingStatusCheckWorker).to receive(:perform_async).and_call_original
 
           create_merge_request
+        end
+
+        context 'when the the diff head SHA is empty' do
+          it 'does not enqueue a status check' do
+            expect(ComplianceManagement::PendingStatusCheckWorker).not_to receive(:perform_async)
+
+            create :merge_request, :opened, source_branch: 'main', target_branch: 'foo'
+          end
         end
       end
 
@@ -2585,6 +2595,37 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
           end
         end
       end
+    end
+  end
+
+  describe '#find_pipeline_with_dependency_scanning_reports' do
+    let_it_be(:merge_request) { create(:merge_request) }
+    let_it_be(:pipeline_with_ds) { create(:ee_ci_pipeline, :with_dependency_scanning_feature_branch) }
+    let_it_be(:pipeline_without_ds) { create(:ee_ci_pipeline) }
+
+    it 'returns the pipeline with dependency_scanning reports' do
+      pipelines = [pipeline_without_ds, pipeline_with_ds]
+
+      result = merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
+
+      expect(result).to eq(pipeline_with_ds)
+    end
+
+    it 'returns nil if no pipeline has dependency_scanning reports' do
+      pipelines = [pipeline_without_ds]
+
+      result = merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
+
+      expect(result).to be_nil
+    end
+
+    it 'returns the first pipeline with dependency_scanning reports if multiple exist' do
+      another_pipeline_with_ds = create(:ee_ci_pipeline, :with_dependency_scanning_feature_branch)
+      pipelines = [pipeline_without_ds, pipeline_with_ds, another_pipeline_with_ds]
+
+      result = merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
+
+      expect(result).to eq(pipeline_with_ds)
     end
   end
 

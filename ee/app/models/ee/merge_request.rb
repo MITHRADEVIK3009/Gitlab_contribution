@@ -129,6 +129,8 @@ module EE
       end
 
       def create_pending_status_check_responses
+        return unless diff_head_sha.present?
+
         ::ComplianceManagement::PendingStatusCheckWorker.perform_async(id, project.id, diff_head_sha)
       end
 
@@ -454,6 +456,10 @@ module EE
 
     def latest_scan_finding_comparison_pipeline
       find_common_ancestor_pipeline_with_security_reports
+    end
+
+    def find_pipeline_with_dependency_scanning_reports(pipelines)
+      find_pipeline_with_reports(pipelines, :has_dependency_scanning_reports?)
     end
 
     def diff_head_pipeline?(pipeline)

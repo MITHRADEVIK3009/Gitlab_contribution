@@ -84,7 +84,7 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
       end
 
       it 'enqueues a create event worker' do
-        expect(Groups::CreateEventWorker).to receive(:perform_async).with(anything, user.id, :created)
+        expect(Groups::CreateEventWorker).to receive(:perform_async).with(anything, user.id, 'created')
 
         execute
       end
@@ -236,18 +236,16 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
         end
 
         it 'applies a trial without the duo_enterprise add on' do
-          expect(GitlabSubscriptions::Trials::ApplyTrialWorker).to receive(:perform_async)
-                                                                     .with(user.id, trial_user_information)
-                                                                     .and_call_original
+          expect(GitlabSubscriptions::Trials::ApplyTrialWorker)
+            .to receive(:perform_async).with(user.id, trial_user_information.stringify_keys).and_call_original
 
           expect(execute).to be_success
         end
       end
 
       it 'applies a trial' do
-        expect(GitlabSubscriptions::Trials::ApplyTrialWorker).to receive(:perform_async)
-                                                                   .with(user.id, trial_user_information)
-                                                                   .and_call_original
+        expect(GitlabSubscriptions::Trials::ApplyTrialWorker)
+          .to receive(:perform_async).with(user.id, trial_user_information.stringify_keys).and_call_original
 
         expect(execute).to be_success
       end

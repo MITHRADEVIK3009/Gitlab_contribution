@@ -14,10 +14,10 @@ This installation method is a simpler alternative to
 
 ## Set up the AI Gateway
 
-1. Run this Rake task and follow the prompts:
+1. Run this Rake task from your GDK root directory and follow the prompts:
 
    ```shell
-   rake gdk:setup_ai_gateway
+   rake setup_ai_gateway
    ```
 
    The prompts are:

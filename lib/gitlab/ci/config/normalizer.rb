@@ -61,14 +61,18 @@ module Gitlab
               else
                 job_need.merge(name: ExpandVariables.expand_existing(job_need[:name], -> { variables }))
               end
-            elsif all_jobs = parallelized_jobs[job_need_name]
-              if job_need.key?(:parallel)
-                all_jobs = parallelize_job_config(job_need_name, job_need.delete(:parallel))
-              end
-
-              all_jobs.map { |job| job_need.merge(name: job.name) }
             else
-              job_need
+              # rubocop:disable Style/IfInsideElse -- Wrap the feature flag disabled branch in 'else' block
+              if all_jobs = parallelized_jobs[job_need_name]
+                if job_need.key?(:parallel)
+                  all_jobs = parallelize_job_config(job_need_name, job_need.delete(:parallel))
+                end
+
+                all_jobs.map { |job| job_need.merge(name: job.name) }
+              else
+                job_need
+              end
+              # rubocop:enable Style/IfInsideElse
             end
           end
         end

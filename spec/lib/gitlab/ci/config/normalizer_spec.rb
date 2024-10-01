@@ -346,402 +346,327 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
       it { is_expected.to eq({}) }
     end
 
-    context "when dependencies contains matrix variables and feature flag is disabled" do
+    context "with parallel:matrix variables expansion when feature flag is disabled" do
       before do
         stub_feature_flags(expand_matrix_variables_in_dependencies_and_needs: false)
       end
 
       let_it_be(:variables_config) { {} }
       let_it_be(:parallel_config) do
-        { matrix: [{ PLATFORM: ['centos'], STACK: %w[ruby python java] }] }
-      end
-
-      let_it_be(:expanded_job_names) do
-        [
-          'other_job: [centos, ruby]',
-          'other_job: [centos, python]',
-          'other_job: [centos, java]'
-        ]
+        {
+          matrix: [
+            { PLATFORM: ['centos'], STACK: %w[ruby python java] },
+            { OS: ['ubuntu'], PROVIDER: %w[aws gcp] }
+          ]
+        }
       end
 
       let_it_be(:dependencies_config) do
         ["rspec: [$PLATFORM, $STACK]"]
-      end
-
-      let_it_be(:expanded_needs_parallel_job_names) do
-        (0..2).flat_map { |_| "rspec: [$PLATFORM, $STACK]" }
-      end
-
-      let(:config) do
-        {
-          job_name => job_config,
-          other_job: {
-            script: 'echo 1',
-            parallel: parallel_config,
-            dependencies: dependencies_config
-          }
-        }
-      end
-
-      it "each parallel job dependencies should contain unexpanded variables", :aggregate_failures do
-        expanded_job_names.each_with_index do |expanded_name, index|
-          expect(subject.dig(expanded_name.to_sym,
-            :dependencies)).to eq([expanded_needs_parallel_job_names[index]])
-        end
-      end
-    end
-
-    context "when job needs:job contains parallel:matrix variables and feature flag is disabled" do
-      before do
-        stub_feature_flags(expand_matrix_variables_in_dependencies_and_needs: false)
-      end
-
-      let_it_be(:variables_config) { {} }
-      let_it_be(:parallel_config) do
-        { matrix: [{ PLATFORM: ['centos'], STACK: %w[ruby python java] }] }
-      end
-
-      let_it_be(:expanded_job_names) do
-        [
-          'other_job: [centos, ruby]',
-          'other_job: [centos, python]',
-          'other_job: [centos, java]'
-        ]
       end
 
       let_it_be(:needs_jobs) do
         [{ name: "rspec: [$PLATFORM, $STACK]" }]
       end
 
-      let_it_be(:expanded_needs_parallel_job_names) do
-        (0..2).flat_map { |_| "rspec: [$PLATFORM, $STACK]" }
-      end
-
-      let(:config) do
-        {
-          job_name => job_config,
-          other_job: {
-            script: 'echo 1',
-            parallel: parallel_config,
-            needs: {
-              job: needs_jobs
-            }
-          }
-        }
-      end
-
-      it "each parallel job dependencies should contain unexpanded variables", :aggregate_failures do
-        expanded_job_names.each_with_index do |expanded_name, index|
-          expect(subject.dig(expanded_name.to_sym,
-            :needs, :job)).to eq([{ name: expanded_needs_parallel_job_names[index] }])
-        end
-      end
-    end
-
-    context "when 'needs:parallel:matrix' contains matrix variables and feature flag is disabled" do
-      before do
-        stub_feature_flags(expand_matrix_variables_in_dependencies_and_needs: false)
-      end
-
-      let_it_be(:variables_config) { {} }
-
-      let_it_be(:parallel_config) do
-        { matrix: [{ PLATFORM: ['centos'], STACK: %w[ruby python java] }] }
-      end
-
       let_it_be(:needs_parallel_config) do
         { matrix: [{ PLATFORM: ['$PLATFORM'], STACK: ["$STACK"] }] }
       end
 
-      let_it_be(:expanded_job_names) do
-        [
-          'other_job: [centos, ruby]',
-          'other_job: [centos, python]',
-          'other_job: [centos, java]'
-        ]
+      let_it_be(:expanded_needs_parallel_job_names) do
+        (0..4).flat_map { |_| "rspec: [$PLATFORM, $STACK]" }
       end
 
-      let_it_be(:expanded_needs_parallel_job_names) do
-        (0..5).flat_map { |_| "rspec: [$PLATFORM, $STACK]" }
+      let_it_be(:dependent_jobs) do
+        [
+          "rspec: [centos, ruby]",
+          "rspec: [centos, python]",
+          "rspec: [centos, java]",
+          "rspec: [ubuntu, aws]",
+          "rspec: [ubuntu, gcp]"
+        ]
       end
 
       let(:config) do
         {
           job_name => job_config,
-          other_job: {
-            script: 'echo 1',
+          job_a: {
+            script: 'echo job a',
+            parallel: parallel_config,
+            dependencies: dependencies_config
+          },
+          job_b: {
+            script: 'echo job b',
+            parallel: parallel_config,
+            needs: {
+              job: needs_jobs
+            }
+          },
+          job_c: {
+            script: 'echo job c',
             parallel: parallel_config,
             needs: {
               job: [
                 { name: job_name.to_s, parallel: needs_parallel_config }
               ]
             }
+          },
+          job_d: {
+            script: 'echo job d',
+            dependencies: [job_name.to_s]
+          },
+          job_e: {
+            script: 'echo job e',
+            needs: {
+              job: [{ name: job_name.to_s }]
+            }
+          },
+          job_f: {
+            script: 'echo job f',
+            needs: {
+              job: [{ name: job_name.to_s, parallel: parallel_config }]
+            }
           }
         }
       end
 
-      it "each parallel job's 'needs:job' should contain unexpanded variables", :aggregate_failures do
-        expanded_job_names.each_with_index do |expanded_name, index|
-          expect(subject.dig(expanded_name.to_sym,
-            :needs, :job)).to eq([{ name: expanded_needs_parallel_job_names[index] }])
+      it "'dependencies' with matrix variables should stay unexpanded", :aggregate_failures do
+        dependent_job = ["rspec: [$PLATFORM, $STACK]"]
+        all_jobs = ["job_a: [centos, ruby]", "job_a: [centos, python]", "job_a: [centos, java]"]
+        all_jobs.each do |job|
+          expect(subject.dig(job.to_sym, :dependencies)).to eq(dependent_job)
+        end
+      end
+
+      it "'needs:job' with matrix variables should stay unexpanded", :aggregate_failures do
+        dependent_job = "rspec: [$PLATFORM, $STACK]"
+        all_jobs = ["job_b: [centos, ruby]", "job_b: [centos, python]", "job_b: [centos, java]"]
+        all_jobs.each do |job|
+          expect(subject.dig(job.to_sym, :needs, :job)).to eq([{ name: dependent_job }])
+        end
+      end
+
+      it "'needs:parallel:matrix' with matrix variables should stay unexpanded", :aggregate_failures do
+        dependent_job = "rspec: [$PLATFORM, $STACK]"
+        all_jobs = ["job_c: [centos, ruby]", "job_c: [centos, python]", "job_c: [centos, java]"]
+        all_jobs.each do |job|
+          expect(subject.dig(job.to_sym, :needs, :job)).to eq([{ name: dependent_job }])
+        end
+      end
+
+      it "'dependencies' on parallelized job should include all the jobs", :aggregate_failures do
+        dependent_jobs.each do |dependent_job|
+          expect(subject.dig(:job_d, :dependencies)).to include(dependent_job)
+        end
+      end
+
+      it "'needs:job' on parallelized job should include all the jobs", :aggregate_failures do
+        dependent_jobs.each do |dependent_job|
+          expect(subject.dig(:job_e, :needs, :job)).to include({ name: dependent_job })
+        end
+      end
+
+      it "'needs:parallel:matrix' on parallelized job should include all the jobs", :aggregate_failures do
+        dependent_jobs.each do |dependent_job|
+          expect(subject.dig(:job_f, :needs, :job)).to include({ name: dependent_job })
         end
       end
     end
 
-    context "when dependencies contains matrix variables and feature flag is enabled" do
+    context "with parallel:matrix variables expansion when feature flag is enabled" do
       before do
         stub_feature_flags(expand_matrix_variables_in_dependencies_and_needs: true)
       end
 
       let_it_be(:variables_config) { {} }
-
       let_it_be(:parallel_config) do
-        { matrix: [{ PLATFORM: ['centos'], STACK: %w[ruby python java] }] }
-      end
-
-      let_it_be(:needs_parallel_config) do
-        { matrix: [{ PLATFORM: ['$PLATFORM'], STACK: ["${STACK}"] }] }
-      end
-
-      let_it_be(:expanded_job_names) do
-        [
-          'other_job: [centos, ruby]',
-          'other_job: [centos, python]',
-          'other_job: [centos, java]'
-        ]
-      end
-
-      let_it_be(:expanded_needs_parallel_job_names) do
-        [
-          'rspec: [centos, ruby]',
-          'rspec: [centos, python]',
-          'rspec: [centos, java]'
-        ]
+        {
+          matrix: [
+            { PLATFORM: ['centos'], STACK: %w[ruby python java] },
+            { OS: ['ubuntu'], PROVIDER: %w[aws gcp] }
+          ]
+        }
       end
 
       let_it_be(:dependencies_config) do
         ["rspec: [$PLATFORM, $STACK]"]
       end
 
-      let(:config) do
-        {
-          job_name => job_config,
-          other_job: {
-            script: 'echo 1',
-            parallel: parallel_config,
-            dependencies: dependencies_config
-          }
-        }
-      end
-
-      it "matches each parallel job to the corresponding dependent job", :aggregate_failures do
-        expanded_job_names.each_with_index do |expanded_name, index|
-          expect(subject.dig(expanded_name.to_sym,
-            :dependencies)).to eq([expanded_needs_parallel_job_names[index]])
-        end
-      end
-    end
-
-    context "when needs:job contains parallel:matrix variables and feature flag is enabled" do
-      before do
-        stub_feature_flags(expand_matrix_variables_in_dependencies_and_needs: true)
-      end
-
-      let_it_be(:variables_config) { {} }
-
-      let_it_be(:parallel_config) do
-        { matrix: [{ PLATFORM: ['centos'], STACK: %w[ruby python java] }] }
-      end
-
-      let_it_be(:expanded_job_names) do
-        [
-          'other_job: [centos, ruby]',
-          'other_job: [centos, python]',
-          'other_job: [centos, java]'
-        ]
-      end
-
-      let_it_be(:expanded_needs_parallel_job_names) do
-        [
-          'rspec: [centos, ruby]',
-          'rspec: [centos, python]',
-          'rspec: [centos, java]'
-        ]
-      end
-
       let_it_be(:needs_jobs) do
-        [{ name: "rspec: [${PLATFORM}, %STACK%]" }]
-      end
-
-      let(:config) do
-        {
-          job_name => job_config,
-          other_job: {
-            script: 'echo 1',
-            parallel: parallel_config,
-            needs: {
-              job: needs_jobs
-            }
-          }
-        }
-      end
-
-      it "matches each parallel job to the corresponding dependent job", :aggregate_failures do
-        expanded_job_names.each_with_index do |expanded_name, index|
-          expect(subject.dig(expanded_name.to_sym,
-            :needs, :job)).to eq([{ name: expanded_needs_parallel_job_names[index] }])
-        end
-      end
-    end
-
-    context "when needs:parallel:matrix contains parallel:matrix variables and feature flag is enabled" do
-      before do
-        stub_feature_flags(expand_matrix_variables_in_dependencies_and_needs: true)
-      end
-
-      let_it_be(:variables_config) { {} }
-
-      let_it_be(:parallel_config) do
-        { matrix: [{ PLATFORM: ['centos'], STACK: %w[ruby python java] }] }
+        [{ name: "rspec: [$PLATFORM, $STACK]" }]
       end
 
       let_it_be(:needs_parallel_config) do
         { matrix: [{ PLATFORM: ['$PLATFORM'], STACK: ["$STACK"] }] }
       end
 
-      let_it_be(:expanded_job_names) do
-        [
-          'other_job: [centos, ruby]',
-          'other_job: [centos, python]',
-          'other_job: [centos, java]'
-        ]
+      let_it_be(:expanded_needs_parallel_job_names) do
+        (0..4).flat_map { |_| "rspec: [$PLATFORM, $STACK]" }
       end
 
-      let_it_be(:expanded_needs_parallel_job_names) do
+      let_it_be(:dependent_jobs) do
         [
-          'rspec: [centos, ruby]',
-          'rspec: [centos, python]',
-          'rspec: [centos, java]'
+          "rspec: [centos, ruby]",
+          "rspec: [centos, python]",
+          "rspec: [centos, java]",
+          "rspec: [ubuntu, aws]",
+          "rspec: [ubuntu, gcp]"
         ]
       end
 
       let(:config) do
         {
           job_name => job_config,
-          other_job: {
-            script: 'echo 1',
+          job_a: {
+            script: 'echo job a',
+            parallel: parallel_config,
+            dependencies: ["rspec: [$PLATFORM, $STACK]"]
+          },
+          job_b: {
+            script: 'echo job b',
+            parallel: parallel_config,
+            needs: {
+              job: needs_jobs
+            }
+          },
+          job_c: {
+            script: 'echo job c',
             parallel: parallel_config,
             needs: {
               job: [
                 { name: job_name.to_s, parallel: needs_parallel_config }
               ]
             }
-          }
-        }
-      end
-
-      it "matches each parallel job to the corresponding dependent job", :aggregate_failures do
-        expanded_job_names.each_with_index do |expanded_name, index|
-          expect(subject.dig(expanded_name.to_sym,
-            :needs, :job)).to eq([{ name: expanded_needs_parallel_job_names[index] }])
-        end
-      end
-    end
-
-    context "when parallel job and needs have multiple matrix hashes" do
-      before do
-        stub_feature_flags(expand_matrix_variables_in_dependencies_and_needs: true)
-      end
-
-      let_it_be(:variables_config) { {} }
-
-      let_it_be(:parallel_config) do
-        {
-          matrix: [
-            {
-              PLATFORM: ['ubuntu'],
-              STACK: %w[ruby python java],
-              DB: %w[postgresql mysql]
-            },
-            {
-              OS: ['ubuntu'],
-              PROVIDER: %w[aws gcp]
+          },
+          job_d: {
+            script: 'echo job d',
+            dependencies: [job_name.to_s]
+          },
+          job_e: {
+            script: 'echo job e',
+            needs: {
+              job: [{ name: job_name.to_s }]
             }
-          ]
-        }
-      end
-
-      let_it_be(:needs_parallel_config) do
-        {
-          matrix: [
-            {
-              PLATFORM: ["$PLATFORM"],
-              STACK: ["$STACK"],
-              DB: ["$DB"]
-            },
-            {
-              OS: ["$OS"],
-              PROVIDER: ["$PROVIDER"]
+          },
+          job_f: {
+            script: 'echo job f',
+            needs: {
+              job: [{ name: job_name.to_s, parallel: parallel_config }]
             }
-          ]
-        }
-      end
-
-      let_it_be(:expanded_job_names) do
-        [
-          'other_job: [ubuntu, ruby, postgresql]',
-          'other_job: [ubuntu, ruby, mysql]',
-          'other_job: [ubuntu, python, postgresql]',
-          'other_job: [ubuntu, python, mysql]',
-          'other_job: [ubuntu, java, postgresql]',
-          'other_job: [ubuntu, java, mysql]',
-          'other_job: [ubuntu, aws]',
-          'other_job: [ubuntu, gcp]'
-        ]
-      end
-
-      let_it_be(:expanded_needs_parallel_job_names) do
-        [
-          [{ name: 'rspec: [ubuntu, ruby, postgresql]' }, { name: "rspec: [$OS, $PROVIDER]" }],
-          [{ name: 'rspec: [ubuntu, ruby, mysql]' }, { name: "rspec: [$OS, $PROVIDER]" }],
-          [{ name: 'rspec: [ubuntu, python, postgresql]' }, { name: "rspec: [$OS, $PROVIDER]" }],
-          [{ name: 'rspec: [ubuntu, python, mysql]' }, { name: "rspec: [$OS, $PROVIDER]" }],
-          [{ name: 'rspec: [ubuntu, java, postgresql]' }, { name: "rspec: [$OS, $PROVIDER]" }],
-          [{ name: 'rspec: [ubuntu, java, mysql]' }, { name: "rspec: [$OS, $PROVIDER]" }],
-
-          [{ name: 'rspec: [ubuntu, aws]' }, { name: "rspec: [$PLATFORM, $STACK, $DB]" }],
-          [{ name: 'rspec: [ubuntu, gcp]' }, { name: "rspec: [$PLATFORM, $STACK, $DB]" }]
-        ]
-      end
-
-      let(:config) do
-        {
-          job_name => job_config,
-          other_job: {
-            script: 'echo 1',
+          },
+          job_g: {
+            script: 'echo job g',
             parallel: parallel_config,
             needs: {
               job: [
-                { name: job_name.to_s, parallel: needs_parallel_config }
+                {
+                  name: job_name.to_s,
+                  parallel: {
+                    matrix: [
+                      { PLATFORM: ["$PLATFORM"], STACK: ["$STACK"] },
+                      { OS: ["$OS"], PROVIDER: ["$PROVIDER"] }
+                    ]
+                  }
+                }
               ]
             }
           }
         }
       end
 
-      it "parameters for mismatching jobs should stay unexpanded", :aggregate_failures do
-        expanded_job_names.each_with_index do |expanded_name, index|
-          expanded_needs_parallel_job_names[index].each do |needed_job|
-            expect(subject.dig(expanded_name.to_sym, :needs,
-              :job)).to include(needed_job)
-          end
+      it "'dependencies' with matrix variables should be expanded", :aggregate_failures do
+        all_jobs = ["job_a: [centos, ruby]", "job_a: [centos, python]", "job_a: [centos, java]"]
+        all_jobs.each do |job|
+          expect(subject.dig(job.to_sym, :dependencies)).to eq([job.gsub("job_a", "rspec")])
         end
       end
 
-      it "each job should have as many dependencies as needs:parallel:matrix entries", :aggregate_failures do
-        expanded_job_names.each do |expanded_name|
-          expect(subject.dig(expanded_name.to_sym, :needs,
-            :job).length).to eq(needs_parallel_config[:matrix].length)
+      it "'needs:job' with matrix variables should be expanded", :aggregate_failures do
+        all_jobs = ["job_b: [centos, ruby]", "job_b: [centos, python]", "job_b: [centos, java]"]
+        all_jobs.each do |job|
+          expect(subject.dig(job.to_sym, :needs, :job)).to eq([{ name: job.gsub("job_b", "rspec") }])
+        end
+      end
+
+      it "'needs:parallel:matrix' with matrix variables should be expanded", :aggregate_failures do
+        all_jobs = ["job_c: [centos, ruby]", "job_c: [centos, python]", "job_c: [centos, java]"]
+        all_jobs.each do |job|
+          expect(subject.dig(job.to_sym, :needs, :job)).to eq([{ name: job.gsub("job_c", "rspec") }])
+        end
+      end
+
+      it "'dependencies' on parallelized job should include all the jobs", :aggregate_failures do
+        dependent_jobs.each do |dependent_job|
+          expect(subject.dig(:job_d, :dependencies)).to include(dependent_job)
+        end
+      end
+
+      it "'needs:job' on parallelized job should include all the jobs", :aggregate_failures do
+        dependent_jobs.each do |dependent_job|
+          expect(subject.dig(:job_e, :needs, :job)).to include({ name: dependent_job })
+        end
+      end
+
+      it "'needs:parallel:matrix' on parallelized job should include all the jobs", :aggregate_failures do
+        dependent_jobs.each do |dependent_job|
+          expect(subject.dig(:job_f, :needs, :job)).to include({ name: dependent_job })
+        end
+      end
+
+      it "each parameterized job should have as many dependencies as needs:parallel:matrix entries",
+        :aggregate_failures do
+        all_jobs = [
+          "job_g: [centos, ruby]",
+          "job_g: [centos, python]",
+          "job_g: [centos, java]",
+          "job_g: [ubuntu, aws]",
+          "job_g: [ubuntu, gcp]"
+        ]
+        all_jobs.each do |job|
+          expect(subject.dig(job.to_sym, :needs, :job).length).to eq(parallel_config[:matrix].length)
+        end
+      end
+
+      it "variables for mismatching jobs should stay unexpanded", :aggregate_failures do
+        all_jobs = [
+          {
+            name: "job_g: [centos, ruby]",
+            needs: [
+              { name: "rspec: [centos, ruby]" },
+              { name: "rspec: [$OS, $PROVIDER]" }
+            ]
+          },
+          {
+            name: "job_g: [centos, python]",
+            needs: [
+              { name: "rspec: [centos, python]" },
+              { name: "rspec: [$OS, $PROVIDER]" }
+            ]
+          },
+          {
+            name: "job_g: [centos, java]",
+            needs: [
+              { name: "rspec: [centos, java]" },
+              { name: "rspec: [$OS, $PROVIDER]" }
+            ]
+          },
+          {
+            name: "job_g: [ubuntu, aws]",
+            needs: [
+              { name: "rspec: [ubuntu, aws]" },
+              { name: "rspec: [$PLATFORM, $STACK]" }
+            ]
+          },
+          {
+            name: "job_g: [ubuntu, gcp]",
+            needs: [
+              { name: "rspec: [ubuntu, gcp]" },
+              { name: "rspec: [$PLATFORM, $STACK]" }
+            ]
+          }
+        ]
+        all_jobs.each do |job|
+          expect(subject.dig(job[:name].to_sym, :needs, :job)).to match_array(job[:needs])
         end
       end
     end

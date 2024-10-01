@@ -128,7 +128,9 @@ module Gitlab
       end
 
       def normalized_jobs
-        @normalized_jobs ||= Ci::Config::Normalizer.new(jobs).normalize_jobs
+        Gitlab::Ci::Config::FeatureFlags.with_actor(@project) do
+          @normalized_jobs ||= Ci::Config::Normalizer.new(jobs).normalize_jobs
+        end
       end
 
       def included_templates

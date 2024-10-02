@@ -170,6 +170,8 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
     else
       sign_in_user_flow(auth_module::User)
     end
+
+    set_current_user_auth_mode
   end
 
   def link_identity(identity_linker)

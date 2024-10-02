@@ -53206,9 +53206,6 @@ msgstr ""
 msgid "Step-up authentication"
 msgstr ""
 
-msgid "Step-up authentication required. Current auth context: %{current_auth_mode} . Expected auth context: %{expected_auth_mode}"
-msgstr ""
-
 msgid "Still loading..."
 msgstr ""
 

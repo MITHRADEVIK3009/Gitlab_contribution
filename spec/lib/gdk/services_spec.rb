@@ -20,6 +20,7 @@ RSpec.describe GDK::Services do
       Redis
       RedisCluster
       Vault
+      Vite
     ]
   end
 

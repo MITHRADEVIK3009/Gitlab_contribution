@@ -68,7 +68,10 @@ module GDK
       def pull_ff_only
         return true unless revision_is_default?
 
-        sh = execute_command('git pull --ff-only')
+        command = %w[git pull --ff-only]
+        command << GDK.config.repositories.gitlab << GDK.config.gitlab.default_branch if gitlab_repo?
+
+        sh = execute_command(command)
         if sh.success?
           GDK::Output.success("Successfully pulled (--ff-only) for '#{short_worktree_path}'")
           true

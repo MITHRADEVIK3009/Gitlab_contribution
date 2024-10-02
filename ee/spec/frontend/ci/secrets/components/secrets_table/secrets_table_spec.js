@@ -90,6 +90,9 @@ describe('SecretsTable component', () => {
     beforeEach(async () => {
       await createComponent({ entity, secretsMockData });
     });
+    it('does not show the empty state', ()=> {
+      expect(findEmptyState().exists()).toBe(false);
+    })
 
     it('shows a total count of secrets', () => {
       expect(findSecretsCount().text()).toBe(`${secretsMockData.length}`);

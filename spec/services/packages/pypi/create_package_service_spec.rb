@@ -13,11 +13,12 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
   let(:md5) { '567' }
 
   let(:requires_python) { '>=2.7' }
+  let(:temp_file_name) { 'foo.tgz' }
   let(:params) do
     {
       name: 'foo',
       version: '1.0',
-      content: temp_file('foo.tgz'),
+      content: temp_file(temp_file_name),
       requires_python: requires_python,
       sha256_digest: sha256,
       md5_digest: md5
@@ -26,18 +27,19 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
 
   subject(:execute_service) { described_class.new(project, user, params).execute }
 
-  shared_examples 'valid package' do
+  shared_examples 'a success service response while creating a valid pypi package' do
     it_behaves_like 'returning a success service response'
 
     it 'creates the package' do
-      expect { subject }.to change { Packages::Package.pypi.count }.by(1)
+      expect { execute_service }.to change { Packages::Package.pypi.count }.by(1)
+                                .and change { Packages::PackageFile.count }.by(1)
 
       expect(created_package.name).to eq params[:name]
-      expect(created_package.version).to eq '1.0'
+      expect(created_package.version).to eq params[:version]
 
-      expect(created_package.pypi_metadatum.required_python).to eq '>=2.7'
+      expect(created_package.pypi_metadatum.required_python).to eq requires_python
       expect(created_package.package_files.size).to eq 1
-      expect(created_package.package_files.first.file_name).to eq 'foo.tgz'
+      expect(created_package.package_files.first.file_name).to eq temp_file_name
       expect(created_package.package_files.first.file_sha256).to eq sha256
       expect(created_package.package_files.first.file_md5).to eq md5
     end
@@ -73,18 +75,7 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
     end
 
     context 'without an existing package' do
-      it 'creates the package' do
-        expect { execute_service }.to change { Packages::Package.pypi.count }.by(1)
-
-        expect(created_package.name).to eq 'foo'
-        expect(created_package.version).to eq '1.0'
-
-        expect(created_package.pypi_metadatum.required_python).to eq '>=2.7'
-        expect(created_package.package_files.size).to eq 1
-        expect(created_package.package_files.first.file_name).to eq 'foo.tgz'
-        expect(created_package.package_files.first.file_sha256).to eq sha256
-        expect(created_package.package_files.first.file_md5).to eq md5
-      end
+      it_behaves_like 'a success service response while creating a valid pypi package'
 
       context 'when pypi_extract_package_model is disabled' do
         before do
@@ -98,18 +89,10 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
     end
 
     context 'with FIPS mode', :fips_mode do
-      it 'does not generate file_md5' do
-        expect { execute_service }.to change { Packages::Package.pypi.count }.by(1)
+      let(:md5) { nil }
+      let(:params) { super().merge(md5_digest: '567') }
 
-        expect(created_package.name).to eq 'foo'
-        expect(created_package.version).to eq '1.0'
-
-        expect(created_package.pypi_metadatum.required_python).to eq '>=2.7'
-        expect(created_package.package_files.size).to eq 1
-        expect(created_package.package_files.first.file_name).to eq 'foo.tgz'
-        expect(created_package.package_files.first.file_sha256).to eq sha256
-        expect(created_package.package_files.first.file_md5).to be_nil
-      end
+      it_behaves_like 'a success service response while creating a valid pypi package'
     end
 
     context 'without required_python' do
@@ -125,8 +108,8 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
     end
 
     context 'with additional metadata' do
-      before do
-        params.merge!(
+      let(:params) do
+        super().merge!(
           metadata_version: '2.3',
           author_email: 'cschultz@example.com, snoopy@peanuts.com',
           description: 'Example description',
@@ -136,15 +119,19 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
         )
       end
 
-      it 'creates the package' do
-        expect { execute_service }.to change { Packages::Package.pypi.count }.by(1)
+      it_behaves_like 'a success service response while creating a valid pypi package'
 
-        expect(created_package.pypi_metadatum.metadata_version).to eq('2.3')
-        expect(created_package.pypi_metadatum.author_email).to eq('cschultz@example.com, snoopy@peanuts.com')
-        expect(created_package.pypi_metadatum.description).to eq('Example description')
-        expect(created_package.pypi_metadatum.description_content_type).to eq('text/plain')
-        expect(created_package.pypi_metadatum.summary).to eq('A module for collecting votes from beagles.')
-        expect(created_package.pypi_metadatum.keywords).to eq('dog,puppy,voting,election')
+      it 'includes additional metadata' do
+        execute_service
+
+        expect(created_package.pypi_metadatum).to have_attributes(
+          metadata_version: '2.3',
+          author_email: 'cschultz@example.com, snoopy@peanuts.com',
+          description: 'Example description',
+          description_content_type: 'text/plain',
+          summary: 'A module for collecting votes from beagles.',
+          keywords: 'dog,puppy,voting,election'
+        )
       end
     end
 
@@ -169,6 +156,8 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
             { key.to_sym => 'x' * (max_length + 1) }
           )
         end
+
+        it_behaves_like 'a success service response while creating a valid pypi package'
 
         it 'truncates the field and creates the package and its metadata' do
           expect { execute_service }.to change { Packages::Package.pypi.count }.by(1)
@@ -212,20 +201,7 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
             Packages::Package.pypi.last.pending_destruction!
           end
 
-          it 'creates a new package' do
-            expect { execute_service }
-              .to change { Packages::Package.pypi.count }.by(1)
-              .and change { Packages::PackageFile.count }.by(1)
-
-            expect(created_package.name).to eq 'foo'
-            expect(created_package.version).to eq '1.0'
-
-            expect(created_package.pypi_metadatum.required_python).to eq '>=2.7'
-            expect(created_package.package_files.size).to eq 1
-            expect(created_package.package_files.first.file_name).to eq 'foo.tgz'
-            expect(created_package.package_files.first.file_sha256).to eq sha256
-            expect(created_package.package_files.first.file_md5).to eq md5
-          end
+          it_behaves_like 'a success service response while creating a valid pypi package'
         end
       end
 
@@ -239,8 +215,7 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
             .to change { Packages::Package.pypi.count }.by(0)
             .and change { Packages::PackageFile.count }.by(1)
 
-          expect(created_package.package_files.size).to eq 2
-          expect(created_package.package_files.map(&:file_name).sort).to eq ['another.tgz', 'foo.tgz']
+          expect(created_package.package_files.map(&:file_name)).to match_array ['another.tgz', 'foo.tgz']
         end
       end
     end

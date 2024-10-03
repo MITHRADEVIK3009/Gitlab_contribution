@@ -190,7 +190,9 @@ RSpec.describe GDK::Project::GitWorktree do
 
         if %w[master main].include?(revision)
           pull_stderr = pull_success ? '' : 'pull failed'
-          expect_shellout('git pull --ff-only', success: pull_success, stderr: pull_stderr)
+          command = %w[git pull --ff-only]
+          command = %W[git pull --ff-only #{GDK.config.repositories.gitlab} master] if expected_fetch_type == :fast
+          expect_shellout(command, success: pull_success, stderr: pull_stderr)
 
           if pull_success
             expect(GDK::Output).to receive(:success).with("Successfully pulled (--ff-only) for '#{short_worktree_path}'")

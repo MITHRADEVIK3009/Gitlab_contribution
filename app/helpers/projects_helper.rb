@@ -777,7 +777,7 @@ module ProjectsHelper
   end
 
   def default_clone_label
-    _("Copy %{protocol} clone URL") % { protocol: default_clone_protocol.upcase }
+    _("Clone with %{protocol}") % { protocol: default_clone_protocol.upcase }
   end
 
   def default_clone_protocol

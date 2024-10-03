@@ -12241,6 +12241,9 @@ msgstr ""
 msgid "Clone this issue"
 msgstr ""
 
+msgid "Clone with %{http_label}"
+msgstr ""
+
 msgid "Clone with %{protocol}"
 msgstr ""
 
@@ -15786,16 +15789,10 @@ msgstr ""
 msgid "Copy %{accessTokenType}"
 msgstr ""
 
-msgid "Copy %{http_label} clone URL"
-msgstr ""
-
 msgid "Copy %{issueType} email address"
 msgstr ""
 
 msgid "Copy %{name}"
-msgstr ""
-
-msgid "Copy %{protocol} clone URL"
 msgstr ""
 
 msgid "Copy ID"
@@ -15805,9 +15802,6 @@ msgid "Copy KRB5 clone URL"
 msgstr ""
 
 msgid "Copy MLflow run ID"
-msgstr ""
-
-msgid "Copy SSH clone URL"
 msgstr ""
 
 msgid "Copy SSH public key"

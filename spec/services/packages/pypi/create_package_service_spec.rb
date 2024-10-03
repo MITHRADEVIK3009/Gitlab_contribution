@@ -7,7 +7,7 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
   using RSpec::Parameterized::TableSyntax
 
   let_it_be(:project) { create(:project) }
-  let_it_be(:user) { create(:user) }
+  let_it_be(:user) { project.owner }
 
   let(:sha256) { '1' * 64 }
   let(:md5) { '567' }
@@ -24,10 +24,53 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
     }
   end
 
-  describe '#execute' do
-    subject(:execute_service) { described_class.new(project, user, params).execute }
+  subject(:execute_service) { described_class.new(project, user, params).execute }
 
+  shared_examples 'valid package' do
+    it_behaves_like 'returning a success service response'
+
+    it 'creates the package' do
+      expect { subject }.to change { Packages::Package.pypi.count }.by(1)
+
+      expect(created_package.name).to eq params[:name]
+      expect(created_package.version).to eq '1.0'
+
+      expect(created_package.pypi_metadatum.required_python).to eq '>=2.7'
+      expect(created_package.package_files.size).to eq 1
+      expect(created_package.package_files.first.file_name).to eq 'foo.tgz'
+      expect(created_package.package_files.first.file_sha256).to eq sha256
+      expect(created_package.package_files.first.file_md5).to eq md5
+    end
+  end
+
+  shared_examples 'an error response while not creating a pypi package' do |message:, reason:|
+    it_behaves_like 'returning an error service response', message: message
+    it { is_expected.to have_attributes(reason: reason) }
+
+    it 'does not create any pypi-related package records' do
+      expect { execute_service }
+        .to not_change { Packages::Package.count }
+        .and not_change { Packages::Package.pypi.count }
+        .and not_change { Packages::PackageFile.count }
+    end
+  end
+
+  describe '#execute' do
     let(:created_package) { Packages::Package.pypi.last }
+
+    context 'with unauthorized user' do
+      let_it_be(:user) { create(:user) }
+
+      it_behaves_like 'an error response while not creating a pypi package', message: 'Unauthorized',
+        reason: :unauthorized
+    end
+
+    context 'without user' do
+      let_it_be(:user) { nil }
+
+      it_behaves_like 'an error response while not creating a pypi package', message: 'Unauthorized',
+        reason: :unauthorized
+    end
 
     context 'without an existing package' do
       it 'creates the package' do
@@ -160,16 +203,9 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
           params[:md5_digest] = md5
         end
 
-        it_behaves_like 'returning an error service response',
-          message: 'Validation failed: File name has already been taken' do
-          it { is_expected.to have_attributes(reason: :invalid_parameter) }
-        end
-
-        it 'does not create a pypi package' do
-          expect { execute_service }
-            .to change { Packages::Package.pypi.count }.by(0)
-            .and change { Packages::PackageFile.count }.by(0)
-        end
+        it_behaves_like 'an error response while not creating a pypi package',
+          message: 'Validation failed: File name has already been taken',
+          reason: :invalid_parameter
 
         context 'with a pending_destruction package' do
           before do

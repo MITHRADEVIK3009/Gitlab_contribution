@@ -5,7 +5,15 @@ module Packages
     class CreatePackageService < ::Packages::CreatePackageService
       include ::Gitlab::Utils::StrongMemoize
 
+      ERROR_REASON_INVALID_PARAMETER = :invalid_parameter
+      ERROR_REASON_PACKAGE_PROTECTED = :package_protected
+      ERROR_REASON_UNAUTHORIZED = :unauthorized
+
+      ERROR_RESPONSE_UNAUTHORIZED = ServiceResponse.error(message: 'Unauthorized', reason: ERROR_REASON_UNAUTHORIZED)
+
       def execute
+        return ERROR_RESPONSE_UNAUTHORIZED unless can_create_package?
+
         ::Packages::Package.transaction do
           meta = Packages::Pypi::Metadatum.new(
             required_python: params[:requires_python] || '',

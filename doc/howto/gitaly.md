@@ -145,7 +145,6 @@ configure the following:
 
 ```yaml
 gitaly:
-  enable_all_feature_flags: true  # enables Git v2.44, required for transactions
   transactions:
     enabled: true
 praefect:

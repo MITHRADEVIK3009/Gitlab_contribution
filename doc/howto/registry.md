@@ -503,7 +503,7 @@ To test development versions of the container registry against GDK:
 
 1. Within the [container registry](https://gitlab.com/gitlab-org/container-registry) project root, create a branch with your changes, for example a branch called `registry_dev`.
 
-1. Under the `registry` section in your `gdk.yml` file, make sure that `version` is set to the branch name (e.g. `registry_dev`):
+1. Under the `registry` section in your `gdk.yml` file, make sure that `version` is set to the branch name (e.g. `registry_dev`). You can do this by running `gdk config set registry.version registry_dev`.
 
 1. Reconfigure and Restart GDK:
 

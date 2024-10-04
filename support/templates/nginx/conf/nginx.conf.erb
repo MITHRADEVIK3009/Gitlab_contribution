@@ -61,7 +61,8 @@ http {
   }
 
   server {
-    listen <%= config.nginx.__listen_address %><%= ' ssl' if config.https? %><%= ' http2' if config.https? && config.nginx.http2? %>;
+    listen <%= config.nginx.__listen_address %><%= ' ssl' if config.https? %>;
+    <%= 'http2 on;' if config.https? && config.nginx.http2? %>
 <%- if config.https? -%>
 
     ssl_certificate <%= gdk_root.join(config.nginx.ssl.certificate) %>;
@@ -157,7 +158,8 @@ http {
 <%- if config.gitlab_docs.https? -%>
 
   server {
-    listen <%= config.gitlab_docs.__https_listen_address %><%= ' ssl' if config.https? %><%= ' http2' if config.https? && config.nginx.http2? %>;
+    listen <%= config.gitlab_docs.__https_listen_address %><%= ' ssl' if config.https? %>;
+    <%= 'http2 on;' if config.https? && config.nginx.http2? %>
 
     ssl_certificate <%= gdk_root.join(config.nginx.ssl.certificate) %>;
     ssl_certificate_key <%= gdk_root.join(config.nginx.ssl.key) %>;

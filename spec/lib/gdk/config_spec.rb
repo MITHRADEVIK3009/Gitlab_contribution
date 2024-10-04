@@ -227,6 +227,14 @@ RSpec.describe GDK::Config do
           expect(config.elasticsearch.__architecture).to eq('aarch64')
         end
       end
+
+      context 'when __architecture is amd64' do
+        let(:fake_arch) { 'amd64' }
+
+        it 'returns x86_64' do
+          expect(config.elasticsearch.__architecture).to eq('x86_64')
+        end
+      end
     end
   end
 

@@ -626,7 +626,16 @@ module GDK
     settings :elasticsearch do
       bool(:enabled) { false }
       string(:version) { '8.11.4' }
-      string(:__architecture) { GDK::Machine.architecture == 'arm64' ? 'aarch64' : GDK::Machine.architecture }
+      string(:__architecture) do
+        case GDK::Machine.architecture
+        when 'arm64'
+          'aarch64'
+        when 'amd64'
+          'x86_64'
+        else
+          GDK::Machine.architecture
+        end
+      end
     end
 
     settings :zoekt do

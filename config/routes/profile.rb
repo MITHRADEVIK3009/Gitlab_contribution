@@ -69,6 +69,10 @@ resource :profile, only: [] do
       end
     end
 
+    resources :webauthn_registrations, only: [:destroy]
+
+    resources :passkeys, only: [:new]
+
     resources :usage_quotas, only: [:index]
   end
 end

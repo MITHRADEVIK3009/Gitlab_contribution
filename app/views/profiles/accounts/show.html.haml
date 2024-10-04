@@ -35,6 +35,53 @@
                   button_options: { class: 'float-right', aria: { label: _('Create passkey') }}) do
                   = _('Create passkey')
 
+  - if passkeys.any?
+    = render ::Layouts::CrudComponent.new(_('Your authentication methods'),
+      icon: 'key',
+      count: passkeys.size,
+      options: { class: 'gl-mt-5' }) do |c|
+      - c.with_body do
+        .table-holder
+          %table.table.b-table.gl-table.b-table-stacked-md.-gl-mt-1.-gl-mb-2
+            %thead.gl-hidden.md:gl-table-header-group
+              %tr
+                %th= _('Name')
+                %th= _('Type')
+                %th= _('Method')
+                %th= _('Created')
+                %th= _('Last Used')
+                %th
+            %tbody
+              - passkeys.each do |passkey|
+                %tr
+                  %td{ data: { label: _('Name') } }
+                    = passkey.name
+                  %td{ data: { label: _('Type') } }
+                    = _('Passkey')
+                  %td{ data: { label: _('Method') } }
+                    = _('Passwordless sign in')
+                  %td{ data: { label: _('Created') } }
+                    = passkey.created_at.to_date.to_fs(:db)
+                  %td{ data: { label: _('Last Used') } }
+                    = passkey.created_at.to_date.to_fs(:db)
+                  %td
+
+  = render ::Layouts::CrudComponent.new(_('Methods'),
+    options: { class: 'gl-mt-5' }) do |c|
+    - c.with_body do
+      %ul.content-list
+        %li.py-3.px-6
+          .md:gl-flex.gl-justify-between.gl-items-center
+            .gl-mb-2.md:gl-mb-0
+              %h6.gl-mr-2.gl-mb-1.gl-mt-0
+                = _('Passkey')
+              %span
+                = _('Use a biometric device, PIN or pattern to authenticate without password. You can also use passkeys with two-factor authentication.')
+            .gl-flex.gl-gap-3.gl-flex-wrap
+              = render Pajamas::ButtonComponent.new(href: new_profile_passkey_path,
+                button_options: { class: 'float-right', aria: { label: _('Create passkey') }}) do
+                = _('Create passkey')
+
 = render ::Layouts::SettingsSectionComponent.new(s_('Profiles|Two-factor authentication')) do |c|
   - c.with_description do
     = s_("Profiles|Increase your account's security by enabling two-factor authentication (2FA).")

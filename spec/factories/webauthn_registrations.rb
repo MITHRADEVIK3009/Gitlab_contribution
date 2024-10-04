@@ -7,5 +7,9 @@ FactoryBot.define do
     name { FFaker::BaconIpsum.characters(10) }
     counter { 1 }
     user
+
+    factory :passkey do
+      authentication_level { :first_factor }
+    end
   end
 end

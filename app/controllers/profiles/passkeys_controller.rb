@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Profiles::PasskeysController < Profiles::ApplicationController
+  before_action :check_feature_flag!
+
   def new
     setup_passkey_registration
   end
@@ -56,5 +58,9 @@ class Profiles::PasskeysController < Profiles::ApplicationController
 
   def device_registration_params
     params.require(:device_registration).permit(:device_response, :name)
+  end
+
+  def check_feature_flag!
+    access_denied! unless Feature.enabled?(:passkeys)
   end
 end

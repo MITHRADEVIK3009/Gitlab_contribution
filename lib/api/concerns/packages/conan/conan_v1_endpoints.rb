@@ -51,6 +51,11 @@ module API
               # Personal access token will be extracted from Bearer or Basic authorization
               # in the overridden find_personal_access_token or find_user_from_job_token helpers
               authenticate_non_get!
+              def x_conan_server_capabilities_header
+                return [] unless Feature.enabled?(:conan_package_revisions_support, project)
+
+                ['revisions']
+              end
             end
 
             desc 'Ping the Conan API' do
@@ -65,7 +70,7 @@ module API
             route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
 
             get 'ping', urgency: :default do
-              header 'X-Conan-Server-Capabilities', [].join(',')
+              header 'X-Conan-Server-Capabilities', x_conan_server_capabilities_header.join(',')
             end
 
             desc 'Search for packages' do

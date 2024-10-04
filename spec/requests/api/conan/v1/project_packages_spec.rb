@@ -10,21 +10,19 @@ RSpec.describe API::Conan::V1::ProjectPackages, feature_category: :package_regis
   shared_examples 'accept get request on private project with access to package registry for everyone' do
     subject { get api(url) }
 
+    before do
+      project.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
+      project.project_feature.update!(package_registry_access_level: ProjectFeature::PUBLIC)
+    end
+
     it_behaves_like 'returning response status', :ok
   end
 
   describe 'GET /api/v4/projects/:id/packages/conan/v1/ping' do
     let(:url) { "/projects/#{project.id}/packages/conan/v1/ping" }
 
-    before do
-      project.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
-      project.project_feature.update!(package_registry_access_level: ProjectFeature::PUBLIC)
-    end
-
-    it 'responds with 200 OK when ping' do
-      get api(url)
-      expect(response).to have_gitlab_http_status(:ok)
-      expect(response.headers['X-Conan-Server-Capabilities']).to eq("revisions")
+    it_behaves_like 'conan ping endpoint' do
+      let(:x_conan_server_capabilities_header) { 'revisions' }
     end
 
     context 'when the conan_package_revisions_support FF is disabled' do
@@ -43,7 +41,7 @@ RSpec.describe API::Conan::V1::ProjectPackages, feature_category: :package_regis
   describe 'GET /api/v4/projects/:id/packages/conan/v1/conans/search' do
     let(:url) { "/projects/#{project.id}/packages/conan/v1/conans/search" }
 
-    # it_behaves_like 'conan search endpoint'
+    it_behaves_like 'conan search endpoint'
 
     it_behaves_like 'conan FIPS mode' do
       let(:params) { { q: package.conan_recipe } }
@@ -85,5 +83,100 @@ RSpec.describe API::Conan::V1::ProjectPackages, feature_category: :package_regis
     let(:url) { "/projects/#{project.id}/packages/conan/v1/users/check_credentials" }
 
     it_behaves_like 'conan check_credentials endpoint'
+  end
+
+  context 'with recipe endpoints' do
+    before do
+      stub_feature_flags(conan_package_revisions_support: false)
+    end
+
+    include_context 'conan recipe endpoints'
+
+    let(:url_prefix) { "#{Settings.gitlab.base_url}/api/v4/projects/#{project_id}" }
+    let(:recipe_path) { package.conan_recipe_path }
+
+    subject { get api(url), headers: headers }
+
+    describe "GET /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username" \
+      "/:package_channel" do
+      let(:url) { "/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}" }
+
+      it_behaves_like 'recipe snapshot endpoint'
+      it_behaves_like 'accept get request on private project with access to package registry for everyone'
+    end
+
+    describe "GET /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username" \
+      "/:package_channel/packages/:conan_package_reference" do
+      let(:url) do
+        "/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}/packages/#{conan_package_reference}"
+      end
+
+      it_behaves_like 'package snapshot endpoint'
+      it_behaves_like 'accept get request on private project with access to package registry for everyone'
+    end
+
+    describe "GET /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username" \
+      "/:package_channel/digest" do
+      let(:url) { "/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}/digest" }
+
+      it_behaves_like 'recipe download_urls endpoint'
+      it_behaves_like 'accept get request on private project with access to package registry for everyone'
+    end
+
+    describe "GET /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username" \
+      "/:package_channel/packages/:conan_package_reference/download_urls" do
+      let(:url) do
+        "/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}/packages/#{conan_package_reference}" \
+          "/download_urls"
+      end
+
+      it_behaves_like 'package download_urls endpoint'
+      it_behaves_like 'accept get request on private project with access to package registry for everyone'
+    end
+
+    describe "GET /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username" \
+      "/:package_channel/download_urls" do
+      let(:url) { "/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}/download_urls" }
+
+      it_behaves_like 'recipe download_urls endpoint'
+      it_behaves_like 'accept get request on private project with access to package registry for everyone'
+    end
+
+    describe "GET /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username" \
+      "/:package_channel/packages/:conan_package_reference/digest" do
+      let(:url) do
+        "/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}/packages/#{conan_package_reference}/digest"
+      end
+
+      it_behaves_like 'package download_urls endpoint'
+      it_behaves_like 'accept get request on private project with access to package registry for everyone'
+    end
+
+    describe "POST /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username" \
+      "/:package_channel/upload_urls" do
+      subject do
+        post api("/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}/upload_urls"), params: params.to_json,
+          headers: headers
+      end
+
+      it_behaves_like 'recipe upload_urls endpoint'
+    end
+
+    describe "POST /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username" \
+      "/:package_channel/packages/:conan_package_reference/upload_urls" do
+      subject do
+        post api("/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}/packages/123456789/upload_urls"),
+          params: params.to_json, headers: headers
+      end
+
+      it_behaves_like 'package upload_urls endpoint'
+    end
+
+    describe "DELETE /api/v4/projects/:id/packages/conan/v1/conans/:package_name/package_version/:package_username" \
+      "/:package_channel" do
+      subject { delete api("/projects/#{project_id}/packages/conan/v1/conans/#{recipe_path}"), headers: headers }
+
+      it_behaves_like 'delete package endpoint'
+    end
   end
 end

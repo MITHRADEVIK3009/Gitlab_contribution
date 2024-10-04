@@ -15,12 +15,6 @@ module API
           def search_project
             project
           end
-
-          def x_conan_server_capabilities_header
-            return [] unless Feature.enabled?(:conan_package_revisions_support, project)
-
-            ['revisions']
-          end
         end
 
         params do
@@ -29,41 +23,7 @@ module API
 
         resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
           namespace ':id/packages/conan/v1' do
-            desc 'Ping the Conan API' do
-              detail 'This feature was introduced in GitLab 12.2'
-              success code: 200
-              failure [
-                { code: 404, message: 'Not Found' }
-              ]
-              tags %w[conan_packages]
-            end
-
-            route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
-
-            get 'ping', urgency: :default do
-              header 'X-Conan-Server-Capabilities', x_conan_server_capabilities_header.join(',')
-            end
-
-            desc 'Search for packages' do
-              detail 'This feature was introduced in GitLab 12.4'
-              success code: 200
-              failure [
-                { code: 404, message: 'Not Found' }
-              ]
-              tags %w[conan_packages]
-            end
-
-            params do
-              requires :q, type: String, desc: 'Search query', documentation: { example: 'Hello*' }
-            end
-
-            route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
-
-            get 'conans/search', urgency: :low do
-              service = ::Packages::Conan::SearchService.new(search_project, current_user, query: params[:q]).execute
-
-              service.payload
-            end
+            include ::API::Concerns::Packages::Conan::ConanV1Endpoints
 
             params do
               requires :package_name, type: String,
@@ -81,6 +41,7 @@ module API
                 regexp: ::API::Concerns::Packages::Conan::ConanV1Endpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
                 desc: 'Package channel', documentation: { example: 'stable' }
             end
+
             namespace 'conans/:package_name/:package_version/:package_username/:package_channel',
               requirements: ::API::Concerns::Packages::Conan::ConanV1Endpoints::PACKAGE_REQUIREMENTS do
               after_validation do

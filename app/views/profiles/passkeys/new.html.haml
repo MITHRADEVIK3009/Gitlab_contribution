@@ -2,36 +2,6 @@
 - add_page_specific_style 'page_bundles/profile_two_factor_auth'
 - @force_desktop_expanded_sidebar = true
 
-
 = render ::Layouts::SettingsSectionComponent.new(page_title) do |c|
   - c.with_body do
-    #js-register-token-2fa
-
-    -# haml-lint:disable InlineJavaScript
-    %script#js-register-2fa-message{ type: "text/template" }
-      %p <%= message %>
-
-    -# haml-lint:disable InlineJavaScript
-    %script#js-register-token-2fa-setup{ type: "text/template" }
-      = render Pajamas::ButtonComponent.new(button_options: { id: 'js-setup-token-2fa-device', class: 'gl-ml-2' }) do
-        = _('Create a passkey')
-
-    -# haml-lint:disable InlineJavaScript
-    %script#js-register-token-2fa-error{ type: "text/template" }
-      %div
-        %p
-          %span <%= error_message %> (<%= error_name %>)
-        = render Pajamas::ButtonComponent.new(button_options: { id: 'js-token-2fa-try-again' }) do
-          = _("Try again?")
-
-    -# haml-lint:disable InlineJavaScript
-    %script#js-register-token-2fa-registered{ type: "text/template" }
-      = gitlab_ui_form_for :device_registration, url: profile_passkeys_path, method: :post do |f|
-        .form-group
-          = f.label :name, s_('Name'), class: 'label-bold'
-          = f.text_field :name, class: "form-control gl-form-input", required: true, placeholder: _("Laptop")
-
-          = f.hidden_field :device_response, class: 'form-control', required: true, id: "js-device-response"
-
-        .gl-mt-3
-          = f.submit s_('Finish'), pajamas_button: true
+    #js-device-registration{ data: { password_required: 'false', target_path: profile_passkeys_path } }

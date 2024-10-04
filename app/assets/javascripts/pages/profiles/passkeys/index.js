@@ -1,3 +1,3 @@
-import { mount2faRegistration } from '~/authentication/mount_2fa';
+import { initWebAuthnRegistration } from '~/authentication/webauthn/registration';
 
-mount2faRegistration();
+initWebAuthnRegistration(true);

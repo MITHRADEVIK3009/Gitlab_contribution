@@ -19,7 +19,7 @@ RSpec.describe Profiles::PasskeysController, feature_category: :system_access do
     let(:client) { WebAuthn::FakeClient.new('http://localhost', encoding: :base64) }
     let(:challenge) { Base64.strict_encode64(SecureRandom.random_bytes(32)) }
     let(:device_response) { client.create(challenge: challenge, user_verified: true).to_json }
-    let(:params) { { device_registration: { name: 'touch id', response: device_response } } }
+    let(:params) { { device_registration: { name: 'touch id', device_response: device_response } } }
     let(:subject) { post :create, params: params }
 
     before do

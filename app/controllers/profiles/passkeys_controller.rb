@@ -6,16 +6,14 @@ class Profiles::PasskeysController < Profiles::ApplicationController
   end
 
   def create
-    passkey = WebAuthn::Credential.from_create(Gitlab::Json.parse(device_registration_params[:response]))
+    passkey = Webauthn::RegisterService.new(
+      current_user,
+      device_registration_params,
+      session[:creation_challenge],
+      first_factor: true
+    ).execute
 
-    passkey.verify(session[:creation_challenge], user_verification: true)
-
-    if current_user.passkeys.create(
-        credential_xid: passkey.id,
-        name: device_registration_params[:name],
-        public_key: passkey.public_key,
-        counter: passkey.sign_count
-    )
+    if passkey.persisted?
       redirect_to profile_account_path, notice: _("Your Passkey was registered!")
     else
       setup_passkey_registration
@@ -23,11 +21,6 @@ class Profiles::PasskeysController < Profiles::ApplicationController
       flash[:notice] = _("There was an error creating your Passkey.")
       render :new
     end
-  rescue WebAuthn::Error => e
-    setup_passkey_registration
-
-    flash[:notice] = _("There was an error creating your Passkey.")
-    render :new
   ensure
     session.delete(:creation_challenge)
   end
@@ -62,6 +55,6 @@ class Profiles::PasskeysController < Profiles::ApplicationController
   end
 
   def device_registration_params
-    params.require(:device_registration).permit(:response, :name)
+    params.require(:device_registration).permit(:device_response, :name)
   end
 end

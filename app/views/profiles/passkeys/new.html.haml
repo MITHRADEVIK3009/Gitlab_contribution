@@ -31,7 +31,7 @@
           = f.label :name, s_('Name'), class: 'label-bold'
           = f.text_field :name, class: "form-control gl-form-input", required: true, placeholder: _("Laptop")
 
-          = f.hidden_field :response, class: 'form-control', required: true, id: "js-device-response"
+          = f.hidden_field :device_response, class: 'form-control', required: true, id: "js-device-response"
 
         .gl-mt-3
           = f.submit s_('Finish'), pajamas_button: true

@@ -71,7 +71,7 @@ resource :profile, only: [] do
 
     resources :webauthn_registrations, only: [:destroy]
 
-    resources :passkeys, only: [:new, :create]
+    resources :passkeys, only: [:new, :create, :destroy]
 
     resources :usage_quotas, only: [:index]
   end

@@ -32,6 +32,12 @@ class Profiles::PasskeysController < Profiles::ApplicationController
     session.delete(:creation_challenge)
   end
 
+  def destroy
+    current_user.passkeys.destroy(params[:id])
+
+    redirect_to profile_account_path, notice: _("Your Passkey was removed.")
+  end
+
   private
 
   def setup_passkey_registration

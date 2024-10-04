@@ -4,6 +4,7 @@ id = 100
 name = "cell-1"
 address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>"
 session_prefix = "cell-1"
+sequence_range = [0, 4398046511104]
 
 [[serve]]
 address = ":<%= config.gitlab_topology_service.grpc_port %>"

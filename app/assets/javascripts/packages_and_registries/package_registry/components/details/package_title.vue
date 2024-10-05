@@ -2,7 +2,6 @@
 import { GlSprintf, GlBadge, GlResizeObserverDirective, GlTooltipDirective } from '@gitlab/ui';
 import { GlBreakpointInstance } from '@gitlab/ui/dist/utils';
 import { __, s__, sprintf } from '~/locale';
-import { formatDate } from '~/lib/utils/datetime_utility';
 import PackageTags from '~/packages_and_registries/shared/components/package_tags.vue';
 import { PACKAGE_TYPE_NUGET } from '~/packages_and_registries/package_registry/constants';
 import { getPackageTypeLabel } from '~/packages_and_registries/package_registry/utils';
@@ -10,6 +9,7 @@ import MetadataItem from '~/vue_shared/components/registry/metadata_item.vue';
 import TitleArea from '~/vue_shared/components/registry/title_area.vue';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { localeDateFormat } from '~/lib/utils/datetime/locale_dateformat';
 
 export default {
   name: 'PackageTitle',
@@ -46,7 +46,7 @@ export default {
   computed: {
     packageLastDownloadedAtDisplay() {
       return sprintf(this.$options.i18n.lastDownloadedAt, {
-        dateTime: formatDate(this.packageEntity.lastDownloadedAt, 'mmm d, yyyy'),
+        dateTime: localeDateFormat.asDate.format(this.packageEntity.lastDownloadedAt),
       });
     },
     packageTypeDisplay() {

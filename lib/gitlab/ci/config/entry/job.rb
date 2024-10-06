@@ -186,9 +186,8 @@ module Gitlab
               publish: publish,
               pages: pages,
               manual_confirmation: self.manual_confirmation,
-              run: run
-              description: description_value,
-              run: run
+              run: run,
+              description: description_value
             ).compact
           end
 

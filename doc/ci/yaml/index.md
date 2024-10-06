@@ -64,7 +64,7 @@ A GitLab CI/CD pipeline configuration includes:
   | [`inherit`](#inherit)                         | Select which global defaults all jobs inherit.                                                              |
   | [`interruptible`](#interruptible)             | Defines if a job can be canceled when made redundant by a newer run.                                        |
   | [`manual_confirmation`](#manual_confirmation) | Define a custom confirmation message for a manual job.                                                      |
-  | [`description`](#description)                      | Define a description message for a job.                                                                     |
+  | [`description`](#description)                 | Set a description of a job.                                                                                 |
   | [`needs`](#needs)                             | Execute jobs earlier than the stage ordering.                                                               |
   | [`pages`](#pages)                             | Upload the result of a job to use with GitLab Pages.                                                        |
   | [`parallel`](#parallel)                       | How many instances of a job should be run in parallel.                                                      |
@@ -2183,6 +2183,25 @@ the [stage](#stages) precedence.
   [deleted](../jobs/job_artifacts.md#delete-job-log-and-artifacts), then the job fails.
 - To fetch artifacts from a job in the same stage, you must use [`needs:artifacts`](#needsartifacts).
   You should not combine `dependencies` with `needs` in the same job.
+
+### `description`
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/16481) in GitLab 17.5.
+
+Use `description` to set a description of a job, which is displayed on the job's details page.
+
+**Keyword type**: Job keyword. You can use it only as part of a job.
+
+**Possible inputs**: A string with the job's description.
+
+**Example of `description`**:
+
+```yaml
+job1:
+  script:
+    - echo "Hello world!"
+  description: "A hello world job"
+```
 
 ### `environment`
 
@@ -5769,18 +5788,6 @@ delete_job:
   when: manual
   manual_confirmation: 'Are you sure you want to delete $CI_ENVIRONMENT_SLUG?'
 ```
-
-### `description`
-
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/16481) in GitLab 17.5.
-
-Use `description` to define a description message for a job.
-
-**Keyword type**: Job keyword. You can use it only as part of a job.
-
-**Possible inputs**:
-
-- A string of description message.
 
 ## Deprecated keywords
 

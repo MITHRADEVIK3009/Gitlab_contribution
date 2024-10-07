@@ -562,7 +562,7 @@ zoekt:
   index_port_dev_2: 6081
   index_port_test: 6060
   indexer_version: main
-  version: 52a28e3f9e9ef94a44d6d58deccf49e00c8fa59f
+  version: 404b1ff8c8119ac7bba8e5b5481937eb9dd02d50
   web_port_dev_1: 6090
   web_port_dev_2: 6091
   web_port_test: 6070

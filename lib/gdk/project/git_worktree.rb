@@ -69,7 +69,7 @@ module GDK
         return true unless revision_is_default?
 
         command = %w[git pull --ff-only]
-        command << GDK.config.repositories.gitlab << GDK.config.gitlab.default_branch if gitlab_repo?
+        command << remote_name << GDK.config.gitlab.default_branch if gitlab_repo?
 
         sh = execute_command(command)
         if sh.success?
@@ -110,9 +110,9 @@ module GDK
 
       def fetch_cmd
         if gitlab_repo?
-          "git fetch --tags --prune #{GDK.config.repositories.gitlab} #{revision}"
+          "git fetch --tags --prune #{remote_name} #{revision}"
         elsif shallow_clone?
-          "git fetch --depth 1 origin #{revision}"
+          "git fetch --depth 1 #{remote_name} #{revision}"
         else
           'git fetch --all --tags --prune'
         end
@@ -143,6 +143,14 @@ module GDK
 
       def gitlab_repo?
         worktree_path.to_s == GDK.config.gitlab.dir.to_s
+      end
+
+      def remote_name
+        @remote_name ||= begin
+          sh = execute_command(%W[git config branch.#{revision}.remote])
+
+          sh.success? ? sh.read_stdout.chomp : GDK.config.repositories.gitlab
+        end
       end
     end
   end

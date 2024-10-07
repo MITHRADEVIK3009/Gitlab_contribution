@@ -152,11 +152,13 @@ RSpec.describe GDK::Project::GitWorktree do
       expect_shellout('git stash save -u', stdout: stash_result)
       expect_shellout('git rev-parse --is-shallow-repository', stdout: shallow_clone.to_s) unless expected_fetch_type == :fast
 
+      expect_shellout(%W[git config branch.#{default_branch}.remote], stdout: 'test-origin') unless expected_fetch_type == :all
+
       command = case expected_fetch_type
                 when :fast
-                  "git fetch --tags --prune https://gitlab.com/gitlab-org/gitlab.git #{revision}"
+                  "git fetch --tags --prune test-origin #{revision}"
                 when :shallow
-                  "git fetch --depth 1 origin #{revision}"
+                  "git fetch --depth 1 test-origin #{revision}"
                 when :all
                   'git fetch --all --tags --prune'
                 else
@@ -191,7 +193,7 @@ RSpec.describe GDK::Project::GitWorktree do
         if %w[master main].include?(revision)
           pull_stderr = pull_success ? '' : 'pull failed'
           command = %w[git pull --ff-only]
-          command = %W[git pull --ff-only #{GDK.config.repositories.gitlab} master] if expected_fetch_type == :fast
+          command = %w[git pull --ff-only test-origin master] if expected_fetch_type == :fast
           expect_shellout(command, success: pull_success, stderr: pull_stderr)
 
           if pull_success

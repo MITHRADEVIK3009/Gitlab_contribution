@@ -1,10 +1,14 @@
 # Example Gitlab Topology Service configuration file
+<% cell_manager = CellManager.new %>
+<% config.cells.instances.elems.each_with_index do |instance, index| %>
+<% cell_config = cell_manager.get_config_for(instance) %>
 [[cells]]
-id = 100
-name = "cell-1"
-address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>"
-session_prefix = "cell-1"
+id = "<%= (index + 1) * 100 %>"
+name = "<%= instance.name %>"
+address = "<%= cell_config.nginx? ? cell_config.nginx.__listen_address : cell_config.workhorse.__listen_address %>"
+session_prefix = "<%= (cell_config.gitlab.rails.session_store.session_cookie_token_prefix && !cell_config.gitlab.rails.session_store.session_cookie_token_prefix.empty?) ? cell_config.gitlab.rails.session_store.session_cookie_token_prefix : instance.name %>"
 sequence_range = [0, 4398046511104]
+<% end %>
 
 [[serve]]
 address = ":<%= config.gitlab_topology_service.grpc_port %>"

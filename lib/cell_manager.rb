@@ -104,6 +104,15 @@ class CellManager
     cells.any? { |cell| cell[:name] == name }
   end
 
+  def get_config_for(name)
+    dir = Pathname.new(directory_for_cell(name))
+    yml_path = dir.join('gdk.yml')
+    return unless yml_path.exist?
+
+    yml = YAML.safe_load(yml_path.read)
+    GDK::Config.new(yaml: yml)
+  end
+
   private
 
   def gdk_build(cell, port_offset)

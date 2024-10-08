@@ -244,6 +244,34 @@ RSpec.describe CellManager do
     end
   end
 
+  describe '#get_config_for' do
+    context 'with there is no cell' do
+      it 'returns nil' do
+        expect(subject.get_config_for('cell-1')).to be_nil
+      end
+    end
+
+    context 'when there is a cell' do
+      let(:cell_name) { 'cell-1' }
+      let(:yml_path) { Pathname.new(cell_dir(cell_name)).join('gdk.yml') }
+      let(:yaml_content) { { 'hostname' => "#{cell_name}.test" } }
+
+      before do
+        allow_any_instance_of(Pathname).to receive(:join).with('gdk.yml').and_return(yml_path)
+        allow(yml_path).to receive_messages(exist?: true, read: yaml_content.to_yaml)
+        allow(YAML).to receive(:safe_load).and_call_original
+      end
+
+      it 'returns valid configuration' do
+        stub_cell_exists(cell_name)
+
+        config = subject.get_config_for({ 'name' => cell_name })
+        expect(config).to be_an_instance_of(GDK::Config)
+        expect(config.hostname).to eq('cell-1.test')
+      end
+    end
+  end
+
   private
 
   def stub_cell_exists(cell_name, exists: true)

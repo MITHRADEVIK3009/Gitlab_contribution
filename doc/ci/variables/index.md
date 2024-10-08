@@ -681,15 +681,18 @@ job1:
 
 ## Use CI/CD variables in other variables
 
-You can use variables inside other variables:
+You can use variables inside other variables. You can also surround the variables with braces (`{}`) to help distinguish the variable name from the surrounding text:
 
 ```yaml
 job:
   variables:
     FLAGS: '-al'
+    DIR: 'path/to/directory'
     LS_CMD: 'ls "$FLAGS"'
+    CD_CMD: 'cd "${DIR}"'
   script:
     - 'eval "$LS_CMD"'  # Executes 'ls -al'
+    - 'eval "$CD_CMD"'  # Executes 'cd path/to/directory'
 ```
 
 ### Use the `$` character in CI/CD variables

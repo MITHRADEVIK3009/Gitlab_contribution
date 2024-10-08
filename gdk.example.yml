@@ -74,6 +74,8 @@ gdk:
   use_bash_shim: false
 geo:
   enabled: false
+  experimental:
+    allow_secondary_tests_in_primary: false
   node_name: gdk
   registry_replication:
     enabled: false

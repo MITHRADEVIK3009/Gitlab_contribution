@@ -599,6 +599,9 @@ module GDK
         bool(:enabled) { false }
         string(:primary_api_url) { 'http://localhost:5000' }
       end
+      settings :experimental do
+        bool(:allow_secondary_tests_in_primary) { false }
+      end
     end
 
     settings :cells do

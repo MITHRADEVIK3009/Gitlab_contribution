@@ -205,3 +205,14 @@ test: &test
     pool: 5
     gssencmode: disable
 <%- end -%>
+<%- if config.geo? && !config.geo.secondary? && config.geo.experimental.allow_secondary_tests_in_primary -%>
+  geo:
+    adapter: postgresql
+    encoding: unicode
+    database: gitlabhq_geo_test
+    database_tasks: true
+    host: <%= config.postgresql.host %>
+    port: <%= config.postgresql.port %>
+    pool: 5
+    gssencmode: disable
+<%- end -%>

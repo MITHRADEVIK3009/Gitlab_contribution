@@ -93,8 +93,8 @@ module Gitlab
           attribute_value(:email)
         end
 
-        def photo
-          attribute_value(:photo)
+        def image
+          attribute_value(:image)
         end
 
         def dn

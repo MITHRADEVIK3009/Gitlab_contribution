@@ -14,7 +14,7 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
         'attributes' => {
           'name' => 'cn',
           'email' => %w[mail email userPrincipalName],
-          'photo' => %w[jpegPhoto thumbnailPhoto],
+          'image' => %w[jpegPhoto thumbnailPhoto],
           'username' => username_attribute
         }
       }
@@ -161,14 +161,14 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
     end
   end
 
-  describe '#photo' do
-    context 'with default photo attribute' do
-      it 'returns the default photo value' do
+  describe '#image' do
+    context 'with default image attribute' do
+      it 'returns the default image value' do
         attr_value = 'test-photo'
         entry['thumbnailPhoto'] = attr_value
         person = described_class.new(entry, 'ldapmain')
 
-        expect(person.photo).to eq([attr_value])
+        expect(person.image).to eq([attr_value])
       end
     end
   end

@@ -107,16 +107,6 @@ registry   : level=info msg="using inmemory blob descriptor cache" go.version=go
 registry   : level=info msg="listening on [::]:5000" go.version=go1.11.2 ...
 ```
 
-Use `docker ps` to see if there is a registry container running:
-
-```shell
-$ docker ps
-
-
-CONTAINER ID        IMAGE                                                                                    COMMAND                  CREATED             STATUS              PORTS                    NAMES
-61b7b150be33        registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v2.9.1-gitlab         "/entrypoint.sh /etc…"   2 minutes ago       Up 2 minutes        0.0.0.0:5000->5000/tcp   priceless_hoover
-```
-
 Visit `$REGISTRY_HOST:$REGISTRY_PORT` (such as `registry.test:5000`) in your browser.
 Any response, even a blank page, means that the registry is probably running. If the
 registry is running, the output of `gdk tail` changes.
@@ -507,35 +497,31 @@ To switch from `docker-machine` to `docker-desktop-for-mac`, simply unset the ab
 unset DOCKER_CERT_PATH DOCKER_HOST DOCKER_MACHINE_NAME DOCKER_TLS_VERIFY
 ```
 
-### Using a Development Image of the Container Registry
+### Using a Development Version of the Container Registry
 
 To test development versions of the container registry against GDK:
 
-1. Within the [container registry](https://gitlab.com/gitlab-org/container-registry) project root, build and tag an image that includes your changes:
+1. Within the [container registry](https://gitlab.com/gitlab-org/container-registry) project root, create a branch with your changes, for example a branch called `registry_dev`.
+
+1. Under the `registry` section in your `gdk.yml` file, make sure that `version` is set to the branch name (e.g. `registry_dev`). You can do this by running `gdk config set registry.version registry_dev`.
+
+1. Reconfigure and Restart GDK:
 
    ```shell
-   docker build -t registry:dev .
-   ```
-
-1. Write the image tag in the `registry_image` file and reconfigure GDK:
-
-   ```shell
-   echo registry:dev > registry_image
    gdk reconfigure
-   ```
-
-1. Restart GDK:
-
-   ```shell
    gdk restart
    ```
 
-1. Inspect Docker to confirm that the development image of the registry is running locally:
+1. Inspect the logs to confirm that the development version of the registry is running locally:
 
    ```shell
-   docker ps
-   CONTAINER ID        IMAGE               COMMAND                  CREATED             STATUS              PORTS               NAMES
-   bc6c0efa5582        registry:dev        "registry serve /etc…"   7 seconds ago       Up 6 seconds                            romantic_nash
+   gdk tail registry
+   ```
+
+  Verify the logs have a field: `"version":"registry-dev"`:
+
+   ```plaintext
+   2024-09-26_21:36:36.51052 registry              : {"go_version":"go1.22.0","instance_id":"2b3c8aba-4214-4f97-988b-21b6043e08be","level":"info","msg":"listening on [::]:5000","time":"2024-09-26T15:36:36.510-06:00","version":"registry-dev"}
    ```
 
 ### Use local GitLab container registry with AutoDevops pipelines
@@ -628,78 +614,6 @@ Now, [pushing](#push-the-image-to-the-local-registry) an image to the Container 
 in the Rails backend.
 
 ### Troubleshooting
-
-#### Container Registry fails to start in Podman
-
-If the [container registry is failing to start](#container-registry-fails-to-start) while using Podman,
-check if the container logs contain `configuration error: open /etc/docker/registry/config.yml: permission denied`.
-If so, you can specify the `uid` and `gid` for the [`docker run -u` option](https://docs.podman.io/en/latest/markdown/podman-run.1.html#user-u-user-group)
-in your `gdk.yml`:
-
-```yaml
-registry:
-  uid: '0'
-  gid: '0'
-```
-
-WARNING:
-Using a `uid` of `0` sets the containers to run as root, which is not considered best practice.
-
-#### Container Registry fails to start
-
-The Container Registry is failing to start if you run:
-
-- `gdk tail registry`, and this shows output similar to the following:
-
-  ```plaintext
-  2022-10-28_21:41:21.24738 registry              : runit control/t: sending TERM to -18831
-  2022-10-28_21:41:21.24741 registry              : runit control/t: sending TERM to 18831
-  ```
-
-- `docker ps` repeatedly, and this occasionally and briefly shows a container, similar to the following:
-
-  ```plaintext
-  f791ddfd5a10  registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v3.49.0-
-  gitlab  /scripts/process-...  Less than a second ago  Up Less than a second ago (starting)
-  0.0.0.0:5000->5000/tcp  awesome_benz
-  ```
-
-The container error is not visible anywhere, and the container is immediately removed. To see the error in the container's logs, you must prevent the container from being immediately removed:
-
-1. Remove the `--rm` option from [the `docker run` command](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/991bfff80de158d78d48b479852398a60a4c22ee/support/docker-registry#L23).
-1. To see exactly what is being run, copy the `docker run` command and `echo` it before the `exec` line.
-1. Run `gdk start registry && gdk tail registry`.
-1. Wait until the command is outputted.
-1. To exit `gdk tail registry`, press <kbd>Control</kbd>+<kbd>C</kbd>.
-1. To stop GDK from creating containers, run `gdk stop registry`.
-
-Now you can find the container and view its logs:
-
-1. Run `docker ps -a` to find the container name.
-1. Run `docker logs <container_name>`.
-
-The output should look similar to the following:
-
-```plaintext
-$ gdk start registry && gdk tail registry
-ok: run: /Users/mkozonogitlab/Developer/gdk/services/registry: (pid 20314) 0s, normally down
-2022-10-28_21:41:21.24738 registry              : runit control/t: sending TERM to -18831
-2022-10-28_21:41:21.24741 registry              : runit control/t: sending TERM to 18831
-2022-10-28_21:46:38.72345 registry              : docker run -p 172.16.123.1:5000:5000 -u 0:0 -v /Users/mkozonogitlab/Developer/gdk/registry/config.yml:/etc/docker/registry/config.yml:ro -v /Users/mkozonogitlab/Developer/gdk/registry/storage:/var/lib/registry -v /Users/mkozonogitlab/Developer/gdk/localhost.crt:/etc/docker/registry/localhost.crt:ro -v /Users/mkozonogitlab/Developer/gdk/registry_host.crt:/etc/docker/registry/registry_host.crt:ro -v /Users/mkozonogitlab/Developer/gdk/registry_host.key:/etc/docker/registry/registry_host.key:ro registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v4.6.0-gitlab
-^C
-$ gdk stop registry
-ok: down: /Users/mkozonogitlab/Developer/gdk/services/registry: 0s
-$ docker ps -a
-CONTAINER ID  IMAGE                                                                              COMMAND               CREATED         STATUS                                PORTS                                           NAMES
-e73941e70bec  registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v4.6.0-gitlab  /scripts/process-...  24 seconds ago  Exited (1) 24 seconds ago (starting)  172.16.123.1:5000->5000/tcp                     focused_aryabhata
-$ docker logs focused_aryabhata
-configuration error: open /etc/docker/registry/config.yml: permission denied
-Usage:
-  registry serve <config> [flags]
-
-Flags:
-  -h, --help   help for serve
-```
 
 #### Missing container repositories in the UI
 

@@ -2457,10 +2457,10 @@ RSpec.describe GDK::Config do
   end
 
   describe 'registry' do
-    describe '#image' do
-      context 'when no image is specified' do
-        it 'returns the default image' do
-          expect(config.registry.image).to eq('registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v4.9.0-gitlab')
+    describe '#version' do
+      context 'when no version is specified' do
+        it 'returns the default version' do
+          expect(config.registry.version).to eq('v4.9.0-gitlab')
         end
       end
     end
@@ -2486,18 +2486,6 @@ RSpec.describe GDK::Config do
     describe '#listen_address' do
       it 'returns 127.0.0.1 by default' do
         expect(config.registry.listen_address).to eq('127.0.0.1')
-      end
-    end
-
-    describe '#uid' do
-      it 'returns an empty string' do
-        expect(config.registry.uid).to eq('')
-      end
-    end
-
-    describe '#gid' do
-      it 'returns an empty string' do
-        expect(config.registry.gid).to eq('')
       end
     end
 

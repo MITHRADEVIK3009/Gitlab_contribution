@@ -442,7 +442,6 @@ setting.
 | `webpack_port`               | `webpack.port`                         |
 | `registry_enabled`           | `registry.enabled`                     |
 | `registry_port`              | `registry.port`                        |
-| `registry_image`             | `registry.image`                       |
 | `object_store_enabled`       | `object_store.enabled`                 |
 | `object_store_port`          | `object_store.port`                    |
 | `postgresql_port`            | `postgresql.port`                      |

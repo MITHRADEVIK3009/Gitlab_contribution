@@ -102,6 +102,7 @@ module GDK
       string(:gitlab_zoekt_indexer) { 'https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git' }
       string(:omnibus_gitlab) { 'https://gitlab.com/gitlab-org/omnibus-gitlab.git' }
       string(:openbao) { 'https://github.com/openbao/openbao.git' }
+      string(:registry) { 'https://gitlab.com/gitlab-org/container-registry.git' }
       string(:zoekt) { 'https://github.com/sourcegraph/zoekt.git' }
       string(:duo_workflow_service) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git' }
       string(:duo_workflow_executor) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor.git' }
@@ -397,6 +398,7 @@ module GDK
     end
 
     settings :registry do
+      bool(:auto_update) { true }
       bool(:enabled) { read!('registry_enabled') || false }
       string(:host) { config.hostname }
       string(:listen_address) { config.listen_address }
@@ -406,19 +408,13 @@ module GDK
 
       string(:__listen) { "#{host}:#{port}" }
 
-      string :image do
-        read!('registry_image') ||
-          'registry.gitlab.com/gitlab-org/build/cng/gitlab-container-registry:v4.9.0-gitlab'
-      end
-
       bool(:self_signed) { false }
       bool(:auth_enabled) { true }
 
-      string(:uid) { '' }
-      string(:gid) { '' }
-
       bool(:compatibility_schema1_enabled) { false }
       bool(:notifications_enabled) { false }
+
+      string(:version) { 'v4.9.0-gitlab' }
     end
 
     settings :object_store do

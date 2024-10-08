@@ -73,6 +73,7 @@ compile:gitaly:
     - cd gitaly
     - git checkout $GITALY_SERVER_VERSION
     - mkdir -p build/{darwin-arm64,linux-amd64}
+    - asdf plugin add markdownlint-cli2 https://github.com/paulo-ferraz-oliveira/asdf-markdownlint-cli2.git
     - asdf install
     - GOOS=darwin GOARCH=arm64 make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
     - mv _build/bin/* build/darwin-arm64

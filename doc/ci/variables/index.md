@@ -689,10 +689,10 @@ job:
     FLAGS: '-al'
     DIR: 'path/to/directory'
     LS_CMD: 'ls "$FLAGS"'
-    CD_CMD: 'cd "${DIR}"'
+    CD_CMD: 'cd "${DIR}_files"'
   script:
     - 'eval "$LS_CMD"'  # Executes 'ls -al'
-    - 'eval "$CD_CMD"'  # Executes 'cd path/to/directory'
+    - 'eval "$CD_CMD"'  # Executes 'cd path/to/directory_files'
 ```
 
 ### Use the `$` character in CI/CD variables

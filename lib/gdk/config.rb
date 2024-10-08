@@ -637,7 +637,7 @@ module GDK
     settings :zoekt do
       bool(:enabled) { false }
       bool(:auto_update) { true }
-      string(:version) { '52a28e3f9e9ef94a44d6d58deccf49e00c8fa59f' }
+      string(:version) { '404b1ff8c8119ac7bba8e5b5481937eb9dd02d50' }
       port(:web_port_test, 'zoekt-webserver-test')
       port(:web_port_dev_1, 'zoekt-webserver-development-1')
       port(:web_port_dev_2, 'zoekt-webserver-development-2')

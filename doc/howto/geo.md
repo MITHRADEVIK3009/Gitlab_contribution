@@ -64,10 +64,25 @@ Please visit [GitLab Geo - Advanced Installation](geo/advanced_installation.md).
 
 ### On a primary
 
-To validate primary and secondary behavior, you must
-run the tests on both the primary and secondary GDK installations.
+To run secondary-site tests on your primary GDK, you must configure the Geo
+tracking test database connection in the **primary** GDK by running:
 
-Only the secondary site has a tracking database.
+```shell
+gdk config set geo.experimental.allow_secondary_tests_in_primary true
+gdk reconfigure
+```
+
+GDK should then automatically create the test Geo tracking database, and you
+should be able to run tests which require this database.
+
+If you want to manually run a Rails DB task on the test Geo tracking
+database in your primary GDK, then you must specify `RAILS_ENV=test`, because a
+Geo tracking database connection is configured in `database.yml` in `test` but
+not in `development`. For example,
+`RAILS_ENV=test bin/rails db:test:prepare:geo` works, but
+`bin/rails db:test:prepare:geo` fails with
+`Don't know how to build task 'db:test:prepare:geo'`, since
+`RAILS_ENV=development` is implied.
 
 ### On a secondary
 

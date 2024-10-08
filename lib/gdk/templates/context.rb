@@ -16,7 +16,7 @@ module GDK
       #
       # @return [String] root path
       def gdk_root
-        GDK.root
+        config.gdk_root
       end
 
       # Return config data structure

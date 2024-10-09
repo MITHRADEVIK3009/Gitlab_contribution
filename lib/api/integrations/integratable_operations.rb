@@ -77,16 +77,16 @@ module API
 
             render_api_error!('400 Integration not available', 400) if integration.nil?
 
-            if integration.new_record?
-              render_api_error!("You cannot create the #{integration.class.title} integration from the API", 422)
-            end
-
             manual_or_special = integration&.manual_activation? ||
               integration.is_a?(::Integrations::Prometheus) ||
               integration.is_a?(::Integrations::JiraCloudApp) ||
               integration.is_a?(::Integrations::GitlabSlackApplication)
 
-            params.delete(:active) if manual_or_special
+            if integration.new_record? && manual_or_special
+              params.delete(:active) if manual_or_special
+            else
+              render_api_error!("You cannot create the #{integration.class.title} integration from the API", 422)
+            end
 
             result = ::Integrations::UpdateService.new(
               current_user: current_user, integration: integration, attributes: params

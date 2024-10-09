@@ -172,7 +172,7 @@ Gitlab/FeatureFlagWithoutActor:
     - 'lib/api/features.rb'
     - 'lib/api/helpers/internal_helpers.rb'
     - 'lib/api/helpers/packages/dependency_proxy_helpers.rb'
-    - 'lib/api/integrations.rb'
+    - 'lib/api/integrations/integratable_operations.rb'
     - 'lib/api/internal/base.rb'
     - 'lib/api/markdown.rb'
     - 'lib/api/pagination_params.rb'

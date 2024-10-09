@@ -67,7 +67,7 @@ module API
             end
           end
           put("#{configuration[:path]}/#{slug}") do
-            if slug == "git-guardian" && Feature.disabled?(:git_guardian_integration) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- we don't need an actor here
+            if slug == "git-guardian" && Feature.disabled?(:git_guardian_integration)
               render_api_error!('GitGuardian feature is disabled', 400)
             end
 
@@ -116,7 +116,7 @@ module API
             desc: 'The name of the integration'
         end
         delete("#{configuration[:path]}/:slug") do
-          if params[:slug] == "git-guardian" && Feature.disabled?(:git_guardian_integration) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- we don't need an actor here
+          if params[:slug] == "git-guardian" && Feature.disabled?(:git_guardian_integration)
             render_api_error!('GitGuardian feature is disabled', 400)
           end
 

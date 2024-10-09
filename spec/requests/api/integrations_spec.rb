@@ -31,7 +31,7 @@ RSpec.describe API::Integrations, feature_category: :integrations do
 
   let_it_be(:group_integrations_map) do
     available_integration_names.index_with do |name|
-      create(integration_factory(name), :inactive, group: group, project: nil)
+      create(integration_factory(name), :group, :inactive, group: group)
     end
   end
 

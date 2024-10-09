@@ -46,7 +46,7 @@ module API
     end
 
     # The API officially documents only the `:id/integrations` API paths.
-    # We support the older `id:/services` path for backwards-compatibility in API V4.
+    # We support the older `id:/services` path for project integrations for backwards-compatibility in API V4.
     # The support for `:id/services` can be dropped if we create an API V5.
     [':id/services', ':id/integrations'].each do |path|
       params do

@@ -14,8 +14,8 @@ RSpec.describe 'Database schema',
   let(:tables) { connection.tables }
   let(:columns_name_with_jsonb) { retrieve_columns_name_with_jsonb }
 
-  before do
-    ignored_indexes_on_fks = {
+  let(:ignored_indexes_on_fks) do
+    {
       ai_testing_terms_acceptances: %w[user_id], # testing terms only have 1 entry, and if the user is deleted the record should remain
       ci_build_trace_metadata: [%w[partition_id build_id], %w[partition_id trace_artifact_id]], # the index on build_id is enough
       ci_builds: [%w[partition_id stage_id], %w[partition_id execution_config_id], %w[auto_canceled_by_partition_id auto_canceled_by_id], %w[upstream_pipeline_partition_id upstream_pipeline_id], %w[partition_id commit_id]], # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142804#note_1745483081
@@ -47,22 +47,22 @@ RSpec.describe 'Database schema',
       users: [%w[accepted_term_id]],
       subscription_add_on_purchases: [["subscription_add_on_id"]] # index handled via composite index with namespace_id
     }.with_indifferent_access.freeze
+  end
 
-    stub_const('IGNORED_INDEXES_ON_FKS', ignored_indexes_on_fks)
-
-    # If splitting FK and table removal into two MRs as suggested in the docs, use this constant in the initial FK removal MR.
-    # In the subsequent table removal MR, remove the entries.
-    # See: https://docs.gitlab.com/ee/development/migration_style_guide.html#dropping-a-database-table
-    removed_fks = {
+  # If splitting FK and table removal into two MRs as suggested in the docs, use this constant in the initial FK removal MR.
+  # In the subsequent table removal MR, remove the entries.
+  # See: https://docs.gitlab.com/ee/development/migration_style_guide.html#dropping-a-database-table
+  let(:removed_fks) do
+    {
       # example_table: %w[example_column]
       alert_management_alerts: %w[prometheus_alert_id]
     }.with_indifferent_access.freeze
+  end
 
-    stub_const('REMOVED_FKS', removed_fks)
-
-    # List of columns historically missing a FK, don't add more columns
-    # See: https://docs.gitlab.com/ee/development/database/foreign_keys.html#naming-foreign-keys
-    ignored_fk_columns = {
+  # List of columns historically missing a FK, don't add more columns
+  # See: https://docs.gitlab.com/ee/development/database/foreign_keys.html#naming-foreign-keys
+  let(:ignored_fk_columns) do
+    {
       abuse_reports: %w[reporter_id user_id],
       abuse_report_notes: %w[discussion_id],
       ai_code_suggestion_events: %w[user_id],
@@ -236,8 +236,6 @@ RSpec.describe 'Database schema',
       workspaces_agent_config_versions: %w[item_id], # polymorphic associations
       work_item_types: %w[correct_id] # temporary column that is not a foreign key
     }.with_indifferent_access.freeze
-
-    stub_const('IGNORED_FK_COLUMNS', ignored_fk_columns)
   end
 
   context 'for table' do
@@ -349,9 +347,9 @@ RSpec.describe 'Database schema',
   end
 
   context 'for enums', :eager_load do
-    before do
-      # These pre-existing enums have limits > 2 bytes
-      ignored_limit_enums = {
+    # These pre-existing enums have limits > 2 bytes
+    let(:ignored_limit_enums) do
+      {
         'Analytics::CycleAnalytics::Stage' => %w[start_event_identifier end_event_identifier],
         'Ci::Bridge' => %w[failure_reason],
         'Ci::Build' => %w[failure_reason],
@@ -375,8 +373,6 @@ RSpec.describe 'Database schema',
         'User' => %w[layout dashboard project_view],
         'Users::Callout' => %w[feature_name]
       }.freeze
-
-      stub_const('IGNORED_LIMIT_ENUMS', ignored_limit_enums)
     end
 
     # skip model if it is an abstract class as it would not have an associated DB table
@@ -394,9 +390,9 @@ RSpec.describe 'Database schema',
 
   # We are skipping GEO models for now as it adds up complexity
   describe 'for jsonb columns' do
-    before do
-      # These pre-existing columns does not use a schema validation yet
-      ignored_jsonb_columns = {
+    # These pre-existing columns does not use a schema validation yet
+    let(:ignored_jsonb_columns) do
+      {
         "ApplicationSetting" => %w[repository_storages_weighted],
         "AlertManagement::Alert" => %w[payload],
         "Ci::BuildMetadata" => %w[config_options config_variables],
@@ -415,8 +411,6 @@ RSpec.describe 'Database schema',
         "Ai::DuoWorkflows::Checkpoint" => %w[checkpoint metadata], # https://gitlab.com/gitlab-org/gitlab/-/issues/468632
         "RemoteDevelopment::WorkspacesAgentConfigVersion" => %w[object object_changes] # Managed by paper_trail gem
       }.freeze
-
-      stub_const('IGNORED_JSONB_COLUMNS', ignored_jsonb_columns)
     end
 
     it 'uses json schema validator', :eager_load do
@@ -560,19 +554,19 @@ RSpec.describe 'Database schema',
   end
 
   def ignored_fk_columns(table)
-    REMOVED_FKS.merge(IGNORED_FK_COLUMNS).fetch(table, [])
+    removed_fks.merge(ignored_fk_columns).fetch(table, [])
   end
 
   def ignored_index_columns(table)
-    IGNORED_INDEXES_ON_FKS.fetch(table, [])
+    ignored_indexes_on_fks.fetch(table, [])
   end
 
   def ignored_limit_enums(model)
-    IGNORED_LIMIT_ENUMS.fetch(model, [])
+    ignored_limit_enums.fetch(model, [])
   end
 
   def ignored_jsonb_columns(model)
-    IGNORED_JSONB_COLUMNS.fetch(model, [])
+    ignored_jsonb_columns.fetch(model, [])
   end
 
   def ignored_indexes

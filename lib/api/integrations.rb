@@ -46,7 +46,7 @@ module API
     end
 
     # The API officially documents only the `:id/integrations` API paths.
-    # We support the older `id:/services` path for backwards-compatibility in API V4.
+    # We support the older `id:/services` path for project integrations for backwards-compatibility in API V4.
     # The support for `:id/services` can be dropped if we create an API V5.
     [':id/services', ':id/integrations'].each do |path|
       params do
@@ -114,6 +114,10 @@ module API
 
     # New API endpoints should use the `:id/integrations` path exclusively.
     ':id/integrations'.tap do |path|
+      params do
+        requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the group'
+      end
+
       resource :groups, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
         before { authenticate! }
         before { authorize_admin_group }

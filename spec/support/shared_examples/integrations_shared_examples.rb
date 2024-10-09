@@ -4,7 +4,8 @@ RSpec.shared_examples 'set up an integration' do |endpoint:, integration:|
   include_context 'with integration'
 
   let(:integration_attrs) { attributes_for(integration_factory).without(:active, :type) }
-  let(:url) { api("/projects/#{project.id}/#{endpoint}/#{dashed_integration}", user) }
+  let(:target_project) { project }
+  let(:url) { api("/projects/#{target_project.id}/#{endpoint}/#{dashed_integration}", user) }
 
   subject(:request) { put url, params: integration_attrs }
 
@@ -55,6 +56,36 @@ RSpec.shared_examples 'set up an integration' do |endpoint:, integration:|
     put url, params: integration_attrs
 
     expect(response).to have_gitlab_http_status(expected_code)
+  end
+
+  context 'when the integration does not exist' do
+    let_it_be(:fresh_project) { create(:project, creator_id: user.id, namespace: user.namespace) }
+    let(:target_project) { fresh_project }
+
+    it "creates #{integration} and returns the correct fields" do
+      initial_count = target_project.integrations.by_name(integration).count
+      expect(initial_count).to eq(0)
+
+      request
+
+      current_integration = target_project.integrations.by_name(integration).first
+      manual_or_special = current_integration&.manual_activation? ||
+        current_integration.is_a?(::Integrations::Prometheus)
+      delta = manual_or_special ? 1 : 0
+
+      expect(target_project.integrations.by_name(integration).count).to eq(initial_count + delta)
+
+      if manual_or_special
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['slug']).to eq(dashed_integration)
+
+        expect(current_integration).to have_attributes(integration_attrs)
+        expect(json_response['properties'].keys).to match_array(current_integration.api_field_names)
+        expect(json_response['properties'].keys).not_to include(*current_integration.secret_fields)
+      else
+        expect(response).to have_gitlab_http_status(:unprocessable_entity)
+      end
+    end
   end
 
   context 'when an integration is disabled' do
@@ -199,8 +230,8 @@ RSpec.shared_examples 'set up a group integration' do |endpoint:, integration:|
   include_context 'with integration'
 
   let(:integration_attrs) { attributes_for(integration_factory, :group).without(:active, :type) }
-  let(:url) { api("/groups/#{group.id}/#{endpoint}/#{dashed_integration}", user) }
-
+  let(:target_group) { group }
+  let(:url) { api("/groups/#{target_group.id}/#{endpoint}/#{dashed_integration}", user) }
   subject(:request) { put url, params: integration_attrs }
 
   before do
@@ -250,6 +281,40 @@ RSpec.shared_examples 'set up a group integration' do |endpoint:, integration:|
     put url, params: integration_attrs
 
     expect(response).to have_gitlab_http_status(expected_code)
+  end
+
+  context 'when the integration does not exist' do
+    let_it_be(:fresh_group) do
+      create(:group).tap do |g|
+        g.add_owner(user)
+      end
+    end
+
+    let(:target_group) { fresh_group }
+
+    it "creates #{integration} and returns the correct fields" do
+      initial_count = target_group.integrations.by_name(integration).count
+      expect(initial_count).to eq(0)
+
+      request
+
+      current_integration = target_group.integrations.by_name(integration).first
+      manual_or_special = current_integration&.manual_activation? ||
+        current_integration.is_a?(::Integrations::Prometheus)
+      delta = manual_or_special ? 1 : 0
+
+      expect(target_group.integrations.by_name(integration).count).to eq(initial_count + delta)
+
+      if manual_or_special
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['slug']).to eq(dashed_integration)
+        expect(current_integration).to have_attributes(integration_attrs)
+        expect(json_response['properties'].keys).to match_array(current_integration.api_field_names)
+        expect(json_response['properties'].keys).not_to include(*current_integration.secret_fields)
+      else
+        expect(response).to have_gitlab_http_status(:unprocessable_entity)
+      end
+    end
   end
 
   context 'when an integration is disabled' do

@@ -30,7 +30,7 @@ module API
 
         desc 'List all active integrations' do
           detail "Get a list of all active integrations."
-          success Entities::ProjectIntegrationBasic
+          success Entities::IntegrationBasic
           failure [
             { code: 401, message: 'Unauthorized' },
             { code: 404, message: 'Not found' }
@@ -42,13 +42,13 @@ module API
         get(configuration[:path]) do
           integrations = parent_resource.integrations.active
 
-          present integrations, with: Entities::ProjectIntegrationBasic
+          present integrations, with: Entities::IntegrationBasic
         end
 
         INTEGRATIONS.each do |slug, settings|
           desc "Create/Edit #{slug.titleize} integration" do
             detail "Set #{slug.titleize} integration."
-            success Entities::ProjectIntegrationBasic
+            success Entities::IntegrationBasic
             failure [
               { code: 400, message: 'Bad request' },
               { code: 401, message: 'Unauthorized' },
@@ -67,7 +67,7 @@ module API
             end
           end
           put("#{configuration[:path]}/#{slug}") do
-            if slug == "git-guardian" && Feature.disabled?(:git_guardian_integration) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- we don't need an actor here
+            if slug == "git-guardian" && Feature.disabled?(:git_guardian_integration)
               render_api_error!('GitGuardian feature is disabled', 400)
             end
 
@@ -77,23 +77,22 @@ module API
 
             render_api_error!('400 Integration not available', 400) if integration.nil?
 
-            if integration.new_record?
-              render_api_error!("You cannot create the #{integration.class.title} integration from the API", 422)
+            manual_or_special = integration&.manual_activation? || integration.is_a?(::Integrations::Prometheus)
+
+            unless manual_or_special
+              if integration.new_record?
+                render_api_error!("You cannot create the #{integration.class.title} integration from the API", 422)
+              end
+
+              params.delete(:active)
             end
-
-            manual_or_special = integration&.manual_activation? ||
-              integration.is_a?(::Integrations::Prometheus) ||
-              integration.is_a?(::Integrations::JiraCloudApp) ||
-              integration.is_a?(::Integrations::GitlabSlackApplication)
-
-            params.delete(:active) if manual_or_special
 
             result = ::Integrations::UpdateService.new(
               current_user: current_user, integration: integration, attributes: params
             ).execute
 
             if result.success?
-              present integration, with: Entities::ProjectIntegration
+              present integration, with: Entities::Integration
             else
               message = result.message || '400 Bad Request'
               render_api_error!(message, 400)
@@ -116,7 +115,7 @@ module API
             desc: 'The name of the integration'
         end
         delete("#{configuration[:path]}/:slug") do
-          if params[:slug] == "git-guardian" && Feature.disabled?(:git_guardian_integration) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- we don't need an actor here
+          if params[:slug] == "git-guardian" && Feature.disabled?(:git_guardian_integration)
             render_api_error!('GitGuardian feature is disabled', 400)
           end
 
@@ -150,7 +149,7 @@ module API
 
         desc "Get an integration settings" do
           detail "Get the integration settings."
-          success Entities::ProjectIntegration
+          success Entities::Integration
           failure [
             { code: 400, message: 'Bad request' },
             { code: 401, message: 'Unauthorized' },
@@ -168,7 +167,7 @@ module API
 
           not_found!('Integration') unless integration&.persisted?
 
-          present integration, with: Entities::ProjectIntegration
+          present integration, with: Entities::Integration
         end
       end
     end

@@ -9,6 +9,11 @@ RSpec.describe API::Integrations, feature_category: :integrations do
   let_it_be(:user2) { create(:user) }
   let_it_be_with_reload(:project) { create(:project, namespace: user.namespace) }
   let_it_be(:project2) { create(:project, creator_id: user.id, namespace: user.namespace) }
+  let_it_be(:group, reload: true) do
+    create(:group).tap do |g|
+      g.add_owner(user)
+    end
+  end
 
   let_it_be(:available_integration_names) do
     Integration::EE_PROJECT_LEVEL_ONLY_INTEGRATION_NAMES.union(Integration::GOOGLE_CLOUD_PLATFORM_INTEGRATION_NAMES)

@@ -26,12 +26,14 @@ RSpec.describe API::Integrations, feature_category: :integrations do
   let_it_be(:project2) { create(:project, creator_id: user.id, namespace: user.namespace) }
 
   let_it_be(:group, reload: true) do
-    create(:group, :public)
+    create(:group).tap do |g|
+      g.add_owner(user)
+    end
   end
 
   let_it_be(:group_integrations_map) do
     available_integration_names.index_with do |name|
-      create(integration_factory(name), :inactive, group: group, project: nil)
+      create(integration_factory(name), :group, :inactive, group: group)
     end
   end
 

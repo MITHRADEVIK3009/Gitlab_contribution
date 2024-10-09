@@ -30,7 +30,7 @@ module API
 
         desc 'List all active integrations' do
           detail "Get a list of all active integrations."
-          success Entities::ProjectIntegrationBasic
+          success Entities::IntegrationBasic
           failure [
             { code: 401, message: 'Unauthorized' },
             { code: 404, message: 'Not found' }
@@ -42,13 +42,13 @@ module API
         get(configuration[:path]) do
           integrations = parent_resource.integrations.active
 
-          present integrations, with: Entities::ProjectIntegrationBasic
+          present integrations, with: Entities::IntegrationBasic
         end
 
         INTEGRATIONS.each do |slug, settings|
           desc "Create/Edit #{slug.titleize} integration" do
             detail "Set #{slug.titleize} integration."
-            success Entities::ProjectIntegrationBasic
+            success Entities::IntegrationBasic
             failure [
               { code: 400, message: 'Bad request' },
               { code: 401, message: 'Unauthorized' },
@@ -93,7 +93,7 @@ module API
             ).execute
 
             if result.success?
-              present integration, with: Entities::ProjectIntegration
+              present integration, with: Entities::Integration
             else
               message = result.message || '400 Bad Request'
               render_api_error!(message, 400)
@@ -150,7 +150,7 @@ module API
 
         desc "Get an integration settings" do
           detail "Get the integration settings."
-          success Entities::ProjectIntegration
+          success Entities::Integration
           failure [
             { code: 400, message: 'Bad request' },
             { code: 401, message: 'Unauthorized' },
@@ -168,7 +168,7 @@ module API
 
           not_found!('Integration') unless integration&.persisted?
 
-          present integration, with: Entities::ProjectIntegration
+          present integration, with: Entities::Integration
         end
       end
     end

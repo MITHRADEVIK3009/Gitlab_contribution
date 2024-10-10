@@ -143,7 +143,7 @@ module EE
           ::Types::ComplianceManagement::MergeRequests::ComplianceViolationType.connection_type,
           null: true,
           description: 'Compliance violations reported on merge requests merged within the group.',
-          resolver: ::Resolvers::ComplianceManagement::MergeRequests::ComplianceViolationResolver,
+          resolver: ::Resolvers::ComplianceManagement::MergeRequests::GroupComplianceViolationResolver,
           authorize: :read_compliance_violations_report
 
         field :allow_stale_runner_pruning,
@@ -197,6 +197,12 @@ module EE
           extras: [:lookahead],
           alpha: { milestone: '16.11' }
 
+        field :ai_usage_data,
+          ::Types::Analytics::AiUsage::AiUsageDataType,
+          description: 'AI-related data.',
+          resolver_method: :object,
+          alpha: { milestone: '17.5' }
+
         field :project_compliance_standards_adherence,
           ::Types::Projects::ComplianceStandards::AdherenceType.connection_type,
           null: true,
@@ -242,7 +248,7 @@ module EE
           alpha: { milestone: '17.4' }
 
         field :pending_members,
-          ::Types::PendingGroupMemberType.connection_type,
+          ::Types::Members::PendingMemberInterface.connection_type,
           null: true,
           description: 'A pending membership of a user within this group.',
           resolver: Resolvers::PendingGroupMembersResolver,

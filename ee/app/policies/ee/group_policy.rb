@@ -218,6 +218,14 @@ module EE
         ::Gitlab::Saas.feature_available?(:google_cloud_support)
       end
 
+      condition(:allow_top_level_group_owners_to_create_service_accounts, scope: :global) do
+        if ::Feature.enabled?(:allow_top_level_group_owners_to_create_service_accounts, @user)
+          ::Gitlab::CurrentSettings.current_application_settings.allow_top_level_group_owners_to_create_service_accounts?
+        else
+          is_gitlab_com?
+        end
+      end
+
       MemberRole.all_customizable_group_permissions.each do |ability|
         desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
         condition("custom_role_enables_#{ability}".to_sym) do
@@ -263,6 +271,13 @@ module EE
 
       condition(:default_roles_assignees_allowed, scope: :subject) do
         @subject.root_ancestor.licensed_feature_available?(:default_roles_assignees)
+      end
+
+      condition(:resolve_vulnerability_allowed) do
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :resolve_vulnerability
+        ).allowed?
       end
 
       rule { user_banned_from_namespace }.prevent_all
@@ -481,7 +496,7 @@ module EE
         prevent :admin_group_member
       end
 
-      rule { service_accounts_available & ~has_parent & (admin | (is_gitlab_com & owner)) }.policy do
+      rule { service_accounts_available & ~has_parent & (admin | (allow_top_level_group_owners_to_create_service_accounts & owner)) }.policy do
         enable :create_service_account
         enable :delete_service_account
       end
@@ -624,6 +639,10 @@ module EE
         enable :read_group_security_dashboard
         enable :create_vulnerability_export
         enable :read_security_resource
+      end
+
+      rule { can?(:read_security_resource) & resolve_vulnerability_allowed }.policy do
+        enable :resolve_vulnerability_with_ai
       end
 
       rule { custom_role_enables_manage_merge_request_settings }.policy do

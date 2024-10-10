@@ -138,12 +138,14 @@ module EE
           updating_name_disabled_for_users
           maven_package_requests_forwarding
           npm_package_requests_forwarding
+          pre_receive_secret_detection_enabled
           pypi_package_requests_forwarding
           maintenance_mode
           maintenance_mode_message
           globally_allowed_ips
           service_access_tokens_expiration_enforced
           disabled_direct_code_suggestions
+          allow_top_level_group_owners_to_create_service_accounts
         ]
     end
 

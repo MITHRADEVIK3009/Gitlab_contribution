@@ -25,6 +25,12 @@ module EE
 
       condition(:compliance_framework_available) { @subject.feature_available?(:compliance_framework, @user) }
 
+      with_scope :subject
+      condition(:project_level_compliance_dashboard_enabled) { @subject.feature_available?(:project_level_compliance_dashboard) }
+
+      with_scope :subject
+      condition(:project_level_compliance_violations_report_enabled) { @subject.feature_available?(:project_level_compliance_violations_report) }
+
       with_scope :global
       condition(:is_development) { Rails.env.development? }
 
@@ -101,7 +107,8 @@ module EE
 
       condition(:security_scans_api_enabled, scope: :subject) do
         # We check the service name to determine if the backend is globally available
-        security_scans_service.name == :sast &&
+        # We use free_access? to check that the backend is globally availabile
+        security_scans_service.free_access? &&
           @subject.licensed_feature_available?(:security_scans_api)
       end
 
@@ -733,6 +740,14 @@ module EE
 
       rule { compliance_framework_available & can?(:owner_access) }.enable :admin_compliance_framework
 
+      rule { (admin | owner | auditor) & project_level_compliance_dashboard_enabled }.policy do
+        enable :read_compliance_dashboard
+      end
+
+      rule { (admin | owner | auditor) & project_level_compliance_violations_report_enabled }.policy do
+        enable :read_compliance_violations_report
+      end
+
       rule { status_page_available & can?(:owner_access) }.enable :mark_issue_for_publication
       rule { status_page_available & can?(:developer_access) }.enable :publish_status_page
 
@@ -793,7 +808,12 @@ module EE
       end
 
       rule { custom_role_enables_admin_compliance_framework & compliance_framework_available }.policy do
+        enable :read_compliance_dashboard
         enable :admin_compliance_framework
+      end
+
+      rule { custom_role_enables_admin_compliance_framework & project_level_compliance_violations_report_enabled }.policy do
+        enable :read_compliance_violations_report
       end
 
       rule { custom_role_enables_manage_deploy_tokens }.policy do
@@ -954,7 +974,7 @@ module EE
 
       with_scope :subject
       condition(:duo_workflow_available) do
-        @subject.namespace&.licensed_feature_available?(:ai_workflows)
+        ::Gitlab::Llm::StageCheck.available?(@subject, :duo_workflow)
       end
 
       rule { duo_workflow_enabled & duo_workflow_available & can?(:developer_access) }.policy do

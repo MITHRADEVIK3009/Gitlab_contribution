@@ -56,6 +56,13 @@ module EE
           description: 'Compliance frameworks associated with the project.',
           null: true
 
+        field :merge_request_violations,
+          ::Types::ComplianceManagement::MergeRequests::ComplianceViolationType.connection_type,
+          null: true,
+          description: 'Compliance violations reported on merge requests merged within the project.',
+          resolver: ::Resolvers::ComplianceManagement::MergeRequests::ProjectComplianceViolationResolver,
+          authorize: :read_compliance_violations_report
+
         field :security_dashboard_path, GraphQL::Types::String,
           description: "Path to project's security dashboard.",
           null: true
@@ -252,6 +259,12 @@ module EE
           resolver: ::Resolvers::Analytics::AiMetrics::NamespaceMetricsResolver,
           extras: [:lookahead],
           alpha: { milestone: '16.11' }
+
+        field :ai_usage_data,
+          ::Types::Analytics::AiUsage::AiUsageDataType,
+          description: 'AI-related data.',
+          resolver_method: :object,
+          alpha: { milestone: '17.5' }
 
         field :security_training_urls,
           [::Types::Security::TrainingUrlType],

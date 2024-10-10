@@ -202,16 +202,22 @@ module Gitlab
 
           def step_params
             {
-              prompt: user_input,
-              options: {
-                chat_history: conversation,
-                context: current_resource_params,
-                current_file: current_file_params,
-                additional_context: context.additional_context
-              },
+              messages: messages,
               model_metadata: model_metadata_params,
               unavailable_resources: unavailable_resources_params
             }
+          end
+
+          def messages
+            conversation.append(
+              {
+                role: "user",
+                content: user_input,
+                context: current_resource_params,
+                current_file: current_file_params,
+                additional_context: context.additional_context
+              }
+            )
           end
 
           def get_tool_class(tool)
@@ -223,7 +229,7 @@ module Gitlab
               log_error(message: "Failed to find a tool in GitLab Rails",
                 event_name: 'tool_not_find',
                 ai_component: 'duo_chat',
-                tool_name: tool_name)
+                tool_name: tool)
               raise ToolNotFoundError, tool: tool_name
             end
 
@@ -231,11 +237,7 @@ module Gitlab
           end
 
           def unavailable_resources_params
-            resources = %w[Pipelines Vulnerabilities]
-            resources << 'Merge Requests' unless Feature.enabled?(:ai_merge_request_reader_for_chat,
-              context.current_user)
-
-            resources
+            %w[Pipelines Vulnerabilities]
           end
 
           attr_reader :stream_response_handler

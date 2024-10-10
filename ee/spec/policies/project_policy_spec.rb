@@ -1837,6 +1837,62 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     it_behaves_like 'prevents CI cancellation ability'
   end
 
+  describe 'project level compliance features' do
+    shared_examples 'project level compliance feature' do |feature, permission|
+      context 'when enabled' do
+        before do
+          stub_licensed_features({ feature => true })
+        end
+
+        context 'when user is eligible for access' do
+          where(role: %w[owner auditor])
+
+          with_them do
+            let(:current_user) { public_send(role) }
+
+            it { is_expected.to be_allowed(permission) }
+          end
+        end
+
+        context 'allows admin', :enable_admin_mode do
+          let(:current_user) { admin }
+
+          it { is_expected.to be_allowed(permission) }
+        end
+      end
+
+      context 'when disabled' do
+        before do
+          stub_licensed_features({ feature => false })
+        end
+
+        context 'when user is eligible for access' do
+          where(role: %w[owner auditor])
+
+          with_them do
+            let(:current_user) { public_send(role) }
+
+            it { is_expected.to be_disallowed(permission) }
+          end
+        end
+
+        context 'disallows admin', :enable_admin_mode do
+          let(:current_user) { admin }
+
+          it { is_expected.to be_disallowed(permission) }
+        end
+      end
+    end
+
+    describe 'project level compliance dashboard' do
+      it_behaves_like 'project level compliance feature', :project_level_compliance_dashboard, :read_compliance_dashboard
+    end
+
+    describe 'group level compliance violations report' do
+      it_behaves_like 'project level compliance feature', :project_level_compliance_violations_report, :read_compliance_violations_report
+    end
+  end
+
   describe ':compliance_framework_available' do
     let(:policy) { :admin_compliance_framework }
 
@@ -4150,7 +4206,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   describe 'duo_workflow' do
     let(:project) { public_project_in_group }
 
-    where(:duo_workflow_feature_flag, :duo_workflow_license, :current_user, :match_expected_result) do
+    where(:duo_workflow_feature_flag, :stage_check_available, :current_user, :match_expected_result) do
       true  | true  | ref(:owner)      | be_allowed(:duo_workflow)
       true  | true  | ref(:maintainer) | be_allowed(:duo_workflow)
       true  | true  | ref(:developer)  | be_allowed(:duo_workflow)
@@ -4176,7 +4232,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     with_them do
       before do
         stub_feature_flags(duo_workflow: duo_workflow_feature_flag)
-        stub_licensed_features(ai_workflows: duo_workflow_license)
+        allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(stage_check_available)
       end
 
       it { is_expected.to match_expected_result }
@@ -4310,16 +4366,16 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
 
     context 'when feature is enabled' do
-      where(:service_name_is_sast, :current_user, :allowed) do
+      where(:free_access, :current_user, :allowed) do
         true  | ref(:owner)      | true
         true  | ref(:maintainer) | true
         true  | ref(:developer)  | true
         true  | ref(:guest)      | false
         true  | ref(:reporter)   | false
         true  | ref(:non_member) | false
-        false | ref(:owner) | false
+        false | ref(:owner)      | false
         false | ref(:maintainer) | false
-        false | ref(:developer) | false
+        false | ref(:developer)  | false
         false | ref(:guest)      | false
         false | ref(:reporter)   | false
         false | ref(:non_member) | false
@@ -4328,9 +4384,8 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       with_them do
         before do
           stub_licensed_features(security_scans_api: true)
-          name = service_name_is_sast ? :sast : :missing_service
           allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:sast).and_return(
-            instance_double(CloudConnector::BaseAvailableServiceData, name: name))
+            instance_double(CloudConnector::BaseAvailableServiceData, free_access?: free_access))
         end
 
         it { is_expected.to(allowed ? be_allowed(:access_security_scans_api) : be_disallowed(:access_security_scans_api)) }

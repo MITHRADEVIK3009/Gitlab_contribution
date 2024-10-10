@@ -348,8 +348,8 @@ module GDK
         klass.build(host: config.hostname, port: port)
       end
 
-      string(:__listen_address) { "#{config.nginx.listen}:#{config.gitlab_docs.port}" }
-      string(:__https_listen_address) { "#{config.nginx.listen}:#{config.gitlab_docs.port_https}" }
+      string(:__listen_address) { "#{config.nginx.listen_address}:#{config.gitlab_docs.port}" }
+      string(:__https_listen_address) { "#{config.nginx.listen_address}:#{config.gitlab_docs.port_https}" }
 
       bool(:__all_configured?) { config.gitlab_docs.enabled? && config.gitlab_runner.enabled? && config.omnibus_gitlab.enabled? && config.charts_gitlab.enabled? && config.gitlab_operator.enabled? }
 
@@ -690,7 +690,7 @@ module GDK
 
     settings :nginx do
       bool(:enabled) { false }
-      string(:listen) { config.hostname }
+      string(:listen_address) { config.hostname }
       string(:bin) { find_executable!('nginx') || '/usr/local/bin/nginx' }
       settings :ssl do
         string(:certificate) { 'localhost.crt' }
@@ -711,7 +711,7 @@ module GDK
                  config.port
                end
 
-        "#{config.nginx.listen}:#{port}"
+        "#{config.nginx.listen_address}:#{port}"
       end
 
       array(:__request_buffering_off_routes) do

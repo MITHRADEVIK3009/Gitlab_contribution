@@ -183,7 +183,7 @@ http {
 <%- if config.https? && !config.gitlab_http_router? -%>
 
   server {
-    listen <%= config.nginx.listen %>:<%= config.nginx.http.port %>;
+    listen <%= config.nginx.listen_address %>:<%= config.nginx.http.port %>;
 
     return 301 https://<%= config.hostname %>:<%= config.port %>$request_uri;
   }

@@ -69,7 +69,10 @@ module GDK
       end
 
       def update_env
-        { 'PG_AUTO_UPDATE' => '1' }
+        {
+          'PG_AUTO_UPDATE' => '1',
+          'GDK_SKIP_MAKEFILE_TIMEIT' => '1'
+        }
       end
 
       def current_git_revision

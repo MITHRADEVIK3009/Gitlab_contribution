@@ -42,6 +42,8 @@ end
 
 #################################################################################
 
+exit 0 if %w[1 yes true].include?(ENV['GDK_SKIP_MAKEFILE_TIMEIT'])
+
 action, service_name = action_and_service_name_from_args(ARGV)
 
 case action

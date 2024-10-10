@@ -25,7 +25,7 @@ RSpec.describe 'rake preflight-checks', :hide_output do
     let(:messages) { ['error message'] }
 
     it 'exits with an error message' do
-      expect { task.execute }.to raise_error(SystemExit) do |error|
+      expect { task.execute }.to output(/error message/).to_stderr.and raise_error(SystemExit) do |error|
         expect(error.status).to eq(1)
       end
 

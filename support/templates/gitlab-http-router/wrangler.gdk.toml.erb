@@ -11,7 +11,7 @@ port = <%=  config.gitlab_http_router.use_distinct_port? ? config.gitlab_http_ro
 
 [env.dev]
 name = "dev-cells-http-router"
-vars = { GITLAB_PROXY_HOST = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>", GITLAB_RULES_CONFIG = "passthrough" }
+vars = { GITLAB_PROXY_HOST = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>", GITLAB_RULES_CONFIG = "<%= config.gitlab_http_router.gitlab_rules_config %>" }
 
 [env.pre]
 name = "pre-gitlab-com-cells-http-router"

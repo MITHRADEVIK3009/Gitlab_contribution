@@ -63,6 +63,7 @@ module GDK
       bool(:enabled) { true }
       bool(:auto_update) { true }
       bool(:use_distinct_port) { false }
+      string(:gitlab_rules_config) { 'passthrough' }
       port(:port, 'gitlab_http_router')
     end
 

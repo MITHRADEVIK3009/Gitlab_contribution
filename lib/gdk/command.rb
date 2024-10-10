@@ -63,6 +63,7 @@ module GDK
         check_gem_version!
         validate_yaml! if klass.validate_config?
         result = GDK::Telemetry.with_telemetry(name) { klass.new.run(argv) }
+        GDK::Telemetry.flush_events
 
         exit result
       else

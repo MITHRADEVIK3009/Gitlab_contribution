@@ -26,7 +26,13 @@ module GDK
 
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
 
-      send_telemetry(result, command, { duration: duration, environment: environment, platform: GDK::Machine.platform, architecture: GDK::Machine.architecture })
+      send_telemetry(result, command, {
+        duration: duration,
+        environment: environment,
+        platform: GDK::Machine.platform,
+        architecture: GDK::Machine.architecture,
+        version_manager: version_manager
+      })
 
       result
     end
@@ -45,6 +51,13 @@ module GDK
 
     def self.environment
       GDK.config.telemetry.environment
+    end
+
+    def self.version_manager
+      return 'asdf' unless GDK.config.asdf.opt_out?
+      return 'mise' if GDK.config.mise.enabled?
+
+      "none"
     end
 
     def self.client
@@ -92,7 +105,12 @@ module GDK
       exception.set_backtrace(exception.backtrace.drop(1)) if exception.backtrace
 
       init_sentry
-      Sentry.capture_exception(exception, extra: { environment: environment, platform: GDK::Machine.platform, architecture: GDK::Machine.architecture })
+      Sentry.capture_exception(exception, extra: {
+        environment: environment,
+        platform: GDK::Machine.platform,
+        architecture: GDK::Machine.architecture,
+        version_manager: version_manager
+      })
     end
 
     def self.telemetry_enabled?

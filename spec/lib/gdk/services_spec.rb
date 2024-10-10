@@ -31,6 +31,20 @@ RSpec.describe GDK::Services do
         expect(known_services).to include(class_name_without_module.call(service))
       end
     end
+
+    describe 'every service' do
+      specify 'has expected return types', :aggregate_failures do
+        services.all.each do |service|
+          expect(service.name).to be_kind_of(String)
+          expect(service.command).to be_kind_of(String)
+          # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2245
+          # expect(service.ready_message).to be_kind_of(String)
+          expect(service.enabled?).to be(true).or be(false)
+          expect(service.env).to be_kind_of(Hash)
+          expect(service.procfile_entry).to be_kind_of(String)
+        end
+      end
+    end
   end
 
   describe '.all_service_names' do

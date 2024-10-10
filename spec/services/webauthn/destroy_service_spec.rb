@@ -7,7 +7,7 @@ RSpec.describe Webauthn::DestroyService, feature_category: :system_access do
   let(:current_user) { user }
 
   describe '#execute' do
-    let(:webauthn_id) { user.webauthn_registrations.first.id }
+    let(:webauthn_id) { user.second_factor_webauthn_registrations.first.id }
 
     subject { described_class.new(current_user, user, webauthn_id).execute }
 
@@ -17,7 +17,7 @@ RSpec.describe Webauthn::DestroyService, feature_category: :system_access do
           let(:current_user) { create(:user) }
 
           it 'does not destry the webauthn registration' do
-            expect { subject }.not_to change { user.webauthn_registrations.count }
+            expect { subject }.not_to change { user.second_factor_webauthn_registrations.count }
           end
 
           it 'does not remove the user backup codes' do
@@ -31,7 +31,7 @@ RSpec.describe Webauthn::DestroyService, feature_category: :system_access do
 
         context 'for an admin' do
           it 'destroys the webauthn registration' do
-            expect { subject }.to change { user.webauthn_registrations.count }.by(-1)
+            expect { subject }.to change { user.second_factor_webauthn_registrations.count }.by(-1)
           end
 
           it 'removes the user backup codes' do
@@ -53,7 +53,7 @@ RSpec.describe Webauthn::DestroyService, feature_category: :system_access do
           end
 
           it 'removes the webauth registrations' do
-            expect { subject }.to change { user.webauthn_registrations.count }.by(-1)
+            expect { subject }.to change { user.second_factor_webauthn_registrations.count }.by(-1)
           end
 
           it 'does not remove the user backup codes' do
@@ -65,11 +65,11 @@ RSpec.describe Webauthn::DestroyService, feature_category: :system_access do
 
     context 'with multiple webauthn methods enabled' do
       before do
-        create(:webauthn_registration, user: user)
+        create(:second_factor_webauthn_registration, user: user)
       end
 
       it 'destroys the webauthn registration' do
-        expect { subject }.to change { user.webauthn_registrations.count }.by(-1)
+        expect { subject }.to change { user.second_factor_webauthn_registrations.count }.by(-1)
       end
 
       it 'does not remove the user backup codes' do

@@ -191,7 +191,7 @@ FactoryBot.define do
       after(:create) do |user, evaluator|
         user.generate_otp_backup_codes!
 
-        create_list(:webauthn_registration, evaluator.registrations_count, user: user)
+        create_list(:second_factor_webauthn_registration, evaluator.registrations_count, user: user)
       end
     end
 

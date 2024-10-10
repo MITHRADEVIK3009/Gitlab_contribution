@@ -7,7 +7,7 @@ module Webauthn
     def initialize(current_user, user, webauthn_registrations_id)
       @current_user = current_user
       @user = user
-      @webauthn_registration = user.webauthn_registrations.find(webauthn_registrations_id)
+      @webauthn_registration = user.second_factor_webauthn_registrations.find(webauthn_registrations_id)
     end
 
     def execute
@@ -20,7 +20,7 @@ module Webauthn
     private
 
     def last_two_factor_registration?
-      user.webauthn_registrations.empty? && !user.otp_required_for_login?
+      user.second_factor_webauthn_registrations.empty? && !user.otp_required_for_login?
     end
 
     def authorized?

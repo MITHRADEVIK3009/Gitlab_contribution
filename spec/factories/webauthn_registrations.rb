@@ -8,6 +8,10 @@ FactoryBot.define do
     counter { 1 }
     user
 
+    factory :second_factor_webauthn_registration do
+      authentication_level { :second_factor }
+    end
+
     factory :passkey do
       authentication_level { :first_factor }
     end

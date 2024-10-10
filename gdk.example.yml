@@ -178,6 +178,7 @@ gitlab_eli5:
 gitlab_http_router:
   auto_update: true
   enabled: true
+  gitlab_rules_config: passthrough
   port: 9393
   use_distinct_port: false
 gitlab_k8s_agent:

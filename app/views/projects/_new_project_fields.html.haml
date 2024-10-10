@@ -95,7 +95,6 @@
   - if display_sha256_repository
     #js-experimental-setting-accordion.form-group.gl-mb-6
       = render Pajamas::AccordionItemComponent.new(title: s_("ProjectsNew|Experimental settings"), state: :closed) do
-        .gl-mt-3
         = render Pajamas::CheckboxTagComponent.new(name: 'project[use_sha256_repository]') do |c|
           - c.with_label do
             = s_('ProjectsNew|Use SHA-256 for repository hashing algorithm')

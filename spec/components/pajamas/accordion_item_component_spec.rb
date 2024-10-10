@@ -5,13 +5,11 @@ require "spec_helper"
 RSpec.describe Pajamas::AccordionItemComponent, type: :component, feature_category: :shared do
   let(:title) { "This is a title" }
   let(:content) { "This is the content" }
+  let(:button_options) { { class: 'my-class' } }
   let(:state) { :opened }
-  let(:variant) { :default }
-  let(:category) { :default }
-  let(:header_class) { "header-class" }
 
   before do
-    render_inline(described_class.new(title: title, state: state, header_class: header_class)) do |_c|
+    render_inline(described_class.new(title: title, state: state, button_options: button_options)) do |_c|
       content
     end
   end
@@ -60,45 +58,9 @@ RSpec.describe Pajamas::AccordionItemComponent, type: :component, feature_catego
     end
   end
 
-  describe "header_class param" do
-    it "renders the header class" do
-      expect(page).to have_css "span.#{header_class}", text: title
-    end
-  end
-
-  describe "variant (link) param" do
-    it "renders the link variant" do
-      expect(page).to have_css '.gl-button.btn.btn-md.btn-link', text: title
-    end
-  end
-
-  describe "variant (default) param" do
-    before do
-      render_inline(described_class.new(title: title, state: state, variant: variant))
-    end
-
-    it "renders the default variant" do
-      expect(page).to have_css '.gl-button.btn.btn-md.btn-default', text: title
-    end
-  end
-
-  describe "category (default) param" do
-    before do
-      render_inline(described_class.new(title: title, state: state, variant: variant, category: category))
-    end
-
-    it "renders the default variant" do
-      expect(page).to have_css '.gl-button.btn.btn-md.btn-default.btn-default-', text: title
-    end
-  end
-
-  describe "category (tertiary) param" do
-    before do
-      render_inline(described_class.new(title: title, state: state, variant: variant, category: :tertiary))
-    end
-
-    it "renders the tertiary variant" do
-      expect(page).to have_css '.gl-button.btn.btn-md.btn-default.btn-default-tertiary', text: title
+  describe "button_options" do
+    it "correctly passes options to the button" do
+      expect(page).to have_selector('button.my-class')
     end
   end
 end

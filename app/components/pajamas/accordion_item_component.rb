@@ -3,23 +3,17 @@
 # Renders a accordion component
 module Pajamas
   class AccordionItemComponent < Pajamas::Component
-    attr_reader :header_class, :variant, :category
-
     delegate :sprite_icon, to: :helpers
 
     STATE_OPTIONS = [:opened, :closed].freeze
 
     # @param [String] title
     # @param [Symbol] state
-    # @param [Symbol] variant
-    # @param [Symbol] category
-    # @param [String] header_class
-    def initialize(title: nil, state: :closed, variant: :link, category: :primary, header_class: nil)
+    # @param [Hash] button_options
+    def initialize(title: nil, state: :closed, button_options: {})
       @title = title
       @state = filter_attribute(state.to_sym, STATE_OPTIONS)
-      @variant = variant
-      @category = category
-      @header_class = header_class
+      @button_options = button_options
     end
 
     def icon
@@ -30,7 +24,7 @@ module Pajamas
       @state == :opened ? { class: 'show' } : {}
     end
 
-    def expanded
+    def expanded?
       @state == :opened
     end
   end

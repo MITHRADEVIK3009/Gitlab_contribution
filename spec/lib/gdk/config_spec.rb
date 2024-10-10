@@ -2193,7 +2193,7 @@ RSpec.describe GDK::Config do
       let(:yaml) do
         {
           'port' => 1234,
-          'nginx' => { 'listen' => 'localhost' }
+          'nginx' => { 'listen_address' => 'localhost' }
         }
       end
 

@@ -414,7 +414,7 @@ can [live preview documentation changes](howto/gitlab_docs.md#make-documentation
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `nginx.enabled` | `false` | Set this to `true` to enable the `nginx` service. |
-| `nginx.listen` | `127.0.0.1` | Set this to the IP for NGINX to listen on. |
+| `nginx.listen_address` | `127.0.0.1` | Set this to the IP for NGINX to listen on. |
 | `nginx.bin` | `/usr/sbin/nginx` | Set this to the path to your `nginx` binary. |
 | `nginx.ssl.certificate` | `localhost.crt` | This maps to [NGINX's `ssl_certificate`](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_certificate). |
 | `nginx.ssl.key` | `localhost.key` | This maps to [NGINX's `ssl_certificate_key`](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_certificate_key). |

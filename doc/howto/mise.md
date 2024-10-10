@@ -75,3 +75,7 @@ to `$GDK_ROOT` with the directory GDK is located):
    ```
 
 1. (Optional) [Uninstall asdf](https://asdf-vm.com/manage/core.html#uninstall).
+
+## Troubleshooting
+
+If you encounter problems with mise, see [the troubleshooting page](../troubleshooting/mise.md).

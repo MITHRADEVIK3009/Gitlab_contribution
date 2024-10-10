@@ -13,7 +13,18 @@ module GDK
       end
 
       def enabled?
-        config.vite.__safe_enabled?
+        if config.vite?
+          if config.webpack?
+            raise GDK::ConfigSettings::UnsupportedConfiguration, <<~MSG.strip
+              Running vite and webpack at the same time is unsupported.
+              Consider running `gdk config set webpack.enabled false` to disable webpack
+            MSG
+          end
+
+          true
+        else
+          false
+        end
       end
 
       def env
@@ -22,7 +33,7 @@ module GDK
           VITE_RUBY_PORT: config.vite.port
         }
 
-        e[:VUE_VERSION] = config.vite.vue_version if config.vite.__set_vue_version
+        e[:VUE_VERSION] = config.vite.vue_version if config.vite.vue_version == 3
 
         e
       end

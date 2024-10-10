@@ -12,7 +12,7 @@
   ) -%>
 <%= JSON.pretty_generate(
   {
-    enabled: config.vite.__safe_enabled?,
+    enabled: service(:Vite).enabled?,
     host: config.listen_address,
     port: config.vite.port,
     hmr: hmr,

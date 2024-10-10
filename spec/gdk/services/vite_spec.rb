@@ -12,22 +12,7 @@ RSpec.describe GDK::Services::Vite do
   end
 
   describe '#enabled?' do
-    it 'returns true if set `enabled: true` in the config file' do
-      config = {
-        'vite' => {
-          'enabled' => true
-        },
-        'webpack' => {
-          'enabled' => false
-        }
-      }
-
-      stub_gdk_yaml(config)
-
-      expect(subject.enabled?).to be(true)
-    end
-
-    it 'returns false if set `enabled: false` in the config file' do
+    it 'is false by default' do
       config = {
         'vault' => {
           'enabled' => false
@@ -37,6 +22,40 @@ RSpec.describe GDK::Services::Vite do
       stub_gdk_yaml(config)
 
       expect(subject.enabled?).to be(false)
+    end
+
+    context 'when vite enabled' do
+      let(:config) do
+        {
+          'vite' => {
+            'enabled' => true
+          }
+        }
+      end
+
+      context 'and webpack is enabled as well' do
+        before do
+          config['webpack'] = { 'enabled' => true }
+        end
+
+        it 'raises UnsupportedConfiguration error' do
+          stub_gdk_yaml(config)
+
+          expect { subject.enabled? }.to raise_error(GDK::ConfigSettings::UnsupportedConfiguration)
+        end
+      end
+
+      context 'and webpack is disabled' do
+        before do
+          config['webpack'] = { 'enabled' => false }
+        end
+
+        it 'is true' do
+          stub_gdk_yaml(config)
+
+          expect(subject.enabled?).to be(true)
+        end
+      end
     end
   end
 end

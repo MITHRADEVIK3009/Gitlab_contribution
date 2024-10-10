@@ -9,7 +9,7 @@ module GDK
       end
 
       def command
-        %w[support/exec-cd gitlab bundle exec vite dev]
+        %(support/exec-cd gitlab bundle exec vite dev)
       end
 
       def enabled?

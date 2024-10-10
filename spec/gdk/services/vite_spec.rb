@@ -7,7 +7,7 @@ RSpec.describe GDK::Services::Vite do
 
   describe '#command' do
     it 'returns command based on config' do
-      expect(subject.command).to match(%w[support/exec-cd gitlab bundle exec vite dev])
+      expect(subject.command).to match(%(support/exec-cd gitlab bundle exec vite dev))
     end
   end
 

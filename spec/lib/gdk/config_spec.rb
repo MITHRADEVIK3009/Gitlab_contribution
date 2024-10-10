@@ -3613,9 +3613,9 @@ RSpec.describe GDK::Config do
     end
 
     describe '#gitlab_rules_config' do
-    it 'defaults to `passthrough`' do
-      expect(config.gitlab_http_router.gitlab_rules_config).to eq('passthrough')
-    end
+      it 'defaults to `passthrough`' do
+        expect(config.gitlab_http_router.gitlab_rules_config).to eq('passthrough')
+      end
     end
 
     describe '#port' do

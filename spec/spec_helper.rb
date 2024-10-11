@@ -68,6 +68,8 @@ RSpec.configure do |config|
 
       allow(GDK).to receive(:root).and_return(gdk_root_tmp_path)
       stub_gdk_yaml({})
+
+      allow(Utils).to receive(:find_executable).and_return(nil)
     end
 
     unless example.metadata[:with_telemetry]
@@ -115,6 +117,7 @@ end
 
 def stub_env(var, return_value)
   stub_const('ENV', ENV.to_hash.merge(var => return_value))
+  allow(Utils).to receive(:find_executable).and_call_original if var === "PATH"
 end
 
 def stub_gdk_yaml(yaml)

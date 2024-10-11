@@ -12,7 +12,6 @@ spinner_task update: %w[
   preflight-update-checks
   update:subprojects
   update:make:unlock-dependency-installers
-  update:make:duo-workflow-service-update
 ].freeze
 
 namespace :update do
@@ -68,5 +67,6 @@ namespace :update do
     make:zoekt-update
     make:openbao-update
     make:gitlab-runner-update
+    make:duo-workflow-service-update
   ]
 end

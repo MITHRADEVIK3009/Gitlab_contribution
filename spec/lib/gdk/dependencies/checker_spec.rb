@@ -57,6 +57,7 @@ RSpec.describe GDK::Dependencies::Checker do
 
       before do
         stub_gdk_yaml('nginx' => { 'enabled' => true, 'bin' => nginx_bin })
+        stub_find_executable('nginx', '/usr/bin/nginx')
       end
 
       it 'errors when not found' do
@@ -65,7 +66,7 @@ RSpec.describe GDK::Dependencies::Checker do
       end
 
       context 'nginx.bin points to existing executable' do
-        let(:nginx_bin) { 'true' }
+        let(:nginx_bin) { 'nginx' }
 
         it 'returns true' do
           expect(subject.check_nginx_installed).to be_truthy

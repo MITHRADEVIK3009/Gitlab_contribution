@@ -5,6 +5,7 @@ RSpec.describe GDK::Dependencies do
   let(:asdf_path) { Pathname(tmp_path).join('.asdf') }
 
   before do
+    unstub_find_executable
     stub_env('PATH', tmp_path)
   end
 

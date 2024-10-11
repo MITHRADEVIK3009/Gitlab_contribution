@@ -4,6 +4,7 @@ RSpec.describe Utils do
   let(:tmp_path) { Dir.mktmpdir('gdk-path') }
 
   before do
+    unstub_find_executable
     stub_env('PATH', tmp_path)
   end
 

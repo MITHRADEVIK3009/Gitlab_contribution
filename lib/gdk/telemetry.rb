@@ -57,7 +57,7 @@ module GDK
       return 'asdf' unless GDK.config.asdf.opt_out?
       return 'mise' if GDK.config.mise.enabled?
 
-      "none"
+      'none'
     end
 
     def self.client

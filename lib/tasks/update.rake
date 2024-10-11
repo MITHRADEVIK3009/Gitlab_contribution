@@ -3,19 +3,17 @@
 require 'fileutils'
 require 'net/http'
 
-UPDATE_TASKS = %w[
-  make:gdk_bundle_install
-  gitlab
-  make:platform-update
-  make:preflight-checks
-  make:preflight-update-checks
-  subprojects
-  make:unlock-dependency-installers
-  make:duo-workflow-service-update
-].freeze
-
 desc 'Update your GDK'
-spinner_task update: UPDATE_TASKS.map { |task| "update:#{task}" }
+spinner_task update: %w[
+  update:make:gdk_bundle_install
+  update:gitlab
+  update:make:platform-update
+  preflight-checks
+  preflight-update-checks
+  update:subprojects
+  update:make:unlock-dependency-installers
+  update:make:duo-workflow-service-update
+].freeze
 
 namespace :update do
   Support::Rake::Update.make_tasks.each do |make_task|

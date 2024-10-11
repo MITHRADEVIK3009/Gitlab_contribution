@@ -67,6 +67,7 @@ RSpec.configure do |config|
       allow(gdk_root_tmp_path).to receive(:glob).with('{.tool-versions,{*,*/*}/.tool-versions}').and_return([real_tool_versions_file])
 
       allow(GDK).to receive(:root).and_return(gdk_root_tmp_path)
+      stub_gdk_yaml({})
     end
 
     unless example.metadata[:with_telemetry]
@@ -130,6 +131,7 @@ end
 def stub_raw_gdk_yaml(raw_yaml)
   allow(File).to receive(:read).and_call_original
   allow(File).to receive(:read).with(GDK::Config::FILE).and_return(raw_yaml)
+  allow(GDK).to receive(:config).and_call_original
 end
 
 def stub_pg_bindir

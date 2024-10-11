@@ -11,6 +11,8 @@ RSpec.describe GDK::Telemetry do
     let(:command) { 'test_command' }
     let(:args) { %w[arg1 arg2] }
     let(:telemetry_enabled) { true }
+    let(:asdf?) { true }
+    let(:mise?) { false }
 
     let(:client) { double('Client') } # rubocop:todo RSpec/VerifiedDoubles
 
@@ -20,6 +22,8 @@ RSpec.describe GDK::Telemetry do
 
       allow(GDK).to receive_message_chain(:config, :telemetry, :username).and_return('testuser')
       allow(GDK).to receive_message_chain(:config, :telemetry, :environment).and_return('native')
+      allow(GDK).to receive_message_chain(:config, :asdf, :opt_out?).and_return(!asdf?)
+      allow(GDK).to receive_message_chain(:config, :mise, :enabled?).and_return(mise?)
       allow(described_class).to receive_messages(client: client)
 
       stub_const('ARGV', args)
@@ -35,7 +39,7 @@ RSpec.describe GDK::Telemetry do
 
     it 'tracks the finish of the command' do
       expect(client).to receive(:identify).with('testuser')
-      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :environment, :platform, :architecture))
+      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :environment, :platform, :architecture, :version_manager))
 
       described_class.with_telemetry(command) { true }
     end
@@ -43,9 +47,41 @@ RSpec.describe GDK::Telemetry do
     context 'when the block returns false' do
       it 'tracks the failure of the command' do
         expect(client).to receive(:identify).with('testuser')
-        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture))
+        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture, :version_manager))
 
         described_class.with_telemetry(command) { false }
+      end
+    end
+
+    describe 'payload' do
+      let(:payload) do
+        payload = nil
+        allow(client).to receive(:identify).with('testuser')
+        allow(client).to receive(:track) do |_, received|
+          payload = received
+          nil
+        end
+
+        described_class.with_telemetry(command) { false }
+
+        payload
+      end
+
+      describe 'version_manager' do
+        it { expect(payload[:version_manager]).to eq('asdf') }
+
+        context 'when opting out of asdf' do
+          let(:asdf?) { false }
+
+          it { expect(payload[:version_manager]).to eq('none') }
+        end
+
+        context 'when mise is enabled' do
+          let(:asdf?) { false }
+          let(:mise?) { true }
+
+          it { expect(payload[:version_manager]).to eq('mise') }
+        end
       end
     end
   end
@@ -194,7 +230,7 @@ RSpec.describe GDK::Telemetry do
           expect(exception).to be_a(RuntimeError)
           expect(exception.message).to eq(raised.message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture)
+          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager)
         end
       end
     end
@@ -209,7 +245,7 @@ RSpec.describe GDK::Telemetry do
           expect(exception).to be_a(StandardError)
           expect(exception.message).to eq(message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture)
+          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager)
         end
       end
     end

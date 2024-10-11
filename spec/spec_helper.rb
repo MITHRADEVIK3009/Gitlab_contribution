@@ -117,7 +117,6 @@ end
 
 def stub_env(var, return_value)
   stub_const('ENV', ENV.to_hash.merge(var => return_value))
-  allow(Utils).to receive(:find_executable).and_call_original if var === "PATH"
 end
 
 def stub_gdk_yaml(yaml)
@@ -177,6 +176,14 @@ def stub_tool_versions
   }
 
   allow_any_instance_of(Asdf::ToolVersions).to receive(:tool_versions).and_return(tools)
+end
+
+def stub_find_executable(name, path)
+  allow(Utils).to receive(:find_executable).with(name).and_return(path)
+end
+
+def unstub_find_executable
+  allow(Utils).to receive(:find_executable).and_call_original
 end
 
 def expect_no_error_report

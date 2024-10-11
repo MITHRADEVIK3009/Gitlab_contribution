@@ -57,9 +57,7 @@ RSpec.describe GDK::Dependencies::Checker do
 
       before do
         stub_gdk_yaml('nginx' => { 'enabled' => true, 'bin' => nginx_bin })
-        allow(Utils).to receive(:find_executable) do |executable|
-          "/usr/bin/nginx" if executable === 'nginx'
-        end
+        stub_find_executable('nginx', '/usr/bin/nginx')
       end
 
       it 'errors when not found' do

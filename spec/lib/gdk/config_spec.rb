@@ -748,6 +748,7 @@ RSpec.describe GDK::Config do
       end
 
       it 'returns bin full path based on find_executable' do
+        unstub_find_executable
         stub_env('PATH', tmp_path)
         custom_bin_path = Pathname.new(create_dummy_executable('clickhouse'))
 
@@ -3672,6 +3673,7 @@ RSpec.describe GDK::Config do
       end
 
       it 'returns bin full path based on find_executable' do
+        unstub_find_executable
         stub_env('PATH', tmp_path)
         custom_bin_path = Pathname.new(create_dummy_executable('bao'))
 

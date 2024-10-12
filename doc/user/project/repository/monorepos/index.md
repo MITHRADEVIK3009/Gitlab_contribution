@@ -34,7 +34,7 @@ bandwidth required.
 However, creating packfiles requires a lot of CPU and memory to compress object
 content. So when repositories are large, every Git operation
 that requires creating packfiles becomes expensive and slow as more
-and bigger objects need to be processed and transferred.
+and bigger objects need to be processed and transfered.
 
 ### Consequences for GitLab
 

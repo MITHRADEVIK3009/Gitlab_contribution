@@ -470,6 +470,56 @@ RSpec.shared_examples 'package download_urls' do
   it_behaves_like 'not selecting a package with the wrong type'
 end
 
+RSpec.shared_examples 'recipe upload_urls' do
+  it 'returns a set of upload urls for the files requested' do
+    subject
+
+    expected_response = {
+      'conanfile.py': "#{url_prefix}/packages/conan/v1/files/#{package.conan_recipe_path}/0/export/conanfile.py",
+      'conanmanifest.txt': "#{url_prefix}/packages/conan/v1/files/#{package.conan_recipe_path}/0/export/conanmanifest.txt"
+    }
+
+    expect(response.body).to eq(expected_response.to_json)
+  end
+
+  context 'with conan_sources and conan_export files' do
+    let(:params) do
+      { 'conan_sources.tgz': 345,
+        'conan_export.tgz': 234,
+        'conanmanifest.txt': 123 }
+    end
+
+    it 'returns upload urls for the additional files' do
+      subject
+
+      expected_response = {
+        'conan_sources.tgz': "#{url_prefix}/packages/conan/v1/files/#{package.conan_recipe_path}/0/export/conan_sources.tgz",
+        'conan_export.tgz': "#{url_prefix}/packages/conan/v1/files/#{package.conan_recipe_path}/0/export/conan_export.tgz",
+        'conanmanifest.txt': "#{url_prefix}/packages/conan/v1/files/#{package.conan_recipe_path}/0/export/conanmanifest.txt"
+      }
+
+      expect(response.body).to eq(expected_response.to_json)
+    end
+  end
+
+  context 'with an invalid file' do
+    let(:params) do
+      { 'invalid_file.txt': 10,
+        'conanmanifest.txt': 123 }
+    end
+
+    it 'does not return the invalid file as an upload_url' do
+      subject
+
+      expected_response = {
+        'conanmanifest.txt': "#{url_prefix}/packages/conan/v1/files/#{package.conan_recipe_path}/0/export/conanmanifest.txt"
+      }
+
+      expect(response.body).to eq(expected_response.to_json)
+    end
+  end
+end
+
 RSpec.shared_examples 'rejects invalid upload_url params' do
   context 'with unaccepted json format' do
     let(:params) { %w[foo bar] }
@@ -570,9 +620,10 @@ RSpec.shared_examples 'recipe upload_urls endpoint' do
   it_behaves_like 'rejects invalid recipe'
   it_behaves_like 'rejects invalid upload_url params'
   it_behaves_like 'handling empty values for username and channel'
+  it_behaves_like 'recipe upload_urls'
 
-  it 'returns a set of upload urls for the files requested' do
-    subject
+  context 'with admin user', :enable_admin_mode do
+    let_it_be(:user) { create(:admin) }
 
     expected_response = {
       'conanfile.py': "#{base_url_with_recipe_path}/0/export/conanfile.py",
@@ -617,6 +668,8 @@ RSpec.shared_examples 'recipe upload_urls endpoint' do
 
       expect(response.body).to eq(expected_response.to_json)
     end
+    
+    it_behaves_like 'recipe upload_urls'
   end
 end
 

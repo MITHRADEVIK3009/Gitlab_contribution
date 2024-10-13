@@ -18,26 +18,6 @@ to `$GDK_ROOT` with the directory GDK is located):
    gdk config set mise.enabled true
    ```
 
-1. Create local `lefthook` hooks to ensure that `mise` can install the current versions of dependencies:
-
-   ```shell
-   cat << EOF >> $GDK_ROOT/lefthook-local.yml
-   # For git pulls
-   post-merge:
-     follow: true
-     commands:
-       mise-install:
-         run: mise plugins update ruby; mise install
-
-   # When switching branches
-   post-checkout:
-     follow: true
-     commands:
-       mise-install:
-         run: mise plugins update ruby; mise install
-   EOF
-   ```
-
 1. Install the new local hooks:
 
    ```shell

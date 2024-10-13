@@ -118,7 +118,7 @@ class ApplicationController < BaseActionController
 
   rescue_from Gitlab::Git::ResourceExhaustedError do |e|
     response.headers.merge!(e.headers)
-    render plain: e.message, status: :service_unavailable
+    render_404
   end
 
   def redirect_back_or_default(default: root_path, options: {})

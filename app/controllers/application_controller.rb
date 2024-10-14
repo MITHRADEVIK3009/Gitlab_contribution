@@ -117,8 +117,7 @@ class ApplicationController < BaseActionController
   end
 
   rescue_from Gitlab::Git::ResourceExhaustedError do |e|
-    response.headers.merge!(e.headers)
-    render_404
+    render_503
   end
 
   def redirect_back_or_default(default: root_path, options: {})
@@ -260,6 +259,13 @@ class ApplicationController < BaseActionController
       # Prevent the Rails CSRF protector from thinking a missing .js file is a JavaScript file
       format.js { render json: '', status: :not_found, content_type: 'application/json' }
       format.any { head :not_found }
+    end
+  end
+
+  def render_503
+    respond_to do |format|
+      format.html { render template: "errors/service_unavailable", formats: :html, layout: "errors", status: :service_unavailable }
+      format.any { head :service_unavailable }
     end
   end
 

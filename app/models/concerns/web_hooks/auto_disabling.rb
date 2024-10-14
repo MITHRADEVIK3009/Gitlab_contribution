@@ -82,12 +82,6 @@ module WebHooks
       disabled_until.present? && disabled_until >= Time.current && recent_failures > FAILURE_THRESHOLD
     end
 
-    def permanently_disabled?
-      return false unless auto_disabling_enabled?
-
-      recent_failures > FAILURE_THRESHOLD && disabled_until.blank?
-    end
-
     def enable!
       return unless auto_disabling_enabled?
       return if recent_failures == 0 && disabled_until.nil? && backoff_count == 0

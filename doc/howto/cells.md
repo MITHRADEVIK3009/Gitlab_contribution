@@ -99,7 +99,7 @@ gdk config set gitlab_http_router.port 9393
 
 #### Routing rules configuration
 
-The Routing Service requires the `GITLAB_RULES_CONFIG` environment variable to be properly configured. Currently, we support three rule sets: `passthrough`, `firstcell`, and `session_prefix`, with `passthrough` being the default.
+The Routing Service requires choosing a routing rule set. It supports three rule sets: `passthrough`, `firstcell`, and `session_prefix`, with `passthrough` being the default.
 
 You can configure the router to use a different rule with the following commands:
 

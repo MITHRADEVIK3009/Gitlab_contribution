@@ -261,6 +261,7 @@ Endpoints should follow these best practices:
 > - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/329849) for project webhooks in GitLab 15.7. Feature flag `web_hooks_disable_failed` removed.
 > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/385902) for group webhooks in GitLab 15.10.
 > - [Disabled on self-managed](https://gitlab.com/gitlab-org/gitlab/-/issues/390157) in GitLab 15.10 [with a flag](../../../administration/feature_flags.md) named `auto_disabling_web_hooks`.
+> - Remove permanently disabled webhooks [removed](https://gitlab.com/gitlab-org/gitlab/-/issues/396577) in GitLab 17.6.
 
 FLAG:
 On self-managed GitLab, by default this feature is not available. To make it available, an administrator can [enable the feature flag](../../../administration/feature_flags.md) named `auto_disabling_web_hooks`.
@@ -276,7 +277,6 @@ To view auto-disabled webhooks:
 An auto-disabled webhook appears in the list of project or group webhooks as:
 
 - **Fails to connect** if the webhook is [temporarily disabled](#temporarily-disabled-webhooks)
-- **Failed to connect** if the webhook is [permanently disabled](#permanently-disabled-webhooks)
 
 ![Badges on failing webhooks](img/failed_badges.png)
 
@@ -290,13 +290,6 @@ on each subsequent failure up to a maximum of 24 hours.
 
 You can [re-enable temporarily disabled webhooks manually](#re-enable-disabled-webhooks)
 if the webhook receiver no longer returns an error.
-
-### Permanently disabled webhooks
-
-Project or group webhooks that return response codes in the `4xx` range
-are considered to be misconfigured and are permanently disabled.
-
-These webhooks remain disabled until you [re-enable them manually](#re-enable-disabled-webhooks).
 
 ### Re-enable disabled webhooks
 

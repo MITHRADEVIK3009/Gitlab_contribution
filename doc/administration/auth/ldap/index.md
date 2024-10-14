@@ -10,6 +10,8 @@ DETAILS:
 **Tier:** Free, Premium, Ultimate
 **Offering:** Self-managed
 
+> - `jpegPhoto` LDAP attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/15136) in GitLab 17.6.
+
 GitLab integrates with [LDAP - Lightweight Directory Access Protocol](https://en.wikipedia.org/wiki/Lightweight_Directory_Access_Protocol)
 to support user authentication.
 
@@ -478,6 +480,7 @@ you must do so in an `attributes` hash.
 | `name`       | LDAP attribute for user display name. If `name` is blank, the full name is taken from the `first_name` and `last_name`. Defaults to `'cn'`. | Attributes `'cn'`, or `'displayName'` commonly carry full names. Alternatively, you can force the use of `first_name` and `last_name` by specifying an absent attribute such as `'somethingNonExistent'`. |
 | `first_name` | LDAP attribute for user first name. Used when the attribute configured for `name` does not exist. Defaults to `'givenName'`. | `'givenName'` |
 | `last_name`  | LDAP attribute for user last name. Used when the attribute configured for `name` does not exist. Defaults to `'sn'`. | `'sn'` |
+| `image`      | LDAP attribute for user image. Defaults to `['jpegPhoto', 'thumbnailPhoto']` | `['jpegPhoto', 'thumbnailPhoto']` |
 
 ### LDAP sync configuration settings
 

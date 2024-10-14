@@ -97,6 +97,18 @@ gdk config set gitlab_http_router.use_distinct_port true
 gdk config set gitlab_http_router.port 9393
 ```
 
+#### Routing rules configuration
+
+The Routing Service requires the `GITLAB_RULES_CONFIG` environment variable to be properly configured. Currently, we support three rule sets: `passthrough`, `firstcell`, and `session_prefix`, with `passthrough` being the default.
+
+You can configure the router to use a different rule with the following commands:
+
+```shell
+gdk config set gitlab_http_router.gitlab_rules_config session_prefix
+```
+
+Refer to <https://gitlab.com/gitlab-org/cells/http-router/-/blob/main/docs/config.md#routing-rules> for details.
+
 ## Disabling the HTTP router
 
 To disable the HTTP router:

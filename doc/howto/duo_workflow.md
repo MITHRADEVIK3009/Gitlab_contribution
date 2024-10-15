@@ -10,7 +10,7 @@ Prerequisites:
 To configure the Duo Workflow components:
 
 1. Create an [Anthropic API key](https://docs.anthropic.com/en/api/getting-started#accessing-the-api).
-1. Enable `duo-workflow-service` and configure your GitLab instance to use this locally running instance:
+1. In the root of your `<gdk-dir>` enable `duo-workflow-service` and configure your GitLab instance to use this locally running instance:
 
    ```shell
    gdk config set duo_workflow.enabled true

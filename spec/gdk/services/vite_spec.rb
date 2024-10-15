@@ -41,7 +41,12 @@ RSpec.describe GDK::Services::Vite do
         it 'raises UnsupportedConfiguration error' do
           stub_gdk_yaml(config)
 
-          expect { subject.enabled? }.to raise_error(GDK::ConfigSettings::UnsupportedConfiguration)
+          expected_error = <<~ERROR.strip
+            Running vite and webpack at the same time is unsupported.
+            Consider running `gdk config set webpack.enabled false` to disable webpack
+          ERROR
+
+          expect { subject.enabled? }.to raise_error(GDK::ConfigSettings::UnsupportedConfiguration, expected_error)
         end
       end
 

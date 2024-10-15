@@ -27,7 +27,7 @@ class CellManager
     return true unless enabled?
 
     cells.each_with_index.all? do |cell, index|
-      break unless gdk_build(cell, PORT_BASE_OFFSET + (index * PORT_OFFSET))
+      break unless gdk_build(cell, port_offset_for(index))
 
       sh = run_in_cell(cell[:name], %w[reconfigure])
       if sh.success?
@@ -108,19 +108,32 @@ class CellManager
   end
 
   def cell_exist?(name)
-    cells.any? { |cell| cell[:name] == name }
+    !!find_cell(name)
   end
 
   def get_config_for(name)
-    dir = Pathname.new(directory_for_cell(name))
-    yml_path = dir.join('gdk.yml')
-    return unless yml_path.exist?
+    cell, cell_index = find_cell(name)
+    raise "No config for cell `#{name}` found" unless cell
 
-    yml = YAML.safe_load(yml_path.read)
-    GDK::Config.new(yaml: yml)
+    cell_gdk_root = Pathname.new(directory_for_cell(name))
+    cell_gdk_config_path = cell_gdk_root.join('gdk.yml')
+    port_offset = port_offset_for(cell_index)
+
+    merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell, port_offset)
   end
 
   private
+
+  def find_cell(name)
+    index = cells.index { |cell| cell[:name] == name }
+    return unless index
+
+    [cells[index], index]
+  end
+
+  def port_offset_for(index)
+    PORT_BASE_OFFSET + (index * PORT_OFFSET)
+  end
 
   def gdk_build(cell, port_offset)
     cell_gdk_root = directory_for_cell(cell)
@@ -144,11 +157,18 @@ class CellManager
     # Always start with an empty file
     FileUtils.rm_f(cell_gdk_config_path)
 
+    config = merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell, port_offset)
+    config.save_yaml!
+
+    header = format(AUTO_GENERATED_HEADER, date: Time.now, main_gdk: GDK::Config::FILE)
+    File.write(cell_gdk_config_path, header + File.read(cell_gdk_config_path))
+  end
+
+  def merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell, port_offset)
     main_gdk_config = GDK.config
     yaml = main_gdk_config.yaml.dup.except('cells').merge(cell_instance_config(cell))
 
     config = cell_config_for(cell_gdk_root, cell_gdk_config_path, yaml)
-    config.validate!
     config.bury_multiple!(
       'cells.port_offset' => port_offset,
       'cells.enabled' => false,
@@ -162,10 +182,9 @@ class CellManager
       'gitlab.topology_service.certificate_file' => main_gdk_config.gitlab_topology_service.certificate_file,
       'gitlab.topology_service.private_key_file' => main_gdk_config.gitlab_topology_service.private_key_file
     )
-    config.save_yaml!
+    config.validate!
 
-    header = format(AUTO_GENERATED_HEADER, date: Time.now, main_gdk: GDK::Config::FILE)
-    File.write(cell_gdk_config_path, header + File.read(cell_gdk_config_path))
+    config
   end
 
   def cell_instance_config(cell)

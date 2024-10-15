@@ -117,7 +117,7 @@ class ApplicationController < BaseActionController
   end
 
   rescue_from Gitlab::Git::ResourceExhaustedError do |e|
-    render_503
+    render_503(e.message)
   end
 
   def redirect_back_or_default(default: root_path, options: {})
@@ -262,9 +262,9 @@ class ApplicationController < BaseActionController
     end
   end
 
-  def render_503
+  def render_503(message = nil)
     respond_to do |format|
-      format.html { render template: "errors/service_unavailable", formats: :html, layout: "errors", status: :service_unavailable }
+      format.html { render template: "errors/service_unavailable", formats: :html, layout: "errors", status: :service_unavailable, locals: { message: message } }
       format.any { head :service_unavailable }
     end
   end

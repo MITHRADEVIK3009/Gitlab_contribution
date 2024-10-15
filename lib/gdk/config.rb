@@ -208,24 +208,6 @@ module GDK
       port(:port, 'vite')
       bool(:hot_module_reloading) { true }
       integer(:vue_version) { 2 }
-
-      bool(:__set_vue_version) do
-        config.vite.vue_version == 3
-      end
-      bool(:__safe_enabled) do
-        if config.vite?
-          if config.webpack?
-            raise UnsupportedConfiguration, <<~MSG.strip
-              Running vite and webpack at the same time is unsupported.
-              Consider running `gdk config set webpack.enabled false` to disable webpack
-            MSG
-          end
-
-          true
-        else
-          false
-        end
-      end
     end
 
     settings :webpack do

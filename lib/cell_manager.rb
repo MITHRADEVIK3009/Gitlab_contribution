@@ -144,23 +144,28 @@ class CellManager
     # Always start with an empty file
     FileUtils.rm_f(cell_gdk_config_path)
 
-    yaml = main_gdk_config.merge(cell_instance_config(cell))
+    main_gdk_config = GDK.config
+    yaml = main_gdk_config.yaml.dup.except('cells').merge(cell_instance_config(cell))
 
     config = cell_config_for(cell_gdk_root, cell_gdk_config_path, yaml)
     config.validate!
     config.bury_multiple!(
       'cells.port_offset' => port_offset,
       'cells.enabled' => false,
-      'gitlab_http_router.enabled' => false
+      'gitlab_http_router.enabled' => false,
+      # We cannot have multiple `gitlab_topology_service` services.
+      'gitlab_topology_service.enabled' => false,
+      # Enable client and use main cell's defaults
+      'gitlab.topology_service.enabled' => main_gdk_config.gitlab_topology_service.enabled,
+      'gitlab.topology_service.address' => "#{main_gdk_config.hostname}:#{main_gdk_config.gitlab_topology_service.grpc_port}",
+      'gitlab.topology_service.ca_file' => main_gdk_config.gitlab_topology_service.ca_file,
+      'gitlab.topology_service.certificate_file' => main_gdk_config.gitlab_topology_service.certificate_file,
+      'gitlab.topology_service.private_key_file' => main_gdk_config.gitlab_topology_service.private_key_file
     )
     config.save_yaml!
 
     header = format(AUTO_GENERATED_HEADER, date: Time.now, main_gdk: GDK::Config::FILE)
     File.write(cell_gdk_config_path, header + File.read(cell_gdk_config_path))
-  end
-
-  def main_gdk_config
-    GDK.config.yaml.dup.except('cells')
   end
 
   def cell_instance_config(cell)

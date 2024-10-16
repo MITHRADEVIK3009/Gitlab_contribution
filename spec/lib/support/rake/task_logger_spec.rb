@@ -152,8 +152,8 @@ RSpec.describe Support::Rake::TaskLogger do
     it "writes to the current thread's TaskLogger" do
       described_class.set_current!(subject)
 
-      expect { puts "hi" }.to output("").to_stdout
-      expect { warn "hi" }.to output("").to_stderr
+      expect { puts "hi" }.not_to output.to_stdout
+      expect { warn "hi" }.not_to output.to_stderr
       expect(buffer.string).to eq("hihi\n")
 
       expect do

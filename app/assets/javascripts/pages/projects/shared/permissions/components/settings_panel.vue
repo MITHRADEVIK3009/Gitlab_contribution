@@ -36,11 +36,20 @@ const PACKAGE_REGISTRY_ACCESS_LEVEL_DEFAULT_BY_PROJECT_VISIBILITY = {
   [VISIBILITY_LEVEL_PUBLIC_INTEGER]: FEATURE_ACCESS_LEVEL_ANONYMOUS[0],
 };
 
+const CONTAINER_REGISTRY_ACCESS_LEVEL_DEFAULT_BY_PROJECT_VISIBILITY = {
+  [VISIBILITY_LEVEL_PRIVATE_INTEGER]: featureAccessLevel.PROJECT_MEMBERS,
+  [VISIBILITY_LEVEL_INTERNAL_INTEGER]: featureAccessLevel.EVERYONE,
+  [VISIBILITY_LEVEL_PUBLIC_INTEGER]: FEATURE_ACCESS_LEVEL_ANONYMOUS[0],
+};
+
 export default {
   i18n: {
     ...CVE_ID_REQUEST_BUTTON_I18N,
     analyticsLabel: s__('ProjectSettings|Analytics'),
     containerRegistryLabel: s__('ProjectSettings|Container registry'),
+    containerRegistryForEveryoneLabel: s__(
+      'ProjectSettings|Allow anyone to pull from Container Registry',
+    ),
     ciCdLabel: __('CI/CD'),
     forksLabel: s__('ProjectSettings|Forks'),
     issuesLabel: s__('ProjectSettings|Issues'),
@@ -362,6 +371,20 @@ export default {
       );
     },
 
+    containerRegistryFeatureAccessLevelOptions() {
+      const options = [featureAccessLevelMembers];
+
+      if (this.visibilityLevel !== VISIBILITY_LEVEL_PRIVATE_INTEGER) {
+        options.push(featureAccessLevelEveryone);
+      }
+
+      if (this.visibilityLevel !== VISIBILITY_LEVEL_PUBLIC_INTEGER) {
+        options.push(FEATURE_ACCESS_LEVEL_ANONYMOUS);
+      }
+
+      return options;
+    },
+
     pagesFeatureAccessLevelOptions() {
       const options = [featureAccessLevelMembers];
 
@@ -525,10 +548,13 @@ export default {
           featureAccessLevel.PROJECT_MEMBERS,
           this.monitorAccessLevel,
         );
-        this.containerRegistryAccessLevel = Math.min(
-          featureAccessLevel.PROJECT_MEMBERS,
-          this.containerRegistryAccessLevel,
-        );
+        if (
+          this.containerRegistryAccessLevel === featureAccessLevel.EVERYONE ||
+          (this.containerRegistryAccessLevel > featureAccessLevel.EVERYONE &&
+            oldValue === VISIBILITY_LEVEL_PUBLIC_INTEGER)
+        ) {
+          this.containerRegistryAccessLevel = featureAccessLevel.PROJECT_MEMBERS;
+        }
         if (this.pagesAccessLevel === featureAccessLevel.EVERYONE) {
           // When from Internal->Private narrow access for only members
           this.pagesAccessLevel = featureAccessLevel.PROJECT_MEMBERS;
@@ -565,19 +591,35 @@ export default {
           this.environmentsAccessLevel = featureAccessLevel.EVERYONE;
         if (this.monitorAccessLevel === featureAccessLevel.PROJECT_MEMBERS)
           this.monitorAccessLevel = featureAccessLevel.EVERYONE;
-        if (this.containerRegistryAccessLevel === featureAccessLevel.PROJECT_MEMBERS)
+        if (this.containerRegistryAccessLevel === featureAccessLevel.PROJECT_MEMBERS) {
+          this.containerRegistryAccessLevel =
+            CONTAINER_REGISTRY_ACCESS_LEVEL_DEFAULT_BY_PROJECT_VISIBILITY[value];
+        }
+      } else {
+        if (
+          value === VISIBILITY_LEVEL_PUBLIC_INTEGER &&
+          this.packageRegistryAccessLevel === featureAccessLevel.EVERYONE
+        ) {
+          // eslint-disable-next-line prefer-destructuring
+          this.packageRegistryAccessLevel = FEATURE_ACCESS_LEVEL_ANONYMOUS[0];
+        } else if (
+          value === VISIBILITY_LEVEL_INTERNAL_INTEGER &&
+          this.packageRegistryAccessLevel === FEATURE_ACCESS_LEVEL_ANONYMOUS[0]
+        ) {
+          this.packageRegistryAccessLevel = featureAccessLevel.EVERYONE;
+        }
+        if (
+          value === VISIBILITY_LEVEL_PUBLIC_INTEGER &&
+          this.containerRegistryAccessLevel === featureAccessLevel.EVERYONE
+        ) {
+          // eslint-disable-next-line prefer-destructuring
+          this.containerRegistryAccessLevel = FEATURE_ACCESS_LEVEL_ANONYMOUS[0];
+        } else if (
+          value === VISIBILITY_LEVEL_INTERNAL_INTEGER &&
+          this.containerRegistryAccessLevel === FEATURE_ACCESS_LEVEL_ANONYMOUS[0]
+        ) {
           this.containerRegistryAccessLevel = featureAccessLevel.EVERYONE;
-      } else if (
-        value === VISIBILITY_LEVEL_PUBLIC_INTEGER &&
-        this.packageRegistryAccessLevel === featureAccessLevel.EVERYONE
-      ) {
-        // eslint-disable-next-line prefer-destructuring
-        this.packageRegistryAccessLevel = FEATURE_ACCESS_LEVEL_ANONYMOUS[0];
-      } else if (
-        value === VISIBILITY_LEVEL_INTERNAL_INTEGER &&
-        this.packageRegistryAccessLevel === FEATURE_ACCESS_LEVEL_ANONYMOUS[0]
-      ) {
-        this.packageRegistryAccessLevel = featureAccessLevel.EVERYONE;
+        }
       }
     },
 
@@ -613,6 +655,22 @@ export default {
     packageRegistryAccessLevelDefault() {
       return (
         PACKAGE_REGISTRY_ACCESS_LEVEL_DEFAULT_BY_PROJECT_VISIBILITY[this.visibilityLevel] ??
+        featureAccessLevel.NOT_ENABLED
+      );
+    },
+    onContainerRegistryEnabledToggle(value) {
+      this.containerRegistryAccessLevel = value
+        ? this.containerRegistryAccessLevelDefault()
+        : featureAccessLevel.NOT_ENABLED;
+    },
+    onContainerRegistryApiForEveryoneEnabledToggle(value) {
+      this.containerRegistryAccessLevel = value
+        ? FEATURE_ACCESS_LEVEL_ANONYMOUS[0]
+        : this.containerRegistryAccessLevelDefault();
+    },
+    containerRegistryAccessLevelDefault() {
+      return (
+        CONTAINER_REGISTRY_ACCESS_LEVEL_DEFAULT_BY_PROJECT_VISIBILITY[this.visibilityLevel] ??
         featureAccessLevel.NOT_ENABLED
       );
     },
@@ -868,7 +926,7 @@ export default {
         </div>
         <project-feature-setting
           v-model="containerRegistryAccessLevel"
-          :options="featureAccessLevelOptions"
+          :options="containerRegistryFeatureAccessLevelOptions"
           :label="$options.i18n.containerRegistryLabel"
           name="project[project_feature_attributes][container_registry_access_level]"
         />

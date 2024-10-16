@@ -2951,6 +2951,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     let(:all_permissions) { maintainer_operations_permissions }
 
     where(:project_visibility, :access_level, :role, :allowed) do
+      :public   | ProjectFeature::PUBLIC    | :admin      | true
+      :public   | ProjectFeature::PUBLIC    | :owner      | true
+      :public   | ProjectFeature::PUBLIC    | :maintainer | true
+      :public   | ProjectFeature::PUBLIC    | :developer  | true
+      :public   | ProjectFeature::PUBLIC    | :reporter   | true
+      :public   | ProjectFeature::PUBLIC    | :guest      | true
+      :public   | ProjectFeature::PUBLIC    | :anonymous  | true
       :public   | ProjectFeature::ENABLED   | :admin      | true
       :public   | ProjectFeature::ENABLED   | :owner      | true
       :public   | ProjectFeature::ENABLED   | :maintainer | true
@@ -2972,6 +2979,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       :public   | ProjectFeature::DISABLED  | :reporter   | false
       :public   | ProjectFeature::DISABLED  | :guest      | false
       :public   | ProjectFeature::DISABLED  | :anonymous  | false
+      :internal | ProjectFeature::PUBLIC    | :admin      | true
+      :internal | ProjectFeature::PUBLIC    | :owner      | true
+      :internal | ProjectFeature::PUBLIC    | :maintainer | true
+      :internal | ProjectFeature::PUBLIC    | :developer  | true
+      :internal | ProjectFeature::PUBLIC    | :reporter   | true
+      :internal | ProjectFeature::PUBLIC    | :guest      | true
+      :internal | ProjectFeature::PUBLIC    | :anonymous  | true
       :internal | ProjectFeature::ENABLED   | :admin      | true
       :internal | ProjectFeature::ENABLED   | :owner      | true
       :internal | ProjectFeature::ENABLED   | :maintainer | true
@@ -2993,6 +3007,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       :internal | ProjectFeature::DISABLED  | :reporter   | false
       :internal | ProjectFeature::DISABLED  | :guest      | false
       :internal | ProjectFeature::DISABLED  | :anonymous  | false
+      :private  | ProjectFeature::PUBLIC    | :admin      | true
+      :private  | ProjectFeature::PUBLIC    | :owner      | true
+      :private  | ProjectFeature::PUBLIC    | :maintainer | true
+      :private  | ProjectFeature::PUBLIC    | :developer  | true
+      :private  | ProjectFeature::PUBLIC    | :reporter   | true
+      :private  | ProjectFeature::PUBLIC    | :guest      | true
+      :private  | ProjectFeature::PUBLIC    | :anonymous  | true
       :private  | ProjectFeature::ENABLED   | :admin      | true
       :private  | ProjectFeature::ENABLED   | :owner      | true
       :private  | ProjectFeature::ENABLED   | :maintainer | true
@@ -3045,14 +3066,17 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     context 'with external guest users' do
       where(:project_visibility, :access_level, :allowed) do
+        :public   | ProjectFeature::PUBLIC   | true
         :public   | ProjectFeature::ENABLED  | true
         :public   | ProjectFeature::PRIVATE  | false
         :public   | ProjectFeature::DISABLED | false
 
+        :internal | ProjectFeature::PUBLIC   | true
         :internal | ProjectFeature::ENABLED  | true
         :internal | ProjectFeature::PRIVATE  | false
         :internal | ProjectFeature::DISABLED | false
 
+        :private  | ProjectFeature::PUBLIC   | true
         :private  | ProjectFeature::ENABLED  | false
         :private  | ProjectFeature::PRIVATE  | false
         :private  | ProjectFeature::DISABLED | false

@@ -140,6 +140,9 @@ see [Container registry visibility permissions](#container-registry-visibility-p
      at least the Reporter role. This visibility is similar to the behavior of a private project with Container
      Registry visibility set to **Everyone With Access**.
 
+   - **Allow anyone to pull from Container Registry**: The container registry is visible to everyone.
+     This visibility is similar to the behavior of a public project.
+
 1. Select **Save changes**.
 
 ## Container registry visibility permissions

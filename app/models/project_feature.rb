@@ -211,7 +211,7 @@ class ProjectFeature < ApplicationRecord
   end
 
   def feature_validation_exclusion
-    %i[pages package_registry]
+    %i[pages package_registry container_registry]
   end
 
   override :resource_member?

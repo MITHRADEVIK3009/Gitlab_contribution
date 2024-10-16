@@ -95,6 +95,11 @@ class ProjectPolicy < BasePolicy
     project.container_registry_access_level == ProjectFeature::ENABLED
   end
 
+  desc "Container registry is enabled for everyone"
+  condition(:container_registry_enabled_for_everyone, scope: :subject) do
+    @subject.container_registry_access_level == ProjectFeature::PUBLIC
+  end
+
   desc "Project has an external wiki"
   condition(:has_external_wiki, scope: :subject, score: 0) { project.has_external_wiki? }
 
@@ -448,6 +453,10 @@ class ProjectPolicy < BasePolicy
   end
 
   rule { container_registry_enabled_for_everyone_with_access & can?(:public_user_access) }.policy do
+    enable :build_read_container_image
+  end
+
+  rule { container_registry_enabled_for_everyone }.policy do
     enable :build_read_container_image
   end
 

@@ -8,7 +8,7 @@
 module Gitlab
   module BackgroundMigration
     class FanOutMigratePermanentlyDisabledWebhookIntoTemporarilyDisabled < BatchedMigrationJob
-      operation_name :migrate_permanently_disabled_webhook_into_temporarily_disabled
+      operation_name :fan_out_migrate_permanently_disabled_webhook_into_temporarily_disabled
       scope_to ->(relation) { relation.where('recent_failures > 3', disabled_until: nil) }
       feature_category :integrations
 

@@ -5,7 +5,7 @@ class QueueFanOutMigratePermanentlyDisabledWebhookIntoTemporarilyDisabled < Gitl
 
   restrict_gitlab_migration gitlab_schema: :gitlab_main
 
-  MIGRATION = "FanOutMigratePermanentlyDisabledWebhookIntoTemporarilyDisabled"
+  MIGRATION = 'FanOutMigratePermanentlyDisabledWebhookIntoTemporarilyDisabled'
   DELAY_INTERVAL = 4.5.minutes
   BATCH_SIZE = 500
   SUB_BATCH_SIZE = 100

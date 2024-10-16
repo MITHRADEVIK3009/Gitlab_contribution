@@ -50,7 +50,6 @@ module Support
           make_task('gitlab-ui-update', enabled: config.gitlab_ui.enabled?),
           make_task('gitlab-zoekt-indexer-update', enabled: config.zoekt.enabled?),
           make_task('gitlab-ai-gateway-update', enabled: config.gitlab_ai_gateway.enabled?),
-          make_task('gitlab-eli5-update', enabled: config.gitlab_eli5.enabled?),
           make_task('grafana-update', enabled: config.grafana.enabled?),
           make_task('jaeger-update', enabled: config.tracer.jaeger.enabled?),
           make_task('object-storage-update', enabled: config.object_store.enabled?),

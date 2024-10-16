@@ -59,7 +59,6 @@ namespace :update do
     make:gitlab-workhorse-update
     make:gitlab-zoekt-indexer-update
     make:gitlab-ai-gateway-update
-    make:gitlab-eli5-update
     make:grafana-update
     make:jaeger-update
     make:object-storage-update

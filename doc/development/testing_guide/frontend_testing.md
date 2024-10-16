@@ -896,7 +896,7 @@ Before generating fixtures, make sure you have a running GDK instance.
 
 For running the frontend tests, you need the following commands:
 
-- `rake frontend:fixtures` (re-)generates [fixtures](#frontend-test-fixtures). Make sure that
+- `bundle exec rake frontend:fixtures gitlab:graphql:schema:dump` (re-)generates [fixtures](#frontend-test-fixtures). Make sure that
   fixtures are up-to-date before running tests that require them.
 - `yarn jest` runs Jest tests.
 
@@ -954,7 +954,7 @@ You can find code to generate test fixtures in:
 
 You can generate fixtures by running:
 
-- `bin/rake frontend:fixtures` to generate all fixtures
+- `bundle exec rake frontend:fixtures gitlab:graphql:schema:dump` to generate all fixtures
 - `bin/rspec spec/frontend/fixtures/merge_requests.rb` to generate specific fixtures (in this case for `merge_request.rb`)
 
 You can find generated fixtures are in `tmp/tests/frontend/fixtures-ee`.

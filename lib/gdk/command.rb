@@ -15,7 +15,6 @@ module GDK
       'diff-config' => -> { GDK::Command::DiffConfig },
       'doctor' => -> { GDK::Command::Doctor },
       'env' => -> { GDK::Command::Env },
-      'evaluate' => -> { GDK::Command::Evaluate },
       'install' => -> { GDK::Command::Install },
       'kill' => -> { GDK::Command::Kill },
       'help' => -> { GDK::Command::Help },

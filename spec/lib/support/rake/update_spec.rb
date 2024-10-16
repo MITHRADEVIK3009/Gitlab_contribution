@@ -33,7 +33,6 @@ RSpec.describe Support::Rake::Update do
         gitlab-workhorse-update
         gitlab-zoekt-indexer-update
         gitlab-ai-gateway-update
-        gitlab-eli5-update
         grafana-update
         jaeger-update
         object-storage-update
@@ -56,7 +55,6 @@ RSpec.describe Support::Rake::Update do
         gitlab-ui-update
         gitlab-zoekt-indexer-update
         gitlab-ai-gateway-update
-        gitlab-eli5-update
         grafana-update
         jaeger-update
         object-storage-update

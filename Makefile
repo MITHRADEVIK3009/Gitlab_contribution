@@ -110,7 +110,6 @@ gitlab-ui-setup \
 gitlab-workhorse-setup \
 gitlab-zoekt-indexer-setup \
 gitlab-ai-gateway-setup \
-gitlab-eli5-setup \
 grafana-setup \
 object-storage-setup \
 openldap-setup \

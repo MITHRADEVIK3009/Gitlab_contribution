@@ -10,8 +10,6 @@ DETAILS:
 **Tier:** Free, Premium, Ultimate
 **Offering:** Self-managed
 
-> - `jpegPhoto` LDAP attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/15136) in GitLab 17.6.
-
 GitLab integrates with [LDAP - Lightweight Directory Access Protocol](https://en.wikipedia.org/wiki/Lightweight_Directory_Access_Protocol)
 to support user authentication.
 
@@ -461,6 +459,8 @@ For more information, see
 ::EndTabs
 
 ### Attribute configuration settings
+
+> - `image` LDAP attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/15136) in GitLab 17.6.
 
 GitLab uses these LDAP attributes to create an account for the LDAP user. The specified
 attribute can be either:

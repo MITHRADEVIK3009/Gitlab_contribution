@@ -7,7 +7,7 @@ desc 'Update your GDK'
 spinner_task update: %w[
   update:make:gdk_bundle_install
   update:gitlab
-  update:make:platform-update
+  update:platform
   preflight-checks
   preflight-update-checks
   update:subprojects
@@ -31,6 +31,12 @@ namespace :update do
       package: :graphql_schema,
       project_id: 278964 # gitlab-org/gitlab
     ).download_package
+  end
+
+  desc 'Platform update'
+  task 'platform' do
+    sh = GDK::Shellout.new('support/platform-update').execute
+    raise StandardError, 'support/platform-update failed to succeed' unless sh.success?
   end
 
   desc nil

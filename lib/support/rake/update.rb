@@ -18,7 +18,6 @@ module Support
         postgresql
         gitlab-db-migrate
         gitlab/doc/api/graphql/reference/gitlab_schema.json
-        platform-update
         preflight-checks
         preflight-update-checks
         gitaly-update

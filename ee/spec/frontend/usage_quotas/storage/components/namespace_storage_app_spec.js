@@ -13,7 +13,7 @@ import {
   mockGetNamespaceStorageGraphQLResponse,
   mockGetProjectListStorageGraphQLResponse,
 } from 'jest/usage_quotas/storage/mock_data';
-import { defaultNamespaceProvideValues } from '../mock_data';
+import { defaultNamespaceProvideValues } from 'ee_jest/usage_quotas/storage/mock_data';
 
 jest.mock('~/ci/runner/sentry_utils');
 

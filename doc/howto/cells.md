@@ -107,6 +107,12 @@ You can configure the router to use a different rule with the following commands
 gdk config set gitlab_http_router.gitlab_rules_config session_prefix
 ```
 
+**note**: When using `session_prefix`, the `unique_cookie_key_postfix` variable must be set to `false`, if it is enabled.
+
+```shell
+gdk config set gitlab.rails.session_store.unique_cookie_key_postfix false
+```
+
 Refer to <https://gitlab.com/gitlab-org/cells/http-router/-/blob/main/docs/config.md#routing-rules> for details.
 
 ## Disabling the HTTP router

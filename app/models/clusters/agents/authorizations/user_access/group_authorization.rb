@@ -13,17 +13,22 @@ module Clusters
           belongs_to :group, class_name: '::Group', optional: false
 
           scope :for_user, ->(user) {
-            with(groups_with_direct_membership_cte(user).to_arel)
-              .with(all_groups_with_membership_cte.to_arel)
-              .joins('INNER JOIN all_groups_with_membership ON ' \
-                     'all_groups_with_membership.id = agent_user_access_group_authorizations.group_id')
-              .select('DISTINCT ON (id) agent_user_access_group_authorizations.*, ' \
-                      'all_groups_with_membership.access_level AS access_level')
-              .order('id, access_level DESC')
-          }
+                             with(groups_with_direct_membership_cte(user).to_arel)
+                               .with(all_groups_with_membership_cte.to_arel)
+                               .joins('INNER JOIN all_groups_with_membership ON ' \
+                                      'all_groups_with_membership.id = agent_user_access_group_authorizations.group_id')
+                               .select('DISTINCT ON (id) agent_user_access_group_authorizations.*, ' \
+                                       'all_groups_with_membership.access_level AS access_level')
+                               .order('id, access_level DESC')
+                           }
 
           scope :for_project, ->(project) {
             where("all_groups_with_membership.traversal_ids @> '{?}'", project.namespace_id)
+          }
+
+          scope :for_parent_and_sibling_groups, ->(project) {
+            joins(:group)
+              .where("namespaces.traversal_ids @> '{?}'", project.namespace_id)
           }
 
           validates :config, json_schema: { filename: 'clusters_agents_authorizations_user_access_config' }

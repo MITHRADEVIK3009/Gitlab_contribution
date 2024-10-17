@@ -22,7 +22,12 @@ module Clusters
           attr_reader :user, :agent, :project, :preload, :limit
 
           def project_authorizations
-            authorizations = Clusters::Agents::Authorizations::UserAccess::ProjectAuthorization.for_user(user)
+            authorizations = if user.can_admin_all_resources?
+                               Clusters::Agents::Authorizations::UserAccess::ProjectAuthorization.all
+                             else
+                               Clusters::Agents::Authorizations::UserAccess::ProjectAuthorization.for_user(user)
+                             end
+
             authorizations = filter_by_agent(authorizations)
             authorizations = filter_by_project(authorizations)
             authorizations = apply_limit(authorizations)
@@ -31,9 +36,15 @@ module Clusters
           end
 
           def group_authorizations
-            authorizations = Clusters::Agents::Authorizations::UserAccess::GroupAuthorization.for_user(user)
+            authorizations = if user.can_admin_all_resources?
+                               Clusters::Agents::Authorizations::UserAccess::GroupAuthorization
+                               .then { |authorizations| filter_by_parent_and_sibling_groups(authorizations) }
+                             else
+                               Clusters::Agents::Authorizations::UserAccess::GroupAuthorization.for_user(user)
+                               .then { |authorizations| filter_by_project(authorizations) }
+                             end
+
             authorizations = filter_by_agent(authorizations)
-            authorizations = filter_by_project(authorizations)
             authorizations = apply_limit(authorizations)
             authorizations = apply_preload(authorizations)
             authorizations.to_a
@@ -49,6 +60,12 @@ module Clusters
             return authorizations unless project.present?
 
             authorizations.for_project(project)
+          end
+
+          def filter_by_parent_and_sibling_groups(authorizations)
+            return authorizations unless project.present?
+
+            authorizations.for_parent_and_sibling_groups(project)
           end
 
           def apply_limit(authorizations)

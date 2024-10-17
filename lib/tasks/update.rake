@@ -35,7 +35,7 @@ namespace :update do
 
   desc 'Platform update'
   task 'platform' do
-    sh = GDK::Shellout.new('support/platform-update').execute
+    sh = GDK::Shellout.new('support/platform-update', chdir: GDK.config.gdk_root).execute
     raise StandardError, 'support/platform-update failed to succeed' unless sh.success?
   end
 

@@ -26,23 +26,23 @@ module Gitlab
     # solutions can be found at
     # https://gitlab.com/gitlab-org/gitlab/-/issues/227693
     REPLICATOR_CLASSES = [
-      ::Geo::LfsObjectReplicator,
-      ::Geo::MergeRequestDiffReplicator,
-      ::Geo::PackageFileReplicator,
-      ::Geo::TerraformStateVersionReplicator,
-      ::Geo::SnippetRepositoryReplicator,
-      ::Geo::GroupWikiRepositoryReplicator,
-      ::Geo::PipelineArtifactReplicator,
-      ::Geo::PagesDeploymentReplicator,
-      ::Geo::UploadReplicator,
-      ::Geo::JobArtifactReplicator,
       ::Geo::CiSecureFileReplicator,
       ::Geo::ContainerRepositoryReplicator,
       ::Geo::DependencyProxyBlobReplicator,
       ::Geo::DependencyProxyManifestReplicator,
-      ::Geo::ProjectWikiRepositoryReplicator,
       ::Geo::DesignManagementRepositoryReplicator,
-      ::Geo::ProjectRepositoryReplicator
+      ::Geo::GroupWikiRepositoryReplicator,
+      ::Geo::JobArtifactReplicator,
+      ::Geo::LfsObjectReplicator,
+      ::Geo::MergeRequestDiffReplicator,
+      ::Geo::PackageFileReplicator,
+      ::Geo::PagesDeploymentReplicator,
+      ::Geo::PipelineArtifactReplicator,
+      ::Geo::ProjectRepositoryReplicator,
+      ::Geo::ProjectWikiRepositoryReplicator,
+      ::Geo::SnippetRepositoryReplicator,
+      ::Geo::TerraformStateVersionReplicator,
+      ::Geo::UploadReplicator
     ].freeze
 
     # We "regenerate" an 1hour valid JWT every 30 minutes, resulting in
@@ -343,6 +343,12 @@ module Gitlab
       return [] unless results
 
       results['pipeline_refs']
+    end
+
+    # Checks if the Feature flag `geo_postgresql_replication_agnostic` is enabled.
+    # @return [Boolean] whether the feature flag is enabled or not.
+    def self.postgresql_replication_agnostic_enabled?
+      Feature.enabled?(:geo_postgresql_replication_agnostic, :instance, type: :wip)
     end
   end
 end

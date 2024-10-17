@@ -192,48 +192,28 @@ module Search
           end
         end
 
-        # uses `label_name` if provided, falls back to `labels`
         def by_label_ids(query_hash:, options:)
           return query_hash if options[:count_only] || options[:aggregation]
 
-          return query_hash unless [options[:label_name], options[:labels]].flatten.any?
+          return query_hash unless [options[:label_name]].flatten.any?
 
-          if options[:label_name]
-            label_names_hash = find_labels_by_name([options[:label_name]].flatten, options)
-            return query_hash unless label_names_hash.any?
+          label_names_hash = find_labels_by_name([options[:label_name]].flatten, options)
+          return query_hash unless label_names_hash.any?
 
-            must_query = { must: [] }
-            context.name(:filters) do
-              label_names_hash.each_value do |label_ids|
-                must_query[:must] << {
-                  terms: {
-                    _name: context.name(:label_ids),
-                    label_ids: label_ids
-                  }
+          must_query = { must: [] }
+          context.name(:filters) do
+            label_names_hash.each_value do |label_ids|
+              must_query[:must] << {
+                terms: {
+                  _name: context.name(:label_ids),
+                  label_ids: label_ids
                 }
-              end
+              }
             end
+          end
 
-            add_filter(query_hash, :query, :bool, :filter) do
-              { bool: must_query }
-            end
-          else
-            labels = [options[:labels]].flatten
-            context.name(:filters) do
-              add_filter(query_hash, :query, :bool, :filter) do
-                {
-                  terms_set: {
-                    label_ids: {
-                      _name: context.name(:label_ids),
-                      terms: labels,
-                      minimum_should_match_script: {
-                        source: 'params.num_terms'
-                      }
-                    }
-                  }
-                }
-              end
-            end
+          add_filter(query_hash, :query, :bool, :filter) do
+            { bool: must_query }
           end
         end
 
@@ -698,7 +678,7 @@ module Search
                 {
                   terms: {
                     _name: context.name(:membership, :id),
-                    id_field => filter_ids_by_feature(project_ids, user, feature)
+                    id_field => filter_project_ids_by_feature(project_ids, user, feature)
                   }
                 }
               end
@@ -796,7 +776,7 @@ module Search
 
           project_ids = []
           Array.wrap(options[:features]).each do |feature|
-            project_ids.concat(filter_ids_by_feature(scoped_project_ids, current_user, feature))
+            project_ids.concat(filter_project_ids_by_feature(scoped_project_ids, current_user, feature))
           end
 
           rejected_ids = namespaces.flat_map do |namespace|
@@ -842,7 +822,7 @@ module Search
           end
         end
 
-        def filter_ids_by_feature(project_ids, user, feature)
+        def filter_project_ids_by_feature(project_ids, user, feature)
           Project
             .id_in(project_ids)
             .filter_by_feature_visibility(feature, user)
@@ -852,20 +832,25 @@ module Search
         def project_ids_for_features(projects, user, features)
           project_ids = projects.pluck_primary_key
 
-          [].tap do |allowed_ids|
-            features.each do |feature|
-              allowed_ids.concat(filter_ids_by_feature(project_ids, user, feature))
-              allowed_ids.concat(filter_project_ids_by_ability(projects, user, ability_to_access_feature(feature)))
-            end
-          end.uniq
+          allowed_ids = []
+          features.each do |feature|
+            allowed_ids.concat(filter_project_ids_by_feature(project_ids, user, feature))
+          end
+
+          abilities = features.map { |feature| ability_to_access_feature(feature) }
+
+          allowed_ids.concat(filter_project_ids_by_abilities(projects, user, abilities))
+          allowed_ids.uniq
         end
 
-        def filter_project_ids_by_ability(projects, user, ability)
-          return [] if ability.nil? || user.blank?
+        def filter_project_ids_by_abilities(projects, user, target_abilities)
+          return [] if target_abilities.empty? || user.blank?
 
-          projects.select do |project|
-            ::Authz::CustomAbility.allowed?(user, ability, project)
-          end.pluck(:id) # rubocop:disable CodeReuse/ActiveRecord -- not an ActiveRecord relation
+          actual_abilities = ::Authz::Project.new(user, scope: projects).permitted
+
+          projects.filter_map do |project|
+            project.id if (actual_abilities[project.id] || []).intersection(target_abilities).any?
+          end
         end
 
         def ability_to_access_feature(feature)

@@ -40,11 +40,14 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
   it { expect(described_class).to have_graphql_field(:lock_duo_features_enabled) }
   it { expect(described_class).to have_graphql_field(:marked_for_deletion_on) }
   it { expect(described_class).to have_graphql_field(:ai_metrics) }
+  it { expect(described_class).to have_graphql_field(:ai_usage_data) }
+  it { expect(described_class).to have_graphql_field(:ai_user_metrics) }
   it { expect(described_class).to have_graphql_field(:is_adjourned_deletion_enabled) }
   it { expect(described_class).to have_graphql_field(:permanent_deletion_date) }
   it { expect(described_class).to have_graphql_field(:pending_member_approvals) }
   it { expect(described_class).to have_graphql_field(:dependencies) }
   it { expect(described_class).to have_graphql_field(:components) }
+  it { expect(described_class).to have_graphql_field(:custom_fields) }
 
   describe 'components' do
     let_it_be(:guest) { create(:user) }
@@ -200,6 +203,48 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
       expect(vulnerabilities.first['title']).to eq('A terrible one!')
       expect(vulnerabilities.first['state']).to eq('DETECTED')
       expect(vulnerabilities.first['severity']).to eq('CRITICAL')
+    end
+  end
+
+  describe '#epics_enabled?' do
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:group) { create(:group) }
+
+    let(:query) do
+      <<~GQL
+        query {
+          group(fullPath: "#{group.full_path}") {
+            id,
+            epicsEnabled
+          }
+        }
+      GQL
+    end
+
+    before_all do
+      group.add_owner(current_user)
+    end
+
+    subject(:epics_enabled) do
+      result = GitlabSchema.execute(query, context: { current_user: current_user }).as_json
+
+      result.dig('data', 'group', 'epicsEnabled')
+    end
+
+    context 'when feature is available' do
+      it 'returns true' do
+        stub_licensed_features(epics: true)
+
+        expect(epics_enabled).to eq(true)
+      end
+    end
+
+    context 'when feature is not available' do
+      it 'returns false' do
+        stub_licensed_features(epics: false)
+
+        expect(epics_enabled).to eq(false)
+      end
     end
   end
 

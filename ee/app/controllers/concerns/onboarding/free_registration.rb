@@ -28,7 +28,11 @@ module Onboarding
     end
 
     def self.setup_for_company_help_text
-      _('Enables a free GitLab Ultimate trial when you create a new project.')
+      if Feature.enabled?(:duo_enterprise_trials_registration, Feature.current_request)
+        _('Enables a free Ultimate + GitLab Duo Enterprise trial when you create a new project.')
+      else
+        _('Enables a free GitLab Ultimate trial when you create a new project.')
+      end
     end
 
     # predicate methods
@@ -53,15 +57,7 @@ module Onboarding
       true
     end
 
-    def self.show_opt_in_to_email?
-      true
-    end
-
     def self.hide_setup_for_company_field?
-      false
-    end
-
-    def self.pre_parsed_email_opt_in?
       false
     end
 

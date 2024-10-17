@@ -68,12 +68,15 @@ RSpec.describe Gitlab::Llm::Chain::Tools::EpicReader::Executor, feature_category
     context 'when epic is identified' do
       let_it_be(:epic1) { create(:epic, group: group) }
       let_it_be(:epic2) { create(:epic, group: group) }
+
+      let(:ai_request_double) { instance_double(Gitlab::Llm::Chain::Requests::AiGateway) }
+
       let(:context) do
         Gitlab::Llm::Chain::GitlabContext.new(
           container: group,
           resource: epic1,
           current_user: user,
-          ai_request: double
+          ai_request: ai_request_double
         )
       end
 
@@ -307,6 +310,39 @@ RSpec.describe Gitlab::Llm::Chain::Tools::EpicReader::Executor, feature_category
 
               expect(tool.execute.content).to eq(response)
             end
+          end
+        end
+
+        it_behaves_like 'uses ai gateway agent prompt' do
+          let(:prompt_class) { Gitlab::Llm::Chain::Tools::EpicReader::Prompts::Anthropic }
+          let(:unit_primitive) { 'epic_reader' }
+        end
+      end
+
+      describe '#get_resources' do
+        let(:extractor) { double }
+
+        context 'when work items are referenced' do
+          let(:work_item) { create(:work_item, :epic, namespace: group, synced_epic: epic1) }
+
+          before do
+            allow(extractor).to receive(:has_work_item_references?).and_return(true)
+            allow(extractor).to receive(:work_items).and_return([work_item])
+          end
+
+          it 'returns synced epics from work items' do
+            expect(tool.send(:get_resources, extractor)).to eq([epic1])
+          end
+        end
+
+        context 'when epics are referenced' do
+          before do
+            allow(extractor).to receive(:has_work_item_references?).and_return(false)
+            allow(extractor).to receive(:epics).and_return([epic1])
+          end
+
+          it 'returns epics' do
+            expect(tool.send(:get_resources, extractor)).to eq([epic1])
           end
         end
       end

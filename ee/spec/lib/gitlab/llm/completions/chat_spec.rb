@@ -98,7 +98,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
         stream_response_handler: stream_response_handler
       ]
 
-      expect_next_instance_of(::Gitlab::Llm::Chain::Agents::SingleActionExecutor, *expected_params) do |instance|
+      expect_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor, *expected_params) do |instance|
         expect(instance).to receive(:execute).and_return(answer)
       end
 
@@ -145,7 +145,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
           stream_response_handler: stream_response_handler
         ]
 
-        expect_next_instance_of(::Gitlab::Llm::Chain::Agents::SingleActionExecutor, *expected_params) do |instance|
+        expect_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor, *expected_params) do |instance|
           expect(instance).to receive(:execute).and_return(answer)
         end
 
@@ -176,7 +176,7 @@ client_subscription_id: 'someid' }
       end
 
       it 'sends process_gitlab_duo_question snowplow event with value eql 0' do
-        allow_next_instance_of(::Gitlab::Llm::Chain::Agents::SingleActionExecutor) do |instance|
+        allow_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor) do |instance|
           expect(instance).to receive(:execute).and_return(answer)
         end
 
@@ -217,6 +217,7 @@ client_subscription_id: 'someid' }
       allow(context).to receive(:tools_used).and_return([Gitlab::Llm::Chain::Tools::IssueReader::Executor])
       stub_saas_features(duo_chat_categorize_question: true)
       stub_feature_flags(ai_commit_reader_for_chat: false)
+      stub_feature_flags(ai_build_reader_for_chat: false)
     end
 
     context 'when resource is an issue' do
@@ -248,7 +249,7 @@ client_subscription_id: 'someid' }
           stream_response_handler: stream_response_handler
         ]
 
-        expect_next_instance_of(::Gitlab::Llm::Chain::Agents::SingleActionExecutor, *expected_params) do |instance|
+        expect_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor, *expected_params) do |instance|
           expect(instance).to receive(:execute).and_return(answer)
         end
         expect(response_handler).to receive(:execute)
@@ -271,10 +272,39 @@ client_subscription_id: 'someid' }
       end
     end
 
+    context 'with build reader allowed' do
+      before do
+        stub_feature_flags(ai_build_reader_for_chat: true)
+        allow(ai_request).to receive(:request)
+        allow(::Gitlab::AiGateway).to receive(:push_feature_flag)
+      end
+
+      let(:tools) do
+        [
+          ::Gitlab::Llm::Chain::Tools::IssueReader,
+          ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
+          ::Gitlab::Llm::Chain::Tools::EpicReader,
+          ::Gitlab::Llm::Chain::Tools::CiEditorAssistant,
+          ::Gitlab::Llm::Chain::Tools::MergeRequestReader,
+          ::Gitlab::Llm::Chain::Tools::BuildReader
+        ]
+      end
+
+      it_behaves_like 'tool behind a feature flag'
+
+      it 'pushes feature flag to AI Gateway' do
+        expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
+          .with(:ai_build_reader_for_chat, user).and_return(:ai_build_reader_for_chat)
+
+        subject
+      end
+    end
+
     context 'with commit reader allowed' do
       before do
         stub_feature_flags(ai_commit_reader_for_chat: true)
         allow(ai_request).to receive(:request)
+        allow(::Gitlab::AiGateway).to receive(:push_feature_flag)
       end
 
       let(:tools) do
@@ -316,7 +346,7 @@ client_subscription_id: 'someid' }
             command: an_instance_of(::Gitlab::Llm::Chain::SlashCommand)
           }
 
-          expect(::Gitlab::Llm::Chain::Agents::SingleActionExecutor).not_to receive(:new)
+          expect(::Gitlab::Duo::Chat::ReactExecutor).not_to receive(:new)
           expect(expected_tool)
             .to receive(:new).with(expected_params).and_return(executor)
 
@@ -386,7 +416,7 @@ client_subscription_id: 'someid' }
         let(:command) { '/explain2' }
 
         it 'process the message with zero shot agent' do
-          expect_next_instance_of(::Gitlab::Llm::Chain::Agents::SingleActionExecutor) do |instance|
+          expect_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor) do |instance|
             expect(instance).to receive(:execute).and_return(answer)
           end
           expect(::Gitlab::Llm::Chain::Tools::ExplainCode::Executor).not_to receive(:new)
@@ -410,7 +440,7 @@ client_subscription_id: 'someid' }
           stream_response_handler: stream_response_handler
         ]
 
-        allow_next_instance_of(::Gitlab::Llm::Chain::Agents::SingleActionExecutor, *expected_params) do |instance|
+        allow_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor, *expected_params) do |instance|
           allow(instance).to receive(:execute).and_return(answer)
         end
 

@@ -8,14 +8,20 @@ import UrlSync from '~/vue_shared/components/url_sync.vue';
 import SeverityBadge from 'ee/vue_shared/security_reports/components/severity_badge.vue';
 import { formatDate } from '~/lib/utils/datetime/date_format_utility';
 import { ISO_SHORT_FORMAT } from '~/vue_shared/constants';
-import getComplianceViolationsQuery from '../../graphql/compliance_violations.query.graphql';
+import getComplianceViolationsGroupQuery from '../../graphql/compliance_violations_group.query.graphql';
+import getComplianceViolationsProjectQuery from '../../graphql/compliance_violations_project.query.graphql';
 import { mapViolations } from '../../graphql/mappers';
-import { DEFAULT_PAGINATION_CURSORS, DEFAULT_SORT, GRAPHQL_PAGE_SIZE } from '../../constants';
+import {
+  DEFAULT_PAGINATION_CURSORS,
+  DEFAULT_SORT,
+  GRAPHQL_PAGE_SIZE,
+  GRAPHQL_FIELD_MISSING_ERROR_MESSAGE,
+} from '../../constants';
 import {
   buildDefaultViolationsFilterParams,
-  convertProjectIdsToGraphQl,
   isTopLevelGroup,
   parseViolationsQueryFilter,
+  isGraphqlFieldMissingError,
 } from '../../utils';
 import MergeRequestDrawer from './drawer.vue';
 import ViolationReason from './violations/reason.vue';
@@ -44,9 +50,10 @@ export default {
     },
     groupPath: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
     },
-    globalProjectId: {
+    projectPath: {
       type: Number,
       required: false,
       default: null,
@@ -62,6 +69,7 @@ export default {
       defaultFilterParams,
       urlQuery: { ...defaultFilterParams },
       queryError: false,
+      customErrorText: false,
       violations: {
         list: [],
         pageInfo: {},
@@ -79,22 +87,27 @@ export default {
   },
   apollo: {
     violations: {
-      query: getComplianceViolationsQuery,
+      query() {
+        return this.projectPath
+          ? getComplianceViolationsProjectQuery
+          : getComplianceViolationsGroupQuery;
+      },
       variables() {
         const filters = parseViolationsQueryFilter(this.urlQuery);
-        if (this.globalProjectId) {
-          filters.projectIds = convertProjectIdsToGraphQl([this.globalProjectId]);
+
+        if (filters.projectIds.length === 0) {
+          delete filters.projectIds;
         }
 
         return {
-          fullPath: this.groupPath,
+          fullPath: this.projectPath ?? this.groupPath,
           filters,
           sort: this.sortParam,
           ...this.paginationCursors,
         };
       },
       update(data) {
-        const { nodes, pageInfo } = data?.group?.mergeRequestViolations || {};
+        const { nodes, pageInfo } = data?.container?.mergeRequestViolations || {};
         return {
           list: mapViolations(nodes),
           pageInfo,
@@ -103,6 +116,9 @@ export default {
       error(e) {
         Sentry.captureException(e);
         this.queryError = true;
+        this.customErrorText = isGraphqlFieldMissingError(e, 'mergeRequestViolations')
+          ? GRAPHQL_FIELD_MISSING_ERROR_MESSAGE
+          : null;
       },
     },
   },
@@ -241,10 +257,10 @@ export default {
 <template>
   <section>
     <gl-alert v-if="queryError" variant="danger" class="gl-mt-3" :dismissible="false">
-      {{ $options.i18n.queryError }}
+      {{ customErrorText || $options.i18n.queryError }}
     </gl-alert>
     <violation-filter
-      :show-project-filter="!globalProjectId"
+      :show-project-filter="!projectPath"
       :group-path="groupPath"
       :default-query="defaultFilterParams"
       @filters-changed="updateUrlQuery"

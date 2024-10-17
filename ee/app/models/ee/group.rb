@@ -280,7 +280,7 @@ module EE
       actors << self if root_ancestor != self
 
       actors.any? do |actor|
-        ::Feature.enabled?(:epic_and_work_item_associations_unification, actor, type: :wip)
+        ::Feature.enabled?(:epic_and_work_item_associations_unification, actor, type: :beta)
       end
     end
 
@@ -749,11 +749,7 @@ module EE
     end
 
     def owners_emails
-      emails = []
-      self.all_owner_members.non_invite.each_batch do |relation|
-        emails.concat(::User.id_in(relation.pluck_user_ids).pluck(:email))
-      end
-      emails
+      self.pluck_member_user(:email, filters: { access_level: ::GroupMember::OWNER })
     end
 
     # this method will be delegated to namespace_settings, but as we need to wait till

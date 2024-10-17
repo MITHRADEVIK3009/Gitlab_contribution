@@ -155,7 +155,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
   end
 
   describe '.by_author' do
-    let_it_be(:included_user) { create(:user) }
+    let_it_be(:included_user) { user }
     let_it_be(:excluded_user) { create(:user) }
 
     subject(:by_author) { described_class.by_author(query_hash: query_hash, options: options) }
@@ -362,47 +362,11 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
     let_it_be(:project_2) { create(:project, group: group) }
     let_it_be(:project_label_2) { create(:label, project: project_2, title: label_title) }
     let_it_be(:group_label) { create(:group_label, group: group, title: label_title) }
+    let_it_be(:another_label) { create(:label, project: project, title: 'Another label') }
 
     subject(:by_label_ids) { described_class.by_label_ids(query_hash: query_hash, options: options) }
 
-    context 'when options[:labels] is provided' do
-      let(:options) { { labels: [project_label.id] } }
-
-      it 'adds the label_ids filter to query_hash' do
-        expected_filter = [
-          {
-            terms_set: {
-              label_ids: {
-                _name: 'filters:label_ids',
-                terms: [project_label.id],
-                minimum_should_match_script: {
-                  source: 'params.num_terms'
-                }
-              }
-            }
-          }
-        ]
-
-        expect(by_label_ids.dig(:query, :bool, :filter)).to eq(expected_filter)
-        expect(by_label_ids.dig(:query, :bool, :must)).to be_empty
-        expect(by_label_ids.dig(:query, :bool, :must_not)).to be_empty
-        expect(by_label_ids.dig(:query, :bool, :should)).to be_empty
-      end
-
-      context 'when options[:count_only] is true' do
-        let(:options) { { labels: [1], count_only: true } }
-
-        it_behaves_like 'does not modify the query_hash'
-      end
-
-      context 'when options[:aggregation] is true' do
-        let(:options) { { labels: [project.id], aggregation: true } }
-
-        it_behaves_like 'does not modify the query_hash'
-      end
-    end
-
-    context 'when neither label option is provided' do
+    context 'when options[:label_name] is not provided' do
       let(:options) { {} }
 
       it_behaves_like 'does not modify the query_hash'
@@ -441,7 +405,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         let(:search_level) { :global }
 
         context 'when multiple label names are provided' do
-          let_it_be(:another_label) { create(:label, project: project, title: 'Another label') }
           let(:label_name) { [label_title, another_label.title] }
 
           it 'adds the label_ids filter to query_hash' do
@@ -582,7 +545,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         let(:project_ids) { nil }
 
         context 'when multiple label names are provided' do
-          let_it_be(:another_label) { create(:label, project: project, title: 'Another label') }
           let(:label_name) { [label_title, another_label.title] }
 
           it 'adds the label_ids filter to query_hash' do
@@ -673,7 +635,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         let(:project_ids) { [project.id] }
 
         context 'when multiple label names are provided' do
-          let_it_be(:another_label) { create(:label, project: project, title: 'Another label') }
           let(:label_name) { [label_title, another_label.title] }
 
           it 'adds the label_ids filter to query_hash' do
@@ -2679,7 +2640,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       described_class.by_search_level_and_membership(query_hash: query_hash, options: options)
     end
 
-    let_it_be(:user_with_access) { create(:user) }
+    let_it_be(:user_with_access) { user }
 
     let_it_be(:grp_public) { create(:group, :public) }
     let_it_be(:grp_public_prj_public) { create(:project, :public, group: grp_public) }

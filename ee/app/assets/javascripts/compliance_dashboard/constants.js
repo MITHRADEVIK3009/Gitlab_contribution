@@ -72,8 +72,12 @@ export const i18n = {
   violationsTab: s__('Compliance Center|Violations'),
 };
 
-export const POLICY_SCOPES_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/application_security/policies/scan_execution_policies.html#scope-security-policies`;
+export const POLICY_SCOPES_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/application_security/policies/index.html#scope`;
 
 export const CREATE_FRAMEWORKS_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/group/compliance_frameworks.html#prerequisites`;
 
 export const FEEDBACK_ISSUE_URL = 'https://gitlab.com/gitlab-org/gitlab/-/issues/481586';
+
+export const GRAPHQL_FIELD_MISSING_ERROR_MESSAGE = __(
+  'Your GitLab instance is currently being updated. Please try again later.',
+);

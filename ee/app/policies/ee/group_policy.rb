@@ -17,6 +17,7 @@ module EE
       condition(:epics_available, scope: :subject) { @subject.feature_available?(:epics) }
       condition(:iterations_available, scope: :subject) { @subject.feature_available?(:iterations) }
       condition(:subepics_available, scope: :subject) { @subject.feature_available?(:subepics) }
+      condition(:custom_fields_available, scope: :subject) { @subject.feature_available?(:custom_fields) }
       condition(:external_audit_events_available, scope: :subject) do
         @subject.feature_available?(:external_audit_events)
       end
@@ -443,6 +444,10 @@ module EE
 
       rule { owner & epics_available }.enable :destroy_epic
 
+      rule { can?(:read_group) & custom_fields_available }.policy do
+        enable :read_custom_field
+      end
+
       rule { ~can?(:read_cross_project) }.policy do
         prevent :read_group_contribution_analytics
         prevent :read_epic
@@ -674,7 +679,7 @@ module EE
         enable :admin_ci_minutes
       end
 
-      rule { (admin | owner) & group_credentials_inventory_available }.policy do
+      rule { (admin | owner) & group_credentials_inventory_available & ~has_parent }.policy do
         enable :read_group_credentials_inventory
         enable :admin_group_credentials_inventory
       end

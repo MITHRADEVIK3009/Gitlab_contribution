@@ -44,7 +44,6 @@ RSpec.describe 'Trial flow for user picking just me and importing a project', :j
     fill_in 'Why are you signing up? (optional)', with: 'My reason'
 
     choose 'Just me'
-    check _("I'd like to receive updates about GitLab via email")
   end
 
   def expect_to_see_welcome_form
@@ -58,7 +57,8 @@ RSpec.describe 'Trial flow for user picking just me and importing a project', :j
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).to have_content('Who will be using this GitLab trial?')
       expect(page).to have_content('Who will be using this GitLab trial?')
-      expect(page).not_to have_content(_('Enables a free GitLab Ultimate trial when you create a new project.'))
+      expect(page)
+        .not_to have_content(_('Enables a free Ultimate + GitLab Duo Enterprise trial when you create a new project.'))
     end
   end
 

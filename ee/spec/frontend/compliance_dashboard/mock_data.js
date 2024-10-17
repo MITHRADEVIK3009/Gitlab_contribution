@@ -70,11 +70,11 @@ export const createComplianceAdherencesResponse = ({
   complianceFrameworksNodes = complianceFrameworksNodesMock,
 } = {}) => ({
   data: {
-    group: {
+    container: {
       id: 'gid://gitlab/Group/1',
       __typename: 'Group',
       projectComplianceStandardsAdherence: {
-        __typename: 'ComplianceAdherenceConnection',
+        __typename: 'ComplianceStandardsAdherenceConnection',
         nodes: Array(count)
           .fill(null)
           .map((_, id) => createComplianceAdherence(id, checkName, complianceFrameworksNodes)),
@@ -147,7 +147,7 @@ export const createComplianceViolation = (id) => ({
 
 export const createComplianceViolationsResponse = ({ count = 1, pageInfo = {} } = {}) => ({
   data: {
-    group: {
+    container: {
       id: 'gid://gitlab/Group/1',
       __typename: 'Group',
       mergeRequestViolations: {
@@ -271,6 +271,7 @@ export const createFramework = ({
   isDefault = false,
   projects = 0,
   groupPath = 'foo',
+  options,
 } = {}) => ({
   id: `gid://gitlab/ComplianceManagement::Framework/${id}`,
   name: `Some framework ${id}`,
@@ -315,8 +316,15 @@ export const createFramework = ({
       startCursor: null,
     },
   },
+  pipelineExecutionPolicies: {
+    nodes: [],
+    pageInfo: {
+      startCursor: null,
+    },
+  },
   pipelineConfigurationFullPath: null,
   __typename: 'ComplianceFramework',
+  ...options,
 });
 
 export const createComplianceFrameworksTokenResponse = () => {

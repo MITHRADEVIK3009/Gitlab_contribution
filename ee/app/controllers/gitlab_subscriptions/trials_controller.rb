@@ -3,6 +3,7 @@
 # EE:SaaS
 module GitlabSubscriptions
   class TrialsController < ApplicationController
+    include SafeFormatHelper
     include OneTrustCSP
     include GoogleAnalyticsCSP
 
@@ -30,6 +31,13 @@ module GitlabSubscriptions
 
       if @result.success?
         # lead and trial created
+        # We go off the add on here instead of the subscription for the expiration date since
+        # in the premium with ultimate trial case the trial_ends_on does not exist on the
+        # gitlab_subscription record.
+        flash[:success] = success_flash_message(
+          GitlabSubscriptions::Trials::DuoEnterprise.add_on_purchase_for_namespace(@result.payload[:namespace])
+        )
+
         redirect_to trial_success_path(@result.payload[:namespace])
       elsif @result.reason == GitlabSubscriptions::Trials::CreateService::NO_SINGLE_NAMESPACE
         # lead created, but we now need to select namespace and then apply a trial
@@ -56,17 +64,11 @@ module GitlabSubscriptions
 
     def trial_success_path(namespace)
       if discover_group_security_flow?
-        group_security_dashboard_path(namespace, { trial: true })
+        group_security_dashboard_path(namespace)
+      elsif Feature.enabled?(:duo_enterprise_trials, current_user)
+        group_settings_gitlab_duo_seat_utilization_index_path(namespace)
       else
-        stored_location_or_provided_path(group_path(namespace, { trial: true }))
-      end
-    end
-
-    def stored_location_or_provided_path(path)
-      if current_user.setup_for_company
-        stored_location_for(:user) || path
-      else
-        path
+        group_path(namespace)
       end
     end
 
@@ -98,6 +100,29 @@ module GitlabSubscriptions
 
     def check_feature_available!
       render_404 unless ::Gitlab::Saas.feature_available?(:subscriptions_trials)
+    end
+
+    def success_flash_message(add_on_purchase)
+      if discover_group_security_flow? || Feature.disabled?(:duo_enterprise_trials, current_user)
+        s_("BillingPlans|Congratulations, your free trial is activated.")
+      else
+        safe_format(
+          s_(
+            "BillingPlans|You have successfully started an Ultimate and GitLab Duo Enterprise trial that will " \
+              "expire on %{exp_date}. " \
+              "To give members access to new GitLab Duo Enterprise features, " \
+              "%{assign_link_start}assign them%{assign_link_end} to GitLab Duo Enterprise seats."
+          ),
+          tag_pair(
+            helpers.link_to(
+              '', help_page_path('subscriptions/subscription-add-ons', anchor: 'assign-gitlab-duo-seats'),
+              target: '_blank', rel: 'noopener noreferrer'
+            ),
+            :assign_link_start, :assign_link_end
+          ),
+          exp_date: l(add_on_purchase.expires_on.to_date, format: :long)
+        )
+      end
     end
   end
 end

@@ -27,7 +27,6 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
       'analytics_devops_adoption_segments.namespace_id',
       *['badges.project_id', 'badges.group_id'],
       *['boards.project_id', 'boards.group_id'],
-      *['bulk_import_exports.project_id', 'bulk_import_exports.group_id'],
       'ci_pipeline_schedules.project_id',
       'ci_sources_pipelines.project_id',
       'ci_triggers.project_id',
@@ -201,7 +200,10 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
       "sbom_components" => 'https://gitlab.com/gitlab-org/gitlab/-/issues/469436',
       "sbom_component_versions" => 'https://gitlab.com/gitlab-org/gitlab/-/issues/483194',
       "subscription_user_add_on_assignments" => "https://gitlab.com/gitlab-org/gitlab/-/issues/480697",
-      "topics" => 'https://gitlab.com/gitlab-org/gitlab/-/issues/463254'
+      "topics" => 'https://gitlab.com/gitlab-org/gitlab/-/issues/463254',
+      "oauth_access_tokens" => "https://gitlab.com/gitlab-org/gitlab/-/issues/496717",
+      "oauth_access_grants" => "https://gitlab.com/gitlab-org/gitlab/-/issues/496717",
+      "oauth_openid_requests" => "https://gitlab.com/gitlab-org/gitlab/-/issues/496717"
     }
 
     organization_id_columns = ApplicationRecord.connection.select_rows(sql)
@@ -301,12 +303,14 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
     end
   end
 
-  it 'allows tables that have a sharding key to only have a cell-local schema' do
-    expect(tables_with_sharding_keys_not_in_cell_local_schema).to be_empty,
-      "Tables: #{tables_with_sharding_keys_not_in_cell_local_schema.join(',')} have a sharding key defined, " \
-      "but does not have a cell-local schema assigned. " \
-      "Tables having sharding keys should have a cell-local schema like `gitlab_main_cell` or `gitlab_ci`. " \
-      "Please change the `gitlab_schema` of these tables accordingly."
+  it 'allows tables that have a sharding key to only have a sharding-key-required schema' do
+    expect(tables_with_sharding_keys_not_in_sharding_key_required_schema).to be_empty, <<~ERROR.squish
+      Tables: #{tables_with_sharding_keys_not_in_sharding_key_required_schema.join(',')}
+      have a sharding key defined, but does not have a sharding-key-required schema assigned.
+      Tables with sharding keys should have a schema where `require_sharding_key` is enabled
+      like `gitlab_main_cell` or `gitlab_ci`.
+      Please change the `gitlab_schema` of these tables accordingly.
+    ERROR
   end
 
   it 'does not allow invalid follow-up issue URLs', :aggregate_failures do
@@ -342,7 +346,7 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
       entry.table_name if entry.sharding_key.blank? &&
         !entry.exempt_from_sharding? &&
         entry.milestone_greater_than_or_equal_to?(starting_from_milestone) &&
-        ::Gitlab::Database::GitlabSchema.cell_local?(entry.gitlab_schema)
+        ::Gitlab::Database::GitlabSchema.require_sharding_key?(entry.gitlab_schema)
     end
   end
 
@@ -366,10 +370,10 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
     ::Gitlab::Database::Dictionary.entries.select(&:exempt_from_sharding?)
   end
 
-  def tables_with_sharding_keys_not_in_cell_local_schema
+  def tables_with_sharding_keys_not_in_sharding_key_required_schema
     ::Gitlab::Database::Dictionary.entries.filter_map do |entry|
       entry.table_name if entry.sharding_key.present? &&
-        !::Gitlab::Database::GitlabSchema.cell_local?(entry.gitlab_schema)
+        !::Gitlab::Database::GitlabSchema.require_sharding_key?(entry.gitlab_schema)
     end
   end
 end

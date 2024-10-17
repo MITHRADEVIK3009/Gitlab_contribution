@@ -32,7 +32,19 @@ RSpec.describe Onboarding::FreeRegistration, type: :undefined, feature_category:
   describe '.setup_for_company_help_text' do
     subject { described_class.setup_for_company_help_text }
 
-    it { is_expected.to eq(_('Enables a free GitLab Ultimate trial when you create a new project.')) }
+    context 'when feature `duo_enterprise_trials_registration` is enabled' do
+      it do
+        is_expected.to eq(_('Enables a free Ultimate + GitLab Duo Enterprise trial when you create a new project.'))
+      end
+    end
+
+    context 'when feature `duo_enterprise_trials_registration` is disabled' do
+      before do
+        stub_feature_flags(duo_enterprise_trials_registration: false)
+      end
+
+      it { is_expected.to eq(_('Enables a free GitLab Ultimate trial when you create a new project.')) }
+    end
   end
 
   describe '.redirect_to_company_form?' do
@@ -55,16 +67,8 @@ RSpec.describe Onboarding::FreeRegistration, type: :undefined, feature_category:
     it { is_expected.to be_show_joining_project }
   end
 
-  describe '.show_opt_in_to_email?' do
-    it { is_expected.to be_show_opt_in_to_email }
-  end
-
   describe '.hide_setup_for_company_field?' do
     it { is_expected.not_to be_hide_setup_for_company_field }
-  end
-
-  describe '.pre_parsed_email_opt_in?' do
-    it { is_expected.not_to be_pre_parsed_email_opt_in }
   end
 
   describe '.apply_trial?' do

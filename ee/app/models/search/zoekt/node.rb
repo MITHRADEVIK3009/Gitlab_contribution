@@ -12,6 +12,9 @@ module Search
       WATERMARK_LIMIT_LOW = 0.6
       WATERMARK_LIMIT_HIGH = 0.7
       WATERMARK_LIMIT_CRITICAL = 0.85
+      TASK_PULL_FREQUENCY_DEFAULT = '10s'
+      TASK_PULL_FREQUENCY_INCREASED = '500ms'
+      DEBOUNCE_DELAY = 5.seconds
 
       has_many :indices,
         foreign_key: :zoekt_node_id, inverse_of: :node, class_name: '::Search::Zoekt::Index'
@@ -19,6 +22,8 @@ module Search
         through: :indices, source: :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace'
       has_many :tasks,
         foreign_key: :zoekt_node_id, inverse_of: :node, class_name: '::Search::Zoekt::Task'
+      has_many :zoekt_repositories,
+        through: :indices, source: :zoekt_repositories, class_name: '::Search::Zoekt::Repository'
 
       validates :index_base_url, presence: true
       validates :search_base_url, presence: true
@@ -33,6 +38,12 @@ module Search
       scope :by_name, ->(*names) { where("metadata->>'name' IN (?)", names) }
       scope :lost, -> { where(last_seen_at: ..LOST_DURATION_THRESHOLD.ago) }
       scope :online, -> { where(last_seen_at: ONLINE_DURATION_THRESHOLD.ago..) }
+      scope :searchable, -> { online }
+      scope :searchable_for_project, ->(project) do
+        searchable.joins(:zoekt_repositories)
+                  .merge(Repository.searchable)
+                  .where(zoekt_repositories: { project: project })
+      end
 
       def self.find_or_initialize_by_task_request(params)
         params = params.with_indifferent_access
@@ -110,6 +121,19 @@ module Search
 
       def lost?
         last_seen_at <= LOST_DURATION_THRESHOLD.ago
+      end
+
+      def task_pull_frequency
+        return TASK_PULL_FREQUENCY_DEFAULT if Feature.disabled?(:zoekt_reduced_pull_frequency, Feature.current_request)
+        return TASK_PULL_FREQUENCY_DEFAULT if tasks.pending.limit(concurrency_limit).count < concurrency_limit
+
+        TASK_PULL_FREQUENCY_INCREASED
+      end
+
+      def save_debounce
+        return if persisted? && updated_at && (Time.current - updated_at) < DEBOUNCE_DELAY
+
+        save
       end
     end
   end

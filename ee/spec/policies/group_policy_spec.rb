@@ -177,6 +177,34 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
+  context 'when custom fields are available' do
+    before do
+      stub_licensed_features(custom_fields: true)
+    end
+
+    context 'when user is a guest' do
+      let(:current_user) { guest }
+
+      it { is_expected.to be_allowed(:read_custom_field) }
+    end
+
+    context 'when user is logged out' do
+      let(:current_user) { nil }
+
+      it { is_expected.to be_disallowed(:read_custom_field) }
+    end
+  end
+
+  context 'when custom fields are not available' do
+    let(:current_user) { guest }
+
+    before do
+      stub_licensed_features(custom_fields: false)
+    end
+
+    it { is_expected.to be_disallowed(:read_custom_field) }
+  end
+
   context 'when cluster deployments is available' do
     let(:current_user) { maintainer }
 
@@ -1503,6 +1531,20 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to(allowed ? be_allowed(read_policy) : be_disallowed(read_policy)) }
         it { is_expected.to(allowed ? be_allowed(admin_policy) : be_disallowed(admin_policy)) }
       end
+    end
+
+    context 'subgroup', :saas do
+      let(:current_user) { owner }
+      let(:subgroup) { create(:group, :private, parent: group) }
+
+      subject { described_class.new(current_user, subgroup) }
+
+      before do
+        stub_licensed_features(credentials_inventory: true)
+      end
+
+      it { is_expected.to be_disallowed(read_policy) }
+      it { is_expected.to be_disallowed(admin_policy) }
     end
   end
 

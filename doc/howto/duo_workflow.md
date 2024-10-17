@@ -2,6 +2,12 @@
 
 Prerequisites:
 
+- Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) and configure it with a suitable project:
+
+  ```shell
+  gcloud auth application-default login
+  ```
+
 - Configure a [loopback interface](local_network.md#create-loopback-interface):
 
   This interface enables the executor to access services from within Docker.
@@ -9,12 +15,10 @@ Prerequisites:
 
 To configure the Duo Workflow components:
 
-1. Create an [Anthropic API key](https://docs.anthropic.com/en/api/getting-started#accessing-the-api).
 1. In the root of your `<gdk-dir>` enable `duo-workflow-service` and configure your GitLab instance to use this locally running instance:
 
    ```shell
    gdk config set duo_workflow.enabled true
-   gdk config set duo_workflow.anthropic_api_key <YOUR-ANTHROPIC-API-KEY>
    gdk reconfigure
    gdk restart duo-workflow-service rails
    ```

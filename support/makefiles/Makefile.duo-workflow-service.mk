@@ -39,19 +39,19 @@ endif
 duo-workflow-service/.git:
 	$(Q)GIT_REVISION="${duo_workflow_service_version}" CLONE_DIR=duo-workflow-service support/component-git-clone ${git_params} ${duo_workflow_service_repo} duo-workflow-service
 
-duo-workflow-service/.env:
+duo-workflow-service/.env: duo-workflow-service/.env.example
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Replacing duo-workflow-service/.env file"
 	@echo "${DIVIDER}"
-	cat duo-workflow-service/.env.example |grep -v 'ANTHROPIC_API_KEY' > duo-workflow-service/.env
-	@echo "ANTHROPIC_API_KEY='${duo_workflow_anthropic_api_key}'" >> duo-workflow-service/.env
+	cp duo-workflow-service/.env.example duo-workflow-service/.env
 
 .PHONY: duo-workflow-service-llm-cache
 ifeq ($(duo_workflow_llm_cache),true)
 duo-workflow-service-llm-cache: duo-workflow-service/.env
-	# Add LLM_CACHE=true only if no LLM_CACHE line exists
-	grep -q 'LLM_CACHE' duo-workflow-service/.env || echo 'LLM_CACHE=true' >> duo-workflow-service/.env
+	# Add LLM_CACHE=true only if no LLM_CACHE line exists. Also add
+	# newline just in case it does not end in a newline already
+	grep -q 'LLM_CACHE' duo-workflow-service/.env || echo -e '\nLLM_CACHE=true' >> duo-workflow-service/.env
 else
 duo-workflow-service-llm-cache:
 	# Remove the LLM_CACHE line from the file

@@ -1102,6 +1102,7 @@ RSpec.describe ApplicationController, feature_category: :shared do
       get :index
 
       expect(response).to have_gitlab_http_status(:service_unavailable)
+      expect(response.headers['Retry-After']).to eq(50)
       expect(response).to render_template('errors/service_unavailable')
     end
   end

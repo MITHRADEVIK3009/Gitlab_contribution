@@ -32,9 +32,9 @@ RSpec.describe GDK::Services do
       end
     end
 
-    describe 'every service' do
-      specify 'has expected return types', :aggregate_failures do
-        services.all.each do |service|
+    GDK::Services.all.each do |service|
+      describe service.class.name do
+        specify 'has expected return types', :aggregate_failures do
           expect(service.name).to be_kind_of(String)
           expect(service.command).to be_kind_of(String)
           # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2245

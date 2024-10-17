@@ -22,6 +22,17 @@ RSpec.describe Llm::GitCommandService, feature_category: :source_code_management
     end
 
     let_it_be(:user) { create(:user) }
+    let_it_be(:add_on_purchase) do
+      create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group)
+    end
+
+    let_it_be(:seat_assignment) do
+      create(
+        :gitlab_subscription_user_add_on_assignment,
+        user: user,
+        add_on_purchase: add_on_purchase
+      )
+    end
 
     let(:options) { { prompt: 'list 10 commit titles' } }
 

@@ -166,7 +166,7 @@ class CellManager
 
   def merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell, port_offset)
     main_gdk_config = GDK.config
-    yaml = main_gdk_config.yaml.dup.except('cells').merge(cell_instance_config(cell))
+    yaml = main_gdk_config_yaml.merge(cell_instance_config(cell))
 
     config = cell_config_for(cell_gdk_root, cell_gdk_config_path, yaml)
     config.bury_multiple!(
@@ -185,6 +185,12 @@ class CellManager
     config.validate!
 
     config
+  end
+
+  def main_gdk_config_yaml
+    yaml = GDK.config.yaml.except('cells')
+    # deep dup to avoid side-effects
+    JSON.parse(JSON.dump(yaml))
   end
 
   def cell_instance_config(cell)

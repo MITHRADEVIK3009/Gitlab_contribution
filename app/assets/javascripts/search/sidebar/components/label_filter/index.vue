@@ -12,7 +12,7 @@ import {
 } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState, mapGetters } from 'vuex';
-import { uniq } from 'lodash';
+import { difference, uniq } from 'lodash';
 import { rgbFromHex } from '@gitlab/ui/dist/utils/utils';
 import { slugify } from '~/lib/utils/text_utility';
 
@@ -26,7 +26,8 @@ import {
   SEARCH_BOX_INDEX,
   SEARCH_RESULTS_DESCRIPTION,
   SEARCH_INPUT_DESCRIPTION,
-  labelFilterData,
+  LABEL_FILTER_PARAM,
+  LABEL_FILTER_HEADER,
 } from './data';
 
 import { trackSelectCheckbox, trackOpenDropdown } from './tracking';
@@ -50,6 +51,7 @@ export default {
     return {
       currentFocusIndex: SEARCH_BOX_INDEX,
       isFocused: false,
+      combinedSelectedLabels: [],
     };
   },
   i18n: I18N,
@@ -57,6 +59,7 @@ export default {
     ...mapState(['searchLabelString', 'query', 'urlQuery', 'aggregations']),
     ...mapGetters([
       'filteredLabels',
+      'labelAggregationBuckets',
       'filteredUnselectedLabels',
       'filteredAppliedSelectedLabels',
       'appliedSelectedLabels',
@@ -81,10 +84,12 @@ export default {
       return this.$refs.searchLabelInputBox?.$el.querySelector('[role=searchbox]');
     },
     combinedSelectedFilters() {
-      const appliedSelectedLabelKeys = this.appliedSelectedLabels.map((label) => label.key);
+      const appliedSelectedLabelKeys = this.appliedSelectedLabels.map((label) => label.title);
       const { labels = [] } = this.query;
 
-      return uniq([...appliedSelectedLabelKeys, ...labels]);
+      const uniqueResults = uniq([...appliedSelectedLabelKeys, ...labels]);
+
+      return uniqueResults;
     },
     searchLabels: {
       get() {
@@ -96,16 +101,30 @@ export default {
     },
     selectedLabels: {
       get() {
-        return this.combinedSelectedFilters;
+        return this.convertLabelNamesToIds(this.combinedSelectedLabels);
       },
       set(value) {
-        this.setQuery({ key: this.$options.labelFilterData?.filterParam, value });
+        const labelName = this.getLabelNameById(value);
+        this.setQuery({ key: this.$options.LABEL_FILTER_PARAM, value: labelName });
         trackSelectCheckbox(value);
       },
     },
   },
+  watch: {
+    combinedSelectedFilters(newLabels, oldLabels) {
+      const hasDifference = difference(newLabels, oldLabels).length > 0;
+      if (hasDifference) {
+        this.combinedSelectedLabels = newLabels;
+      }
+    },
+    filteredAppliedSelectedLabels(newCount, oldCount) {
+      if (newCount.length !== oldCount.length) {
+        this.currentFocusIndex = FIRST_DROPDOWN_INDEX;
+      }
+    },
+  },
   async created() {
-    if (this.urlQuery?.[labelFilterData.filterParam]?.length > 0) {
+    if (this.urlQuery?.[LABEL_FILTER_PARAM]?.length > 0) {
       await this.fetchAllAggregation();
     }
   },
@@ -121,6 +140,10 @@ export default {
       trackOpenDropdown();
     },
     closeDropdown(event) {
+      if (!this.isFocused) {
+        return;
+      }
+
       const { target } = event;
 
       if (this.labelSearchBox !== target) {
@@ -132,24 +155,42 @@ export default {
         return;
       }
 
-      const { key } = event.target.closest('.gl-label').dataset;
-      this.closeLabel({ key });
+      const { title } = event.target.closest('.gl-label').dataset;
+      this.closeLabel({ title });
     },
     inactiveLabelColor(label) {
       return `rgba(${rgbFromHex(label.color)}, 0.3)`;
+    },
+    getLabelNameById(labelIds) {
+      const labelNames = labelIds.map((id) => {
+        const label = this.labelAggregationBuckets.find((filteredLabel) => {
+          return filteredLabel.key === String(id);
+        });
+        return label?.title;
+      });
+      return labelNames;
+    },
+    convertLabelNamesToIds(labelNames) {
+      const labels = labelNames.map((labelName) =>
+        this.labelAggregationBuckets.find((label) => {
+          return label.title === labelName;
+        }),
+      );
+      return labels.map((label) => label.key);
     },
   },
   FIRST_DROPDOWN_INDEX,
   SEARCH_RESULTS_DESCRIPTION,
   SEARCH_INPUT_DESCRIPTION,
-  labelFilterData,
+  LABEL_FILTER_PARAM,
+  LABEL_FILTER_HEADER,
 };
 </script>
 
 <template>
   <div class="label-filter gl-relative gl-pb-0 md:gl-pt-0">
     <div class="gl-mb-2 gl-text-sm gl-font-bold" data-testid="label-filter-title">
-      {{ $options.labelFilterData.header }}
+      {{ $options.LABEL_FILTER_HEADER }}
     </div>
     <div>
       <gl-label
@@ -174,9 +215,9 @@ export default {
       />
       <gl-label
         v-for="label in appliedSelectedLabels"
-        :key="label.key"
+        :key="label.title"
         class="gl-mb-2 gl-mr-2 gl-bg-gray-10"
-        :data-key="label.key"
+        :data-title="label.title"
         :background-color="label.color"
         :title="label.title"
         :show-close-button="true"
@@ -209,9 +250,9 @@ export default {
     </span>
     <div
       v-if="isFocused"
-      v-outside="closeDropdown"
+      v-outside.click.focusin="closeDropdown"
       data-testid="header-search-dropdown-menu"
-      class="header-search-dropdown-menu gl-absolute gl-z-2 gl-mt-3 !gl-w-full !gl-min-w-full !gl-max-w-none gl-overflow-y-auto gl-rounded-base gl-border-1 gl-border-solid gl-border-gray-200 gl-bg-white gl-shadow-x0-y2-b4-s0"
+      class="header-search-dropdown-menu gl-absolute gl-z-2 gl-mt-3 !gl-w-full !gl-min-w-full !gl-max-w-none gl-overflow-y-auto gl-rounded-base gl-border-1 gl-border-solid gl-border-dropdown gl-bg-white gl-shadow-x0-y2-b4-s0"
     >
       <div class="header-search-dropdown-content gl-py-2">
         <dropdown-keyboard-navigation
@@ -230,6 +271,7 @@ export default {
               <label-dropdown-items
                 v-if="hasSelectedLabels"
                 :labels="filteredAppliedSelectedLabels"
+                data-testid="selected-labels-checkboxes"
               />
               <gl-dropdown-divider v-if="hasSelectedLabels && hasUnselectedLabels" />
               <label-dropdown-items v-if="hasUnselectedLabels" :labels="filteredUnselectedLabels" />

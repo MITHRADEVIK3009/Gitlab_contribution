@@ -7,6 +7,7 @@ module Gitlab
         class Tool
           include Gitlab::Utils::StrongMemoize
           include Langsmith::RunHelpers
+          include ::Gitlab::Llm::Concerns::Logger
 
           NAME = 'Base Tool'
           DESCRIPTION = 'Base Tool description'
@@ -33,7 +34,6 @@ module Gitlab
           def initialize(context:, options:, stream_response_handler: nil, command: nil)
             @context = context
             @options = options
-            @logger = Gitlab::Llm::Logger.build
             @stream_response_handler = stream_response_handler
             @command = command
           end
@@ -57,7 +57,7 @@ module Gitlab
 
           def current_resource?(resource_identifier_type, resource_name)
             resource_identifier_type == 'current' &&
-              context.resource.class.name.underscore == resource_name.tr(' ', '_')
+              context.resource.class.name.underscore.tr('/', '_') == resource_name.tr(' ', '_')
           end
 
           def projects_from_context
@@ -86,7 +86,7 @@ module Gitlab
 
           private
 
-          attr_reader :logger, :stream_response_handler
+          attr_reader :stream_response_handler
 
           def self.description
             self::DESCRIPTION
@@ -100,14 +100,18 @@ module Gitlab
             Answer.error_answer(context: context, content: content, error_code: "M3003")
           end
 
-          def error_with_message(content)
-            Answer.error_answer(context: context, content: content)
+          def error_with_message(content, error_code:)
+            Answer.error_answer(context: context, content: content, error_code: error_code)
           end
 
           def already_used_answer
             content = "You already have the answer from #{self.class::NAME} tool, read carefully."
 
-            logger.info_or_debug(context.current_user, message: "Answer", class: self.class.to_s, content: content)
+            log_conditional_info(context.current_user,
+              message: "Answer already received from tool",
+              event_name: 'incorrect_response_received',
+              ai_component: 'duo_chat',
+              error_message: content)
 
             ::Gitlab::Llm::Chain::Answer.new(
               status: :not_executed, context: context, content: content, tool: nil, is_final: false
@@ -120,7 +124,12 @@ module Gitlab
 
             if context.tools_used.include?(cls)
               # detect tool cycling for specific types of questions
-              logger.info(message: "Tool cycling detected")
+              log_info(
+                message: "Tool cycling detected",
+                event_name: 'incorrect_response_received',
+                ai_component: 'duo_chat',
+                picked_tool: cls.class.to_s
+              )
               return true
             end
 
@@ -137,7 +146,7 @@ module Gitlab
             content = <<~MESSAGE
               I'm sorry, this question is not supported in your Duo Pro subscription. You might consider upgrading to Duo Enterprise. Selected tool: #{self.class.name}
 
-              [View a list of questions and the related subscriptions](#{::Gitlab::Routing.url_helpers.help_page_url('ee/user/gitlab_duo_chat_examples')}).
+              [View a list of questions and the related subscriptions](#{::Gitlab::Routing.url_helpers.help_page_url('ee/user/gitlab_duo_chat_examples.md')}).
             MESSAGE
 
             Answer.error_answer(context: context, content: content, error_code: "M3005")

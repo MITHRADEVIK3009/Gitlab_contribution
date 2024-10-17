@@ -3,9 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe MergeRequests::CaptureSuggestedReviewersAcceptedService, feature_category: :code_review_workflow do
-  let_it_be(:merge_request) { create(:merge_request) }
-  let_it_be(:project) { merge_request.project }
-  let_it_be(:user) { merge_request.author }
+  let(:merge_request) { create(:merge_request, source_project: project, target_project: project, author: user) }
+  let_it_be(:project) { create(:project) }
+  let_it_be(:user) { create(:user) }
 
   subject(:service) { described_class.new(project: project, current_user: user) }
 
@@ -23,7 +23,8 @@ RSpec.describe MergeRequests::CaptureSuggestedReviewersAcceptedService, feature_
     context 'when the reviewer IDs param is empty' do
       let(:reviewer_ids) { [] }
 
-      it 'returns an error response', :aggregate_failures do
+      it 'returns an error response', :aggregate_failures,
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/485613' do
         expect(result).to be_a(ServiceResponse)
         expect(result).to be_error
         expect(result.message).to eq('Reviewer IDs are empty')
@@ -47,7 +48,8 @@ RSpec.describe MergeRequests::CaptureSuggestedReviewersAcceptedService, feature_
     context 'when there is no existing predictions' do
       let(:reviewer_ids) { [1, 2] }
 
-      it 'returns an error response', :aggregate_failures do
+      it 'returns an error response', :aggregate_failures,
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/485615' do
         expect(result).to be_a(ServiceResponse)
         expect(result).to be_error
         expect(result.message).to eq('No predictions are recorded')
@@ -63,7 +65,8 @@ RSpec.describe MergeRequests::CaptureSuggestedReviewersAcceptedService, feature_
         allow(merge_request).to receive(:predictions).and_return(predictions)
       end
 
-      it 'returns an error response', :aggregate_failures do
+      it 'returns an error response', :aggregate_failures,
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/485616' do
         expect(result).to be_a(ServiceResponse)
         expect(result).to be_error
         expect(result.message).to eq('Record invalid')

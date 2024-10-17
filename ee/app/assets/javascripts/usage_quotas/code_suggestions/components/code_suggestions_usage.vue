@@ -1,9 +1,9 @@
 <script>
-import { GlSkeletonLoader, GlBadge, GlAlert, GlSprintf } from '@gitlab/ui';
+import { GlBadge, GlAlert, GlSprintf } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import { __, s__, sprintf } from '~/locale';
+import { s__, sprintf } from '~/locale';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { isInFuture } from '~/lib/utils/datetime/date_calculation_utility';
-import getAddOnPurchaseQuery from 'ee/usage_quotas/add_on/graphql/get_add_on_purchase.query.graphql';
 import getAddOnPurchasesQuery from 'ee/usage_quotas/add_on/graphql/get_add_on_purchases.query.graphql';
 import getCurrentLicense from 'ee/admin/subscriptions/show/graphql/queries/get_current_license.query.graphql';
 
@@ -37,6 +37,7 @@ import CodeSuggestionsInfoCard from './code_suggestions_info_card.vue';
 import CodeSuggestionsIntro from './code_suggestions_intro.vue';
 import CodeSuggestionsStatisticsCard from './code_suggestions_usage_statistics_card.vue';
 import HealthCheckList from './health_check_list.vue';
+import CodeSuggestionsUsageLoader from './code_suggestions_usage_loader.vue';
 
 export default {
   name: 'CodeSuggestionsUsage',
@@ -47,11 +48,12 @@ export default {
     CodeSuggestionsInfoCard,
     CodeSuggestionsIntro,
     CodeSuggestionsStatisticsCard,
-    GlSkeletonLoader,
+    CodeSuggestionsUsageLoader,
     HealthCheckList,
     GlBadge,
     GlAlert,
     GlSprintf,
+    PageHeading,
   },
   inject: { isSaaS: {}, isStandalonePage: { default: false }, groupId: { default: null } },
   addOnErrorDictionary: ADD_ON_ERROR_DICTIONARY,
@@ -60,7 +62,7 @@ export default {
     subscriptionHistoryFailedTitle,
     subscriptionHistoryFailedMessage,
     subscriptionActivationFutureDatedNotificationTitle,
-    codeSuggestionTitle: __('GitLab Duo'),
+    codeSuggestionTitle: s__('UsageQuota|Seat utilization'),
     subscriptionActivationNotificationText: s__(
       'CodeSuggestions|Your subscription was successfully activated.',
     ),
@@ -70,27 +72,16 @@ export default {
   },
   data() {
     return {
-      addOnPurchaseData: undefined,
+      addOnPurchase: undefined,
       addOnPurchaseFetchError: undefined,
-      deprecatedAddOnPurchaseData: undefined,
-      useDeprecatedAddOnPurchaseQuery: false,
       currentSubscription: {},
       activationNotification: null,
       subscriptionFetchError: null,
     };
   },
   computed: {
-    addOnPurchase() {
-      return this.addOnPurchaseData ?? this.deprecatedAddOnPurchaseData;
-    },
     queryVariables() {
       return {
-        namespaceId: this.groupGraphQLId,
-      };
-    },
-    deprecatedQueryVariables() {
-      return {
-        addOnType: ADD_ON_CODE_SUGGESTIONS,
         namespaceId: this.groupGraphQLId,
       };
     },
@@ -108,8 +99,7 @@ export default {
     },
     isLoading() {
       return (
-        this.$apollo.queries.addOnPurchaseData.loading ||
-        this.$apollo.queries.deprecatedAddOnPurchaseData.loading ||
+        this.$apollo.queries.addOnPurchase.loading ||
         this.$apollo.queries.currentSubscription.loading
       );
     },
@@ -124,9 +114,12 @@ export default {
       return !this.isLoading && (this.hasCodeSuggestions || this.addOnPurchaseFetchError);
     },
     saasSubtitle() {
-      return sprintf(s__('CodeSuggestions|Manage seat assignments for %{addOnName}.'), {
-        addOnName: this.codeSuggestionsFriendlyName,
-      });
+      return sprintf(
+        s__('CodeSuggestions|Manage seat assignments for %{addOnName} within your group.'),
+        {
+          addOnName: this.codeSuggestionsFriendlyName,
+        },
+      );
     },
     selfManagedSubtitle() {
       return sprintf(
@@ -151,7 +144,7 @@ export default {
     },
   },
   apollo: {
-    addOnPurchaseData: {
+    addOnPurchase: {
       query: getAddOnPurchasesQuery,
       variables() {
         return this.queryVariables;
@@ -164,25 +157,6 @@ export default {
           addOnPurchases?.find((addOnPurchase) => addOnPurchase.name === ADD_ON_CODE_SUGGESTIONS)
         );
       },
-      error() {
-        this.useDeprecatedAddOnPurchaseQuery = true;
-      },
-    },
-    // This is a fallback request in case getAddOnPurchases query is not yet available.
-    // Context: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/160561#note_2025278675
-    // This request can be removed after the 17.4 release, tracked here:
-    // https://gitlab.com/gitlab-org/gitlab/-/issues/476858
-    deprecatedAddOnPurchaseData: {
-      query: getAddOnPurchaseQuery,
-      skip() {
-        return !this.useDeprecatedAddOnPurchaseQuery;
-      },
-      variables() {
-        return this.deprecatedQueryVariables;
-      },
-      update({ addOnPurchase }) {
-        return addOnPurchase;
-      },
       error(error) {
         const errorWithCause = Object.assign(error, { cause: ADD_ON_PURCHASE_FETCH_ERROR_CODE });
         this.handleAddOnPurchaseFetchError(errorWithCause);
@@ -191,6 +165,9 @@ export default {
     },
     currentSubscription: {
       query: getCurrentLicense,
+      skip() {
+        return this.isSaaS;
+      },
       update({ currentLicense }) {
         return currentLicense || {};
       },
@@ -227,8 +204,7 @@ export default {
         };
       }
 
-      this.$apollo.queries.addOnPurchaseData.refetch();
-      this.$apollo.queries.deprecatedAddOnPurchaseData.refetch();
+      this.$apollo.queries.addOnPurchase.refetch();
       this.$apollo.queries.currentSubscription.refetch();
     },
     dismissActivationNotification() {
@@ -243,36 +219,7 @@ export default {
 
 <template>
   <section>
-    <section v-if="isLoading">
-      <div class="gl-mt-5">
-        <div class="gl-border gl-rounded-base gl-bg-white gl-p-5">
-          <gl-skeleton-loader :height="10">
-            <circle cx="4" cy="6" r="2" />
-            <rect width="100" height="4" x="8" y="4" rx="2" />
-            <rect width="10%" height="100%" x="90%" y="0" rx="1" />
-          </gl-skeleton-loader>
-        </div>
-      </div>
-
-      <div class="gl-mt-5 gl-grid gl-gap-5 md:gl-grid-cols-2">
-        <div class="gl-border gl-rounded-base gl-bg-white gl-p-5">
-          <gl-skeleton-loader :height="64">
-            <rect width="140" height="30" x="5" y="0" rx="4" />
-            <rect width="240" height="10" x="5" y="40" rx="4" />
-            <rect width="340" height="10" x="5" y="54" rx="4" />
-          </gl-skeleton-loader>
-        </div>
-
-        <div class="gl-border gl-rounded-base gl-bg-white gl-p-5">
-          <gl-skeleton-loader :height="64">
-            <rect width="240" height="10" x="5" y="0" rx="4" />
-            <rect width="340" height="10" x="5" y="14" rx="4" />
-            <rect width="220" height="8" x="5" y="40" rx="4" />
-            <rect width="220" height="8" x="5" y="54" rx="4" />
-          </gl-skeleton-loader>
-        </div>
-      </div>
-    </section>
+    <code-suggestions-usage-loader v-if="isLoading" />
     <template v-else>
       <gl-alert
         v-if="activationNotification"
@@ -301,24 +248,25 @@ export default {
       </gl-alert>
 
       <template v-if="showTitleAndSubtitle">
-        <section>
-          <header class="gl-flex gl-items-center">
-            <h1 data-testid="code-suggestions-title" class="page-title gl-text-size-h-display">
-              {{ $options.i18n.codeSuggestionTitle }}
-            </h1>
+        <page-heading>
+          <template #heading>
+            <span class="gl-flex gl-items-center gl-gap-3">
+              <span data-testid="code-suggestions-title">{{
+                $options.i18n.codeSuggestionTitle
+              }}</span>
+              <gl-badge variant="tier" icon="license" class="gl-capitalize">{{ duoTier }}</gl-badge>
+            </span>
+          </template>
 
-            <gl-badge variant="tier" icon="license" class="gl-ml-3 gl-px-3 gl-py-2 gl-capitalize">{{
-              duoTier
-            }}</gl-badge>
-          </header>
-
-          <p v-if="isSaaS" data-testid="code-suggestions-subtitle">
-            {{ saasSubtitle }}
-          </p>
-          <p v-else data-testid="code-suggestions-subtitle">
-            {{ selfManagedSubtitle }}
-          </p>
-        </section>
+          <template #description>
+            <span v-if="isSaaS" data-testid="code-suggestions-subtitle">
+              {{ saasSubtitle }}
+            </span>
+            <span v-else data-testid="code-suggestions-subtitle">
+              {{ selfManagedSubtitle }}
+            </span>
+          </template>
+        </page-heading>
 
         <health-check-list v-if="statusCheckEnabled" />
       </template>

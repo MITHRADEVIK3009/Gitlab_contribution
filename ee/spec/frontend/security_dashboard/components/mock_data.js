@@ -85,6 +85,8 @@ export const clusterImageScanningVulnerability = {
     '/gitlab-org/protect/demos/agent-cluster-image-scanning-demo/-/security/vulnerabilities/22087293',
   resolvedOnDefaultBranch: false,
   userNotesCount: 0,
+  aiResolutionAvailable: false,
+  aiResolutionEnabled: false,
   falsePositive: false,
   issueLinks: {
     nodes: [],
@@ -109,6 +111,76 @@ export const clusterImageScanningVulnerability = {
       __typename: 'VulnerableKubernetesResource',
     },
   },
+};
+
+export const containerScanningForRegistryVulnerability = {
+  id: 'id_0',
+  detectedAt: '2020-07-29T15:36:54Z',
+  mergeRequest: {
+    id: 'mr-1',
+    webUrl: 'www.testmr.com/1',
+    state: 'status_warning',
+    iid: 1,
+  },
+  identifiers: [
+    {
+      externalType: 'cve',
+      name: 'CVE-2018-1234',
+    },
+    {
+      externalType: 'gemnasium',
+      name: 'Gemnasium-2018-1234',
+    },
+  ],
+  dismissalReason: 'USED_IN_TESTS',
+  title: 'Vulnerability 0',
+  severity: 'critical',
+  state: 'DISMISSED',
+  reportType: 'SAST',
+  resolvedOnDefaultBranch: false,
+  location: {
+    image:
+      'registry.gitlab.com/groulot/container-scanning-test/main:5f21de6956aee99ddb68ae49498662d9872f50ff',
+    containerRepositoryUrl: 'http://www.gitlab.com',
+  },
+  project: {
+    id: 'project-1',
+    nameWithNamespace: 'Administrator / Security reports',
+  },
+  scanner: {
+    id: 'scanner-1',
+    vendor: 'GitLab',
+  },
+  issueLinks: {
+    nodes: [
+      {
+        id: 'issue-1',
+        issue: {
+          id: 'issue-1',
+          iid: 15,
+          webUrl: 'url',
+          webPath: 'path',
+          title: 'title',
+          state: 'state',
+          resolvedOnDefaultBranch: true,
+        },
+      },
+    ],
+  },
+  externalIssueLinks: {
+    nodes: [
+      {
+        id: 'issue-1',
+        issue: { iid: 15, externalTracker: 'jira', resolvedOnDefaultBranch: true },
+      },
+    ],
+  },
+  vulnerabilityPath: 'path',
+  userNotesCount: 1,
+  aiResolutionAvailable: false,
+  aiResolutionEnabled: false,
+  hasRemediations: true,
+  __typename: 'Vulnerability',
 };
 
 export const generateVulnerabilities = () => [
@@ -175,6 +247,8 @@ export const generateVulnerabilities = () => [
     },
     vulnerabilityPath: 'path',
     userNotesCount: 1,
+    aiResolutionAvailable: false,
+    aiResolutionEnabled: false,
     hasRemediations: true,
     __typename: 'Vulnerability',
   },
@@ -208,6 +282,8 @@ export const generateVulnerabilities = () => [
     scanner: { id: 'scanner-2', vendor: 'GitLab' },
     vulnerabilityPath: '#',
     userNotesCount: 0,
+    aiResolutionAvailable: false,
+    aiResolutionEnabled: false,
     hasRemediations: true,
     __typename: 'Vulnerability',
   },
@@ -236,6 +312,8 @@ export const generateVulnerabilities = () => [
     },
     vulnerabilityPath: 'path',
     userNotesCount: 2,
+    aiResolutionAvailable: false,
+    aiResolutionEnabled: false,
     hasRemediations: true,
     __typename: 'Vulnerability',
   },
@@ -261,6 +339,8 @@ export const generateVulnerabilities = () => [
     scanner: { id: 'scanner-3', vendor: '' },
     vulnerabilityPath: 'path',
     userNotesCount: 3,
+    aiResolutionAvailable: false,
+    aiResolutionEnabled: false,
     hasRemediations: true,
     __typename: 'Vulnerability',
   },
@@ -284,6 +364,8 @@ export const generateVulnerabilities = () => [
     scanner: { id: 'scanner-4', vendor: 'GitLab' },
     vulnerabilityPath: 'path',
     userNotesCount: 4,
+    aiResolutionAvailable: false,
+    aiResolutionEnabled: false,
     hasRemediations: true,
     __typename: 'Vulnerability',
   },
@@ -309,6 +391,8 @@ export const generateVulnerabilities = () => [
     scanner: { id: 'scanner-5', vendor: 'GitLab' },
     vulnerabilityPath: 'path',
     userNotesCount: 5,
+    aiResolutionAvailable: false,
+    aiResolutionEnabled: false,
     hasRemediations: true,
     __typename: 'Vulnerability',
   },
@@ -335,6 +419,8 @@ export const generateVulnerabilities = () => [
     scanner: { id: 'scanner-5', vendor: 'GitLab' },
     vulnerabilityPath: 'path',
     userNotesCount: 5,
+    aiResolutionAvailable: false,
+    aiResolutionEnabled: false,
     hasRemediations: true,
     __typename: 'Vulnerability',
   },

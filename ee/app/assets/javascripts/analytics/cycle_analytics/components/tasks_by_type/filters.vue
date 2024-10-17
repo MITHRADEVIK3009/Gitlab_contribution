@@ -143,6 +143,9 @@ export default {
       );
       createAlert({ message, variant: VARIANT_INFO });
     },
+    setSearchTerm(value) {
+      this.searchTerm = value;
+    },
   },
   TASKS_BY_TYPE_FILTERS,
 };
@@ -160,7 +163,7 @@ export default {
       icon="settings"
       searchable
       multiple
-      @search="searchTerm = arguments[0]"
+      @search="setSearchTerm"
     >
       <template #list-item="{ item: { text, color } }">
         <span :style="{ backgroundColor: color }" class="dropdown-label-box gl-inline-block">
@@ -171,12 +174,12 @@ export default {
         <small
           v-if="selected.length > 0"
           data-testid="selected-labels-count"
-          class="text-center gl-border-t-1 gl-border-t-gray-200 !gl-p-2 gl-text-gray-500 gl-border-t-solid"
+          class="text-center gl-border-t-1 gl-border-t-dropdown !gl-p-2 gl-text-subtle gl-border-t-solid"
         >
           {{ labelsSelectedText }}
         </small>
         <div
-          class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-gray-200 !gl-p-4 !gl-pt-3 gl-border-t-solid"
+          class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-dropdown !gl-p-4 !gl-pt-3 gl-border-t-solid"
         >
           <p class="font-weight-bold text-left mb-2">{{ s__('CycleAnalytics|Show') }}</p>
           <gl-segmented-control

@@ -150,10 +150,8 @@ module EE
       def reset_seats_usage_callouts(member)
         namespace = member.source.root_ancestor
 
-        return unless ::Feature.enabled?(:reset_seat_banner_callouts, namespace)
-
         member.run_after_commit_or_now do
-          ::Groups::ResetSeatCalloutsWorker.perform_async(namespace)
+          ::Groups::ResetSeatCalloutsWorker.perform_async(namespace.id)
         end
       end
     end

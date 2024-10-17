@@ -2,7 +2,9 @@
 
 module GitlabSubscriptions
   class UpcomingReconciliation < ApplicationRecord
-    include BulkInsertSafe
+    include SafelyChangeColumnDefault
+
+    columns_changing_default :organization_id
 
     self.table_name = 'upcoming_reconciliations'
 

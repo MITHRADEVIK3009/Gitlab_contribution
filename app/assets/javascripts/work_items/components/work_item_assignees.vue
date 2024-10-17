@@ -23,10 +23,13 @@ export default {
     UncollapsedAssigneeList,
   },
   mixins: [Tracking.mixin()],
-  inject: ['isGroup'],
   props: {
     fullPath: {
       type: String,
+      required: true,
+    },
+    isGroup: {
+      type: Boolean,
       required: true,
     },
     workItemId: {
@@ -110,6 +113,12 @@ export default {
     },
     currentUser: {
       query: currentUserQuery,
+      result({ data }) {
+        if (!data) {
+          return;
+        }
+        this.localUsers = unionBy(this.localUsers, [data.currentUser], 'id');
+      },
     },
   },
   computed: {

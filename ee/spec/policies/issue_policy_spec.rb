@@ -31,10 +31,6 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
     described_class.new(user, issue)
   end
 
-  before do
-    stub_feature_flags(enforce_check_group_level_work_items_license: true)
-  end
-
   describe 'summarize_comments', :with_cloud_connector do
     let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
 
@@ -49,25 +45,13 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
       it { is_expected.to be_disallowed(:summarize_comments) }
     end
 
-    context 'when feature is not available' do
-      it 'does not allow' do
-        expect(::CloudConnector::AvailableServices).to receive(:find_by_name).with(:summarize_comments).and_return(nil)
-
-        is_expected.to be_disallowed(:summarize_comments)
-      end
-    end
-
     context 'when user is logged in' do
       before do
-        allow(::CloudConnector::AvailableServices).to receive_message_chain(:find_by_name,
-          :free_access?).and_return(cloud_connector_free_access)
-        allow(::CloudConnector::AvailableServices).to receive_message_chain(:find_by_name,
-          :allowed_for?).and_return(cloud_connector_user_access)
+        allow(user).to receive(:allowed_to_use?).and_return(cloud_connector_user_access)
         allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
       end
 
       context "when feature is authorized" do
-        let(:cloud_connector_free_access) { true }
         let(:cloud_connector_user_access) { true }
 
         before do
@@ -96,7 +80,6 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
       end
 
       context "when feature is not authorized" do
-        let(:cloud_connector_free_access) { false }
         let(:cloud_connector_user_access) { false }
 
         before do
@@ -105,39 +88,6 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
         end
 
         it { is_expected.to be_disallowed(:summarize_comments) }
-      end
-
-      context 'when instance is on the correct plan' do
-        let(:cloud_connector_free_access) { true }
-        let(:cloud_connector_user_access) { false }
-
-        before do
-          project.add_guest(user)
-          stub_licensed_features(ai_features: true)
-          allow(authorizer).to receive(:allowed?).and_return(true)
-        end
-
-        it { is_expected.to be_allowed(:summarize_comments) }
-      end
-
-      context "on saas", :saas do
-        let(:cloud_connector_free_access) { true }
-        let(:cloud_connector_user_access) { false }
-
-        before do
-          project.add_guest(user)
-          allow(authorizer).to receive(:allowed?).and_return(true)
-        end
-
-        it { is_expected.to be_disallowed(:summarize_comments) }
-
-        context 'if user is in the group that enables AI features' do
-          before do
-            allow(user).to receive(:any_group_with_ai_available?).and_return(true)
-          end
-
-          it { is_expected.to be_allowed(:summarize_comments) }
-        end
       end
     end
   end
@@ -280,116 +230,115 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
 
       before do
         stub_licensed_features(issuable_resource_links: true, epics: true)
-        stub_feature_flags(work_item_epics: false)
       end
 
-      it 'does allow' do
-        # allows read permissions
-        expect(permissions(reporter, group_issue)).to be_allowed(
-          :read_cross_project, :read_issue, :read_incident_management_timeline_event, :read_issuable,
-          :read_issuable_participables, :read_issuable_metric_image, :read_note, :read_internal_note,
-          :read_work_item, :read_crm_contacts
-        )
-      end
-
-      it 'does not allow' do
-        # these read permissions are not yet allowed on group level issues
-        expect(permissions(owner, group_issue)).to be_disallowed(
-          :read_issuable_resource_link, :read_issue_iid, :read_design
-        )
-
-        # does not allow permissions that modify the issue
-        expect(permissions(owner, group_issue)).to be_disallowed(
-          :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :admin_issue_link,
-          :award_emoji, :create_todo, :update_subscription, :create_requirement_test_report,
-          :reopen_issue, :set_confidentiality, :set_issue_crm_contacts, :resolve_note, :admin_note,
-          :set_note_created_at, :reposition_note, :mark_note_as_internal, :create_design, :update_design,
-          :destroy_design, :move_design, :upload_issuable_metric_image, :update_issuable_metric_image,
-          :destroy_issuable_metric_image, :admin_issuable_resource_link, :create_timelog, :admin_timelog,
-          :destroy_issue, :admin_issue_metrics, :admin_issue_metrics_list
-        )
-      end
-
-      context 'when editing epic work item is enabled' do
+      context 'when lock_work_item_epics feature is enabled' do
         before do
-          stub_feature_flags(work_item_epics: root_group)
+          stub_feature_flags(lock_work_item_epics: root_group)
         end
 
-        context 'without group level issue license' do
-          before do
-            stub_licensed_features(epics: false)
-          end
-
-          it 'does not allow' do
-            # allows some permissions as guest
-            expect(permissions(guest, group_issue)).to be_disallowed(
-              :read_issue, :read_issuable, :admin_issue_link, :read_issuable_participables, :read_note, :read_work_item,
-              :read_issuable_metric_image, :read_incident_management_timeline_event, :read_cross_project
-            )
-
-            # allows read permissions
-            expect(permissions(reporter, group_issue)).to be_disallowed(:read_internal_note, :read_crm_contacts)
-
-            # allows some permissions that modify the issue
-            expect(permissions(owner, group_issue)).to be_disallowed(
-              :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :award_emoji,
-              :create_todo, :update_subscription, :set_confidentiality, :set_issue_crm_contacts, :set_note_created_at,
-              :mark_note_as_internal, :create_timelog, :destroy_issue
-            )
-          end
-
-          it 'does not allow' do
-            # these read permissions are not yet defined for group level issues
-            expect(permissions(owner, group_issue)).to be_disallowed(
-              :read_issuable_resource_link, :read_issue_iid, :read_design
-            )
-
-            # these permissions are either not yet defined for group level issues or not allowed
-            expect(permissions(owner, group_issue)).to be_disallowed(
-              :create_requirement_test_report, :resolve_note, :admin_note,
-              :reposition_note, :create_design, :update_design, :destroy_design, :move_design,
-              :upload_issuable_metric_image, :update_issuable_metric_image, :destroy_issuable_metric_image,
-              :admin_issuable_resource_link, :admin_timelog, :admin_issue_metrics, :admin_issue_metrics_list
-            )
-          end
+        it 'does allow' do
+          # allows read permissions
+          expect(permissions(reporter, group_issue)).to be_allowed(
+            :read_cross_project, :read_issue, :read_incident_management_timeline_event, :read_issuable,
+            :read_issuable_participables, :read_issuable_metric_image, :read_note, :read_internal_note,
+            :read_work_item, :read_crm_contacts
+          )
         end
 
-        context 'with group level issue license' do
-          before do
-            stub_licensed_features(epics: true)
-          end
+        it 'does not allow' do
+          # these read permissions are not yet allowed on group level issues
+          expect(permissions(owner, group_issue)).to be_disallowed(
+            :read_issuable_resource_link, :read_issue_iid, :read_design
+          )
 
-          it 'does allow' do
-            # allows some permissions as guest
-            expect(permissions(guest, group_issue)).to be_allowed(
-              :read_issue, :read_issuable, :admin_issue_link, :read_issuable_participables, :read_note, :read_work_item,
-              :read_issuable_metric_image, :read_incident_management_timeline_event, :read_cross_project
-            )
+          # does not allow permissions that modify the issue
+          expect(permissions(owner, group_issue)).to be_disallowed(
+            :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :admin_issue_link,
+            :award_emoji, :create_todo, :update_subscription, :create_requirement_test_report,
+            :reopen_issue, :set_confidentiality, :set_issue_crm_contacts, :resolve_note, :admin_note,
+            :set_note_created_at, :reposition_note, :mark_note_as_internal, :create_design, :update_design,
+            :destroy_design, :move_design, :upload_issuable_metric_image, :update_issuable_metric_image,
+            :destroy_issuable_metric_image, :admin_issuable_resource_link, :create_timelog, :admin_timelog,
+            :destroy_issue, :admin_issue_metrics, :admin_issue_metrics_list
+          )
+        end
+      end
 
-            # allows read permissions
-            expect(permissions(reporter, group_issue)).to be_allowed(:read_internal_note, :read_crm_contacts)
+      context 'without group level issue license' do
+        before do
+          stub_licensed_features(epics: false)
+        end
 
-            # allows some permissions that modify the issue
-            expect(permissions(owner, group_issue)).to be_allowed(
-              :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :award_emoji,
-              :create_todo, :update_subscription, :set_confidentiality, :set_issue_crm_contacts, :set_note_created_at,
-              :mark_note_as_internal, :create_timelog, :destroy_issue
-            )
-          end
+        it 'does not allow' do
+          # allows some permissions as guest
+          expect(permissions(guest, group_issue)).to be_disallowed(
+            :read_issue, :read_issuable, :admin_issue_link, :read_issuable_participables, :read_note, :read_work_item,
+            :read_issuable_metric_image, :read_incident_management_timeline_event, :read_cross_project
+          )
 
-          it 'does not allow' do
-            expect(permissions(owner, group_issue)).to be_allowed(
-              :upload_issuable_metric_image, :update_issuable_metric_image, :destroy_issuable_metric_image
-            )
+          # allows read permissions
+          expect(permissions(reporter, group_issue)).to be_disallowed(:read_internal_note, :read_crm_contacts)
 
-            # these read permissions are not yet defined for group level issues
-            expect(permissions(owner, group_issue)).to be_disallowed(
-              :read_issuable_resource_link, :read_issue_iid, :read_design,
-              :create_requirement_test_report, :resolve_note, :admin_note,
-              :reposition_note, :create_design, :update_design, :destroy_design, :move_design,
-              :admin_issuable_resource_link, :admin_timelog, :admin_issue_metrics, :admin_issue_metrics_list
-            )
-          end
+          # allows some permissions that modify the issue
+          expect(permissions(owner, group_issue)).to be_disallowed(
+            :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :award_emoji,
+            :create_todo, :update_subscription, :set_confidentiality, :set_issue_crm_contacts, :set_note_created_at,
+            :mark_note_as_internal, :create_timelog, :destroy_issue, :resolve_note
+          )
+        end
+
+        it 'does not allow' do
+          # these read permissions are not yet defined for group level issues
+          expect(permissions(owner, group_issue)).to be_disallowed(
+            :read_issuable_resource_link, :read_issue_iid, :read_design
+          )
+
+          # these permissions are either not yet defined for group level issues or not allowed
+          expect(permissions(owner, group_issue)).to be_disallowed(
+            :create_requirement_test_report, :admin_note,
+            :reposition_note, :create_design, :update_design, :destroy_design, :move_design,
+            :upload_issuable_metric_image, :update_issuable_metric_image, :destroy_issuable_metric_image,
+            :admin_issuable_resource_link, :admin_timelog, :admin_issue_metrics, :admin_issue_metrics_list
+          )
+        end
+      end
+
+      context 'with group level issue license' do
+        before do
+          stub_licensed_features(epics: true)
+        end
+
+        it 'does allow' do
+          # allows some permissions as guest
+          expect(permissions(guest, group_issue)).to be_allowed(
+            :read_issue, :read_issuable, :admin_issue_link, :read_issuable_participables, :read_note, :read_work_item,
+            :read_issuable_metric_image, :read_incident_management_timeline_event, :read_cross_project
+          )
+
+          # allows read permissions
+          expect(permissions(reporter, group_issue)).to be_allowed(:read_internal_note, :read_crm_contacts)
+
+          # allows some permissions that modify the issue
+          expect(permissions(owner, group_issue)).to be_allowed(
+            :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :award_emoji,
+            :create_todo, :update_subscription, :set_confidentiality, :set_issue_crm_contacts, :set_note_created_at,
+            :mark_note_as_internal, :create_timelog, :destroy_issue, :resolve_note
+          )
+        end
+
+        it 'does not allow' do
+          expect(permissions(owner, group_issue)).to be_allowed(
+            :upload_issuable_metric_image, :update_issuable_metric_image, :destroy_issuable_metric_image
+          )
+
+          # these read permissions are not yet defined for group level issues
+          expect(permissions(owner, group_issue)).to be_disallowed(
+            :read_issuable_resource_link, :read_issue_iid, :read_design,
+            :create_requirement_test_report, :admin_note,
+            :reposition_note, :create_design, :update_design, :destroy_design, :move_design,
+            :admin_issuable_resource_link, :admin_timelog, :admin_issue_metrics, :admin_issue_metrics_list
+          )
         end
       end
     end

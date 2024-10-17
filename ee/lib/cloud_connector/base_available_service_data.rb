@@ -2,7 +2,7 @@
 
 module CloudConnector
   class BaseAvailableServiceData
-    attr_accessor :name, :cut_off_date
+    attr_reader :name, :cut_off_date, :add_on_names
 
     def initialize(name, cut_off_date, add_on_names)
       @name = name
@@ -21,6 +21,17 @@ module CloudConnector
     # user - User
     def allowed_for?(user)
       add_on_purchases_assigned_to(user).any?
+    end
+
+    # Returns the active add-on purchases for the add-on names associated with this service
+    #
+    # namespace - Namespace
+    def add_on_purchases(namespace = nil)
+      results = GitlabSubscriptions::AddOnPurchase.by_add_on_name(@add_on_names).active
+
+      results = results.by_namespace(namespace.self_and_ancestor_ids) if namespace
+
+      results
     end
 
     # Returns the list of namespaces that allow the user access to the service, if any
@@ -64,15 +75,6 @@ module CloudConnector
 
     def add_on_purchases_assigned_to(user)
       add_on_purchases.assigned_to_user(user)
-    end
-
-    def add_on_purchases(namespace = nil)
-      results = GitlabSubscriptions::AddOnPurchase
-        .by_add_on_name(@add_on_names)
-        .active
-      results = results.by_namespace(namespace.self_and_ancestor_ids) if namespace
-
-      results
     end
   end
 end

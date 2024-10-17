@@ -31,7 +31,8 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
   let(:current_user) { user }
   let(:member) { group_member }
-  let(:params) { { access_level: new_access_level, expires_at: new_expiration } }
+  let(:source) { group }
+  let(:params) { { access_level: new_access_level, expires_at: new_expiration, source: source } }
 
   let(:service) { described_class.new(current_user, params) }
 
@@ -87,13 +88,13 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
       context 'when ActiveRecord::RecordInvalid is raised' do
         it 'returns an error' do
-          allow(Members::MemberApproval).to receive(:create_or_update_pending_approval)
+          allow(::Members::MemberApproval).to receive(:create_or_update_pending_approval)
                                               .and_raise(ActiveRecord::RecordInvalid)
 
-          expect { update_members }.not_to change { Members::MemberApproval.count }
+          expect { update_members }.not_to change { ::Members::MemberApproval.count }
           expect(update_members[:status]).to eq(:error)
           expect(update_members[:members].first.errors[:base].first).to eq(
-            "Invalid record while queuing users for approval."
+            "Unable to send approval request to administrator."
           )
           expect(update_members[:members]).to contain_exactly(members.first)
         end
@@ -101,18 +102,19 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
       context 'when current_user can update the given members' do
         it 'queues members requiring promotion management for approval and updates others' do
-          expect { update_members }.to change { Members::MemberApproval.count }.by(1)
+          expect { update_members }.to change { ::Members::MemberApproval.count }.by(1)
           expect(update_members[:status]).to eq(:success)
           expect(update_members[:members]).to contain_exactly(members.second)
 
           members.first.reload
-          member_approval = Members::MemberApproval.last
+          member_approval = ::Members::MemberApproval.last
           expect(member_approval.member).to eq(members.first)
           expect(member_approval.member_namespace).to eq(members.first.member_namespace)
           expect(member_approval.old_access_level).to eq(members.first.access_level)
           expect(member_approval.new_access_level).to eq(new_access_level)
           expect(member_approval.requested_by).to eq(current_user)
-          expect(update_members[:members_queued_for_approval]).to contain_exactly(member_approval)
+          expect(update_members[:members_queued_for_approval]).to contain_exactly(members.first)
+          expect(update_members[:queued_member_approvals]).to contain_exactly(member_approval)
         end
       end
     end
@@ -162,6 +164,47 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
     end
   end
 
+  context 'when block seat overages is enabled', :saas do
+    let_it_be_with_refind(:group) { create(:group, owners: user) }
+
+    before_all do
+      create(:gitlab_subscription, :ultimate, namespace: group, seats: 1)
+      group.namespace_settings.update!(seat_control: :block_overages)
+    end
+
+    it 'rejects promoting a user in a subgroup if there is no seat available' do
+      subgroup = create(:group, parent: group)
+      member = subgroup.add_guest(create(:user))
+      params = { access_level: ::Gitlab::Access::DEVELOPER, source: group }
+
+      result = described_class.new(user, params).execute(member)
+
+      expect(result[:status]).to eq(:error)
+      expect(member.reload.access_level).to eq(::Gitlab::Access::GUEST)
+    end
+
+    it 'rejects multiple member promotions if there are not enough seats available' do
+      group.gitlab_subscription.update!(seats: 2)
+      member_a = group.add_guest(create(:user))
+      member_b = group.add_guest(create(:user))
+      params = { access_level: ::Gitlab::Access::DEVELOPER, source: group }
+
+      result = described_class.new(user, params).execute([member_a, member_b])
+
+      expect(result[:status]).to eq(:error)
+      expect(member_a.reload.access_level).to eq(::Gitlab::Access::GUEST)
+      expect(member_b.reload.access_level).to eq(::Gitlab::Access::GUEST)
+    end
+
+    it 'handles an empty array of members' do
+      params = { access_level: ::Gitlab::Access::DEVELOPER, source: group }
+
+      result = described_class.new(user, params).execute([])
+
+      expect(result[:status]).to eq(:success)
+    end
+  end
+
   context 'when current user can update the given member' do
     let(:current_user) { user }
 
@@ -176,6 +219,7 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
       end
 
       it_behaves_like 'does not log an audit event' do
+        let(:source) { project }
         let(:member) { project_member }
       end
     end
@@ -210,7 +254,7 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
       let_it_be(:member_role_guest) { create(:member_role, :guest, namespace: group) }
       let_it_be(:member_role_reporter) { create(:member_role, :reporter, namespace: group) }
 
-      let(:params) { { member_role_id: target_member_role&.id } }
+      let(:params) { { member_role_id: target_member_role&.id, source: source } }
 
       before do
         stub_licensed_features(custom_roles: true)
@@ -276,7 +320,9 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
         end
 
         context 'when invalid access_level is provided' do
-          let(:params) { { member_role_id: target_member_role&.id, access_level: GroupMember::DEVELOPER } }
+          let(:params) do
+            { member_role_id: target_member_role&.id, access_level: GroupMember::DEVELOPER, source: source }
+          end
 
           it 'returns error' do
             expect(update_member[:status]).to eq(:error)
@@ -306,7 +352,7 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
       create(:member_role, namespace: root_ancestor, admin_group_member: true)
     end
 
-    let(:params) { { access_level: role } }
+    let(:params) { { access_level: role, source: source } }
 
     shared_examples 'updating members using custom permission' do
       let_it_be(:member, reload: true) do

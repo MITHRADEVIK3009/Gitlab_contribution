@@ -39,12 +39,13 @@ describe('Members Utils', () => {
     });
 
     it.each`
-      member                                                | expected
-      ${{ ...memberMock, usingLicense: true }}              | ${{ show: true, text: 'Is using seat', variant: 'neutral' }}
-      ${{ ...memberMock, groupSso: true }}                  | ${{ show: true, text: 'SAML', variant: 'info' }}
-      ${{ ...memberMock, groupManagedAccount: true }}       | ${{ show: true, text: 'Managed Account', variant: 'info' }}
-      ${{ ...memberMock, canOverride: true }}               | ${{ show: true, text: 'LDAP', variant: 'info' }}
-      ${{ ...memberMock, enterpriseUserOfThisGroup: true }} | ${{ show: true, text: 'Enterprise', variant: 'info' }}
+      member                                                        | expected
+      ${{ ...memberMock, usingLicense: true }}                      | ${{ show: true, text: 'Is using seat', variant: 'neutral' }}
+      ${{ ...memberMock, groupSso: true }}                          | ${{ show: true, text: 'SAML', variant: 'info' }}
+      ${{ ...memberMock, groupManagedAccount: true }}               | ${{ show: true, text: 'Managed Account', variant: 'info' }}
+      ${{ ...memberMock, canOverride: true }}                       | ${{ show: true, text: 'LDAP', variant: 'info' }}
+      ${{ ...memberMock, enterpriseUserOfThisGroup: true }}         | ${{ show: true, text: 'Enterprise', variant: 'info' }}
+      ${{ ...memberMock, ...{ user: { isServiceAccount: true } } }} | ${{ show: true, text: 'Service Account', variant: 'muted' }}
     `('returns expected output for "$expected.text" badge', ({ member, expected }) => {
       expect(
         generateBadges({ member, isCurrentUser: true, canManageMembers: true }),
@@ -104,7 +105,7 @@ describe('Members Utils', () => {
     describe('with custom roles', () => {
       it('returns properly flatten dropdowns', () => {
         const { flatten } = roleDropdownItems({ ...memberMock, customRoles });
-        expect(flatten).toHaveLength(3);
+        expect(flatten).toHaveLength(2);
 
         customRoles.forEach((role) => {
           expect(flatten).toContainEqual({
@@ -122,10 +123,10 @@ describe('Members Utils', () => {
         const { formatted } = roleDropdownItems({ ...memberMock, customRoles });
 
         expect(formatted).toHaveLength(2);
-        expect(formatted[0].text).toBe('Standard roles');
+        expect(formatted[0].text).toBe('Default roles');
         expect(formatted[0].options).toHaveLength(0);
         expect(formatted[1].text).toBe('Custom roles');
-        expect(formatted[1].options).toHaveLength(3);
+        expect(formatted[1].options).toHaveLength(2);
       });
     });
   });

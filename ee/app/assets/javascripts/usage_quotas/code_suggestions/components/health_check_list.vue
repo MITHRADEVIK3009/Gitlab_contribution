@@ -4,14 +4,16 @@ import {
   GlButton,
   GlIcon,
   GlLoadingIcon,
-  GlSkeletonLoader,
   GlCollapse,
   GlExperimentBadge,
+  GlTooltipDirective,
 } from '@gitlab/ui';
+import getCloudConnectorHealthStatus from 'ee/usage_quotas/add_on/graphql/cloud_connector_health_check.query.graphql';
 import { fetchPolicies } from '~/lib/graphql';
 import { __, s__ } from '~/locale';
-import getCloudConnectorHealthStatus from 'ee/usage_quotas/add_on/graphql/cloud_connector_health_check.query.graphql';
 import { probesByCategory } from '../utils';
+import HealthCheckListCategory from './health_check_list_category.vue';
+import HealthCheckListLoader from './health_check_list_loader.vue';
 
 export default {
   name: 'HealthCheckList',
@@ -20,9 +22,13 @@ export default {
     GlButton,
     GlIcon,
     GlLoadingIcon,
-    GlSkeletonLoader,
+    HealthCheckListLoader,
     GlCollapse,
     GlExperimentBadge,
+    HealthCheckListCategory,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
   },
   data() {
     return {
@@ -83,14 +89,6 @@ export default {
     this.runHealthCheck();
   },
   methods: {
-    getCSSForProbe(probe) {
-      return probe.success ? 'gl-text-green-900 gl-bg-green-50' : 'gl-text-red-900 gl-bg-red-50';
-    },
-    getIconForProbe(probe) {
-      return probe.success
-        ? { name: 'check-circle', variant: 'success' }
-        : { name: 'error', variant: 'danger' };
-    },
     toggleExpanded() {
       this.expanded = !this.expanded;
     },
@@ -116,6 +114,19 @@ export default {
         this.isLoading = false;
       }
     },
+    downloadReport() {
+      const cleanedProbes = this.probes.map(({ __typename, ...probe }) => probe);
+      const reportData = JSON.stringify(cleanedProbes, null, 2);
+      const blob = new Blob([reportData], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'health_check_report.json';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    },
   },
   i18n: {
     healthCheckSucceeded: s__('CodeSuggestions|GitLab Duo should be operational.'),
@@ -127,34 +138,49 @@ export default {
     updating: s__('CodeSuggestions|Updating...'),
     noHealthProblems: s__('CodeSuggestions|No health problems detected'),
     problemsWithSetup: s__('CodeSuggestions|Problems detected with setup'),
+    downloadReport: s__('CodeSuggestions|Download Report'),
   },
 };
 </script>
 <template>
   <gl-card
-    class="gl-new-card gl-mb-5 gl-bg-white"
-    header-class="gl-flex gl-flex-col sm:gl-flex-row gl-items-center gl-bg-white"
-    body-class="gl-new-card-body gl-p-0"
+    class="gl-mb-5"
+    header-class="gl-flex gl-flex-col sm:gl-flex-row gl-items-center gl-gap-3 gl-px-5 gl-bg-default"
+    body-class="gl-p-0"
   >
     <template #header>
       <gl-icon
         :name="healthCheckUI.icon"
         :variant="healthCheckUI.variant"
-        class="gl-mr-3"
         data-testid="health-check-icon"
       />
-      <h4 :class="{ 'gl-text-gray-500': isLoading }" data-testid="health-check-title">
+      <h2
+        class="gl-m-0 gl-items-center gl-text-lg gl-leading-24"
+        :class="{ 'gl-text-subtle': isLoading }"
+        data-testid="health-check-title"
+      >
         {{ healthCheckUI.title }}
-      </h4>
+      </h2>
 
       <gl-button
-        class="gl-ml-auto gl-w-full sm:gl-w-auto"
+        class="gl-ml-auto gl-w-full sm:-gl-my-2 sm:gl-w-auto"
         :loading="isLoading"
         :disabled="isLoading"
         data-testid="run-health-check-button"
         @click="onRunHealthCheckClick"
         >{{ $options.i18n.runHealthCheck }}</gl-button
       >
+
+      <gl-button
+        class="has-tooltip gl-w-full sm:gl-w-auto"
+        :disabled="isLoading"
+        category="secondary"
+        icon="download"
+        :aria-label="$options.i18n.downloadReport"
+        :title="$options.i18n.downloadReport"
+        data-testid="download-report-button"
+        @click="downloadReport"
+      />
     </template>
 
     <template #default>
@@ -172,60 +198,13 @@ export default {
       </div>
       <gl-collapse :visible="expanded" class="border-gray-100 gl-border-t">
         <div class="gl-p-5">
-          <div v-if="isLoading">
-            <gl-skeleton-loader :width="1248" :height="360">
-              <rect x="8" y="0" width="300" height="40" rx="4" />
-
-              <rect x="8" y="56" width="20" height="20" rx="16" />
-              <rect x="40" y="58" width="300" height="16" rx="4" />
-              <rect x="350" y="58" width="300" height="16" rx="4" />
-              <rect x="8" y="94" width="20" height="20" rx="16" />
-              <rect x="40" y="96" width="200" height="16" rx="4" />
-
-              <rect x="8" y="140" width="350" height="40" rx="4" />
-
-              <rect x="8" y="196" width="20" height="20" rx="16" />
-              <rect x="40" y="198" width="450" height="16" rx="4" />
-              <rect x="8" y="234" width="20" height="20" rx="16" />
-              <rect x="40" y="236" width="360" height="16" rx="4" />
-
-              <rect x="8" y="280" width="200" height="40" rx="4" />
-
-              <rect x="8" y="336" width="20" height="20" rx="16" />
-              <rect x="40" y="338" width="260" height="16" rx="4" />
-            </gl-skeleton-loader>
-          </div>
-
-          <div v-else class="gl-font-monospace" data-testid="health-check-probes">
-            <article
+          <health-check-list-loader v-if="isLoading" />
+          <div v-else class="gl-font-monospace" data-testid="health-check-results">
+            <health-check-list-category
               v-for="category in probesByCategory"
               :key="category.title"
-              data-testid="health-check-probe-category"
-            >
-              <header
-                class="gl-mb-2 gl-font-bold gl-text-gray-700"
-                data-testid="health-check-probe-category-title"
-              >
-                {{ category.title }}
-              </header>
-              <p
-                class="gl-mb-0 gl-text-gray-700"
-                data-testid="health-check-probe-category-description"
-              >
-                {{ category.description }}
-              </p>
-
-              <div
-                v-for="(probe, index) in category.probes"
-                :key="index"
-                class="gl-my-3 gl-rounded-small gl-px-3 gl-py-2"
-                :class="getCSSForProbe(probe)"
-                data-testid="health-check-probe"
-              >
-                <gl-icon v-bind="getIconForProbe(probe)" />
-                {{ probe.message }}
-              </div>
-            </article>
+              :category="category"
+            />
           </div>
         </div>
       </gl-collapse>

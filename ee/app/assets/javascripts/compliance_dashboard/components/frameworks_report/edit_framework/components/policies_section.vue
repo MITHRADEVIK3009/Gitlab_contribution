@@ -1,25 +1,16 @@
 <script>
-import {
-  GlBadge,
-  GlButton,
-  GlFormCheckbox,
-  GlLoadingIcon,
-  GlTable,
-  GlTooltipDirective,
-} from '@gitlab/ui';
-
-import { sprintf } from '~/locale';
+import { GlBadge, GlButton, GlLoadingIcon, GlTable, GlIcon, GlSprintf, GlLink } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import DrawerWrapper from 'ee/security_orchestration/components/policy_drawer/drawer_wrapper.vue';
 import { getPolicyType } from 'ee/security_orchestration/utils';
 import { i18n } from '../constants';
+import namespacePoliciesQuery from '../graphql/namespace_policies.query.graphql';
 import complianceFrameworkPoliciesQuery from '../graphql/compliance_frameworks_policies.query.graphql';
-
 import EditSection from './edit_section.vue';
 
 function extractPolicies(policies) {
   return {
-    policies: policies.nodes,
+    policies: policies.nodes || [],
     hasNextPage: policies.pageInfo.hasNextPage,
     endCursor: policies.pageInfo.endCursor,
   };
@@ -29,23 +20,20 @@ export default {
   components: {
     DrawerWrapper,
     EditSection,
-
+    GlIcon,
     GlBadge,
     GlButton,
     GlLoadingIcon,
-    GlFormCheckbox,
+    GlSprintf,
     GlTable,
-  },
-  directives: {
-    GlTooltip: GlTooltipDirective,
+    GlLink,
   },
   provide() {
     return {
-      // required for drawer component
       namespacePath: this.fullPath,
     };
   },
-  inject: ['disableScanPolicyUpdate'],
+  inject: ['disableScanPolicyUpdate', 'groupSecurityPoliciesPath'],
   props: {
     fullPath: {
       type: String,
@@ -61,84 +49,85 @@ export default {
     return {
       selectedPolicy: null,
       rawPolicies: {
-        globalApprovalPolicies: [],
-        globalScanExecutionPolicies: [],
-        approvalPolicies: [],
-        scanExecutionPolicies: [],
+        namespaceApprovalPolicies: [],
+        namespaceScanExecutionPolicies: [],
+        namespacePipelineExecutionPolicies: [],
+        complianceApprovalPolicies: [],
+        complianceScanExecutionPolicies: [],
+        compliancePipelineExecutionPolicies: [],
       },
       policiesLoaded: false,
+      namespacePoliciesLoaded: false,
       policiesLoadCursor: {
-        approvalPoliciesGlobalAfter: null,
-        scanExecutionPoliciesGlobalAfter: null,
-        approvalPoliciesAfter: null,
-        scanExecutionPoliciesAfter: null,
+        namespaceApprovalPoliciesAfter: null,
+        namespaceScanExecutionPoliciesAfter: null,
+        namespacePipelineExecutionPoliciesAfter: null,
+        complianceApprovalPoliciesAfter: null,
+        complianceScanExecutionPoliciesAfter: null,
+        compliancePipelineExecutionPoliciesAfter: null,
       },
     };
   },
+
   apollo: {
-    rawGroupPolicies: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    namespacePolicies: {
+      query: namespacePoliciesQuery,
+      variables() {
+        return {
+          fullPath: this.fullPath,
+          approvalPoliciesAfter: this.policiesLoadCursor.namespaceApprovalPoliciesAfter,
+          scanExecutionPoliciesAfter: this.policiesLoadCursor.namespaceScanExecutionPoliciesAfter,
+          pipelineExecutionPoliciesAfter:
+            this.policiesLoadCursor.namespacePipelineExecutionPoliciesAfter,
+        };
+      },
+      update(data) {
+        this.updatePolicies(
+          data.namespace,
+          {
+            approvalField: 'approvalPolicies',
+            scanExecutionField: 'scanExecutionPolicies',
+            pipelineExecutionField: 'pipelineExecutionPolicies',
+            target: 'namespace',
+          },
+          'namespacePoliciesLoaded',
+        );
+      },
+      error(error) {
+        this.handleError(error);
+      },
+      skip() {
+        return this.namespacePoliciesLoaded;
+      },
+    },
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    complianceFrameworkPolicies: {
       query: complianceFrameworkPoliciesQuery,
       variables() {
         return {
           fullPath: this.fullPath,
           complianceFramework: this.graphqlId,
-          ...this.policiesLoadCursor,
+          approvalPoliciesAfter: this.policiesLoadCursor.complianceApprovalPoliciesAfter,
+          scanExecutionPoliciesAfter: this.policiesLoadCursor.complianceScanExecutionPoliciesAfter,
+          pipelineExecutionPoliciesAfter:
+            this.policiesLoadCursor.compliancePipelineExecutionPoliciesAfter,
         };
       },
       update(data) {
-        const {
-          policies: pendingGlobalApprovalPolicies,
-          hasNextPage: hasNextGlobalApprovalPolicies,
-          endCursor: approvalPoliciesGlobalAfter,
-        } = extractPolicies(data.namespace.approvalPolicies);
-        const {
-          policies: pendingGlobalScanExecutionPolicies,
-          hasNextPage: hasNextGlobalScanExecutionPolicies,
-          endCursor: scanExecutionPoliciesGlobalAfter,
-        } = extractPolicies(data.namespace.scanExecutionPolicies);
-        const {
-          policies: pendingApprovalPolicies,
-          hasNextPage: hasNextApprovalPolicies,
-          endCursor: approvalPoliciesAfter,
-        } = extractPolicies(data.namespace.complianceFrameworks.nodes[0].scanResultPolicies);
-        const {
-          policies: pendingScanExecutionPolicies,
-          hasNextPage: hasNextScanExecutionPolicies,
-          endCursor: scanExecutionPoliciesAfter,
-        } = extractPolicies(data.namespace.complianceFrameworks.nodes[0].scanExecutionPolicies);
-
-        this.policiesLoaded =
-          !hasNextGlobalApprovalPolicies &&
-          !hasNextGlobalScanExecutionPolicies &&
-          !hasNextApprovalPolicies &&
-          !hasNextScanExecutionPolicies;
-
-        const newCursor = {
-          approvalPoliciesGlobalAfter,
-          scanExecutionPoliciesGlobalAfter,
-          approvalPoliciesAfter,
-          scanExecutionPoliciesAfter,
-        };
-
-        [
-          'approvalPoliciesGlobalAfter',
-          'scanExecutionPoliciesGlobalAfter',
-          'approvalPoliciesAfter',
-          'scanExecutionPoliciesAfter',
-        ].forEach((cursorField) => {
-          if (newCursor[cursorField]) {
-            this.policiesLoadCursor[cursorField] = newCursor[cursorField];
-          }
-        });
-
-        this.rawPolicies.approvalPolicies.push(...pendingApprovalPolicies);
-        this.rawPolicies.scanExecutionPolicies.push(...pendingScanExecutionPolicies);
-        this.rawPolicies.globalApprovalPolicies.push(...pendingGlobalApprovalPolicies);
-        this.rawPolicies.globalScanExecutionPolicies.push(...pendingGlobalScanExecutionPolicies);
+        this.updatePolicies(
+          data.namespace.complianceFrameworks.nodes[0],
+          {
+            approvalField: 'scanResultPolicies',
+            scanExecutionField: 'scanExecutionPolicies',
+            pipelineExecutionField: 'pipelineExecutionPolicies',
+            target: 'compliance',
+          },
+          'policiesLoaded',
+        );
       },
       error(error) {
-        this.errorMessage = this.$options.i18n.fetchError;
-        Sentry.captureException(error);
+        this.handleError(error);
       },
       skip() {
         return this.policiesLoaded;
@@ -148,124 +137,156 @@ export default {
 
   computed: {
     policies() {
-      const approvalPoliciesSet = new Set(this.rawPolicies.approvalPolicies.map((p) => p.name));
+      const approvalPoliciesSet = new Set(
+        this.rawPolicies.complianceApprovalPolicies.map((p) => p.name),
+      );
       const scanExecutionPoliciesSet = new Set(
-        this.rawPolicies.scanExecutionPolicies.map((p) => p.name),
+        this.rawPolicies.complianceScanExecutionPolicies.map((p) => p.name),
+      );
+      const pipelineExecutionPoliciesSet = new Set(
+        this.rawPolicies.compliancePipelineExecutionPolicies.map((p) => p.name),
       );
 
       return [
-        ...this.rawPolicies.globalApprovalPolicies.map((p) => ({
-          ...p,
-          isLinked: approvalPoliciesSet.has(p.name),
-        })),
-        ...this.rawPolicies.globalScanExecutionPolicies.map((p) => ({
-          ...p,
-          isLinked: scanExecutionPoliciesSet.has(p.name),
-        })),
+        ...this.rawPolicies.namespaceApprovalPolicies
+          .filter((p) => approvalPoliciesSet.has(p.name))
+          .map((p) => ({ ...p, isLinked: true })),
+        ...this.rawPolicies.namespaceScanExecutionPolicies
+          .filter((p) => scanExecutionPoliciesSet.has(p.name))
+          .map((p) => ({ ...p, isLinked: true })),
+        ...this.rawPolicies.namespacePipelineExecutionPolicies
+          .filter((p) => pipelineExecutionPoliciesSet.has(p.name))
+          .map((p) => ({ ...p, isLinked: true })),
       ].sort((a, b) => (a.name > b.name ? 1 : -1));
-    },
-
-    description() {
-      if (!this.policiesLoaded) {
-        // zero-width-space to avoid jump
-        return '\u200b';
-      }
-
-      const { length: count } = this.policies;
-      const { length: linkedCount } = this.policies.filter((p) => p.isLinked);
-
-      return [
-        sprintf(i18n.policiesLinkedCount(linkedCount), { count: linkedCount }),
-        sprintf(i18n.policiesTotalCount(count), { count }),
-      ].join(' ');
     },
 
     policyType() {
       // eslint-disable-next-line no-underscore-dangle
       return this.selectedPolicy ? getPolicyType(this.selectedPolicy.__typename) : '';
     },
+    isLoading() {
+      return (
+        this.$apollo.queries.complianceFrameworkPolicies.loading ||
+        this.$apollo.queries.namespacePolicies.loading
+      );
+    },
   },
 
   methods: {
-    getTooltip(policy) {
-      return policy.isLinked ? i18n.policiesLinkedTooltip : i18n.policiesUnlinkedTooltip;
+    updatePolicies(
+      namespaceData,
+      { approvalField, scanExecutionField, pipelineExecutionField, target },
+      loadedIndicator,
+    ) {
+      const {
+        policies: pendingApprovalPolicies,
+        hasNextPage: hasNextApprovalPolicies,
+        endCursor: approvalPoliciesAfter,
+      } = extractPolicies(namespaceData[approvalField]);
+
+      const {
+        policies: pendingScanExecutionPolicies,
+        hasNextPage: hasNextScanExecutionPolicies,
+        endCursor: scanExecutionPoliciesAfter,
+      } = extractPolicies(namespaceData[scanExecutionField]);
+
+      const {
+        policies: pendingPipelineExecutionPolicies,
+        hasNextPage: hasNextPipelineExecutionPolicies,
+        endCursor: pipelineExecutionPoliciesAfter,
+      } = extractPolicies(namespaceData[pipelineExecutionField]);
+
+      this.rawPolicies[`${target}ApprovalPolicies`].push(...pendingApprovalPolicies);
+      this.rawPolicies[`${target}ScanExecutionPolicies`].push(...pendingScanExecutionPolicies);
+      this.rawPolicies[`${target}PipelineExecutionPolicies`].push(
+        ...pendingPipelineExecutionPolicies,
+      );
+
+      this.policiesLoadCursor[`${target}ApprovalPoliciesAfter`] = approvalPoliciesAfter;
+      this.policiesLoadCursor[`${target}ScanExecutionPoliciesAfter`] = scanExecutionPoliciesAfter;
+      this.policiesLoadCursor[`${target}PipelineExecutionPoliciesAfter`] =
+        pipelineExecutionPoliciesAfter;
+      this[loadedIndicator] =
+        !hasNextApprovalPolicies &&
+        !hasNextScanExecutionPolicies &&
+        !hasNextPipelineExecutionPolicies;
     },
 
-    presentPolicyDrawer(rows) {
+    handleError(error) {
+      this.errorMessage = this.$options.i18n.fetchError;
+      Sentry.captureException(error);
+    },
+
+    openPolicyDrawerFromRow(rows) {
       if (rows.length === 0) return;
+      this.openPolicyDrawer(rows[0]);
+    },
 
-      const [selectedPolicy] = rows;
-
-      this.selectedPolicy = null;
-      this.$nextTick(() => {
-        this.selectedPolicy = selectedPolicy;
-      });
+    openPolicyDrawer(policy) {
+      this.selectedPolicy = policy;
     },
 
     deselectPolicy() {
       this.selectedPolicy = null;
-
-      const bTable = this.$refs.policiesTable.$children[0];
-      bTable.clearSelected();
+      this.$refs.policiesTable.$children[0].clearSelected();
     },
   },
 
   tableFields: [
     {
-      key: 'linked',
-      label: i18n.policiesTableFields.linked,
-      thClass: 'gl-whitespace-nowrap gl-w-1/20',
-      tdClass: 'gl-text-center',
-    },
-    {
       key: 'name',
       label: i18n.policiesTableFields.name,
+      thClass: '!gl-border-t-0',
+      tdClass: '!gl-bg-white md:gl-w-2/5 !gl-border-b-white',
     },
     {
       key: 'description',
       label: i18n.policiesTableFields.desc,
+      thClass: '!gl-border-t-0',
+      tdClass: '!gl-bg-white md:gl-w-2/5 !gl-border-b-white',
     },
     {
-      key: 'edit',
-      label: '',
-      thClass: 'gl-w-1',
-      tdClass: 'gl-text-right',
+      key: 'action',
+      label: i18n.policiesTableFields.action,
+      thAlignRight: true,
+      thClass: '!gl-border-t-0',
+      tdClass: 'gl-text-right md:gl-w-1/5 !gl-bg-white !gl-border-b-white',
     },
   ],
   i18n,
 };
 </script>
+
 <template>
-  <edit-section :title="$options.i18n.policies" :description="description" expandable>
+  <edit-section
+    :title="$options.i18n.policies"
+    :description="$options.i18n.policiesDescription"
+    :items-count="policies.length"
+  >
     <gl-table
+      v-if="policies.length"
       ref="policiesTable"
       :items="policies"
       :fields="$options.tableFields"
-      :busy="$apollo.queries.rawGroupPolicies.loading"
+      :busy="isLoading"
       responsive
       stacked="md"
       hover
       selectable
       select-mode="single"
       selected-variant="primary"
-      @row-selected="presentPolicyDrawer"
+      class="gl-mb-6"
+      @row-selected="openPolicyDrawerFromRow"
     >
-      <template #cell(linked)="{ item }">
-        <div v-gl-tooltip.placement.right="getTooltip(item)" class="gl-inline-block gl-w-5">
-          <gl-form-checkbox :checked="item.isLinked" disabled />
-        </div>
-      </template>
       <template #cell(name)="{ item }">
-        {{ item.name }}
-        <div v-if="!item.enabled">
-          <gl-badge variant="muted">
-            {{ __('Disabled') }}
-          </gl-badge>
-        </div>
+        <span>{{ item.name }}</span>
+        <gl-badge v-if="!item.enabled" variant="muted" class="gl-ml-2">
+          {{ __('Disabled') }}
+        </gl-badge>
       </template>
-      <template #cell(edit)="{ item }">
-        <gl-button variant="link" size="small" icon="pencil" :href="item.editPath">
-          {{ __('Edit') }}
+      <template #cell(action)="{ item }">
+        <gl-button variant="link" @click="openPolicyDrawer(item)">
+          {{ __('View details') }}
         </gl-button>
       </template>
 
@@ -281,5 +302,13 @@ export default {
       :disable-scan-policy-update="disableScanPolicyUpdate"
       @close="deselectPolicy"
     />
+    <div class="gl-ml-5" data-testid="info-text">
+      <gl-icon name="information-o" variant="subtle" class="gl-mr-2" />
+      <gl-sprintf :message="$options.i18n.policiesInfoText">
+        <template #link="{ content }">
+          <gl-link :href="groupSecurityPoliciesPath">{{ content }}</gl-link>
+        </template>
+      </gl-sprintf>
+    </div>
   </edit-section>
 </template>

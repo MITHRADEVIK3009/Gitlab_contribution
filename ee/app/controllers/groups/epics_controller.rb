@@ -15,7 +15,7 @@ class Groups::EpicsController < Groups::ApplicationController
   before_action :verify_group_bulk_edit_enabled!, only: [:bulk_update]
   before_action :set_comment_tooltips_feature_flag, only: :show
   before_action :set_summarize_notes_feature_flag, only: :show
-  before_action :set_work_item_epics_feature_flag, only: :show
+  before_action :set_work_item_epics_feature_flag, only: [:show, :new]
   after_action :log_epic_show, only: :show
 
   before_action do
@@ -23,11 +23,13 @@ class Groups::EpicsController < Groups::ApplicationController
     push_frontend_feature_flag(:notifications_todos_buttons, current_user)
     push_force_frontend_feature_flag(:namespace_level_work_items, epic_work_items_enabled?)
     push_force_frontend_feature_flag(:glql_integration, @group&.glql_integration_feature_flag_enabled?)
+    push_frontend_feature_flag(:work_item_epics_list, @group)
+    push_force_frontend_feature_flag(:work_items_alpha, group.work_items_alpha_feature_flag_enabled?)
+    push_frontend_feature_flag(:issues_list_drawer, @group)
+    push_frontend_feature_flag(:bulk_update_work_items_mutation, @group)
   end
 
   before_action only: :index do
-    push_frontend_feature_flag(:work_item_epics_list, @group)
-    push_frontend_feature_flag(:issues_list_drawer, @group)
     push_force_frontend_feature_flag(:namespace_level_work_items, epic_work_items_enabled?)
   end
 
@@ -46,7 +48,11 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def new
-    @noteable = Epic.new
+    if work_item_view?
+      render 'groups/work_items/show'
+    else
+      @noteable = Epic.new
+    end
   end
 
   def index
@@ -72,7 +78,7 @@ class Groups::EpicsController < Groups::ApplicationController
   private
 
   def epic_work_items_enabled?
-    !!@group&.namespace_work_items_enabled?(current_user)
+    !!@group&.namespace_work_items_enabled?
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -130,7 +136,12 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def discussion_serializer
-    DiscussionSerializer.new(project: nil, noteable: issuable, current_user: current_user, note_entity: EpicNoteEntity)
+    Epics::DiscussionSerializer.new(
+      project: nil,
+      noteable: issuable,
+      current_user: current_user,
+      note_entity: EpicNoteEntity
+    )
   end
 
   def update_service

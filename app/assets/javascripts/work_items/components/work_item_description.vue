@@ -80,6 +80,11 @@ export default {
       required: false,
       default: '',
     },
+    withoutHeadingAnchors: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   markdownDocsPath: helpPagePath('user/markdown'),
   data() {
@@ -90,6 +95,7 @@ export default {
       isSubmitting: false,
       isSubmittingWithKeydown: false,
       descriptionText: this.description,
+      initialDescriptionText: this.description,
       conflictedDescription: '',
       formFieldProps: {
         'aria-label': __('Description'),
@@ -115,8 +121,11 @@ export default {
         return data?.workspace?.workItem || {};
       },
       result() {
-        if (this.isEditing) {
+        if (this.isEditing && !this.createFlow) {
           this.checkForConflicts();
+        }
+        if (this.isEditing && this.createFlow) {
+          this.startEditing();
         }
       },
       error() {
@@ -201,7 +210,7 @@ export default {
     },
     formGroupClass() {
       return {
-        'gl-mb-5 common-note-form': true,
+        'common-note-form': true,
       };
     },
     showEditedAt() {
@@ -221,7 +230,7 @@ export default {
   },
   methods: {
     checkForConflicts() {
-      if (this.descriptionText !== this.workItemDescription?.description) {
+      if (this.initialDescriptionText.trim() !== this.workItemDescription?.description.trim()) {
         this.conflictedDescription = this.workItemDescription?.description;
       }
     },
@@ -229,7 +238,10 @@ export default {
       this.isEditing = true;
       this.disableTruncation = true;
 
-      this.descriptionText = getDraft(this.autosaveKey) || this.workItemDescription?.description;
+      this.descriptionText = this.createFlow
+        ? this.workItemDescription?.description
+        : getDraft(this.autosaveKey) || this.workItemDescription?.description;
+      this.initialDescriptionText = this.descriptionText;
 
       await this.$nextTick();
 
@@ -254,6 +266,8 @@ export default {
       this.isEditing = false;
       this.$emit('cancelEditing');
       clearDraft(this.autosaveKey);
+      this.conflictedDescription = '';
+      this.initialDescriptionText = this.descriptionText;
     },
     onInput() {
       if (this.isSubmittingWithKeydown) {
@@ -269,7 +283,10 @@ export default {
         this.isSubmittingWithKeydown = true;
       }
 
-      this.$emit('updateWorkItem');
+      this.$emit('updateWorkItem', { clearDraft: () => clearDraft(this.autosaveKey) });
+
+      this.conflictedDescription = '';
+      this.initialDescriptionText = this.descriptionText;
     },
     setDescriptionText(newText) {
       this.descriptionText = newText;
@@ -296,7 +313,6 @@ export default {
         label-for="work-item-description"
       >
         <markdown-editor
-          class="gl-mb-5"
           :value="descriptionText"
           :render-markdown-path="markdownPreviewPath"
           :markdown-docs-path="$options.markdownDocsPath"
@@ -311,7 +327,12 @@ export default {
           @keydown.ctrl.enter="updateWorkItem"
         />
         <div class="gl-flex">
-          <gl-alert v-if="hasConflicts" :dismissible="false" variant="danger" class="gl-w-full">
+          <gl-alert
+            v-if="hasConflicts"
+            :dismissible="false"
+            variant="danger"
+            class="gl-mt-5 gl-w-full"
+          >
             <p>
               {{
                 s__(
@@ -320,7 +341,7 @@ export default {
               }}
             </p>
             <details class="gl-mb-5">
-              <summary class="gl-text-blue-500">{{ s__('WorkItem|View current version') }}</summary>
+              <summary class="gl-text-link">{{ s__('WorkItem|View current version') }}</summary>
               <gl-form-textarea
                 class="js-gfm-input js-autosize markdown-area !gl-font-monospace"
                 data-testid="conflicted-description"
@@ -347,7 +368,7 @@ export default {
               </gl-button>
             </template>
           </gl-alert>
-          <template v-else-if="showButtonsBelowField">
+          <div v-else-if="showButtonsBelowField" class="gl-mt-5">
             <gl-button
               category="primary"
               variant="confirm"
@@ -359,7 +380,7 @@ export default {
             <gl-button category="secondary" class="gl-ml-3" data-testid="cancel" type="reset"
               >{{ __('Cancel') }}
             </gl-button>
-          </template>
+          </div>
         </div>
       </gl-form-group>
     </gl-form>
@@ -372,6 +393,7 @@ export default {
       :disable-truncation="disableTruncation"
       :is-group="isGroup"
       :is-updating="isSubmitting"
+      :without-heading-anchors="withoutHeadingAnchors"
       @startEditing="startEditing"
       @descriptionUpdated="handleDescriptionTextUpdated"
     />

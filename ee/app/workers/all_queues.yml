@@ -246,19 +246,10 @@
   :weight: 1
   :idempotent: true
   :tags: []
-- :name: cronjob:emails_abandoned_trial_emails_cron
-  :worker_name: Emails::AbandonedTrialEmailsCronWorker
-  :feature_category: :onboarding
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: false
-  :tags: []
 - :name: cronjob:geo_metrics_update
   :worker_name: Geo::MetricsUpdateWorker
   :feature_category: :geo_replication
-  :has_external_dependencies: false
+  :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
@@ -339,6 +330,15 @@
 - :name: cronjob:gitlab_subscriptions_add_on_purchases_cleanup
   :worker_name: GitlabSubscriptions::AddOnPurchases::CleanupWorker
   :feature_category: :subscription_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:gitlab_subscriptions_add_on_purchases_offline_cloud_license_provision
+  :worker_name: GitlabSubscriptions::AddOnPurchases::OfflineCloudLicenseProvisionWorker
+  :feature_category: :add-on_provisioning
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -473,7 +473,7 @@
   :tags: []
 - :name: cronjob:observability_alert_query
   :worker_name: Observability::AlertQueryWorker
-  :feature_category: :metrics
+  :feature_category: :observability
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -491,6 +491,15 @@
   :tags: []
 - :name: cronjob:package_metadata_advisories_sync
   :worker_name: PackageMetadata::AdvisoriesSyncWorker
+  :feature_category: :software_composition_analysis
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: cronjob:package_metadata_cve_enrichment_sync
+  :worker_name: PackageMetadata::CveEnrichmentSyncWorker
   :feature_category: :software_composition_analysis
   :has_external_dependencies: true
   :urgency: :low
@@ -570,6 +579,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: cronjob:security_policies_report_security_policies_metrics
+  :worker_name: Security::Policies::ReportSecurityPoliciesMetricsWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:security_scans_purge
   :worker_name: Security::Scans::PurgeWorker
   :feature_category: :vulnerability_management
@@ -597,6 +615,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: cronjob:usage_events_dump_write_buffer_cron
+  :worker_name: UsageEvents::DumpWriteBufferCronWorker
+  :feature_category: :database
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:users_unconfirmed_users_deletion_cron
   :worker_name: Users::UnconfirmedUsersDeletionCronWorker
   :feature_category: :user_management
@@ -613,7 +640,7 @@
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
-  :idempotent: false
+  :idempotent: true
   :tags: []
 - :name: cronjob:vulnerabilities_orphaned_remediations_cleanup
   :worker_name: Vulnerabilities::OrphanedRemediationsCleanupWorker
@@ -708,7 +735,7 @@
 - :name: geo:geo_container_repository_sync
   :worker_name: Geo::ContainerRepositorySyncWorker
   :feature_category: :geo_replication
-  :has_external_dependencies: false
+  :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
@@ -798,7 +825,7 @@
 - :name: geo:geo_sync
   :worker_name: Geo::SyncWorker
   :feature_category: :geo_replication
-  :has_external_dependencies: false
+  :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
@@ -1002,6 +1029,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: ai_repository_xray_scan_dependencies
+  :worker_name: Ai::RepositoryXray::ScanDependenciesWorker
+  :feature_category: :code_suggestions
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: ai_store_repository_xray
   :worker_name: Ai::StoreRepositoryXrayWorker
   :feature_category: :code_suggestions
@@ -1023,6 +1059,15 @@
 - :name: analytics_devops_adoption_create_snapshot
   :worker_name: Analytics::DevopsAdoption::CreateSnapshotWorker
   :feature_category: :devops_reports
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: anti_abuse_new_abuse_report
+  :worker_name: AntiAbuse::NewAbuseReportWorker
+  :feature_category: :instance_resiliency
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1360,7 +1405,7 @@
   :urgency: :low
   :resource_boundary: :cpu
   :weight: 1
-  :idempotent: false
+  :idempotent: true
   :tags: []
 - :name: elastic_commit_indexer
   :worker_name: ElasticCommitIndexerWorker
@@ -1405,7 +1450,7 @@
   :urgency: :low
   :resource_boundary: :cpu
   :weight: 1
-  :idempotent: false
+  :idempotent: true
   :tags: []
 - :name: elastic_namespace_rollout
   :worker_name: ElasticNamespaceRolloutWorker
@@ -1490,6 +1535,24 @@
   :tags: []
 - :name: gitlab_subscriptions_add_on_purchases_refresh_user_assignments
   :worker_name: GitlabSubscriptions::AddOnPurchases::RefreshUserAssignmentsWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: gitlab_subscriptions_member_management_apply_pending_member_approvals
+  :worker_name: GitlabSubscriptions::MemberManagement::ApplyPendingMemberApprovalsWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: gitlab_subscriptions_members_record_last_activity
+  :worker_name: GitlabSubscriptions::Members::RecordLastActivityWorker
   :feature_category: :seat_cost_management
   :has_external_dependencies: false
   :urgency: :low
@@ -1686,15 +1749,6 @@
   :weight: 1
   :idempotent: true
   :tags: []
-- :name: members_destroy
-  :worker_name: Members::DestroyWorker
-  :feature_category: :user_management
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
 - :name: members_destroyer_clean_up_group_protected_branch_rules
   :worker_name: MembersDestroyer::CleanUpGroupProtectedBranchRulesWorker
   :feature_category: :groups_and_projects
@@ -1762,6 +1816,15 @@
   :worker_name: MergeRequests::NotifyApproversWorker
   :feature_category: :code_review_workflow
   :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: merge_requests_process_merge_audit_event
+  :worker_name: MergeRequests::ProcessMergeAuditEventWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
@@ -1839,6 +1902,15 @@
   :weight: 2
   :idempotent: false
   :tags: []
+- :name: onboarding_add_on_seat_assignment_iterable_trigger
+  :worker_name: Onboarding::AddOnSeatAssignmentIterableTriggerWorker
+  :feature_category: :onboarding
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: false
+  :tags: []
 - :name: onboarding_create_iterable_trigger
   :worker_name: Onboarding::CreateIterableTriggerWorker
   :feature_category: :onboarding
@@ -1857,6 +1929,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: onboarding_progress_tracking
+  :worker_name: Onboarding::ProgressTrackingWorker
+  :feature_category: :onboarding
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :cpu
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: package_metadata_global_advisory_scan
   :worker_name: PackageMetadata::GlobalAdvisoryScanWorker
   :feature_category: :software_composition_analysis
@@ -1868,7 +1949,7 @@
   :tags: []
 - :name: product_analytics_initialize_snowplow_product_analytics
   :worker_name: ProductAnalytics::InitializeSnowplowProductAnalyticsWorker
-  :feature_category: :product_analytics_data_management
+  :feature_category: :product_analytics
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -1877,7 +1958,7 @@
   :tags: []
 - :name: product_analytics_move_funnels
   :worker_name: ProductAnalytics::MoveFunnelsWorker
-  :feature_category: :product_analytics_data_management
+  :feature_category: :product_analytics
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1886,7 +1967,7 @@
   :tags: []
 - :name: product_analytics_post_push
   :worker_name: ProductAnalytics::PostPushWorker
-  :feature_category: :product_analytics_data_management
+  :feature_category: :product_analytics
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1895,7 +1976,7 @@
   :tags: []
 - :name: product_analytics_sync_funnels
   :worker_name: ProductAnalytics::SyncFunnelsWorker
-  :feature_category: :product_analytics_data_management
+  :feature_category: :product_analytics
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -2118,8 +2199,44 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_index_marked_as_to_delete_event
+  :worker_name: Search::Zoekt::IndexMarkedAsToDeleteEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_index_over_watermark_event
+  :worker_name: Search::Zoekt::IndexOverWatermarkEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: search_zoekt_indexing_task
   :worker_name: Search::Zoekt::IndexingTaskWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_initial_indexing_event
+  :worker_name: Search::Zoekt::InitialIndexingEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_lost_node_event
+  :worker_name: Search::Zoekt::LostNodeEventWorker
   :feature_category: :global_search
   :has_external_dependencies: false
   :urgency: :low
@@ -2145,11 +2262,56 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_orphaned_index_event
+  :worker_name: Search::Zoekt::OrphanedIndexEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_orphaned_repo_event
+  :worker_name: Search::Zoekt::OrphanedRepoEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: search_zoekt_project_transfer
   :worker_name: Search::Zoekt::ProjectTransferWorker
   :feature_category: :global_search
   :has_external_dependencies: false
   :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_repo_marked_as_to_delete_event
+  :worker_name: Search::Zoekt::RepoMarkedAsToDeleteEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_task_failed_event
+  :worker_name: Search::Zoekt::TaskFailedEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_update_index_used_bytes
+  :worker_name: Search::Zoekt::UpdateIndexUsedBytesWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
@@ -2174,6 +2336,15 @@
   :tags: []
 - :name: security_delete_orchestration_configuration
   :worker_name: Security::DeleteOrchestrationConfigurationWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: security_delete_security_policy
+  :worker_name: Security::DeleteSecurityPolicyWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low
@@ -2343,8 +2514,35 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: security_sync_policy
+  :worker_name: Security::SyncPolicyWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: security_sync_policy_violation_comment
   :worker_name: Security::SyncPolicyViolationCommentWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: security_sync_project_policies
+  :worker_name: Security::SyncProjectPoliciesWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: security_sync_project_policy
+  :worker_name: Security::SyncProjectPolicyWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low
@@ -2427,6 +2625,15 @@
 - :name: system_access_saml_microsoft_group_sync
   :worker_name: SystemAccess::SamlMicrosoftGroupSyncWorker
   :feature_category: :system_access
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: users_experimental_communication_opt_in
+  :worker_name: Users::ExperimentalCommunicationOptInWorker
+  :feature_category: :integrations
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown

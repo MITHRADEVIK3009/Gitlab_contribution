@@ -1,3 +1,5 @@
-export default ({ pagination }) => ({
-  pagination,
+export default ({ totalItems }) => ({
+  pagination: {
+    totalItems: totalItems ?? 0,
+  },
 });

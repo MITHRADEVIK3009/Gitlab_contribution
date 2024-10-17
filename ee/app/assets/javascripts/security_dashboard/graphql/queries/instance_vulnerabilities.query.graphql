@@ -18,8 +18,10 @@ query instanceVulnerabilities(
   $hasResolution: Boolean
   $hasMergeRequest: Boolean
   $hasRemediations: Boolean
+  $hasAiResolution: Boolean
   $vetEnabled: Boolean = false
   $clusterAgentId: [ClustersAgentID!]
+  $owaspTopTen: [VulnerabilityOwaspTop10!]
 ) {
   vulnerabilities(
     before: $before
@@ -38,7 +40,9 @@ query instanceVulnerabilities(
     hasResolution: $hasResolution
     hasMergeRequest: $hasMergeRequest
     hasRemediations: $hasRemediations
+    hasAiResolution: $hasAiResolution
     clusterAgentId: $clusterAgentId
+    owaspTopTen: $owaspTopTen
   ) {
     nodes {
       ...VulnerabilityFragment

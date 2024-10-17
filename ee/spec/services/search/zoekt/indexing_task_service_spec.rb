@@ -3,14 +3,14 @@
 require 'spec_helper'
 
 RSpec.describe Search::Zoekt::IndexingTaskService, feature_category: :global_search do
-  let_it_be(:ns) { create(:namespace) }
+  let_it_be(:ns) { create(:group) }
   let_it_be(:project) { create(:project, :repository, namespace: ns) }
   let_it_be(:node) { create(:zoekt_node, :enough_free_space) }
   let_it_be(:zoekt_enabled_namespace) { create(:zoekt_enabled_namespace, namespace: ns) }
   let_it_be(:zoekt_index) { create(:zoekt_index, zoekt_enabled_namespace: zoekt_enabled_namespace, node: node) }
 
   describe '.execute' do
-    let(:service) { described_class.new(project, :index_repo) }
+    let(:service) { described_class.new(project.id, :index_repo) }
 
     it 'executes the task' do
       expect(described_class).to receive(:new).with(project.id, :index_repo).and_return(service)
@@ -20,20 +20,146 @@ RSpec.describe Search::Zoekt::IndexingTaskService, feature_category: :global_sea
   end
 
   describe '#execute' do
-    context 'when FF zoekt_create_indexing_tasks is disabled' do
-      let(:service) { described_class.new(project, :index_repo) }
+    RSpec.shared_examples 'creates a task when circuit breaker is disabled' do
+      context 'with index circuit breaker feature flag disabled' do
+        before do
+          stub_feature_flags(zoekt_index_circuit_breaker: false)
+        end
+
+        it 'creates Search::Zoekt::Task record' do
+          expect { service.execute }.to change { Search::Zoekt::Task.count }.by(1)
+        end
+      end
+    end
+
+    context 'when a watermark is exceeded' do
+      let(:service) { described_class.new(project.id, task_type) }
+      let(:task_type) { :index_repo }
 
       before do
-        stub_feature_flags(zoekt_create_indexing_tasks: false)
+        allow(Search::Zoekt::Router).to receive(:fetch_indices_for_indexing)
+          .with(project.id, root_namespace_id: zoekt_enabled_namespace.root_namespace_id)
+          .and_return(zoekt_index)
+
+        allow(zoekt_index).to receive(:find_each).and_yield(zoekt_index)
       end
 
-      it 'does not creates and Search::Zoekt::Task record' do
-        expect { service.execute }.not_to change { Search::Zoekt::Task.count }
+      context 'on low watermark' do
+        before do
+          allow(zoekt_index).to receive(:low_watermark_exceeded?).and_return(true)
+        end
+
+        context 'with initial indexing' do
+          it 'does not create Search::Zoekt::Task record for initial indexing' do
+            expect { service.execute }.not_to change { Search::Zoekt::Task.count }
+          end
+
+          it 'reschedules the indexing task worker' do
+            expect(Search::Zoekt::IndexingTaskWorker).to receive(:perform_in).with(
+              30.minutes, project.id, task_type, { index_id: zoekt_index.id }
+            )
+
+            service.execute
+          end
+
+          it_behaves_like 'creates a task when circuit breaker is disabled'
+        end
+
+        context 'with force reindexing' do
+          let(:task_type) { :force_index_repo }
+
+          context 'when a repo does not exist' do
+            it 'does not create Search::Zoekt::Task record for initial indexing' do
+              expect(service.initial_indexing?).to eq(true)
+              expect { service.execute }.not_to change { Search::Zoekt::Task.count }
+            end
+
+            it 'reschedules the indexing task worker' do
+              expect(Search::Zoekt::IndexingTaskWorker).to receive(:perform_in).with(
+                30.minutes, project.id, task_type, { index_id: zoekt_index.id }
+              )
+
+              service.execute
+            end
+
+            it_behaves_like 'creates a task when circuit breaker is disabled'
+          end
+
+          context 'when a repo already exists' do
+            let_it_be(:repo_state) { ::Search::Zoekt::Repository.states.fetch(:pending) }
+            let_it_be(:zoekt_repo) do
+              create(:zoekt_repository, project: project, zoekt_index: zoekt_index, state: repo_state)
+            end
+
+            it_behaves_like 'creates a task when circuit breaker is disabled'
+
+            context 'and is ready' do
+              let_it_be(:repo_state) { ::Search::Zoekt::Repository.states.fetch(:ready) }
+
+              it 'does not create Search::Zoekt::Task record for initial indexing' do
+                expect(service.initial_indexing?).to eq(true)
+                expect { service.execute }.not_to change { Search::Zoekt::Task.count }
+              end
+
+              it 'reschedules the indexing task worker' do
+                expect(Search::Zoekt::IndexingTaskWorker).to receive(:perform_in).with(
+                  30.minutes, project.id, task_type, { index_id: zoekt_index.id }
+                )
+
+                service.execute
+              end
+
+              it_behaves_like 'creates a task when circuit breaker is disabled'
+            end
+
+            context 'and is not ready' do
+              let_it_be(:repo_state) { ::Search::Zoekt::Repository.states.fetch(:orphaned) }
+
+              it 'does not create Search::Zoekt::Task record for initial indexing' do
+                expect(service.initial_indexing?).to eq(true)
+                expect { service.execute }.not_to change { Search::Zoekt::Task.count }
+              end
+
+              it 'reschedules the indexing task worker' do
+                expect(Search::Zoekt::IndexingTaskWorker).to receive(:perform_in).with(
+                  30.minutes, project.id, task_type, { index_id: zoekt_index.id }
+                )
+
+                service.execute
+              end
+
+              it_behaves_like 'creates a task when circuit breaker is disabled'
+            end
+          end
+        end
+
+        context 'with incremental indexing' do
+          before do
+            create(:zoekt_repository, project: project, zoekt_index: zoekt_index, state: :ready)
+          end
+
+          it 'allows incremental indexing' do
+            expect(service.initial_indexing?).to eq(false)
+            expect { service.execute }.to change { Search::Zoekt::Task.count }.by(1)
+          end
+        end
+      end
+
+      context 'on high watermark' do
+        before do
+          allow(zoekt_index).to receive(:high_watermark_exceeded?).and_return(true)
+        end
+
+        it 'does not create Search::Zoekt::Task record' do
+          expect { service.execute }.not_to change { Search::Zoekt::Task.count }
+        end
+
+        it_behaves_like 'creates a task when circuit breaker is disabled'
       end
     end
 
     context 'when task_type is delete_repo' do
-      let(:service) { described_class.new(project, :delete_repo) }
+      let(:service) { described_class.new(project.id, :delete_repo) }
 
       it 'creates Search::Zoekt::Task record' do
         expect { service.execute }.to change { Search::Zoekt::Task.count }.by(1)
@@ -42,7 +168,7 @@ RSpec.describe Search::Zoekt::IndexingTaskService, feature_category: :global_sea
 
     context 'when task_type is not delete_repo' do
       let(:task_type) { 'index_repo' }
-      let(:service) { described_class.new(project, task_type) }
+      let(:service) { described_class.new(project.id, task_type) }
 
       context 'when zoekt_random_force_reindexing is disabled' do
         before do
@@ -51,7 +177,7 @@ RSpec.describe Search::Zoekt::IndexingTaskService, feature_category: :global_sea
 
         context 'for preflight_check? is false' do
           context 'if project does not have a repository' do
-            let_it_be(:project) { create(:project) }
+            let_it_be(:project) { create(:project, :empty_repo, namespace: ns) }
 
             it 'does not creates Search::Zoekt::Task record' do
               expect { service.execute }.not_to change { Search::Zoekt::Task.count }
@@ -59,11 +185,9 @@ RSpec.describe Search::Zoekt::IndexingTaskService, feature_category: :global_sea
           end
 
           context 'if project does not exists' do
-            let_it_be(:project) { create(:project, :empty_repo) }
-
             it 'does not creates Search::Zoekt::Task record' do
-              service = described_class.new(project, task_type)
               project.destroy!
+              service = described_class.new(project.id, task_type)
               expect { service.execute }.not_to change { Search::Zoekt::Task.count }
             end
           end
@@ -97,7 +221,7 @@ RSpec.describe Search::Zoekt::IndexingTaskService, feature_category: :global_sea
 
         context 'when delay is passed' do
           let(:delay) { 1.hour }
-          let(:service) { described_class.new(project, task_type, delay: delay) }
+          let(:service) { described_class.new(project.id, task_type, delay: delay) }
 
           it 'sets perform_at with delay' do
             freeze_time do

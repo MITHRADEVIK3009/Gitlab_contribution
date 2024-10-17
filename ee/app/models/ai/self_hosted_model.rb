@@ -7,8 +7,9 @@ module Ai
     validates :model, presence: true
     validates :endpoint, presence: true, addressable_url: true
     validates :name, presence: true, uniqueness: true
+    validates :identifier, length: { maximum: 255 }, allow_nil: true
 
-    has_many :feature_settings
+    has_many :feature_settings, foreign_key: :ai_self_hosted_model_id, inverse_of: :self_hosted_model
 
     attr_encrypted :api_token,
       mode: :per_attribute_iv,
@@ -18,15 +19,13 @@ module Ai
 
     enum model: {
       mistral: 0,
-      mixtral: 1,
+      llama3: 1,
       codegemma: 2,
       codestral: 3,
       codellama: 4,
-      codellama_13b_code: 5,
-      deepseekcoder: 6,
-      mixtral_8x22b: 7,
-      codegemma_2b: 8,
-      codegemma_7b: 9
+      deepseekcoder: 5,
+      claude_3: 6,
+      gpt: 7
     }
 
     # For now, only OpenAI API format is supported, this method will be potentially

@@ -5,7 +5,7 @@ import { uniqueId } from 'lodash';
 import EditorComponent from 'ee/security_orchestration/components/policy_editor/scan_execution/editor_component.vue';
 import RuleSection from 'ee/security_orchestration/components/policy_editor/scan_execution/rule/rule_section.vue';
 import ActionBuilder from 'ee/security_orchestration/components/policy_editor/scan_execution/action/scan_action.vue';
-import OverloadWarningModal from 'ee/security_orchestration/components/policy_editor/scan_execution/overload_warning_modal.vue';
+import OverloadWarningModal from 'ee/security_orchestration/components/overload_warning_modal.vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -15,7 +15,6 @@ import {
   SCAN_EXECUTION_DEFAULT_POLICY_WITH_SCOPE,
   SCAN_EXECUTION_DEFAULT_POLICY,
   ASSIGNED_POLICY_PROJECT,
-  NEW_POLICY_PROJECT,
 } from 'ee_jest/security_orchestration/mocks/mock_data';
 import {
   DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
@@ -32,14 +31,7 @@ import {
   mockDastScanExecutionObject,
 } from 'ee_jest/security_orchestration/mocks/mock_scan_execution_policy_data';
 
-import {
-  modifyPolicy,
-  redirectToMergeRequest,
-} from 'ee/security_orchestration/components/policy_editor/utils';
-import {
-  EDITOR_MODE_YAML,
-  SECURITY_POLICY_ACTIONS,
-} from 'ee/security_orchestration/components/policy_editor/constants';
+import { SECURITY_POLICY_ACTIONS } from 'ee/security_orchestration/components/policy_editor/constants';
 import {
   DEFAULT_SCANNER,
   SCAN_EXECUTION_PIPELINE_RULE,
@@ -49,18 +41,9 @@ import {
   DAST_SCANNERS_PARSING_ERROR,
 } from 'ee/security_orchestration/components/policy_editor/scan_execution/constants';
 import { RULE_KEY_MAP } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib/rules';
+import { goToYamlMode } from '../policy_editor_helper';
 
 jest.mock('lodash/uniqueId');
-
-jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
-  ...jest.requireActual('ee/security_orchestration/components/policy_editor/utils'),
-  assignSecurityPolicyProject: jest.fn().mockResolvedValue({
-    branch: 'main',
-    fullPath: 'path/to/new-project',
-  }),
-  modifyPolicy: jest.fn().mockResolvedValue({ id: '2' }),
-  redirectToMergeRequest: jest.fn(),
-}));
 
 describe('EditorComponent', () => {
   let wrapper;
@@ -86,16 +69,15 @@ describe('EditorComponent', () => {
     return createMockApollo([[getGroupProjectsCount, handler]]);
   };
 
-  const factory = ({
-    propsData = {},
-    provide = {},
-    glFeatures = {},
-    handler = mockCountResponse(),
-  } = {}) => {
+  const factory = ({ propsData = {}, provide = {}, handler = mockCountResponse() } = {}) => {
     wrapper = shallowMountExtended(EditorComponent, {
       apolloProvider: createMockApolloProvider(handler),
       propsData: {
         assignedPolicyProject: DEFAULT_ASSIGNED_POLICY_PROJECT,
+        errorSources: [],
+        isCreating: false,
+        isDeleting: false,
+        isEditing: false,
         ...propsData,
       },
       provide: {
@@ -104,20 +86,19 @@ describe('EditorComponent', () => {
         namespacePath: defaultProjectPath,
         namespaceType: NAMESPACE_TYPES.GROUP,
         scanPolicyDocumentationPath,
-        glFeatures,
         ...provide,
       },
     });
   };
 
-  const factoryWithExistingPolicy = ({ policy = {}, glFeatures = {} } = {}) => {
+  const factoryWithExistingPolicy = ({ policy = {}, provide = {} } = {}) => {
     return factory({
       propsData: {
         assignedPolicyProject: ASSIGNED_POLICY_PROJECT,
         existingPolicy: { ...mockDastScanExecutionObject, ...policy },
         isEditing: true,
       },
-      glFeatures,
+      provide,
     });
   };
 
@@ -162,35 +143,18 @@ describe('EditorComponent', () => {
     });
   });
 
-  describe('saving a policy', () => {
+  describe('modifying a policy', () => {
     it.each`
-      status                            | action                             | event              | factoryFn                    | yamlEditorValue                             | currentlyAssignedPolicyProject
-      ${'to save a new policy'}         | ${SECURITY_POLICY_ACTIONS.APPEND}  | ${'save-policy'}   | ${factory}                   | ${DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE} | ${NEW_POLICY_PROJECT}
-      ${'to update an existing policy'} | ${SECURITY_POLICY_ACTIONS.REPLACE} | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}            | ${ASSIGNED_POLICY_PROJECT}
-      ${'to delete an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE}  | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}            | ${ASSIGNED_POLICY_PROJECT}
-    `(
-      'navigates to the new merge request when "modifyPolicy" is emitted $status',
-      async ({ action, event, factoryFn, yamlEditorValue, currentlyAssignedPolicyProject }) => {
-        factoryFn();
-        findPolicyEditorLayout().vm.$emit(event);
-        await waitForPromises();
-        expect(modifyPolicy).toHaveBeenCalledTimes(1);
-        expect(modifyPolicy).toHaveBeenCalledWith({
-          action,
-          assignedPolicyProject: currentlyAssignedPolicyProject,
-          name:
-            action === SECURITY_POLICY_ACTIONS.APPEND
-              ? fromYaml({ manifest: yamlEditorValue }).name
-              : mockDastScanExecutionObject.name,
-          namespacePath: defaultProjectPath,
-          yamlEditorValue,
-        });
-        expect(redirectToMergeRequest).toHaveBeenCalledWith({
-          mergeRequestId: '2',
-          assignedPolicyProjectFullPath: currentlyAssignedPolicyProject.fullPath,
-        });
-      },
-    );
+      status                           | action                            | event              | factoryFn                    | yamlEditorValue
+      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE}
+      ${'updating an existing policy'} | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}
+      ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}
+    `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
+      factoryFn();
+      findPolicyEditorLayout().vm.$emit(event);
+      await waitForPromises();
+      expect(wrapper.emitted('save')).toEqual([[{ action, policy: yamlEditorValue }]]);
+    });
   });
 
   describe('when a user is not an owner of the project', () => {
@@ -205,7 +169,7 @@ describe('EditorComponent', () => {
     });
   });
 
-  describe('modifying a policy', () => {
+  describe('yaml mode', () => {
     beforeEach(factory);
 
     it('updates the yaml and policy object when "update-yaml" is emitted', async () => {
@@ -267,10 +231,10 @@ enabled: true`;
   describe('policy rule builder', () => {
     beforeEach(() => {
       uniqueId.mockRestore();
-      factory();
     });
 
     it('should add new rule', async () => {
+      factory();
       const initialValue = [RULE_KEY_MAP[SCAN_EXECUTION_PIPELINE_RULE]()];
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(initialValue);
       expect(
@@ -292,7 +256,16 @@ enabled: true`;
       expect(findAllRuleSections()).toHaveLength(2);
     });
 
+    it('should add a new rule if the rule property does not exist', async () => {
+      factory({ propsData: { existingPolicy: { name: 'test' }, isEditing: true } });
+      expect(findAllRuleSections()).toHaveLength(0);
+      findAddRuleButton().vm.$emit('click');
+      await nextTick();
+      expect(findAllRuleSections()).toHaveLength(1);
+    });
+
     it('should update rule', async () => {
+      factory();
       const initialValue = [RULE_KEY_MAP[SCAN_EXECUTION_PIPELINE_RULE]()];
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(initialValue);
       expect(
@@ -310,6 +283,7 @@ enabled: true`;
     });
 
     it('should remove rule', async () => {
+      factory();
       findAddRuleButton().vm.$emit('click');
       await nextTick();
 
@@ -333,10 +307,10 @@ enabled: true`;
   describe('policy action builder', () => {
     beforeEach(() => {
       uniqueId.mockRestore();
-      factory();
     });
 
     it('should add new action', async () => {
+      factory();
       const initialValue = [buildScannerAction({ scanner: DEFAULT_SCANNER })];
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(initialValue);
       expect(
@@ -356,7 +330,16 @@ enabled: true`;
       ).toStrictEqual(finalValue);
     });
 
+    it('should add a new action if the action property does not exist', async () => {
+      factory({ propsData: { existingPolicy: { name: 'test' }, isEditing: true } });
+      expect(findAllActionBuilders()).toHaveLength(0);
+      findAddActionButton().vm.$emit('click');
+      await nextTick();
+      expect(findAllActionBuilders()).toHaveLength(1);
+    });
+
     it('should update action', async () => {
+      factory();
       const initialValue = [buildScannerAction({ scanner: DEFAULT_SCANNER })];
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(initialValue);
       expect(
@@ -374,6 +357,7 @@ enabled: true`;
     });
 
     it('should remove action', async () => {
+      factory();
       findAddActionButton().vm.$emit('click');
       await nextTick();
 
@@ -426,7 +410,7 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(false);
-          expect(modifyPolicy).toHaveBeenCalled();
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
         });
 
         it('saves policy when performance threshold is not reached and schedule rule is selected', async () => {
@@ -436,7 +420,7 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(false);
-          expect(modifyPolicy).toHaveBeenCalled();
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
         });
       });
 
@@ -450,7 +434,7 @@ enabled: true`;
         await waitForPromises();
 
         expect(findOverloadWarningModal().props('visible')).toBe(false);
-        expect(modifyPolicy).toHaveBeenCalled();
+        expect(wrapper.emitted('save')[0]).toHaveLength(1);
       });
 
       describe('performance threshold reached', () => {
@@ -470,7 +454,7 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(true);
-          expect(modifyPolicy).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
         });
 
         it('dismisses the warning without saving the policy', async () => {
@@ -481,15 +465,15 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(true);
-          expect(modifyPolicy).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
 
           await findOverloadWarningModal().vm.$emit('cancel-submit');
 
           expect(findOverloadWarningModal().props('visible')).toBe(false);
-          expect(modifyPolicy).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
         });
 
-        it('dismisses the warning and save the policy', async () => {
+        it('dismisses the warning and saves the policy', async () => {
           await selectScheduleRule();
           await waitForPromises();
 
@@ -497,25 +481,61 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(true);
-          expect(modifyPolicy).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
 
           await findOverloadWarningModal().vm.$emit('confirm-submit');
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(false);
-          expect(modifyPolicy).toHaveBeenCalledTimes(1);
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
+          expect(wrapper.emitted('save')[0][0]).toMatchObject({ action: undefined });
+        });
+
+        it('dismisses the warning and deletes the policy', async () => {
+          await selectScheduleRule();
+          await waitForPromises();
+
+          findPolicyEditorLayout().vm.$emit('remove-policy');
+          await waitForPromises();
+
+          expect(findOverloadWarningModal().props('visible')).toBe(true);
+          expect(wrapper.emitted('save')).toBeUndefined();
+
+          await findOverloadWarningModal().vm.$emit('confirm-submit');
+          await waitForPromises();
+
+          expect(findOverloadWarningModal().props('visible')).toBe(false);
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
+          expect(wrapper.emitted('save')[0][0]).toMatchObject({
+            action: SECURITY_POLICY_ACTIONS.REMOVE,
+          });
+        });
+
+        it('dismisses the warning without deleting the policy and then edits it', async () => {
+          await selectScheduleRule();
+          await waitForPromises();
+          findPolicyEditorLayout().vm.$emit('remove-policy');
+          await waitForPromises();
+          await findOverloadWarningModal().vm.$emit('cancel-submit');
+          findPolicyEditorLayout().vm.$emit('save-policy');
+          await waitForPromises();
+          await findOverloadWarningModal().vm.$emit('confirm-submit');
+          await waitForPromises();
+
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
+          expect(wrapper.emitted('save')[0][0]).toMatchObject({ action: undefined });
         });
 
         it('also shows warning modal in yaml mode', async () => {
           await selectScheduleRule();
           await waitForPromises();
 
-          await findPolicyEditorLayout().vm.$emit('update-editor-mode', EDITOR_MODE_YAML);
+          goToYamlMode(findPolicyEditorLayout);
           findPolicyEditorLayout().vm.$emit('save-policy');
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(true);
-          expect(modifyPolicy).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
         });
       });
     });
@@ -540,7 +560,7 @@ enabled: true`;
         await waitForPromises();
 
         expect(findOverloadWarningModal().props('visible')).toBe(false);
-        expect(modifyPolicy).toHaveBeenCalledTimes(1);
+        expect(wrapper.emitted('save')[0]).toHaveLength(1);
       });
     });
   });

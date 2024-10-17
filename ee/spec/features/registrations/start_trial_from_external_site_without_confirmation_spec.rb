@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Start trial from external site without confirmation', :saas, :js, feature_category: :onboarding do
+RSpec.describe 'Start trial from external site without confirmation', :with_default_organization, :saas, :js, feature_category: :onboarding do
   include SaasRegistrationHelpers
 
   let_it_be(:glm_params) do
@@ -27,7 +27,7 @@ RSpec.describe 'Start trial from external site without confirmation', :saas, :js
     user = build_stubbed(:user)
     visit new_trial_registration_path(glm_params)
 
-    fill_in_sign_up_form(user, 'Continue')
+    fill_in_sign_up_form(user)
 
     select 'Software Developer', from: 'user_role'
     choose 'My company or team'

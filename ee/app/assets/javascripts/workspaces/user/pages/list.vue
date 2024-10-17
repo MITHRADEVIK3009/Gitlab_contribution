@@ -117,6 +117,7 @@ export default {
       terminated: { ...DEFAULT_WORKSPACES_DATA },
       terminatingWorkspaces: [],
       loading: true,
+      userWorkspacesTabList: [],
       paginationVariables: {
         first: WORKSPACES_LIST_PAGE_SIZE,
         activeAfter: null,

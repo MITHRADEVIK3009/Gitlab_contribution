@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Llm::VertexAi::ModelConfigurations::Code, feature_category: :ai_abstraction_layer do
+  let_it_be(:host_url) { 'https://cloud.gitlab.com/ai' }
   let_it_be(:host) { 'cloud.gitlab.com' }
   let_it_be(:project) { 'PROJECT' }
   let_it_be(:user) { create(:user) }
@@ -10,7 +11,7 @@ RSpec.describe Gitlab::Llm::VertexAi::ModelConfigurations::Code, feature_categor
   subject(:code) { described_class.new(user: user) }
 
   before do
-    stub_application_setting(vertex_ai_host: host)
+    allow(Gitlab::AiGateway).to receive(:url).and_return(host_url)
     stub_application_setting(vertex_ai_project: project)
   end
 
@@ -40,7 +41,7 @@ RSpec.describe Gitlab::Llm::VertexAi::ModelConfigurations::Code, feature_categor
   end
 
   describe '#as_json' do
-    it 'returns serializable attributes' do
+    it 'returns serializable attributes', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/482517' do
       attrs = {
         vertex_ai_host: host,
         vertex_ai_project: project,

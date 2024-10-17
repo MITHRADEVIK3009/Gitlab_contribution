@@ -1,27 +1,41 @@
 <script>
-import { GlFilteredSearchSuggestion, GlIcon } from '@gitlab/ui';
+import { GlFilteredSearchSuggestion, GlIcon, GlTruncate } from '@gitlab/ui';
 
 export default {
   components: {
     GlFilteredSearchSuggestion,
     GlIcon,
+    GlTruncate,
   },
   props: {
+    /**
+     * The value of the suggestion.
+     * This is passed to gl-filtered-search-suggestion and used in data test ids.
+     */
     value: {
-      type: String,
+      type: [String, Number],
       required: true,
     },
     text: {
       type: String,
       required: true,
     },
+    /**
+     * The name of the token. Used for data test ids.
+     */
     name: {
       type: String,
-      required: true,
+      default: '',
+      required: false,
     },
     selected: {
       type: Boolean,
       required: true,
+    },
+    truncate: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
 };
@@ -35,7 +49,8 @@ export default {
         :class="{ 'gl-invisible': !selected }"
         :data-testid="`${name}-icon-${value}`"
       />
-      {{ text }}
+      <gl-truncate v-if="truncate" position="middle" :text="text" />
+      <template v-else>{{ text }}</template>
     </div>
   </gl-filtered-search-suggestion>
 </template>

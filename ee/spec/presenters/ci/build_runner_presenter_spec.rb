@@ -103,7 +103,7 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
         end
 
         context 'File variable configuration' do
-          subject { presenter.secrets_configuration.dig('DATABASE_PASSWORD') }
+          subject { presenter.secrets_configuration['DATABASE_PASSWORD'] }
 
           it 'contains the file configuration directive' do
             expect(subject.fetch('file')).to be_truthy
@@ -352,6 +352,16 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
           end
 
           it { expect(akeyless_server).to be_nil }
+        end
+
+        context 'AKEYLESS_ACCESS_ID CI variable is present' do
+          before do
+            create(:ci_variable, project: ci_build.project, key: 'AKEYLESS_ACCESS_ID', value: 'test')
+          end
+
+          it 'returns the ACCESS_ID' do
+            expect(akeyless_server.fetch('access_id')).to eq('test')
+          end
         end
       end
     end

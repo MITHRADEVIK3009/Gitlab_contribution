@@ -1,10 +1,6 @@
 import { withVuexStore } from 'storybook_addons/vuex_store';
 import TypeOfWorkCharts from './type_of_work_charts.vue';
-import {
-  tasksByTypeChartData,
-  selectedTasksByTypeFilters,
-  defaultGroupLabels,
-} from './stories_constants';
+import { tasksByTypeChartData, defaultGroupLabels } from './stories_constants';
 
 export default {
   component: TypeOfWorkCharts,
@@ -12,7 +8,7 @@ export default {
   decorators: [withVuexStore],
 };
 
-const createStoryWithState = ({ typeOfWork: { getters, state } = {} }) => {
+const createStoryWithState = ({ state = {} }) => {
   return (args, { argTypes, createVuexStore }) => ({
     components: { TypeOfWorkCharts },
     props: Object.keys(argTypes),
@@ -20,21 +16,19 @@ const createStoryWithState = ({ typeOfWork: { getters, state } = {} }) => {
     store: createVuexStore({
       state: {
         defaultGroupLabels,
+        namespace: { name: 'Some namespace' },
+        createdAfter: new Date('2023-01-01'),
+        createdBefore: new Date('2023-12-31'),
+      },
+      getters: {
+        selectedProjectIds: () => [],
       },
       modules: {
         typeOfWork: {
           namespaced: true,
+          state,
           getters: {
-            selectedTasksByTypeFilters: () => selectedTasksByTypeFilters,
-            tasksByTypeChartData: () => tasksByTypeChartData,
             selectedLabelNames: () => [],
-            ...getters,
-          },
-          state: {
-            isLoading: false,
-            errorMessage: null,
-            topRankedLabels: [],
-            ...state,
           },
         },
       },
@@ -42,24 +36,13 @@ const createStoryWithState = ({ typeOfWork: { getters, state } = {} }) => {
   });
 };
 
-const defaultState = {};
-export const Default = createStoryWithState(defaultState).bind({});
+export const Default = createStoryWithState({}).bind({});
+Default.args = { chartData: tasksByTypeChartData };
 
-const noDataState = {
-  typeOfWork: { getters: { tasksByTypeChartData: () => ({ ...tasksByTypeChartData, data: [] }) } },
-};
+export const NoData = createStoryWithState({}).bind({});
+NoData.args = { chartData: { data: [] } };
 
-export const NoData = createStoryWithState(noDataState).bind({});
-
-const isLoadingState = {
-  typeOfWork: { state: { isLoading: true } },
-};
-export const IsLoading = createStoryWithState(isLoadingState).bind({});
-
-const errorState = {
-  typeOfWork: {
-    ...noDataState.typeOfWork,
-    state: { errorMessage: 'Failed to load chart' },
-  },
-};
-export const ErrorMessage = createStoryWithState(errorState).bind({});
+export const ErrorMessage = createStoryWithState({
+  state: { errorMessage: 'Failed to load chart' },
+}).bind({});
+ErrorMessage.args = { chartData: { data: [] } };

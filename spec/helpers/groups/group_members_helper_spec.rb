@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe Groups::GroupMembersHelper do
+RSpec.describe Groups::GroupMembersHelper, feature_category: :groups_and_projects do
   include MembersPresentation
 
   let_it_be(:group) { create(:group) }
@@ -36,7 +36,7 @@ RSpec.describe Groups::GroupMembersHelper do
         banned: [],
         include_relations: [:inherited, :direct],
         search: nil,
-        pending_members: [],
+        pending_members_count: [],
         placeholder_users: {
           pagination: {
             total_items: 3,
@@ -121,7 +121,7 @@ RSpec.describe Groups::GroupMembersHelper do
             banned: [],
             include_relations: include_relations,
             search: nil,
-            pending_members: [],
+            pending_members_count: [],
             placeholder_users: {}
           )
         end

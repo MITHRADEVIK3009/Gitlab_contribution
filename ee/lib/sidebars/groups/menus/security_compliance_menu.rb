@@ -111,7 +111,7 @@ module Sidebars
 
         def group_level_compliance_dashboard_available?
           context.group.licensed_feature_available?(:group_level_compliance_dashboard) &&
-            can?(context.current_user, :read_group_compliance_dashboard, context.group)
+            can?(context.current_user, :read_compliance_dashboard, context.group)
         end
 
         def credentials_menu_item
@@ -129,9 +129,8 @@ module Sidebars
         end
 
         def group_level_credentials_inventory_available?
-          context.group.licensed_feature_available?(:credentials_inventory) &&
-            can?(context.current_user, :read_group_credentials_inventory, context.group) &&
-            context.group.enforced_group_managed_accounts?
+          Feature.enabled?(:group_credentials_inventory, context.group) &&
+            can?(context.current_user, :read_group_credentials_inventory, context.group)
         end
 
         def scan_policies_menu_item

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Signup on EE', :js, feature_category: :user_profile do
+RSpec.describe 'Signup on EE', :with_current_organization, :js, feature_category: :user_profile do
   let(:new_user) { build_stubbed(:user) }
 
   before do
@@ -36,9 +36,9 @@ RSpec.describe 'Signup on EE', :js, feature_category: :user_profile do
   describe 'password complexity', :js do
     let(:path_to_visit) { new_user_registration_path }
     let(:password_input_selector) { :new_user_password }
-    let(:submit_button_selector) { _('Register') }
 
     it_behaves_like 'password complexity validations' do
+      let(:submit_button_selector) { _('Continue') }
       let(:basic_rules) { [:common] }
     end
 
@@ -52,7 +52,7 @@ RSpec.describe 'Signup on EE', :js, feature_category: :user_profile do
           visit path_to_visit
 
           expect do
-            fill_in_sign_up_form(new_user, submit_button_selector) do
+            fill_in_sign_up_form(new_user) do
               fill_in password_input_selector, with: password
 
               expect_password_to_be_validated

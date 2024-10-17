@@ -16,23 +16,38 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
 
   it_behaves_like 'GET request permissions for admin mode'
 
+  describe 'GET /application/settings' do
+    it "returns application settings" do
+      get api(path, admin, admin_mode: true)
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response).to be_an Hash
+      expect(json_response['receptive_cluster_agents_enabled']).to eq(false)
+    end
+  end
+
   describe "PUT /application/settings" do
     it_behaves_like 'PUT request permissions for admin mode' do
       let(:params) { { file_template_project_id: project.id } }
     end
 
     it 'sets EE specific settings' do
-      stub_licensed_features(custom_file_templates: true)
+      stub_licensed_features(
+        custom_file_templates: true,
+        cluster_receptive_agents: true
+      )
 
       put api(path, admin, admin_mode: true),
         params: {
           file_template_project_id: project.id,
-          package_metadata_purl_types: [1]
+          package_metadata_purl_types: [1],
+          receptive_cluster_agents_enabled: true
         }
 
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response['file_template_project_id']).to eq(project.id)
       expect(json_response['package_metadata_purl_types']).to eq([1])
+      expect(json_response['receptive_cluster_agents_enabled']).to be(true)
     end
 
     context 'service access tokens expiration enforced setting' do
@@ -60,6 +75,34 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['service_access_tokens_expiration_enforced']).to eq(nil)
+      end
+    end
+
+    context 'allow top_level group owners to create service accounts' do
+      let(:params) { { file_template_project_id: project.id, allow_top_level_group_owners_to_create_service_accounts: true } }
+
+      it_behaves_like 'PUT request permissions for admin mode'
+
+      subject(:api_request) do
+        put api(path, admin, admin_mode: true), params: params
+      end
+
+      it 'sets setting when licensed feature is available' do
+        stub_licensed_features(service_accounts: true)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['allow_top_level_group_owners_to_create_service_accounts']).to eq(true)
+      end
+
+      it 'does not set the value when licensed feature is not available' do
+        stub_licensed_features(service_accounts: false)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['allow_top_level_group_owners_to_create_service_accounts']).to eq(nil)
       end
     end
 
@@ -257,6 +300,13 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
   context 'mirroring settings' do
     let(:settings) { { mirror_max_capacity: 15 } }
     let(:feature) { :repository_mirrors }
+
+    it_behaves_like 'settings for licensed features'
+  end
+
+  context 'pre_receive_secret_detection_enabled' do
+    let(:settings) { { pre_receive_secret_detection_enabled: true } }
+    let(:feature) { :pre_receive_secret_detection }
 
     it_behaves_like 'settings for licensed features'
   end

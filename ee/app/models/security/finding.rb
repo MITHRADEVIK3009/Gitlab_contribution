@@ -9,6 +9,8 @@
 # calculate which report artifact to download and parse.
 module Security
   class Finding < ::Gitlab::Database::SecApplicationRecord
+    extend SuppressCompositePrimaryKeyWarning
+
     include EachBatch
     include Presentable
     include PartitionedTable
@@ -61,23 +63,17 @@ module Security
 
     scope :by_uuid, ->(uuids) { where(uuid: uuids) }
     scope :by_build_ids, ->(build_ids) {
-                           joins(:scan).allow_cross_joins_across_databases(
-                             url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478408'
-                           ).merge(Security::Scan.by_build_ids(build_ids))
+                           joins(:scan).merge(Security::Scan.by_build_ids(build_ids))
                          }
     scope :by_severity_levels, ->(severity_levels) { where(severity: severity_levels) }
     scope :by_report_types, ->(report_types) {
-                              joins(:scan).allow_cross_joins_across_databases(
-                                url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478408'
-                              ).merge(Scan.by_scan_types(report_types))
+                              joins(:scan).merge(Scan.by_scan_types(report_types))
                             }
     scope :by_scan, ->(scans) { where(scan: scans) }
     scope :by_scanners, ->(scanners) { where(scanner: scanners) }
     scope :by_partition_number, ->(partition_number) { where(partition_number: partition_number) }
     scope :by_project_id_and_pipeline_ids, ->(project_id, pipeline_ids) do
-      joins(:scan).allow_cross_joins_across_databases(
-        url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478408'
-      ).merge(Security::Scan.succeeded.by_project(project_id).by_pipeline_ids(pipeline_ids))
+      joins(:scan).merge(Security::Scan.succeeded.by_project(project_id).by_pipeline_ids(pipeline_ids))
     end
     scope :by_state, ->(states) do
       states = Array(states).map(&:to_s)
@@ -161,9 +157,7 @@ module Security
 
     class << self
       def count_by_scan_type
-        grouped_by_scan_type.allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478408'
-        ).count
+        grouped_by_scan_type.count
       end
 
       def latest_by_uuid(uuid)
@@ -250,6 +244,20 @@ module Security
 
     def finding_details
       finding_data['details']
+    end
+
+    def cwe_name
+      cwe_identifier = identifiers.find { |identifier| identifier[:external_type]&.casecmp?('cwe') }
+      cwe_identifier && cwe_identifier[:name]
+    end
+
+    def ai_resolution_available?
+      ::Vulnerabilities::Finding::AI_ALLOWED_REPORT_TYPES.include?(report_type)
+    end
+
+    def ai_resolution_enabled?
+      ai_resolution_available? &&
+        ::Vulnerabilities::Finding::HIGH_CONFIDENCE_AI_RESOLUTION_CWES.include?(cwe_name&.upcase)
     end
   end
 end

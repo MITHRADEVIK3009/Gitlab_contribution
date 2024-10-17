@@ -7,7 +7,6 @@ module GitlabSubscriptions
 
       include OneTrustCSP
       include GoogleAnalyticsCSP
-      include RegistrationsTracking
       include ::Gitlab::Utils::StrongMemoize
       include SafeFormatHelper
 
@@ -43,14 +42,15 @@ module GitlabSubscriptions
 
       def lead_params
         params.permit(
+          *::Onboarding::Status::GLM_PARAMS,
           :company_name, :company_size, :first_name, :last_name, :phone_number,
-          :country, :state, :website_url, :glm_content, :glm_source
+          :country, :state, :website_url
         ).to_h
       end
 
       def success_doc_link
         assign_doc_url = helpers.help_page_path(
-          'subscriptions/subscription-add-ons', anchor: 'assign-gitlab-duo-seats'
+          'subscriptions/subscription-add-ons.md', anchor: 'assign-gitlab-duo-seats'
         )
         assign_link = helpers.link_to('', assign_doc_url, target: '_blank', rel: 'noopener noreferrer')
         tag_pair(assign_link, :assign_link_start, :assign_link_end)

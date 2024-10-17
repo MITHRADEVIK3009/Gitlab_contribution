@@ -6,8 +6,12 @@ module RemoteDevelopment
     include Sortable
     include RemoteDevelopment::WorkspaceOperations::States
     include ::Gitlab::Utils::StrongMemoize
+    include IgnorableColumns
 
-    ignore_column :url_domain, remove_with: '16.9', remove_after: '2019-01-19'
+    ignore_column :dns_zone, remove_with: '17.5', remove_after: '2024-10-11'
+
+    ignore_column :config_version, remove_with: '17.6', remove_after: '2024-10-18'
+    ignore_column :editor, remove_with: '17.7', remove_after: '2024-11-21'
 
     belongs_to :user, inverse_of: :workspaces
     belongs_to :project, inverse_of: :workspaces
@@ -17,39 +21,43 @@ module RemoteDevelopment
     # TODO: clusterAgent.remoteDevelopmentAgentConfig GraphQL is deprecated - remove in 17.10 - https://gitlab.com/gitlab-org/gitlab/-/issues/480769
     # noinspection RailsParamDefResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
     has_one :remote_development_agent_config, through: :agent, source: :remote_development_agent_config
-
-    # noinspection RailsParamDefResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
-    has_one :workspaces_agent_config, through: :agent, source: :workspaces_agent_config
     has_many :workspace_variables, class_name: 'RemoteDevelopment::WorkspaceVariable', inverse_of: :workspace
 
     validates :user, presence: true
     validates :agent, presence: true
-    validates :editor, presence: true
     validates :personal_access_token, presence: true
-
-    # Ensure that the associated agent has an existing WorkspacesAgentConfig before we allow it
-    # to be used to create a new workspace
-    validate :validate_agent_config_present_and_enabled, on: :create
-
-    validate :validate_dns_zone_matches_workspaces_agent_config_dns_zone
+    # TODO: uncomment this line with below issue in 17.6
+    # https://gitlab.com/gitlab-org/gitlab/-/issues/493992
+    # validates :workspaces_agent_config_version, presence: true, if: -> { agent&.workspaces_agent_config }
 
     # See https://gitlab.com/gitlab-org/remote-development/gitlab-remote-development-docs/blob/main/doc/architecture.md?plain=0#workspace-states
     # for state validation rules
     validates :desired_state, inclusion: { in: VALID_DESIRED_STATES }
     validates :actual_state, inclusion: { in: VALID_ACTUAL_STATES }
-    validates :editor, inclusion: { in: ['webide'], message: "'webide' is currently the only supported editor" }
-    validates :max_hours_before_termination, numericality: {
-      less_than_or_equal_to: :max_hours_before_termination_limit
-    }
+
+    validate :validate_workspaces_agent_config_present, if: -> { agent }
+    validate :validate_workspaces_agent_config_version_is_within_range, if: -> do
+      workspaces_agent_config && workspaces_agent_config_version
+    end
+    validate :validate_agent_config_enabled, if: ->(workspace) do
+      workspace.new_record? && workspaces_agent_config
+    end
 
     validate :enforce_permanent_termination
-    validate :enforce_quotas, on: :create
+    validate :enforce_quotas, if: ->(workspace) do
+      workspace.new_record? && workspaces_agent_config
+    end
+
+    validate :validate_max_hours_before_termination, if: ->(workspace) do
+      workspace.new_record? && workspaces_agent_config
+    end
 
     scope :with_desired_state_updated_more_recently_than_last_response_to_agent, -> do
       where('desired_state_updated_at >= responded_to_agent_at').or(where(responded_to_agent_at: nil))
     end
 
     scope :forced_to_include_all_resources, -> { where(force_include_all_resources: true) }
+    scope :by_names, ->(names) { where(name: names) }
     scope :by_user_ids, ->(ids) { where(user_id: ids) }
     scope :by_project_ids, ->(ids) { where(project_id: ids) }
     scope :by_agent_ids, ->(ids) { where(cluster_agent_id: ids) }
@@ -65,9 +73,35 @@ module RemoteDevelopment
       )
     end
 
+    before_validation :set_workspaces_agent_config_version,
+      on: :create, if: -> { workspaces_agent_config }
+
     # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-32287
     before_save :touch_desired_state_updated_at, if: ->(workspace) do
       workspace.new_record? || workspace.desired_state_changed?
+    end
+
+    def workspaces_agent_config
+      # If no agent or workspaces_agent_configs record exists, return nil
+      return unless agent&.workspaces_agent_config
+
+      actual_workspaces_agent_configs_table_record = agent.workspaces_agent_config
+
+      # TODO: This is only temporary until we make the workspaces_agent_config_version field NOT NULL.
+      #       After 17.5, we will replace this line with an exception.
+      #       See https://gitlab.com/gitlab-org/gitlab/-/issues/493992
+      return actual_workspaces_agent_configs_table_record if workspaces_agent_config_version.nil?
+
+      # If the workspaces_agent_config_version is not nil, then we will try to retrieve and reify the version
+      # from the PaperTrail versions table. If we don't find one, that means that the version is out of range
+      # (for a valid record, this should only ever be the case where the length of the versions array + 1).
+      # In this case we should return the latest version of the workspaces_agent_config.
+      # The `try()` approach avoids having to do a length check on the versions array, which would result in
+      # multiple `COUNT` queries to the database. The `try()` approach also ensures we can handle any invalid
+      # version numbers gracefully by just defaulting to the actual workspaces_agent_config record.
+      reified_version =
+        actual_workspaces_agent_configs_table_record.versions[workspaces_agent_config_version].try(:reify)
+      reified_version || actual_workspaces_agent_configs_table_record
     end
 
     def desired_state_updated_more_recently_than_last_response_to_agent?
@@ -96,8 +130,6 @@ module RemoteDevelopment
     strong_memoize_attr :workspaces_count_for_current_agent
 
     def exceeds_workspaces_per_user_quota?
-      return unless workspaces_agent_config
-
       # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       quota = workspaces_agent_config.workspaces_per_user_quota
       return true if quota == 0
@@ -107,8 +139,6 @@ module RemoteDevelopment
     end
 
     def exceeds_workspaces_quota?
-      return unless workspaces_agent_config
-
       # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       quota = workspaces_agent_config.workspaces_quota
       return true if quota == 0
@@ -118,7 +148,7 @@ module RemoteDevelopment
     end
 
     def url
-      URI::HTTPS.build(host: "#{url_prefix}.#{dns_zone}", query: url_query_string).to_s
+      URI::HTTPS.build(host: "#{url_prefix}.#{workspaces_agent_config.dns_zone}", query: url_query_string).to_s
     end
 
     def devfile_web_url
@@ -127,33 +157,50 @@ module RemoteDevelopment
 
     private
 
-    def max_hours_before_termination_limit
-      RemoteDevelopment::Settings.get_single_setting(:max_hours_before_termination_limit)
+    def set_workspaces_agent_config_version
+      # If no versions for this workspace exist yet in the `workspaces_agent_config_versions` table, then
+      # the `workspace.workspaces_agent_config_version` field will be set to `0`.
+      # This indicates that the actual associated `agent.workspaces_agent_config` should be used directly.
+      # Otherwise, if a version exists in the `workspaces_agent_config_versions` table, then
+      # the `workspace.workspaces_agent_config_version` field will be set to `1` or greater, which
+      # indicates that the corresponding PaperTrail reified version of the model should be used.
+      self.workspaces_agent_config_version = agent.workspaces_agent_config.versions.size
     end
 
-    def validate_agent_config_present_and_enabled
-      unless agent&.workspaces_agent_config
-        errors.add(:agent, _('for Workspace must have an associated WorkspacesAgentConfig'))
+    def validate_max_hours_before_termination
+      agent_termination_limit = workspaces_agent_config.max_hours_before_termination_limit
+      return true if max_hours_before_termination <= agent_termination_limit
+
+      errors.add(:max_hours_before_termination, "must be below or equal to #{agent_termination_limit}")
+      false
+    end
+
+    def validate_workspaces_agent_config_version_is_within_range
+      if workspaces_agent_config_version < 0
+        errors.add(:workspaces_agent_config_version, _('must be greater than or equal to 0'))
         return false
       end
 
-      return true if agent.workspaces_agent_config.enabled
+      if workspaces_agent_config_version > agent.workspaces_agent_config.versions.size
+        errors.add(:workspaces_agent_config_version, _('must be no greater than the number of agent config versions'))
+        return false
+      end
+
+      true
+    end
+
+    def validate_agent_config_enabled
+      return true if workspaces_agent_config.enabled
 
       errors.add(:agent, _("must have the 'enabled' flag set to true"))
       false
     end
 
-    def validate_dns_zone_matches_workspaces_agent_config_dns_zone
-      return if desired_state == TERMINATED
+    def validate_workspaces_agent_config_present
+      return true if agent.workspaces_agent_config.present?
 
-      unless agent&.workspaces_agent_config&.dns_zone == dns_zone
-        errors.add(
-          :dns_zone,
-          _('for Workspace must match the dns_zone of the associated WorkspacesAgentConfig'))
-        return false
-      end
-
-      true
+      errors.add(:agent, _("must have an associated workspaces agent config"))
+      false
     end
 
     def enforce_permanent_termination

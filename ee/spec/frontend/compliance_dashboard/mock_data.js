@@ -70,11 +70,11 @@ export const createComplianceAdherencesResponse = ({
   complianceFrameworksNodes = complianceFrameworksNodesMock,
 } = {}) => ({
   data: {
-    group: {
+    container: {
       id: 'gid://gitlab/Group/1',
       __typename: 'Group',
       projectComplianceStandardsAdherence: {
-        __typename: 'ComplianceAdherenceConnection',
+        __typename: 'ComplianceStandardsAdherenceConnection',
         nodes: Array(count)
           .fill(null)
           .map((_, id) => createComplianceAdherence(id, checkName, complianceFrameworksNodes)),
@@ -147,7 +147,7 @@ export const createComplianceViolation = (id) => ({
 
 export const createComplianceViolationsResponse = ({ count = 1, pageInfo = {} } = {}) => ({
   data: {
-    group: {
+    container: {
       id: 'gid://gitlab/Group/1',
       __typename: 'Group',
       mergeRequestViolations: {
@@ -173,14 +173,35 @@ export const complianceFramework = {
   color: '#009966',
   description: 'General Data Protection Regulation',
   name: 'GDPR',
+  pipelineConfigurationFullPath: null,
+  __typename: 'ComplianceFramework',
 };
+
+export const createComplianceFrameworkMutationResponse = (
+  mutationType = 'createComplianceFramework',
+  frameworkNamespace = 'framework',
+) => ({
+  data: {
+    [mutationType]: {
+      [frameworkNamespace]: complianceFramework,
+      errors: [],
+      clientMutationId: null,
+      __typename: 'CreateComplianceFrameworkPayload',
+    },
+  },
+});
 
 const createProject = ({ id, groupPath } = {}) => ({
   id: `gid://gitlab/Project/${id}`,
   name: `Project ${id}`,
   description: `Project description ${id}`,
-  fullPath: `${groupPath}/project${id}`,
   webUrl: `${groupPath}/project${id}`,
+  visibility: 'public',
+  fullPath: `${groupPath}/project${id}`,
+  namespace: {
+    webUrl: `${groupPath}`,
+    fullName: `Project ${id} group`,
+  },
   complianceFrameworks: {
     nodes: [
       {
@@ -250,6 +271,7 @@ export const createFramework = ({
   isDefault = false,
   projects = 0,
   groupPath = 'foo',
+  options,
 } = {}) => ({
   id: `gid://gitlab/ComplianceManagement::Framework/${id}`,
   name: `Some framework ${id}`,
@@ -294,8 +316,15 @@ export const createFramework = ({
       startCursor: null,
     },
   },
+  pipelineExecutionPolicies: {
+    nodes: [],
+    pageInfo: {
+      startCursor: null,
+    },
+  },
   pipelineConfigurationFullPath: null,
   __typename: 'ComplianceFramework',
+  ...options,
 });
 
 export const createComplianceFrameworksTokenResponse = () => {
@@ -322,6 +351,23 @@ export const createComplianceFrameworksTokenResponse = () => {
   };
 };
 
+const securityPolicyBlob = `---
+pipeline_execution_policy:
+- name: test
+  description: ''
+  enabled: true
+  pipeline_config_strategy: override_project_ci
+  content:
+    include:
+    - project: Commit451/commit451-security-policy-project
+      file: ".gitlab/security-policies/policy.yml"
+  policy_scope:
+    compliance_frameworks:
+    - id: 1
+  metadata:
+    compliance_pipeline_migration: true
+`;
+
 export const createComplianceFrameworksReportResponse = ({
   count = 1,
   projects = 0,
@@ -332,6 +378,19 @@ export const createComplianceFrameworksReportResponse = ({
       namespace: {
         id: 'gid://gitlab/Group/1',
         name: 'Gitlab Org',
+        securityPolicyProject: {
+          id: 'gid://gitlab/Project/20',
+          repository: {
+            blobs: {
+              nodes: [
+                {
+                  id: 'gid://gitlab/Blob/1',
+                  rawBlob: securityPolicyBlob,
+                },
+              ],
+            },
+          },
+        },
         complianceFrameworks: {
           pageInfo: mockPageInfo(),
           nodes: Array(count)
@@ -362,3 +421,12 @@ export const createComplianceFrameworksReportProjectsResponse = ({ count = 1 } =
     },
   };
 };
+
+export const createDeleteFrameworkResponse = (errors = []) => ({
+  data: {
+    destroyComplianceFramework: {
+      errors,
+      __typename: 'DestroyComplianceFrameworkPayload',
+    },
+  },
+});

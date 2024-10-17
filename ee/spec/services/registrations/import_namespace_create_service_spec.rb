@@ -6,10 +6,10 @@ RSpec.describe Registrations::ImportNamespaceCreateService, :aggregate_failures,
   using RSpec::Parameterized::TableSyntax
 
   describe '#execute' do
-    let_it_be(:user, reload: true) { create(:user) }
-    let_it_be(:group) { create(:group) }
+    let_it_be(:user, reload: true) { create(:user, onboarding_in_progress: true) }
+    let_it_be(:group) { create(:group, owners: user) }
     let_it_be(:organization) { create(:organization) }
-    let(:extra_params) { {} }
+    let(:glm_params) { {} }
     let(:group_params) do
       {
         name: 'Group name',
@@ -19,16 +19,11 @@ RSpec.describe Registrations::ImportNamespaceCreateService, :aggregate_failures,
       }
     end
 
-    let(:params) do
-      ActionController::Parameters.new({ group: group_params, import_url: '_import_url_' }.merge(extra_params))
-    end
-
     before_all do
-      group.add_owner(user)
       organization.users << user
     end
 
-    subject(:execute) { described_class.new(user, params).execute }
+    subject(:execute) { described_class.new(user, glm_params: glm_params, group_params: group_params).execute }
 
     context 'when group can be created' do
       it 'creates a group' do
@@ -37,19 +32,15 @@ RSpec.describe Registrations::ImportNamespaceCreateService, :aggregate_failures,
         end.to change { Group.count }.by(1).and change { ::Onboarding::Progress.count }.by(1)
       end
 
-      it 'passes setup_for_company to the Groups::CreateService' do
-        added_params = { setup_for_company: nil }
-
-        expect(Groups::CreateService).to receive(:new)
-                                           .with(user, ActionController::Parameters
-                                                         .new(group_params.merge(added_params)).permit!)
-                                           .and_call_original
+      it 'passes group_params with setup_for_company to the Groups::CreateService' do
+        expect(Groups::CreateService)
+          .to receive(:new).with(user, group_params.merge(setup_for_company: user.setup_for_company)).and_call_original
 
         expect(execute).to be_success
       end
 
       it 'enqueues a create event worker' do
-        expect(Groups::CreateEventWorker).to receive(:perform_async).with(anything, user.id, :created)
+        expect(Groups::CreateEventWorker).to receive(:perform_async).with(anything, user.id, 'created')
 
         execute
       end
@@ -69,6 +60,17 @@ RSpec.describe Registrations::ImportNamespaceCreateService, :aggregate_failures,
         expect(GitlabSubscriptions::Trials::ApplyTrialWorker).not_to receive(:perform_async)
 
         expect(execute).to be_success
+      end
+
+      context 'with onboarding_status concerns' do
+        before do
+          user.update!(onboarding_status_registration_type: 'trial')
+          stub_saas_features(onboarding: true)
+        end
+
+        it 'does not change the registration_type' do
+          expect { expect(execute).to be_success }.not_to change { user.reload.onboarding_status_registration_type }
+        end
       end
     end
 
@@ -102,21 +104,19 @@ RSpec.describe Registrations::ImportNamespaceCreateService, :aggregate_failures,
     end
 
     context 'with applying for a trial' do
-      let(:extra_params) do
+      let(:glm_params) do
         { glm_source: 'about.gitlab.com', glm_content: 'content' }
       end
 
       let(:trial_user_information) do
-        ActionController::Parameters.new(
-          {
-            glm_source: 'about.gitlab.com',
-            glm_content: 'content',
-            namespace_id: group.id,
-            gitlab_com_trial: true,
-            sync_to_gl: true,
-            namespace: group.slice(:id, :name, :path, :kind, :trial_ends_on)
-          }
-        )
+        {
+          glm_source: 'about.gitlab.com',
+          glm_content: 'content',
+          namespace_id: group.id,
+          gitlab_com_trial: true,
+          sync_to_gl: true,
+          namespace: group.slice(:id, :name, :path, :kind, :trial_ends_on)
+        }
       end
 
       before do
@@ -128,10 +128,33 @@ RSpec.describe Registrations::ImportNamespaceCreateService, :aggregate_failures,
         user.update!(onboarding_status_registration_type: 'trial')
       end
 
+      context 'with the duo_enterprise_trials feature flag off' do
+        let(:trial_user_information) do
+          {
+            glm_source: 'about.gitlab.com',
+            glm_content: 'content',
+            namespace_id: group.id,
+            gitlab_com_trial: true,
+            sync_to_gl: true,
+            namespace: group.slice(:id, :name, :path, :kind, :trial_ends_on)
+          }
+        end
+
+        before do
+          stub_feature_flags(duo_enterprise_trials: false)
+        end
+
+        it 'applies a trial without the duo_enterprise add on' do
+          expect(GitlabSubscriptions::Trials::ApplyTrialWorker)
+            .to receive(:perform_async).with(user.id, trial_user_information.stringify_keys).and_call_original
+
+          expect(execute).to be_success
+        end
+      end
+
       it 'applies a trial' do
-        expect(GitlabSubscriptions::Trials::ApplyTrialWorker).to receive(:perform_async)
-                                                                   .with(user.id, trial_user_information)
-                                                                   .and_call_original
+        expect(GitlabSubscriptions::Trials::ApplyTrialWorker)
+          .to receive(:perform_async).with(user.id, trial_user_information.stringify_keys).and_call_original
 
         expect(execute).to be_success
       end

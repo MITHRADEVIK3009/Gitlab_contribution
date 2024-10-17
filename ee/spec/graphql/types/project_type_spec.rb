@@ -14,7 +14,7 @@ RSpec.describe GitlabSchema.types['Project'] do
   let_it_be(:security_policy_management_project) { create(:project) }
 
   before do
-    stub_licensed_features(security_dashboard: true)
+    stub_licensed_features(security_dashboard: true, dependency_scanning: true)
 
     project.add_developer(user)
   end
@@ -25,15 +25,17 @@ RSpec.describe GitlabSchema.types['Project'] do
       vulnerability_severities_count packages compliance_frameworks vulnerabilities_count_by_day
       security_dashboard_path iterations iteration_cadences repository_size_excess actual_repository_size_limit
       code_coverage_summary api_fuzzing_ci_configuration corpuses path_locks incident_management_escalation_policies
-      incident_management_escalation_policy scan_execution_policies pipeline_execution_policies approval_policies
+      incident_management_escalation_policy vulnerability_management_policies
+      scan_execution_policies pipeline_execution_policies approval_policies
       security_policy_project security_training_urls vulnerability_images only_allow_merge_if_all_status_checks_passed
       security_policy_project_linked_projects security_policy_project_linked_namespaces
       dependencies merge_requests_disable_committers_approval has_jira_vulnerability_issue_creation_enabled
       ci_subscriptions_projects ci_subscribed_projects ai_agents ai_agent duo_features_enabled
       runner_cloud_provisioning google_cloud_artifact_registry_repository marked_for_deletion_on
-      is_adjourned_deletion_enabled permanent_deletion_date ai_metrics saved_reply merge_trains
-      pending_member_approvals observability_logs_links observability_metrics_links
-      observability_traces_links
+      is_adjourned_deletion_enabled permanent_deletion_date ai_metrics ai_usage_data ai_user_metrics saved_reply
+      merge_trains pending_member_approvals observability_logs_links observability_metrics_links
+      observability_traces_links dependencies security_exclusions security_exclusion
+      compliance_standards_adherence
     ]
 
     expect(described_class).to include_graphql_fields(*expected_fields)
@@ -60,6 +62,7 @@ RSpec.describe GitlabSchema.types['Project'] do
 
           stub_application_setting(product_analytics_enabled: can_read_product_analytics)
           stub_licensed_features(product_analytics: can_read_product_analytics)
+          stub_feature_flags(product_analytics_features: can_read_product_analytics)
         end
 
         let(:query) do
@@ -121,6 +124,38 @@ RSpec.describe GitlabSchema.types['Project'] do
     end
   end
 
+  describe 'dependencies' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:project) { create(:project, developers: user) }
+    let_it_be(:sbom_occurrence_1) { create(:sbom_occurrence, project: project) }
+    let_it_be(:sbom_occurrence_2) { create(:sbom_occurrence, project: project) }
+    let_it_be(:query) do
+      %(
+        query {
+          project(fullPath: "#{project.full_path}") {
+            name
+            dependencies {
+              nodes {
+                id
+                name
+              }
+            }
+          }
+        }
+      )
+    end
+
+    subject(:query_result) { GitlabSchema.execute(query, context: { current_user: user }).as_json }
+
+    it "returns all dependencies for all projects under given group" do
+      dependencies = query_result.dig(*%w[data project dependencies nodes])
+
+      expect(dependencies.count).to be(2)
+      expect(dependencies.first['name']).to eq(sbom_occurrence_1.component_name)
+      expect(dependencies.last['name']).to eq(sbom_occurrence_2.component_name)
+    end
+  end
+
   describe 'vulnerabilities' do
     let_it_be(:project) { create(:project) }
     let_it_be(:user) { create(:user) }
@@ -162,6 +197,55 @@ RSpec.describe GitlabSchema.types['Project'] do
     it { is_expected.to have_graphql_type(Types::Ci::CodeCoverageSummaryType) }
   end
 
+  describe 'merge_requests field' do
+    subject { described_class.fields['mergeRequests'] }
+
+    it { is_expected.to have_graphql_type(Types::MergeRequestType.connection_type) }
+    it { is_expected.to have_graphql_resolver(Resolvers::ProjectMergeRequestsResolver) }
+
+    it do
+      is_expected.to include_graphql_arguments(
+        :iids,
+        :source_branches,
+        :target_branches,
+        :state,
+        :draft,
+        :approved,
+        :labels,
+        :label_name,
+        :before,
+        :after,
+        :first,
+        :last,
+        :merged_after,
+        :merged_before,
+        :created_after,
+        :created_before,
+        :deployed_after,
+        :deployed_before,
+        :deployment_id,
+        :updated_after,
+        :updated_before,
+        :author_username,
+        :approved_by,
+        :my_reaction_emoji,
+        :merged_by,
+        :release_tag,
+        :assignee_username,
+        :assignee_wildcard_id,
+        :reviewer_username,
+        :reviewer_wildcard_id,
+        :review_state,
+        :review_states,
+        :milestone_title,
+        :milestone_wildcard_id,
+        :not,
+        :sort,
+        :approver
+      )
+    end
+  end
+
   describe 'compliance_frameworks' do
     it 'queries in batches', :request_store, :use_clean_rails_memory_store_caching do
       projects = create_list(:project, 2, :with_compliance_framework)
@@ -180,6 +264,48 @@ RSpec.describe GitlabSchema.types['Project'] do
       frameworks = results.flat_map(&:to_a)
 
       expect(frameworks).to match_array(projects.flat_map(&:compliance_management_frameworks))
+    end
+  end
+
+  describe 'compliance_standards_adherence' do
+    let_it_be(:group) { create(:group) }
+    let(:query) do
+      %(
+        query {
+          project(fullPath: "#{project.full_path}") {
+            id
+            name
+            complianceStandardsAdherence {
+              nodes {
+                id
+                status
+              }
+            }
+          }
+        }
+      )
+    end
+
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:adherence_1) do
+      create(:compliance_standards_adherence, project: project, check_name: :prevent_approval_by_merge_request_author)
+    end
+
+    let_it_be(:adherence_2) do
+      create(:compliance_standards_adherence, project: project, check_name: :prevent_approval_by_merge_request_committers)
+    end
+
+    before do
+      project.add_owner(user)
+      stub_licensed_features(project_level_compliance_adherence_report: true)
+    end
+
+    subject { GitlabSchema.execute(query, context: { current_user: user }).as_json }
+
+    it 'returns associated standard adherence statuses' do
+      adherence = subject.dig('data', 'project', 'complianceStandardsAdherence', 'nodes')
+
+      expect(adherence.count).to eq(2)
     end
   end
 
@@ -408,6 +534,49 @@ RSpec.describe GitlabSchema.types['Project'] do
 
     it 'returns the associated security policy project' do
       result = subject.dig('data', 'project', 'securityPolicyProjectLinkedNamespaces', 'nodes', 0)
+
+      expect(result).to eq(
+        'name' => namespace.name,
+        'fullPath' => namespace.full_path
+      )
+    end
+  end
+
+  describe 'security_policy_project_linked_groups', feature_category: :security_policy_management do
+    let(:policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: namespace, security_policy_management_project: security_policy_management_project) }
+    let(:query) do
+      %(
+        query {
+          project(fullPath: "#{security_policy_management_project.full_path}") {
+            securityPolicyProjectLinkedGroups {
+              nodes {
+                name
+                fullPath
+              }
+            }
+          }
+        }
+      )
+    end
+
+    let(:policy_yaml) { Gitlab::Config::Loader::Yaml.new(fixture_file('security_orchestration.yml', dir: 'ee')).load! }
+
+    subject { GitlabSchema.execute(query, context: { current_user: user }).as_json }
+
+    before do
+      allow_next_found_instance_of(Security::OrchestrationPolicyConfiguration) do |policy|
+        allow(policy).to receive(:policy_configuration_valid?).and_return(true)
+        allow(policy).to receive(:policy_hash).and_return(policy_yaml)
+        allow(policy).to receive(:policy_last_updated_at).and_return(Time.now)
+      end
+
+      stub_licensed_features(security_orchestration_policies: true)
+      policy_configuration.security_policy_management_project.add_maintainer(user)
+      namespace.add_developer(user)
+    end
+
+    it 'returns the associated security policy project' do
+      result = subject.dig('data', 'project', 'securityPolicyProjectLinkedGroups', 'nodes', 0)
 
       expect(result).to eq(
         'name' => namespace.name,

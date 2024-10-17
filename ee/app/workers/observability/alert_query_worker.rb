@@ -6,7 +6,7 @@ module Observability
 
     data_consistency :delayed
     queue_namespace :cronjob
-    feature_category :metrics
+    feature_category :observability
 
     idempotent!
     worker_has_external_dependencies!
@@ -22,6 +22,7 @@ module Observability
 
         next unless Feature.enabled?(:observability_features, project.root_ancestor)
         next unless project.licensed_feature_available?(:observability)
+        next unless project.project_setting.observability_alerts_enabled
 
         ::AlertManagement::Alert.create(
           title: alert["description"],

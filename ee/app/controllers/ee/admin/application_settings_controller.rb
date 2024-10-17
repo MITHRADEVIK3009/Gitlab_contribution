@@ -33,7 +33,7 @@ module EE
         feature_category :global_search, [:advanced_search]
         feature_category :software_composition_analysis, [:security_and_compliance]
         feature_category :consumables_cost_management, [:namespace_storage]
-        feature_category :product_analytics_data_management, [:analytics]
+        feature_category :product_analytics, [:analytics]
         urgency :low, [:advanced_search, :seat_link_payload]
 
         def elasticsearch_reindexing_task
@@ -122,6 +122,7 @@ module EE
           custom_file_templates: :file_template_project_id,
           default_project_deletion_protection: :default_project_deletion_protection,
           adjourned_deletion_for_projects_and_groups: :deletion_adjourned_period,
+          required_ci_templates: :required_instance_ci_template,
           disable_name_update_for_users: :updating_name_disabled_for_users,
           package_forwarding: [:npm_package_requests_forwarding,
                                :lock_npm_package_requests_forwarding,
@@ -131,7 +132,8 @@ module EE
                                :lock_maven_package_requests_forwarding],
           default_branch_protection_restriction_in_groups: :group_owners_can_manage_default_branch_protection,
           group_ip_restriction: :globally_allowed_ips,
-          service_accounts: :service_access_tokens_expiration_enforced,
+          service_accounts: [:service_access_tokens_expiration_enforced,
+                             :allow_top_level_group_owners_to_create_service_accounts],
           disable_personal_access_tokens: :disable_personal_access_tokens
         }.each do |license_feature, attribute_names|
           if License.feature_available?(license_feature)
@@ -203,7 +205,7 @@ module EE
 
         respond_to do |format|
           format.html do
-            seat_link_json = ::Gitlab::Json.pretty_generate(data)
+            seat_link_json = ::Gitlab::Json.pretty_generate(data.as_json)
 
             render html: ::Gitlab::Highlight.highlight('payload.json', seat_link_json, language: 'json')
           end
@@ -212,7 +214,8 @@ module EE
       end
 
       def analytics
-        not_found unless ::License.feature_available?(:product_analytics)
+        not_found if !::License.feature_available?(:product_analytics) ||
+          ::Feature.disabled?(:product_analytics_admin_settings, :instance)
       end
 
       def push_disable_private_profiles_feature

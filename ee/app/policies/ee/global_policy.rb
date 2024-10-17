@@ -61,27 +61,22 @@ module EE
 
       condition(:code_suggestions_enabled_for_user) do
         next false unless @user
-        next true if CloudConnector::AvailableServices.find_by_name(:code_suggestions).allowed_for?(@user)
+        next true if @user.allowed_to_use?(:code_suggestions)
 
         next false unless ::Ai::FeatureSetting.code_suggestions_self_hosted?
 
-        self_hosted_models = CloudConnector::AvailableServices.find_by_name(:self_hosted_models)
-        self_hosted_models.free_access? || self_hosted_models.allowed_for?(@user)
+        @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
+      end
+
+      condition(:glab_ask_git_command_enabled) do
+        ::Gitlab::CurrentSettings.duo_features_enabled?
       end
 
       condition(:user_allowed_to_use_glab_ask_git_command) do
-        next true if glab_ask_git_command_data.allowed_for?(@user)
-
-        next false unless glab_ask_git_command_data.free_access?
-
-        if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas) # check if we are on SaaS
-          @user.any_group_with_ga_ai_available?(:glab_ask_git_command)
-        else
-          ::License.feature_available?(:glab_ask_git_command)
-        end
+        @user.allowed_to_use?(:glab_ask_git_command, licensed_feature: :glab_ask_git_command)
       end
 
-      rule { user_allowed_to_use_glab_ask_git_command }.policy do
+      rule { glab_ask_git_command_enabled & user_allowed_to_use_glab_ask_git_command }.policy do
         enable :access_glab_ask_git_command
       end
 
@@ -121,8 +116,13 @@ module EE
         ::License.feature_available?(:custom_roles)
       end
 
+      condition(:default_roles_assignees_allowed) do
+        ::License.feature_available?(:default_roles_assignees)
+      end
+
       condition(:user_allowed_to_manage_ai_settings) do
-        next false if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+        next false if ::Feature.disabled?(:allow_self_hosted_features_for_com) &&
+          ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
 
         ::License.current&.paid? # Replace with license :ai_self_hosted_model for GA
       end
@@ -167,6 +167,11 @@ module EE
 
       rule { admin & custom_roles_allowed }.policy do
         enable :admin_member_role
+        enable :view_member_roles
+      end
+
+      rule { admin & default_roles_assignees_allowed }.policy do
+        enable :view_member_roles
       end
 
       rule { ~anonymous & custom_roles_allowed }.policy do
@@ -214,34 +219,6 @@ module EE
       rule { security_policy_bot }.policy do
         enable :access_git
       end
-
-      condition(:generate_commit_message_enabled) do
-        ::Feature.enabled?(:generate_commit_message_flag, @user)
-      end
-
-      condition(:user_allowed_to_use_generate_commit_message) do
-        next true if generate_commit_message_data.allowed_for?(@user)
-
-        next false unless generate_commit_message_data.free_access?
-
-        if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas) # check if we are on SaaS
-          @user.any_group_with_ga_ai_available?(:generate_commit_message)
-        else
-          ::License.feature_available?(:generate_commit_message)
-        end
-      end
-
-      rule { generate_commit_message_enabled & user_allowed_to_use_generate_commit_message }.policy do
-        enable :access_generate_commit_message
-      end
-    end
-
-    def generate_commit_message_data
-      CloudConnector::AvailableServices.find_by_name(:generate_commit_message)
-    end
-
-    def glab_ask_git_command_data
-      CloudConnector::AvailableServices.find_by_name(:glab_ask_git_command)
     end
 
     def duo_chat_free_access_was_cut_off?
@@ -253,10 +230,7 @@ module EE
     end
 
     def duo_chat_free_access_was_cut_off_for_gitlab_com?
-      duo_chat_free_cutoff = Time.utc(2024, 10, 17)
-      free_access_expired = Time.now.utc >= duo_chat_free_cutoff
-
-      free_access_expired || user.belongs_to_group_requires_licensed_seat_for_chat?
+      !duo_chat.free_access? || user.belongs_to_group_requires_licensed_seat_for_chat?
     end
 
     def duo_chat_free_access_was_cut_off_for_sm?
@@ -276,6 +250,7 @@ module EE
     def self_hosted_models_available_for?(user)
       service = CloudConnector::AvailableServices.find_by_name(:self_hosted_models)
       return false unless service
+      return service.allowed_for?(user) if ::Feature.enabled?(:self_hosted_models_beta_ended, user)
 
       service.free_access? || service.allowed_for?(user)
     end

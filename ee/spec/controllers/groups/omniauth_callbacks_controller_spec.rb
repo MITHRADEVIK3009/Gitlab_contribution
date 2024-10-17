@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::OmniauthCallbacksController, :aggregate_failures, feature_category: :system_access do
+RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, :aggregate_failures, feature_category: :system_access do
   include LoginHelpers
   include ForgeryProtection
 
@@ -277,7 +277,7 @@ RSpec.describe Groups::OmniauthCallbacksController, :aggregate_failures, feature
           expect(flash[:alert]).to eq(format(
             s_("GroupSAML|%{group_name} SAML authentication failed: %{message}"),
             group_name: group.name,
-            message: 'Extern uid has already been taken'
+            message: 'Extern uid has already been taken. Please contact your administrator to generate a unique extern_uid / NameID'
           ))
           expect(response).to redirect_to(root_path)
         end
@@ -286,10 +286,6 @@ RSpec.describe Groups::OmniauthCallbacksController, :aggregate_failures, feature
       context "and identity hasn't been linked" do
         it "links the identity" do
           post provider, params: { group_id: group }
-
-          # This line should be removed if this file is removed from the exception file:
-          # spec/support/helpers/disable_namespace_organization_validation.yml
-          Gitlab::SafeRequestStore.clear!
 
           expect(group).to be_member(user)
         end

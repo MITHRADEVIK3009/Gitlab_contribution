@@ -10,7 +10,7 @@ module QA
 
       let!(:runner) do
         create(:project_runner,
-          name: "qa-runner-#{Time.now.to_i}",
+          name: "qa-runner-#{SecureRandom.hex(6)}",
           tags: ["runner-for-#{project.name}"],
           executor: :docker,
           project: project)
@@ -32,8 +32,8 @@ module QA
         ])
 
         Flow::Login.sign_in
+        project.visit!
         Flow::Pipeline.wait_for_pipeline_creation_via_api(project: project)
-        Flow::Pipeline.wait_for_latest_pipeline_to_start(project: project)
       end
 
       after do

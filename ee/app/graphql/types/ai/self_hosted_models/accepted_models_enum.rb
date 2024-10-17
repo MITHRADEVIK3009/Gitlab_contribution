@@ -7,18 +7,15 @@ module Types
         graphql_name 'AiAcceptedSelfHostedModels'
         description 'LLMs supported by the self-hosted model features.'
 
-        value 'CODEGEMMA_2B', 'CodeGemma 2b: Suitable for code completion.', value: 'codegemma_2b'
-        value 'CODEGEMMA', 'CodeGemma 7b-it: Suitable for code generation.', value: 'codegemma'
-        value 'CODEGEMMA_7B', 'CodeGemma 7b: Suitable for code completion.', value: 'codegemma_7b'
-        value 'CODELLAMA_13B_CODE', 'Code-Llama 13b-code: Suitable for code completion.', value: 'codellama_13b_code'
-        value 'CODELLAMA', 'Code-Llama 13b: Suitable for code generation.', value: 'codellama'
-        value 'CODESTRAL', 'Codestral 22B: Suitable for code completion and code generation.',
-          value: 'codestral'
-        value 'MISTRAL', 'Mistral 7B: Suitable for code generation and duo chat.', value: 'mistral'
-        value 'MIXTRAL_8X22B', 'Mixtral 8x22B: Suitable for code generation and duo chat.', value: 'mixtral_8x22b'
-        value 'MIXTRAL', 'Mixtral 8x7B: Suitable for code generation and duo chat.', value: 'mixtral'
-        value 'DEEPSEEKCODER', description: 'Deepseek Coder 1.3b, 6.7b and 33b base or instruct.',
-          value: 'deepseekcoder'
+        value 'CODEGEMMA', 'CodeGemma Code: Suitable for code suggestions.', value: 'codegemma'
+        value 'CODELLAMA', 'Code-Llama Instruct: Suitable for code suggestions.', value: 'codellama'
+        value 'CODESTRAL', 'Codestral: Suitable for code suggestions.', value: 'codestral'
+        value 'MISTRAL', 'Mistral: Suitable for code suggestions and duo chat.', value: 'mistral'
+        value 'DEEPSEEKCODER', description: 'Deepseek Coder base or instruct.', value: 'deepseekcoder'
+        value 'LLAMA3', description: 'LLaMA 3: Suitable for code suggestions and duo chat.', value: 'llama3'
+        value 'CLAUDE_3', description: 'Claude 3 model family, suitable for code generation and duo chat.',
+          value: 'claude_3'
+        value 'GPT', description: 'GPT: Suitable for code generation.', value: 'gpt'
       end
     end
   end

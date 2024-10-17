@@ -1,11 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', product_group: :product_planning,
-    quarantine: {
-      issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/436698',
-      type: :investigating
-    } do
+  RSpec.describe 'Plan', product_group: :product_planning do
     describe 'Epics roadmap' do
       include Support::Dates
 
@@ -22,7 +18,8 @@ module QA
         Flow::Login.sign_in
       end
 
-      it 'presents epic on roadmap', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347992' do
+      it 'presents epic on roadmap',
+        :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347992' do
         page.visit("#{epic.group.web_url}/-/roadmap")
 
         EE::Page::Group::Roadmap.perform do |roadmap|

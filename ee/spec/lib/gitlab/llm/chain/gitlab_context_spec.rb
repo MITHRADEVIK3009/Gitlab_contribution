@@ -10,7 +10,7 @@ RSpec.describe Gitlab::Llm::Chain::GitlabContext, :saas, feature_category: :duo_
   let(:ai_request) { instance_double(Gitlab::Llm::Chain::Requests::Anthropic) }
   let(:additional_context) do
     [
-      { type: 'snippet', name: 'hello world', content: 'puts "Hello, world"' }
+      { category: 'snippet', id: 'hello world', content: 'puts "Hello, world"', metadata: {} }
     ]
   end
 
@@ -18,6 +18,8 @@ RSpec.describe Gitlab::Llm::Chain::GitlabContext, :saas, feature_category: :duo_
     described_class.new(current_user: user, container: nil, resource: resource, ai_request: ai_request,
       agent_version: instance_double(Ai::AgentVersion), additional_context: additional_context)
   end
+
+  include_context 'with duo pro addon'
 
   before_all do
     group.add_reporter(user)

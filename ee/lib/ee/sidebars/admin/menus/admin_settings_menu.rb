@@ -24,18 +24,18 @@ module EE
           private
 
           def roles_and_permissions_menu_item
-            return ::Sidebars::NilMenuItem.new(item_id: :roles_and_permissions) unless custom_roles_enabled?
+            return ::Sidebars::NilMenuItem.new(item_id: :roles_and_permissions) unless roles_and_permissions_available?
 
             ::Sidebars::MenuItem.new(
-              title: _('Roles and Permissions'),
+              title: _('Roles and permissions'),
               link: admin_application_settings_roles_and_permissions_path,
               active_routes: { controller: :roles_and_permissions },
               item_id: :roles_and_permissions
             )
           end
 
-          def custom_roles_enabled?
-            ::License.feature_available?(:custom_roles) && !gitlab_com_subscription?
+          def roles_and_permissions_available?
+            can?(current_user, :view_member_roles) && !gitlab_com_subscription?
           end
 
           def advanced_search_menu_item
@@ -81,7 +81,8 @@ module EE
           end
 
           def analytics_menu_item
-            unless ::License.feature_available?(:product_analytics)
+            unless ::License.feature_available?(:product_analytics) &&
+                ::Feature.enabled?(:product_analytics_admin_settings, :instance)
               return ::Sidebars::NilMenuItem.new(item_id: :admin_analytics)
             end
 

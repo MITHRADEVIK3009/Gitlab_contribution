@@ -60,6 +60,8 @@
   - [Reading settings](#reading-settings)
   - [Precedence of settings](#precedence-of-settings)
   - [Usage of ENV vars to override settings at the instance level](#usage-of-env-vars-to-override-settings-at-the-instance-level)
+- [`workspaces_agent_configs` versioning](#workspaces_agent_configs-versioning)
+  - [How is `workspaces` linked with versioned `workspaces_agent_configs`?](#how-is-workspaces-linked-with-versioned-workspaces_agent_configs)
 - [FAQ](#faq)
   - [Why is the Result class in the top level lib directory?](#why-is-the-result-class-in-the-top-level-lib-directory)
   - [What are all the `noinspection` comments in the code?](#what-are-all-the-noinspection-comments-in-the-code)
@@ -522,16 +524,22 @@ In the future, we may also add linter or static analysis enforcement (e.g. `rubo
 
 In general, we follow the [standard GitLab testing pyramid and testing levels](https://docs.gitlab.com/ee/development/testing_guide/testing_levels.html) (see also [this good article on the Testing Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html)).
 
-For frontend testing, we follow the GitLab standards closely for all testing levels.
+For frontend testing, we closely follow the [documented GitLab standards for frontend testing levels](https://docs.gitlab.com/ee/development/testing_guide/frontend_testing.html#overview-of-frontend-testing-levels).
 
 However, when exercising the backend/fullstack code where the business logic lives, we have some additional patterns and guideline for the Workspaces feature, especially around integration testing. Here's a summary of the main testing levels we rely on:
 
 - Unit Tests: This lowest level of testing, and only responsible for testing the logic directly contained in the class under test.
-- not-quite-unit tests - e.g. GraphQL tests: Sometimes we test groups of collaborating classes, and do not have direct unit tests. For example, GraphQL mutations and resolvers are tested at the `spec/requests` level, and exercise not just the resolver, but also the relevant finder and authorization policy code. This follows the [standard GitLab recommendations for testing resolvers](https://docs.gitlab.com/ee/development/api_graphql_styleguide.html#testing)
-- Request Integration Test. This spec is [at `ee/spec/requests/remote_development/integration_spec.rb`](../../spec/requests/remote_development/integration_spec.rb). It serves to fully exercise all of the Rails stack logic, as a near-the-top-of-the-testing-pyramid, happy-path scenario testing of the full lifecycle of creating a workspace. It uses the same use-case and scenario as the Feature Testing specs, except that it does not exercise the Web UI. It mocks out the agent reconciliation requests. This means that it is a "sweet spot" for integration testing because it is comprehensive, while still remaining both fast and reliable (compared to other integration-level specs which involve the web UI). Thus, we should prefer this spec to add the majority of our happy-path integration testing coverage.
+- not-quite-unit tests (e.g. GraphQL tests): Sometimes we test groups of collaborating classes, and do not have direct unit tests. For example, GraphQL mutations and resolvers are tested at the `spec/requests` level, and exercise not just the resolver, but also the relevant finder and authorization policy code. This follows the [standard GitLab recommendations for testing resolvers](https://docs.gitlab.com/ee/development/api_graphql_styleguide.html#testing)
+- ROP main-method intergration tests: These test the behavior of a single entire ROP chain via the main method entry point. They are a good balance of speed and thorough integration coverage of the domain logic implemented by the ROP chain. Individual ROP steps leverage `fast_spec_helper` and use `instance_double` to mock db models, this prevents coupling to Rails.
+These main-method integration tests use real DB models and allow us to catch edge cases or false positive tests due to incorrect or outdated mocks from unit tests using `instance_double`.
+- Request Integration Test: This spec is [at `ee/spec/requests/remote_development/integration_spec.rb`](../../spec/requests/remote_development/integration_spec.rb). It serves to fully exercise all of the Rails stack logic, as a near-the-top-of-the-testing-pyramid, happy-path scenario testing of the full lifecycle of creating a workspace. It uses the same use-case and scenario as the Feature Testing specs, except that it does not exercise the Web UI. It mocks out the agent reconciliation requests. This means that it is a "sweet spot" for integration testing because it is comprehensive, while still remaining both fast and reliable (compared to other integration-level specs which involve the web UI). Thus, we should prefer this spec to add the majority of our happy-path integration testing coverage.
 - Feature Integration Tests: These specs are under [`ee/spec/features/remote_development`](../../spec/features/remote_development). They exercise the features via the web UI, but still mock out the agent reconciliation requests.
 - End-to-End (E2E) Tests: There are two versions of these tests, one which creates all prerequisites ([`qa/qa/specs/features/ee/browser_ui/3_create/remote_development/workspace_actions_spec.rb`](../../../qa/qa/specs/features/ee/browser_ui/3_create/remote_development/workspace_actions_spec.rb)), and one which assumes prerequisites already exist ([`qa/qa/specs/features/ee/browser_ui/3_create/remote_development/with_prerequisite_done/workspace_actions_with_prerequisite_done_spec.rb`](../../../qa/qa/specs/features/ee/browser_ui/3_create/remote_development/with_prerequisite_done/workspace_actions_with_prerequisite_done_spec.rb). These involve testing a whole end-to-end scenario of the workspace feature, including interaction with the actual agent. The `workspace_actions_with_prerequisite_done_spec.rb` can be more easily run in local development via `scripts/remote_development/run-e2e-tests.sh`. However, these tests can be very slow and flaky, and require that all the workspaces and agent infrastructure be set up properly in order to pass. See [the GitLab testing guide for end-to-end testing](https://docs.gitlab.com/ee/development/testing_guide/end_to_end/) for more context.
+  - To view the current execution status of the `workspace_actions_spec.rb` E2E test, view the [test case](https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/419248).
 
+We also have a video of a pairing session where we discuss the testing pyramid and these levels as they relate to the Workspaces feature (the discussion of testing levels starts at about [6:58](https://youtu.be/wFI9ijOP-98?si=JdNc1JJYQd84hM_Q&t=418)):
+
+* **[Video of pairing session discussing Workspaces feature testing levels](https://youtu.be/wFI9ijOP-98?si=JdNc1JJYQd84hM_Q&t=418)**
 
 ## Testing ROP main classes
 
@@ -819,6 +827,81 @@ following **non-production** purposes_:
 
 This is why ENV vars intentionally always have the highest precedence over all other methods of
 providing settings values.
+
+## `workspaces_agent_configs` versioning
+
+As outlined in [this epic](https://gitlab.com/groups/gitlab-org/-/epics/14872), we have implemented versioning for the workspaces_agent_configs table using the [`paper_trail` gem](https://github.com/paper-trail-gem/paper_trail).
+
+TL;DR:
+
+- Every time we update or create a record in the `workspaces_agent_configs` table, a new version is also inserted into the `workspaces_agent_config_versions` table to record a "snapshot" of previous version of the model. 
+- All the previous versions are recorded as JSON in a `jsonb` field named `object`. These versions can be retrieved with the `paper_trail` "`versions`" and "`versions[n]`" methods.
+- This JSON representation of the record can be retrieved and converted back into a full `WorkspaceAgentConfig` model instance object with the `paper_trail` "`reify`" method.
+
+No changes were made to the schema of the `workspaces_agent_configs` table itself. Instead, a new table, `workspaces_agent_config_versions`, was introduced to track all previous changes for each row in the `workspaces_agent_configs` table.
+
+```ruby
+foo = RemoteDevelopment::WorkspacesAgentConfig.new
+foo.workspaces_per_user_quota = 5 # Assign other appropriate values to each field also
+
+foo.save!
+foo.versions # => [version_for_create_operation]
+
+foo.workspaces_per_user_quota = 10
+
+foo.save!
+foo.versions # => [version_for_create_operation, version_for_update_operation]
+```
+
+When a new row is created or an existing row is updated or touched, at the point of `save`, a DB transaction is initiated with the following two operations:
+
+- A regular `save` for `foo` in the `workspaces_agent_configs` table.
+- An `insert` of a new version into `workspaces_agent_config_versions` to capture the applied changes.
+
+In the example above, we would now have 3 versions. All previous versions are stored in `workspaces_agent_config_versions`, while the most recent version is always stored in `workspaces_agent_configs`.
+
+```ruby
+foo = RemoteDevelopment::WorkspacesAgentConfig.find(foo_id)
+
+foo.versions[0].reify # => nil
+foo.versions[1].reify # => workspaces_per_user_quota: 5
+foo                   # => workspaces_per_user_quota: 10
+```
+
+It's important to note that `paper_trail` saves the version before each operation.
+In version 0, prior to creating the record, the `foo` row is `nil`.
+
+### How is `workspaces` linked with versioned `workspaces_agent_configs`?
+
+TL;DR: We added a new column, `workspaces_agent_config_version`, to the `workspaces` table to track the agent_config version associated with each workspace.
+
+When a workspace is created, the **latest** version number from its associated `workspaces_agent_configs` is assigned to its `workspaces_agent_config_version`.
+
+```ruby
+bar = RemoteDevelopment::Workspace.new
+bar.workspaces_agent_config_version = foo.versions.size # In this case, foo's version count is 2
+bar.workspaces_agent_config_version # => 2
+bar.save!
+```
+
+Instead of the usual `has_one` association for `workspaces_agent_config` which points directly to the `workspaces_agent_configs` table, we instead have a custom helper method of the same `workspaces_agent_config` name, which always returns the proper version of the config which is associated with the workspace based on the `workspaces_agent_config_version` field.
+
+This approach of replacing the `has_one` association with a custom method has the following benefits:
+
+1. It preserves the standard and expected ActiveRecord API, because it has the same name as a `has_one` association method.
+1. It hides the implementation details of versioning, by preserving the standard association API for a `has_one` association - in most cases, there's no need to be aware that we are doing versioning.
+1. It helps prevent developers from "accidentally" using a `has_one` association, and thus incorrectly retrieving and using the latest config instead of the proper associated versioned config.
+
+In the isolated cases where we _DO_ need to retrieve the actual latest record from the `workspaces_agent_configs` table, it is necessary to go through the agent association. For example: `workspace.agent.workspaces_agent_config`. However, this should only be necessary in rare cases, such as the actual methods/validations on the `Workspace` model which are directly related to the versioning logic.
+
+```ruby
+bar.workspaces_agent_config # => workspaces_per_user_quota: 10
+
+foo.workspaces_per_user_quota = 998
+foo.save! # => A new agent version is created
+
+bar.reload.workspaces_agent_config # => workspaces_per_user_quota: 10
+```
 
 ## FAQ
 

@@ -12,7 +12,8 @@ import {
   EXCEPTION_TYPE_LISTBOX_ITEMS,
 } from 'ee/security_orchestration/components/policy_editor/scope/constants';
 import PolicyPopover from 'ee/security_orchestration/components/policy_popover.vue';
-import GroupProjectsDropdown from '../../group_projects_dropdown.vue';
+import GroupProjectsDropdown from '../../shared/group_projects_dropdown.vue';
+import LinkedItemsDropdown from '../../shared/linked_items_dropdown.vue';
 
 export default {
   EXCEPTION_TYPE_LISTBOX_ITEMS,
@@ -30,6 +31,7 @@ export default {
   components: {
     GlCollapsibleListbox,
     GroupProjectsDropdown,
+    LinkedItemsDropdown,
     PolicyPopover,
   },
   props: {
@@ -48,7 +50,17 @@ export default {
       required: false,
       default: () => ({}),
     },
+    isDirty: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
     groupFullPath: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    fullPath: {
       type: String,
       required: false,
       default: null,
@@ -58,6 +70,11 @@ export default {
       required: false,
       default: WITHOUT_EXCEPTIONS,
     },
+  },
+  data() {
+    return {
+      showExceptionListbox: true,
+    };
   },
   computed: {
     selectedExceptionTypeText() {
@@ -79,6 +96,9 @@ export default {
     },
     mappedProjectIds() {
       return this.projectIds.map(this.mapToRegularId);
+    },
+    isFieldValid() {
+      return !this.groupsEmpty || !this.isDirty;
     },
     groupsEmpty() {
       return this.groupsIds.length === 0;
@@ -136,24 +156,29 @@ export default {
         }),
       );
     },
+    toggleExceptionListbox(items) {
+      this.showExceptionListbox = items.length !== 0;
+    },
   },
 };
 </script>
 
 <template>
   <div class="gl-flex gl-items-center gl-gap-3">
-    <group-projects-dropdown
-      groups-only
+    <linked-items-dropdown
       data-testid="groups-dropdown"
+      include-descendants
+      :full-path="fullPath"
       :disabled="disabled"
-      :group-full-path="groupFullPath"
       :selected="groupsIds"
-      :state="!groupsEmpty"
-      @projects-query-error="emitError($options.i18n.groupErrorDescription)"
+      :state="isFieldValid"
+      @loaded="toggleExceptionListbox"
+      @linked-items-query-error="emitError($options.i18n.groupErrorDescription)"
       @select="setSelectedGroups"
     />
 
     <gl-collapsible-listbox
+      v-if="showExceptionListbox"
       data-testid="exception-type"
       :disabled="disabled"
       :items="$options.EXCEPTION_TYPE_LISTBOX_ITEMS"

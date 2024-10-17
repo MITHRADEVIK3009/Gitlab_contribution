@@ -44,6 +44,15 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_one(:analytics_dashboards_configuration_project) }
     it { is_expected.to have_one(:value_stream_dashboard_aggregation).with_foreign_key(:namespace_id) }
     it { is_expected.to have_one(:index_status).class_name(Elastic::GroupIndexStatus).with_foreign_key(:namespace_id).dependent(:destroy) }
+    it { is_expected.to have_many(:security_exclusions).class_name('Security::GroupSecurityExclusion') }
+    it { is_expected.to have_many(:enterprise_users).through(:enterprise_user_details).source(:user) }
+
+    it do
+      is_expected.to have_many(:enterprise_user_details)
+          .class_name('UserDetail')
+          .with_foreign_key(:enterprise_group_id)
+          .inverse_of(:enterprise_group)
+    end
 
     it do
       is_expected.to have_many(:ssh_certificates).class_name('Groups::SshCertificate')
@@ -1701,6 +1710,210 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
       it 'excludes members that are banned in group' do
         expect(group.billed_shared_group_members.map(&:user)).to exclude(banned_user)
+      end
+    end
+
+    context 'with member roles' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:invited_group) { create(:group) }
+
+      let_it_be(:guest_elevated) { create(:member_role, :guest, :read_vulnerability) }
+      let_it_be(:guest_basic) { create(:member_role, :guest, :read_code) }
+      let_it_be(:developer_lead) { create(:member_role, :developer, :admin_vulnerability) }
+
+      let_it_be(:member_a) { create(:group_member, :guest, source: invited_group) }
+      let_it_be(:member_b) { create(:group_member, :guest, source: invited_group, member_role: guest_elevated) }
+      let_it_be(:member_c) { create(:group_member, :guest, source: invited_group, member_role: guest_basic) }
+      let_it_be(:member_d) { create(:group_member, :developer, source: invited_group) }
+      let_it_be(:member_e) { create(:group_member, :developer, source: invited_group, member_role: developer_lead) }
+
+      let_it_be(:invited_access_level) { :guest }
+      let_it_be(:invited_member_role) { nil }
+
+      before do
+        create(
+          :group_group_link,
+          invited_access_level,
+          shared_with_group: invited_group,
+          shared_group: group,
+          member_role: invited_member_role
+        )
+      end
+
+      shared_examples 'returns all members of the invited group' do
+        it do
+          expect(group.billed_shared_group_members)
+            .to match_array([member_a, member_b, member_c, member_d, member_e])
+        end
+      end
+
+      shared_examples 'returns empty array' do
+        it do
+          expect(group.billed_shared_group_members(exclude_guests: true)).to match_array([])
+        end
+      end
+
+      shared_examples 'returns elevated guests from invited group' do
+        it do
+          expect(group.billed_shared_group_members(exclude_guests: true)).to match_array([member_b])
+        end
+      end
+
+      shared_examples 'returns non-guests and elevated guests from invited group' do
+        it do
+          expect(group.billed_shared_group_members(exclude_guests: true)).to match_array([member_b, member_d, member_e])
+        end
+      end
+
+      shared_examples 'returns non-guests from invited group' do
+        it do
+          expect(group.billed_shared_group_members(exclude_guests: true)).to match_array([member_d, member_e])
+        end
+      end
+
+      context 'when group link is assigned a guest role' do
+        let(:invited_access_level) { :guest }
+        let(:invited_member_role) { nil }
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is enabled' do
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns empty array'
+          end
+        end
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is disabled' do
+          before do
+            stub_feature_flags(assign_custom_roles_to_group_links_saas: false)
+          end
+
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns empty array'
+          end
+        end
+      end
+
+      context 'when group link is assigned a guest member role that does not occupy a seat' do
+        let(:invited_access_level) { :guest }
+        let(:invited_member_role) { guest_basic }
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is enabled' do
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns elevated guests from invited group'
+          end
+        end
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is disabled' do
+          before do
+            stub_feature_flags(assign_custom_roles_to_group_links_saas: false)
+          end
+
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns empty array'
+          end
+        end
+      end
+
+      context 'when group link is assigned a guest member role that occupies a seat' do
+        let(:invited_access_level) { :guest }
+        let(:invited_member_role) { guest_elevated }
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is enabled' do
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns elevated guests from invited group'
+          end
+        end
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is disabled' do
+          before do
+            stub_feature_flags(assign_custom_roles_to_group_links_saas: false)
+          end
+
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns empty array'
+          end
+        end
+      end
+
+      context 'when group link is assigned a non-guest role' do
+        let(:invited_access_level) { :developer }
+        let(:invited_member_role) { nil }
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is enabled' do
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns non-guests and elevated guests from invited group'
+          end
+        end
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is disabled' do
+          before do
+            stub_feature_flags(assign_custom_roles_to_group_links_saas: false)
+          end
+
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns non-guests from invited group'
+          end
+        end
+      end
+
+      context 'when group link is assigned a non-guest custom role' do
+        let(:invited_access_level) { :developer }
+        let(:invited_member_role) { developer_lead }
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is enabled' do
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns non-guests and elevated guests from invited group'
+          end
+        end
+
+        context 'when feature-flag `assign_custom_roles_to_group_links_saas` is disabled' do
+          before do
+            stub_feature_flags(assign_custom_roles_to_group_links_saas: false)
+          end
+
+          context 'with guests' do
+            it_behaves_like 'returns all members of the invited group'
+          end
+
+          context 'without guests' do
+            it_behaves_like 'returns non-guests from invited group'
+          end
+        end
       end
     end
   end
@@ -3605,7 +3818,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
   describe '#seats_available_for?' do
     context 'with a subscription', :saas do
-      let_it_be(:group, refind: true) { create(:group_with_plan, plan: :premium_plan) }
+      let_it_be_with_refind(:group) { create(:group_with_plan, plan: :premium_plan) }
       let_it_be(:user) { create(:user) }
 
       before_all do
@@ -3615,19 +3828,19 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'returns true if there are enough seats' do
         user_ids = %w[1 2 3]
 
-        expect(group.seats_available_for?(user_ids)).to eq(true)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
 
       it 'returns false if there are not enough seats' do
         user_ids = %w[1 2 3 4 5 6]
 
-        expect(group.seats_available_for?(user_ids)).to eq(false)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(false)
       end
 
       it 'returns true if there are exactly enough seats remaining' do
         user_ids = %w[1 2 3 4 5]
 
-        expect(group.seats_available_for?(user_ids)).to eq(true)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
 
       it 'counts members in subgroups as consuming seats' do
@@ -3635,31 +3848,92 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         subgroup.add_developer(user)
         user_ids = %w[1 2 3 4 5]
 
-        expect(group.seats_available_for?(user_ids)).to eq(false)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(false)
       end
 
       it 'considers if users are already consuming a seat' do
         group.gitlab_subscription.update!(seats: 1)
         group.add_developer(user)
 
-        expect(group.seats_available_for?([user.id.to_s])).to eq(true)
+        expect(group.seats_available_for?([user.id.to_s], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
+      end
+
+      it 'considers if users are already consuming a seat when the seat count is exceeded' do
+        group.gitlab_subscription.update!(seats: 1)
+        group.add_developer(user)
+        group.add_developer(create(:user))
+
+        expect(group.seats_available_for?([user.id.to_s], ::Gitlab::Access::MAINTAINER, nil)).to eq(true)
       end
 
       it 'returns true if passed an empty array' do
-        expect(group.seats_available_for?([])).to eq(true)
+        expect(group.seats_available_for?([], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
 
       it 'returns true if there are no seats remaining and the passed array is empty' do
         group.gitlab_subscription.update!(seats: 1)
         group.add_maintainer(user)
 
-        expect(group.seats_available_for?([])).to eq(true)
+        expect(group.seats_available_for?([], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
 
       it 'accepts an array of integers' do
         user_ids = [1, 2, 3]
 
-        expect(group.seats_available_for?(user_ids)).to eq(true)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
+      end
+
+      it 'returns true when the access level is minimal access even if there are not enough seats' do
+        user_ids = %w[1 2 3 4 5 6]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::MINIMAL_ACCESS, nil)).to eq(true)
+      end
+
+      it 'returns false when the access level is guest if there are not enough seats' do
+        user_ids = %w[1 2 3 4 5 6]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, nil)).to eq(false)
+      end
+    end
+
+    context 'with an ultimate subscription', :saas do
+      let_it_be_with_refind(:group) { create(:group_with_plan, plan: :ultimate_plan) }
+
+      before_all do
+        group.gitlab_subscription.update!(seats: 2)
+      end
+
+      it 'returns true when the access level is guest even if there are not enough seats' do
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, nil)).to eq(true)
+      end
+
+      it 'returns false when there are not enough seats if the custom role is billable' do
+        custom_role = create(:member_role, base_access_level: ::Gitlab::Access::GUEST, permissions: { remove_project: true })
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(false)
+      end
+
+      it 'returns true even if there are not enough seats if the custom role is not billable' do
+        custom_role = create(:member_role, base_access_level: ::Gitlab::Access::GUEST, permissions: { read_code: true })
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(true)
+      end
+
+      it 'returns false when there are not enough seats if the custom role is billable and uses minimal access as its base' do
+        custom_role = create(:member_role, base_access_level: ::Gitlab::Access::MINIMAL_ACCESS, permissions: { remove_project: true })
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::MINIMAL_ACCESS, custom_role.id)).to eq(false)
+      end
+
+      it 'assumes the custom role is billable if given an invalid member role id' do
+        user_ids = %w[1 2 3]
+
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, 1)).to eq(false)
       end
     end
 
@@ -3667,7 +3941,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'returns true' do
         user_ids = %w[1 2 3 4 5 6 7 8 9 10 11 12]
 
-        expect(group.seats_available_for?(user_ids)).to eq(true)
+        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
       end
     end
   end
@@ -3747,19 +4021,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when the feature flag is disabled for a specific group' do
-      before do
-        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false, thing: root_group)
-      end
-
-      it 'returns false' do
-        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
-      end
-    end
-
     context 'when the feature flag is enabled for a specific group' do
       before do
-        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: true, thing: root_group)
+        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: root_group)
       end
 
       it 'returns true when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is enabled' do
@@ -3837,13 +4101,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     let_it_be(:current_user) { create(:user) }
     let(:group) { sub_group }
 
-    subject { group.namespace_work_items_enabled?(current_user) }
+    subject { group.namespace_work_items_enabled? }
 
     context 'when all feature flags are enabled' do
-      before do
-        stub_feature_flags(work_item_epics: true, namespace_level_work_items: true, work_item_epics_rollout: true)
-      end
-
       it { is_expected.to eq(true) }
     end
 
@@ -3857,32 +4117,18 @@ RSpec.describe Group, feature_category: :groups_and_projects do
           stub_licensed_features(epics: true)
         end
 
-        context 'when work_item_epics_rollout is enabled' do
-          before do
-            stub_feature_flags(work_item_epics_rollout: current_user)
-          end
-
-          context 'for a sub group' do
-            it { is_expected.to eq(true) }
-          end
-
-          context 'for the root group' do
-            let(:group) { root_group }
-
-            it { is_expected.to eq(true) }
-          end
-
-          context 'for group outside the hierarchy' do
-            let(:group) { create(:group) }
-
-            it { is_expected.to eq(false) }
-          end
+        context 'for a sub group' do
+          it { is_expected.to eq(true) }
         end
 
-        context 'when work_item_epics_rollout is disabled' do
-          before do
-            stub_feature_flags(work_item_epics_rollout: false)
-          end
+        context 'for the root group' do
+          let(:group) { root_group }
+
+          it { is_expected.to eq(true) }
+        end
+
+        context 'for group outside the hierarchy' do
+          let(:group) { create(:group) }
 
           it { is_expected.to eq(false) }
         end
@@ -3899,7 +4145,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     context 'when namespace_level_work_items is enabled and work_item_epics is disabled' do
       before do
-        stub_feature_flags(work_item_epics: false, namespace_level_work_items: true, work_item_epics_rollout: false)
+        stub_feature_flags(work_item_epics: false, namespace_level_work_items: true)
       end
 
       it { is_expected.to eq(true) }
@@ -3907,23 +4153,46 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     context 'when namespace_level_work_items and work_item_epics feature flags are disabled' do
       before do
-        stub_feature_flags(work_item_epics: false, namespace_level_work_items: false, work_item_epics_rollout: false)
+        stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
       end
 
       it { is_expected.to eq(false) }
     end
+  end
 
-    describe 'share_with_group_lock' do
-      context 'when the namespace settings seat_control is set to user_cap', :saas do
-        before do
-          root_group.namespace_settings.update!(seat_control: :user_cap, new_user_signups_cap: 1)
-        end
+  describe '#share_with_group_lock' do
+    let_it_be_with_refind(:group) { create(:group) }
+    let(:settings) { group.namespace_settings }
 
-        it 'cannot be set to false' do
-          root_group.update!(share_with_group_lock: false)
+    context 'when the namespace settings seat_control is set to user_cap', :saas do
+      before do
+        group.namespace_settings.update!(seat_control: :user_cap, new_user_signups_cap: 1)
+      end
 
-          expect(root_group.share_with_group_lock).to eq(true)
-        end
+      it 'cannot be set to false' do
+        group.update!(share_with_group_lock: false)
+
+        expect(group.share_with_group_lock).to eq(true)
+      end
+    end
+
+    it 'becomes enabled when block seat overages becomes enabled', :saas do
+      expect(group.share_with_group_lock).to eq(false)
+
+      settings.update!(seat_control: :block_overages)
+
+      expect(group.reload.share_with_group_lock).to eq(true)
+    end
+
+    context 'when block seat overages is already enabled for the group', :saas do
+      before do
+        settings.update!(seat_control: :block_overages)
+      end
+
+      it 'cannot be disabled' do
+        group.update!(share_with_group_lock: false)
+
+        expect(group.reload.share_with_group_lock).to eq(true)
       end
     end
   end
@@ -3933,10 +4202,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     let_it_be(:group) { create(:group, parent: root_group) }
     let_it_be(:user) { create(:user) }
 
-    subject { group.work_item_epics_enabled?(user) }
+    subject { group.work_item_epics_enabled? }
 
     before do
-      stub_feature_flags(work_item_epics: root_group, work_item_epics_rollout: user)
+      stub_feature_flags(work_item_epics: root_group)
       stub_licensed_features(epics: true)
     end
 
@@ -3960,20 +4229,43 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it { is_expected.to be false }
     end
 
-    context 'when work_item_epics_rollout feature flag is disabled' do
-      before do
-        stub_feature_flags(work_item_epics_rollout: false)
-      end
-
-      it { is_expected.to be false }
-    end
-
     context 'when epics is not a licensed feature' do
       before do
         stub_licensed_features(epics: false)
       end
 
       it { is_expected.to be false }
+    end
+  end
+
+  describe '#work_item_epics_ssot_enabled?' do
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:sub_group) { create(:group, parent: root_group) }
+
+    subject { sub_group.work_item_epics_ssot_enabled? }
+
+    context 'when enabled for root ancestor' do
+      before do
+        stub_feature_flags(work_item_epics_ssot: root_group)
+      end
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when enabled for sub group' do
+      before do
+        stub_feature_flags(work_item_epics_ssot: sub_group)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when disalbed for root ancestor' do
+      before do
+        stub_feature_flags(work_item_epics_ssot: false)
+      end
+
+      it { is_expected.to eq(false) }
     end
   end
 

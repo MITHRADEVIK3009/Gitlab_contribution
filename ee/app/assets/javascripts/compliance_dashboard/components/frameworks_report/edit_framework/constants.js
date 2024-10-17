@@ -1,10 +1,12 @@
-import { __, s__, n__, sprintf } from '~/locale';
+import { __, s__, sprintf } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
 
 export const maxNameLength = 255;
 export const i18n = {
   basicInformation: s__('ComplianceFrameworks|Basic information'),
-  basicInformationDetails: s__('ComplianceFrameworks|Name, description'),
+  basicInformationDescription: s__(
+    'ComplianceFrameworks|Set basic information for the compliance framework.',
+  ),
   nameInputReserved: (name) =>
     sprintf(
       s__(
@@ -13,17 +15,15 @@ export const i18n = {
       { name },
     ),
 
-  policies: s__('ComplianceFrameworks|Policy'),
-  policiesLinkedCount: (count) =>
-    n__(
-      'ComplianceFrameworks|%{count} linked policy.',
-      'ComplianceFrameworks|%{count} linked policies.',
-      count,
-    ),
-  policiesTotalCount: (/* count */) =>
-    s__('ComplianceFrameworks|Total policies in the group: %{count}'),
+  policies: s__('ComplianceFrameworks|Policies'),
+  policiesDescription: s__(
+    'ComplianceFrameworks|Select policies to enforce on all projects scoped to this framework.',
+  ),
+  policiesInfoText: s__(
+    'ComplianceFrameworks|Go to the %{linkStart}policy management page%{linkEnd} to scope policies for this framework.',
+  ),
   policiesTableFields: {
-    linked: s__('ComplianceFrameworks|Linked'),
+    action: s__('ComplianceFrameworks|Action'),
     name: s__('ComplianceFrameworks|Policy name'),
     description: s__('ComplianceFrameworks|Summary'),
   },
@@ -34,14 +34,17 @@ export const i18n = {
     `ComplianceFrameworks|To link this policy and framework,  edit  the policy's scope.`,
   ),
 
-  addFrameworkTitle: s__('ComplianceFrameworks|Create a compliance framework'),
-  editFrameworkTitle: s__('ComplianceFrameworks|Edit a compliance framework'),
+  addFrameworkTitle: s__('ComplianceFrameworks|New compliance framework'),
+  editFrameworkTitle: s__('ComplianceFrameworks|Edit compliance framework: %{frameworkName}'),
 
-  submitButtonText: s__('ComplianceFrameworks|Add framework'),
+  submitButtonText: s__('ComplianceFrameworks|Create framework'),
 
   deleteButtonText: s__('ComplianceFrameworks|Delete framework'),
-  deleteButtonDisabledTooltip: s__(
-    `ComplianceFrameworks|Compliance frameworks that are linked to an active policy can't be deleted`,
+  deleteButtonLinkedPoliciesDisabledTooltip: s__(
+    "ComplianceFrameworks|Compliance frameworks that are linked to an active policy can't be deleted",
+  ),
+  deleteButtonDefaultFrameworkDisabledTooltip: s__(
+    "ComplianceFrameworks|The default framework can't be deleted",
   ),
   deleteModalTitle: s__('ComplianceFrameworks|Delete compliance framework %{framework}'),
   deleteModalMessage: s__(
@@ -72,7 +75,7 @@ export const i18n = {
   pipelineConfigurationInputUnknownFile: s__('ComplianceFrameworks|Configuration not found'),
   colorInputLabel: s__('ComplianceFrameworks|Background color'),
 
-  editSaveBtnText: __('Save changes'),
+  editSaveBtnText: __('Update framework'),
   addSaveBtnText: s__('ComplianceFrameworks|Add framework'),
   fetchError: s__(
     'ComplianceFrameworks|Error fetching compliance frameworks data. Please refresh the page or try a different framework',
@@ -86,21 +89,37 @@ export const i18n = {
   deprecationWarning: {
     title: s__('ComplianceReport|Compliance pipelines are deprecated'),
     message: s__(
-      'ComplianceReport|Avoid creating new compliance pipelines and use pipeline execution policy actions instead. %{linkStart}Pipeline execution policy%{linkEnd} actions provide the ability to enforce CI/CD jobs, execute security scans, and better manage compliance.',
+      'ComplianceReport|Avoid creating new compliance pipelines and use pipeline execution policies instead. %{linkStart}Pipeline execution policies%{linkEnd} provide the ability to enforce CI/CD jobs, execute security scans, and better manage compliance enforcement in pipelines.',
     ),
     details: s__(
-      'ComplianceReport|For more information, see %{linkStart}how to migrate from compliance pipelines to pipeline execution policy actions%{linkEnd}.',
+      'ComplianceReport|For more information, see %{linkStart}how to migrate from compliance pipelines to pipeline execution policies%{linkEnd}.',
     ),
     dismiss: s__('ComplianceReport|Dismiss'),
     migratePipelineToPolicy: s__('ComplianceReport|Migrate pipeline to a policy'),
     migratePipelineToPolicyEmpty: s__('ComplianceReport|Create policy'),
+
+    postMigrationMessages: [
+      s__(
+        `ComplianceReport|This compliance framework's compliance pipeline has been migrated to a pipeline execution policy.`,
+      ),
+      s__(`ComplianceReport|However, there is still a configured compliance pipeline that must be removed. Otherwise, the compliance pipeline will
+continue to take precedence over the new pipeline execution policy.`),
+      s__(
+        `ComplianceReport|Please remove the compliance pipeline configuration from the compliance framework so that the new pipeline execution policy can take precedence.`,
+      ),
+    ],
   },
 
   projects: s__('ComplianceFrameworks|Projects'),
   projectsTableFields: {
     name: s__('ComplianceFrameworks|Project name'),
-    desc: s__('ComplianceFrameworks|Project description'),
+    description: s__('ComplianceFrameworks|Description'),
+    subgroup: s__('ComplianceFrameworks|Subgroup'),
   },
-  projectsTotalCount: (/* count */) =>
-    s__('ComplianceFrameworks|Total projects linked to framework: %{count}'),
+  projectsDescription: s__(
+    'ComplianceFrameworks|All selected projects will be covered by the framework’s selected requirements and the policies.',
+  ),
+  projectsInfoText: s__(
+    'ComplianceFrameworks|Go to the %{linkStart}compliance center / project page%{linkEnd} to apply projects for this framework.',
+  ),
 };

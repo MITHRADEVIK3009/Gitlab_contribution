@@ -21,7 +21,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
   end
 
   context 'with pull project' do
-    let_it_be(:project) { create(:project, :repository, :mirror) }
+    let_it_be_with_reload(:project) { create(:project, :repository, :mirror) }
 
     before do
       allow(project.repository).to receive(:commit).and_call_original
@@ -190,14 +190,15 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
 
       let(:group) { create(:group) }
 
-      where(:default_branch, :licence_available, :called) do
-        'master' | true  | true
-        'master' | false | false
-        'other'  | true  | false
-        'other'  | false | false
-        'master' | false | false
-        'other'  | true  | false
-        'other'  | false | false
+      where(:feature_flag_enabled, :default_branch, :licence_available, :called) do
+        true  | 'master' | true  | true
+        true  | 'master' | false | false
+        true  | 'other'  | true  | false
+        true  | 'other'  | false | false
+        false | 'master' | true  | false
+        false | 'master' | false | false
+        false | 'other'  | true  | false
+        false | 'other'  | false | false
       end
 
       before do
@@ -208,6 +209,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
           product_analytics_enabled: true
         )
         stub_licensed_features(product_analytics: licence_available)
+        stub_feature_flags(product_analytics_features: feature_flag_enabled)
         allow(project).to receive(:default_branch).and_return(default_branch)
       end
 
@@ -221,6 +223,56 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
 
           subject.execute
         end
+      end
+    end
+
+    describe 'Repository X-Ray dependency scanning', feature_category: :code_suggestions do
+      before do
+        project.update!(duo_features_enabled: true)
+      end
+
+      shared_examples 'does not enqueue the X-Ray worker' do
+        it do
+          expect(Ai::RepositoryXray::ScanDependenciesWorker).not_to receive(:perform_async)
+
+          subject.execute
+        end
+      end
+
+      context 'when pushing to the default branch' do
+        it 'enqueues the X-Ray worker' do
+          expect(Ai::RepositoryXray::ScanDependenciesWorker).to receive(:perform_async).with(project.id)
+
+          subject.execute
+        end
+
+        context 'when the project does not have Duo features enabled' do
+          before do
+            project.update!(duo_features_enabled: false)
+          end
+
+          it_behaves_like 'does not enqueue the X-Ray worker'
+        end
+
+        context 'when the FF `ai_enable_internal_repository_xray_service` is disabled' do
+          before do
+            stub_feature_flags(ai_enable_internal_repository_xray_service: false)
+          end
+
+          it_behaves_like 'does not enqueue the X-Ray worker'
+        end
+      end
+
+      context 'when pushing to a non-default branch' do
+        let(:ref) { 'refs/heads/other' }
+
+        it_behaves_like 'does not enqueue the X-Ray worker'
+      end
+
+      context 'when removing a branch' do
+        let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
+
+        it_behaves_like 'does not enqueue the X-Ray worker'
       end
     end
   end

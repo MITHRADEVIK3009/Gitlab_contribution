@@ -39,7 +39,7 @@ module EE
 
       before_save :clear_new_user_signups_cap, unless: -> { seat_control_user_cap? }
       before_save :set_prevent_sharing_groups_outside_hierarchy
-      after_save :disable_project_sharing!, if: -> { user_cap_enabled? }
+      after_save :disable_project_sharing!, if: -> { user_cap_enabled? || seat_control_block_overages? }
 
       delegate :root_ancestor, to: :namespace
 
@@ -119,6 +119,7 @@ module EE
         else
           self.duo_features_enabled = false
           self.lock_duo_features_enabled = true
+          self.experiment_features_enabled = false
         end
       end
 
@@ -141,9 +142,9 @@ module EE
       end
 
       def set_prevent_sharing_groups_outside_hierarchy
-        if user_cap_enabled? || (namespace.block_seat_overages? && prevent_sharing_groups_outside_hierarchy_changed?)
-          self.prevent_sharing_groups_outside_hierarchy = true
-        end
+        return unless user_cap_enabled? || namespace.block_seat_overages?
+
+        self.prevent_sharing_groups_outside_hierarchy = true
       end
 
       def disable_project_sharing!
@@ -153,11 +154,7 @@ module EE
       def active_owner_ids
         return [] unless namespace&.group_namespace?
 
-        owner_ids = []
-        namespace.all_owner_members.non_invite.each_batch do |relation|
-          owner_ids.concat(::User.active.id_in(relation.pluck_user_ids).pluck_primary_key)
-        end
-        owner_ids
+        namespace.non_invite_owner_members.where(user: ::User.active).distinct(:user_id).pluck_user_ids
       end
 
       def experiment_features_allowed
@@ -193,11 +190,6 @@ module EE
       def allowed_namespace_settings_params
         super + EE_NAMESPACE_SETTINGS_PARAMS
       end
-    end
-
-    override :prevent_sharing_groups_outside_hierarchy
-    def prevent_sharing_groups_outside_hierarchy
-      namespace.root_ancestor.block_seat_overages? || super
     end
   end
 end

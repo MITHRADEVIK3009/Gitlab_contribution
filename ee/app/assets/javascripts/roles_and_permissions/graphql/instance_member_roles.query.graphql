@@ -1,7 +1,14 @@
-#import "ee/invite_members/graphql/fragments/member_roles.fragment.graphql"
+#import "./standard_roles.fragment.graphql"
+#import "./member_role.fragment.graphql"
 
 query getInstanceMemberRoles {
+  standardRoles {
+    ...StandardRoles
+  }
   memberRoles {
-    ...MemberRoles
+    nodes {
+      ...MemberRole
+      detailsPath
+    }
   }
 }

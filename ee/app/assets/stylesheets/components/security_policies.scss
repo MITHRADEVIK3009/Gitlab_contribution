@@ -7,10 +7,6 @@
   min-width: 285px;
 }
 
-.security-policies-popover-max-width {
-  min-width: 420px;
-}
-
 .security-policies-popover-content-height {
   height: 12rem;
 }
@@ -26,6 +22,7 @@
 .security-policies-bg-gray-10 {
   background-color: $gray-10;
 
+  // stylelint-disable-next-line gitlab/no-gl-class
   .gl-dark & {
     background-color: $white;
   }

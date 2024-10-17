@@ -8,9 +8,10 @@ import {
 } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import componentsQuery from 'ee/dependencies/graphql/group_components.query.graphql';
 
 export default {
+  MINIMUM_SEARCH_LENGTH: 2,
   components: {
     GlIcon,
     GlFilteredSearchToken,
@@ -18,6 +19,7 @@ export default {
     GlLoadingIcon,
     GlIntersperse,
   },
+  inject: ['groupFullPath'],
   props: {
     config: {
       type: Object,
@@ -37,10 +39,12 @@ export default {
       searchTerm: '',
       components: [],
       selectedComponents: [],
-      isLoadingComponents: true,
     };
   },
   computed: {
+    isLoadingComponents() {
+      return this.$apollo.queries.components.loading;
+    },
     filteredComponents() {
       if (!this.searchTerm) {
         return this.components;
@@ -57,9 +61,6 @@ export default {
     selectedComponentNames() {
       return this.selectedComponents.map(({ name }) => name);
     },
-    selectedComponentIds() {
-      return this.selectedComponents.map(({ id }) => getIdFromGraphQLId(id));
-    },
     tokenValue() {
       return {
         ...this.value,
@@ -70,30 +71,31 @@ export default {
       };
     },
   },
-  created() {
-    this.fetchComponents();
-  },
-  methods: {
-    async fetchComponents() {
-      try {
-        this.isLoadingComponents = true;
-        // Note: This is just a placeholder. Adding the actual fetch logic will be addressed in a separate issue:
-        // https://gitlab.com/gitlab-org/gitlab/-/issues/442407
-        this.components = await new Promise((resolve) => {
-          resolve([
-            { id: 'gid://gitlab/Component/1', name: 'activerecord' },
-            { id: 'gid://gitlab/Component/2', name: 'rails' },
-            { id: 'gid://gitlab/Component/3', name: 'rack' },
-          ]);
-        });
-      } catch {
+  apollo: {
+    components: {
+      query: componentsQuery,
+      debounce: 300,
+      variables() {
+        return {
+          name: this.searchTerm,
+          fullPath: this.groupFullPath,
+        };
+      },
+      update(data) {
+        // Remove __typename
+        return data.group?.components?.map(({ id, name }) => ({ name, id }));
+      },
+      error() {
         createAlert({
           message: this.$options.i18n.fetchErrorMessage,
         });
-      } finally {
-        this.isLoadingComponents = false;
-      }
+      },
+      skip() {
+        return this.searchTerm.length < this.$options.MINIMUM_SEARCH_LENGTH;
+      },
     },
+  },
+  methods: {
     isComponentSelected(component) {
       return this.selectedComponents.some((c) => c.id === component.id);
     },
@@ -103,10 +105,6 @@ export default {
       } else {
         this.selectedComponents.push(component);
       }
-    },
-    handleInput(token) {
-      // the dropdown shows a list of component names but we need to emit the components' names for filtering
-      this.$emit('input', { ...token, data: this.selectedComponentNames });
     },
     setSearchTerm(token) {
       // the data can be either a string or an array, in which case we don't want to perform the search
@@ -129,7 +127,7 @@ export default {
     v-bind="{ ...$props, ...$attrs }"
     :multi-select-values="selectedComponentNames"
     :value="tokenValue"
-    v-on="{ ...$listeners, input: handleInput }"
+    v-on="$listeners"
     @select="toggleSelectedComponent"
     @input="setSearchTerm"
   >

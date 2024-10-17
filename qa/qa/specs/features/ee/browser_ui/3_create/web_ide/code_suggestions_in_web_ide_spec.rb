@@ -3,24 +3,18 @@
 module QA
   # This test requires several feature flags, user settings, and instance configuration.
   # See https://docs.gitlab.com/ee/development/code_suggestions/#code-suggestions-development-setup
-  RSpec.describe 'Create', product_group: :remote_development do
+  RSpec.describe 'Create', product_group: :code_creation do
     describe 'Code Suggestions in Web IDE' do
+      include_context "Web IDE test prep"
       let(:project) { create(:project, :with_readme, name: 'webide-code-suggestions-project') }
       let(:file_name) { 'new_file.rb' }
       let(:prompt_data) { 'def reverse_string' }
 
       before do
-        Flow::Login.sign_in
-
         create(:commit, project: project, actions: [
           { action: 'create', file_path: file_name, content: '# test' }
         ])
-
-        project.visit!
-        Page::Project::Show.perform(&:open_web_ide!)
-        Page::Project::WebIDE::VSCode.perform do |ide|
-          ide.wait_for_ide_to_load(file_name)
-        end
+        load_web_ide(file_name)
       end
 
       shared_examples 'a code generation suggestion' do |testcase|
@@ -88,22 +82,22 @@ module QA
       context 'on Self-managed', :orchestrated do
         context 'with a valid license' do
           context 'with a Duo Pro add-on' do
-            context 'when seat is assigned', :ai_gateway do
+            context 'when seat is assigned', :blocking, :ai_gateway do
               it_behaves_like 'a code completion suggestion',
                 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/439625'
             end
 
-            context 'when seat is not assigned', :ai_gateway_no_seat_assigned do
+            context 'when seat is not assigned', :blocking, :ai_gateway_no_seat_assigned do
               it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451486'
             end
           end
 
-          context 'with no Duo Pro add-on', :ai_gateway_no_add_on do
+          context 'with no Duo Pro add-on', :blocking, :ai_gateway_no_add_on do
             it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452450'
           end
         end
 
-        context 'with no license', :ai_gateway_no_license do
+        context 'with no license', :blocking, :ai_gateway_no_license do
           it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/448662'
         end
       end

@@ -1,6 +1,6 @@
-import { shallowMount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import getAddOnEligibleUsers from 'ee/usage_quotas/add_on/graphql/self_managed_add_on_eligible_users.query.graphql';
 import AddOnEligibleUserList from 'ee/usage_quotas/code_suggestions/components/add_on_eligible_user_list.vue';
@@ -15,13 +15,20 @@ import {
   DUO_ENTERPRISE,
   ADD_ON_CODE_SUGGESTIONS,
   ADD_ON_DUO_ENTERPRISE,
+  SORT_OPTIONS,
+  DEFAULT_SORT_OPTION,
 } from 'ee/usage_quotas/code_suggestions/constants';
+import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_token.vue';
+import {
+  OPERATORS_IS,
+  TOKEN_TITLE_ASSIGNED_SEAT,
+  TOKEN_TYPE_ASSIGNED_SEAT,
+} from '~/vue_shared/components/filtered_search_bar/constants';
 import {
   eligibleSMUsers,
   pageInfoWithMorePages,
 } from 'ee_jest/usage_quotas/code_suggestions/mock_data';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 
 Vue.use(VueApollo);
@@ -30,6 +37,7 @@ jest.mock('~/sentry/sentry_browser_wrapper');
 
 describe('Add On Eligible User List', () => {
   let wrapper;
+  let enableAddOnUsersFiltering = false;
 
   const addOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/1';
   const duoEnterpriseAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/2';
@@ -50,8 +58,10 @@ describe('Add On Eligible User List', () => {
     last: null,
     after: null,
     before: null,
+    sort: DEFAULT_SORT_OPTION,
   };
 
+  const duoTier = DUO_PRO;
   const defaultQueryVariables = {
     addOnType: ADD_ON_CODE_SUGGESTIONS,
     addOnPurchaseIds: [addOnPurchaseId],
@@ -70,15 +80,19 @@ describe('Add On Eligible User List', () => {
     createMockApollo([[getAddOnEligibleUsers, handler]]);
 
   const createComponent = ({ props = {}, handler = addOnEligibleUsersDataHandler } = {}) => {
-    wrapper = extendedWrapper(
-      shallowMount(SelfManagedAddOnEligibleUserList, {
-        apolloProvider: createMockApolloProvider(handler),
-        propsData: {
-          addOnPurchaseId,
-          ...props,
+    wrapper = shallowMountExtended(SelfManagedAddOnEligibleUserList, {
+      apolloProvider: createMockApolloProvider(handler),
+      propsData: {
+        addOnPurchaseId,
+        duoTier,
+        ...props,
+      },
+      provide: {
+        glFeatures: {
+          enableAddOnUsersFiltering,
         },
-      }),
-    );
+      },
+    });
 
     return waitForPromises();
   };
@@ -108,6 +122,46 @@ describe('Add On Eligible User List', () => {
 
     it('calls addOnEligibleUsers query with appropriate params', () => {
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith(defaultQueryVariables);
+    });
+
+    describe('when enableAddOnUsersFiltering is enabled', () => {
+      beforeEach(() => {
+        enableAddOnUsersFiltering = true;
+        return createComponent();
+      });
+
+      it('passes the correct sort options to <search-and-sort-bar>', () => {
+        expect(findSearchAndSortBar().props('sortOptions')).toStrictEqual(SORT_OPTIONS);
+      });
+
+      it('passes the correct tokens to <search-and-sort-bar>', () => {
+        expect(findSearchAndSortBar().props('tokens')).toStrictEqual([
+          {
+            options: [
+              { value: 'true', title: 'Yes' },
+              { value: 'false', title: 'No' },
+            ],
+            icon: 'user',
+            operators: OPERATORS_IS,
+            title: TOKEN_TITLE_ASSIGNED_SEAT,
+            token: BaseToken,
+            type: TOKEN_TYPE_ASSIGNED_SEAT,
+            unique: true,
+          },
+        ]);
+      });
+
+      it('fetches users list by assigned seats', async () => {
+        const filterOptions = { filterByAssignedSeat: 'true' };
+
+        findSearchAndSortBar().vm.$emit('onFilter', { filterByAssignedSeat: 'true' });
+        await waitForPromises();
+
+        expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
+          ...defaultQueryVariables,
+          ...filterOptions,
+        });
+      });
     });
 
     describe('with Duo Enterprise add-on tier', () => {
@@ -223,6 +277,21 @@ describe('Add On Eligible User List', () => {
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
         ...defaultQueryVariables,
         ...filterOptions,
+      });
+    });
+  });
+
+  describe('sort', () => {
+    beforeEach(() => {
+      return createComponent();
+    });
+
+    it('fetches users list with the default sorting value', async () => {
+      await waitForPromises();
+
+      expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
+        ...defaultQueryVariables,
+        sort: DEFAULT_SORT_OPTION,
       });
     });
   });

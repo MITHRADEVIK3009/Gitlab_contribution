@@ -21,7 +21,9 @@ class AdjournedGroupDeletionWorker # rubocop:disable Scalability/IdempotentWorke
       deletion_schedule = group.deletion_schedule
       delay = index * INTERVAL
 
-      with_context(namespace: group, user: deletion_schedule.deleting_user) do
+      user = deletion_schedule.deleting_user
+
+      with_context(namespace: group, user: user) do
         GroupDestroyWorker.perform_in(delay, group.id, deletion_schedule.user_id)
       end
     end

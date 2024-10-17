@@ -1574,26 +1574,6 @@ RSpec.describe User, feature_category: :system_access do
       end
     end
 
-    context 'when user is provisioned by group' do
-      before do
-        user.user_detail.provisioned_by_group = build(:group)
-      end
-
-      it 'is false' do
-        expect(user.allow_password_authentication_for_web?).to eq false
-      end
-
-      context 'with feature flag switched off' do
-        before do
-          stub_feature_flags(block_password_auth_for_saml_users: false)
-        end
-
-        it 'is true' do
-          expect(user.allow_password_authentication_for_web?).to eq true
-        end
-      end
-    end
-
     context 'when password authentication disabled by enterprise group' do
       let_it_be(:enterprise_group) { create(:group) }
       let_it_be(:saml_provider) { create(:saml_provider, group: enterprise_group, enabled: true, disable_password_authentication_for_enterprise_users: true) }
@@ -1614,26 +1594,6 @@ RSpec.describe User, feature_category: :system_access do
 
       it 'is false' do
         expect(user.allow_password_authentication_for_git?).to eq false
-      end
-    end
-
-    context 'when user is provisioned by group' do
-      before do
-        user.user_detail.provisioned_by_group = build(:group)
-      end
-
-      it 'is false' do
-        expect(user.allow_password_authentication_for_git?).to eq false
-      end
-
-      context 'with feature flag switched off' do
-        before do
-          stub_feature_flags(block_password_auth_for_saml_users: false)
-        end
-
-        it 'is true' do
-          expect(user.allow_password_authentication_for_git?).to eq true
-        end
       end
     end
 
@@ -1700,110 +1660,6 @@ RSpec.describe User, feature_category: :system_access do
         let_it_be(:user) { smartcard_identity.user }
 
         it_behaves_like 'password expired not applicable'
-      end
-    end
-  end
-
-  describe '#user_authorized_by_provisioning_group?' do
-    context 'when user is provisioned by group' do
-      let(:group) { build(:group) }
-
-      before do
-        user.user_detail.provisioned_by_group = group
-      end
-
-      it 'is true' do
-        expect(user.user_authorized_by_provisioning_group?).to eq true
-      end
-
-      context 'with feature flag switched off' do
-        before do
-          stub_feature_flags(block_password_auth_for_saml_users: false)
-        end
-
-        it 'is false' do
-          expect(user.user_authorized_by_provisioning_group?).to eq false
-        end
-      end
-
-      context 'with feature flag switched on for particular groups' do
-        before do
-          stub_feature_flags(block_password_auth_for_saml_users: false)
-        end
-
-        it 'is false when provisioned by group without feature flag' do
-          stub_feature_flags(block_password_auth_for_saml_users: create(:group))
-
-          expect(user.user_authorized_by_provisioning_group?).to eq false
-        end
-
-        it 'is true when provisioned by group with feature flag' do
-          stub_feature_flags(block_password_auth_for_saml_users: group)
-
-          expect(user.user_authorized_by_provisioning_group?).to eq true
-        end
-      end
-    end
-
-    context 'when user is not provisioned by group' do
-      it 'is false' do
-        expect(user.user_authorized_by_provisioning_group?).to eq false
-      end
-
-      context 'with feature flag switched off' do
-        before do
-          stub_feature_flags(block_password_auth_for_saml_users: false)
-        end
-
-        it 'is false' do
-          expect(user.user_authorized_by_provisioning_group?).to eq false
-        end
-      end
-    end
-  end
-
-  describe '#authorized_by_provisioning_group?' do
-    let_it_be(:group) { create(:group) }
-
-    context 'when user is provisioned by group' do
-      before do
-        user.user_detail.provisioned_by_group = group
-      end
-
-      it 'is true' do
-        expect(user.authorized_by_provisioning_group?(group)).to eq true
-      end
-
-      context 'when other group is provided' do
-        it 'is false' do
-          expect(user.authorized_by_provisioning_group?(create(:group))).to eq false
-        end
-      end
-
-      context 'with feature flag switched off' do
-        before do
-          stub_feature_flags(block_password_auth_for_saml_users: false)
-        end
-
-        it 'is false' do
-          expect(user.authorized_by_provisioning_group?(group)).to eq false
-        end
-      end
-    end
-
-    context 'when user is not provisioned by group' do
-      it 'is false' do
-        expect(user.authorized_by_provisioning_group?(group)).to eq false
-      end
-
-      context 'with feature flag switched off' do
-        before do
-          stub_feature_flags(block_password_auth_for_saml_users: false)
-        end
-
-        it 'is false' do
-          expect(user.authorized_by_provisioning_group?(group)).to eq false
-        end
       end
     end
   end
@@ -1910,44 +1766,6 @@ RSpec.describe User, feature_category: :system_access do
 
         it 'returns false' do
           expect(user.reload.enterprise_user?).to eq false
-        end
-      end
-    end
-  end
-
-  describe '#password_based_login_forbidden?' do
-    context 'when user is provisioned by group' do
-      before do
-        user.user_detail.provisioned_by_group = build(:group)
-      end
-
-      it 'is true' do
-        expect(user.password_based_login_forbidden?).to eq true
-      end
-
-      context 'with feature flag switched off' do
-        before do
-          stub_feature_flags(block_password_auth_for_saml_users: false)
-        end
-
-        it 'is false' do
-          expect(user.password_based_login_forbidden?).to eq false
-        end
-      end
-    end
-
-    context 'when user is not provisioned by group' do
-      it 'is false' do
-        expect(user.password_based_login_forbidden?).to eq false
-      end
-
-      context 'with feature flag switched off' do
-        before do
-          stub_feature_flags(block_password_auth_for_saml_users: false)
-        end
-
-        it 'is false' do
-          expect(user.password_based_login_forbidden?).to eq false
         end
       end
     end
@@ -2144,9 +1962,55 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
+  describe '#assigned_to_duo_enterprise?' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:user) { create(:user) }
+
+    subject { user.assigned_to_duo_enterprise?(namespace) }
+
+    context 'on SaaS', :saas do
+      let_it_be(:namespace) { create(:group) }
+
+      it { is_expected.to eq(false) }
+
+      context 'when user is assigned to a duo enterprise seat on namespace' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: namespace) }
+
+        before do
+          create(
+            :gitlab_subscription_user_add_on_assignment,
+            user: user,
+            add_on_purchase: subscription_purchase
+          )
+        end
+
+        it { is_expected.to eq(true) }
+      end
+    end
+
+    context 'on self-managed' do
+      it { is_expected.to eq(false) }
+
+      context 'when user is assigned to a duo enterprise seat on instance' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
+
+        before do
+          create(
+            :gitlab_subscription_user_add_on_assignment,
+            user: user,
+            add_on_purchase: subscription_purchase
+          )
+        end
+
+        it { is_expected.to eq(true) }
+      end
+    end
+  end
+
   describe '#manageable_namespaces_eligible_for_trial', :saas do
     let_it_be(:user) { create :user }
     let_it_be(:non_trialed_group_z) { create :group_with_plan, name: 'Zeta', plan: :free_plan }
+    let_it_be(:non_trialed_group_p) { create :group_with_plan, name: 'Rho', plan: :premium_plan }
     let_it_be(:non_trialed_group_a) { create :group_with_plan, name: 'Alpha', plan: :free_plan }
     let_it_be(:trialed_group) { create :group_with_plan, name: 'Omitted', plan: :free_plan, trial_ends_on: Date.today + 1.day }
     let_it_be(:non_trialed_subgroup) { create :group_with_plan, name: 'Sub-group', plan: :free_plan, parent: non_trialed_group_a }
@@ -2196,6 +2060,28 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       it { is_expected.to eq [non_trialed_group_a, non_trialed_group_z] }
+    end
+
+    context 'owner of a non-trialed premium group' do
+      before do
+        non_trialed_group_p.add_owner(user)
+      end
+
+      it { is_expected.to eq [non_trialed_group_p] }
+    end
+
+    context 'When duo_enterprise_trials are disabled' do
+      before do
+        stub_feature_flags(duo_enterprise_trials_registration: false)
+      end
+
+      context 'owner of a non-trialed premium group' do
+        before do
+          non_trialed_group_p.add_owner(user)
+        end
+
+        it { is_expected.to eq [] }
+      end
     end
 
     context 'owner of a top-level group with a sub-group' do
@@ -3039,237 +2925,6 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
-  describe '#duo_pro_add_on_available_namespace_ids' do
-    let_it_be(:gitlab_duo_pro_add_on) { create(:gitlab_subscription_add_on) }
-    let_it_be(:user) { create(:user) }
-
-    let_it_be(:expired_gitlab_duo_pro_purchase) do
-      create(:gitlab_subscription_add_on_purchase, expires_on: 1.day.ago, add_on: gitlab_duo_pro_add_on)
-    end
-
-    let_it_be_with_reload(:active_gitlab_duo_pro_purchase) do
-      create(:gitlab_subscription_add_on_purchase, add_on: gitlab_duo_pro_add_on)
-    end
-
-    let(:active_gitlab_duo_pro_purchase_namespace_id) { active_gitlab_duo_pro_purchase.namespace_id }
-
-    subject(:duo_pro_add_on_available_namespace_ids) { user.duo_pro_add_on_available_namespace_ids }
-
-    before do
-      stub_saas_features(gitlab_com_subscriptions: true)
-    end
-
-    context 'when the user has an active assigned duo pro seat' do
-      it 'returns the namespace ID' do
-        create(
-          :gitlab_subscription_user_add_on_assignment,
-          user: user,
-          add_on_purchase: active_gitlab_duo_pro_purchase
-        )
-
-        expect(duo_pro_add_on_available_namespace_ids).to eq([active_gitlab_duo_pro_purchase.namespace_id])
-      end
-    end
-
-    context 'when the user belongs to multiple namespaces with an active assigned duo pro seat' do
-      let!(:active_gitlab_duo_pro_purchase_2) do
-        create(:gitlab_subscription_add_on_purchase, add_on: gitlab_duo_pro_add_on)
-      end
-
-      it 'returns the namespace IDs' do
-        create(
-          :gitlab_subscription_user_add_on_assignment,
-          user: user,
-          add_on_purchase: active_gitlab_duo_pro_purchase
-        )
-
-        create(
-          :gitlab_subscription_user_add_on_assignment,
-          user: user,
-          add_on_purchase: active_gitlab_duo_pro_purchase_2
-        )
-
-        expect(duo_pro_add_on_available_namespace_ids)
-          .to contain_exactly(active_gitlab_duo_pro_purchase.namespace_id, active_gitlab_duo_pro_purchase_2.namespace_id)
-      end
-    end
-
-    context 'when the user has an expired assigned duo pro seat' do
-      it 'returns empty' do
-        create(
-          :gitlab_subscription_user_add_on_assignment,
-          user: user,
-          add_on_purchase: expired_gitlab_duo_pro_purchase
-        )
-
-        expect(duo_pro_add_on_available_namespace_ids).to be_empty
-      end
-    end
-
-    context 'when the user has no add on seat assignments' do
-      it 'returns empty' do
-        expect(duo_pro_add_on_available_namespace_ids).to be_empty
-      end
-    end
-  end
-
-  describe '#eligible_for_self_managed_gitlab_duo_pro?' do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:active_user) { create(:user) }
-    let_it_be(:bot) { create(:user, :bot) }
-    let_it_be(:ghost) { create(:user, :ghost) }
-    let_it_be(:blocked_user) { create(:user, :blocked) }
-    let_it_be(:banned_user) { create(:user, :banned) }
-    let_it_be(:pending_approval_user) { create(:user, :blocked_pending_approval) }
-    let_it_be(:group) { create(:group) }
-    let_it_be(:guest_user) { create(:group_member, :guest, source: group).user }
-
-    context 'when on Saas/Gitlab.com' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: true)
-      end
-
-      it 'returns false by default' do
-        expect(active_user.eligible_for_self_managed_gitlab_duo_pro?).to be_falsey
-      end
-    end
-
-    context 'when on self managed' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: false)
-        stub_licensed_features(code_suggestions: true)
-      end
-
-      # True for human users, excluding bots, blocked, banned, and pending_approval users.
-      where(:user, :result) do
-        ref(:bot)                     | false
-        ref(:ghost)                   | false
-        ref(:blocked_user)            | false
-        ref(:banned_user)             | false
-        ref(:pending_approval_user)   | false
-        ref(:active_user)             | true
-        ref(:guest_user)              | true
-      end
-
-      with_them do
-        subject { user.eligible_for_self_managed_gitlab_duo_pro? }
-
-        it { is_expected.to eq(result) }
-      end
-    end
-  end
-
-  describe '#billable_gitlab_duo_pro_root_group_ids' do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:user) { create(:user) }
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:sub_group) { create(:group, parent: root_group) }
-    let_it_be(:group_project) { create(:project, group: root_group) }
-    let_it_be(:sub_group_project) { create(:project, group: sub_group) }
-
-    subject { user.billable_gitlab_duo_pro_root_group_ids }
-
-    context 'when on gitlab.com' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: true)
-      end
-
-      where(:access_level, :include_group) do
-        :guest      | false
-        :reporter   | true
-        :developer  | true
-        :maintainer | true
-        :owner      | true
-      end
-
-      with_them do
-        let(:result) { include_group ? [root_group.id] : [] }
-
-        context 'when the user is a member of the top level group' do
-          before do
-            root_group.add_member(user, access_level)
-          end
-
-          it { is_expected.to eq(result) }
-        end
-
-        context 'when the user is a member of a sub group of the top level group' do
-          before do
-            sub_group.add_member(user, access_level)
-          end
-
-          it { is_expected.to eq(result) }
-        end
-
-        context 'when the user is a member of a project within the top level group' do
-          before do
-            group_project.add_member(user, access_level)
-          end
-
-          it { is_expected.to eq(result) }
-        end
-
-        context 'when the user is a member of a project within a sub group of the top level group' do
-          before do
-            sub_group_project.add_member(user, access_level)
-          end
-
-          it { is_expected.to eq(result) }
-        end
-
-        context 'when the user is a member of an invited group' do
-          let_it_be(:invited_group) { create(:group) }
-
-          before do
-            invited_group.add_member(user, access_level)
-          end
-
-          where(:shared_group_access_level, :include_group_via_link) do
-            :guest      | false
-            :reporter   | true
-            :developer  | true
-            :maintainer | true
-            :owner      | true
-          end
-
-          context 'when the group is invited to a project' do
-            with_them do
-              let(:result) { include_group && include_group_via_link ? [root_group.id] : [] }
-
-              before do
-                create(:project_group_link, project: project, group: invited_group)
-              end
-
-              it { is_expected.to eq(result) }
-            end
-          end
-
-          context 'when the group is invited to a group' do
-            with_them do
-              let(:result) { include_group && include_group_via_link ? [root_group.id] : [] }
-
-              before do
-                create(:group_group_link, shared_group: group, shared_with_group: invited_group)
-              end
-
-              it { is_expected.to eq(result) }
-            end
-          end
-        end
-      end
-    end
-
-    context 'when on self managed' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: false)
-      end
-
-      it { is_expected.to eq(nil) }
-    end
-  end
-
   describe '#has_valid_credit_card?' do
     it 'returns true when a credit card validation is present' do
       credit_card_validation = build(:credit_card_validation, credit_card_validated_at: Time.current)
@@ -3697,525 +3352,6 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
-  describe '#any_group_with_ai_available?', :saas, :use_clean_rails_redis_caching do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:user) { create(:user) }
-    let_it_be_with_reload(:ultimate_group) { create(:group_with_plan, plan: :ultimate_plan) }
-    let_it_be_with_reload(:bronze_group) { create(:group_with_plan, plan: :bronze_plan) }
-    let_it_be_with_reload(:free_group) { create(:group_with_plan, plan: :free_plan) }
-    let_it_be_with_reload(:group_without_plan) { create(:group) }
-    let_it_be_with_reload(:trial_group) { create(:group_with_plan, plan: :ultimate_plan, trial_ends_on: 1.day.from_now) }
-    let_it_be_with_reload(:ultimate_sub_group) { create(:group, parent: ultimate_group) }
-    let_it_be_with_reload(:bronze_sub_group) { create(:group, parent: bronze_group) }
-
-    subject(:group_with_ai_enabled) { user.any_group_with_ai_available? }
-
-    where(:group, :result) do
-      ref(:bronze_group)       | false
-      ref(:free_group)         | false
-      ref(:group_without_plan) | false
-      ref(:ultimate_group)     | true
-      ref(:trial_group)        | true
-    end
-
-    with_them do
-      context 'when member of the root group' do
-        before do
-          group.add_guest(user)
-        end
-
-        context 'when ai features are enabled' do
-          include_context 'with ai features enabled for group'
-
-          it { is_expected.to eq(result) }
-
-          it 'caches the result' do
-            group_with_ai_enabled
-
-            expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_enabled'])).to eq(result)
-          end
-        end
-
-        context 'when ai features are not enabled' do
-          it { is_expected.to eq(false) }
-        end
-      end
-    end
-
-    context 'when member of a sub-group only' do
-      include_context 'with ai features enabled for group'
-
-      context 'with eligible group' do
-        let(:group) { ultimate_group }
-
-        before do
-          ultimate_sub_group.add_guest(user)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'with not eligible group' do
-        let(:group) { bronze_group }
-
-        before do
-          bronze_sub_group.add_guest(user)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-    end
-
-    context 'when member of a project only' do
-      include_context 'with ai features enabled for group'
-
-      context 'with eligible group' do
-        let(:group) { ultimate_group }
-        let_it_be(:project) { create(:project, group: ultimate_group) }
-
-        before do
-          project.add_guest(user)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'with not eligible group' do
-        let(:group) { bronze_group }
-        let_it_be(:project) { create(:project, group: bronze_group) }
-
-        before do
-          project.add_guest(user)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-    end
-  end
-
-  describe '#any_group_with_ga_ai_available?', :saas, :use_clean_rails_redis_caching do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:user) { create(:user) }
-    let_it_be(:service_name) { :test }
-    let_it_be_with_reload(:ultimate_group) { create(:group_with_plan, plan: :ultimate_plan) }
-    let_it_be_with_reload(:bronze_group) { create(:group_with_plan, plan: :bronze_plan) }
-    let_it_be_with_reload(:free_group) { create(:group_with_plan, plan: :free_plan) }
-    let_it_be_with_reload(:group_without_plan) { create(:group) }
-    let_it_be_with_reload(:trial_group) { create(:group_with_plan, plan: :ultimate_plan, trial_ends_on: 1.day.from_now) }
-    let_it_be_with_reload(:ultimate_sub_group) { create(:group, parent: ultimate_group) }
-    let_it_be_with_reload(:bronze_sub_group) { create(:group, parent: bronze_group) }
-    let_it_be_with_reload(:free_sub_group) { create(:group, parent: free_group) }
-
-    subject(:group_with_ga_ai_enabled) { user.any_group_with_ga_ai_available?(service_name) }
-
-    where(:group, :result) do
-      ref(:bronze_group)       | false
-      ref(:free_group)         | false
-      ref(:group_without_plan) | false
-      ref(:ultimate_group)     | true
-      ref(:trial_group)        | true
-    end
-
-    with_them do
-      context 'when duo chat requires licensed seat feature flag is enabled' do
-        before do
-          group.add_guest(user)
-          stub_feature_flags(duo_chat_requires_licensed_seat: true)
-        end
-
-        context 'when user has a duo pro seat' do
-          before do
-            allow(::CloudConnector::AvailableServices)
-              .to receive_message_chain(:find_by_name, :allowed_for?)
-                    .with(service_name)
-                    .with(user)
-                    .and_return(true)
-          end
-
-          it { is_expected.to eq(result) }
-        end
-
-        context 'when user does not have a duo pro seat' do
-          before do
-            allow(::CloudConnector::AvailableServices)
-              .to receive_message_chain(:find_by_name, :allowed_for?)
-                    .with(service_name)
-                    .with(user)
-                    .and_return(false)
-          end
-
-          it { is_expected.to eq(false) }
-        end
-      end
-
-      context 'when member of the root group' do
-        before do
-          group.add_guest(user)
-          stub_feature_flags(duo_chat_requires_licensed_seat: false)
-        end
-
-        it { is_expected.to eq(result) }
-
-        it 'caches the result' do
-          group_with_ga_ai_enabled
-
-          expect(Rails.cache.fetch(['users', user.id, 'group_with_ga_ai_enabled'])).to eq(result)
-        end
-      end
-    end
-
-    context 'when member of a sub-group only' do
-      context 'with eligible group' do
-        let(:group) { ultimate_group }
-
-        before do
-          ultimate_sub_group.add_guest(user)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'with not eligible group' do
-        let(:group) { free_group }
-
-        before do
-          free_sub_group.add_guest(user)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-    end
-
-    context 'when member of a project only' do
-      context 'with eligible group' do
-        let(:group) { ultimate_group }
-        let_it_be(:project) { create(:project, group: ultimate_group) }
-
-        before do
-          project.add_guest(user)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'with not eligible group' do
-        let(:group) { free_group }
-        let_it_be(:project) { create(:project, group: free_group) }
-
-        before do
-          project.add_guest(user)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-    end
-  end
-
-  describe '#any_group_with_ai_chat_available?', :saas, :use_clean_rails_redis_caching do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:user) { create(:user) }
-    let_it_be_with_reload(:ultimate_group) { create(:group_with_plan, plan: :ultimate_plan) }
-    let_it_be_with_reload(:premium_group) { create(:group_with_plan, plan: :premium_plan) }
-    let_it_be_with_reload(:free_group) { create(:group_with_plan, plan: :free_plan) }
-    let_it_be_with_reload(:group_without_plan) { create(:group) }
-    let_it_be_with_reload(:trial_group) { create(:group_with_plan, plan: :ultimate_plan, trial_ends_on: 1.day.from_now) }
-    let_it_be_with_reload(:ultimate_sub_group) { create(:group, parent: ultimate_group) }
-    let_it_be_with_reload(:premium_sub_group) { create(:group, parent: premium_group) }
-    let_it_be_with_reload(:free_sub_group) { create(:group, parent: free_group) }
-
-    subject(:group_with_ai_chat_enabled) { user.any_group_with_ai_chat_available? }
-
-    where(:group, :result) do
-      ref(:premium_group)      | true
-      ref(:free_group)         | false
-      ref(:group_without_plan) | false
-      ref(:ultimate_group)     | true
-      ref(:trial_group)        | true
-    end
-
-    with_them do
-      context 'when duo chat requires licensed seat feature flag is enabled' do
-        before do
-          group.add_guest(user)
-          stub_feature_flags(duo_chat_requires_licensed_seat: true)
-        end
-
-        context 'when user has a duo pro seat' do
-          before do
-            allow(::CloudConnector::AvailableServices)
-              .to receive_message_chain(:find_by_name, :allowed_for?)
-              .with(:duo_chat)
-              .with(user)
-              .and_return(true)
-          end
-
-          it { is_expected.to eq(result) }
-        end
-
-        context 'when user does not have a duo pro seat' do
-          before do
-            allow(::CloudConnector::AvailableServices)
-              .to receive_message_chain(:find_by_name, :allowed_for?)
-              .with(:duo_chat)
-              .with(user)
-              .and_return(false)
-          end
-
-          it { is_expected.to eq(false) }
-        end
-      end
-
-      context 'when member of the root group' do
-        before do
-          group.add_guest(user)
-          stub_feature_flags(duo_chat_requires_licensed_seat: false)
-        end
-
-        it { is_expected.to eq(result) }
-
-        it 'caches the result' do
-          group_with_ai_chat_enabled
-
-          expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_chat_enabled'])).to eq(result)
-        end
-      end
-    end
-
-    context 'when member of a sub-group only' do
-      context 'with eligible group' do
-        let(:group) { ultimate_group }
-
-        before do
-          ultimate_sub_group.add_guest(user)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'with not eligible group' do
-        let(:group) { free_group }
-
-        before do
-          free_sub_group.add_guest(user)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-    end
-
-    context 'when member of a project only' do
-      context 'with eligible group' do
-        let(:group) { ultimate_group }
-        let_it_be(:project) { create(:project, group: ultimate_group) }
-
-        before do
-          project.add_guest(user)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'with eligible premium group' do
-        let(:group) { premium_group }
-        let_it_be(:project) { create(:project, group: premium_group) }
-
-        before do
-          project.add_guest(user)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'with not eligible group' do
-        let(:group) { free_group }
-        let_it_be(:project) { create(:project, group: free_group) }
-
-        before do
-          project.add_guest(user)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-    end
-  end
-
-  describe '#belongs_to_group_requires_licensed_seat_for_chat?', :saas, :use_clean_rails_redis_caching do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:user) { create(:user) }
-    let_it_be_with_reload(:group) { create(:group) }
-
-    subject(:group_requires_licensed_seat_for_chat) { user.belongs_to_group_requires_licensed_seat_for_chat? }
-
-    where(:member, :group_actor, :result) do
-      false | false | false
-      false | true  | false
-      true  | false | false
-      true  | true  | true
-    end
-
-    with_them do
-      context 'when member of the root group' do
-        before do
-          group.add_guest(user) if member
-
-          if group_actor
-            allow(::Feature).to receive(:group_ids_for).with(:duo_chat_requires_licensed_seat).and_return([group.id])
-          end
-        end
-
-        it { is_expected.to eq(result) }
-
-        it 'caches the result' do
-          group_requires_licensed_seat_for_chat
-
-          expect(Rails.cache.fetch(['users', user.id, 'group_requires_licensed_seat_for_chat'])).to eq(result)
-        end
-      end
-    end
-  end
-
-  describe '#ai_chat_enabled_namespace_ids', :saas, :use_clean_rails_redis_caching do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:user) { create(:user) }
-    let_it_be_with_reload(:ultimate_group) { create(:group_with_plan, plan: :ultimate_plan, name: 'ultimate_group') }
-    let_it_be_with_reload(:ultimate_group_id) { ultimate_group.id }
-    let_it_be_with_reload(:bronze_group) { create(:group_with_plan, plan: :bronze_plan, name: 'bronze_group') }
-    let_it_be_with_reload(:free_group) { create(:group_with_plan, plan: :free_plan, name: 'free_group') }
-    let_it_be_with_reload(:group_without_plan) { create(:group, name: 'group_without_plan') }
-    let_it_be_with_reload(:trial_group) { create(:group_with_plan, plan: :ultimate_plan, trial_ends_on: 1.day.from_now, name: 'trial_group') }
-    let_it_be_with_reload(:trial_group_id) { trial_group.id }
-    let_it_be_with_reload(:ultimate_sub_group) { create(:group, parent: ultimate_group, name: 'ultimate_sub_group') }
-    let_it_be_with_reload(:bronze_sub_group) { create(:group, parent: bronze_group, name: 'bronze_sub_group') }
-
-    subject(:group_with_ai_chat_enabled) { user.ai_chat_enabled_namespace_ids }
-
-    where(:group, :result) do
-      ref(:bronze_group)       | []
-      ref(:free_group)         | []
-      ref(:group_without_plan) | []
-      ref(:ultimate_group)     | [ref(:ultimate_group_id)]
-      ref(:trial_group)        | [ref(:trial_group_id)]
-    end
-
-    with_them do
-      context 'when member of the root group' do
-        before do
-          group.add_guest(user)
-        end
-
-        context 'when ai features are enabled' do
-          include_context 'with ai features enabled for group'
-
-          it { is_expected.to eq(result) }
-
-          it 'caches the result' do
-            group_with_ai_chat_enabled
-
-            expect(Rails.cache.fetch(['users', user.id, 'group_ids_with_ai_chat_enabled'])).to eq(result)
-          end
-        end
-      end
-    end
-
-    context 'when member of a sub-group only' do
-      include_context 'with ai features enabled for group'
-
-      context 'with eligible group' do
-        let(:group) { ultimate_group }
-
-        before do
-          ultimate_sub_group.add_guest(user)
-        end
-
-        it { is_expected.to eq([group.id]) }
-      end
-
-      context 'with not eligible group' do
-        let(:group) { bronze_group }
-
-        before do
-          bronze_sub_group.add_guest(user)
-        end
-
-        it { is_expected.to eq([]) }
-      end
-    end
-
-    context 'when member of a project only' do
-      include_context 'with ai features enabled for group'
-
-      context 'with eligible group' do
-        let(:group) { ultimate_group }
-        let_it_be(:project) { create(:project, group: ultimate_group) }
-
-        before do
-          project.add_guest(user)
-        end
-
-        it { is_expected.to eq([group.id]) }
-      end
-
-      context 'with not eligible group' do
-        let(:group) { bronze_group }
-        let_it_be(:project) { create(:project, group: bronze_group) }
-
-        before do
-          project.add_guest(user)
-        end
-
-        it { is_expected.to eq([]) }
-      end
-    end
-  end
-
-  describe '.clear_group_with_ai_available_cache', :use_clean_rails_redis_caching do
-    let_it_be(:user) { create(:user) }
-    let_it_be(:other_user) { create(:user) }
-    let_it_be(:yet_another_user) { create(:user) }
-
-    before do
-      user.any_group_with_ai_available?
-      user.any_group_with_ga_ai_available?(:test)
-      other_user.any_group_with_ai_available?
-      other_user.any_group_with_ga_ai_available?(:test)
-      yet_another_user.any_group_with_ai_chat_available?
-      yet_another_user.ai_chat_enabled_namespace_ids
-      yet_another_user.belongs_to_group_requires_licensed_seat_for_chat?
-    end
-
-    it 'clears cache from users with the given ids', :aggregate_failures do
-      expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_enabled'])).to eq(false)
-      expect(Rails.cache.fetch(['users', other_user.id, 'group_with_ai_enabled'])).to eq(false)
-      expect(Rails.cache.fetch(['users', other_user.id, 'group_with_ga_ai_enabled'])).to eq(false)
-      expect(Rails.cache.fetch(['users', yet_another_user.id, 'group_with_ai_chat_enabled'])).to eq(false)
-      expect(Rails.cache.fetch(['users', yet_another_user.id, 'group_ids_with_ai_chat_enabled'])).to eq([])
-      expect(Rails.cache.fetch(['users', yet_another_user.id, 'group_requires_licensed_seat_for_chat'])).to eq(false)
-
-      described_class.clear_group_with_ai_available_cache([user.id, yet_another_user.id])
-
-      expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_enabled'])).to be_nil
-      expect(Rails.cache.fetch(['users', user.id, 'group_with_ga_ai_enabled'])).to be_nil
-      expect(Rails.cache.fetch(['users', other_user.id, 'group_with_ai_enabled'])).to eq(false)
-      expect(Rails.cache.fetch(['users', other_user.id, 'group_with_ga_ai_enabled'])).to eq(false)
-      expect(Rails.cache.fetch(['users', yet_another_user.id, 'group_with_ai_chat_enabled'])).to be_nil
-      expect(Rails.cache.fetch(['users', yet_another_user.id, 'group_ids_with_ai_chat_enabled'])).to be_nil
-      expect(Rails.cache.fetch(['users', yet_another_user.id, 'group_requires_licensed_seat_for_chat'])).to be_nil
-    end
-
-    it 'clears cache when given a single id', :aggregate_failures do
-      expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_enabled'])).to eq(false)
-
-      described_class.clear_group_with_ai_available_cache(user.id)
-
-      expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_enabled'])).to be_nil
-    end
-  end
-
   describe 'should_use_security_policy_bot_avatar?' do
     subject { user.should_use_security_policy_bot_avatar? }
 
@@ -4232,17 +3368,7 @@ RSpec.describe User, feature_category: :system_access do
         project.add_guest(user)
       end
 
-      context 'when feature flag `security_policy_bot_shared_avatar` is enabled' do
-        it { is_expected.to eq(true) }
-      end
-
-      context 'when feature flag `security_policy_bot_shared_avatar` is disabled' do
-        before do
-          stub_feature_flags(security_policy_bot_shared_avatar: false)
-        end
-
-        it { is_expected.to eq(false) }
-      end
+      it { is_expected.to eq(true) }
     end
   end
 
@@ -4603,6 +3729,18 @@ RSpec.describe User, feature_category: :system_access do
 
             it { is_expected.to be_empty }
           end
+        end
+      end
+
+      context 'with other project memberships in the hierarchy' do
+        before do
+          project_a.add_guest(user)
+
+          create(:group_member, :guest, member_role: admin_runners_a, source: group_aa, user: user)
+        end
+
+        it 'does not include ancestor groups of other project' do
+          is_expected.to contain_exactly(group_aa_runner, group_aaa_runner)
         end
       end
 

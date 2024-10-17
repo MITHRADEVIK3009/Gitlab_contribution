@@ -18,7 +18,7 @@ RSpec.describe 'aiMetrics', :freeze_time, feature_category: :value_stream_manage
   shared_examples 'common ai metrics' do
     let(:fields) do
       %w[codeSuggestionsContributorsCount codeContributorsCount codeSuggestionsShownCount codeSuggestionsAcceptedCount
-        duoChatContributorsCount duoProAssignedUsersCount]
+        duoChatContributorsCount duoProAssignedUsersCount duoAssignedUsersCount]
     end
 
     let(:from) { '2024-05-01'.to_date }
@@ -33,7 +33,7 @@ RSpec.describe 'aiMetrics', :freeze_time, feature_category: :value_stream_manage
         code_suggestions_shown_count: 5,
         code_suggestions_accepted_count: 2,
         duo_chat_contributors_count: 8,
-        duo_pro_assigned_users_count: 18
+        duo_assigned_users_count: 18
       }
     end
 
@@ -42,6 +42,11 @@ RSpec.describe 'aiMetrics', :freeze_time, feature_category: :value_stream_manage
         current_user, hash_including(expected_filters)) do |instance|
         allow(instance).to receive(:execute).and_return(ServiceResponse.success(payload: service_payload))
       end
+
+      allow(Ability).to receive(:allowed?).and_call_original
+      allow(Ability).to receive(:allowed?)
+        .with(current_user, :read_ai_analytics, anything)
+        .and_return(true)
 
       post_graphql(query, current_user: current_user)
     end
@@ -53,7 +58,8 @@ RSpec.describe 'aiMetrics', :freeze_time, feature_category: :value_stream_manage
         'codeSuggestionsShownCount' => 5,
         'codeSuggestionsAcceptedCount' => 2,
         'duoChatContributorsCount' => 8,
-        'duoProAssignedUsersCount' => 18
+        'duoProAssignedUsersCount' => 18,
+        'duoAssignedUsersCount' => 18
       })
     end
 
@@ -74,7 +80,8 @@ RSpec.describe 'aiMetrics', :freeze_time, feature_category: :value_stream_manage
           'codeSuggestionsShownCount' => 5,
           'codeSuggestionsAcceptedCount' => 2,
           'duoChatContributorsCount' => nil,
-          'duoProAssignedUsersCount' => nil
+          'duoProAssignedUsersCount' => nil,
+          'duoAssignedUsersCount' => nil
         })
       end
     end

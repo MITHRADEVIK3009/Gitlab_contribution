@@ -14,9 +14,7 @@ module MigrationsHelpers
     return true unless milestone
 
     migration_milestone = Gitlab::VersionInfo.parse_from_milestone(milestone)
-    min_milestone = Gitlab::VersionInfo.parse_from_milestone(
-      ::Gitlab::Database::MIN_SCHEMA_GITLAB_VERSION
-    )
+    min_milestone = Gitlab::Database.min_schema_gitlab_version
 
     migration_milestone < min_milestone
   end
@@ -68,7 +66,7 @@ module MigrationsHelpers
   end
 
   def migration_context
-    ActiveRecord::MigrationContext.new(migrations_paths, ActiveRecord::SchemaMigration)
+    ActiveRecord::MigrationContext.new(migrations_paths)
   end
 
   def migrations
@@ -143,10 +141,10 @@ module MigrationsHelpers
   end
 
   def finalized_by_version
-    finalized_by = ::Gitlab::Database::BackgroundMigration::BatchedBackgroundMigrationDictionary
+    finalized_by = ::Gitlab::Utils::BatchedBackgroundMigrationsDictionary
       .entry(described_class.to_s.demodulize)&.finalized_by
 
-    finalized_by.to_i if finalized_by
+    finalized_by.to_i if finalized_by.present?
   end
 
   def migration_schema_version

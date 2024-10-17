@@ -16,11 +16,7 @@ module Security
       end
 
       def execute
-        pipeline_complete = if pipeline.include_manual_to_pipeline_completion_enabled?
-                              pipeline.complete_or_manual?
-                            else
-                              pipeline.complete?
-                            end
+        pipeline_complete = pipeline.complete_or_manual?
 
         return unless pipeline_complete
         return unless pipeline.can_store_security_reports?
@@ -38,7 +34,10 @@ module Security
         violated_rules, unviolated_rules = partition_rules(approval_rules_with_newly_detected_states)
 
         update_required_approvals(violated_rules, unviolated_rules)
-        violations.add(violated_rules.pluck(:scan_result_policy_id), unviolated_rules.pluck(:scan_result_policy_id)) # rubocop:disable CodeReuse/ActiveRecord
+        violations.add(
+          violated_rules.filter_map(&:scan_result_policy_read),
+          unviolated_rules.filter_map(&:scan_result_policy_read)
+        )
         violations.execute
         generate_policy_bot_comment(
           merge_request,
@@ -79,9 +78,8 @@ module Security
               approval_rule_name: approval_rule.name,
               missing_scans: missing_scans(approval_rule)
             )
-            violations.add_error(
-              approval_rule.scan_result_policy_id, :scan_removed, missing_scans: missing_scans(approval_rule)
-            )
+            violations.add_error(approval_rule.scan_result_policy_read, :scan_removed, context: validation_context,
+              missing_scans: missing_scans(approval_rule))
             next true
           end
 
@@ -173,8 +171,10 @@ module Security
       end
 
       def add_violation_data(rule, newly_detected: nil, previously_existing: nil)
+        return unless rule.scan_result_policy_read
+
         violations.add_violation(
-          rule.scan_result_policy_id,
+          rule.scan_result_policy_read,
           {
             uuids: {
               newly_detected: Security::ScanResultPolicyViolation.trim_violations(newly_detected),
@@ -228,14 +228,10 @@ module Security
 
         finder_params[:related_pipeline_ids] = pipeline_ids if pipeline_ids.present?
 
-        ::Gitlab::Database.allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478419'
-        ) do
-          Security::ScanResultPolicies::FindingsFinder
-            .new(project, pipeline, finder_params)
-            .execute
-            .distinct_uuids
-        end
+        Security::ScanResultPolicies::FindingsFinder
+          .new(project, pipeline, finder_params)
+          .execute
+          .distinct_uuids
       end
 
       def vulnerabilities_count_for_uuids(uuids, approval_rule)

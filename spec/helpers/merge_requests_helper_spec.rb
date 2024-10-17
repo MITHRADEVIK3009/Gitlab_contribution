@@ -346,10 +346,13 @@ RSpec.describe MergeRequestsHelper, feature_category: :code_review_workflow do
         email: current_user.notification_email_or_default,
         export_csv_path: '/csv-url',
         rss_url: '/rss-url',
-        releases_endpoint: project_releases_path(project, format: :json)
+        releases_endpoint: project_releases_path(project, format: :json),
+        can_bulk_update: 'true',
+        environment_names_path: unfoldered_environment_names_project_path(project, format: :json),
+        default_branch: project.default_branch
       }
 
-      expect(subject).to eq(expected_data)
+      expect(subject).to include(expected_data)
     end
   end
 
@@ -397,26 +400,36 @@ RSpec.describe MergeRequestsHelper, feature_category: :code_review_workflow do
     end
   end
 
-  describe '#merge_request_dashboard_enabled?' do
-    using RSpec::Parameterized::TableSyntax
+  describe '#diffs_stream_url' do
+    let_it_be(:offset) { 5 }
+    let(:merge_request) { create(:merge_request_with_diffs) }
+    let(:id) { merge_request.iid }
+    let(:project_id) { merge_request.project.to_param }
+    let(:namespace_id) { merge_request.project.namespace.to_param }
+    let(:diff_view) { :inline }
 
-    let_it_be(:current_user) { build_stubbed(:user) }
+    subject { diffs_stream_url(merge_request, offset, diff_view) }
 
-    where(:enabled, :search_page, :result) do
-      true  | true  | false
-      true  | false | true
-      false | false | false
-      false | true  | false
+    it 'returns diffs stream url with offset' do
+      url = "/#{namespace_id}/#{project_id}/-/merge_requests/#{id}/diffs_stream?offset=#{offset}&view=inline"
+      expect(subject).to eq(url)
     end
 
-    with_them do
-      before do
-        stub_feature_flags(merge_request_dashboard: enabled)
+    context 'when view is set to parallel' do
+      let_it_be(:diff_view) { :parallel }
 
-        allow(helper).to receive(:current_page?).and_return(search_page)
+      it 'returns diffs stream url with parallel view' do
+        url = "/#{namespace_id}/#{project_id}/-/merge_requests/#{id}/diffs_stream?offset=#{offset}&view=parallel"
+        expect(subject).to eq(url)
       end
+    end
 
-      it { expect(helper.merge_request_dashboard_enabled?(current_user)).to eq(result) }
+    context 'when offset is greater than the number of diffs' do
+      let_it_be(:offset) { 9999 }
+
+      it 'returns nil' do
+        expect(subject).to eq(nil)
+      end
     end
   end
 end

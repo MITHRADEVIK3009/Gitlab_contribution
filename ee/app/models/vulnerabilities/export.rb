@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Export < ApplicationRecord
+  class Export < Gitlab::Database::SecApplicationRecord
     include Gitlab::Utils::StrongMemoize
     include FileStoreMounter
+    include SafelyChangeColumnDefault
+
+    columns_changing_default :organization_id
 
     EXPORTER_CLASS = VulnerabilityExports::ExportService
     MAX_EXPORT_DURATION = 24.hours

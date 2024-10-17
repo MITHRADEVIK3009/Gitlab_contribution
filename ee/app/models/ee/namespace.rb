@@ -39,6 +39,7 @@ module EE
         inverse_of: :namespace
       has_one :upcoming_reconciliation, inverse_of: :namespace, class_name: "GitlabSubscriptions::UpcomingReconciliation"
       has_one :system_access_microsoft_application, class_name: '::SystemAccess::MicrosoftApplication'
+      has_one :onboarding_progress, class_name: 'Onboarding::Progress'
 
       has_many :gitlab_subscription_histories, class_name: "GitlabSubscriptions::SubscriptionHistory"
       has_many :ci_minutes_additional_packs, class_name: "Ci::Minutes::AdditionalPack"
@@ -117,11 +118,17 @@ module EE
       end
 
       scope :eligible_for_trial, -> do
+        plans_eligible_for_trial = if ::Feature.enabled?(:duo_enterprise_trials_registration, ::Feature.current_request)
+                                     ::Plan::PLANS_ELIGIBLE_FOR_COMBINED_TRIAL
+                                   else
+                                     ::Plan::PLANS_ELIGIBLE_FOR_TRIAL
+                                   end
+
         left_joins(gitlab_subscription: :hosted_plan)
           .where(
             parent_id: nil,
             gitlab_subscriptions: { trial: [nil, false], trial_ends_on: [nil] },
-            plans: { name: [nil, *::Plan::PLANS_ELIGIBLE_FOR_TRIAL] }
+            plans: { name: [nil, *plans_eligible_for_trial] }
           ).allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
@@ -161,7 +168,6 @@ module EE
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
         :additional_purchased_storage_ends_on, :additional_purchased_storage_ends_on=,
         to: :namespace_limit, allow_nil: true
-      delegate :enforce_ssh_certificates=, to: :namespace_settings
       delegate :duo_features_enabled, :lock_duo_features_enabled, :duo_availability, to: :namespace_settings, allow_nil: true
 
       # `eligible_additional_purchased_storage_size` uses a FF to start checking `additional_purchased_storage_ends_on`
@@ -190,6 +196,8 @@ module EE
         :product_analytics_enabled,
         :product_analytics_enabled=,
         :early_access_program_participant,
+        :enforce_ssh_certificates,
+        :enforce_ssh_certificates=,
         to: :namespace_settings,
         allow_nil: true
       )
@@ -200,7 +208,7 @@ module EE
 
       # Changing the plan or other details may invalidate this cache
       before_save :clear_feature_available_cache
-      before_save :disable_project_sharing, if: -> { share_with_group_lock_changed? && namespace_settings&.user_cap_enabled? }
+      before_save :disable_project_sharing, if: :disable_project_sharing?
 
       attr_accessor :skip_sync_with_customers_dot
 
@@ -419,7 +427,7 @@ module EE
     # Be sure to call this on root_ancestor since plans are only associated
     # with the top-level namespace, not with subgroups.
     def trial_active?
-      trial? && trial_ends_on.present? && trial_ends_on >= Date.today
+      trial? && trial_starts_on.present? && trial_ends_on.present? && trial_ends_on >= Date.today
     end
 
     def never_had_trial?
@@ -501,7 +509,13 @@ module EE
     end
 
     def plan_eligible_for_trial?
-      ::Plan::PLANS_ELIGIBLE_FOR_TRIAL.include?(actual_plan_name)
+      plans_eligible_for_trial = if ::Feature.enabled?(:duo_enterprise_trials_registration, ::Feature.current_request)
+                                   ::Plan::PLANS_ELIGIBLE_FOR_COMBINED_TRIAL
+                                 else
+                                   ::Plan::PLANS_ELIGIBLE_FOR_TRIAL
+                                 end
+
+      plans_eligible_for_trial.include?(actual_plan_name)
     end
 
     def free_personal?
@@ -599,7 +613,7 @@ module EE
     end
 
     def enforce_ssh_certificates?
-      root? && namespace_settings.enforce_ssh_certificates?
+      root? && namespace_settings&.enforce_ssh_certificates?
     end
 
     def ssh_certificates_available?
@@ -663,6 +677,10 @@ module EE
 
     def disable_project_sharing
       self.share_with_group_lock = true
+    end
+
+    def disable_project_sharing?
+      share_with_group_lock_changed? && (namespace_settings&.user_cap_enabled? || namespace_settings&.seat_control_block_overages?)
     end
 
     def mark_skip_sync_with_customers_dot

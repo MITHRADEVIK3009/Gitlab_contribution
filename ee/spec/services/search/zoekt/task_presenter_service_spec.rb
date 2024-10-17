@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe ::Search::Zoekt::TaskPresenterService, feature_category: :global_search do
   let_it_be(:node) { create(:zoekt_node) }
   let_it_be(:task) { create(:zoekt_task, node: node) }
+  let_it_be(:delete_task) { create(:zoekt_task, node: node, task_type: :delete_repo) }
 
   let(:service) { described_class.new(node) }
 
@@ -38,43 +39,17 @@ RSpec.describe ::Search::Zoekt::TaskPresenterService, feature_category: :global_
       end
 
       it 'returns serialized tasks' do
-        expect(execute_task).to contain_exactly(::Search::Zoekt::TaskSerializerService.execute(task))
-      end
-    end
-  end
-
-  describe '.concurrency_limit' do
-    subject(:concurrency_limit) { service.concurrency_limit }
-
-    context 'when node does not have task_count/concurrency set' do
-      let(:node) { build(:zoekt_node) }
-
-      it 'returns the default limit' do
-        expect(concurrency_limit).to eq(described_class::DEFAULT_LIMIT)
+        expect(execute_task).to contain_exactly(
+          ::Search::Zoekt::TaskSerializerService.execute(task),
+          ::Search::Zoekt::TaskSerializerService.execute(delete_task)
+        )
       end
     end
 
-    context 'when node has task_count/concurrency set' do
-      using RSpec::Parameterized::TableSyntax
-
-      where(:concurrency, :concurrency_override, :result) do
-        0   | nil | described_class::DEFAULT_LIMIT
-        10  | 0   | 20
-        1   | nil | 1
-        10  | 20  | 20
-        200 | nil | described_class::MAX_LIMIT
-      end
-
-      with_them do
-        let(:node) do
-          build(:zoekt_node,
-            metadata: { 'concurrency' => concurrency,
-                        'concurrency_override' => concurrency_override })
-        end
-
-        it 'returns correct value' do
-          expect(concurrency_limit).to eq(result)
-        end
+    context 'when critical storage watermark is exceeded' do
+      it 'only presents delete repo tasks' do
+        expect(node).to receive(:watermark_exceeded_critical?).and_return(true)
+        expect(execute_task).to contain_exactly(::Search::Zoekt::TaskSerializerService.execute(delete_task))
       end
     end
   end

@@ -14,7 +14,7 @@ export default {
     ReleaseSkeletonLoader,
   },
   inject: {
-    fullPath: {
+    projectPath: {
       default: '',
     },
     tagName: {
@@ -22,11 +22,12 @@ export default {
     },
   },
   apollo: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     release: {
       query: oneReleaseQuery,
       variables() {
         return {
-          fullPath: this.fullPath,
+          fullPath: this.projectPath,
           tagName: this.tagName,
         };
       },
@@ -41,7 +42,9 @@ export default {
         // Handle the case where the query succeeded but didn't return any data
         if (!result.error && !this.release) {
           this.showFlash(
-            new Error(`No release found in project "${this.fullPath}" with tag "${this.tagName}"`),
+            new Error(
+              `No release found in project "${this.projectPath}" with tag "${this.tagName}"`,
+            ),
           );
         }
       },
@@ -51,7 +54,7 @@ export default {
     },
   },
   mounted() {
-    popCreateReleaseNotification(this.fullPath);
+    popCreateReleaseNotification(this.projectPath);
   },
   methods: {
     showFlash(error) {

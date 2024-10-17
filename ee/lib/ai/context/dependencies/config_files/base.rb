@@ -36,8 +36,18 @@ module Ai
             File.fnmatch?("**/#{file_name_glob}", path, File::FNM_PATHNAME | File::FNM_DOTMATCH)
           end
 
+          # Set to `true` if the dependency manager supports more than one config file
+          def self.supports_multiple_files?
+            false
+          end
+
+          def self.matching_paths(paths)
+            supports_multiple_files? ? paths.select { |p| matches?(p) } : Array.wrap(paths.find { |p| matches?(p) })
+          end
+
           def initialize(blob)
-            @content = blob.data
+            @blob = blob
+            @content = sanitize_content(blob.data)
             @path = blob.path
             @errors = []
           end
@@ -45,7 +55,7 @@ module Ai
           def parse!
             return error('file empty') if content.blank?
 
-            @libs = extract_libs
+            @libs = sanitize_libs(extract_libs)
 
             # Default error message if there are no other errors
             error('format not recognized or dependencies not present') if libs.blank? && errors.empty?
@@ -55,7 +65,7 @@ module Ai
 
           # This hash matches the current XrayReport payload schema
           def payload
-            return unless libs.present?
+            return unless valid?
 
             {
               libs: formatted_libs,
@@ -77,19 +87,38 @@ module Ai
 
           private
 
-          attr_reader :content, :path, :libs, :errors
+          attr_reader :blob, :content, :path, :libs, :errors
 
           # To record an error, either use error() directly or raise ParsingError
           def extract_libs
             raise NotImplementedError
           end
 
+          def sanitize_libs(libs)
+            Array.wrap(libs).filter_map do |lib|
+              next if lib.name.blank?
+
+              lib.name = lib.name.strip
+              lib.version = lib.version&.strip
+              lib
+            end
+          rescue NoMethodError
+            # Raised when `.strip` is called on a non-string
+            raise ParsingError, 'dependency name or version is an invalid type'
+          end
+
           def formatted_libs
             libs.map do |lib|
-              lib_name = lib.version ? "#{lib.name} (#{lib.version})" : lib.name
+              lib_name = lib.version.presence ? "#{lib.name} (#{lib.version})" : lib.name
 
               { name: lib_name }
             end
+          end
+
+          def sanitize_content(content)
+            content
+              .encode('UTF-8', invalid: :replace, undef: :replace, replace: '')
+              .delete("\u0000") # NULL byte is not permitted in JSON nor in PostgreSQL text-based columns
           end
 
           def error(message)
@@ -97,7 +126,7 @@ module Ai
           end
 
           def checksum
-            Digest::SHA256.hexdigest(content)
+            Digest::SHA256.hexdigest(blob.data)
           end
           strong_memoize_attr :checksum
 

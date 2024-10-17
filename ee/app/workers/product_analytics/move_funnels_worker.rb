@@ -5,11 +5,14 @@ module ProductAnalytics
     include ApplicationWorker
 
     data_consistency :sticky
-    feature_category :product_analytics_data_management
+    feature_category :product_analytics
     idempotent!
 
     def perform(project_id, previous_custom_project_id, new_custom_project_id)
       @project = Project.find_by_id(project_id)
+
+      return unless ::Feature.enabled?(:product_analytics_features, @project)
+
       @previous_custom_project = Project.find_by_id(previous_custom_project_id)
       @new_custom_project = Project.find_by_id(new_custom_project_id)
       @payload = build_payload
@@ -20,7 +23,7 @@ module ProductAnalytics
         "#{ ::ProductAnalytics::Settings.for_project(@project)
                                         .product_analytics_configurator_connection_string }/funnel-schemas",
         body: build_payload.to_json,
-        allow_local_requests: true
+        allow_local_requests: false
       )
     end
 
@@ -56,6 +59,8 @@ module ProductAnalytics
       end
 
       funnels_to_create.each do |funnel|
+        next unless funnel.valid?
+
         funnels_to_send << {
           state: 'created',
           name: funnel.name,

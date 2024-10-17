@@ -86,6 +86,9 @@ module EE
       has_many :running_scan_result_policy_violations, -> { running }, class_name:
         'Security::ScanResultPolicyViolation', inverse_of: :merge_request
 
+      has_many :completed_scan_result_policy_violations, -> { completed }, class_name:
+        'Security::ScanResultPolicyViolation', inverse_of: :merge_request
+
       has_many :merge_request_stage_events, class_name: 'Analytics::CycleAnalytics::MergeRequestStageEvent'
 
       delegate :sha, to: :head_pipeline, prefix: :head_pipeline, allow_nil: true
@@ -129,6 +132,8 @@ module EE
       end
 
       def create_pending_status_check_responses
+        return unless diff_head_sha.present?
+
         ::ComplianceManagement::PendingStatusCheckWorker.perform_async(id, project.id, diff_head_sha)
       end
 
@@ -212,6 +217,7 @@ module EE
           ::MergeRequests::Mergeability::CheckBlockedByOtherMrsService,
           ::MergeRequests::Mergeability::CheckJiraStatusService,
           ::MergeRequests::Mergeability::CheckSecurityPolicyEvaluationService,
+          ::MergeRequests::Mergeability::CheckSecurityPolicyViolationsService,
           ::MergeRequests::Mergeability::CheckExternalStatusChecksPassedService,
           ::MergeRequests::Mergeability::CheckPathLocksService
         ] + super
@@ -391,8 +397,12 @@ module EE
       return if merged?
 
       project_rules = target_project.approval_rules.report_approver.includes(:users, :groups)
+      feature_enabled = ::Feature.enabled?(:policy_mergability_check, project)
+
       project_rules.find_each do |project_rule|
-        project_rule.apply_report_approver_rules_to(self)
+        project_rule.apply_report_approver_rules_to(self) do |rule_attributes|
+          rule_attributes[:approvals_required] = 0 if feature_enabled
+        end
       end
     end
 
@@ -450,6 +460,10 @@ module EE
 
     def latest_scan_finding_comparison_pipeline
       find_common_ancestor_pipeline_with_security_reports
+    end
+
+    def find_pipeline_with_dependency_scanning_reports(pipelines)
+      find_pipeline_with_reports(pipelines, :has_dependency_scanning_reports?)
     end
 
     def diff_head_pipeline?(pipeline)
@@ -534,6 +548,10 @@ module EE
     override :destroy_requested_changes
     def destroy_requested_changes(user)
       requested_changes.where(user_id: user.id).delete_all
+    end
+
+    def requested_changes_for_users(user_ids)
+      requested_changes.where(user_id: user_ids)
     end
 
     def ai_review_merge_request_allowed?(user)

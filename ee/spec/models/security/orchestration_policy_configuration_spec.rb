@@ -1849,6 +1849,69 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
   end
 
+  describe '#applicable_scan_result_policies_with_real_index' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration, project: project) }
+    let(:policy_scope_checker) { instance_double(Security::SecurityOrchestrationPolicies::PolicyScopeChecker) }
+
+    before do
+      allow(Security::SecurityOrchestrationPolicies::PolicyScopeChecker).to receive(:new).with(project: project).and_return(policy_scope_checker)
+      allow(policy_configuration).to receive(:approval_policies_limit).and_return(3)
+    end
+
+    context 'when there are no policies' do
+      before do
+        allow(policy_configuration).to receive(:scan_result_policies).and_return([])
+      end
+
+      it 'does not yield any policies' do
+        expect { |b| policy_configuration.applicable_scan_result_policies_with_real_index(project, &b) }.not_to yield_control
+      end
+    end
+
+    context 'when there are policies' do
+      let(:policies) do
+        [
+          { enabled: true, name: 'Policy 1' },
+          { enabled: false, name: 'Policy 2' },
+          { enabled: true, name: 'Policy 3' },
+          { enabled: true, name: 'Policy 4' },
+          { enabled: true, name: 'Policy 5' }
+        ]
+      end
+
+      before do
+        allow(policy_configuration).to receive(:scan_result_policies).and_return(policies)
+        allow(policy_scope_checker).to receive(:policy_applicable?).and_return(true)
+      end
+
+      it 'yields applicable policies with correct indices' do
+        expect { |b| policy_configuration.applicable_scan_result_policies_with_real_index(project, &b) }.to yield_successive_args(
+          [{ enabled: true, name: 'Policy 1' }, 0, 0],
+          [{ enabled: true, name: 'Policy 3' }, 2, 1],
+          [{ enabled: true, name: 'Policy 4' }, 3, 2]
+        )
+      end
+
+      it 'respects the approval_policies_limit' do
+        expect { |b| policy_configuration.applicable_scan_result_policies_with_real_index(project, &b) }.to yield_control.exactly(3).times
+      end
+
+      context 'when a policy is not applicable' do
+        before do
+          allow(policy_scope_checker).to receive(:policy_applicable?).with(policies[0]).and_return(false)
+        end
+
+        it 'skips non-applicable policies' do
+          expect { |b| policy_configuration.applicable_scan_result_policies_with_real_index(project, &b) }.to yield_successive_args(
+            [{ enabled: true, name: 'Policy 3' }, 2, 0],
+            [{ enabled: true, name: 'Policy 4' }, 3, 1]
+          )
+        end
+      end
+    end
+  end
+
   describe '#applicable_scan_result_policies_for_project' do
     let_it_be(:group) { create(:group) }
     let_it_be(:project) { create(:project, :repository, group: group) }
@@ -1950,11 +2013,12 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         let(:policy_yaml) do
           build(:orchestration_policy_yaml,
             scan_execution_policy: [build(:scan_execution_policy, policy_scope: { compliance_frameworks: [{ id: 2 }, { id: 3 }] })],
-            scan_result_policy: [build(:scan_result_policy, policy_scope: { compliance_frameworks: [{ id: 1 }, { id: 2 }] })]
+            scan_result_policy: [build(:scan_result_policy, policy_scope: { compliance_frameworks: [{ id: 1 }, { id: 2 }] })],
+            pipeline_execution_policy: [build(:pipeline_execution_policy, policy_scope: { compliance_frameworks: [{ id: 1 }, { id: 3 }] })]
           )
         end
 
-        it { is_expected.to match_array([{ framework_ids: [1, 2], policy_index: 0 }, { framework_ids: [2, 3], policy_index: 1 }]) }
+        it { is_expected.to match_array([{ framework_ids: [1, 2], policy_index: 0 }, { framework_ids: [2, 3], policy_index: 1 }, { framework_ids: [1, 3], policy_index: 2 }]) }
       end
     end
   end
@@ -2493,6 +2557,171 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       it 'returns only 5 from all active policies' do
         expect(active_vulnerability_management_policies.count).to be(5)
       end
+    end
+  end
+
+  describe '#policy_changes' do
+    let_it_be(:configuration) { create(:security_orchestration_policy_configuration) }
+
+    let_it_be(:db_policy1) do
+      create(:security_policy,
+        security_orchestration_policy_configuration: configuration,
+        name: 'Policy 1', checksum: 'abc123', policy_index: 0
+      )
+    end
+
+    let_it_be(:db_policy2) do
+      create(:security_policy,
+        security_orchestration_policy_configuration: configuration,
+        name: 'Policy 2', checksum: 'def456', policy_index: 1
+      )
+    end
+
+    let_it_be(:db_policy3) do
+      create(:security_policy,
+        security_orchestration_policy_configuration: configuration,
+        name: 'Policy 3', checksum: 'ghi789', policy_index: 2
+      )
+    end
+
+    let(:yaml_policy1) { { name: 'Policy 1', rules: ['Rule 1'] } }
+    let(:yaml_policy2) { { name: 'Policy 2', rules: ['Rule 2'] } }
+    let(:yaml_policy3) { { name: 'Policy 3', rules: ['Rule 3 Updated'] } }
+    let(:yaml_policy4) { { name: 'Policy 4', rules: ['Rule 4'] } }
+
+    let(:db_policies) { [] }
+    let(:yaml_policies) { [] }
+
+    let(:policy_changes) { configuration.policy_changes(db_policies, yaml_policies) }
+
+    before do
+      allow(Security::Policy).to receive(:checksum).and_return('abc123', 'def456', 'xyz789', 'jkl012')
+    end
+
+    context 'when new policies are introduced' do
+      let(:db_policies) { [db_policy1, db_policy2] }
+      let(:yaml_policies) { [yaml_policy1, yaml_policy2, yaml_policy4] }
+
+      it 'identifies new policies', :aggregate_failures do
+        new_policies, deleted_policies, changed_policies, rearranged_policies = policy_changes
+
+        expect(new_policies).to match_array([[yaml_policy4, 2]])
+        expect(deleted_policies).to be_empty
+        expect(changed_policies).to be_empty
+        expect(rearranged_policies).to be_empty
+      end
+    end
+
+    context 'when policies are deleted' do
+      let(:db_policies) { [db_policy1, db_policy2, db_policy3] }
+      let(:yaml_policies) { [yaml_policy1, yaml_policy2] }
+
+      it 'identifies deleted policies', :aggregate_failures do
+        new_policies, deleted_policies, changed_policies, rearranged_policies = policy_changes
+
+        expect(new_policies).to be_empty
+        expect(deleted_policies).to match_array([db_policy3])
+        expect(changed_policies).to be_empty
+        expect(rearranged_policies).to be_empty
+      end
+    end
+
+    context 'when policies are updated' do
+      let(:db_policies) { [db_policy1, db_policy2, db_policy3] }
+      let(:yaml_policies) { [yaml_policy1, yaml_policy2, yaml_policy3] }
+
+      it 'identifies changed policies', :aggregate_failures do
+        new_policies, deleted_policies, changed_policies, rearranged_policies = policy_changes
+
+        expect(new_policies).to be_empty
+        expect(deleted_policies).to be_empty
+        expect(changed_policies.size).to eq(1)
+        expect(changed_policies.first).to be_a(Security::SecurityOrchestrationPolicies::PolicyComparer)
+        expect(changed_policies.first.db_policy).to eq(db_policy3)
+        expect(changed_policies.first.yaml_policy).to eq(yaml_policy3)
+        expect(changed_policies.first.policy_index).to eq(2)
+        expect(rearranged_policies).to be_empty
+      end
+    end
+
+    context 'when policies are rearranged' do
+      let(:db_policies) { [db_policy1, db_policy2] }
+      let(:yaml_policies) { [yaml_policy2, yaml_policy1] }
+
+      before do
+        allow(Security::Policy).to receive(:checksum).and_return('def456', 'abc123', 'xyz789', 'jkl012')
+      end
+
+      it 'identifies rearranged policies', :aggregate_failures do
+        new_policies, deleted_policies, changed_policies, rearranged_policies = policy_changes
+
+        expect(new_policies).to be_empty
+        expect(deleted_policies).to be_empty
+        expect(changed_policies).to be_empty
+        expect(rearranged_policies).to match_array([[db_policy2, 0], [db_policy1, 1]])
+      end
+    end
+
+    context 'when db policies are empty' do
+      let(:db_policies) { [] }
+      let(:yaml_policies) { [yaml_policy1, yaml_policy2] }
+
+      it 'handles empty db_policies', :aggregate_failures do
+        new_policies, deleted_policies, changed_policies, rearranged_policies = policy_changes
+
+        expect(new_policies).to match_array([[yaml_policy1, 0], [yaml_policy2, 1]])
+        expect(deleted_policies).to be_empty
+        expect(changed_policies).to be_empty
+        expect(rearranged_policies).to be_empty
+      end
+    end
+
+    context 'when yaml_policies are empty' do
+      let(:db_policies) { [db_policy1, db_policy2] }
+      let(:yaml_policies) { [] }
+
+      it 'handles empty yaml_policies', :aggregate_failures do
+        new_policies, deleted_policies, changed_policies, rearranged_policies = policy_changes
+
+        expect(new_policies).to be_empty
+        expect(deleted_policies).to match_array([db_policy1, db_policy2])
+        expect(changed_policies).to be_empty
+        expect(rearranged_policies).to be_empty
+      end
+    end
+  end
+
+  describe '#policies_changed?' do
+    let_it_be(:configuration) { create(:security_orchestration_policy_configuration) }
+
+    subject(:policies_changed?) { configuration.policies_changed? }
+
+    context 'when approval policies have changed' do
+      before do
+        create(:security_policy, :require_approval, security_orchestration_policy_configuration: configuration)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when scan execution policies have changed' do
+      before do
+        create(:security_policy, :scan_execution_policy, security_orchestration_policy_configuration: configuration)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when pipeline execution policy has changed' do
+      before do
+        create(:security_policy, :pipeline_execution_policy, security_orchestration_policy_configuration: configuration)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when no policies have changed' do
+      it { is_expected.to be_falsey }
     end
   end
 end

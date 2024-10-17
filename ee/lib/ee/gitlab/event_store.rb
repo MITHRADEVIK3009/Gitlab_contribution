@@ -17,7 +17,7 @@ module EE
         #
         # Only EE subscriptions should be declared in this module.
         override :configure!
-        def configure!(store)
+        def configure!(store) # rubocop:disable Metrics/AbcSize -- This is basically a configuration file
           super(store)
 
           ###
@@ -47,6 +47,7 @@ module EE
             if: ->(_) {
                   ::Gitlab::CurrentSettings.zoekt_indexing_enabled? && ::License.feature_available?(:zoekt_code_search)
                 }
+          store.subscribe ::Search::Zoekt::TaskFailedEventWorker, to: ::Search::Zoekt::TaskFailedEvent
           store.subscribe ::PackageMetadata::GlobalAdvisoryScanWorker, to: ::PackageMetadata::IngestedAdvisoryEvent
           store.subscribe ::Sbom::ProcessVulnerabilitiesWorker, to: ::Sbom::SbomIngestedEvent
           store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::NamespaceSettings::AiRelatedSettingsChangedEvent
@@ -65,13 +66,29 @@ module EE
             to: ::ContainerRegistry::ImagePushedEvent,
             delay: 1.minute,
             if: ->(event) { ::AppSec::ContainerScanning::ScanImageWorker.dispatch?(event) }
+          store.subscribe ::GitlabSubscriptions::MemberManagement::ApplyPendingMemberApprovalsWorker,
+            to: ::Members::MembershipModifiedByAdminEvent,
+            if: ->(_) {
+              ::Gitlab::CurrentSettings.enable_member_promotion_management? &&
+                ::Feature.enabled?(:member_promotion_management, :instance, type: :beta)
+            }
 
           register_threat_insights_subscribers(store)
+          register_security_policy_subscribers(store)
 
           subscribe_to_epic_events(store)
           subscribe_to_external_issue_links_events(store)
           subscribe_to_work_item_events(store)
           subscribe_to_milestone_events(store)
+          subscribe_to_zoekt_events(store)
+          subscribe_to_users_activity_events(store)
+          subscribe_to_merge_events(store)
+        end
+
+        def register_security_policy_subscribers(store)
+          store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyCreatedEvent
+          store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyDeletedEvent
+          store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyUpdatedEvent
         end
 
         def register_threat_insights_subscribers(store)
@@ -99,16 +116,10 @@ module EE
 
         def subscribe_to_external_issue_links_events(store)
           store.subscribe ::VulnerabilityExternalIssueLinks::UpdateVulnerabilityRead,
-            to: ::Vulnerabilities::LinkToExternalIssueTrackerCreated,
-            if: ->(event) {
-                  ::Feature.enabled?(:handle_vulnerability_external_issue_link_via_events, event.project)
-                }
+            to: ::Vulnerabilities::LinkToExternalIssueTrackerCreated
 
           store.subscribe ::VulnerabilityExternalIssueLinks::UpdateVulnerabilityRead,
-            to: ::Vulnerabilities::LinkToExternalIssueTrackerRemoved,
-            if: ->(event) {
-                  ::Feature.enabled?(:handle_vulnerability_external_issue_link_via_events, event.project)
-                }
+            to: ::Vulnerabilities::LinkToExternalIssueTrackerRemoved
         end
 
         def subscribe_to_work_item_events(store)
@@ -152,6 +163,55 @@ module EE
             to: ::Milestones::MilestoneUpdatedEvent,
             if: ->(event) {
               ::WorkItems::RolledupDates::UpdateMilestoneRelatedWorkItemDatesEventHandler.can_handle?(event)
+            }
+        end
+
+        def subscribe_to_zoekt_events(store)
+          store.subscribe ::Search::Zoekt::OrphanedIndexEventWorker,
+            to: ::Search::Zoekt::OrphanedIndexEvent
+
+          store.subscribe ::Search::Zoekt::IndexMarkedAsToDeleteEventWorker,
+            to: ::Search::Zoekt::IndexMarkedAsToDeleteEvent
+
+          store.subscribe ::Search::Zoekt::OrphanedRepoEventWorker,
+            to: ::Search::Zoekt::OrphanedRepoEvent
+
+          store.subscribe ::Search::Zoekt::RepoMarkedAsToDeleteEventWorker,
+            to: ::Search::Zoekt::RepoMarkedAsToDeleteEvent
+
+          store.subscribe ::Search::Zoekt::IndexOverWatermarkEventWorker,
+            to: ::Search::Zoekt::IndexOverWatermarkEvent
+
+          store.subscribe ::Search::Zoekt::InitialIndexingEventWorker,
+            to: ::Search::Zoekt::InitialIndexingEvent
+
+          store.subscribe ::Search::Zoekt::UpdateIndexUsedBytesWorker,
+            to: ::Search::Zoekt::TaskSucceededEvent
+
+          store.subscribe ::Search::Zoekt::LostNodeEventWorker,
+            to: ::Search::Zoekt::LostNodeEvent
+        end
+
+        def subscribe_to_users_activity_events(store)
+          store.subscribe ::GitlabSubscriptions::Members::RecordLastActivityWorker,
+            to: ::Users::ActivityEvent,
+            if: ->(event) {
+              namespace_id = event.data[:namespace_id]
+              actor = ::Namespace.actor_from_id(namespace_id)
+              ::Feature.enabled?(:track_member_activity, actor) &&
+                !GitlabSubscriptions::Members::ActivityService.lease_taken?(
+                  namespace_id, event.data[:user_id]
+                )
+            }
+        end
+
+        def subscribe_to_merge_events(store)
+          store.subscribe ::MergeRequests::ProcessMergeAuditEventWorker,
+            to: ::MergeRequests::MergedEvent,
+            if: ->(event) {
+              mr = ::MergeRequest.find_by_id(event.data[:merge_request_id])
+              actor = ::Project.actor_from_id(mr&.project)
+              ::Feature.enabled? :ff_compliance_audit_mr_merge, actor
             }
         end
       end

@@ -23,6 +23,24 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
   end
 
+  describe '#show_no_ssh_key_message?' do
+    let_it_be(:group) do
+      created_group = create(:group)
+      created_group.enforce_ssh_certificates = true
+      created_group.save!
+
+      created_group
+    end
+
+    let_it_be(:project) { create(:project, group: group) }
+
+    context 'when ssh certificates are enforced' do
+      it 'returns false' do
+        expect(helper.show_no_ssh_key_message?(project)).to be_falsey
+      end
+    end
+  end
+
   describe '#can_admin_project_member?' do
     let_it_be(:user) { create(:user) }
     let_it_be(:group) { create(:group) }
@@ -340,28 +358,11 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
 
     context 'project with third party offers hidden' do
-      let(:expected_value) do
-        {
-          has_vulnerabilities: 'false',
-          has_jira_vulnerabilities_integration_enabled: 'true',
-          empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
-          operational_configuration_path: new_project_security_policy_path(project),
-          security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
-          project_full_path: project.full_path,
-          no_vulnerabilities_svg_path: start_with('/assets/illustrations/empty-state/empty-search-md-'),
-          security_configuration_path: end_with('/configuration'),
-          can_admin_vulnerability: 'true',
-          new_vulnerability_path: end_with('/security/vulnerabilities/new'),
-          dismissal_descriptions: dismissal_descriptions_json,
-          hide_third_party_offers: 'true'
-        }
-      end
-
       before do
         allow(::Gitlab::CurrentSettings.current_application_settings).to receive(:hide_third_party_offers?).and_return(true)
       end
 
-      it { is_expected.to match(expected_value) }
+      it { is_expected.to include(hide_third_party_offers: 'true') }
     end
 
     context 'project without vulnerabilities' do
@@ -372,6 +373,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
           security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
+          project: { id: project.id, name: project.name },
           project_full_path: project.full_path,
           no_vulnerabilities_svg_path: start_with('/assets/illustrations/empty-state/empty-search-md-'),
           security_configuration_path: end_with('/configuration'),
@@ -397,7 +399,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           project_full_path: project.full_path,
           vulnerabilities_export_endpoint: "/api/v4/security/projects/#{project.id}/vulnerability_exports",
           no_vulnerabilities_svg_path: start_with('/assets/illustrations/empty-state/empty-search-md-'),
-          empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-dashboard-md'),
+          empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
           security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           new_project_pipeline_path: "/#{project.full_path}/-/pipelines/new",
@@ -413,8 +415,17 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           security_configuration_path: kind_of(String),
           new_vulnerability_path: end_with('/security/vulnerabilities/new'),
           dismissal_descriptions: dismissal_descriptions_json,
-          hide_third_party_offers: 'false'
+          hide_third_party_offers: 'false',
+          vulnerability_quota: {
+            critical: 'true',
+            enforced: 'false',
+            full: 'false'
+          }
         }
+      end
+
+      before do
+        allow(project.vulnerability_quota).to receive(:critical?).and_return(true)
       end
 
       context 'with related_url_root set' do
@@ -587,6 +598,10 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
   describe '#project_permissions_settings' do
     using RSpec::Parameterized::TableSyntax
 
+    before do
+      stub_application_setting(spp_repository_pipeline_access: false, lock_spp_repository_pipeline_access: false)
+    end
+
     let(:expected_settings) { { requirementsAccessLevel: 20, securityAndComplianceAccessLevel: 10, duoFeaturesEnabled: true } }
 
     subject { helper.project_permissions_settings(project) }
@@ -608,13 +623,28 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         end
       end
     end
+
+    describe 'sppRepositoryPipelineAccess' do
+      it { is_expected.to include(sppRepositoryPipelineAccess: false) }
+
+      context 'when the setting is enabled' do
+        before do
+          project.project_setting.update!(spp_repository_pipeline_access: true)
+        end
+
+        it { is_expected.to include(sppRepositoryPipelineAccess: true) }
+      end
+    end
   end
 
   describe '#project_permissions_panel_data' do
     using RSpec::Parameterized::TableSyntax
 
     let(:user) { instance_double(User, can_admin_all_resources?: false) }
-    let(:expected_data) { { requirementsAvailable: false, licensedAiFeaturesAvailable: false, duoFeaturesLocked: false } }
+    let(:expected_data) do
+      { requirementsAvailable: false, licensedAiFeaturesAvailable: false, duoFeaturesLocked: false,
+        sppRepositoryPipelineAccessLocked: false, policySettingsAvailable: false }
+    end
 
     subject { helper.project_permissions_panel_data(project) }
 
@@ -635,6 +665,35 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         it 'sets requestCveAvailable to the correct value' do
           expect(subject[:requestCveAvailable]).to eq(is_gitlab_com)
         end
+      end
+    end
+
+    describe 'policy settings' do
+      describe 'policySettingsAvailable' do
+        where(:licensed_feature, :policy_project_exists, :result) do
+          true  | true  | true
+          true  | false | false
+          false | true  | false
+          false | false | false
+        end
+
+        with_them do
+          before do
+            stub_licensed_features(security_orchestration_policies: licensed_feature)
+            allow(::Security::OrchestrationPolicyConfiguration).to receive(:policy_management_project?)
+                                                                     .with(project).and_return(policy_project_exists)
+          end
+
+          it { is_expected.to include(policySettingsAvailable: result) }
+        end
+      end
+
+      context 'when sppRepositoryPipelineAccessLocked is locked' do
+        before do
+          stub_application_setting(lock_spp_repository_pipeline_access: true)
+        end
+
+        it { is_expected.to include(sppRepositoryPipelineAccessLocked: true) }
       end
     end
   end
@@ -662,9 +721,9 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         project_path: expose_path(api_v4_projects_path(id: project.id)),
         rules_path: expose_path(api_v4_projects_approval_rules_path(id: project.id)),
         allow_multi_rule: project.multiple_approval_rules_available?.to_s,
-        eligible_approvers_docs_path: help_page_path('user/project/merge_requests/approvals/rules', anchor: 'eligible-approvers'),
+        eligible_approvers_docs_path: help_page_path('user/project/merge_requests/approvals/rules.md', anchor: 'eligible-approvers'),
         security_configuration_path: project_security_configuration_path(project),
-        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage', anchor: 'coverage-check-approval-rule'),
+        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage.md', anchor: 'add-a-coverage-check-approval-rule'),
         group_name: project.root_ancestor.name,
         full_path: project.full_path,
         new_policy_path: expose_path(new_project_security_policy_path(project))

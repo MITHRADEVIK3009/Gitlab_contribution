@@ -41,7 +41,7 @@ To configure access:
 - In the agent configuration file, define a `user_access` keyword with the following parameters:
 
   - `projects`: A list of projects whose members should have access. You can authorize up to 500 projects.
-  - `groups`: A list of groups whose members should have access. You can authorize up to 500 projects.
+  - `groups`: A list of groups whose members should have access. You can authorize up to 500 groups. It grants access to the group and all its descendants.
   - `access_as`: Required. For plain access, the value is `{ agent: {...} }`.
 
 After you configure access, requests are forwarded to the API server using
@@ -100,8 +100,7 @@ The installed `agentk` impersonates the given users as follows:
   - `agent.gitlab.com/id`: The agent ID.
   - `agent.gitlab.com/username`: The username of the GitLab user.
   - `agent.gitlab.com/config_project_id`: The agent configuration project ID.
-  - `agent.gitlab.com/access_type`: One of `personal_access_token`,
-    `oidc_id_token`, or `session_cookie`.
+  - `agent.gitlab.com/access_type`: One of `personal_access_token` or `session_cookie`. Ultimate only.
 
 Only projects and groups directly listed in the under `user_access` in the configuration
 file are impersonated. For example:
@@ -250,9 +249,9 @@ You can configure access to a Kubernetes cluster using a long-lived personal acc
 
 1. Check that the configuration works:
 
-    ```shell
-    kubectl get nodes
-    ```
+   ```shell
+   kubectl get nodes
+   ```
 
 The configured user can access your cluster with the Kubernetes API.
 

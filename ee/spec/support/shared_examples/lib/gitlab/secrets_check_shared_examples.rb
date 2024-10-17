@@ -27,7 +27,7 @@ RSpec.shared_examples 'scan passed' do
     it 'lists all blobs of a repository' do
       expect(repository).to receive(:list_all_blobs)
         .with(
-          bytes_limit: Gitlab::Checks::SecretsCheck::BLOB_BYTES_LIMIT + 1,
+          bytes_limit: Gitlab::Checks::SecretsCheck::PAYLOAD_BYTES_LIMIT + 1,
           dynamic_timeout: kind_of(Float),
           ignore_alternate_object_directories: true
         )
@@ -67,7 +67,7 @@ RSpec.shared_examples 'scan passed' do
       expect(repository).to receive(:list_blobs)
         .with(
           ['--not', '--all', '--not'] + changes.pluck(:newrev),
-          bytes_limit: Gitlab::Checks::SecretsCheck::BLOB_BYTES_LIMIT + 1,
+          bytes_limit: Gitlab::Checks::SecretsCheck::PAYLOAD_BYTES_LIMIT + 1,
           with_paths: false,
           dynamic_timeout: kind_of(Float)
         )
@@ -88,7 +88,8 @@ RSpec.shared_examples 'scan passed' do
       expect(instance).to receive(:secrets_scan)
         .with(
           [new_blob],
-          timeout: kind_of(Float)
+          timeout: kind_of(Float),
+          exclusions: kind_of(Hash)
         )
         .once
         .and_return(passed_scan_response)
@@ -144,7 +145,7 @@ RSpec.shared_examples 'scan detected secrets' do
     it 'lists all blobs of a repository' do
       expect(repository).to receive(:list_all_blobs)
         .with(
-          bytes_limit: Gitlab::Checks::SecretsCheck::BLOB_BYTES_LIMIT + 1,
+          bytes_limit: Gitlab::Checks::SecretsCheck::PAYLOAD_BYTES_LIMIT + 1,
           dynamic_timeout: kind_of(Float),
           ignore_alternate_object_directories: true
         )
@@ -184,7 +185,7 @@ RSpec.shared_examples 'scan detected secrets' do
       expect(repository).to receive(:list_blobs)
         .with(
           ['--not', '--all', '--not'] + changes.pluck(:newrev),
-          bytes_limit: Gitlab::Checks::SecretsCheck::BLOB_BYTES_LIMIT + 1,
+          bytes_limit: Gitlab::Checks::SecretsCheck::PAYLOAD_BYTES_LIMIT + 1,
           with_paths: false,
           dynamic_timeout: kind_of(Float)
         )
@@ -205,7 +206,8 @@ RSpec.shared_examples 'scan detected secrets' do
       expect(instance).to receive(:secrets_scan)
         .with(
           [new_blob],
-          timeout: kind_of(Float)
+          timeout: kind_of(Float),
+          exclusions: kind_of(Hash)
         )
         .once
         .and_return(successful_scan_response)
@@ -375,7 +377,8 @@ RSpec.shared_examples 'scan detected secrets' do
         expect(instance).to receive(:secrets_scan)
           .with(
             [new_blob],
-            timeout: kind_of(Float)
+            timeout: kind_of(Float),
+            exclusions: kind_of(Hash)
           )
           .once
           .and_return(successful_with_multiple_findings_scan_response)
@@ -444,10 +447,13 @@ RSpec.shared_examples 'scan detected secrets' do
     end
 
     let(:commits) do
-      [
-        Gitlab::Git::Commit.find(repository, new_commit),
-        Gitlab::Git::Commit.find(repository, commit_with_same_blob)
-      ]
+      Commit.decorate(
+        [
+          Gitlab::Git::Commit.find(repository, new_commit),
+          Gitlab::Git::Commit.find(repository, commit_with_same_blob)
+        ],
+        project
+      )
     end
 
     let(:successful_with_same_blob_in_multiple_commits_scan_response) do
@@ -483,7 +489,8 @@ RSpec.shared_examples 'scan detected secrets' do
         expect(instance).to receive(:secrets_scan)
           .with(
             [new_blob],
-            timeout: kind_of(Float)
+            timeout: kind_of(Float),
+            exclusions: kind_of(Hash)
           )
           .once
           .and_return(successful_with_same_blob_in_multiple_commits_scan_response)
@@ -520,7 +527,7 @@ RSpec.shared_examples 'scan detected secrets' do
 
   context 'when a blob has multiple secrets on the same line' do
     let_it_be(:new_commit) do
-      create_commit('.env' => "SECRET=glpat-JUST20LETTERSANDNUMB;TOKEN=GR1348941JUST20LETTERSANDNUMB") # gitleaks:allow)
+      create_commit('.env' => "SECRET=glpat-JUST20LETTERSANDNUMB;TOKEN=GR1348941JUST20LETTERSANDNUMB") # gitleaks:allow
     end
 
     let(:new_blob_reference) { '13a31e7c93bbe8781f341e24e8ef26ef717d0da2' }
@@ -555,7 +562,8 @@ RSpec.shared_examples 'scan detected secrets' do
         expect(instance).to receive(:secrets_scan)
           .with(
             [new_blob],
-            timeout: kind_of(Float)
+            timeout: kind_of(Float),
+            exclusions: kind_of(Hash)
           )
           .once
           .and_return(successful_with_multiple_findings_on_same_line_scan_response)
@@ -616,7 +624,8 @@ RSpec.shared_examples 'scan detected secrets' do
         expect(instance).to receive(:secrets_scan)
           .with(
             array_including(new_blob, new_blob2),
-            timeout: kind_of(Float)
+            timeout: kind_of(Float),
+            exclusions: kind_of(Hash)
           )
           .once.and_call_original do |*args|
             expect(instance.secrets_scan(*args)).to eq(successful_with_multiple_files_findings_scan_response)
@@ -652,7 +661,8 @@ RSpec.shared_examples 'scan detected secrets' do
         allow(instance).to receive(:secrets_scan)
           .with(
             [new_blob],
-            timeout: kind_of(Float)
+            timeout: kind_of(Float),
+            exclusions: kind_of(Hash)
           )
           .once
           .and_return(successful_scan_response)
@@ -684,7 +694,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
         ),
         Gitlab::SecretDetection::Finding.new(
           timed_out_blob_reference,
-          Gitlab::SecretDetection::Status::BLOB_TIMEOUT
+          Gitlab::SecretDetection::Status::PAYLOAD_TIMEOUT
         ),
         Gitlab::SecretDetection::Finding.new(
           failed_to_scan_blob_reference,
@@ -732,7 +742,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
     it 'lists all blobs of a repository' do
       expect(repository).to receive(:list_all_blobs)
         .with(
-          bytes_limit: Gitlab::Checks::SecretsCheck::BLOB_BYTES_LIMIT + 1,
+          bytes_limit: Gitlab::Checks::SecretsCheck::PAYLOAD_BYTES_LIMIT + 1,
           dynamic_timeout: kind_of(Float),
           ignore_alternate_object_directories: true
         )
@@ -746,7 +756,8 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
         expect(instance).to receive(:secrets_scan)
           .with(
             array_including(new_blob, timed_out_blob, failed_to_scan_blob),
-            timeout: kind_of(Float)
+            timeout: kind_of(Float),
+            exclusions: kind_of(Hash)
           )
           .and_return(successful_scan_with_errors_response)
       end
@@ -776,7 +787,8 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
         expect(instance).to receive(:secrets_scan)
           .with(
             array_including(new_blob, timed_out_blob, failed_to_scan_blob),
-            timeout: kind_of(Float)
+            timeout: kind_of(Float),
+            exclusions: kind_of(Hash)
           )
           .and_return(successful_scan_with_errors_response)
       end
@@ -794,7 +806,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
       expect(repository).to receive(:list_blobs)
         .with(
           ['--not', '--all', '--not'] + changes.pluck(:newrev),
-          bytes_limit: Gitlab::Checks::SecretsCheck::BLOB_BYTES_LIMIT + 1,
+          bytes_limit: Gitlab::Checks::SecretsCheck::PAYLOAD_BYTES_LIMIT + 1,
           with_paths: false,
           dynamic_timeout: kind_of(Float)
         )
@@ -808,7 +820,8 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
         expect(instance).to receive(:secrets_scan)
           .with(
             array_including(new_blob, timed_out_blob, failed_to_scan_blob),
-            timeout: kind_of(Float)
+            timeout: kind_of(Float),
+            exclusions: kind_of(Hash)
           )
           .and_return(successful_scan_with_errors_response)
       end
@@ -826,7 +839,8 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
       expect(instance).to receive(:secrets_scan)
         .with(
           array_including(new_blob, timed_out_blob, failed_to_scan_blob),
-          timeout: kind_of(Float)
+          timeout: kind_of(Float),
+          exclusions: kind_of(Hash)
         )
         .once
         .and_return(successful_scan_with_errors_response)
@@ -863,7 +877,8 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
       expect(instance).to receive(:secrets_scan)
         .with(
           array_including(new_blob, timed_out_blob, failed_to_scan_blob),
-          timeout: kind_of(Float)
+          timeout: kind_of(Float),
+          exclusions: kind_of(Hash)
         )
         .once
         .and_return(successful_scan_with_errors_response)
@@ -934,7 +949,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
           ),
           Gitlab::SecretDetection::Finding.new(
             timed_out_blob_reference,
-            Gitlab::SecretDetection::Status::BLOB_TIMEOUT
+            Gitlab::SecretDetection::Status::PAYLOAD_TIMEOUT
           ),
           Gitlab::SecretDetection::Finding.new(
             failed_to_scan_blob_reference,
@@ -949,7 +964,8 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
         expect(instance).to receive(:secrets_scan)
           .with(
             array_including(new_blob, timed_out_blob, failed_to_scan_blob),
-            timeout: kind_of(Float)
+            timeout: kind_of(Float),
+            exclusions: kind_of(Hash)
           )
           .once
           .and_return(successful_scan_with_multiple_findings_and_errors_response)
@@ -1109,7 +1125,8 @@ RSpec.shared_examples 'scan skipped when a commit has special bypass flag' do
 
   it 'creates an audit event' do
     expect { subject.validate! }.to change { AuditEvent.count }.by(1)
-    expect(AuditEvent.last.details[:custom_message]).to eq("Secret push protection skipped via commit message")
+    expect(AuditEvent.last.details[:custom_message])
+      .to eq("Secret push protection skipped via commit message on branch master")
   end
 
   it_behaves_like 'internal event tracking' do
@@ -1134,6 +1151,8 @@ RSpec.shared_examples 'scan skipped when secret_push_protection.skip_all push op
       push_options: Gitlab::PushOptions.new(["secret_push_protection.skip_all"])
     )
   end
+
+  subject(:secrets_check) { described_class.new(changes_access) }
 
   let_it_be(:new_commit) do
     create_commit(
@@ -1164,7 +1183,8 @@ RSpec.shared_examples 'scan skipped when secret_push_protection.skip_all push op
 
   it 'creates an audit event' do
     expect { subject.validate! }.to change { AuditEvent.count }.by(1)
-    expect(AuditEvent.last.details[:custom_message]).to eq("Secret push protection skipped via push option")
+    expect(AuditEvent.last.details[:custom_message])
+      .to eq("Secret push protection skipped via push option on branch master")
   end
 
   it_behaves_like 'internal event tracking' do
@@ -1173,5 +1193,260 @@ RSpec.shared_examples 'scan skipped when secret_push_protection.skip_all push op
     let(:label) { "push option" }
     let(:category) { described_class.name }
     subject { super().validate! }
+  end
+end
+
+RSpec.shared_examples 'scan discarded secrets because they match exclusions' do
+  include_context 'secrets check context'
+
+  context 'when exclusion is based on matching a file path' do
+    context 'with exactly maximum numer of path exclusions allowed' do
+      let_it_be(:commit_with_excluded_file_paths) do
+        create_commit(
+          'file-exclusion-1.rb' => 'KEY=glpat-JUST20LETTERSANDNUMB', # gitleaks:allow
+          'file-exclusion-2-skipped.rb' => 'TOKEN=glpat-JUST20LETTERSANDNUMB' # gitleaks:allow
+        )
+      end
+
+      let(:changes) do
+        [
+          { oldrev: initial_commit, newrev: commit_with_excluded_file_paths, ref: 'refs/heads/master' }
+        ]
+      end
+
+      before do
+        stub_const('::Security::ProjectSecurityExclusion::MAX_PATH_EXCLUSIONS_PER_PROJECT', 1)
+
+        create(:project_security_exclusion, :active, :with_path, project: project, value: "file-exclusion-1.rb")
+      end
+
+      it 'excludes secrets matching file paths up to the maximum allowed' do
+        expect(secret_detection_logger).to receive(:info)
+          .once
+          .with(message: log_messages[:found_secrets])
+
+        expect { secrets_check.validate! }.to raise_error do |error|
+          expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
+          expect(error.message).to include(
+            log_messages[:found_secrets],
+            finding_message(
+              commit_with_excluded_file_paths,
+              'file-exclusion-2-skipped.rb',
+              1,
+              'GitLab Personal Access Token'
+            ),
+            log_messages[:found_secrets_post_message],
+            found_secrets_docs_link
+          )
+        end
+      end
+    end
+
+    context 'with less than or equal to the path exclusions limit' do
+      let_it_be(:commit_with_excluded_file_paths) do
+        create_commit(
+          # We support specifying a certain file path, e.g. `file-exclusion-1.txt`.
+          'file-exclusion-1.txt' => 'SECRET=glpat-JUST20LETTERSANDNUMB', # gitleaks:allow
+
+          # We also support simple globbing, e.g. `spec/**/*.rb`, so we try to ensure as many as possible are matched.
+          'spec/file-exclusion-2.rb' => 'KEY=glpat-JUST20LETTERSANDNUMB', # gitleaks:allow
+          'spec/fixtures/file-exclusion-3.rb' => 'PASS=glpat-JUST20LETTERSANDNUMB', # gitleaks:allow
+          'spec/fixtures/reports/file-exclusion-4.rb' => 'KEY=glpat-JUST20LETTERSANDNUMB' # gitleaks:allow
+        )
+      end
+
+      let_it_be(:commit_with_not_excluded_file_path) do
+        create_commit('file-exclusion-4.txt' => 'TOKEN=glrt-JUST20LETTERSANDNUMB') # gitleaks:allow
+      end
+
+      let(:changes) do
+        [
+          { oldrev: initial_commit, newrev: commit_with_excluded_file_paths, ref: 'refs/heads/master' },
+          { oldrev: initial_commit, newrev: commit_with_not_excluded_file_path, ref: 'refs/heads/master' }
+        ]
+      end
+
+      before do
+        create(
+          :project_security_exclusion,
+          :active,
+          :with_path,
+          project: project,
+          value: 'file-exclusion-1.txt'
+        )
+
+        create(
+          :project_security_exclusion,
+          :active,
+          :with_path,
+          project: project,
+          value: 'spec/**/*.rb'
+        )
+      end
+
+      it 'excludes secrets matching file paths from findings' do
+        expect(secret_detection_logger).to receive(:info)
+          .once
+          .with(message: log_messages[:found_secrets])
+
+        expect { secrets_check.validate! }.to raise_error do |error|
+          expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
+          expect(error.message).to include(
+            log_messages[:found_secrets],
+            finding_message(
+              commit_with_not_excluded_file_path,
+              'file-exclusion-4.txt',
+              1,
+              'GitLab Runner Authentication Token'
+            ),
+            log_messages[:found_secrets_post_message],
+            found_secrets_docs_link
+          )
+        end
+      end
+    end
+  end
+
+  context 'when exclusion is based on matching a rule from default ruleset' do
+    let_it_be(:commit_with_excluded_rule) do
+      create_commit('rule-exclusion-1.txt' => 'SECRET=glpat-JUST20LETTERSANDNUMB') # gitleaks:allow
+    end
+
+    let_it_be(:commit_with_not_excluded_rule) do
+      create_commit('rule-exclusion-2.txt' => 'TOKEN=glrt-JUST20LETTERSANDNUMB') # gitleaks:allow
+    end
+
+    let(:changes) do
+      [
+        { oldrev: initial_commit, newrev: commit_with_excluded_rule, ref: 'refs/heads/master' },
+        { oldrev: initial_commit, newrev: commit_with_not_excluded_rule, ref: 'refs/heads/master' }
+      ]
+    end
+
+    before do
+      create(:project_security_exclusion, :active, :with_rule, project: project)
+    end
+
+    it 'excludes secrets matching rule from findings' do
+      expect(secret_detection_logger).to receive(:info)
+        .once
+        .with(message: log_messages[:found_secrets])
+
+      expect { secrets_check.validate! }.to raise_error do |error|
+        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
+        expect(error.message).to include(
+          log_messages[:found_secrets],
+          finding_message(
+            commit_with_not_excluded_rule,
+            'rule-exclusion-2.txt',
+            1,
+            'GitLab Runner Authentication Token'
+          ),
+          log_messages[:found_secrets_post_message],
+          found_secrets_docs_link
+        )
+      end
+    end
+  end
+
+  context 'when exclusion is based on matching a raw value or string' do
+    let_it_be(:commit_with_excluded_value) do
+      create_commit('raw-value-exclusion-1.txt' => 'SECRET=glpat-01234567890123456789') # gitleaks:allow
+    end
+
+    let_it_be(:commit_with_not_excluded_value) do
+      create_commit('raw-value-exclusion-2.txt' => 'TOKEN=glpat-JUST20LETTERSANDNUMB') # gitleaks:allow
+    end
+
+    let(:changes) do
+      [
+        { oldrev: initial_commit, newrev: commit_with_excluded_value, ref: 'refs/heads/master' },
+        { oldrev: initial_commit, newrev: commit_with_not_excluded_value, ref: 'refs/heads/master' }
+      ]
+    end
+
+    before do
+      create(
+        :project_security_exclusion,
+        :active,
+        :with_raw_value,
+        project: project,
+        value: 'glpat-01234567890123456789' # gitleaks:allow
+      )
+    end
+
+    it 'excludes secrets matching raw value from findings' do
+      expect(secret_detection_logger).to receive(:info)
+        .once
+        .with(message: log_messages[:found_secrets])
+
+      expect { secrets_check.validate! }.to raise_error do |error|
+        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
+        expect(error.message).to include(
+          log_messages[:found_secrets],
+          finding_message(
+            commit_with_not_excluded_value,
+            'raw-value-exclusion-2.txt',
+            1,
+            'GitLab Personal Access Token'
+          ),
+          log_messages[:found_secrets_post_message],
+          found_secrets_docs_link
+        )
+      end
+    end
+  end
+end
+
+# TODO: remove this shared example when `secret_detection_project_level_exclusions` feature flag is removed.
+RSpec.shared_examples 'scan does not discard excluded secrets' do
+  include_context 'secrets check context'
+
+  context 'with any type of exclusion' do
+    let_it_be(:commit_with_excluded_rule) do
+      create_commit('ff-disabled-exclusion-1.txt' => 'SECRET=glpat-JUST20LETTERSANDNUMB') # gitleaks:allow
+    end
+
+    let_it_be(:commit_with_not_excluded_rule) do
+      create_commit('ff-disabled-exclusion-2.txt' => 'TOKEN=glrt-JUST20LETTERSANDNUMB') # gitleaks:allow
+    end
+
+    let(:changes) do
+      [
+        { oldrev: initial_commit, newrev: commit_with_excluded_rule, ref: 'refs/heads/master' },
+        { oldrev: initial_commit, newrev: commit_with_not_excluded_rule, ref: 'refs/heads/master' }
+      ]
+    end
+
+    before do
+      create(:project_security_exclusion, :active, :with_rule, project: project)
+    end
+
+    it 'does not exclude secrets matching the rule from findings' do
+      expect(secret_detection_logger).to receive(:info)
+        .once
+        .with(message: log_messages[:found_secrets])
+
+      expect { secrets_check.validate! }.to raise_error do |error|
+        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
+        expect(error.message).to include(
+          log_messages[:found_secrets],
+          finding_message(
+            commit_with_excluded_rule,
+            'ff-disabled-exclusion-1.txt',
+            1,
+            'GitLab Personal Access Token'
+          ),
+          finding_message(
+            commit_with_not_excluded_rule,
+            'ff-disabled-exclusion-2.txt',
+            1,
+            'GitLab Runner Authentication Token'
+          ),
+          log_messages[:found_secrets_post_message],
+          found_secrets_docs_link
+        )
+      end
+    end
   end
 end

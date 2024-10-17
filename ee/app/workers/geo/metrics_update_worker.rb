@@ -5,7 +5,8 @@ module Geo
     include ApplicationWorker
 
     idempotent!
-    data_consistency :always
+    worker_has_external_dependencies!
+    data_consistency :sticky
     deduplicate :until_executed, ttl: 20.minutes
 
     include Gitlab::Geo::LogHelpers
@@ -17,6 +18,8 @@ module Geo
     feature_category :geo_replication
 
     def perform
+      return unless Feature.enabled?(:geo_metrics_update_worker, type: :ops) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- Metrics collection is instance wide
+
       Geo::MetricsUpdateService.new.execute
     end
   end

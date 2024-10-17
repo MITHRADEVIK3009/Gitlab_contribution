@@ -10,6 +10,7 @@ import ReportItem from '~/ci/reports/components/report_item.vue';
 import ReportSection from '~/ci/reports/components/report_section.vue';
 import { LOADING, ERROR, SUCCESS } from '~/ci/reports/constants';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
+import SbomReportsErrorsAlert from 'ee/dependencies/components/sbom_reports_errors_alert.vue';
 import {
   allowedLicense,
   deniedLicense,
@@ -26,7 +27,6 @@ describe('License Report MR Widget', () => {
 
   const defaultState = {
     managedLicenses: [allowedLicense, deniedLicense],
-    currentLicenseInModal: licenseReportMock[0],
     isLoadingManagedLicenses: true,
   };
 
@@ -58,13 +58,13 @@ describe('License Report MR Widget', () => {
     fullReportPath: `${TEST_HOST}/path/to/the/full/report`,
     apiUrl,
     licenseComplianceDocsPath,
+    sbomReportsErrors: [],
   };
 
   const defaultActions = {
     setAPISettings: () => {},
     fetchManagedLicenses: () => {},
     fetchParsedLicenseReport: () => {},
-    fetchLicenseCheckApprovalRule: () => {},
   };
 
   const mountComponent = ({
@@ -384,7 +384,6 @@ describe('License Report MR Widget', () => {
     const actions = {
       setAPISettings: jest.fn(),
       fetchParsedLicenseReport: jest.fn(),
-      fetchLicenseCheckApprovalRule: jest.fn(),
     };
     mountComponent({ actions });
 
@@ -396,11 +395,6 @@ describe('License Report MR Widget', () => {
     });
 
     expect(actions.fetchParsedLicenseReport).toHaveBeenCalledWith(expect.any(Object), undefined);
-
-    expect(actions.fetchLicenseCheckApprovalRule).toHaveBeenCalledWith(
-      expect.any(Object),
-      undefined,
-    );
   });
 
   describe('approval status', () => {
@@ -428,6 +422,19 @@ describe('License Report MR Widget', () => {
 
       expect(findLicenseComplianceHelpLink().exists()).toBe(true);
       expect(licenseComplianceHelpLink.attributes('href')).toBe(licenseComplianceDocsPath);
+    });
+  });
+
+  describe('given SBOM report errors are present', () => {
+    const sbomErrors = [['Invalid SBOM report']];
+
+    it('passes the correct props to the sbom-report-errort alert', () => {
+      const props = { ...defaultProps, sbomReportsErrors: sbomErrors };
+      mountComponent({ props });
+
+      const componentWrapper = wrapper.findComponent(SbomReportsErrorsAlert);
+      expect(componentWrapper.exists()).toBe(true);
+      expect(componentWrapper.props('errors')).toEqual(sbomErrors);
     });
   });
 });

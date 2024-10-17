@@ -9,7 +9,7 @@ import {
   UNKNOWN,
   SEVERITY_COUNT_LIMIT,
 } from 'ee/vulnerabilities/constants';
-import { s__ } from '~/locale';
+import { s__, sprintf } from '~/locale';
 import { SEVERITY_CLASS_NAME_MAP } from './constants';
 
 export default {
@@ -36,7 +36,13 @@ export default {
       type: Object,
       required: true,
       validator: (highlights) =>
-        [CRITICAL, HIGH].every((requiredField) => Number.isInteger(highlights[requiredField])),
+        [CRITICAL, HIGH].every((requiredField) => {
+          if (typeof highlights[requiredField] === 'undefined') {
+            return true;
+          }
+
+          return Number.isInteger(highlights[requiredField]);
+        }),
     },
     capped: {
       type: Boolean,
@@ -77,7 +83,9 @@ export default {
   methods: {
     formattedCounts(count) {
       if (this.capped) {
-        return count > SEVERITY_COUNT_LIMIT ? `${SEVERITY_COUNT_LIMIT}+` : count;
+        return count > SEVERITY_COUNT_LIMIT
+          ? sprintf(s__('SecurityReports|%{count}+'), { count: SEVERITY_COUNT_LIMIT })
+          : count;
       }
 
       return count;
@@ -96,9 +104,13 @@ export default {
 
 <template>
   <div class="gl-text-sm">
-    <strong v-if="showSingleSeverity" :class="$options.cssClass[showSingleSeverity]">{{
-      formattedCounts(highlights[showSingleSeverity])
-    }}</strong>
+    <component
+      :is="component(highlights[showSingleSeverity])"
+      v-if="showSingleSeverity"
+      :class="$options.cssClass[showSingleSeverity]"
+      >{{ formattedCounts(highlights[showSingleSeverity]) }}
+      {{ n__('vulnerability', 'vulnerabilities', highlights[showSingleSeverity]) }}</component
+    >
     <gl-sprintf v-else :message="$options.i18n.highlights">
       <template #critical="{ content }"
         ><component

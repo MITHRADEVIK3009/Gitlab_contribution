@@ -52,6 +52,24 @@ module EE
       }
     end
 
+    override :sticky_header_data
+    def sticky_header_data(project, merge_request)
+      data = super
+
+      if ::Feature.enabled?(:mr_reports_tab, current_user, type: :wip)
+        data[:tabs].insert(data[:tabs].size - 1, ['reports', _('Reports'), reports_project_merge_request_path(project, merge_request), 0])
+      end
+
+      data
+    end
+
+    override :project_merge_requests_list_data
+    def project_merge_requests_list_data(project, current_user)
+      super.merge({
+        merge_trains_path: merge_trains_available?(project) && can?(current_user, :read_merge_train, project) ? project_merge_trains_path(project) : nil
+      })
+    end
+
     private
 
     def show_iv_alert_for_mr?(merge_request)

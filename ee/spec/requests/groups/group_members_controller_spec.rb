@@ -102,23 +102,10 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
 
       context 'with member_promotion management feature enabled' do
         context 'when user can admin group' do
-          it 'assigns @pending_promotion_members with the correct pending members' do
+          it 'assigns @pending_promotion_members_count with the correct pending members' do
             get_group_members
 
-            expect(assigns(:pending_promotion_members)).to match_array(pending_member_approvals)
-          end
-
-          context 'with pagination' do
-            let(:params) { { promotion_requests_page: 2 } }
-
-            it 'paginates @pending_promotion_members correctly' do
-              stub_const("EE::#{described_class}::MEMBER_PER_PAGE_LIMIT", 1)
-
-              get_group_members
-
-              expect(assigns(:pending_promotion_members).size).to eq(1)
-              expect(assigns(:pending_promotion_members)).to contain_exactly(pending_member_approvals.second)
-            end
+            expect(assigns(:pending_promotion_members_count)).to eq(2)
           end
         end
 
@@ -127,19 +114,19 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
             group.add_developer(user)
           end
 
-          it 'does not assigns @pending_promotion_members' do
+          it 'does not assigns @pending_promotion_members_count' do
             get_group_members
 
-            expect(assigns(:pending_promotion_members)).to eq(nil)
+            expect(assigns(:pending_promotion_members_count)).to eq(nil)
           end
         end
       end
 
       shared_examples "empty response" do
-        it 'assigns @pending_promotion_members be empty' do
+        it 'assigns @pending_promotion_members_count to be 0' do
           get_group_members
 
-          expect(assigns(:pending_promotion_members)).to be_empty
+          expect(assigns(:pending_promotion_members_count)).to eq(0)
         end
       end
 
@@ -359,6 +346,36 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
 
           expect(json_response['message']).to eq("The member's email address is not allowed for this group. Check with your administrator.")
         end
+      end
+    end
+
+    context 'with block seat overages enabled', :saas do
+      before do
+        create(:gitlab_subscription, :ultimate, namespace: group, seats: 1)
+        group.namespace_settings.update!(seat_control: :block_overages)
+      end
+
+      it 'rejects promoting a member if there is no billable seat available' do
+        member = group.add_guest(create(:user))
+        params = { group_member: { access_level: ::Gitlab::Access::DEVELOPER } }
+
+        put group_group_member_path(group_id: group, id: member.id), xhr: true, params: params
+
+        expect(response).to have_gitlab_http_status(:unprocessable_entity)
+        expect(json_response['message']).to eq('No seat available')
+        expect(member.reload.access_level).to eq(::Gitlab::Access::GUEST)
+      end
+
+      it 'promotes a member if there is a billable seat available' do
+        group.gitlab_subscription.update!(seats: 2)
+        member = group.add_guest(create(:user))
+        params = { group_member: { access_level: ::Gitlab::Access::DEVELOPER } }
+
+        put group_group_member_path(group_id: group, id: member.id), xhr: true, params: params
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response.keys).not_to include('message')
+        expect(member.reload.access_level).to eq(::Gitlab::Access::DEVELOPER)
       end
     end
   end

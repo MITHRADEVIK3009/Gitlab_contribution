@@ -66,6 +66,10 @@ module Gitlab
         def build_es_id(es_type:, target_id:)
           "#{es_type}_#{target_id}"
         end
+
+        def type_class(class_name)
+          [::Search::Elastic::Types, class_name].join('::').safe_constantize
+        end
       end
 
       def default_settings
@@ -148,7 +152,8 @@ module Gitlab
                   end
 
         classes.map do |class_name|
-          type_class(class_name) || ::Elastic::Latest::ApplicationClassProxy.new(class_name, use_separate_indices: true)
+          self.class.type_class(class_name) ||
+            ::Elastic::Latest::ApplicationClassProxy.new(class_name, use_separate_indices: true)
         end
       end
 
@@ -348,7 +353,7 @@ module Gitlab
       def klass_to_alias_name(klass:)
         return target_name if klass == Repository
 
-        proxy_klass = type_class(klass) || ::Elastic::Latest::ApplicationClassProxy.new(klass,
+        proxy_klass = self.class.type_class(klass) || ::Elastic::Latest::ApplicationClassProxy.new(klass,
           use_separate_indices: true)
         proxy_klass.index_name
       end
@@ -398,6 +403,21 @@ module Gitlab
         info = server_info
 
         distribution == :elasticsearch && info[:distribution] == 'elasticsearch' && info[:version].to_f >= 8
+      end
+
+      # Checks if the Elasticsearch/OpenSearch distribution and version match the specified requirements.
+      # @param distribution [Symbol]: The expected distribution (:elasticsearch or :opensearch)
+      # @param min_version [String]: The minimum required version (optional)
+      # Examples:
+      #   matching_distribution?(:opensearch)
+      #   matching_distribution?(:elasticsearch, min_version: '7.10.0')
+      def matching_distribution?(distribution, min_version: nil)
+        info = server_info
+        return false if info.empty?
+        return false unless info[:distribution] == distribution.to_s
+        return true unless min_version
+
+        Gitlab::VersionInfo.parse(info[:version]) >= Gitlab::VersionInfo.parse(min_version)
       end
 
       def create_index(index_name:, alias_name:, with_alias:, settings:, mappings:, options: {})
@@ -453,12 +473,6 @@ module Gitlab
           routing: route,
           body: { query: { bool: { filter: { term: { rid: "wiki_#{container_type.downcase}_#{container_id}" } } } } }
         }.compact)
-      end
-
-      private
-
-      def type_class(class_name)
-        [::Search::Elastic::Types, class_name].join('::').safe_constantize
       end
     end
   end

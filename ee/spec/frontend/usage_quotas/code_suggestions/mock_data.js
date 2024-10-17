@@ -18,17 +18,6 @@ export const noAssignedDuoProAddonData = {
     ],
   },
 };
-export const deprecatedNoAssignedDuoProAddonData = {
-  data: {
-    addOnPurchase: {
-      id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-      name: ADD_ON_CODE_SUGGESTIONS,
-      assignedQuantity: 0,
-      purchasedQuantity: 20,
-      __typename: 'AddOnPurchase',
-    },
-  },
-};
 
 export const noAssignedDuoEnterpriseAddonData = {
   data: {
@@ -41,17 +30,6 @@ export const noAssignedDuoEnterpriseAddonData = {
         __typename: 'AddOnPurchase',
       },
     ],
-  },
-};
-export const deprecatedNoAssignedDuoEnterpriseAddonData = {
-  data: {
-    addOnPurchase: {
-      id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-      name: ADD_ON_DUO_ENTERPRISE,
-      assignedQuantity: 0,
-      purchasedQuantity: 20,
-      __typename: 'AddOnPurchase',
-    },
   },
 };
 
@@ -81,11 +59,6 @@ export const noPurchasedAddonData = {
     addOnPurchases: [],
   },
 };
-export const deprecatedNoPurchasedAddonData = {
-  data: {
-    addOnPurchase: null,
-  },
-};
 
 export const purchasedAddonFuzzyData = {
   data: {
@@ -98,17 +71,6 @@ export const purchasedAddonFuzzyData = {
         __typename: 'AddOnPurchase',
       },
     ],
-  },
-};
-export const deprecatedPurchasedAddonFuzzyData = {
-  data: {
-    addOnPurchase: {
-      id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-      name: ADD_ON_CODE_SUGGESTIONS,
-      assignedQuantity: 0,
-      purchasedQuantity: null,
-      __typename: 'AddOnPurchase',
-    },
   },
 };
 
@@ -322,6 +284,7 @@ export const mockNoProjects = {
 export const mockProjects = {
   data: {
     group: {
+      id: 'gid://gitlab/Group/13',
       projects: {
         nodes: [
           {
@@ -355,11 +318,15 @@ export const MOCK_NETWORK_PROBES = {
       name: 'host_probe',
       success: true,
       message: 'customers.staging.gitlab.com reachable.',
+      details: {},
+      errors: [],
     },
     {
       name: 'host_probe',
       success: true,
       message: 'cloud.gitlab.com reachable.',
+      details: {},
+      errors: [],
     },
   ],
   error: [
@@ -367,11 +334,15 @@ export const MOCK_NETWORK_PROBES = {
       name: 'host_probe',
       success: false,
       message: 'customers.staging.gitlab.com is not reachable.',
+      details: {},
+      errors: [],
     },
     {
       name: 'host_probe',
       success: false,
       message: 'cloud.gitlab.com is not reachable.',
+      details: {},
+      errors: [],
     },
   ],
 };
@@ -382,11 +353,15 @@ export const MOCK_SYNCHRONIZATION_PROBES = {
       name: 'access_probe',
       success: true,
       message: 'Subscription can be synchronized.',
+      details: {},
+      errors: [],
     },
     {
       name: 'license_probe',
       success: true,
       message: 'Subscription synchronized successfully.',
+      details: {},
+      errors: [],
     },
   ],
   error: [
@@ -394,12 +369,16 @@ export const MOCK_SYNCHRONIZATION_PROBES = {
       name: 'access_probe',
       success: false,
       message: 'Subscription has not yet been synchronized. Synchronize your subscription.',
+      details: {},
+      errors: [],
     },
     {
       name: 'license_probe',
       success: false,
       message:
         'Subscription for this instance cannot be synchronized. Contact GitLab customer support to upgrade your license.',
+      details: {},
+      errors: [],
     },
   ],
 };
@@ -410,6 +389,8 @@ export const MOCK_SYSTEM_EXCHANGE_PROBES = {
       name: 'end_to_end_probe',
       success: true,
       message: 'Authentication with GitLab Cloud services succeeded.',
+      details: {},
+      errors: [],
     },
   ],
   error: [
@@ -417,6 +398,42 @@ export const MOCK_SYSTEM_EXCHANGE_PROBES = {
       name: 'end_to_end_probe',
       success: false,
       message: 'Authentication with GitLab Cloud services failed: Access token is missing',
+      details: {},
+      errors: [],
+    },
+  ],
+};
+
+export const MOCK_AI_GATEWAY_PROBES = {
+  success: [
+    {
+      name: 'ai_gateway_url_presence_probe',
+      success: true,
+      message: 'Environment variable AI_GATEWAY_URL is set to http://aigw.example.com.',
+    },
+  ],
+  error: [
+    {
+      name: 'ai_gateway_url_presence_probe',
+      success: false,
+      message: 'Environment variable AI_GATEWAY_URL is not set',
+    },
+  ],
+};
+
+export const MOCK_CODE_SUGGESTIONS_PROBES = {
+  success: [
+    {
+      name: 'code_suggestions_license_probe',
+      success: true,
+      message: 'License includes access to Code Suggestions.',
+    },
+  ],
+  error: [
+    {
+      name: 'code_suggestions_license_probe',
+      success: false,
+      message: 'License does not provide access to Code Suggestions.',
     },
   ],
 };

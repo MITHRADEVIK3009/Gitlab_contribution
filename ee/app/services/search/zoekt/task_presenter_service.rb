@@ -3,8 +3,7 @@
 module Search
   module Zoekt
     class TaskPresenterService
-      DEFAULT_LIMIT = 20
-      MAX_LIMIT = 200
+      include Gitlab::Loggable
 
       attr_reader :node, :concurrency_limit
 
@@ -14,14 +13,14 @@ module Search
 
       def initialize(node)
         @node = node
-        @concurrency_limit = get_concurrency_limit(node: node)
+        @concurrency_limit = node.concurrency_limit
       end
 
       def execute
-        [].tap do |payload|
-          break [] if ::Gitlab::CurrentSettings.zoekt_indexing_paused?
+        return [] if ::Gitlab::CurrentSettings.zoekt_indexing_paused?
 
-          node.tasks.each_task_for_processing(limit: concurrency_limit) do |task|
+        [].tap do |payload|
+          tasks.each_task_for_processing(limit: concurrency_limit) do |task|
             payload << TaskSerializerService.execute(task)
           end
         end
@@ -29,13 +28,21 @@ module Search
 
       private
 
-      def get_concurrency_limit(node:)
-        # concurrency override is going to become a setting https://gitlab.com/gitlab-org/gitlab/-/issues/478595
-        concurrency = node.metadata['concurrency_override'] || node.metadata['concurrency']
+      def tasks
+        if node.watermark_exceeded_critical?
+          logger.warn(build_structured_payload(
+            message: 'Node watermark exceeded critical threshold. Only presenting delete tasks',
+            meta: node.metadata_json
+          ))
 
-        return DEFAULT_LIMIT if concurrency.to_i == 0
+          node.tasks.delete_repo
+        else
+          node.tasks
+        end
+      end
 
-        concurrency.clamp(0, MAX_LIMIT)
+      def logger
+        @logger ||= ::Search::Zoekt::Logger.build
       end
     end
   end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Updating a workspace', feature_category: :remote_development do
+RSpec.describe 'Updating a workspace', feature_category: :workspaces do
   include GraphqlHelpers
 
   let_it_be(:user) { create(:user) }
@@ -22,8 +22,7 @@ RSpec.describe 'Updating a workspace', feature_category: :remote_development do
       agent: agent,
       project: project,
       user: user,
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING,
-      editor: 'webide'
+      desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING
     )
   end
 

@@ -2,7 +2,7 @@
 
 require "fast_spec_helper"
 
-RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::DevfileParserV2, feature_category: :remote_development do
+RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::DevfileParserV2, feature_category: :workspaces do
   include_context 'with remote development shared fixtures'
 
   let(:dns_zone) { "workspaces.localdev.me" }
@@ -19,14 +19,13 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
       deployment_resource_version: "1",
       desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING,
       actual_state: RemoteDevelopment::WorkspaceOperations::States::STOPPED,
-      dns_zone: dns_zone,
       processed_devfile: processed_devfile,
       user: user,
       agent: agent
     )
   end
 
-  let(:domain_template) { "{{.port}}-#{workspace.name}.#{workspace.dns_zone}" }
+  let(:domain_template) { "{{.port}}-#{workspace.name}.#{dns_zone}" }
   let(:environment_secret_name) { "#{workspace.name}-env-var" }
   let(:file_secret_name) { "#{workspace.name}-file" }
   let(:egress_ip_rules) do

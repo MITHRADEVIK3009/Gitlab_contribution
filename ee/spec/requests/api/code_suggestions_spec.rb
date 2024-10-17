@@ -106,6 +106,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
       it 'checks access_code_suggestions ability for user and return 401 unauthorized' do
         expect(response).to have_gitlab_http_status(:unauthorized)
+        expect(response.headers['X-GitLab-Error-Origin']).to eq('monolith')
       end
     end
   end
@@ -121,6 +122,23 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       expect(Gitlab::InternalEvents)
         .to have_received(:track_event)
         .with(event_name, user: current_user)
+    end
+  end
+
+  shared_examples 'code suggestions feature disabled' do
+    let(:access_token) { tokens[:api] }
+
+    before do
+      stub_feature_flags(ai_duo_code_suggestions_switch: false)
+      headers["Authorization"] = "Bearer #{access_token.token}"
+
+      post_api
+    end
+
+    it 'returns 404' do
+      post_api
+
+      expect(response).to have_gitlab_http_status(:not_found)
     end
   end
 
@@ -146,7 +164,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     end
 
     let(:file_name) { 'test.py' }
-
+    let(:service_name) { :code_suggestions }
     let(:additional_params) { {} }
     let(:body) do
       {
@@ -162,20 +180,70 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       }
     end
 
+    let(:v3_saas_code_generation_prompt_components) do
+      {
+        "prompt_components" => [
+          {
+            "type" => "code_editor_generation",
+            "payload" => {
+              "file_name" => "test.py",
+              "content_above_cursor" => "def is_even(n: int) ->\n# A " \
+                "function that outputs the first 20 fibonacci numbers\n",
+              "content_below_cursor" => "",
+              "language_identifier" => "Python",
+              "prompt_id" => "code_suggestions/generations",
+              "stream" => false,
+              "prompt_enhancer" => {
+                "examples_array" => [
+                  {
+                    "example" => "class Project:\n  def __init__(self, name, public):\n    " \
+                      "self.name = name\n    self.visibility = 'PUBLIC' if public\n\n    " \
+                      "# is this project public?\n{{cursor}}\n\n    # print name of this project",
+                    "response" => "<new_code>def is_public(self):\n  return self.visibility == 'PUBLIC'",
+                    "trigger_type" => "comment"
+                  },
+                  {
+                    "example" => "def get_user(session):\n  # get the current user's " \
+                      "name from the session data\n{{cursor}}\n\n# is the current user an admin",
+                    "response" => "<new_code>username = None\nif 'username' in session:\n  " \
+                      "username = session['username']\nreturn username",
+                    "trigger_type" => "comment"
+                  }
+                ],
+                'trimmed_prefix' => "def is_even(n: int) ->\n# A " \
+                  "function that outputs the first 20 fibonacci numbers\n",
+                'trimmed_suffix' => '',
+                'related_files' => [],
+                'related_snippets' => [],
+                'libraries' => [],
+                'user_instruction' => 'Generate the best possible code based on instructions.'
+              }
+            }
+          }
+        ]
+      }
+    end
+
+    let(:service) { instance_double('::CloudConnector::SelfSigned::AvailableServiceData') }
+
     subject(:post_api) do
       post api('/code_suggestions/completions', current_user), headers: headers, params: body.to_json
     end
 
     before do
       allow(Gitlab::ApplicationRateLimiter).to receive(:threshold).and_return(0)
-
-      service = instance_double('::CloudConnector::SelfSigned::AvailableServiceData')
-      allow(::CloudConnector::AvailableServices).to receive(:find_by_name).and_return(service)
-      allow(service).to receive_messages({ free_access?: false, allowed_for?: true, access_token: token,
+      allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name).and_return(service)
+      allow(service).to receive_messages({ access_token: token, name: service_name,
         enabled_by_namespace_ids: enabled_by_namespace_ids })
+      allow(service).to receive_message_chain(:add_on_purchases, :assigned_to_user, :any?).and_return(true)
+      stub_feature_flags(use_codestral_for_code_completions: false)
     end
 
     shared_examples 'code completions endpoint' do
+      context 'when feature is disabled' do
+        include_examples 'code suggestions feature disabled'
+      end
+
       context 'when user is not logged in' do
         let(:current_user) { nil }
 
@@ -589,22 +657,40 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               ]
             end
 
-            it 'sends requests to the code generation endpoint' do
-              expected_body = body.merge(
-                model_provider: 'anthropic',
-                model_name: 'claude-3-5-sonnet-20240620',
-                prompt_version: 3,
-                prompt: prompt,
-                current_file: {
-                  file_name: file_name,
-                  content_above_cursor: prefix,
-                  content_below_cursor: ''
-                }
-              )
+            context 'when FF `anthropic_code_gen_aigw_migration` is disabled' do
+              before do
+                stub_feature_flags(anthropic_code_gen_aigw_migration: false)
+              end
+
+              it 'sends requests to the code generation v2 endpoint' do
+                expected_body = body.merge(
+                  model_provider: 'anthropic',
+                  model_name: 'claude-3-5-sonnet-20240620',
+                  prompt_version: 3,
+                  prompt: prompt,
+                  current_file: {
+                    file_name: file_name,
+                    content_above_cursor: prefix,
+                    content_below_cursor: ''
+                  }
+                )
+                expect(Gitlab::Workhorse)
+                  .to receive(:send_url)
+                        .with(
+                          'https://cloud.gitlab.com/ai/v2/code/generations',
+                          hash_including(body: expected_body.to_json)
+                        )
+
+                post_api
+              end
+            end
+
+            it 'sends requests to the code generation v3 endpoint' do
+              expected_body = body.merge(v3_saas_code_generation_prompt_components)
               expect(Gitlab::Workhorse)
                 .to receive(:send_url)
                 .with(
-                  'https://cloud.gitlab.com/ai/v2/code/generations',
+                  'https://cloud.gitlab.com/ai/v3/code/completions',
                   hash_including(body: expected_body.to_json)
                 )
 
@@ -681,6 +767,38 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           _, params = workhorse_send_data
           expect(params['Header']).not_to have_key('X-Gitlab-Saas-Namespace-Ids')
           expect(params['Header']).to include('X-Gitlab-Rails-Send-Start' => [Time.now.to_f.to_s])
+        end
+
+        context 'when code suggestions feature is self hosted and requested before cut off date without seats' do
+          let_it_be(:feature_setting) { create(:ai_feature_setting, feature: :code_completions) }
+
+          let(:service_name) { :self_hosted_models }
+
+          before do
+            stub_licensed_features(ai_features: true)
+
+            allow(service).to receive_messages(free_access?: true)
+            allow(service).to receive_message_chain(:add_on_purchases, :assigned_to_user, :any?).and_return(false)
+          end
+
+          it 'is unauthorized' do
+            post_api
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+            expect(response.headers['X-GitLab-Error-Origin']).to eq('monolith')
+          end
+
+          context 'when self_hosted_models_beta_ended is disabled' do
+            before do
+              stub_feature_flags(self_hosted_models_beta_ended: false)
+            end
+
+            it 'is authorized' do
+              post_api
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+          end
         end
       end
 

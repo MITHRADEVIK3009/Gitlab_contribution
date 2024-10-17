@@ -12,6 +12,7 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Ci::PipelineCreatedEvent,
         ::Repositories::KeepAroundRefsCreatedEvent,
         ::MergeRequests::ApprovedEvent,
+        ::MergeRequests::MergedEvent,
         ::MergeRequests::JiraTitleDescriptionUpdateEvent,
         ::MergeRequests::ApprovalsResetEvent,
         ::MergeRequests::DraftStateChangeEvent,
@@ -45,7 +46,20 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Milestones::MilestoneUpdatedEvent,
         ::WorkItems::BulkUpdatedEvent,
         ::Users::ActivityEvent,
-        Sbom::SbomIngestedEvent
+        Sbom::SbomIngestedEvent,
+        Search::Zoekt::IndexMarkedAsToDeleteEvent,
+        Search::Zoekt::InitialIndexingEvent,
+        Search::Zoekt::OrphanedIndexEvent,
+        Search::Zoekt::OrphanedRepoEvent,
+        Search::Zoekt::RepoMarkedAsToDeleteEvent,
+        Search::Zoekt::TaskSucceededEvent,
+        Search::Zoekt::TaskFailedEvent,
+        Search::Zoekt::LostNodeEvent,
+        Search::Zoekt::IndexOverWatermarkEvent,
+        Security::PolicyCreatedEvent,
+        Security::PolicyUpdatedEvent,
+        Security::PolicyDeletedEvent,
+        ::Members::MembershipModifiedByAdminEvent
       ])
     end
   end

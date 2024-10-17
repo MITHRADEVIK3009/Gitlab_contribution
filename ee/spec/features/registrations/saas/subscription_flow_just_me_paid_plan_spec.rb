@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Subscription flow for user picking just me for paid plan', :js, :saas_registration, feature_category: :onboarding do
+RSpec.describe 'Subscription flow for user picking just me for paid plan', :js, :saas_registration, :with_default_organization, feature_category: :onboarding do
   where(:case_name, :sign_up_method) do
     [
       ['with regular sign up', -> { subscription_regular_sign_up }],
@@ -54,7 +54,6 @@ RSpec.describe 'Subscription flow for user picking just me for paid plan', :js, 
     fill_in 'Why are you signing up? (optional)', with: 'My reason'
 
     choose 'Just me'
-    check _("I'd like to receive updates about GitLab via email")
     choose 'Create a new project' # does not matter here if choose 'Join a project'
   end
 end

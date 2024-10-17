@@ -15,8 +15,8 @@ module Gitlab
         authorizer_response.allowed?
       end
 
-      def self.show_breadcrumbs_entry_point?(user:)
-        return false unless chat_enabled?(user)
+      def self.show_breadcrumbs_entry_point?(user:, container: nil)
+        return false unless chat_enabled?(user) && container
 
         Gitlab::Llm::Chain::Utils::ChatAuthorizer.user(user: user).allowed?
       end
@@ -35,6 +35,15 @@ module Gitlab
         return false unless user
 
         true
+      end
+
+      def self.resource_id
+        Gitlab::ApplicationContext.current_context_attribute(:ai_resource).presence
+      end
+
+      def self.project_id
+        project_path = Gitlab::ApplicationContext.current_context_attribute(:project).presence
+        Project.find_by_full_path(project_path).try(:to_global_id) if project_path
       end
     end
   end

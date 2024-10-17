@@ -59,7 +59,7 @@ describe('MetricsFilteredSearch', () => {
     });
   });
 
-  it('renders the filtered search component with with initial tokens', () => {
+  it('renders the filtered search component with initial tokens', () => {
     const filters = [mockFilter];
 
     mount({ attributeFilters: filters });
@@ -204,6 +204,17 @@ describe('MetricsFilteredSearch', () => {
       });
 
       expect(findGroupByFilter().props('selectedAttributes')).toEqual(['attribute_one']);
+    });
+
+    it('does not render the group-by filter when metric type is histogram', () => {
+      mount({
+        searchMetadata: {
+          ...defaultSearchMetadata,
+          type: 'Histogram',
+        },
+      });
+
+      expect(findGroupByFilter().exists()).toBe(false);
     });
   });
 

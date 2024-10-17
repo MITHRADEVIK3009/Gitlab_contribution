@@ -1,6 +1,6 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlAlert, GlLoadingIcon } from '@gitlab/ui';
+import { GlAlert, GlLoadingIcon, GlTooltip } from '@gitlab/ui';
 import getComplianceFrameworkQuery from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/graphql/get_compliance_framework.query.graphql';
 import * as Utils from 'ee/groups/settings/compliance_frameworks/utils';
 import EditFramework from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/edit_framework.vue';
@@ -16,7 +16,10 @@ import createMockApollo from 'helpers/mock_apollo_helper';
 import { stubComponent } from 'helpers/stub_component';
 import waitForPromises from 'helpers/wait_for_promises';
 
-import { createComplianceFrameworksReportResponse } from '../../../mock_data';
+import {
+  createComplianceFrameworksReportResponse,
+  createComplianceFrameworkMutationResponse,
+} from '../../../mock_data';
 
 Vue.use(VueApollo);
 
@@ -40,11 +43,13 @@ describe('Edit Framework Form', () => {
 
   const showDeleteModal = jest.fn();
   const routerBack = jest.fn();
+  const routerPush = jest.fn();
 
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findError = () => wrapper.findComponent(GlAlert);
   const findDeleteButton = () => wrapper.findByTestId('delete-btn');
   const findDeleteModal = () => wrapper.findComponent(DeleteModal);
+  const findDeleteButtonTooltip = () => wrapper.findComponent(GlTooltip);
 
   const invalidFeedback = (input) =>
     input.closest('[role=group]').querySelector('.invalid-feedback')?.textContent ?? '';
@@ -72,6 +77,7 @@ describe('Edit Framework Form', () => {
         },
         $router: {
           back: routerBack,
+          push: routerPush,
         },
       },
     });
@@ -124,6 +130,33 @@ describe('Edit Framework Form', () => {
     expect(wrapper.find('input[name="default"]').attributes('value')).toBe('true');
   });
 
+  describe('Security policies migration', () => {
+    it('passes hasMigratedPipeline prop to BasicInformationSection if relevant policy exists', async () => {
+      wrapper = createComponent(mountExtended, {
+        requestHandlers: [[getComplianceFrameworkQuery, createComplianceFrameworksReportResponse]],
+        routeParams: { id: 1 },
+      });
+
+      await waitForPromises();
+      expect(wrapper.findComponent(BasicInformationSection).props('hasMigratedPipeline')).toBe(
+        true,
+      );
+    });
+
+    it('does not pass hasMigratedPipeline prop to BasicInformationSection if relevant policy does not exists', async () => {
+      wrapper = createComponent(mountExtended, {
+        requestHandlers: [[getComplianceFrameworkQuery, createComplianceFrameworksReportResponse]],
+        /* id: 2 does not have attached policy, only id: 1 has */
+        routeParams: { id: 2 },
+      });
+
+      await waitForPromises();
+      expect(wrapper.findComponent(BasicInformationSection).props('hasMigratedPipeline')).toBe(
+        false,
+      );
+    });
+  });
+
   describe('Validation', () => {
     beforeEach(() => {
       wrapper = createComponent();
@@ -168,13 +201,20 @@ describe('Edit Framework Form', () => {
   });
 
   it.each`
-    routeParams    | mutation
-    ${{}}          | ${createComplianceFrameworkMutation}
-    ${{ id: '1' }} | ${updateComplianceFrameworkMutation}
-  `('invokes correct mutation', async ({ routeParams, mutation }) => {
+    routeParams    | mutation                             | successHandler
+    ${{}}          | ${createComplianceFrameworkMutation} | ${routerPush}
+    ${{ id: '1' }} | ${updateComplianceFrameworkMutation} | ${routerBack}
+  `('invokes correct mutation', async ({ routeParams, mutation, successHandler }) => {
+    const mockResponse = (mutationType, namespace) =>
+      jest
+        .fn()
+        .mockResolvedValue(createComplianceFrameworkMutationResponse(mutationType, namespace));
     const stubHandlers = [
-      [createComplianceFrameworkMutation, jest.fn()],
-      [updateComplianceFrameworkMutation, jest.fn()],
+      [createComplianceFrameworkMutation, mockResponse('createComplianceFramework', 'framework')],
+      [
+        updateComplianceFrameworkMutation,
+        mockResponse('updateComplianceFramework', 'complianceFramework'),
+      ],
     ];
 
     wrapper = createComponent(mountExtended, {
@@ -188,8 +228,9 @@ describe('Edit Framework Form', () => {
 
     const form = wrapper.find('form');
     await form.trigger('submit');
-
+    await waitForPromises();
     expect(stubHandlers.find((handler) => handler[0] === mutation)[1]).toHaveBeenCalled();
+    expect(successHandler).toHaveBeenCalled();
   });
 
   describe('Delete button', () => {
@@ -200,24 +241,58 @@ describe('Edit Framework Form', () => {
       expect(findDeleteButton().exists()).toBe(false);
     });
 
-    it('is disabled if there are linked policies', async () => {
+    it.each`
+      policyType                     | policyCursor | buttonState
+      ${'scanResultPolicies'}        | ${'MQ'}      | ${true}
+      ${'scanResultPolicies'}        | ${null}      | ${false}
+      ${'pipelineExecutionPolicies'} | ${'MQ'}      | ${true}
+      ${'pipelineExecutionPolicies'} | ${null}      | ${false}
+      ${'scanExecutionPolicies'}     | ${'MQ'}      | ${true}
+      ${'scanExecutionPolicies'}     | ${null}      | ${false}
+    `(
+      'sets disabled attribute to $buttonState when $policyType has cursor $policyCursor and renders correct tooltip',
+      async ({ policyType, policyCursor, buttonState }) => {
+        const response = createComplianceFrameworksReportResponse();
+        response.data.namespace.complianceFrameworks.nodes[0][policyType].pageInfo.startCursor =
+          policyCursor;
+
+        wrapper = createComponent(shallowMountExtended, {
+          requestHandlers: [[getComplianceFrameworkQuery, () => response]],
+        });
+
+        await waitForPromises();
+
+        expect(findDeleteButton().props('disabled')).toBe(buttonState);
+
+        const tooltip = findDeleteButtonTooltip();
+
+        if (buttonState) {
+          expect(tooltip.exists()).toBe(true);
+          expect(tooltip.attributes('title')).toBe(
+            "Compliance frameworks that are linked to an active policy can't be deleted",
+          );
+        } else {
+          expect(tooltip.exists()).toBe(false);
+        }
+      },
+    );
+
+    it('disables the delete button and shows correct tooltip when framework is default', async () => {
       const response = createComplianceFrameworksReportResponse();
-      response.data.namespace.complianceFrameworks.nodes[0].scanResultPolicies.pageInfo.startCursor =
-        'MQ';
+      response.data.namespace.complianceFrameworks.nodes[0].default = true;
+
       wrapper = createComponent(shallowMountExtended, {
         requestHandlers: [[getComplianceFrameworkQuery, () => response]],
       });
 
       await waitForPromises();
 
-      expect(findDeleteButton().props('disabled')).toBe(true);
-    });
+      const deleteButton = findDeleteButton();
+      expect(deleteButton.props('disabled')).toBe(true);
 
-    it('is not disabled if there are no linked policies', async () => {
-      wrapper = createComponent(shallowMountExtended);
-      await waitForPromises();
-
-      expect(findDeleteButton().props('disabled')).toBe(false);
+      const tooltip = findDeleteButtonTooltip();
+      expect(tooltip.exists()).toBe(true);
+      expect(tooltip.attributes('title')).toBe("The default framework can't be deleted");
     });
 
     it('renders delete button if editing existing framework', async () => {
@@ -285,16 +360,16 @@ describe('Edit Framework Form', () => {
   });
 
   describe('Basic information section', () => {
-    it('renders basic information section as non-collapsible if creating new framework', async () => {
+    it('renders basic information section as expanded if creating new framework', async () => {
       wrapper = createComponent(shallowMountExtended, { routeParams: {} });
       await waitForPromises();
-      expect(wrapper.findComponent(BasicInformationSection).props('expandable')).toBe(false);
+      expect(wrapper.findComponent(BasicInformationSection).props('isExpanded')).toBe(true);
     });
 
-    it('renders basic information section as expandable if editing framework', async () => {
+    it('renders basic information section as not expanded when editing', async () => {
       wrapper = createComponent(shallowMountExtended);
       await waitForPromises();
-      expect(wrapper.findComponent(BasicInformationSection).props('expandable')).toBe(true);
+      expect(wrapper.findComponent(BasicInformationSection).props('isExpanded')).toBe(false);
     });
   });
 

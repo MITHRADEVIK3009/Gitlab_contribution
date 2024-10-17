@@ -19,14 +19,14 @@ export const CONFIG = {
   groups: {
     title: __('Groups'),
     icon: 'group',
-    filterKey: 'name',
+    filterKey: 'id',
     showNamespaceDropdown: true,
     component: GroupItem,
   },
   deployKeys: {
     title: __('Deploy keys'),
     icon: 'key',
-    filterKey: 'name',
+    filterKey: 'id',
     component: DeployKeyItem,
   },
   projects: {

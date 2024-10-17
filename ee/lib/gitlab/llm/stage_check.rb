@@ -10,9 +10,6 @@ module Gitlab
           return false if personal_namespace?(root_ancestor)
           return false unless root_ancestor.licensed_feature_available?(license_feature_name(feature))
 
-          return true if feature == :resolve_vulnerability && ::Feature.enabled?(:vulnerability_resolution_ga,
-            container)
-
           available_on_experimental_stage?(root_ancestor, feature) ||
             available_on_beta_stage?(root_ancestor, feature) ||
             available_on_ga_stage?(feature)
@@ -49,7 +46,14 @@ module Gitlab
         end
 
         def license_feature_name(feature)
-          feature == :chat ? :ai_chat : :ai_features
+          case feature
+          when :chat
+            :ai_chat
+          when :duo_workflow
+            :ai_workflows
+          else
+            :ai_features
+          end
         end
 
         def instance_allows_experiment_and_beta_features

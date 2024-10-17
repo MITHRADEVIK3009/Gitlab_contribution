@@ -54,7 +54,6 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
             name: "Test vulnerability",
             state: "detected",
             severity: "unknown",
-            confidence: "unknown",
             identifiers: [identifier_attributes],
             scanner: scanner_attributes,
             solution: "Explanation of how to fix the vulnerability.",
@@ -81,18 +80,14 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
 
         it 'uses them to create a Vulnerabilities::Identifier' do
           primary_identifier = vulnerability.finding.primary_identifier
-          expect(primary_identifier.external_id).to eq(identifier_attributes.dig(:external_id))
-          expect(primary_identifier.external_type).to eq(identifier_attributes.dig(:external_type))
+          expect(primary_identifier.external_id).to eq(identifier_attributes[:external_id])
+          expect(primary_identifier.external_type).to eq(identifier_attributes[:external_type])
           expect(primary_identifier.fingerprint).to eq(identifier_fingerprint)
         end
       end
 
-      it 'does not exceed query limit' do
-        expect { subject }.not_to exceed_query_limit(29)
-      end
-
       it 'increases vulnerability count by 1' do
-        expect { subject }.to change { project.reload.statistics.vulnerability_count }.by(1)
+        expect { subject }.to change { project.reload.security_statistics.vulnerability_count }.by(1)
       end
 
       it 'creates a new Vulnerability' do
@@ -107,7 +102,6 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
         expect(vulnerability.report_type).to eq("generic")
         expect(vulnerability.state).to eq(params.dig(:vulnerability, :state))
         expect(vulnerability.severity).to eq(params.dig(:vulnerability, :severity))
-        expect(vulnerability.confidence).to eq(params.dig(:vulnerability, :confidence))
       end
 
       it 'creates associated objects', :aggregate_failures do
@@ -149,7 +143,6 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
         expect(vulnerability.report_type).to eq("generic")
         expect(vulnerability.state).to eq(params.dig(:vulnerability, :state))
         expect(vulnerability.severity).to eq(params.dig(:vulnerability, :severity))
-        expect(vulnerability.confidence).to eq(params.dig(:vulnerability, :confidence))
         expect(vulnerability.description).to eq(params.dig(:vulnerability, :description))
         expect(vulnerability.finding_description).to eq(params.dig(:vulnerability, :description))
         expect(vulnerability.solution).to eq(params.dig(:vulnerability, :solution))
@@ -157,7 +150,6 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
         finding = vulnerability.finding
         expect(finding.report_type).to eq("generic")
         expect(finding.severity).to eq(params.dig(:vulnerability, :severity))
-        expect(finding.confidence).to eq(params.dig(:vulnerability, :confidence))
         expect(finding.description).to eq(params.dig(:vulnerability, :description))
         expect(finding.solution).to eq(params.dig(:vulnerability, :solution))
         expect(finding.location).to be_empty
@@ -199,7 +191,6 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
               name: "Test vulnerability",
               state: "confirmed",
               severity: "unknown",
-              confidence: "unknown",
               confirmed_at: Time.now.iso8601,
               identifiers: [identifier_attributes],
               scanner: scanner_attributes
@@ -223,7 +214,6 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
               name: "Test vulnerability",
               state: "detected",
               severity: "unknown",
-              confidence: "unknown",
               confirmed_at: Time.now.iso8601,
               identifiers: [identifier_attributes],
               scanner: scanner_attributes
@@ -245,7 +235,6 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
               name: "Test vulnerability",
               state: state,
               severity: "unknown",
-              confidence: "unknown",
               identifiers: [identifier_attributes],
               scanner: scanner_attributes
             }
@@ -261,6 +250,18 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
               expect(vulnerability.send("#{state}_at")).to eq(Time.zone.now)
             end
           end
+        end
+      end
+
+      context 'when the project does not have vulnerability quota' do
+        let(:mock_vulnerability_quota) { instance_double(Vulnerabilities::Quota, validate!: false) }
+
+        before do
+          allow(project).to receive(:vulnerability_quota).and_return(mock_vulnerability_quota)
+        end
+
+        it 'does not create the vulnerability' do
+          expect { subject }.not_to change(Vulnerability, :count)
         end
       end
 
@@ -291,7 +292,7 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
       end
 
       it 'does not change vulnerability_count' do
-        expect { subject }.to not_change { project.reload.statistics.vulnerability_count }
+        expect { subject }.to not_change { project.reload.security_statistics.vulnerability_count }
       end
     end
   end

@@ -65,16 +65,14 @@ export default class MergeRequestStore extends CEMergeRequestStore {
 
     const { mergeRequest } = project;
 
-    this.mergeTrainsCount = mergeRequest.mergeTrainsCount;
-    this.mergeTrainIndex = mergeRequest.mergeTrainIndex;
+    this.mergeTrainsCount = project?.mergeTrains?.nodes[0]?.cars?.count;
     this.mergeTrainCar = mergeRequest.mergeTrainCar;
   }
 
   setGraphqlSubscriptionData(data) {
     super.setGraphqlSubscriptionData(data);
 
-    this.mergeTrainsCount = data.mergeTrainsCount;
-    this.mergeTrainIndex = data.mergeTrainIndex;
+    this.mergeTrainsCount = data.mergeRequest?.project?.mergeTrains?.nodes[0]?.cars?.count;
     this.mergeTrainCar = data.mergeTrainCar;
   }
 
@@ -98,6 +96,7 @@ export default class MergeRequestStore extends CEMergeRequestStore {
     this.apiFuzzingComparisonPathV2 = data.new_api_fuzzing_comparison_path;
     this.dastComparisonPathV2 = data.new_dast_comparison_path;
     this.dependencyScanningComparisonPathV2 = data.new_dependency_scanning_comparison_path;
+    this.securityPoliciesPath = data.security_policies_path;
   }
 
   initGeo(data) {

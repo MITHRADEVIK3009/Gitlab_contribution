@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
-class ElasticAssociationIndexerWorker # rubocop:disable Scalability/IdempotentWorker
+class ElasticAssociationIndexerWorker
   include ApplicationWorker
+  include Search::Worker
   prepend Elastic::IndexingControl
   prepend ::Geo::SkipSecondary
 
-  data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency -- legacy setting, must investigate before changing
+  data_consistency :delayed
 
   sidekiq_options retry: 3
-
-  feature_category :global_search
+  idempotent!
   worker_resource_boundary :cpu
   loggable_arguments 0, 2
 

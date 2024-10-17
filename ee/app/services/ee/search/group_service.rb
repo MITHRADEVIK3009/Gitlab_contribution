@@ -4,7 +4,7 @@ module EE
   module Search
     module GroupService
       extend ::Gitlab::Utils::Override
-      include ::Search::ZoektSearchable
+      include ::Search::AdvancedAndZoektSearchable
 
       override :elasticsearchable_scope
       def elasticsearchable_scope
@@ -36,11 +36,7 @@ module EE
         @elastic_projects ||= projects.pluck_primary_key
       end
 
-      override :execute
-      def execute
-        return zoekt_search_results if use_zoekt?
-        return super unless use_elasticsearch?
-
+      def elasticsearch_results
         ::Gitlab::Elastic::GroupSearchResults.new(
           current_user,
           params[:search],
@@ -62,10 +58,9 @@ module EE
             scopes -= %w[epics] unless group.licensed_feature_available?(:epics)
           else
             scopes += %w[epics] # In basic search we have epics enabled for groups
-            scopes += %w[blobs] if ::Search::Zoekt.search?(group) && ::Search::Zoekt.enabled_for_user?(current_user)
           end
 
-          scopes
+          scopes.uniq
         end
       end
     end

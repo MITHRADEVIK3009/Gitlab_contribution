@@ -72,6 +72,45 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams, feature_categor
       end
     end
 
+    describe '#resource_paths' do
+      context 'for a group' do
+        it 'contains the paths for the namespace' do
+          paths = described_class.new(params).resource_paths
+          base_path = "/groups/#{root_group.path}/-"
+
+          expect(paths).to match(a_hash_including(
+            milestones_path: "#{base_path}/milestones.json",
+            labels_path: "#{base_path}/labels.json",
+            new_value_stream_path: "#{base_path}/analytics/value_stream_analytics/value_streams/new",
+            edit_value_stream_path: "#{base_path}/analytics/value_stream_analytics/value_streams/:id/edit"
+          ))
+        end
+      end
+
+      context 'for a project' do
+        let(:params) do
+          {
+            created_after: '2019-01-01',
+            created_before: '2019-03-01',
+            namespace: root_group_projects.first.project_namespace,
+            current_user: user
+          }
+        end
+
+        it 'contains the paths for the namespace' do
+          paths = described_class.new(params).resource_paths
+          base_path = "/#{root_group.path}/#{root_group_projects.first.path}/-"
+
+          expect(paths).to match(a_hash_including(
+            milestones_path: "#{base_path}/milestones.json",
+            labels_path: "#{base_path}/labels.json",
+            new_value_stream_path: "#{base_path}/analytics/value_stream_analytics/value_streams/new",
+            edit_value_stream_path: "#{base_path}/analytics/value_stream_analytics/value_streams/:id/edit"
+          ))
+        end
+      end
+    end
+
     describe 'optional `project_ids`' do
       context 'when `project_ids` is not empty' do
         def json_project(project)
@@ -234,14 +273,6 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams, feature_categor
 
         describe 'enable_vsd_link attribute' do
           subject(:value) { described_class.new(params).to_data_attributes[:enable_vsd_link] }
-
-          context "when `project_analytics_dashboard_dynamic_vsd` feature flag is disabled" do
-            before do
-              stub_feature_flags(project_analytics_dashboard_dynamic_vsd: false)
-            end
-
-            it { is_expected.to eq('false') }
-          end
 
           context "when user has access to the project's group" do
             it { is_expected.to eq('true') }

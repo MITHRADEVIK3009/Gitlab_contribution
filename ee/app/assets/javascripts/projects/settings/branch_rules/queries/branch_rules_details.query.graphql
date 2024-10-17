@@ -1,12 +1,12 @@
 #import "../fragments/branch_rules.fragment.graphql"
 
-query getBranchRulesDetailsEE($projectPath: ID!) {
+query getBranchRulesDetailsEE($projectPath: ID!, $buildMissing: Boolean = false) {
   project(fullPath: $projectPath) {
     id
     group {
       id
     }
-    branchRules {
+    branchRules(buildMissing: $buildMissing) {
       nodes {
         name
         id
@@ -51,6 +51,13 @@ query getBranchRulesDetailsEE($projectPath: ID!) {
                   avatarUrl
                   webUrl
                   username
+                }
+                deployKey {
+                  id
+                  title
+                  user {
+                    name
+                  }
                 }
               }
             }

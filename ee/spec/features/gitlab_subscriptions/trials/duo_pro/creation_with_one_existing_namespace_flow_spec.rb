@@ -3,8 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe 'Duo Pro trial lead submission and creation with one eligible namespace', :saas_trial, :js, feature_category: :acquisition do
-  include SubscriptionPortalHelpers
-
   # rubocop:disable Gitlab/RSpec/AvoidSetup -- to skip registration and creating group
   let_it_be(:user) { create(:user) }
   let_it_be(:group) do
@@ -14,13 +12,7 @@ RSpec.describe 'Duo Pro trial lead submission and creation with one eligible nam
   end
 
   before_all do
-    create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro)
-  end
-
-  before do
-    stub_licensed_features(code_suggestions: true)
-    stub_signing_key
-    stub_subscription_permissions_data(group.id)
+    create(:gitlab_subscription_add_on, :gitlab_duo_pro)
   end
   # rubocop:enable Gitlab/RSpec/AvoidSetup
 
@@ -34,7 +26,7 @@ RSpec.describe 'Duo Pro trial lead submission and creation with one eligible nam
 
       submit_duo_pro_trial_company_form(with_trial: true)
 
-      expect_to_be_on_gitlab_duo_usage_quotas_page
+      expect_to_be_on_gitlab_duo_seat_utilization_page
     end
   end
 
@@ -55,7 +47,7 @@ RSpec.describe 'Duo Pro trial lead submission and creation with one eligible nam
       # success
       submit_duo_pro_trial_company_form(with_trial: true)
 
-      expect_to_be_on_gitlab_duo_usage_quotas_page
+      expect_to_be_on_gitlab_duo_seat_utilization_page
     end
   end
 
@@ -71,14 +63,14 @@ RSpec.describe 'Duo Pro trial lead submission and creation with one eligible nam
       # trial failure
       submit_duo_pro_trial_company_form(with_trial: true, trial_result: trial_failure)
 
-      expect_to_be_on_namespace_selection_with_errors
+      expect_to_be_on_duo_pro_namespace_selection_with_errors
 
       # success
       fill_in_trial_selection_form(group_select: false)
 
       submit_duo_pro_trial_selection_form
 
-      expect_to_be_on_gitlab_duo_usage_quotas_page
+      expect_to_be_on_gitlab_duo_seat_utilization_page
     end
   end
 end

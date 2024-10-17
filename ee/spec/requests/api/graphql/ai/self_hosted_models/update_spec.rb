@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Updating a self-hosted model', feature_category: :custom_models do
+RSpec.describe 'Updating a self-hosted model', feature_category: :"self-hosted_models" do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:admin) }
@@ -11,7 +11,8 @@ RSpec.describe 'Updating a self-hosted model', feature_category: :custom_models 
       :ai_self_hosted_model,
       name: 'test-deployment',
       model: :mistral,
-      endpoint: 'https://test-endpoint.com'
+      endpoint: 'https://test-endpoint.com',
+      identifier: 'provider/some-model'
     )
   end
 
@@ -20,9 +21,10 @@ RSpec.describe 'Updating a self-hosted model', feature_category: :custom_models 
     {
       id: GitlabSchema.id_from_object(self_hosted_model).to_s,
       name: 'new-test-deployment',
-      model: 'MIXTRAL',
+      model: 'CODEGEMMA',
       endpoint: 'https://new-test-endpoint.com',
-      api_token: ''
+      api_token: '',
+      identifier: 'provider/some-model-2'
     }
   end
 
@@ -54,9 +56,10 @@ RSpec.describe 'Updating a self-hosted model', feature_category: :custom_models 
           {
             id: GitlabSchema.id_from_object(self_hosted_model).to_s,
             name: '',
-            model: 'MIXTRAL',
+            model: 'CODEGEMMA',
             endpoint: 'https://new-test-endpoint.com',
-            api_token: ''
+            api_token: '',
+            identifier: 'provider/some-model-2'
           }
         end
 
@@ -92,9 +95,12 @@ RSpec.describe 'Updating a self-hosted model', feature_category: :custom_models 
 
           expect(response).to have_gitlab_http_status(:success)
 
-          expect(self_hosted_model.reload.name).to eq('new-test-deployment')
-          expect(self_hosted_model.reload.model).to eq('mixtral')
-          expect(self_hosted_model.reload.endpoint).to eq('https://new-test-endpoint.com')
+          self_hosted_model.reload
+
+          expect(self_hosted_model.name).to eq('new-test-deployment')
+          expect(self_hosted_model.reload.model).to eq('codegemma')
+          expect(self_hosted_model.endpoint).to eq('https://new-test-endpoint.com')
+          expect(self_hosted_model.identifier).to eq('provider/some-model-2')
         end
       end
     end

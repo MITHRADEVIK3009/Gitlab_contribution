@@ -101,8 +101,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
   describe '.by_state' do
     context 'when the state is `detected`' do
       subject(:findings) {
-        described_class.by_state(:detected).allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478882')
+        described_class.by_state(:detected)
       }
 
       before do
@@ -116,8 +115,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
 
     context 'when the state is `dismissed`' do
       subject {
-        described_class.by_state(:dismissed).allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478882')
+        described_class.by_state(:dismissed)
       }
 
       before do
@@ -129,8 +127,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
 
     context 'when the state is `confirmed`' do
       subject {
-        described_class.by_state(:confirmed).allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478882')
+        described_class.by_state(:confirmed)
       }
 
       before do
@@ -142,8 +139,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
 
     context 'when the state is `resolved`' do
       subject {
-        described_class.by_state(:resolved).allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478882')
+        described_class.by_state(:resolved)
       }
 
       before do
@@ -196,8 +192,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
     let(:expected_findings) { [finding_2] }
 
     subject {
-      described_class.undismissed_by_vulnerability.allow_cross_joins_across_databases(
-        url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478882')
+      described_class.undismissed_by_vulnerability
     }
 
     before do
@@ -557,6 +552,51 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
       it 'delegates the call to the proxy' do
         expect(remediations).to eq(mock_remediations)
         expect(mock_proxy).to have_received(:by_byte_offsets)
+      end
+    end
+  end
+
+  describe '#cwe_name' do
+    it 'returns true if finding has a CWE identifier' do
+      finding = build(:security_finding, :with_finding_data)
+
+      expect(finding.cwe_name).to eq 'CWE-259'
+    end
+
+    it 'returns false if finding has no CWE identifier' do
+      finding = build(:security_finding, :with_finding_data)
+      finding.finding_data['identifiers'] = []
+
+      expect(finding.cwe_name).to be_nil
+    end
+  end
+
+  describe '#ai_resolution_available?' do
+    it 'returns true if the finding is a SAST finding' do
+      expect(finding_1.ai_resolution_available?).to be true
+    end
+
+    it 'returns false if the finding is not a SAST finding' do
+      expect(finding_2.ai_resolution_available?).to be false
+    end
+  end
+
+  describe '#ai_resolution_enabled?' do
+    using RSpec::Parameterized::TableSyntax
+    let(:finding) { build(:security_finding, :with_finding_data) }
+
+    where(:finding_report_type, :cwe, :enabled_value) do
+      'sast' | 'CWE-1'  | false
+      'sast' | 'CWE-23' | true
+      'dast' | 'CWE-1'  | false
+      'dast' | 'CWE-23' | false
+    end
+
+    with_them do
+      it 'returns the expected value for enabled' do
+        finding.scan.scan_type = finding_report_type
+        finding.finding_data["identifiers"] = [build(:ci_reports_security_identifier, :cwe, name: cwe).to_hash]
+        expect(finding.ai_resolution_enabled?).to be enabled_value
       end
     end
   end

@@ -16,7 +16,7 @@ RSpec.describe BulkImports::NdjsonPipeline, feature_category: :importers do
       import_type: ::Import::SOURCE_DIRECT_TRANSFER,
       namespace: group,
       source_user_identifier: 101,
-      source_hostname: bulk_import.configuration.source_hostname
+      source_hostname: bulk_import.configuration.url
     )
   end
 
@@ -25,7 +25,7 @@ RSpec.describe BulkImports::NdjsonPipeline, feature_category: :importers do
       import_type: ::Import::SOURCE_DIRECT_TRANSFER,
       namespace: group,
       source_user_identifier: 102,
-      source_hostname: bulk_import.configuration.source_hostname
+      source_hostname: bulk_import.configuration.url
     )
   end
 
@@ -34,7 +34,7 @@ RSpec.describe BulkImports::NdjsonPipeline, feature_category: :importers do
       import_type: ::Import::SOURCE_DIRECT_TRANSFER,
       namespace: group,
       source_user_identifier: 103,
-      source_hostname: bulk_import.configuration.source_hostname
+      source_hostname: bulk_import.configuration.url
     )
   end
 
@@ -242,7 +242,8 @@ RSpec.describe BulkImports::NdjsonPipeline, feature_category: :importers do
           user: user,
           excluded_keys: nil,
           import_source: Import::SOURCE_DIRECT_TRANSFER,
-          original_users_map: {}
+          original_users_map: {},
+          rewrite_mentions: false
         )
         .and_return(relation_object)
       expect(relation_object).to receive(:assign_attributes).with(group: group)
@@ -268,7 +269,8 @@ RSpec.describe BulkImports::NdjsonPipeline, feature_category: :importers do
           user: user,
           excluded_keys: nil,
           import_source: Import::SOURCE_DIRECT_TRANSFER,
-          original_users_map: {}
+          original_users_map: {},
+          rewrite_mentions: true
         ).and_return(double(assign_attributes: nil))
 
         subject.transform(context, data)

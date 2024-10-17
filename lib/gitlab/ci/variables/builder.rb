@@ -62,7 +62,7 @@ module Gitlab
             variables.concat(project.predefined_variables)
             variables.concat(pipeline_variables_builder.predefined_variables)
             # job.runner.predefined_variables: No need because it's not available in the Seed step.
-            variables.concat(kubernetes_variables_from_attr(environment: environment, token: nil, kubernetes_namespace: kubernetes_namespace))
+            variables.concat(kubernetes_variables_from_attr(environment: environment, kubernetes_namespace: kubernetes_namespace))
             variables.concat(job_attr[:yaml_variables])
             variables.concat(user_variables(user))
             # job.dependency_variables: No need because dependencies are not in the Seed step.
@@ -90,12 +90,52 @@ module Gitlab
         end
 
         def kubernetes_variables(environment:, token:, kubernetes_namespace:)
+          if ci_variables_optimize_kubernetes_variables_enabled?
+            ::Gitlab::Ci::Variables::Collection.new.tap do |collection|
+              # NOTE: deployment_variables will be removed as part of cleanup for
+              # https://gitlab.com/groups/gitlab-org/configure/-/epics/8
+              # Until then, we need to make both the old and the new KUBECONFIG contexts available
+              collection.concat(deployment_variables(environment, kubernetes_namespace))
+              collection.concat(kubeconfig_variables(environment, kubernetes_namespace, token, collection['KUBECONFIG']&.value))
+            end
+          else
+            legacy_kubernetes_variables(environment: environment, token: token, kubernetes_namespace: kubernetes_namespace)
+          end
+        end
+
+        def deployment_variables(environment, kubernetes_namespace)
+          strong_memoize_with(:deployment_variables, environment, kubernetes_namespace) do
+            next [] unless environment
+
+            project.deployment_variables(
+              environment: environment,
+              kubernetes_namespace: kubernetes_namespace
+            )
+          end
+        end
+
+        def kubeconfig_variables(environment, kubernetes_namespace, token, kubeconfig_yaml)
+          # kubernetes_namespace is part of the cache key because the value of KUBECONFIG depends on it.
+          # And we don't want to use `kubeconfig_yaml` in the cache key because it can be too large.
+          strong_memoize_with(:kubeconfig_variables, environment, token, kubernetes_namespace) do
+            template = ::Ci::GenerateKubeconfigService.new(pipeline, token: token, environment: environment).execute
+            template.merge_yaml(kubeconfig_yaml) if kubeconfig_yaml.present?
+
+            next [] unless template.valid?
+
+            ::Gitlab::Ci::Variables::Collection.new.tap do |collection|
+              collection.append(key: 'KUBECONFIG', value: template.to_yaml, public: false, file: true)
+            end
+          end
+        end
+
+        def legacy_kubernetes_variables(environment:, token:, kubernetes_namespace:)
           ::Gitlab::Ci::Variables::Collection.new.tap do |collection|
             # NOTE: deployment_variables will be removed as part of cleanup for
             # https://gitlab.com/groups/gitlab-org/configure/-/epics/8
             # Until then, we need to make both the old and the new KUBECONFIG contexts available
-            collection.concat(deployment_variables(environment: environment, kubernetes_namespace: kubernetes_namespace))
-            template = ::Ci::GenerateKubeconfigService.new(pipeline, token: token.call, environment: environment).execute
+            collection.concat(legacy_deployment_variables(environment: environment, kubernetes_namespace: kubernetes_namespace))
+            template = ::Ci::GenerateKubeconfigService.new(pipeline, token: token, environment: environment).execute
             kubeconfig_yaml = collection['KUBECONFIG']&.value
             template.merge_yaml(kubeconfig_yaml) if kubeconfig_yaml.present?
 
@@ -105,12 +145,12 @@ module Gitlab
           end
         end
 
-        def deployment_variables(environment:, kubernetes_namespace:)
+        def legacy_deployment_variables(environment:, kubernetes_namespace:)
           return [] unless environment
 
           project.deployment_variables(
             environment: environment,
-            kubernetes_namespace: kubernetes_namespace.call
+            kubernetes_namespace: kubernetes_namespace
           )
         end
 
@@ -203,9 +243,9 @@ module Gitlab
               variables.append(key: 'CI_ENVIRONMENT_NAME', value: environment)
 
               if job_attr[:options].present?
-                variables.append(key: 'CI_ENVIRONMENT_ACTION', value: job_attr[:options].fetch(:environment, {}).fetch(:action, 'start'))
-                variables.append(key: 'CI_ENVIRONMENT_TIER', value: job_attr[:options].dig(:environment, :deployment_tier))
-                variables.append(key: 'CI_ENVIRONMENT_URL', value: job_attr[:options].dig(:environment, :url)) if job_attr[:options].dig(:environment, :url)
+                variables.append(key: 'CI_ENVIRONMENT_ACTION', value: environment_action_from_job_options(job_attr[:options]))
+                variables.append(key: 'CI_ENVIRONMENT_TIER', value: environment_tier_from_job_options(job_attr[:options], environment))
+                variables.append(key: 'CI_ENVIRONMENT_URL', value: environment_url_from_job_options(job_attr[:options], environment))
               end
             end
           end
@@ -223,19 +263,20 @@ module Gitlab
           end
         end
 
-        def kubernetes_variables_from_attr(environment:, token:, kubernetes_namespace:)
+        def kubernetes_variables_from_attr(environment:, kubernetes_namespace:)
           kubernetes_variables(
             environment: environment,
-            token: -> { token },
-            kubernetes_namespace: -> { kubernetes_namespace }
+            token: nil,
+            kubernetes_namespace: kubernetes_namespace
           )
         end
 
         def kubernetes_variables_from_job(environment:, job:)
           kubernetes_variables(
             environment: environment,
-            token: -> { job.try(:token) },
-            kubernetes_namespace: -> { job.expanded_kubernetes_namespace }
+            token: job.try(:token),
+            kubernetes_namespace: environment ? job.expanded_kubernetes_namespace : nil
+            # environment.nil? means also that this is called from `simple_variables`.
           )
         end
 
@@ -245,7 +286,7 @@ module Gitlab
 
         def ci_node_total_value(job_options)
           parallel = job_options&.dig(:parallel)
-          parallel = parallel.dig(:total) if parallel.is_a?(Hash)
+          parallel = parallel[:total] if parallel.is_a?(Hash)
           parallel || 1
         end
 
@@ -260,6 +301,31 @@ module Gitlab
 
           project.releases.find_by_tag(@pipeline.ref)
         end
+
+        def environment_action_from_job_options(options)
+          options.fetch(:environment, {}).fetch(:action, 'start')
+        end
+
+        # We use the `environment` parameter instead of `options[:environment]` because `environment` is expanded.
+        def environment_tier_from_job_options(options, environment)
+          options.dig(:environment, :deployment_tier) || persisted_environment(environment).try(:tier)
+        end
+
+        # We use the `environment` parameter instead of `options[:environment]` because `environment` is expanded.
+        def environment_url_from_job_options(options, environment)
+          options.dig(:environment, :url) || persisted_environment(environment).try(:external_url)
+        end
+
+        def persisted_environment(environment)
+          strong_memoize_with(:persisted_environment, environment) do
+            project.batch_loaded_environment_by_name(environment)
+          end
+        end
+
+        def ci_variables_optimize_kubernetes_variables_enabled?
+          ::Feature.enabled?(:ci_variables_optimize_kubernetes_variables, project)
+        end
+        strong_memoize_attr :ci_variables_optimize_kubernetes_variables_enabled?
       end
     end
   end

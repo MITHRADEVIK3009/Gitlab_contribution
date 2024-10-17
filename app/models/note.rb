@@ -84,6 +84,10 @@ class Note < ApplicationRecord
   has_one :note_diff_file, inverse_of: :diff_note, foreign_key: :diff_note_id
   has_many :diff_note_positions
 
+  # rubocop:disable Cop/ActiveRecordDependent -- polymorphic association
+  has_many :events, as: :target, dependent: :delete_all
+  # rubocop:enable Cop/ActiveRecordDependent
+
   delegate :gfm_reference, :local_reference, to: :noteable
   delegate :name, to: :project, prefix: true
   delegate :title, to: :noteable, allow_nil: true
@@ -230,6 +234,10 @@ class Note < ApplicationRecord
       ActiveModel::Name.new(self, nil, 'note')
     end
 
+    def parent_object_field
+      :noteable
+    end
+
     # Group diff discussions by line code or file path.
     # It is not needed to group by line code when comment is
     # on an image.
@@ -351,6 +359,10 @@ class Note < ApplicationRecord
 
   def for_personal_snippet?
     noteable.is_a?(PersonalSnippet)
+  end
+
+  def for_wiki_page?
+    noteable_type == "WikiPage::Meta"
   end
 
   def for_project_noteable?
@@ -531,7 +543,8 @@ class Note < ApplicationRecord
   # touch the data so we can SELECT only the columns we need.
   def touch_noteable
     # Commits are not stored in the DB so we can't touch them.
-    return if for_commit?
+    # Vulnerabilities should not be touched as they are tracked in the same manner as other issuable types
+    return if for_vulnerability? || for_commit?
 
     assoc = association(:noteable)
 
@@ -761,13 +774,11 @@ class Note < ApplicationRecord
 
     if user_visible_reference_count.present? && total_reference_count.present?
       # if they are not equal, then there are private/confidential references as well
-      total_reference_count == 0 ||
-        (user_visible_reference_count > 0 && user_visible_reference_count == total_reference_count)
+      user_visible_reference_count > 0 && user_visible_reference_count == total_reference_count
     else
       refs = all_references(user)
-      refs.all
 
-      refs.all_visible?
+      refs.all.present? && refs.all_visible?
     end
   end
 

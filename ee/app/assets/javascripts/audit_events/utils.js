@@ -1,4 +1,4 @@
-import { parsePikadayDate, pikadayToString } from '~/lib/utils/datetime_utility';
+import { newDate, toISODateFormat } from '~/lib/utils/datetime_utility';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import {
   AVAILABLE_TOKEN_TYPES,
@@ -27,8 +27,8 @@ export const parseAuditEventSearchQuery = ({
   ...restOfParams
 }) => ({
   ...restOfParams,
-  created_after: createdAfter ? parsePikadayDate(createdAfter) : null,
-  created_before: createdBefore ? parsePikadayDate(createdBefore) : null,
+  created_after: createdAfter ? newDate(createdAfter) : null,
+  created_before: createdBefore ? newDate(createdBefore) : null,
   entity_type: getTypeFromEntityType(entityType),
   entity_username: displayUsername(entityUsername),
   author_username: displayUsername(authorUsername),
@@ -40,8 +40,8 @@ export const createAuditEventSearchQuery = ({ filterValue, startDate, endDate, s
   const filterData = entityValue?.value.data;
 
   const params = {
-    created_after: startDate ? pikadayToString(startDate) : null,
-    created_before: endDate ? pikadayToString(endDate) : null,
+    created_after: startDate ? toISODateFormat(startDate) : null,
+    created_before: endDate ? toISODateFormat(endDate) : null,
     sort: sortBy,
     entity_type: entityType,
     entity_id: null,

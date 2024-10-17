@@ -2,8 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboarding do
+RSpec.describe TrialRegistrationsController, :with_current_organization, feature_category: :onboarding do
   include FullNameHelper
+
+  let(:onboarding_enabled?) { true }
+
+  before do
+    stub_saas_features(onboarding: onboarding_enabled?)
+  end
 
   describe 'GET new' do
     let(:get_params) { {} }
@@ -13,10 +19,8 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
       response
     end
 
-    context 'when not on gitlab.com and not in development environment' do
-      before do
-        allow(Gitlab).to receive(:com?).and_return(false)
-      end
+    context 'when the saas feature onboarding is not available' do
+      let(:onboarding_enabled?) { false }
 
       it { is_expected.to have_gitlab_http_status(:not_found) }
     end
@@ -50,7 +54,10 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
 
   describe 'POST create' do
     let(:params) { {} }
-    let(:user_params) { build_stubbed(:user).slice(:first_name, :last_name, :email, :username, :password) }
+    let(:extra_params) { {} }
+    let(:user_params) do
+      build_stubbed(:user).slice(:first_name, :last_name, :email, :username, :password).merge(extra_params)
+    end
 
     subject(:post_create) do
       post trial_registrations_path, params: params.merge(user: user_params)
@@ -62,8 +69,8 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
     end
 
     context 'with onboarding' do
+      let(:extra_params) { { onboarding_status_email_opt_in: 'true' } }
       let(:glm_params) { { glm_source: '_glm_source_', glm_content: '_glm_content_' } }
-      let(:redirect_params) { glm_params.merge(trial: true) }
       let(:new_user_email) { user_params[:email] }
       let(:params) { glm_params }
 
@@ -74,24 +81,23 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
       it 'onboards the user' do
         post_create
 
-        expect(response).to redirect_to(users_sign_up_welcome_path(redirect_params))
+        expect(response).to redirect_to(users_sign_up_welcome_path(glm_params))
         created_user = User.find_by_email(new_user_email)
         expect(created_user).to be_onboarding_in_progress
-        expect(created_user.onboarding_status_step_url).to eq(users_sign_up_welcome_path(redirect_params))
+        expect(created_user.onboarding_status_step_url).to eq(users_sign_up_welcome_path(glm_params))
         expect(created_user.onboarding_status_initial_registration_type).to eq('trial')
         expect(created_user.onboarding_status_registration_type).to eq('trial')
+        expect(created_user.onboarding_status_email_opt_in).to be(true)
       end
     end
 
-    context 'when not on gitlab.com and not in development environment' do
-      before do
-        allow(Gitlab).to receive(:com?).and_return(false)
-      end
+    context 'when the saas feature onboarding is not available' do
+      let(:onboarding_enabled?) { false }
 
       it { is_expected.to have_gitlab_http_status(:not_found) }
     end
 
-    context 'when on gitlab.com or in dev environment' do
+    context 'when the saas feature onboarding is available' do
       it { is_expected.to have_gitlab_http_status(:found) }
 
       it_behaves_like 'creates a user with ArkoseLabs risk band on signup request' do
@@ -101,7 +107,7 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
 
       context 'with snowplow tracking', :snowplow do
         it 'tracks successful form submission' do
-          post_create
+          expect_successful_post_create
 
           expect_snowplow_event(
             category: described_class.name,
@@ -118,14 +124,13 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
             allow(User).to receive(:allow_unconfirmed_access_for).and_return 0
           end
 
-          context 'when email confirmation settings is set to `soft`',
-            quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/436592' do
+          context 'when email confirmation settings is set to `soft`' do
             before do
               stub_application_setting_enum('email_confirmation_setting', 'soft')
             end
 
             it 'does not track an almost there redirect' do
-              post_create
+              expect_successful_post_create
 
               expect_no_snowplow_event(
                 category: described_class.name,
@@ -141,7 +146,7 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
             end
 
             it 'tracks an almost there redirect' do
-              post_create
+              expect_successful_post_create
 
               expect_snowplow_event(
                 category: described_class.name,
@@ -155,7 +160,7 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
 
       context 'for derivation of name' do
         it 'sets name from first and last name' do
-          post_create
+          expect_successful_post_create
 
           created_user = User.find_by_email(user_params[:email])
           expect(created_user.name).to eq full_name(user_params[:first_name], user_params[:last_name])
@@ -168,7 +173,7 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
         end
 
         it 'marks the account as unconfirmed' do
-          post_create
+          expect_successful_post_create
 
           created_user = User.find_by_email(user_params[:email])
           expect(created_user).not_to be_confirmed
@@ -197,5 +202,9 @@ RSpec.describe TrialRegistrationsController, :saas, feature_category: :onboardin
         end
       end
     end
+  end
+
+  def expect_successful_post_create
+    expect { post_create }.to change { User.count }.by(1)
   end
 end

@@ -31,6 +31,30 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
       end
     end
 
+    context 'with onboarding progress' do
+      before_all do
+        project.add_guest(user)
+      end
+
+      context 'when issue creation is successful' do
+        it 'invokes an async onboarding progress update' do
+          expect(Onboarding::ProgressService).to receive(:async).with(project.project_namespace_id, 'issue_created')
+
+          created_issue
+        end
+      end
+
+      context 'when issue creation fails' do
+        let(:additional_params) { { title: '' } }
+
+        it 'does not invoke an async onboarding progress update' do
+          expect(Onboarding::ProgressService).not_to receive(:async)
+
+          created_issue
+        end
+      end
+    end
+
     context 'when current user can admin issues in the project' do
       before do
         stub_licensed_features(epics: true)

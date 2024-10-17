@@ -27,32 +27,28 @@ module Vulnerabilities
         solution: @params[:vulnerability][:solution]
       )
 
-      response = nil
-      Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-        %w[
-          vulnerabilities
-          vulnerability_historical_statistics
-          vulnerability_occurrences
-          vulnerability_occurrence_identifiers
-          vulnerability_reads
-          vulnerability_scanners
-        ], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/476175'
-      ) do
-        response = Vulnerability.transaction do
-          finding.save!
-          vulnerability.vulnerability_finding = finding
-          vulnerability.save!
-          finding.update!(vulnerability_id: vulnerability.id)
-
-          vulnerability.vulnerability_read.update!(traversal_ids: project.namespace.traversal_ids)
-          project.mark_as_vulnerable!
-          project.statistics.increase_vulnerability_counter!(1)
-
-          Statistics::UpdateService.update_for(vulnerability)
-
-          ServiceResponse.success(payload: { vulnerability: vulnerability })
-        end
+      unless validate_quota!
+        return ServiceResponse.error(
+          message: "Vulnerability count has passed its limit. Vulnerabilities cannot be created."
+        )
       end
+
+      response = Vulnerability.transaction do
+        finding.save!
+        vulnerability.vulnerability_finding = finding
+        vulnerability.save!
+        finding.update!(vulnerability_id: vulnerability.id)
+
+        vulnerability.vulnerability_read.update!(traversal_ids: project.namespace.traversal_ids)
+
+        update_security_statistics!
+
+        Statistics::UpdateService.update_for(vulnerability)
+
+        ServiceResponse.success(payload: { vulnerability: vulnerability })
+      end
+
+      project.mark_as_vulnerable!
 
       process_archival_and_traversal_ids_changes if response.success?
 

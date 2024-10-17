@@ -16,8 +16,14 @@ module EE
       super.merge({
         requirementsAccessLevel: project.requirements_access_level,
         cveIdRequestEnabled: (project.public? && project.project_setting.cve_id_request_enabled?),
-        duoFeaturesEnabled: (project.project_setting.duo_features_enabled?)
+        duoFeaturesEnabled: (project.project_setting.duo_features_enabled?),
+        sppRepositoryPipelineAccess: (project.project_setting.spp_repository_pipeline_access)
       })
+    end
+
+    override :show_no_ssh_key_message?
+    def show_no_ssh_key_message?(project)
+      !project.root_ancestor.enforce_ssh_certificates? && super
     end
 
     override :project_permissions_panel_data
@@ -27,7 +33,10 @@ module EE
         licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
         duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
         requestCveAvailable: ::Gitlab.com?,
-        cveIdRequestHelpPath: help_page_path('user/application_security/cve_id_request')
+        cveIdRequestHelpPath: help_page_path('user/application_security/cve_id_request.md'),
+        sppRepositoryPipelineAccessLocked: project.project_setting.spp_repository_pipeline_access_locked?,
+        policySettingsAvailable: project.licensed_feature_available?(:security_orchestration_policies) &&
+          ::Security::OrchestrationPolicyConfiguration.policy_management_project?(project)
       })
     end
 
@@ -71,9 +80,9 @@ module EE
         approvals_path: expose_path(api_v4_projects_merge_request_approval_setting_path(id: project.id)),
         rules_path: expose_path(api_v4_projects_approval_rules_path(id: project.id)),
         allow_multi_rule: project.multiple_approval_rules_available?.to_s,
-        eligible_approvers_docs_path: help_page_path('user/project/merge_requests/approvals/rules', anchor: 'eligible-approvers'),
+        eligible_approvers_docs_path: help_page_path('user/project/merge_requests/approvals/rules.md', anchor: 'eligible-approvers'),
         security_configuration_path: project_security_configuration_path(project),
-        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage', anchor: 'coverage-check-approval-rule'),
+        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage.md', anchor: 'add-a-coverage-check-approval-rule'),
         group_name: project.root_ancestor.name,
         full_path: project.full_path,
         new_policy_path: expose_path(new_project_security_policy_path(project))
@@ -171,10 +180,10 @@ module EE
       @project.feature_available?(:merge_pipelines)
     end
 
-    def merge_trains_available?
-      return false unless @project.builds_enabled?
+    def merge_trains_available?(project)
+      return false unless project.builds_enabled?
 
-      @project.feature_available?(:merge_trains)
+      project.feature_available?(:merge_trains)
     end
 
     def size_limit_message(project)
@@ -215,43 +224,43 @@ module EE
       end
     end
 
-    def project_security_dashboard_config(project)
-      if project.vulnerabilities.none?
-        {
-          has_vulnerabilities: 'false',
-          has_jira_vulnerabilities_integration_enabled: project.configured_to_create_issues_from_vulnerabilities?.to_s,
-          operational_configuration_path: new_project_security_policy_path(@project),
-          empty_state_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
-          security_dashboard_empty_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
-          no_vulnerabilities_svg_path: image_path('illustrations/empty-state/empty-search-md.svg'),
-          project_full_path: project.full_path,
-          security_configuration_path: project_security_configuration_path(@project),
-          can_admin_vulnerability: can?(current_user, :admin_vulnerability, project).to_s,
-          new_vulnerability_path: new_project_security_vulnerability_path(@project),
-          dismissal_descriptions: dismissal_descriptions.to_json,
-          hide_third_party_offers: ::Gitlab::CurrentSettings.current_application_settings.hide_third_party_offers?.to_s
-        }.merge!(security_dashboard_pipeline_data(project))
-      else
+    def base_project_security_dashboard_config(project)
+      {
+        has_vulnerabilities: 'false',
+        has_jira_vulnerabilities_integration_enabled: project.configured_to_create_issues_from_vulnerabilities?.to_s,
+        empty_state_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
+        security_dashboard_empty_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
+        no_vulnerabilities_svg_path: image_path('illustrations/empty-state/empty-search-md.svg'),
+        project: { id: project.id, name: project.name },
+        project_full_path: project.full_path,
+        security_configuration_path: project_security_configuration_path(@project),
+        can_admin_vulnerability: can?(current_user, :admin_vulnerability, project).to_s,
+        new_vulnerability_path: new_project_security_vulnerability_path(@project),
+        dismissal_descriptions: dismissal_descriptions.to_json,
+        hide_third_party_offers: ::Gitlab::CurrentSettings.current_application_settings.hide_third_party_offers?.to_s,
+        operational_configuration_path: new_project_security_policy_path(@project)
+      }.merge(security_dashboard_pipeline_data(project))
+    end
+
+    def project_security_dashboard_config_with_vulnerabilities(project)
+      base_project_security_dashboard_config(project).merge(
         {
           has_vulnerabilities: 'true',
-          has_jira_vulnerabilities_integration_enabled: project.configured_to_create_issues_from_vulnerabilities?.to_s,
-          project: { id: project.id, name: project.name },
-          project_full_path: project.full_path,
           vulnerabilities_export_endpoint: expose_path(api_v4_security_projects_vulnerability_exports_path(id: project.id)),
-          empty_state_svg_path: image_path('illustrations/empty-state/empty-dashboard-md.svg'),
-          security_dashboard_empty_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
-          no_vulnerabilities_svg_path: image_path('illustrations/empty-state/empty-search-md.svg'),
           new_project_pipeline_path: new_project_pipeline_path(project),
-          operational_configuration_path: new_project_security_policy_path(@project),
           scanners: VulnerabilityScanners::ListService.new(project).execute.to_json,
-          can_admin_vulnerability: can?(current_user, :admin_vulnerability, project).to_s,
           can_view_false_positive: can_view_false_positive?,
-          security_configuration_path: project_security_configuration_path(@project),
-          new_vulnerability_path: new_project_security_vulnerability_path(@project),
-          dismissal_descriptions: dismissal_descriptions.to_json,
-          hide_third_party_offers: ::Gitlab::CurrentSettings.current_application_settings.hide_third_party_offers?.to_s
-        }.merge!(security_dashboard_pipeline_data(project))
-      end
+          vulnerability_quota: vulnerability_quota_information(project)
+        }
+      )
+    end
+
+    def project_security_dashboard_config(project)
+      has_vulnerabilities = project.vulnerabilities.exists?
+
+      return project_security_dashboard_config_with_vulnerabilities(project) if has_vulnerabilities
+
+      base_project_security_dashboard_config(project)
     end
 
     def can_view_false_positive?
@@ -420,6 +429,14 @@ module EE
       end
 
       pipelines
+    end
+
+    def vulnerability_quota_information(project)
+      {
+        full: project.vulnerability_quota.full?.to_s,
+        critical: project.vulnerability_quota.critical?.to_s,
+        enforced: project.vulnerability_quota.enforced?.to_s
+      }
     end
 
     def allowed_subgroups(group_id)

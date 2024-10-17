@@ -5,14 +5,12 @@ import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { setUrlFragment } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
 import { isGroup, isProject } from 'ee/security_orchestration/components/utils';
-
 import {
   ADD_ACTION_LABEL,
   BRANCHES_KEY,
   EDITOR_MODE_YAML,
   EDITOR_MODE_RULE,
   SECURITY_POLICY_ACTIONS,
-  GRAPHQL_ERROR_MESSAGE,
   PARSING_ERROR_MESSAGE,
   ACTIONS_LABEL,
   ADD_RULE_LABEL,
@@ -20,12 +18,6 @@ import {
   MAX_ALLOWED_RULES_LENGTH,
 } from '../constants';
 import EditorLayout from '../editor_layout.vue';
-import {
-  assignSecurityPolicyProject,
-  modifyPolicy,
-  parseError,
-  redirectToMergeRequest,
-} from '../utils';
 import DimDisableContainer from '../dim_disable_container.vue';
 import ScanFilterSelector from '../scan_filter_selector.vue';
 import SettingsSection from './settings/settings_section.vue';
@@ -33,7 +25,6 @@ import ActionSection from './action/action_section.vue';
 import RuleSection from './rule/rule_section.vue';
 import FallbackSection from './fallback_section.vue';
 import { CLOSED } from './constants';
-
 import {
   ACTION_LISTBOX_ITEMS,
   buildAction,
@@ -41,7 +32,6 @@ import {
   createPolicyObject,
   getInvalidBranches,
   getPolicyYaml,
-  fromYaml,
   policyToYaml,
   approversOutOfSync,
   emptyBuildRule,
@@ -67,7 +57,6 @@ export default {
   i18n: {
     ADD_ACTION_LABEL,
     PARSING_ERROR_MESSAGE,
-    buttonText: s__('SecurityOrchestration|Add new action'),
     createMergeRequest: __('Configure with a merge request'),
     filterHeaderText: s__('SecurityOrchestration|Choose an action'),
     notOwnerButtonText: __('Learn more'),
@@ -105,7 +94,6 @@ export default {
     'disableScanPolicyUpdate',
     'policyEditorEmptyStateSvgPath',
     'namespaceId',
-    'namespacePath',
     'scanPolicyDocumentationPath',
     'scanResultPolicyApprovers',
     'namespaceType',
@@ -115,15 +103,26 @@ export default {
       type: Object,
       required: true,
     },
+    errorSources: {
+      type: Array,
+      required: true,
+    },
     existingPolicy: {
       type: Object,
       required: false,
       default: null,
     },
+    isCreating: {
+      type: Boolean,
+      required: true,
+    },
+    isDeleting: {
+      type: Boolean,
+      required: true,
+    },
     isEditing: {
       type: Boolean,
-      required: false,
-      default: false,
+      required: true,
     },
   },
   data() {
@@ -138,11 +137,7 @@ export default {
 
     return {
       errors: { action: [] },
-      errorSources: [],
       invalidBranches: [],
-      isCreatingMR: false,
-      isRemovingPolicy: false,
-      newlyCreatedPolicyProject: null,
       policy,
       hasParsingError,
       documentationPath: setUrlFragment(
@@ -155,6 +150,16 @@ export default {
     };
   },
   computed: {
+    actionError() {
+      const actionErrors = this.errorSources.filter(([primaryKey]) => primaryKey === 'action');
+      if (actionErrors.length) {
+        // Refactor action error messages to be consistent with the other `errorSources`
+        // as part of https://gitlab.com/gitlab-org/gitlab/-/issues/486021
+        return { action: actionErrors[0][3] };
+      }
+
+      return this.errors;
+    },
     actionsForRuleMode() {
       const actions = this.policy.actions || [];
       // If the yaml does not have a bot message action, then the bot message will be created as if
@@ -188,14 +193,6 @@ export default {
             this.glFeatures.scanResultPolicyBlockGroupBranchModification,
         },
       });
-    },
-    originalName() {
-      return this.existingPolicy?.name;
-    },
-    policyActionName() {
-      return this.isEditing
-        ? this.$options.SECURITY_POLICY_ACTIONS.REPLACE
-        : this.$options.SECURITY_POLICY_ACTIONS.APPEND;
     },
     isWithinLimit() {
       return this.policy.rules?.length < MAX_ALLOWED_RULES_LENGTH;
@@ -255,7 +252,7 @@ export default {
   watch: {
     invalidBranches(branches) {
       if (branches.length > 0) {
-        this.handleError(new Error(humanizeInvalidBranchesError([...branches])));
+        this.$emit('error', humanizeInvalidBranchesError([...branches]));
       } else {
         this.$emit('error', '');
       }
@@ -326,69 +323,15 @@ export default {
       this.updateSettings(this.settings);
       this.updateYamlEditorValue(this.policy);
     },
-    handleError(error) {
-      // Emit error for alert
-      if (this.isActiveRuleMode && error.cause?.length) {
-        const ACTION_ERROR_FIELDS = ['approvers_ids'];
-        const action = error.cause.filter((cause) => ACTION_ERROR_FIELDS.includes(cause.field));
-
-        if (error.cause.some((cause) => !ACTION_ERROR_FIELDS.includes(cause.field))) {
-          this.$emit('error', error.message);
-        }
-
-        if (action.length) {
-          this.errors = { action };
-        }
-      } else if (error.message.toLowerCase().includes('graphql')) {
-        this.$emit('error', GRAPHQL_ERROR_MESSAGE);
-      } else {
-        this.$emit('error', error.message);
-      }
-
-      // Process error to pass to specific component
-      this.errorSources = parseError(error);
-    },
     handleParsingError() {
       this.hasParsingError = true;
     },
-    async getSecurityPolicyProject() {
-      if (!this.newlyCreatedPolicyProject && !this.assignedPolicyProject.fullPath) {
-        this.newlyCreatedPolicyProject = await assignSecurityPolicyProject(this.namespacePath);
-      }
-
-      return this.newlyCreatedPolicyProject || this.assignedPolicyProject;
-    },
-    async handleModifyPolicy(act) {
-      const action = act || this.policyActionName;
-
-      this.$emit('error', '');
-      this.setLoadingFlag(action, true);
-
-      try {
-        const assignedPolicyProject = await this.getSecurityPolicyProject();
-        const mergeRequest = await modifyPolicy({
-          action,
-          assignedPolicyProject,
-          name: this.originalName || fromYaml({ manifest: this.yamlEditorValue })?.name,
-          namespacePath: this.namespacePath,
-          yamlEditorValue: this.yamlEditorValue,
-        });
-
-        redirectToMergeRequest({
-          mergeRequestId: mergeRequest.id,
-          assignedPolicyProjectFullPath: assignedPolicyProject.fullPath,
-        });
-      } catch (e) {
-        this.handleError(e);
-        this.setLoadingFlag(action, false);
-      }
-    },
-    setLoadingFlag(action, val) {
-      if (action === SECURITY_POLICY_ACTIONS.REMOVE) {
-        this.isRemovingPolicy = val;
-      } else {
-        this.isCreatingMR = val;
-      }
+    async handleModifyPolicy(action) {
+      this.$emit('save', {
+        action,
+        policy: this.yamlEditorValue,
+        isActiveRuleMode: this.isActiveRuleMode,
+      });
     },
     handleRemoveProperty(property) {
       const { [property]: removedProperty, ...updatedPolicy } = this.policy;
@@ -451,8 +394,8 @@ export default {
     :custom-save-button-text="$options.i18n.createMergeRequest"
     :has-parsing-error="hasParsingError"
     :is-editing="isEditing"
-    :is-removing-policy="isRemovingPolicy"
-    :is-updating-policy="isCreatingMR"
+    :is-removing-policy="isDeleting"
+    :is-updating-policy="isCreating"
     :parsing-error="$options.i18n.PARSING_ERROR_MESSAGE"
     :policy="policy"
     :yaml-editor-value="yamlEditorValue"
@@ -512,7 +455,7 @@ export default {
           class="gl-mb-4"
           :action-index="index"
           :init-action="action"
-          :errors="errors.action"
+          :errors="actionError.action"
           :existing-approvers="existingApprovers"
           @error="handleParsingError"
           @updateApprovers="updatePolicyApprovers"
@@ -523,7 +466,7 @@ export default {
         <scan-filter-selector
           v-if="availableActionListboxItems.length"
           class="gl-w-full"
-          :button-text="$options.i18n.buttonText"
+          :button-text="$options.i18n.ADD_ACTION_LABEL"
           :header="$options.i18n.filterHeaderText"
           :filters="availableActionListboxItems"
           @select="addAction"

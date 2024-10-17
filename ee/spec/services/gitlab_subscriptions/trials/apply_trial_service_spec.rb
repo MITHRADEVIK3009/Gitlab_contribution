@@ -14,6 +14,13 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyTrialService, feature_category:
     }
   end
 
+  let(:generate_trial_params) do
+    {
+      uid: user.id,
+      trial_user: trial_user_information
+    }
+  end
+
   describe '.execute' do
     before do
       allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial).and_return(response)
@@ -35,14 +42,67 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyTrialService, feature_category:
   describe '#execute' do
     subject(:execute) { described_class.new(**apply_trial_params).execute }
 
+    let(:response) { { success: true } }
+
+    context 'when trial is applied successfully', :saas do
+      context 'when `duo_enterprise_trials_registration` feature flag is enabled' do
+        let(:trial_user_information) do
+          {
+            namespace_id: namespace.id,
+            add_on_name: 'duo_enterprise'
+          }
+        end
+
+        context 'when namespace has a free plan' do
+          it 'with expected parameters' do
+            expect(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial)
+              .with({
+                uid: user.id,
+                trial_user: trial_user_information.merge(trial_type: :ultimate_with_gitlab_duo_enterprise)
+              }).and_return(response)
+
+            expect(execute).to be_success
+          end
+        end
+
+        context 'when namespace has a premium plan' do
+          let_it_be(:namespace) { create(:namespace_with_plan, plan: :premium_plan) }
+
+          it 'with expected parameters' do
+            expect(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial)
+              .with({
+                uid: user.id,
+                trial_user: trial_user_information.merge(trial_type: :ultimate_on_premium_with_gitlab_duo_enterprise)
+              }).and_return(response)
+
+            expect(execute).to be_success
+          end
+        end
+      end
+
+      context 'when `duo_enterprise_trials_registration` feature flag is disabled' do
+        let(:trial_user_information) { { namespace_id: namespace.id } }
+
+        before do
+          stub_feature_flags(duo_enterprise_trials_registration: false)
+        end
+
+        it 'with expected parameters' do
+          expect(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial)
+            .with({ uid: user.id, trial_user: trial_user_information.without(:add_on_name, :trial_type) })
+            .and_return(response)
+
+          expect(execute).to be_success
+        end
+      end
+    end
+
     context 'when valid to generate a trial' do
       before do
         allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial).and_return(response)
       end
 
       context 'when trial is applied successfully' do
-        let(:response) { { success: true } }
-
         it 'returns success: true' do
           expect(execute).to be_success
         end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'List of self-hosted LLM servers.', feature_category: :custom_models do
+RSpec.describe 'List of self-hosted LLM servers.', feature_category: :"self-hosted_models" do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:admin) }
@@ -10,8 +10,8 @@ RSpec.describe 'List of self-hosted LLM servers.', feature_category: :custom_mod
   let! :model_params do
     [
       { name: 'ollama1-mistral', model: :mistral },
-      { name: 'vllm-mixtral', model: :mixtral, api_token: "test_api_token" },
-      { name: 'ollama2-mistral', model: :mistral }
+      { name: 'vllm-mistral', model: :mistral, api_token: "test_api_token" },
+      { name: 'ollama2-codegemma', model: :codegemma }
     ]
   end
 

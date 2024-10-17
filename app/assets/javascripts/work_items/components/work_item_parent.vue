@@ -4,20 +4,21 @@ import { GlLink, GlIcon, GlPopover } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { s__ } from '~/locale';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
-import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
+import updateParentMutation from '~/work_items/graphql/update_parent.mutation.graphql';
 import { isValidURL } from '~/lib/utils/url_utility';
 
 import { updateParent } from '../graphql/cache_utils';
 import groupWorkItemsQuery from '../graphql/group_work_items.query.graphql';
 import projectWorkItemsQuery from '../graphql/project_work_items.query.graphql';
 import workItemsByReferencesQuery from '../graphql/work_items_by_references.query.graphql';
+import workItemAllowedParentTypesQuery from '../graphql/work_item_allowed_parent_types.query.graphql';
 import {
   I18N_WORK_ITEM_ERROR_UPDATING,
   sprintfWorkItem,
-  SUPPORTED_PARENT_TYPE_MAP,
   WORK_ITEM_TYPE_VALUE_ISSUE,
+  WORK_ITEM_TYPE_VALUE_MAP,
 } from '../constants';
-import { isReference } from '../utils';
+import { isReference, findHierarchyWidgetDefinition } from '../utils';
 
 export default {
   name: 'WorkItemParent',
@@ -38,7 +39,7 @@ export default {
     GlPopover,
     WorkItemSidebarDropdownWidget,
   },
-  inject: ['fullPath', 'isGroup'],
+  inject: ['fullPath'],
   props: {
     workItemId: {
       type: String,
@@ -69,6 +70,11 @@ export default {
       required: false,
       default: false,
     },
+    isGroup: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
@@ -77,6 +83,9 @@ export default {
       searchStarted: false,
       localSelectedItem: this.parent?.id,
       oldParent: this.parent,
+      workspaceWorkItems: [],
+      workItemsByReference: [],
+      allowedParentTypes: [],
     };
   },
   computed: {
@@ -101,9 +110,6 @@ export default {
     },
     workItems() {
       return this.availableWorkItems?.map(({ id, title }) => ({ text: title, value: id })) || [];
-    },
-    parentType() {
-      return SUPPORTED_PARENT_TYPE_MAP[this.workItemType];
     },
     parentWebUrl() {
       return this.parent?.webUrl;
@@ -133,7 +139,7 @@ export default {
         return {
           fullPath: this.isIssue ? this.groupPath : this.fullPath,
           searchTerm: this.searchTerm,
-          types: this.parentType,
+          types: this.allowedParentTypes,
           in: this.searchTerm ? 'TITLE' : undefined,
           iid: null,
           isNumber: false,
@@ -141,7 +147,7 @@ export default {
         };
       },
       skip() {
-        return !this.searchStarted;
+        return !this.searchStarted && !this.allowedChildTypes?.length;
       },
       update(data) {
         return data.workspace.workItems.nodes.filter((wi) => this.workItemId !== wi.id) || [];
@@ -168,6 +174,24 @@ export default {
         this.$emit('error', this.$options.i18n.workItemsFetchError);
       },
     },
+    allowedParentTypes: {
+      query: workItemAllowedParentTypesQuery,
+      variables() {
+        return {
+          id: this.workItemId,
+        };
+      },
+      skip() {
+        return !this.searchStarted && !this.workItemId;
+      },
+      update(data) {
+        return (
+          findHierarchyWidgetDefinition(data.workItem)?.allowedParentTypes?.nodes.map(
+            (el) => WORK_ITEM_TYPE_VALUE_MAP[el.name],
+          ) || []
+        );
+      },
+    },
   },
   methods: {
     searchWorkItems(value) {
@@ -184,7 +208,7 @@ export default {
             workItemUpdate: { errors },
           },
         } = await this.$apollo.mutate({
-          mutation: updateWorkItemMutation,
+          mutation: updateParentMutation,
           variables: {
             input: {
               id: this.workItemId,

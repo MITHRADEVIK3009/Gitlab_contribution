@@ -17,10 +17,11 @@ module EE
             requires :user_id, type: Integer, desc: 'The user ID of the member'
           end
           post ":id/members/:user_id/override", feature_category: :user_management do
+            group = find_group!(params[:id])
             member = find_member(params)
 
             result = ::Members::UpdateService
-              .new(current_user, { override: true })
+              .new(current_user, { override: true, source: group })
               .execute(member, permission: :override)
 
             updated_member = result[:members].first
@@ -39,10 +40,11 @@ module EE
             requires :user_id, type: Integer, desc: 'The user ID of the member'
           end
           delete ":id/members/:user_id/override", feature_category: :user_management do
+            group = find_group!(params[:id])
             member = find_member(params)
 
             result = ::Members::UpdateService
-              .new(current_user, { override: false })
+              .new(current_user, { override: false, source: group })
               .execute(member, permission: :override)
 
             updated_member = result[:members].first
@@ -212,7 +214,10 @@ module EE
             invited_group_to_project_memberships = group.billed_invited_group_to_project_members(exclude_guests: exclude_guests).with_user(user.id)
             invited_group_to_group_memberships = group.billed_shared_group_members(exclude_guests: exclude_guests).with_user(user.id)
 
-            invited_memberships = invited_group_to_group_memberships.or(invited_group_to_project_memberships)
+            invited_memberships = ::GroupMember.from_union([
+              invited_group_to_group_memberships,
+              invited_group_to_project_memberships
+            ])
 
             present paginate(invited_memberships), with: ::EE::API::Entities::BillableMembership
           end

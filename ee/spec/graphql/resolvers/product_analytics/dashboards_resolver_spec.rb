@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Resolvers::ProductAnalytics::DashboardsResolver, feature_category: :product_analytics_data_management do
+RSpec.describe Resolvers::ProductAnalytics::DashboardsResolver, feature_category: :product_analytics do
   include GraphqlHelpers
 
   describe '#resolve' do
@@ -62,13 +62,52 @@ RSpec.describe Resolvers::ProductAnalytics::DashboardsResolver, feature_category
         end
       end
 
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(product_analytics_features: false)
+        end
+
+        it 'contains only user defined dashboards' do
+          expect(result.size).to eq(1)
+        end
+      end
+
       context 'when clickhouse is configured' do
         before do
           allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(true)
+          stub_feature_flags(ai_impact_only_on_duo_enterprise: false)
         end
 
         it 'contains the AI impact dashboard' do
           expect(result.map(&:slug)).to include(ProductAnalytics::Dashboard::AI_IMPACT_DASHBOARD_NAME)
+        end
+
+        context 'when ai_impact_only_on_duo_enterprise is enabled' do
+          before do
+            stub_feature_flags(ai_impact_only_on_duo_enterprise: true)
+          end
+
+          it 'does not contain AI impact dashboard' do
+            expect(result.map(&:slug)).not_to include(ProductAnalytics::Dashboard::AI_IMPACT_DASHBOARD_NAME)
+          end
+
+          context 'when user is assigned to duo enteprise seat' do
+            let_it_be(:subscription_purchase) do
+              create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed)
+            end
+
+            let_it_be(:seat_assignment) do
+              create(
+                :gitlab_subscription_user_add_on_assignment,
+                user: user,
+                add_on_purchase: subscription_purchase
+              )
+            end
+
+            it 'contains AI impact dashboard' do
+              expect(result.map(&:slug)).to include(ProductAnalytics::Dashboard::AI_IMPACT_DASHBOARD_NAME)
+            end
+          end
         end
       end
 
@@ -79,6 +118,17 @@ RSpec.describe Resolvers::ProductAnalytics::DashboardsResolver, feature_category
           it 'contains only one dashboard and it is the one with the matching slug' do
             expect(result.size).to eq(1)
             expect(result.first.slug).to eq(slug)
+          end
+
+          context 'when feature flag is disabled' do
+            before do
+              stub_feature_flags(product_analytics_features: false)
+            end
+
+            it 'still returns the dashboard' do
+              expect(result.size).to eq(1)
+              expect(result.first.slug).to eq(slug)
+            end
           end
 
           context 'when product analytics toggle is disabled' do
@@ -99,6 +149,16 @@ RSpec.describe Resolvers::ProductAnalytics::DashboardsResolver, feature_category
           it 'contains only one dashboard and it is the one with the matching slug' do
             expect(result.size).to eq(1)
             expect(result.first.slug).to eq(slug)
+          end
+
+          context 'when feature flag is disabled' do
+            before do
+              stub_feature_flags(product_analytics_features: false)
+            end
+
+            it 'is empty' do
+              expect(result.size).to eq(0)
+            end
           end
         end
       end

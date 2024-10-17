@@ -5,7 +5,9 @@ import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import MergeRequestQuery from '~/merge_request_dashboard/components/merge_requests_query.vue';
 import reviewerQuery from '~/merge_request_dashboard/queries/reviewer.query.graphql';
+import reviewerCountQuery from '~/merge_request_dashboard/queries/reviewer_count.query.graphql';
 import assigneeQuery from '~/merge_request_dashboard/queries/assignee.query.graphql';
+import assigneeCountQuery from '~/merge_request_dashboard/queries/assignee_count.query.graphql';
 import { createMockMergeRequest } from '../mock_data';
 
 Vue.use(VueApollo);
@@ -22,8 +24,7 @@ describe('Merge requests query component', () => {
       data: {
         currentUser: {
           id: 1,
-          reviewRequestedMergeRequests: {
-            count: 0,
+          mergeRequests: {
             pageInfo: {
               __typename: 'PageInfo',
               hasNextPage: false,
@@ -31,7 +32,7 @@ describe('Merge requests query component', () => {
               startCursor: null,
               endCursor: null,
             },
-            nodes: [createMockMergeRequest({ titleHtml: 'reviewer' })],
+            nodes: [createMockMergeRequest({ title: 'reviewer' })],
           },
         },
       },
@@ -40,8 +41,7 @@ describe('Merge requests query component', () => {
       data: {
         currentUser: {
           id: 1,
-          assignedMergeRequests: {
-            count: 0,
+          mergeRequests: {
             pageInfo: {
               hasNextPage: false,
               hasPreviousPage: false,
@@ -49,15 +49,31 @@ describe('Merge requests query component', () => {
               endCursor: null,
               __typename: 'PageInfo',
             },
-            nodes: [createMockMergeRequest({ titleHtml: 'assignee' })],
+            nodes: [createMockMergeRequest({ title: 'assignee' })],
           },
         },
       },
     });
-    const apolloProvider = createMockApollo([
-      [reviewerQuery, reviewerQueryMock],
-      [assigneeQuery, assigneeQueryMock],
-    ]);
+    const apolloProvider = createMockApollo(
+      [
+        [reviewerQuery, reviewerQueryMock],
+        [assigneeQuery, assigneeQueryMock],
+        [
+          reviewerCountQuery,
+          jest
+            .fn()
+            .mockResolvedValue({ data: { currentUser: { id: 1, mergeRequests: { count: 1 } } } }),
+        ],
+        [
+          assigneeCountQuery,
+          jest
+            .fn()
+            .mockResolvedValue({ data: { currentUser: { id: 1, mergeRequests: { count: 1 } } } }),
+        ],
+      ],
+      {},
+      { typePolicies: { Query: { fields: { currentUser: { merge: false } } } } },
+    );
 
     slotSpy = jest.fn();
 
@@ -91,7 +107,7 @@ describe('Merge requests query component', () => {
   it.each([
     ['reviewRequestedMergeRequests', 'reviewer'],
     ['assignedMergeRequests', 'assignee'],
-  ])('sets merge request prop for %p', async (query, titleHtml) => {
+  ])('sets merge request prop for %p', async (query, title) => {
     createComponent({ query, variables: { state: 'opened' } });
 
     await waitForPromises();
@@ -100,7 +116,7 @@ describe('Merge requests query component', () => {
       expect.objectContaining({
         mergeRequests: expect.arrayContaining([
           expect.objectContaining({
-            titleHtml,
+            title,
           }),
         ]),
       }),

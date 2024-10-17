@@ -3,9 +3,10 @@
 module EE
   module GroupsHelper
     extend ::Gitlab::Utils::Override
+    include ::Gitlab::Utils::StrongMemoize
     include ::GitlabSubscriptions::CodeSuggestionsHelper
     include ::Subscriptions::HandRaiseLeadsHelper
-    include ::Nav::GitlabDuoUsageSettingsPage
+    include ::Nav::GitlabDuoSettingsPage
 
     def size_limit_message_for_group(group)
       repository_size_limit_link = link_to _('Learn more'), help_page_path('administration/settings/account_and_limit_settings.html', anchor: 'repository-size-limit')
@@ -20,11 +21,6 @@ module EE
         identity_verification_required: current_user.requires_identity_verification_to_create_group?(group).to_s,
         identity_verification_path: identity_verification_path
       })
-    end
-
-    override :show_prevent_inviting_groups_outside_hierarchy_setting?
-    def show_prevent_inviting_groups_outside_hierarchy_setting?(group)
-      super && !group.block_seat_overages?
     end
 
     override :can_admin_service_accounts?
@@ -120,7 +116,22 @@ module EE
         hand_raise_lead: code_suggestions_usage_app_hand_raise_lead_data,
         is_free_namespace: group.has_free_or_no_subscription?.to_s,
         buy_subscription_path: group_billings_path(group)
-      }.merge(duo_pro_trial_link(group), active_duo_pro_trial_data(group))
+      }.merge(duo_pro_trial_link(group), active_duo_pro_trial_data(group), active_subscription_data(group))
+    end
+
+    def active_subscription_data(group)
+      return {} unless group_gitlab_subscription(group)
+
+      {
+        subscription_start_date: group_gitlab_subscription(group).start_date,
+        subscription_end_date: group_gitlab_subscription(group).end_date
+      }
+    end
+
+    def group_gitlab_subscription(group)
+      strong_memoize(:group_gitlab_subscription) do
+        group.gitlab_subscription
+      end
     end
 
     def active_duo_pro_trial_data(group)
@@ -147,7 +158,7 @@ module EE
       when :seats
         License.feature_available?(:seat_usage_quotas)
       when :code_suggestions
-        show_gitlab_duo_usage_app?(group)
+        show_gitlab_duo_settings_app?(group)
       when :pipelines
         Ability.allowed?(current_user, :admin_ci_minutes, group) &&
           License.feature_available?(:pipelines_usage_quotas)

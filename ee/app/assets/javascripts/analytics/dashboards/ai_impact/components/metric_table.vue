@@ -1,4 +1,5 @@
 <script>
+import { uniq } from 'lodash';
 import {
   GlTableLite,
   GlSkeletonLoader,
@@ -13,11 +14,7 @@ import { AI_METRICS } from '~/analytics/shared/constants';
 import { dasherize } from '~/lib/utils/text_utility';
 import { formatNumber, s__ } from '~/locale';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
-import { InternalEvents } from '~/tracking';
-import {
-  AI_IMPACT_TABLE_TRACKING_PROPERTY,
-  EVENT_LABEL_CLICK_METRIC_IN_DASHBOARD_TABLE,
-} from 'ee/analytics/analytics_dashboards/constants';
+import { AI_IMPACT_TABLE_TRACKING_PROPERTY } from 'ee/analytics/analytics_dashboards/constants';
 import { BUCKETING_INTERVAL_ALL } from '../../graphql/constants';
 import VulnerabilitiesQuery from '../graphql/vulnerabilities.query.graphql';
 import FlowMetricsQuery from '../graphql/flow_metrics.query.graphql';
@@ -84,7 +81,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glAbilitiesMixin(), InternalEvents.mixin()],
+  mixins: [glAbilitiesMixin()],
   props: {
     namespace: {
       type: String,
@@ -93,6 +90,11 @@ export default {
     isProject: {
       type: Boolean,
       required: true,
+    },
+    excludeMetrics: {
+      type: Array,
+      required: false,
+      default: () => [],
     },
   },
   data() {
@@ -113,10 +115,13 @@ export default {
           metrics: SUPPORTED_VULNERABILITY_METRICS,
           queryFn: this.fetchVulnerabilitiesMetricsQuery,
         },
-      ].filter(({ metrics }) => !this.areAllMetricsRestricted(metrics));
+      ].filter(({ metrics }) => !this.areAllMetricsSkipped(metrics));
     },
     restrictedMetrics() {
-      return getRestrictedTableMetrics(this.glAbilities);
+      return getRestrictedTableMetrics(this.excludeMetrics, this.glAbilities);
+    },
+    skippedMetrics() {
+      return uniq([...this.restrictedMetrics, ...this.excludeMetrics]);
     },
   },
   async mounted() {
@@ -134,11 +139,11 @@ export default {
     }
   },
   created() {
-    this.tableData = generateSkeletonTableData(this.restrictedMetrics);
+    this.tableData = generateSkeletonTableData(this.skippedMetrics);
   },
   methods: {
-    areAllMetricsRestricted(metrics) {
-      return metrics.every((metric) => this.restrictedMetrics.includes(metric));
+    areAllMetricsSkipped(metrics) {
+      return metrics.every((metric) => this.skippedMetrics.includes(metric));
     },
 
     rowAttributes({ metric: { identifier } }) {
@@ -151,13 +156,8 @@ export default {
       return HIDE_METRIC_DRILL_DOWN.includes(identifier) ? '' : this.namespace;
     },
 
-    handleMetricDrillDownClick(identifier) {
-      if (!this.requestPath(identifier)) return;
-
-      this.trackEvent(EVENT_LABEL_CLICK_METRIC_IN_DASHBOARD_TABLE, {
-        label: identifier,
-        property: AI_IMPACT_TABLE_TRACKING_PROPERTY,
-      });
+    trackingProperty(identifier) {
+      return HIDE_METRIC_DRILL_DOWN.includes(identifier) ? '' : AI_IMPACT_TABLE_TRACKING_PROPERTY;
     },
 
     isValidTrend(value) {
@@ -299,7 +299,7 @@ export default {
   <gl-table-lite
     :fields="dashboardTableFields"
     :items="tableData"
-    table-class="gl-my-0"
+    table-class="gl-my-0 gl-table-fixed"
     :tbody-tr-attr="rowAttributes"
   >
     <template #head(change)="{ field: { label, description } }">
@@ -312,7 +312,7 @@ export default {
         :identifier="identifier"
         :request-path="requestPath(identifier)"
         :is-project="isProject"
-        @drill-down-clicked="handleMetricDrillDownClick(identifier)"
+        :tracking-property="trackingProperty(identifier)"
       />
     </template>
 

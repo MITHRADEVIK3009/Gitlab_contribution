@@ -91,13 +91,13 @@ module EE
         group_link_member_role = group_link_table[:member_role_id]
 
         access_level = arel_table[:access_level]
-        group_member_role = arel_table[:member_role_id]
+        member_role = arel_table[:member_role_id]
 
         Arel::Nodes::Case.new
           .when(access_level.gt(group_access)).then(group_link_member_role)
-          .when(access_level.lt(group_access)).then(group_member_role)
-          .when(group_member_role.not_eq(nil)).then(group_link_member_role)
-          .else(group_member_role)
+          .when(access_level.lt(group_access)).then(member_role)
+          .when(group_link_member_role.eq(nil)).then(nil)
+          .else(member_role)
       end
     end
 
@@ -133,29 +133,10 @@ module EE
       ::Elastic::ProcessBookkeepingService.track!(user)
     end
 
-    def queue_for_approval(new_access_level, requested_by, member_role_id = nil)
-      member_approvals.find_or_create_by(
-        member_namespace: member_namespace,
-        new_access_level: new_access_level,
-        member_role_id: member_role_id,
-        status: ::Members::MemberApproval.statuses[:pending]
-      ) do |new_approval|
-        new_approval.old_access_level = access_level
-        new_approval.requested_by = requested_by
-        new_approval.user_id = user_id
-      end
-    rescue ActiveRecord::RecordNotUnique
-      member_approvals.find_by(
-        member_namespace: member_namespace,
-        new_access_level: new_access_level,
-        member_role_id: member_role_id,
-        status: ::Members::MemberApproval.statuses[:pending]
-      )
-    end
-
     def sso_enforcement
       unless ::Gitlab::Auth::GroupSaml::MembershipEnforcer.new(group).can_add_user?(user)
-        troubleshoot_link_url = ::Gitlab::Routing.url_helpers.help_page_path('user/group/saml_sso/troubleshooting_scim')
+        troubleshoot_link_url = ::Gitlab::Routing.url_helpers.help_page_path(
+          'user/group/saml_sso/troubleshooting_scim.md')
         troubleshoot_link = ActionController::Base.helpers.link_to('', troubleshoot_link_url, target: '_blank',
           rel: 'noopener noreferrer')
         msg = safe_format(
@@ -304,11 +285,18 @@ module EE
       execute_hooks_for(:update) if saved_change_to_access_level? || saved_change_to_expires_at?
     end
 
-    override :post_create_hook
-    def post_create_hook
+    override :post_create_member_hook
+    def post_create_member_hook
       super
 
       execute_hooks_for(:create)
+    end
+
+    override :post_create_access_request_hook
+    def post_create_access_request_hook
+      super
+
+      execute_hooks_for(:request)
     end
 
     def execute_hooks_for(event)
@@ -316,7 +304,7 @@ module EE
       return unless source.licensed_feature_available?(:group_webhooks)
       return unless GroupHook.where(group_id: source.self_and_ancestors).exists?
 
-      run_after_commit do
+      run_after_commit_or_now do
         data = ::Gitlab::HookData::GroupMemberBuilder.new(self).build(event)
         source.execute_hooks(data, :member_hooks)
       end

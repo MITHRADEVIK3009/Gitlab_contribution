@@ -3,6 +3,7 @@
 module Search
   class ElasticGroupAssociationDeletionWorker
     include ApplicationWorker
+    include Search::Worker
     prepend ::Elastic::IndexingControl
     prepend ::Geo::SkipSecondary
 
@@ -10,7 +11,6 @@ module Search
 
     sidekiq_options retry: 3
     data_consistency :delayed
-    feature_category :global_search
     urgency :throttled
     idempotent!
 
@@ -45,8 +45,7 @@ module Search
     end
 
     def work_item_index_available?
-      ::Feature.enabled?(:elastic_index_work_items) && # rubocop:disable Gitlab/FeatureFlagWithoutActor -- We do not need an actor here
-        ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
+      ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
     end
 
     def index_epics?(group)

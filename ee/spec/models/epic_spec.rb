@@ -18,6 +18,12 @@ RSpec.describe Epic, feature_category: :portfolio_management do
     it { is_expected.to belong_to(:group) }
     it { is_expected.to belong_to(:parent) }
     it { is_expected.to belong_to(:work_item).with_foreign_key('issue_id').inverse_of(:synced_epic) }
+
+    it do
+      is_expected.to belong_to(:work_item_parent_link).class_name('WorkItems::ParentLink')
+        .optional(true).inverse_of(:epic)
+    end
+
     it { is_expected.to have_many(:epic_issues) }
     it { is_expected.to have_many(:children) }
     it { is_expected.to have_many(:user_mentions).class_name('EpicUserMention') }
@@ -1384,17 +1390,6 @@ RSpec.describe Epic, feature_category: :portfolio_management do
         before do
           allow(Gitlab::CurrentSettings.current_application_settings)
             .to receive(:elasticsearch_indexing?).and_return(true)
-        end
-
-        context 'when elastic_index_work_items flag is disabled' do
-          before do
-            stub_feature_flags(elastic_index_work_items: false)
-          end
-
-          it 'tracks the epic' do
-            expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(epic).once
-            epic.update!(title: 'A new title')
-          end
         end
 
         context 'when create_work_items_index migration is not complete' do

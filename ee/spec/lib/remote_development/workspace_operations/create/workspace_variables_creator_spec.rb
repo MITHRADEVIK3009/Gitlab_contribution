@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariablesCreator, feature_category: :remote_development do
+RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariablesCreator, feature_category: :workspaces do
   include ResultMatchers
 
   include_context 'with remote development shared fixtures'
@@ -32,7 +32,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariab
   let(:workspace_variables_params) do
     {
       name: workspace.name,
-      dns_zone: workspace.dns_zone,
+      dns_zone: workspace.workspaces_agent_config.dns_zone,
       personal_access_token_value: personal_access_token.token,
       user_name: user.name,
       user_email: user.email,

@@ -77,9 +77,10 @@ module EE
       has_many :compliance_management_frameworks, through: :compliance_framework_settings, source: 'compliance_management_framework'
       has_one :security_setting, class_name: 'ProjectSecuritySetting'
       has_one :vulnerability_statistic, class_name: 'Vulnerabilities::Statistic'
+      has_one :security_statistics, class_name: 'Security::ProjectStatistics'
 
       has_one :dependency_proxy_packages_setting, class_name: '::DependencyProxy::Packages::Setting', inverse_of: :project
-      has_one :zoekt_repository, class_name: '::Search::Zoekt::Repository', inverse_of: :project
+      has_many :zoekt_repositories, class_name: '::Search::Zoekt::Repository', inverse_of: :project
       has_one :secrets_manager, class_name: '::SecretsManagement::ProjectSecretsManager'
 
       has_many :approvers, as: :target, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
@@ -167,6 +168,7 @@ module EE
       has_many :security_policy_management_project_linked_configurations, class_name: 'Security::OrchestrationPolicyConfiguration', foreign_key: :security_policy_management_project_id, inverse_of: :security_policy_management_project
       has_many :security_policy_project_linked_projects, through: :security_policy_management_project_linked_configurations, source: :project
       has_many :security_policy_project_linked_namespaces, through: :security_policy_management_project_linked_configurations, source: :namespace
+      has_many :security_policy_project_linked_groups, through: :security_policy_management_project_linked_configurations, source: :namespace
 
       has_many :security_scans, class_name: 'Security::Scan', inverse_of: :project
       has_many :security_trainings, class_name: 'Security::Training', inverse_of: :project
@@ -175,11 +177,7 @@ module EE
 
       has_many :vulnerability_hooks_integrations, -> { vulnerability_hooks }, class_name: 'Integration'
 
-      has_many :sbom_occurrences,
-        -> {
-          allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/472113')
-        },
-        inverse_of: :project, class_name: 'Sbom::Occurrence'
+      has_many :sbom_occurrences, inverse_of: :project, class_name: 'Sbom::Occurrence'
 
       has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :project_id
       accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
@@ -205,6 +203,8 @@ module EE
       has_many :observability_logs, class_name: 'Observability::LogsIssuesConnection'
       has_many :observability_metrics, class_name: 'Observability::MetricsIssuesConnection'
       has_many :observability_traces, class_name: 'Observability::TracesIssuesConnection'
+
+      has_many :security_exclusions, class_name: 'Security::ProjectSecurityExclusion'
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -266,7 +266,7 @@ module EE
       scope :with_repositories_enabled, -> { joins(:project_feature).where(project_features: { repository_access_level: ::ProjectFeature::ENABLED }) }
 
       scope :with_security_reports_stored, -> { where('EXISTS (?)', ::Vulnerabilities::Finding.scoped_project.select(1)) }
-      scope :with_security_scans, -> { where('EXISTS (?)', Security::Scan.scoped_project.select(1)) }
+      scope :with_security_scans, -> { where(id: Security::Scan.projects_with_scans(pluck_primary_key)) }
       scope :with_github_integration_pipeline_events, -> { joins(:github_integration).merge(::Integrations::Github.pipeline_hooks) }
       scope :with_active_prometheus_integration, -> { joins(:prometheus_integration).merge(::Integrations::Prometheus.active) }
       scope :mirrored_with_enabled_pipelines, -> do
@@ -427,6 +427,10 @@ module EE
         delegate :require_reauthentication_to_approve=
       end
 
+      with_options to: :project_setting do
+        delegate :observability_alerts_enabled, :observability_alerts_enabled=
+      end
+
       delegate(*::Geo::VerificationState::VERIFICATION_METHODS, to: :project_state)
 
       delegate :security_policy_management_project, to: :security_orchestration_policy_configuration, allow_nil: true
@@ -456,8 +460,16 @@ module EE
 
       with_replicator Geo::ProjectRepositoryReplicator
 
+      def security_statistics
+        super || (self.security_statistics = Security::ProjectStatistics.create_for(self))
+      end
+
       def pipeline_configuration_full_path
-        compliance_management_frameworks.first&.pipeline_configuration_full_path
+        compliance_framework_settings
+          .order(:id)
+          .joins(:compliance_management_framework)
+          .where.not(compliance_management_framework: { pipeline_configuration_full_path: nil })
+          .pick(:pipeline_configuration_full_path)
       end
 
       def verification_state_object
@@ -683,7 +695,7 @@ module EE
       mirror? && !empty_repo?
     end
 
-    def fetch_mirror(forced: false, check_tags_changed: false)
+    def fetch_mirror(forced: false, check_tags_changed: false, check_repo_changed: false)
       return unless mirror?
 
       # Only send the password if it's needed
@@ -694,7 +706,12 @@ module EE
           username_only_import_url
         end
 
-      repository.fetch_upstream(url, forced: forced, check_tags_changed: check_tags_changed)
+      repository.fetch_upstream(url,
+        forced: forced,
+        check_tags_changed: check_tags_changed,
+        check_repo_changed: check_repo_changed,
+        lfs_sync_before_branch_updates: ::Feature.enabled?(:lfs_sync_before_branch_updates, self)
+      )
     end
 
     def can_override_approvers?
@@ -1217,6 +1234,22 @@ module EE
       ci_cd_settings.auto_rollback_enabled?
     end
 
+    def affected_by_security_policy_management_project?(management_project)
+      all_parent_groups = group&.self_and_ancestor_ids
+      policies = ::Security::OrchestrationPolicyConfiguration
+        .for_management_project(management_project)
+        .for_project(id)
+
+      if all_parent_groups.present?
+        policies = policies.or(
+          ::Security::OrchestrationPolicyConfiguration
+            .for_management_project(management_project)
+            .for_namespace(all_parent_groups))
+      end
+
+      policies.exists?
+    end
+
     def all_security_orchestration_policy_configurations(include_invalid: false)
       all_parent_groups = group&.self_and_ancestor_ids
       return [] if all_parent_groups.blank? && !security_orchestration_policy_configuration&.policy_configuration_valid? && !include_invalid
@@ -1375,6 +1408,10 @@ module EE
       ::Feature.enabled?(:prevent_blocking_non_deployment_jobs, self)
     end
     strong_memoize_attr :prevent_blocking_non_deployment_jobs?
+
+    def vulnerability_quota
+      @vulnerability_quota ||= Vulnerabilities::Quota.new(self)
+    end
 
     private
 

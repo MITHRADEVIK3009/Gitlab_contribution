@@ -51,16 +51,6 @@ FactoryBot.define do
       end
     end
 
-    after(:create) do |finding, evaluator|
-      if evaluator.pipeline
-        create(
-          :vulnerabilities_finding_pipeline,
-          finding: finding,
-          pipeline: evaluator.pipeline
-        )
-      end
-    end
-
     transient do
       pipeline { nil }
       vulnerability_project { vulnerability&.project || pipeline&.project || project }
@@ -82,7 +72,6 @@ FactoryBot.define do
       )
     end
     severity { :high }
-    confidence { :medium }
     detection_method { :gitlab_security_report }
     scanner { association(:vulnerabilities_scanner, project: project) }
     metadata_version { 'sast:1.0' }
@@ -226,7 +215,6 @@ FactoryBot.define do
     trait :with_secret_detection do
       after(:build) do |finding|
         finding.severity = "critical"
-        finding.confidence = "unknown"
         finding.report_type = "secret_detection"
         finding.name = "AWS API key"
         finding.metadata_version = "3.0"
@@ -253,7 +241,6 @@ FactoryBot.define do
     trait :with_secret_detection_in_no_git_mode do
       after(:build) do |finding|
         finding.severity = "critical"
-        finding.confidence = "unknown"
         finding.report_type = "secret_detection"
         finding.name = "AWS API key"
         finding.metadata_version = "3.0"
@@ -508,6 +495,44 @@ FactoryBot.define do
             type: 'text',
             name: 'Text with more info',
             value: 'More info about this vulnerability'
+          },
+          code_flows: {
+            name: 'Code Flows',
+            type: 'code-flows',
+            items: [
+              [
+                {
+                  file_location: {
+                    file_name: "app/app.py",
+                    line_end: 8,
+                    line_start: 8,
+                    type: "file-location"
+                  },
+                  node_type: "source",
+                  type: "code-flow-node"
+                },
+                {
+                  file_location: {
+                    file_name: "app/app.py",
+                    line_end: 8,
+                    line_start: 8,
+                    type: "file-location"
+                  },
+                  node_type: "propagation",
+                  type: "code-flow-node"
+                },
+                {
+                  file_location: {
+                    file_name: "app/utils.py",
+                    line_end: 5,
+                    line_start: 5,
+                    type: "file-location"
+                  },
+                  node_type: "sink",
+                  type: "code-flow-node"
+                }
+              ]
+            ]
           }
         }
       end

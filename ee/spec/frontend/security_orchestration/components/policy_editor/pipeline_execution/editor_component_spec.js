@@ -6,35 +6,25 @@ import EditorComponent from 'ee/security_orchestration/components/policy_editor/
 import ActionSection from 'ee/security_orchestration/components/policy_editor/pipeline_execution/action/action_section.vue';
 import RuleSection from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/rule_section.vue';
 import EditorLayout from 'ee/security_orchestration/components/policy_editor/editor_layout.vue';
-import { DEFAULT_PIPELINE_EXECUTION_POLICY } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/constants';
-import { fromYaml } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/utils';
 import {
-  modifyPolicy,
-  doesFileExist,
-  redirectToMergeRequest,
-} from 'ee/security_orchestration/components/policy_editor/utils';
-import {
-  EDITOR_MODE_YAML,
-  SECURITY_POLICY_ACTIONS,
-} from 'ee/security_orchestration/components/policy_editor/constants';
+  DEFAULT_PIPELINE_EXECUTION_POLICY,
+  SUFFIX_NEVER,
+  SUFFIX_ON_CONFLICT,
+} from 'ee/security_orchestration/components/policy_editor/pipeline_execution/constants';
+import { doesFileExist } from 'ee/security_orchestration/components/policy_editor/utils';
+import { SECURITY_POLICY_ACTIONS } from 'ee/security_orchestration/components/policy_editor/constants';
 
-import {
-  ASSIGNED_POLICY_PROJECT,
-  NEW_POLICY_PROJECT,
-} from 'ee_jest/security_orchestration/mocks/mock_data';
+import { ASSIGNED_POLICY_PROJECT } from 'ee_jest/security_orchestration/mocks/mock_data';
 import {
   mockPipelineExecutionManifest,
   mockWithoutRefPipelineExecutionManifest,
   mockWithoutRefPipelineExecutionObject,
+  customYamlUrlParams,
 } from 'ee_jest/security_orchestration/mocks/mock_pipeline_execution_policy_data';
+import { goToYamlMode } from '../policy_editor_helper';
 
 jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
   ...jest.requireActual('ee/security_orchestration/components/policy_editor/utils'),
-  assignSecurityPolicyProject: jest.fn().mockResolvedValue({
-    branch: 'main',
-    fullPath: 'path/to/new-project',
-  }),
-  modifyPolicy: jest.fn().mockResolvedValue({ id: '2' }),
   doesFileExist: jest.fn().mockResolvedValue({
     data: {
       project: {
@@ -46,7 +36,6 @@ jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
       },
     },
   }),
-  redirectToMergeRequest: jest.fn(),
 }));
 
 describe('EditorComponent', () => {
@@ -59,6 +48,9 @@ describe('EditorComponent', () => {
     wrapper = shallowMountExtended(EditorComponent, {
       propsData: {
         assignedPolicyProject: DEFAULT_ASSIGNED_POLICY_PROJECT,
+        isCreating: false,
+        isDeleting: false,
+        isEditing: false,
         ...propsData,
       },
       provide: {
@@ -71,14 +63,14 @@ describe('EditorComponent', () => {
     });
   };
 
-  const factoryWithExistingPolicy = ({ policy = {}, glFeatures = {} } = {}) => {
+  const factoryWithExistingPolicy = ({ policy = {}, provide = {} } = {}) => {
     return factory({
       propsData: {
         assignedPolicyProject: ASSIGNED_POLICY_PROJECT,
         existingPolicy: { ...mockWithoutRefPipelineExecutionObject, ...policy },
         isEditing: true,
       },
-      glFeatures,
+      provide,
     });
   };
 
@@ -87,8 +79,60 @@ describe('EditorComponent', () => {
   const findActionSection = () => wrapper.findComponent(ActionSection);
   const findRuleSection = () => wrapper.findComponent(RuleSection);
 
-  const changesToYamlMode = () =>
-    findPolicyEditorLayout().vm.$emit('update-editor-mode', EDITOR_MODE_YAML);
+  describe('when url params are passed', () => {
+    beforeEach(() => {
+      Object.defineProperty(window, 'location', {
+        writable: true,
+        value: { search: '' },
+      });
+
+      window.location.search = new URLSearchParams(Object.entries(customYamlUrlParams)).toString();
+      factory();
+    });
+
+    it('configures initial policy from passed url params', () => {
+      expect(findPolicyEditorLayout().props('policy')).toMatchObject({
+        type: customYamlUrlParams.type,
+        content: {
+          include: [{ file: 'foo', project: 'bar' }],
+        },
+        pipeline_config_strategy: 'override_project_ci',
+        metadata: {
+          compliance_pipeline_migration: true,
+        },
+      });
+    });
+
+    it('saves a new policy with correct title and description', async () => {
+      findPolicyEditorLayout().vm.$emit('save-policy');
+      await waitForPromises();
+
+      expect(wrapper.emitted('save')[0]).toHaveLength(1);
+      expect(wrapper.emitted('save')[0][0]).toMatchObject({
+        extraMergeRequestInput: expect.objectContaining({
+          title: 'Compliance pipeline migration to pipeline execution policy',
+          description: expect.stringContaining('This merge request migrates compliance pipeline'),
+        }),
+      });
+    });
+
+    it('uses absolute links in description', async () => {
+      findPolicyEditorLayout().vm.$emit('save-policy');
+      await waitForPromises();
+
+      expect(wrapper.emitted('save')[0][0]).toMatchObject({
+        extraMergeRequestInput: expect.objectContaining({
+          description: expect.stringContaining(
+            `[Foo](http://test.host/groups/path/to/project/-/security/compliance_dashboard/frameworks/1)`,
+          ),
+        }),
+      });
+    });
+
+    afterEach(() => {
+      window.location.search = '';
+    });
+  });
 
   describe('rule mode', () => {
     it('renders the editor', () => {
@@ -152,90 +196,19 @@ describe('EditorComponent', () => {
     });
   });
 
-  describe('saving a policy', () => {
+  describe('modifying a policy', () => {
     it.each`
-      status                            | action                             | event              | factoryFn                    | yamlEditorValue                            | currentlyAssignedPolicyProject
-      ${'to save a new policy'}         | ${SECURITY_POLICY_ACTIONS.APPEND}  | ${'save-policy'}   | ${factory}                   | ${DEFAULT_PIPELINE_EXECUTION_POLICY}       | ${NEW_POLICY_PROJECT}
-      ${'to update an existing policy'} | ${SECURITY_POLICY_ACTIONS.REPLACE} | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest} | ${ASSIGNED_POLICY_PROJECT}
-      ${'to delete an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE}  | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest} | ${ASSIGNED_POLICY_PROJECT}
-    `(
-      'navigates to the new merge request when "modifyPolicy" is emitted $status',
-      async ({ action, event, factoryFn, yamlEditorValue, currentlyAssignedPolicyProject }) => {
-        factoryFn();
-        findPolicyEditorLayout().vm.$emit(event);
-        await waitForPromises();
-        expect(modifyPolicy).toHaveBeenCalledTimes(1);
-        expect(modifyPolicy).toHaveBeenCalledWith({
-          action,
-          assignedPolicyProject: currentlyAssignedPolicyProject,
-          name:
-            action === SECURITY_POLICY_ACTIONS.APPEND
-              ? fromYaml({ manifest: yamlEditorValue }).name
-              : mockWithoutRefPipelineExecutionObject.name,
-          namespacePath: defaultProjectPath,
-          yamlEditorValue,
-        });
-        expect(redirectToMergeRequest).toHaveBeenCalledWith({
-          mergeRequestId: '2',
-          assignedPolicyProjectFullPath: currentlyAssignedPolicyProject.fullPath,
-        });
-      },
-    );
-
-    describe('error handling', () => {
-      describe('when in rule mode', () => {
-        it('clears the error message before making the network request', () => {
-          const error = { message: 'There was a graphql error', cause: '' };
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          findPolicyEditorLayout().vm.$emit('save-policy');
-          expect(wrapper.emitted('error')).toStrictEqual([['']]);
-        });
-
-        it('passes graphql errors', async () => {
-          const error = { message: 'There was a graphql error', cause: '' };
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-          expect(wrapper.emitted('error')).toStrictEqual([
-            [''],
-            ['There was a problem creating the new security policy'],
-          ]);
-        });
-
-        it('passes non-graphql errors', async () => {
-          const error = { message: 'There was an error', cause: '' };
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-          expect(wrapper.emitted('error')).toStrictEqual([[''], ['There was an error']]);
-        });
-
-        it('sets the loading flag on error', async () => {
-          const error = { message: 'There was an error', cause: '' };
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          expect(findPolicyEditorLayout().props('isUpdatingPolicy')).toBe(false);
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          expect(findPolicyEditorLayout().props('isUpdatingPolicy')).toBe(true);
-          await waitForPromises();
-          expect(findPolicyEditorLayout().props('isUpdatingPolicy')).toBe(false);
-        });
-      });
-
-      describe('when in yaml mode', () => {
-        it('emits errors', async () => {
-          const error = { message: 'There was an error', cause: '' };
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          changesToYamlMode();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-          expect(wrapper.emitted('error')).toStrictEqual([[''], [error.message]]);
-        });
-      });
+      status                           | action                            | event              | factoryFn                    | yamlEditorValue
+      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${DEFAULT_PIPELINE_EXECUTION_POLICY}
+      ${'updating an existing policy'} | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest}
+      ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest}
+    `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
+      factoryFn();
+      findPolicyEditorLayout().vm.$emit(event);
+      await waitForPromises();
+      expect(wrapper.emitted('save')).toEqual([
+        [{ action, extraMergeRequestInput: null, policy: yamlEditorValue }],
+      ]);
     });
   });
 
@@ -267,7 +240,7 @@ describe('EditorComponent', () => {
       });
 
       it('calls validation when switched to yaml mode', async () => {
-        await changesToYamlMode();
+        await goToYamlMode(findPolicyEditorLayout);
 
         expect(doesFileExist).toHaveBeenCalledTimes(0);
 
@@ -310,6 +283,21 @@ describe('EditorComponent', () => {
 
         expect(doesFileExist).toHaveBeenCalledWith(expectedResult);
       });
+    });
+  });
+
+  describe('suffix editor', () => {
+    beforeEach(() => {
+      factory();
+    });
+
+    it('has suffix in action section', () => {
+      expect(findActionSection().props('suffix')).toBe(SUFFIX_ON_CONFLICT);
+    });
+
+    it('selects suffix strategy', () => {
+      findActionSection().vm.$emit('changed', 'suffix', SUFFIX_NEVER);
+      expect(findPolicyEditorLayout().props('policy').suffix).toEqual(SUFFIX_NEVER);
     });
   });
 });

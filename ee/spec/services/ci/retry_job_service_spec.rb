@@ -31,11 +31,7 @@ RSpec.describe Ci::RetryJobService, feature_category: :continuous_integration do
         let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile, project: project) }
 
         before do
-          Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification
-            .allow_cross_database_modification_within_transaction(
-              url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/477706') do
-            build.update!(dast_site_profile: dast_site_profile, dast_scanner_profile: dast_scanner_profile)
-          end
+          build.update!(dast_site_profile: dast_site_profile, dast_scanner_profile: dast_scanner_profile)
         end
 
         it 'clones the profile associations', :aggregate_failures do
@@ -79,7 +75,7 @@ RSpec.describe Ci::RetryJobService, feature_category: :continuous_integration do
     end
   end
 
-  describe '#execute' do
+  describe '#execute', :freeze_time do
     let(:new_build) { service.execute(build)[:job] }
 
     context 'when the CI quota is exceeded' do
@@ -99,9 +95,7 @@ RSpec.describe Ci::RetryJobService, feature_category: :continuous_integration do
         end
 
         context 'with private runners' do
-          let_it_be(:private_runner) do
-            create(:ci_runner, :project, :online, projects: [project])
-          end
+          let_it_be(:private_runner) { create(:ci_runner, :project, :online, projects: [project]) }
 
           it { expect(new_build).not_to be_failed }
         end
@@ -127,9 +121,7 @@ RSpec.describe Ci::RetryJobService, feature_category: :continuous_integration do
         end
 
         context 'with private runners' do
-          let_it_be(:private_runner) do
-            create(:ci_runner, :project, :online, projects: [project])
-          end
+          let_it_be(:private_runner) { create(:ci_runner, :project, :online, projects: [project]) }
 
           it { expect(new_build).not_to be_failed }
         end

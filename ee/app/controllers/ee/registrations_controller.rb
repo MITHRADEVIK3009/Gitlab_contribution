@@ -11,14 +11,12 @@ module EE
     prepended do
       include Arkose::ContentSecurityPolicy
       include Arkose::TokenVerifiable
-      include RegistrationsTracking
       include GoogleAnalyticsCSP
       include GoogleSyndicationCSP
 
       skip_before_action :check_captcha, if: -> { arkose_labs_enabled? }
       before_action :restrict_registration, only: [:new, :create]
       before_action :ensure_can_remove_self, only: [:destroy]
-      before_action :banned_user_email_reuse_check, only: :create
       before_action :verify_arkose_labs_challenge!, only: :create
     end
 
@@ -50,25 +48,6 @@ module EE
 
       flash[:alert] =
         s_('Session|There was a error loading the user verification challenge. Refresh to try again.')
-
-      render action: 'new'
-    end
-
-    def banned_user_email_reuse_check
-      return unless ::Feature.enabled?(:block_banned_user_normalized_email_reuse, ::Feature.current_request)
-
-      normalized_email = ::Gitlab::Utils::Email.normalize_email(sign_up_params[:email])
-      return unless normalized_email
-      return unless ::Users::BannedUser.by_canonical_email(normalized_email).exists?
-
-      ::Gitlab::AppLogger.info({
-        message: 'Sign-up blocked',
-        reason: 'Banned user email reuse',
-        new_email: sign_up_params[:email],
-        matched_email: normalized_email
-      })
-
-      flash[:alert] = _('Unable to complete your request. Please enter a different email address and try again.')
 
       render action: 'new'
     end
@@ -105,7 +84,7 @@ module EE
       return unless invite_root_namespace&.has_subscription?
       return unless invite_root_namespace&.actual_plan&.paid_excluding_trials?
 
-      user.create_identity_verification_exemption('invited to paid namespace')
+      user.add_identity_verification_exemption('invited to paid namespace')
     end
 
     override :after_successful_create_hook
@@ -139,6 +118,11 @@ module EE
         label: onboarding_status.tracking_label,
         user: user
       )
+    end
+
+    override :onboarding_status_params
+    def onboarding_status_params
+      params.to_unsafe_h.deep_symbolize_keys # rubocop:todo Rails/StrongParams -- this is a move, not an add. We'll handle in https://gitlab.com/gitlab-org/gitlab/-/issues/498141
     end
 
     override :set_resource_fields
@@ -191,11 +175,6 @@ module EE
       })
     end
 
-    override :registration_path_params
-    def registration_path_params
-      glm_tracking_params.to_h
-    end
-
     def record_arkose_data(user)
       return unless arkose_labs_enabled?(user: user)
       return unless arkose_labs_verify_response
@@ -222,6 +201,26 @@ module EE
     def track_error(new_user)
       super
       track_invalid_user_error(new_user, preregistration_tracking_label)
+    end
+
+    override :sign_up_params
+    def sign_up_params
+      data = super
+
+      return super unless ::Onboarding.enabled? && data.key?(:onboarding_status_email_opt_in)
+
+      # We want to say that if for some reason the param is nil, then we can't
+      # be certain the user was ever shown this option so we should default to false to follow opt in guidelines.
+      data[:onboarding_status_email_opt_in] =
+        ::Gitlab::Utils.to_boolean(data[:onboarding_status_email_opt_in], default: false)
+      data
+    end
+
+    override :sign_up_params_attributes
+    def sign_up_params_attributes
+      return super unless ::Onboarding.enabled?
+
+      super + [:onboarding_status_email_opt_in]
     end
 
     def allow_account_deletion?

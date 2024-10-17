@@ -37,6 +37,7 @@ module EE
       validates :color, color: true, presence: true
 
       belongs_to :closed_by, class_name: 'User'
+      belongs_to :work_item_parent_link, class_name: 'WorkItems::ParentLink', inverse_of: :epic, optional: true
 
       state_machine :state_id, initial: :opened, initialize: false do
         event :close do
@@ -537,8 +538,7 @@ module EE
     end
 
     # we don't support project epics for epics yet, planned in the future #4019
-    def update_project_counter_caches
-    end
+    def update_project_counter_caches; end
 
     def valid_parent?(parent_epic: nil)
       self.parent = parent_epic if parent_epic

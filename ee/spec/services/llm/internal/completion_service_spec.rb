@@ -9,11 +9,24 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
   let_it_be(:group) { create(:group_with_plan, plan: :ultimate_plan) }
   let_it_be(:project) { create(:project, group: group) }
   let_it_be(:resource) { create(:issue, project: project) }
+  let_it_be(:add_on_purchase) do
+    create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group)
+  end
+
+  let_it_be(:seat_assignment) do
+    create(
+      :gitlab_subscription_user_add_on_assignment,
+      user: user,
+      add_on_purchase: add_on_purchase
+    )
+  end
+
   let(:options) { { 'key' => 'value' } }
   let(:ai_action_name) { :summarize_comments }
   let(:referer_url) { nil }
   let(:extra_resource) { {} }
   let(:completion) { instance_double(Gitlab::Llm::Completions::SummarizeAllOpenNotes) }
+  let(:logger) { instance_double(Gitlab::Llm::Logger) }
 
   let(:prompt_message) do
     build(:ai_message, user: user, resource: resource, ai_action: ai_action_name, request_id: 'uuid')
@@ -28,6 +41,12 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
   include_context 'with ai features enabled for group'
 
   describe '#execute' do
+    before do
+      allow(Gitlab::Llm::Logger).to receive(:build).and_return(logger)
+      allow(logger).to receive(:conditional_info)
+      allow(logger).to receive(:debug)
+    end
+
     subject(:execute) { service.execute }
 
     shared_examples 'performs successfully' do
@@ -48,6 +67,18 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
           ),
             options.symbolize_keys.merge(extra_resource: extra_resource))
           .and_return(completion)
+
+        expect(logger).to receive(:debug).with(a_hash_including(
+          message: "Performing CompletionService",
+          event_name: 'completion_service_performed',
+          ai_component: 'abstraction_layer',
+          user_id: user.to_gid,
+          completion_service_name: completion.class.name,
+          request_id: 'uuid',
+          resource_id: resource&.to_gid,
+          action_name: ai_action_name,
+          client_subscription_id: nil
+        ))
 
         expect(completion).to receive(:execute)
 
@@ -205,6 +236,23 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
         expect do
           execute
         end.to raise_error(StandardError, 'service failure')
+      end
+
+      context 'when resource is nil' do
+        let_it_be(:resource) { nil }
+
+        it 'updates error rate' do
+          expect(Gitlab::Metrics::Sli::ErrorRate[:llm_completion])
+            .to receive(:increment)
+              .with(labels: {
+                feature_category: :ai_abstraction_layer,
+                service_class: 'Gitlab::Llm::Completions::SummarizeAllOpenNotes'
+              }, error: true)
+
+          expect do
+            execute
+          end.to raise_error(StandardError, 'service failure')
+        end
       end
     end
 

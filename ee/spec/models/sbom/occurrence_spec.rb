@@ -73,7 +73,15 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
       context 'when spdx_identifier is missing' do
         let(:licenses) { [mit.except(:spdx_identifier)] }
 
-        it { is_expected.to be_invalid }
+        context 'when the name is not missing' do
+          it { is_expected.to be_valid }
+        end
+
+        context 'when the name is missing' do
+          let(:licenses) { [mit.except(:spdx_identifier, :name)] }
+
+          it { is_expected.to be_invalid }
+        end
       end
 
       context 'when spdx_identifier is blank' do
@@ -92,7 +100,15 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
       context 'when a license name is missing' do
         let(:licenses) { [mit.except(:name)] }
 
-        it { is_expected.to be_invalid }
+        context 'when the spdx_identifier is not missing' do
+          it { is_expected.to be_valid }
+        end
+
+        context 'when the spdx_identifier is missing' do
+          let(:licenses) { [mit.except(:spdx_identifier, :name)] }
+
+          it { is_expected.to be_invalid }
+        end
       end
 
       context 'when a license name is blank' do
@@ -104,7 +120,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
       context 'when a license url is missing' do
         let(:licenses) { [mit.except(:url)] }
 
-        it { is_expected.to be_invalid }
+        it { is_expected.to be_valid }
       end
 
       context 'when a license url is blank' do
@@ -274,6 +290,40 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
         ])
       end
     end
+
+    context 'when a license does not have the spdx identifier' do
+      let_it_be(:occurrence_license_without_spdx_id) { create(:sbom_occurrence, :license_without_spdx_id) }
+
+      context 'when sorting in ascending order' do
+        let(:order) { 'asc' }
+
+        it 'returns the sorted records' do
+          expect(relation.map(&:licenses)).to eq([
+            apache_and_mit_occurrence.licenses,
+            apache_and_mpl_occurrence.licenses,
+            apache_occurrence.licenses,
+            mit_and_mpl_occurrence.licenses,
+            mit_occurrence.licenses,
+            occurrence_license_without_spdx_id.licenses
+          ])
+        end
+      end
+
+      context 'when sorting in descending order' do
+        let(:order) { 'desc' }
+
+        it 'returns the sorted records' do
+          expect(relation.map(&:licenses)).to eq([
+            occurrence_license_without_spdx_id.licenses,
+            mit_occurrence.licenses,
+            mit_and_mpl_occurrence.licenses,
+            apache_occurrence.licenses,
+            apache_and_mpl_occurrence.licenses,
+            apache_and_mit_occurrence.licenses
+          ])
+        end
+      end
+    end
   end
 
   describe '.order_by_severity' do
@@ -295,6 +345,15 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
 
     it 'returns records filtered by component name' do
       expect(described_class.filter_by_component_names([occurrence_1.name])).to eq([occurrence_1])
+    end
+  end
+
+  describe '.filter_by_component_ids' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by component IDs' do
+      expect(described_class.filter_by_component_ids([occurrence_1.component_id])).to eq([occurrence_1])
     end
   end
 
@@ -755,23 +814,6 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
             }
           )
         end
-      end
-    end
-  end
-
-  describe '.by_pipeline_ids' do
-    let_it_be(:pipeline) { create(:ci_pipeline) }
-    let_it_be(:occurrences) { create_list(:sbom_occurrence, 2, pipeline: pipeline) }
-
-    it 'returns related occurrences' do
-      expect(described_class.by_pipeline_ids(pipeline.id)).to eq(occurrences)
-    end
-
-    context 'with unrelated occurrence' do
-      let_it_be(:unrelated_occurrence) { create(:sbom_occurrence) }
-
-      it 'does not return unrelated occurrences' do
-        expect(described_class.by_pipeline_ids(pipeline.id)).not_to include(unrelated_occurrence)
       end
     end
   end

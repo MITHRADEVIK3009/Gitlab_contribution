@@ -6,32 +6,31 @@ module EE
       extend ActiveSupport::Concern
 
       prepended do
-        %i[epics].each do |feature|
-          field "#{feature}_enabled", GraphQL::Types::Boolean,
-            null: true,
-            description: "Indicates if #{feature.to_s.humanize} are enabled for namespace"
-
-          define_method "#{feature}_enabled" do
-            object.feature_available?(feature)
-          end
-        end
+        field :epics_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: "Indicates if Epics are enabled for namespace.",
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :epic, ::Types::EpicType,
           null: true, description: 'Find a single epic.',
-          resolver: ::Resolvers::EpicsResolver.single
+          resolver: ::Resolvers::EpicsResolver.single,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :epics, ::Types::EpicType.connection_type,
           null: true, description: 'Find epics.',
           extras: [:lookahead],
-          resolver: ::Resolvers::EpicsResolver
+          resolver: ::Resolvers::EpicsResolver,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :epic_board, ::Types::Boards::EpicBoardType,
           null: true, description: 'Find a single epic board.',
-          resolver: ::Resolvers::Boards::EpicBoardsResolver.single
+          resolver: ::Resolvers::Boards::EpicBoardsResolver.single,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :epic_boards, ::Types::Boards::EpicBoardType.connection_type,
           null: true,
-          description: 'Find epic boards.', resolver: ::Resolvers::Boards::EpicBoardsResolver
+          description: 'Find epic boards.', resolver: ::Resolvers::Boards::EpicBoardsResolver,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :iterations, ::Types::IterationType.connection_type,
           null: true, description: 'Find iterations.',
@@ -143,8 +142,8 @@ module EE
           ::Types::ComplianceManagement::MergeRequests::ComplianceViolationType.connection_type,
           null: true,
           description: 'Compliance violations reported on merge requests merged within the group.',
-          resolver: ::Resolvers::ComplianceManagement::MergeRequests::ComplianceViolationResolver,
-          authorize: :read_group_compliance_violations_report
+          resolver: ::Resolvers::ComplianceManagement::MergeRequests::GroupComplianceViolationResolver,
+          authorize: :read_compliance_violations_report
 
         field :allow_stale_runner_pruning,
           ::GraphQL::Types::Boolean,
@@ -190,19 +189,32 @@ module EE
           alpha: { milestone: '15.10' }
 
         field :ai_metrics,
-          ::Types::Analytics::AiMetrics,
+          ::Types::Analytics::AiMetrics::NamespaceMetricsType,
           null: true,
           description: 'AI-related metrics.',
-          resolver: ::Resolvers::Analytics::AiMetricsResolver,
+          resolver: ::Resolvers::Analytics::AiMetrics::NamespaceMetricsResolver,
           extras: [:lookahead],
           alpha: { milestone: '16.11' }
+
+        field :ai_usage_data,
+          ::Types::Analytics::AiUsage::AiUsageDataType,
+          description: 'AI-related data.',
+          resolver_method: :object,
+          alpha: { milestone: '17.5' }
+
+        field :ai_user_metrics,
+          ::Types::Analytics::AiMetrics::UserMetricsType.connection_type,
+          null: true,
+          description: 'AI-related user metrics.',
+          resolver: ::Resolvers::Analytics::AiMetrics::UserMetricsResolver,
+          alpha: { milestone: '17.5' }
 
         field :project_compliance_standards_adherence,
           ::Types::Projects::ComplianceStandards::AdherenceType.connection_type,
           null: true,
           description: 'Compliance standards adherence for the projects in a group and its subgroups.',
-          resolver: ::Resolvers::Projects::ComplianceStandards::AdherenceResolver,
-          authorize: :read_group_compliance_adherence_report
+          resolver: ::Resolvers::Projects::ComplianceStandards::GroupAdherenceResolver,
+          authorize: :read_compliance_adherence_report
 
         field :value_stream_dashboard_usage_overview,
           ::Types::Analytics::ValueStreamDashboard::CountType,
@@ -242,7 +254,7 @@ module EE
           alpha: { milestone: '17.4' }
 
         field :pending_members,
-          ::Types::PendingGroupMemberType.connection_type,
+          ::Types::Members::PendingMemberInterface.connection_type,
           null: true,
           description: 'A pending membership of a user within this group.',
           resolver: Resolvers::PendingGroupMembersResolver,
@@ -251,7 +263,8 @@ module EE
         field :value_streams,
           description: 'Value streams available to the group.',
           null: true,
-          resolver: ::Resolvers::Analytics::CycleAnalytics::ValueStreamsResolver
+          resolver: ::Resolvers::Analytics::CycleAnalytics::ValueStreamsResolver,
+          max_page_size: 20
 
         field :saved_replies,
           ::Types::Groups::SavedReplyType.connection_type,
@@ -311,6 +324,30 @@ module EE
           alpha: { milestone: '17.3' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::MemberApprovalResolver,
           description: 'Pending member promotions of the group.'
+
+        field :dependencies, ::Types::Sbom::DependencyType.connection_type,
+          null: true,
+          resolver: ::Resolvers::Sbom::DependenciesResolver,
+          description: 'Software dependencies used by projects under this group.'
+
+        field :components,
+          [::Types::Sbom::ComponentType],
+          null: true,
+          authorize: :read_dependency,
+          description: 'Find software dependencies by name.',
+          resolver: ::Resolvers::Sbom::ComponentResolver,
+          alpha: { milestone: '17.5' }
+
+        field :custom_fields, ::Types::Issuables::CustomFieldType.connection_type,
+          null: true,
+          description: 'Custom fields configured for the group. ' \
+            'Available only when feature flag `custom_fields_feature` is enabled.',
+          resolver: ::Resolvers::Issuables::CustomFieldsResolver,
+          alpha: { milestone: '17.5' }
+
+        def epics_enabled
+          object.licensed_feature_available?(:epics)
+        end
 
         def billable_members_count(requested_hosted_plan: nil)
           object.billable_members_count(requested_hosted_plan)

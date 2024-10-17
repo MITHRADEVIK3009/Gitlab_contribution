@@ -30,7 +30,9 @@ export default {
     version: __('Your GitLab version'),
     whatsnew: __("What's new"),
     terms: __('Terms and privacy'),
+    privacy: __('Privacy statement'),
   },
+  inject: ['isSaas'],
   props: {
     sidebarData: {
       type: Object,
@@ -46,24 +48,11 @@ export default {
   },
   computed: {
     itemGroups() {
-      return {
-        versionCheck: {
-          items: [
-            {
-              text: this.$options.i18n.version,
-              href: helpPagePath('update/index'),
-              version: `${this.sidebarData.gitlab_version.major}.${this.sidebarData.gitlab_version.minor}`,
-              extraAttrs: {
-                ...this.trackingAttrs('version_help_dropdown'),
-              },
-            },
-          ],
-        },
+      const groups = {
         helpLinks: {
           items: [
             {
               text: this.$options.i18n.help,
-              // eslint-disable-next-line local-rules/require-valid-help-page-path
               href: helpPagePath(),
               extraAttrs: {
                 ...this.trackingAttrs('help'),
@@ -111,13 +100,21 @@ export default {
                 ...this.trackingAttrs('submit_feedback'),
               },
             },
-            this.sidebarData.terms && {
-              text: this.$options.i18n.terms,
-              href: this.sidebarData.terms,
+            this.isSaas && {
+              text: this.$options.i18n.privacy,
+              href: `${PROMO_URL}/privacy`,
               extraAttrs: {
-                ...this.trackingAttrs('terms'),
+                ...this.trackingAttrs('privacy'),
               },
             },
+            this.sidebarData.terms &&
+              !this.isSaas && {
+                text: this.$options.i18n.terms,
+                href: this.sidebarData.terms,
+                extraAttrs: {
+                  ...this.trackingAttrs('terms'),
+                },
+              },
           ].filter(Boolean),
         },
         helpActions: {
@@ -148,6 +145,23 @@ export default {
           ].filter(Boolean),
         },
       };
+
+      if (this.sidebarData.show_version_check) {
+        groups.versionCheck = {
+          items: [
+            {
+              text: this.$options.i18n.version,
+              href: helpPagePath('update/index'),
+              version: `${this.sidebarData.gitlab_version.major}.${this.sidebarData.gitlab_version.minor}`,
+              extraAttrs: {
+                ...this.trackingAttrs('version_help_dropdown'),
+              },
+            },
+          ],
+        };
+      }
+
+      return groups;
     },
     updateSeverity() {
       return this.sidebarData.gitlab_version_check?.severity;

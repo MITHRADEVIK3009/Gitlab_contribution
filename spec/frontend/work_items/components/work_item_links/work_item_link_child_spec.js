@@ -16,14 +16,17 @@ import {
   WORK_ITEM_TYPE_VALUE_OBJECTIVE,
   WORK_ITEM_TYPE_VALUE_TASK,
   DEFAULT_PAGE_SIZE_CHILD_ITEMS,
+  WORK_ITEM_TYPE_VALUE_EPIC,
 } from '~/work_items/constants';
 
 import {
   workItemTask,
   workItemObjectiveWithChild,
+  workItemEpic,
   workItemHierarchyTreeResponse,
   workItemHierarchyPaginatedTreeResponse,
   workItemHierarchyTreeFailureResponse,
+  workItemHierarchyNoChildrenTreeResponse,
 } from '../../mock_data';
 
 jest.mock('~/alert');
@@ -44,6 +47,8 @@ describe('WorkItemLinkChild', () => {
     );
   const getChildrenNodes = () => getWidgetHierarchy().children.nodes;
   const findFirstItem = () => getChildrenNodes()[0];
+  const findWorkItemLinkChildContentsContainer = () =>
+    wrapper.findByTestId('child-contents-container');
 
   const mockToggleHierarchyTreeChildResolver = jest.fn();
   const getWorkItemTreeQueryHandler = jest.fn().mockResolvedValue(workItemHierarchyTreeResponse);
@@ -55,6 +60,8 @@ describe('WorkItemLinkChild', () => {
     workItemType = WORK_ITEM_TYPE_VALUE_OBJECTIVE,
     workItemTreeQueryHandler = getWorkItemTreeQueryHandler,
     isExpanded = false,
+    showTaskWeight = false,
+    props = {},
   } = {}) => {
     const mockApollo = createMockApollo([[getWorkItemTreeQuery, workItemTreeQueryHandler]], {
       Mutation: {
@@ -79,6 +86,8 @@ describe('WorkItemLinkChild', () => {
         childItem,
         workItemType,
         workItemFullPath,
+        showTaskWeight,
+        ...props,
       },
       stubs: {
         WorkItemChildrenWrapper,
@@ -101,6 +110,13 @@ describe('WorkItemLinkChild', () => {
       expect(mockToggleHierarchyTreeChildResolver).toHaveBeenCalled();
       expect(getWorkItemTreeQueryHandler).toHaveBeenCalled();
     });
+
+    it('does not render border on `WorkItemLinkChildContents` container', async () => {
+      createComponent();
+      await findExpandButton().vm.$emit('click');
+
+      expect(findWorkItemLinkChildContentsContainer().classes()).not.toContain('!gl-border-b-1');
+    });
   });
 
   describe('child is already expanded', () => {
@@ -120,6 +136,18 @@ describe('WorkItemLinkChild', () => {
 
       expect(getWorkItemTreeQueryHandler).toHaveBeenCalledTimes(1); // ensure children were fetched only once.
       expect(findTreeChildren().exists()).toBe(true);
+    });
+
+    it('renders border on `WorkItemLinkChildContents` container', () => {
+      expect(findWorkItemLinkChildContentsContainer().classes()).toEqual([
+        'gl-w-full',
+        '!gl-border-x-0',
+        '!gl-border-b-1',
+        '!gl-border-t-0',
+        '!gl-border-solid',
+        'gl-border-default',
+        '!gl-pb-2',
+      ]);
     });
   });
 
@@ -180,13 +208,36 @@ describe('WorkItemLinkChild', () => {
 
     describe('renders WorkItemLinkChildContents', () => {
       it('with default props', () => {
+        createComponent();
+
         expect(findWorkItemLinkChildContents().props()).toEqual({
           childItem: workItemObjectiveWithChild,
           canUpdate: true,
           showLabels: true,
           workItemFullPath,
+          showWeight: true,
         });
       });
+
+      it.each`
+        workItemType                      | childItem                     | showTaskWeight | showWeight
+        ${WORK_ITEM_TYPE_VALUE_TASK}      | ${workItemTask}               | ${false}       | ${false}
+        ${WORK_ITEM_TYPE_VALUE_TASK}      | ${workItemTask}               | ${true}        | ${true}
+        ${WORK_ITEM_TYPE_VALUE_OBJECTIVE} | ${workItemObjectiveWithChild} | ${false}       | ${true}
+        ${WORK_ITEM_TYPE_VALUE_OBJECTIVE} | ${workItemObjectiveWithChild} | ${true}        | ${true}
+        ${WORK_ITEM_TYPE_VALUE_OBJECTIVE} | ${workItemObjectiveWithChild} | ${false}       | ${true}
+        ${WORK_ITEM_TYPE_VALUE_EPIC}      | ${workItemEpic}               | ${true}        | ${true}
+      `(
+        'passes `showWeight` as $showWeight when the type is $workItemType and `showTaskWeight` is $showWeight',
+        ({ childItem, showWeight }) => {
+          createComponent({
+            childItem,
+            showTaskWeight: showWeight,
+          });
+
+          expect(findWorkItemLinkChildContents().props('showWeight')).toEqual(showWeight);
+        },
+      );
     });
 
     describe('pagination', () => {
@@ -237,5 +288,57 @@ describe('WorkItemLinkChild', () => {
         });
       });
     });
+  });
+  describe('drag & drop', () => {
+    const allowedChildrenByType = { Issue: ['Task'], Epic: ['Epic', 'Issue'] };
+    const getWorkItemTreeNoChildrenQueryHandler = jest
+      .fn()
+      .mockResolvedValue(workItemHierarchyNoChildrenTreeResponse);
+
+    it('emits drag & drop events from children wrapper', () => {
+      createComponent({
+        isExpanded: true,
+      });
+
+      findTreeChildren().vm.$emit('drag', 'Task');
+      expect(wrapper.emitted('drag')).toEqual([['Task']]);
+
+      findTreeChildren().vm.$emit('drop');
+      expect(wrapper.emitted('drop').length).toBe(1);
+    });
+
+    it.each`
+      draggedItemType | childItemType | showChildrenDropzone
+      ${'Task'}       | ${'Task'}     | ${false}
+      ${'Task'}       | ${'Issue'}    | ${true}
+      ${'Task'}       | ${'Epic'}     | ${false}
+      ${'Issue'}      | ${'Task'}     | ${false}
+      ${'Issue'}      | ${'Issue'}    | ${false}
+      ${'Issue'}      | ${'Epic'}     | ${true}
+      ${'Epic'}       | ${'Task'}     | ${false}
+      ${'Epic'}       | ${'Issue'}    | ${false}
+      ${'Epic'}       | ${'Epic'}     | ${true}
+    `(
+      'shows children dropzone is $showChildrenDropzone when dragging $draggedItemType in $childItemType for orphans',
+      async ({ draggedItemType, childItemType, showChildrenDropzone }) => {
+        createComponent({
+          workItemTreeQueryHandler: getWorkItemTreeNoChildrenQueryHandler,
+          props: {
+            allowedChildrenByType,
+            draggedItemType,
+            childItem: {
+              ...workItemEpic,
+              workItemType: {
+                ...workItemEpic.workItemType,
+                name: childItemType,
+              },
+            },
+          },
+        });
+        await waitForPromises();
+
+        expect(findTreeChildren().exists()).toBe(showChildrenDropzone);
+      },
+    );
   });
 });

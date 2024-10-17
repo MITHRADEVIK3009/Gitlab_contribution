@@ -3,12 +3,16 @@
 module EE
   module Onboarding
     module Status
+      extend ::Gitlab::Utils::Override
+
       REGISTRATION_KLASSES = {
         ::Onboarding::REGISTRATION_TYPE[:free] => ::Onboarding::FreeRegistration,
         ::Onboarding::REGISTRATION_TYPE[:trial] => ::Onboarding::TrialRegistration,
         ::Onboarding::REGISTRATION_TYPE[:invite] => ::Onboarding::InviteRegistration,
         ::Onboarding::REGISTRATION_TYPE[:subscription] => ::Onboarding::SubscriptionRegistration
       }.freeze
+
+      GLM_PARAMS = [:glm_source, :glm_content].freeze
 
       attr_reader :registration_type
 
@@ -19,9 +23,27 @@ module EE
       delegate :setup_for_company_help_text, to: :registration_type
       # predicate delegations
       delegate :redirect_to_company_form?, :eligible_for_iterable_trigger?, to: :registration_type
-      delegate :show_opt_in_to_email?, :show_joining_project?, :apply_trial?, to: :registration_type
-      delegate :hide_setup_for_company_field?, :pre_parsed_email_opt_in?, to: :registration_type
+      delegate :show_joining_project?, :apply_trial?, :hide_setup_for_company_field?, to: :registration_type
       delegate :read_from_stored_user_location?, :preserve_stored_location?, to: :registration_type
+
+      module ClassMethods
+        extend ::Gitlab::Utils::Override
+
+        def glm_tracking_params(params)
+          params.permit(*GLM_PARAMS)
+        end
+
+        override :registration_path_params
+        def registration_path_params(params:)
+          return super unless ::Onboarding.enabled?
+
+          glm_tracking_params(params).to_h
+        end
+      end
+
+      def self.prepended(base)
+        base.singleton_class.prepend(ClassMethods)
+      end
 
       def initialize(*)
         super
@@ -45,6 +67,10 @@ module EE
 
       def joining_a_project?
         ::Gitlab::Utils.to_boolean(params[:joining_project], default: false)
+      end
+
+      def email_opt_in?
+        ::Gitlab::Utils.to_boolean(params.dig(:user, :onboarding_status_email_opt_in), default: true)
       end
 
       def convert_to_automatic_trial?
@@ -82,6 +108,20 @@ module EE
       def stored_user_location
         # side effect free look at devise store_location_for(:user)
         session['user_return_to']
+      end
+
+      override :registration_omniauth_params
+      def registration_omniauth_params
+        return super unless ::Onboarding.enabled?
+
+        # We don't have controller params here, so we need to slice instead of permit
+        super
+          .merge(params.slice(*GLM_PARAMS)) # rubocop:disable Rails/StrongParams -- false positive due to unique placement of this class in the controller area
+          .merge(onboarding_status_email_opt_in: email_opt_in?)
+      end
+
+      def trial_registration_omniauth_params
+        registration_omniauth_params.merge(trial: true)
       end
 
       private

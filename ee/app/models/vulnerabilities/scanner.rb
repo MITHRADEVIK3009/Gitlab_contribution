@@ -1,18 +1,13 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Scanner < ApplicationRecord
+  class Scanner < Gitlab::Database::SecApplicationRecord
     include EachBatch
     self.table_name = "vulnerability_scanners"
 
     attr_accessor :scan_type
 
-    has_many :findings,
-      -> {
-        allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474747')
-      },
-      class_name: 'Vulnerabilities::Finding',
-      inverse_of: :scanner
+    has_many :findings, class_name: 'Vulnerabilities::Finding', inverse_of: :scanner
     has_many :security_findings,
       -> {
         allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/472344')
@@ -37,7 +32,6 @@ module Vulnerabilities
       joins("JOIN LATERAL (#{lateral.to_sql}) report_types ON true")
         .select('DISTINCT ON ("vulnerability_scanners"."external_id", "report_types"."report_type") "vulnerability_scanners".*, "report_types"."report_type" AS "report_type"')
         .order('"vulnerability_scanners"."external_id" ASC, "report_types"."report_type" ASC')
-        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478017')
     end
 
     def report_type

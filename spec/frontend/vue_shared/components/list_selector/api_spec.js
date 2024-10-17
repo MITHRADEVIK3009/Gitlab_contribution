@@ -10,7 +10,9 @@ import {
   fetchGroupsWithProjectAccess,
   fetchProjects,
   fetchUsers,
+  fetchAvailableDeployKeys,
 } from '~/vue_shared/components/list_selector/api';
+import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 
 jest.mock('~/api');
 jest.mock('~/rest_api');
@@ -45,8 +47,8 @@ describe('List Selector Utils', () => {
       const result = await fetchProjectGroups(mockProjectPath, mockGroupSearch);
 
       expect(result).toEqual([
-        { text: 'Group 1', value: 'group1', id: 1, fullName: 'Group 1', name: 'group1' },
-        { text: 'Group 2', value: 'group2', id: 2, fullName: 'Group 2', name: 'group2' },
+        { text: 'Group 1', value: 1, id: 1, fullName: 'Group 1', name: 'group1' },
+        { text: 'Group 2', value: 2, id: 2, fullName: 'Group 2', name: 'group2' },
       ]);
     });
   });
@@ -86,7 +88,7 @@ describe('List Selector Utils', () => {
       expect(result).toEqual([
         {
           text: 'Group 1',
-          value: 'group1',
+          value: 1,
           id: 1,
           fullName: 'Group 1',
           name: 'group1',
@@ -94,7 +96,7 @@ describe('List Selector Utils', () => {
         },
         {
           text: 'Group 2',
-          value: 'group2',
+          value: 2,
           id: 2,
           fullName: 'Group 2',
           name: 'group2',
@@ -114,7 +116,7 @@ describe('List Selector Utils', () => {
         { id: 2, avatar_url: null, name: 'group2' },
       ];
       axiosMock = new MockAdapter(axios);
-      axiosMock.onGet(mockUrl).replyOnce(200, mockAxiosResponse);
+      axiosMock.onGet(mockUrl).replyOnce(HTTP_STATUS_OK, mockAxiosResponse);
     });
 
     afterEach(() => {
@@ -136,8 +138,8 @@ describe('List Selector Utils', () => {
       const result = await fetchGroupsWithProjectAccess(mockProjectId, mockGroupSearch);
 
       expect(result).toEqual([
-        { text: 'group1', value: 'group1', id: 1, avatarUrl: null, name: 'group1' },
-        { text: 'group2', value: 'group2', id: 2, avatarUrl: null, name: 'group2' },
+        { text: 'group1', value: 1, id: 1, avatarUrl: null, name: 'group1' },
+        { text: 'group2', value: 2, id: 2, avatarUrl: null, name: 'group2' },
       ]);
     });
   });
@@ -203,6 +205,65 @@ describe('List Selector Utils', () => {
           username: 'jane_smith',
           text: 'Jane Smith',
           value: 'jane_smith',
+        },
+      ]);
+    });
+  });
+
+  describe('fetchAvailableDeployKeys', () => {
+    const mockDeployKeySearch = 'key';
+    const mockApolloForDeployKeys = {
+      query: jest.fn(),
+    };
+    const mockDeployKeysGraphQLResponse = {
+      data: {
+        project: {
+          availableDeployKeys: {
+            nodes: [
+              { id: 'gid://gitlab/DeployKey/1', title: 'Key 1', user: { name: 'Jenny Smith' } },
+              { id: 'gid://gitlab/DeployKey/2', title: 'Key 2', user: { name: 'Jenny Smith' } },
+            ],
+          },
+        },
+      },
+    };
+
+    beforeEach(() => {
+      mockApolloForDeployKeys.query.mockResolvedValue(mockDeployKeysGraphQLResponse);
+    });
+
+    it('calls apollo.query with correct parameters', async () => {
+      await fetchAvailableDeployKeys(mockApolloForDeployKeys, mockProjectPath, mockDeployKeySearch);
+
+      expect(mockApolloForDeployKeys.query).toHaveBeenCalledWith({
+        query: expect.any(Object),
+        variables: { projectPath: mockProjectPath, titleQuery: mockDeployKeySearch },
+      });
+    });
+
+    it('returns formatted group data', async () => {
+      const result = await fetchAvailableDeployKeys(
+        mockApolloForDeployKeys,
+        mockProjectPath,
+        mockDeployKeySearch,
+      );
+
+      expect(result).toEqual([
+        {
+          text: 'Key 1',
+          value: 1,
+          id: 1,
+          title: 'Key 1',
+          type: 'deployKeys',
+          user: { name: 'Jenny Smith' },
+        },
+        {
+          text: 'Key 2',
+          value: 2,
+          id: 2,
+          title: 'Key 2',
+          type: 'deployKeys',
+          user: { name: 'Jenny Smith' },
         },
       ]);
     });

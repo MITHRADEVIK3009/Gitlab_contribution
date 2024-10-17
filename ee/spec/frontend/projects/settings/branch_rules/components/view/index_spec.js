@@ -7,19 +7,26 @@ import MockAdapter from 'axios-mock-adapter';
 import RuleView from 'ee/projects/settings/branch_rules/components/view/index.vue';
 import ApprovalRulesApp from 'ee/approvals/components/approval_rules_app.vue';
 import ProjectRules from 'ee/approvals/project_settings/project_rules.vue';
+import StatusChecks from 'ee/projects/settings/branch_rules/components/view/status_checks/status_checks.vue';
 import branchRulesQuery from 'ee/projects/settings/branch_rules/queries/branch_rules_details.query.graphql';
+import * as urlUtility from '~/lib/utils/url_utility';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import { createStoreOptions } from 'ee/approvals/stores';
 import projectSettingsModule from 'ee/approvals/stores/modules/project_settings';
+import ProtectionToggle from '~/projects/settings/branch_rules/components/view/protection_toggle.vue';
 import deleteBranchRuleMutation from '~/projects/settings/branch_rules/mutations/branch_rule_delete.mutation.graphql';
+import editBranchRuleMutation from 'ee_else_ce/projects/settings/branch_rules/mutations/edit_branch_rule.mutation.graphql';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
 import {
   deleteBranchRuleMockResponse,
   branchProtectionsMockResponse,
   statusChecksRulesMock,
   protectionPropsMock,
+  editBranchRuleMockResponse,
+  predefinedBranchRulesMockResponse,
 } from './mock_data';
 
 jest.mock('~/lib/utils/url_utility', () => ({
@@ -45,12 +52,16 @@ describe('View branch rules in enterprise edition', () => {
     jest.fn().mockResolvedValue(response);
   const deleteBranchRuleMockRequestHandler = (response = deleteBranchRuleMockResponse) =>
     jest.fn().mockResolvedValue(response);
+  const editBranchRuleSuccessHandler = (response = editBranchRuleMockResponse) =>
+    jest.fn().mockResolvedValue(response);
+  const { bindInternalEventDocument } = useMockInternalEventsTracking();
 
   const createComponent = async (
     glFeatures = { editBranchRules: true },
     { showApprovers, showStatusChecks, showCodeOwners } = {},
     mockResponse,
     mutationMockResponse,
+    editMutationMockResponse,
     // eslint-disable-next-line max-params
   ) => {
     axiosMock = new MockAdapter(axios);
@@ -61,6 +72,7 @@ describe('View branch rules in enterprise edition', () => {
     fakeApollo = createMockApollo([
       [branchRulesQuery, branchProtectionsMockRequestHandler(mockResponse)],
       [deleteBranchRuleMutation, deleteBranchRuleMockRequestHandler(mutationMockResponse)],
+      [editBranchRuleMutation, editBranchRuleSuccessHandler(editMutationMockResponse)],
     ]);
 
     wrapper = shallowMountExtended(RuleView, {
@@ -78,6 +90,8 @@ describe('View branch rules in enterprise edition', () => {
       },
       stubs: {
         CrudComponent,
+        ProtectionToggle,
+        StatusChecks,
       },
     });
 
@@ -96,6 +110,7 @@ describe('View branch rules in enterprise edition', () => {
   const findStatusChecksCrud = () => wrapper.findByTestId('status-checks');
   const findStatusChecksTitle = () => wrapper.findByTestId('crud-title');
   const findCodeOwnersToggle = () => wrapper.findByTestId('code-owners-content');
+  const findStatusChecksDrawer = () => wrapper.findByTestId('status-checks-drawer');
 
   it('renders a branch protection component for push rules', () => {
     expect(findAllowedToPush().props()).toMatchObject({
@@ -134,6 +149,18 @@ describe('View branch rules in enterprise edition', () => {
         expect(findCodeOwnersToggle().props('description')).toEqual(description);
       },
     );
+
+    it('emits a tracking event, when Code Owner Approval toggle is switched', async () => {
+      await createComponent({ editBranchRules: true }, { showCodeOwners: true });
+      const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+
+      findCodeOwnersToggle().vm.$emit('toggle', false);
+      await waitForPromises();
+
+      expect(trackEventSpy).toHaveBeenCalledWith('change_require_codeowner_approval', {
+        label: 'branch_rule_details',
+      });
+    });
   });
 
   it('does not render approvals and status checks sections by default', () => {
@@ -172,7 +199,43 @@ describe('View branch rules in enterprise edition', () => {
     });
   });
 
+  describe('if "showStatusChecks" is true', () => {
+    it('does not render status check section for all protected branches', () => {
+      jest.spyOn(urlUtility, 'getParameterByName').mockReturnValue('All protected branches');
+      createComponent({ editBranchRules: true }, { showStatusChecks: true });
+      expect(findStatusChecksTitle().exists()).toBe(false);
+      expect(findStatusChecksDrawer().exists()).toBe(false);
+    });
+
+    it('renders status check section for all branches', async () => {
+      jest.spyOn(urlUtility, 'getParameterByName').mockReturnValue('All branches');
+      createComponent(
+        { editBranchRules: true },
+        { showStatusChecks: true },
+        predefinedBranchRulesMockResponse,
+      );
+      await waitForPromises();
+      expect(findStatusChecksTitle().exists()).toBe(true);
+      expect(findStatusChecksDrawer().exists()).toBe(true);
+    });
+
+    it('renders status check section for non-predefined branch', async () => {
+      jest.spyOn(urlUtility, 'getParameterByName').mockReturnValue('main');
+      createComponent(
+        { editBranchRules: true },
+        { showStatusChecks: true },
+        branchProtectionsMockResponse,
+      );
+      await waitForPromises();
+      expect(findStatusChecksTitle().exists()).toBe(true);
+      expect(findStatusChecksDrawer().exists()).toBe(true);
+    });
+  });
+
   describe('When edit_branch_rules feature flag is disabled', () => {
+    beforeEach(() => {
+      jest.spyOn(urlUtility, 'getParameterByName').mockReturnValue('main');
+    });
     it.each`
       codeOwnerApprovalRequired | title                                           | description
       ${true}                   | ${'Requires code owner approval'}               | ${'Also rejects code pushes that change files listed in CODEOWNERS file.'}

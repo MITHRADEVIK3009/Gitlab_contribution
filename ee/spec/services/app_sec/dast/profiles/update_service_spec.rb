@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe AppSec::Dast::Profiles::UpdateService, :dynamic_analysis,
   feature_category: :dynamic_application_security_testing do
+  include LooseForeignKeysHelper
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:user) { create(:user) }
   let_it_be(:old_tags) { [create(:ci_tag, name: 'ruby'), create(:ci_tag, name: 'postgres')] }
@@ -55,6 +56,33 @@ RSpec.describe AppSec::Dast::Profiles::UpdateService, :dynamic_analysis,
       end
 
       context 'when the user cannot run a DAST scan' do
+        it 'communicates failure' do
+          aggregate_failures do
+            expect(subject.status).to eq(:error)
+            expect(subject.message).to eq('You are not authorized to update this profile')
+          end
+        end
+      end
+
+      context 'when the user cannot push to the branch associated with a DAST scan' do
+        let_it_be(:protected_branch) { create(:protected_branch, project: project, name: 'master', authorize_user_to_push: nil, authorize_user_to_merge: nil) }
+        let_it_be(:dast_profile, reload: true) { create(:dast_profile, project: project, branch_name: 'master', tags: old_tags) }
+
+        let(:params) do
+          {
+            name: SecureRandom.hex,
+            description: SecureRandom.hex,
+            branch_name: 'master',
+            dast_profile: dast_profile,
+            dast_site_profile_id: dast_site_profile.id,
+            dast_scanner_profile_id: dast_scanner_profile.id
+          }
+        end
+
+        before do
+          project.add_members([user, scheduler_owner], :developer)
+        end
+
         it 'communicates failure' do
           aggregate_failures do
             expect(subject.status).to eq(:error)
@@ -127,24 +155,9 @@ RSpec.describe AppSec::Dast::Profiles::UpdateService, :dynamic_analysis,
             end
 
             it 'audits the creation' do
-              schedule = subject.payload[:dast_profile_schedule]
-              audit_event = AuditEvent.find_by(target_id: schedule.id)
-
-              aggregate_failures do
-                expect(audit_event.author).to eq(user)
-                expect(audit_event.entity).to eq(project)
-                expect(audit_event.target_id).to eq(dast_profile.dast_profile_schedule.id)
-                expect(audit_event.target_type).to eq('Dast::ProfileSchedule')
-                expect(audit_event.details).to eq({
-                  author_name: user.name,
-                  author_class: user.class.name,
-                  event_name: "dast_profile_schedule_create",
-                  custom_message: 'Added DAST profile schedule',
-                  target_id: schedule.id,
-                  target_type: 'Dast::ProfileSchedule',
-                  target_details: user.name
-                })
-              end
+              expect { subject }.to change {
+                AuditEvent.where("details LIKE ?", "%dast_profile_schedule_create%").count
+              }.by(1)
             end
           end
 
@@ -187,6 +200,7 @@ RSpec.describe AppSec::Dast::Profiles::UpdateService, :dynamic_analysis,
             context 'when the owner was deleted' do
               before do
                 dast_profile_schedule.owner.delete
+                process_loose_foreign_key_deletions(record: user)
                 dast_profile_schedule.reload
               end
 

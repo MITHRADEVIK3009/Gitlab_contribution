@@ -6,18 +6,19 @@ FactoryBot.define do
     organization { namespace ? namespace.organization : association(:organization, :default) }
     namespace { association(:group) }
     quantity { 1 }
-    started_at { 1.day.ago.to_date }
-    expires_on { 1.year.from_now.to_date }
+    started_at { Time.current }
+    expires_on { 60.days.from_now }
     purchase_xid { SecureRandom.hex(16) }
     trial { false }
 
     trait :active do
+      started_at { 1.day.ago.to_date }
       expires_on { 1.year.from_now.to_date }
     end
 
     trait :trial do
       trial { true }
-      expires_on { GitlabSubscriptions::Trials::AddOns::DURATION.from_now }
+      expires_on { 60.days.from_now.to_date }
     end
 
     trait :active_trial do
@@ -26,12 +27,18 @@ FactoryBot.define do
     end
 
     trait :expired do
-      expires_on { 2.days.ago }
+      started_at { 5.days.ago.to_date }
+      expires_on { 1.day.ago.to_date }
     end
 
     trait :expired_trial do
       trial
       expired
+    end
+
+    trait :future_dated do
+      started_at { 1.month.from_now.to_date }
+      expires_on { 1.year.from_now.to_date }
     end
 
     trait :gitlab_duo_pro do

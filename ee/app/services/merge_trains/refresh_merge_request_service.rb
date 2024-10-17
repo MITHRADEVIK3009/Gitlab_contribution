@@ -34,9 +34,7 @@ module MergeTrains
         raise ProcessError, 'merge request is not on a merge train'
       end
 
-      if !merge_request.open? || merge_request.broken? || merge_request.draft?
-        raise ProcessError, "the merge request is not mergeable. [Learn more](#{learn_more_url})."
-      end
+      validate_merge_request!
 
       unless merge_train_car.previous_ref_sha.present?
         raise ProcessError, "the previous ref does not exist. [Learn more](#{learn_more_url})."
@@ -47,9 +45,23 @@ module MergeTrains
       end
     end
 
+    def validate_merge_request!
+      unless merge_request.open?
+        raise ProcessError, "the merge request is closed. [Learn more](#{learn_more_url})."
+      end
+
+      if merge_request.broken?
+        raise ProcessError, "the merge request is broken. [Learn more](#{learn_more_url})."
+      end
+
+      if merge_request.draft?
+        raise ProcessError, "the merge request is marked as draft. [Learn more](#{learn_more_url})."
+      end
+    end
+
     def learn_more_url
       Rails.application.routes.url_helpers.help_page_url(
-        'ci/pipelines/merge_trains',
+        'ci/pipelines/merge_trains.md',
         anchor: 'merge-request-dropped-from-the-merge-train'
       )
     end

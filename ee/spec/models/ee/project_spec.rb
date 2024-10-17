@@ -32,6 +32,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:compliance_standards_adherence).class_name('Projects::ComplianceStandards::Adherence') }
     it { is_expected.to have_one(:security_setting).class_name('ProjectSecuritySetting') }
     it { is_expected.to have_one(:vulnerability_statistic).class_name('Vulnerabilities::Statistic') }
+    it { is_expected.to have_one(:security_statistics).class_name('Security::ProjectStatistics') }
     it { is_expected.to have_one(:security_orchestration_policy_configuration).class_name('Security::OrchestrationPolicyConfiguration').inverse_of(:project) }
     it { is_expected.to have_one(:dependency_proxy_packages_setting).class_name('DependencyProxy::Packages::Setting').inverse_of(:project) }
 
@@ -60,6 +61,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:security_policy_management_project_linked_configurations).class_name('Security::OrchestrationPolicyConfiguration') }
     it { is_expected.to have_many(:security_policy_project_linked_projects).through(:security_policy_management_project_linked_configurations) }
     it { is_expected.to have_many(:security_policy_project_linked_namespaces).through(:security_policy_management_project_linked_configurations) }
+    it { is_expected.to have_many(:security_policy_project_linked_groups).through(:security_policy_management_project_linked_configurations) }
 
     it { is_expected.to have_many(:observability_logs).class_name('Observability::LogsIssuesConnection') }
 
@@ -69,7 +71,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:approval_policy_rules).through(:approval_policy_rule_project_links) }
 
     it { is_expected.to have_one(:github_integration) }
-    it { is_expected.to have_one(:zoekt_repository) }
+    it { is_expected.to have_many(:zoekt_repositories) }
     it { is_expected.to have_one(:google_cloud_platform_artifact_registry_integration) }
     it { is_expected.to have_one(:google_cloud_platform_workload_identity_federation_integration) }
     it { is_expected.to have_one(:git_guardian_integration) }
@@ -95,6 +97,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     it { is_expected.to have_many(:software_licenses) }
     it { is_expected.to have_many(:custom_software_licenses) }
+
+    it { is_expected.to have_many(:security_exclusions).class_name('Security::ProjectSecurityExclusion') }
 
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
@@ -417,14 +421,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         project_without_security_scans = create(:project)
         project_with_security_scans = create(:project, :with_security_scans)
 
-        expect(described_class.with_security_scans.allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478409'
-        ))
-          .to include(project_with_security_scans)
-        expect(described_class.with_security_scans.allow_cross_joins_across_databases(
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478409'
-        ))
-          .not_to include(project_without_security_scans)
+        expect(described_class.with_security_scans).to include(project_with_security_scans)
+        expect(described_class.with_security_scans).not_to include(project_without_security_scans)
       end
     end
 
@@ -1805,7 +1803,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let(:project) { build(:project, :mirror, import_url: import_url, import_data_attributes: { auth_method: auth_method }) }
 
       specify do
-        expect(project.repository).to receive(:fetch_upstream).with(expected, forced: false, check_tags_changed: false)
+        stub_feature_flags(lfs_sync_before_branch_updates: false)
+
+        expect(project.repository).to receive(:fetch_upstream).with(expected, forced: false, check_tags_changed: false, check_repo_changed: false, lfs_sync_before_branch_updates: false)
 
         project.fetch_mirror
       end
@@ -1820,16 +1820,14 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#any_online_runners?' do
+  describe '#any_online_runners?', :freeze_time do
     let!(:shared_runner) { create(:ci_runner, :instance, :online) }
 
     it { expect(project.any_online_runners?).to be_truthy }
 
     context 'with used compute minutes' do
       let(:namespace) { create(:namespace, :with_used_build_minutes_limit) }
-      let(:project) do
-        create(:project, namespace: namespace, shared_runners_enabled: true)
-      end
+      let(:project) { create(:project, namespace: namespace, shared_runners_enabled: true) }
 
       it 'does not have any online runners' do
         expect(project.any_online_runners?).to be_falsey
@@ -3847,6 +3845,62 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.not_to include(scan_finding_rule, license_scanning_rule, any_merge_request_rule) }
   end
 
+  describe '#affected_by_security_policy_management_project?' do
+    subject { project.affected_by_security_policy_management_project?(security_policy_management_project) }
+
+    let_it_be(:spp_project) { create(:project, :repository) }
+    let_it_be(:other_spp_project) { create(:project, :repository) }
+
+    let(:security_policy_management_project) { spp_project }
+
+    it { is_expected.to be(false) }
+
+    context 'when security orchestration policy is configured for project' do
+      let_it_be(:project) { create(:project) }
+      let_it_be(:project_security_orchestration_policy_configuration) do
+        create(:security_orchestration_policy_configuration, project: project,
+          security_policy_management_project: spp_project)
+      end
+
+      it { is_expected.to be(true) }
+
+      context 'with other security policy management project' do
+        let(:security_policy_management_project) { other_spp_project }
+
+        it { is_expected.to be(false) }
+      end
+    end
+
+    context 'when security orchestration policy is configured for a parent namespace' do
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:child_group) { create(:group, parent: parent_group) }
+      let_it_be(:project) { create(:project, group: child_group) }
+
+      let_it_be(:parent_group_security_orchestration_policy_configuration) do
+        create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group,
+          security_policy_management_project: spp_project)
+      end
+
+      it { is_expected.to be(true) }
+
+      context 'with other security policy management project' do
+        let(:security_policy_management_project) { other_spp_project }
+
+        it { is_expected.to be(false) }
+      end
+    end
+
+    context 'when security orchestration policy is configured for another project' do
+      let_it_be(:another_project) { create(:project) }
+      let_it_be(:project_security_orchestration_policy_configuration) do
+        create(:security_orchestration_policy_configuration, project: another_project,
+          security_policy_management_project: spp_project)
+      end
+
+      it { is_expected.to be(false) }
+    end
+  end
+
   describe '#all_security_orchestration_policy_configurations' do
     subject { project.all_security_orchestration_policy_configurations }
 
@@ -4809,6 +4863,85 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#vulnerability_quota' do
+    subject { project.vulnerability_quota }
+
+    it { is_expected.to be_an_instance_of(Vulnerabilities::Quota) }
+  end
+
+  describe '#pipeline_configuration_full_path' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:project) { create(:project, group: namespace) }
+    let_it_be(:framework_1_with_pipeline) { create(:compliance_framework, namespace: namespace, name: 'With pipeline 1', pipeline_configuration_full_path: ".compliance-gitlab-ci.yml@test-project-1") }
+    let_it_be(:framework_2_with_pipeline) { create(:compliance_framework, namespace: namespace, name: 'With pipeline 2', pipeline_configuration_full_path: ".compliance-gitlab-ci.yml@test-project-2") }
+    let_it_be(:framework_1_without_pipeline) { create(:compliance_framework, namespace: namespace, name: 'Without pipeline 1') }
+    let_it_be(:framework_2_without_pipeline) { create(:compliance_framework, namespace: namespace, name: 'Without pipeline 2') }
+
+    context 'when the first associated framework has pipeline configuration' do
+      let_it_be(:framework_settings_1) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_1_with_pipeline) }
+      let_it_be(:framework_settings_2) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_2_with_pipeline) }
+
+      it 'returns the path of pipeline config associated with first framework' do
+        expect(project.pipeline_configuration_full_path).to eq(framework_1_with_pipeline.pipeline_configuration_full_path)
+      end
+    end
+
+    context 'when no framework has pipeline configuration' do
+      let_it_be(:framework_settings_1) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_1_without_pipeline) }
+      let_it_be(:framework_settings_2) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_2_without_pipeline) }
+
+      it 'returns nil' do
+        expect(project.pipeline_configuration_full_path).to eq(nil)
+      end
+    end
+
+    context 'when initial frameworks do not have pipeline configuration' do
+      let_it_be(:framework_settings_1) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_1_without_pipeline) }
+      let_it_be(:framework_settings_2) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_2_without_pipeline) }
+      let_it_be(:framework_settings_3) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_2_with_pipeline) }
+      let_it_be(:framework_settings_4) { create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework_1_with_pipeline) }
+
+      it 'returns the pipeline of first framework which has pipeline' do
+        expect(project.pipeline_configuration_full_path).to eq(framework_2_with_pipeline.pipeline_configuration_full_path)
+      end
+    end
+
+    context 'when there is no associated framework' do
+      it 'returns nil' do
+        expect(project.pipeline_configuration_full_path).to eq(nil)
+      end
+    end
+  end
+
+  describe '#security_statistics' do
+    let_it_be(:project) { create(:project) }
+
+    subject(:security_statistics) { project.security_statistics }
+
+    context 'when there is no `project_security_statistics` for the project' do
+      it 'returns a new persisted `Security::ProjectStatistics` instance' do
+        expect(security_statistics).to be_an_instance_of(Security::ProjectStatistics)
+                                   .and have_attributes(project_id: project.id)
+      end
+
+      it 'does not fire additional queries after the first access' do
+        security_statistics # warmup
+
+        queries = ActiveRecord::QueryRecorder.new { security_statistics }
+
+        expect(queries.count).to be_zero
+      end
+    end
+
+    context 'when there is already a `project_security_statistics` for the project' do
+      let_it_be(:statistics) { create(:project_security_statistics, project: project) }
+
+      it 'returns the existing record' do
+        expect(security_statistics).to eq(statistics)
+      end
     end
   end
 end

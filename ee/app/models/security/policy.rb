@@ -3,6 +3,7 @@
 module Security
   class Policy < ApplicationRecord
     include IgnorableColumns
+    include EachBatch
 
     self.table_name = 'security_policies'
     self.inheritance_column = :_type_disabled
@@ -12,13 +13,16 @@ module Security
     POLICY_CONTENT_FIELDS = {
       approval_policy: %i[actions approval_settings fallback_behavior],
       scan_execution_policy: %i[actions],
-      pipeline_execution_policy: %i[content pipeline_config_strategy]
+      pipeline_execution_policy: %i[content pipeline_config_strategy suffix],
+      vulnerability_management_policy: %i[actions]
     }.freeze
 
     belongs_to :security_orchestration_policy_configuration, class_name: 'Security::OrchestrationPolicyConfiguration'
     has_many :approval_policy_rules, class_name: 'Security::ApprovalPolicyRule', foreign_key: 'security_policy_id',
       inverse_of: :security_policy
     has_many :scan_execution_policy_rules, class_name: 'Security::ScanExecutionPolicyRule',
+      foreign_key: 'security_policy_id', inverse_of: :security_policy
+    has_many :vulnerability_management_policy_rules, class_name: 'Security::VulnerabilityManagementPolicyRule',
       foreign_key: 'security_policy_id', inverse_of: :security_policy
     has_many :security_policy_project_links, class_name: 'Security::PolicyProjectLink',
       foreign_key: :security_policy_id, inverse_of: :security_policy
@@ -28,7 +32,8 @@ module Security
     enum type: {
       approval_policy: 0,
       scan_execution_policy: 1,
-      pipeline_execution_policy: 2
+      pipeline_execution_policy: 2,
+      vulnerability_management_policy: 3
     }, _prefix: true
 
     validates :security_orchestration_policy_configuration_id,
@@ -41,8 +46,13 @@ module Security
     validates :content, json_schema: { filename: "pipeline_execution_policy_content" },
       if: :type_pipeline_execution_policy?
     validates :content, json_schema: { filename: "scan_execution_policy_content" }, if: :type_scan_execution_policy?
+    validates :content, json_schema: { filename: "vulnerability_management_policy_content" },
+      if: :type_vulnerability_management_policy?
 
     validates :content, exclusion: { in: [nil] }
+
+    scope :undeleted, -> { where('policy_index >= 0') }
+    scope :order_by_index, -> { order(policy_index: :asc) }
 
     def self.checksum(policy_hash)
       Digest::SHA256.hexdigest(policy_hash.to_json)
@@ -67,20 +77,145 @@ module Security
     end
 
     def self.upsert_policy(policy_type, policies, policy_hash, policy_index, policy_configuration)
-      transaction do
-        policy = policies.find_or_initialize_by(policy_index: policy_index, type: policy_type)
-        policy.update!(attributes_from_policy_hash(policy_type, policy_hash, policy_configuration))
+      policy = policies.find_or_initialize_by(policy_index: policy_index, type: policy_type)
+      policy.update!(attributes_from_policy_hash(policy_type, policy_hash, policy_configuration))
 
-        Array.wrap(policy_hash[:rules]).map.with_index do |rule_hash, rule_index|
-          Security::PolicyRule.for_policy_type(policy_type)
-              .find_or_initialize_by(security_policy_id: policy.id, rule_index: rule_index)
-              .update!(rule_attributes_from_rule_hash(policy_type, rule_hash, policy_configuration))
-        end
+      Array.wrap(policy_hash[:rules]).map.with_index do |rule_hash, rule_index|
+        policy.upsert_rule(rule_index, rule_hash)
       end
+
+      policy
     end
 
     def self.delete_by_ids(ids)
       id_in(ids).delete_all
+    end
+
+    def link_project!(project)
+      transaction do
+        security_policy_project_links.for_project(project).first_or_create!
+        link_policy_rules_project!(project)
+      end
+    end
+
+    def unlink_project!(project)
+      transaction do
+        security_policy_project_links.for_project(project).delete_all
+        unlink_policy_rules_project!(project)
+      end
+    end
+
+    def update_project_approval_policy_rule_links(project, created_rules, deleted_rules)
+      transaction do
+        unlink_policy_rules_project!(project, deleted_rules)
+        link_policy_rules_project!(project, created_rules)
+      end
+    end
+
+    def upsert_rule(rule_index, rule_hash)
+      Security::PolicyRule
+        .for_policy_type(type.to_sym)
+        .find_or_initialize_by(security_policy_id: id, rule_index: rule_index)
+        .update!(
+          self.class.rule_attributes_from_rule_hash(type.to_sym, rule_hash, security_orchestration_policy_configuration)
+        )
+    end
+
+    def to_policy_hash
+      {
+        name: name,
+        description: description,
+        enabled: enabled,
+        policy_scope: scope,
+        metadata: metadata
+      }.merge(content_by_type)
+    end
+
+    def content_by_type
+      content_hash = content.deep_symbolize_keys.slice(*POLICY_CONTENT_FIELDS[type.to_sym])
+
+      case type
+      when 'approval_policy', 'scan_execution_policy', 'vulnerability_management_policy'
+        content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
+      when 'pipeline_execution_policy'
+        content_hash
+      end
+    end
+
+    def rules
+      if type_approval_policy?
+        approval_policy_rules.undeleted
+      elsif type_scan_execution_policy?
+        scan_execution_policy_rules.undeleted
+      elsif type_vulnerability_management_policy?
+        vulnerability_management_policy_rules.undeleted
+      else
+        []
+      end
+    end
+
+    def scope_applicable?(project)
+      policy_scope_checker = Security::SecurityOrchestrationPolicies::PolicyScopeChecker.new(project: project)
+
+      policy_scope_checker.security_policy_applicable?(self)
+    end
+
+    def delete_approval_policy_rules
+      relation_in_batch(approval_policy_rules) do |batch|
+        delete_approval_rules(batch)
+        delete_policy_violations(batch)
+        delete_software_license_policies(batch)
+      end
+
+      delete_in_batches(approval_policy_rules)
+    end
+
+    def delete_scan_execution_policy_rules
+      delete_in_batches(scan_execution_policy_rules)
+    end
+
+    private
+
+    def link_policy_rules_project!(project, policy_rules = approval_policy_rules.undeleted)
+      return if !type_approval_policy? || policy_rules.empty?
+
+      Security::ApprovalPolicyRuleProjectLink.insert_all(
+        policy_rules.map { |policy_rule| { approval_policy_rule_id: policy_rule.id, project_id: project.id } },
+        unique_by: [:approval_policy_rule_id, :project_id]
+      )
+    end
+
+    def unlink_policy_rules_project!(project, policy_rules = approval_policy_rules)
+      return if !type_approval_policy? || policy_rules.empty?
+
+      Security::ApprovalPolicyRuleProjectLink.for_project(project).for_policy_rules(policy_rules).delete_all
+    end
+
+    def delete_approval_rules(rules_batch)
+      delete_in_batches(ApprovalProjectRule.where(approval_policy_rule_id: rules_batch.select(:id)))
+      delete_in_batches(
+        ApprovalMergeRequestRule
+          .for_unmerged_merge_requests
+          .where(approval_policy_rule_id: rules_batch.select(:id))
+      )
+    end
+
+    def delete_policy_violations(rules_batch)
+      delete_in_batches(Security::ScanResultPolicyViolation.where(approval_policy_rule_id: rules_batch.select(:id)))
+    end
+
+    def delete_software_license_policies(rules_batch)
+      delete_in_batches(SoftwareLicensePolicy.where(approval_policy_rule_id: rules_batch.select(:id)))
+    end
+
+    def delete_in_batches(relation)
+      relation_in_batch(relation, &:delete_all)
+    end
+
+    def relation_in_batch(relation)
+      relation.each_batch(order_hint: :updated_at) do |batch|
+        yield batch
+      end
     end
   end
 end

@@ -56,6 +56,20 @@ module EE
           description: 'Compliance frameworks associated with the project.',
           null: true
 
+        field :merge_request_violations,
+          ::Types::ComplianceManagement::MergeRequests::ComplianceViolationType.connection_type,
+          null: true,
+          description: 'Compliance violations reported on merge requests merged within the project.',
+          resolver: ::Resolvers::ComplianceManagement::MergeRequests::ProjectComplianceViolationResolver,
+          authorize: :read_compliance_violations_report
+
+        field :compliance_standards_adherence,
+          ::Types::Projects::ComplianceStandards::AdherenceType.connection_type,
+          null: true,
+          description: 'Compliance standards adherence for the project.',
+          resolver: ::Resolvers::Projects::ComplianceStandards::ProjectAdherenceResolver,
+          authorize: :read_compliance_adherence_report
+
         field :security_dashboard_path, GraphQL::Types::String,
           description: "Path to project's security dashboard.",
           null: true
@@ -74,6 +88,7 @@ module EE
           ::Types::Dast::ProfileType,
           null: true,
           resolver: ::Resolvers::AppSec::Dast::ProfileResolver.single,
+          calls_gitaly: true,
           description: 'DAST Profile associated with the project.'
 
         field :dast_profiles,
@@ -82,6 +97,7 @@ module EE
           extras: [:lookahead],
           late_extensions: [::Gitlab::Graphql::Project::DastProfileConnectionExtension],
           resolver: ::Resolvers::AppSec::Dast::ProfileResolver,
+          calls_gitaly: true,
           description: 'DAST Profiles associated with the project.'
 
         field :dast_site_profile,
@@ -172,6 +188,14 @@ module EE
           extras: [:lookahead],
           resolver: ::Resolvers::PathLocksResolver
 
+        field :vulnerability_management_policies,
+          ::Types::Security::VulnerabilityManagementPolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          alpha: { milestone: '17.5' },
+          description: 'Vulnerability Management Policies of the project.',
+          resolver: ::Resolvers::Security::VulnerabilityManagementPolicyResolver
+
         field :pipeline_execution_policies,
           ::Types::SecurityOrchestration::PipelineExecutionPolicyType.connection_type,
           calls_gitaly: true,
@@ -215,7 +239,13 @@ module EE
         field :security_policy_project_linked_namespaces,
           ::Types::NamespaceType.connection_type,
           null: true,
-          description: 'Namespaces linked to the project, when used as Security Policy Project.'
+          description: 'Namespaces linked to the project, when used as Security Policy Project.',
+          deprecated: { reason: :renamed, replacement: 'security_policy_project_linked_groups', milestone: '17.4' }
+
+        field :security_policy_project_linked_groups,
+          ::Types::GroupType.connection_type,
+          null: true,
+          description: 'Groups linked to the project, when used as Security Policy Project.'
 
         field :security_policy_project_suggestions,
           ::Types::ProjectType.connection_type,
@@ -230,12 +260,25 @@ module EE
           description: "Project's DORA metrics."
 
         field :ai_metrics,
-          ::Types::Analytics::AiMetrics,
+          ::Types::Analytics::AiMetrics::NamespaceMetricsType,
           null: true,
           description: 'AI-related metrics.',
-          resolver: ::Resolvers::Analytics::AiMetricsResolver,
+          resolver: ::Resolvers::Analytics::AiMetrics::NamespaceMetricsResolver,
           extras: [:lookahead],
           alpha: { milestone: '16.11' }
+
+        field :ai_usage_data,
+          ::Types::Analytics::AiUsage::AiUsageDataType,
+          description: 'AI-related data.',
+          resolver_method: :object,
+          alpha: { milestone: '17.5' }
+
+        field :ai_user_metrics,
+          ::Types::Analytics::AiMetrics::UserMetricsType.connection_type,
+          null: true,
+          description: 'AI-related user metrics.',
+          resolver: ::Resolvers::Analytics::AiMetrics::UserMetricsResolver,
+          alpha: { milestone: '17.5' }
 
         field :security_training_urls,
           [::Types::Security::TrainingUrlType],
@@ -311,6 +354,7 @@ module EE
           description: 'Software dependencies used by the project.',
           alpha: { milestone: '15.9' },
           resolver: ::Resolvers::Sbom::DependenciesResolver
+
         field :merge_requests_disable_committers_approval, GraphQL::Types::Boolean,
           null: false,
           description: 'Indicates that committers of the given merge request cannot approve.'
@@ -458,6 +502,20 @@ module EE
           alpha: { milestone: '17.4' },
           description: 'Traces attached to the project.',
           resolver: ::Resolvers::Observability::TracesResolver
+
+        field :security_exclusions,
+          ::Types::Security::ProjectSecurityExclusionType.connection_type,
+          null: true,
+          alpha: { milestone: '17.4' },
+          description: 'Security exclusions of the project.',
+          resolver: ::Resolvers::Security::ProjectSecurityExclusionResolver
+
+        field :security_exclusion,
+          ::Types::Security::ProjectSecurityExclusionType,
+          null: true,
+          alpha: { milestone: '17.4' },
+          description: 'A single security exclusion of a project.',
+          resolver: ::Resolvers::Security::ProjectSecurityExclusionResolver.single
       end
 
       def tracking_key

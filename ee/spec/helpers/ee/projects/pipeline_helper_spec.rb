@@ -38,21 +38,17 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         pipeline_path: pipeline_path(pipeline),
         pipeline_project_path: project.full_path,
         security_policies_path: kind_of(String),
-        total_job_count: pipeline.total_size
+        total_job_count: pipeline.total_size,
+        sbom_reports_errors: '[]'
       })
       expect(Gitlab::Json.parse(pipeline_tabs_data[:vulnerability_report_data])).to include({
         "empty_state_svg_path" => match_asset_path("illustrations/user-not-logged-in.svg"),
         "pipeline_id" => pipeline.id,
         "pipeline_iid" => pipeline.iid,
-        "project_id" => project.id,
         "source_branch" => pipeline.source_ref,
         "pipeline_jobs_path" => "/api/v4/projects/#{project.id}/pipelines/#{pipeline.id}/jobs",
-        "vulnerabilities_endpoint" => "/api/v4/projects/#{project.id}/vulnerability_findings?pipeline_id=#{pipeline.id}",
         "vulnerability_exports_endpoint" => "/api/v4/security/projects/#{project.id}/vulnerability_exports",
-        "empty_state_unauthorized_svg_path" => match_asset_path("illustrations/user-not-logged-in.svg"),
-        "empty_state_forbidden_svg_path" => match_asset_path("illustrations/lock_promotion.svg"),
         "project_full_path" => project.path_with_namespace,
-        "commit_path_template" => "/#{project.path_with_namespace}/-/commit/$COMMIT_SHA",
         "can_admin_vulnerability" => 'false',
         "can_view_false_positive" => 'false'
       })
@@ -74,6 +70,18 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         Gitlab::I18n.with_locale(:zh_CN) do
           expect(subject[:dismissal_descriptions]).to eq(dismissal_descriptions_json)
         end
+      end
+    end
+
+    context 'with sbom reports errors' do
+      let(:sbom_errors) { [["Unsupported CycloneDX spec version. Must be one of: 1.4, 1.5"]] }
+
+      before do
+        allow(pipeline).to receive(:sbom_report_ingestion_errors).and_return(sbom_errors)
+      end
+
+      it 'includes sbom reports errors' do
+        expect(subject[:sbom_reports_errors]).to eq(sbom_errors.to_json)
       end
     end
   end
@@ -229,15 +237,10 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         empty_state_svg_path: match_asset_path("illustrations/user-not-logged-in.svg"),
         pipeline_id: pipeline.id,
         pipeline_iid: pipeline.iid,
-        project_id: project.id,
         source_branch: pipeline.source_ref,
         pipeline_jobs_path: "/api/v4/projects/#{project.id}/pipelines/#{pipeline.id}/jobs",
-        vulnerabilities_endpoint: "/api/v4/projects/#{project.id}/vulnerability_findings?pipeline_id=#{pipeline.id}",
         vulnerability_exports_endpoint: "/api/v4/security/projects/#{project.id}/vulnerability_exports",
-        empty_state_unauthorized_svg_path: match_asset_path("illustrations/user-not-logged-in.svg"),
-        empty_state_forbidden_svg_path: match_asset_path("illustrations/lock_promotion.svg"),
         project_full_path: project.path_with_namespace,
-        commit_path_template: "/#{project.path_with_namespace}/-/commit/$COMMIT_SHA",
         can_admin_vulnerability: 'false',
         can_view_false_positive: 'false'
       })

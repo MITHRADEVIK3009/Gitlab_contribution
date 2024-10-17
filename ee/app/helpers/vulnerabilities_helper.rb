@@ -3,6 +3,16 @@
 module VulnerabilitiesHelper
   FINDING_FIELDS = %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links].freeze
 
+  def vulnerability_details_app_data(vulnerability, pipeline, project)
+    {
+      vulnerability: vulnerability_details_json(vulnerability, pipeline),
+      can_view_false_positive: project.licensed_feature_available?(:sast_fp_reduction).to_s,
+      commit_path_template: commit_path_template(project),
+      project_full_path: project.full_path,
+      customize_jira_issue_enabled: project.jira_integration&.customize_jira_issue_enabled.to_s
+    }
+  end
+
   def vulnerability_details_json(vulnerability, pipeline)
     vulnerability_details(vulnerability, pipeline).to_json
   end
@@ -19,12 +29,12 @@ module VulnerabilitiesHelper
       create_mr_url: create_vulnerability_feedback_merge_request_path(vulnerability.finding.project),
       discussions_url: discussions_project_security_vulnerability_path(vulnerability.project, vulnerability),
       notes_url: project_security_vulnerability_notes_path(vulnerability.project, vulnerability),
-      related_issues_help_path: help_page_path('user/application_security/vulnerabilities', anchor: 'linking-a-vulnerability-to-issues'),
+      related_issues_help_path: help_page_path('user/application_security/vulnerabilities.md', anchor: 'linking-a-vulnerability-to-issues'),
       pipeline: vulnerability_pipeline_data(pipeline),
       can_modify_related_issues: current_user.can?(:admin_vulnerability_issue_link, vulnerability),
       can_admin: current_user.can?(:admin_vulnerability, vulnerability.project),
-      issue_tracking_help_path: help_page_path('user/project/settings', anchor: 'sharing-and-permissions'),
-      permissions_help_path: help_page_path('user/permissions', anchor: 'project-members-permissions'),
+      issue_tracking_help_path: help_page_path('user/project/settings.md', anchor: 'sharing-and-permissions'),
+      permissions_help_path: help_page_path('user/permissions.md', anchor: 'project-members-permissions'),
       dismissal_descriptions: dismissal_descriptions
     }
 
@@ -76,14 +86,14 @@ module VulnerabilitiesHelper
   end
 
   def vulnerability_finding_data(vulnerability)
-    ::Gitlab::Database.allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480551') do
-      data = Vulnerabilities::FindingSerializer.new(current_user: current_user).represent(vulnerability.finding, only: FINDING_FIELDS)
-      data[:location].merge!('blob_path' => vulnerability.blob_path).compact!
-      data[:description_html] = markdown(vulnerability.present.description)
-      data[:solution_html] = markdown(vulnerability.present.solution)
-      data[:ai_resolution_available] = vulnerability.finding.ai_resolution_available?
-      data
-    end
+    data = Vulnerabilities::FindingSerializer.new(current_user: current_user).represent(vulnerability.finding, only: FINDING_FIELDS)
+    data[:location].merge!('blob_path' => vulnerability.blob_path).compact!
+    data[:description_html] = markdown(vulnerability.present.description)
+    data[:solution_html] = markdown(vulnerability.present.solution)
+    data[:ai_explanation_available] = vulnerability.finding.ai_explanation_available?
+    data[:ai_resolution_available] = vulnerability.finding.ai_resolution_available?
+    data[:ai_resolution_enabled] = vulnerability.finding.ai_resolution_enabled?
+    data
   end
 
   def vulnerability_scan_data?(vulnerability)

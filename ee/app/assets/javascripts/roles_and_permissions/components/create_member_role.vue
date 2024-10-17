@@ -4,7 +4,7 @@ import {
   GlForm,
   GlFormGroup,
   GlFormInput,
-  GlFormSelect,
+  GlCollapsibleListbox,
   GlSprintf,
   GlLink,
   GlLoadingIcon,
@@ -33,9 +33,10 @@ export default {
     editRole: s__('MemberRole|Edit role'),
     saveRole: s__('MemberRole|Save role'),
     cancel: __('Cancel'),
+    baseRolePlaceholder: s__('MemberRole|Select a role'),
     baseRoleLabel: s__('MemberRole|Base role'),
     baseRoleHelpText: s__(
-      'MemberRole|Select a %{linkStart}pre-existing static role%{linkEnd} to predefine a set of permissions.',
+      'MemberRole|Select a %{linkStart} default role%{linkEnd} to predefine a set of permissions.',
     ),
     nameLabel: s__('MemberRole|Name'),
     descriptionLabel: s__('MemberRole|Description'),
@@ -51,11 +52,11 @@ export default {
     GlForm,
     GlFormGroup,
     GlFormInput,
-    GlFormSelect,
     GlSprintf,
     GlLink,
     GlLoadingIcon,
     GlAlert,
+    GlCollapsibleListbox,
     PermissionsSelector,
   },
   props: {
@@ -73,11 +74,6 @@ export default {
       type: Number,
       required: false,
       default: null,
-    },
-    embedded: {
-      type: Boolean,
-      required: false,
-      default: false,
     },
   },
   data() {
@@ -135,7 +131,7 @@ export default {
       return !this.isDirty || this.memberRole.name.length > 0;
     },
     isDescriptionValid() {
-      return !this.isDirty || this.memberRole.description.length > 0;
+      return !this.isDirty || this.memberRole.description?.length > 0;
     },
     isBaseRoleValid() {
       return !this.isDirty || this.memberRole.baseAccessLevel !== null;
@@ -143,8 +139,16 @@ export default {
     isPermissionsValid() {
       return !this.isDirty || this.memberRole.permissions.length > 0;
     },
-    staticRolesHelpPagePath() {
+    defaultRolesHelpPagePath() {
       return helpPagePath('user/permissions', { anchor: 'roles' });
+    },
+    roleDropdownText() {
+      const { baseAccessLevel } = this.memberRole;
+      // Return the role name, or "Select a role" if we're creating a new role and a base role hasn't been
+      // selected yet.
+      return baseAccessLevel
+        ? BASE_ROLES.find(({ value }) => value === baseAccessLevel).text
+        : this.$options.i18n.baseRolePlaceholder;
     },
   },
   methods: {
@@ -165,16 +169,14 @@ export default {
       this.isSubmitting = true;
 
       try {
-        const input = {
-          name: this.memberRole.name,
-          description: this.memberRole.description,
-          permissions: this.memberRole.permissions,
-        };
+        const { name, description, permissions, baseAccessLevel } = this.memberRole;
+
+        const input = { name, description, permissions };
 
         if (this.isEditing) {
           input.id = convertToGraphQLId(TYPENAME_MEMBER_ROLE, this.roleId);
         } else {
-          input.baseAccessLevel = this.memberRole.baseAccessLevel;
+          input.baseAccessLevel = baseAccessLevel;
           // Only add the groupPath key if we have one, otherwise backend may throw an error.
           if (this.groupFullPath) {
             input.groupPath = this.groupFullPath;
@@ -196,9 +198,6 @@ export default {
           this.alert = createAlert({
             message: sprintf(errorMessage, { error }, false),
           });
-        } else if (this.embedded) {
-          this.$emit('success');
-          this.isSubmitting = false;
         } else {
           visitUrl(this.listPagePath);
         }
@@ -209,13 +208,6 @@ export default {
             this.isEditing ? this.$options.i18n.updateError : this.$options.i18n.createError,
           ),
         });
-      }
-    },
-    handleCancelClick() {
-      if (this.embedded) {
-        this.$emit('cancel');
-      } else {
-        visitUrl(this.listPagePath);
       }
     },
   },
@@ -231,8 +223,7 @@ export default {
   </gl-alert>
 
   <gl-form v-else @submit.prevent="saveMemberRole">
-    <h4 v-if="embedded" class="gl-mt-0">{{ headerText }}</h4>
-    <h2 v-else class="gl-mb-6">{{ headerText }}</h2>
+    <h2 class="gl-mb-6">{{ headerText }}</h2>
 
     <gl-form-group
       :label="$options.i18n.nameLabel"
@@ -263,32 +254,35 @@ export default {
       />
     </gl-form-group>
 
-    <h4 v-if="embedded" class="gl-mt-7">{{ $options.i18n.permissionsLabel }}</h4>
-    <h3 v-else class="gl-mb-6 gl-mt-8">{{ $options.i18n.permissionsLabel }}</h3>
+    <h3 class="gl-mb-6 gl-mt-8">{{ $options.i18n.permissionsLabel }}</h3>
 
     <gl-form-group
       :label="$options.i18n.baseRoleLabel"
       :invalid-feedback="$options.i18n.invalidFeedback"
+      :state="isBaseRoleValid"
       label-for="base-role-select"
       label-class="!gl-pb-1"
       class="gl-mb-6"
+      data-testid="base-role-form-group"
     >
       <template #label-description>
         <div class="gl-mb-3">
           <gl-sprintf :message="$options.i18n.baseRoleHelpText">
             <template #link="{ content }">
-              <gl-link :href="staticRolesHelpPagePath" target="_blank">{{ content }}</gl-link>
+              <gl-link :href="defaultRolesHelpPagePath" target="_blank">{{ content }}</gl-link>
             </template>
           </gl-sprintf>
         </div>
       </template>
-      <gl-form-select
-        id="base-role-select"
+      <gl-collapsible-listbox
         v-model="memberRole.baseAccessLevel"
-        width="md"
+        category="secondary"
+        :variant="isBaseRoleValid ? 'default' : 'danger'"
+        block
+        class="gl-w-30"
+        :items="$options.BASE_ROLES"
         :disabled="isEditing"
-        :options="$options.BASE_ROLES"
-        :state="isBaseRoleValid"
+        :toggle-text="roleDropdownText"
       />
     </gl-form-group>
 
@@ -304,12 +298,7 @@ export default {
       >
         {{ saveButtonText }}
       </gl-button>
-      <gl-button
-        type="reset"
-        data-testid="cancel-button"
-        :disabled="isSubmitting"
-        @click="handleCancelClick"
-      >
+      <gl-button data-testid="cancel-button" :disabled="isSubmitting" :href="listPagePath">
         {{ $options.i18n.cancel }}
       </gl-button>
     </div>

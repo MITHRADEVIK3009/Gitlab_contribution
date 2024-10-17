@@ -11,6 +11,8 @@ module EE
 
         before_action only: [:show] do
           push_frontend_feature_flag(:merge_trains_skip_train, @project)
+          push_frontend_feature_flag(:resolve_vulnerability_in_mr, @project)
+          push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: @project, user: current_user)
         end
 
         before_action :authorize_read_pipeline!, only: [:metrics_reports]
@@ -28,10 +30,10 @@ module EE
                                                      :sast_reports, :secret_detection_reports, :dast_reports,
                                                      :coverage_fuzzing_reports, :api_fuzzing_reports,
                                                      :security_reports]
-        feature_category :metrics, [:metrics_reports]
+        feature_category :observability, [:metrics_reports]
         feature_category :software_composition_analysis,
           [:license_scanning_reports, :license_scanning_reports_collapsed]
-        feature_category :code_review_workflow, [:delete_description_version, :description_diff]
+        feature_category :code_review_workflow, [:delete_description_version, :description_diff, :reports]
 
         urgency :high, [:delete_description_version]
         urgency :low, [:container_scanning_reports,
@@ -40,7 +42,13 @@ module EE
                        :coverage_fuzzing_reports, :api_fuzzing_reports,
                        :metrics_reports, :description_diff,
                        :license_scanning_reports, :license_scanning_reports_collapsed,
-                       :security_reports]
+                       :security_reports, :reports]
+
+        def reports
+          return render_404 unless ::Feature.enabled?(:mr_reports_tab, current_user, type: :wip)
+
+          show_merge_request
+        end
       end
 
       def can_run_sast_experiments_on?(project)

@@ -22,40 +22,9 @@ module RemoteDevelopment
           config_from_agent_config_file: config_from_agent_config_file
         )
 
-        model_errors = nil
-        workspaces_update_all_error = nil
-
-        ApplicationRecord.transaction do
-          # First, create or update the workspaces_agent_config record
-
-          unless workspaces_agent_config.save
-            model_errors = workspaces_agent_config.errors
-            raise ActiveRecord::Rollback
-          end
-
-          # Then, update the associated workspaces even if there were no material changes to the agent config
-
-          workspaces_update_fields = { force_include_all_resources: true }
-
-          # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
-          if workspaces_agent_config.dns_zone_previously_was
-            workspaces_update_fields[:dns_zone] = workspaces_agent_config.dns_zone
-          end
-
-          begin
-            workspaces_agent_config.workspaces.desired_state_not_terminated.touch_all
-            workspaces_agent_config.workspaces.desired_state_not_terminated.update_all(workspaces_update_fields)
-          rescue ActiveRecord::ActiveRecordError => e
-            workspaces_update_all_error = "Error updating associated workspaces with update_all: #{e.message}"
-            raise ActiveRecord::Rollback
-          end
-        end
+        model_errors = workspaces_agent_config.errors unless workspaces_agent_config.save
 
         return Gitlab::Fp::Result.err(AgentConfigUpdateFailed.new({ errors: model_errors })) if model_errors.present?
-
-        if workspaces_update_all_error
-          return Gitlab::Fp::Result.err(AgentConfigUpdateFailed.new({ details: workspaces_update_all_error }))
-        end
 
         Gitlab::Fp::Result.ok(
           AgentConfigUpdateSuccessful.new({ workspaces_agent_config: workspaces_agent_config })
@@ -66,7 +35,7 @@ module RemoteDevelopment
       # @param [Hash] config_from_agent_config_file
       # @return [RemoteDevelopment::WorkspacesAgentConfig]
       def self.find_or_initialize_workspaces_agent_config(agent:, config_from_agent_config_file:)
-        model_instance = WorkspacesAgentConfig.find_or_initialize_by(agent: agent) # rubocop:todo CodeReuse/ActiveRecord -- Use a finder class here
+        model_instance = WorkspacesAgentConfig.find_or_initialize_by(agent: agent) # rubocop:disable CodeReuse/ActiveRecord -- We don't want to use a finder, we want to use find_or_initialize_by because it's more concise
 
         normalized_config_from_file = config_from_agent_config_file.dup.to_h.transform_keys(&:to_sym)
 
@@ -97,7 +66,12 @@ module RemoteDevelopment
             :network_policy_egress,
             :network_policy_enabled,
             :workspaces_per_user_quota,
-            :workspaces_quota
+            :workspaces_quota,
+            :allow_privilege_escalation,
+            :use_kubernetes_user_namespaces,
+            :default_runtime_class,
+            :annotations,
+            :labels
           ]
         )
         agent_config_values = agent_config_settings.merge(normalized_config_from_file)
@@ -120,6 +94,11 @@ module RemoteDevelopment
           agent_config_values.fetch(:default_max_hours_before_termination)
         model_instance.max_hours_before_termination_limit =
           agent_config_values.fetch(:max_hours_before_termination_limit)
+        model_instance.allow_privilege_escalation = agent_config_values.fetch(:allow_privilege_escalation)
+        model_instance.use_kubernetes_user_namespaces = agent_config_values.fetch(:use_kubernetes_user_namespaces)
+        model_instance.default_runtime_class = agent_config_values.fetch(:default_runtime_class)
+        model_instance.annotations = agent_config_values.fetch(:annotations)
+        model_instance.labels = agent_config_values.fetch(:labels)
 
         model_instance
       end

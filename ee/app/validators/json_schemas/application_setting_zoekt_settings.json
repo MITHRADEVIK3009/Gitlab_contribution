@@ -4,6 +4,10 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "zoekt_auto_delete_lost_nodes": {
+      "type": "boolean",
+      "description": "If lost nodes and related records should get automatically deleted"
+    },
     "zoekt_auto_index_root_namespace": {
       "type": "boolean",
       "description": "If all root namespaces need to be indexed automatically for the instance"
@@ -19,6 +23,10 @@
     "zoekt_search_enabled": {
       "type": "boolean",
       "description": "If zoekt search is enabled for the instance"
+    },
+    "zoekt_cpu_to_tasks_ratio": {
+      "type": "number",
+      "description": "The ratio between number of concurrent tasks and number of CPUs"
     }
   }
 }

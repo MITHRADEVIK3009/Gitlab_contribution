@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Trial flow for user picking just me and importing a project', :js, :saas_registration, feature_category: :onboarding do
+RSpec.describe 'Trial flow for user picking just me and importing a project', :js, :saas_registration, :with_default_organization, feature_category: :onboarding do
   where(:case_name, :sign_up_method) do
     [
       ['with regular trial sign up', -> { trial_registration_sign_up }],
@@ -31,6 +31,7 @@ RSpec.describe 'Trial flow for user picking just me and importing a project', :j
       expect_to_see_import_form
 
       fills_in_import_form
+      expect_to_call_apply_trial
       click_on 'GitHub'
 
       expect_to_be_in_import_process
@@ -43,7 +44,6 @@ RSpec.describe 'Trial flow for user picking just me and importing a project', :j
     fill_in 'Why are you signing up? (optional)', with: 'My reason'
 
     choose 'Just me'
-    check _("I'd like to receive updates about GitLab via email")
   end
 
   def expect_to_see_welcome_form
@@ -57,7 +57,8 @@ RSpec.describe 'Trial flow for user picking just me and importing a project', :j
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).to have_content('Who will be using this GitLab trial?')
       expect(page).to have_content('Who will be using this GitLab trial?')
-      expect(page).not_to have_content('Enables a free GitLab Ultimate trial when you create a new project.')
+      expect(page)
+        .not_to have_content(_('Enables a free Ultimate + GitLab Duo Enterprise trial when you create a new project.'))
     end
   end
 
@@ -68,22 +69,6 @@ RSpec.describe 'Trial flow for user picking just me and importing a project', :j
   end
 
   def fills_in_import_form
-    expect(GitlabSubscriptions::Trials::ApplyTrialWorker).to receive(:perform_async).with(
-      user.id,
-      {
-        namespace_id: anything,
-        gitlab_com_trial: true,
-        sync_to_gl: true,
-        namespace: {
-          id: anything,
-          name: 'Test Group',
-          path: 'test-group',
-          kind: 'group',
-          trial_ends_on: nil
-        }
-      }
-    )
-
     fill_in 'import_group_name', with: 'Test Group'
   end
 end

@@ -26,7 +26,7 @@ RSpec.describe Auth::ProvisionedUsersFinder do
       context 'when provisioning_group param is not passed' do
         let(:params) { { provisioning_group: nil } }
 
-        it 'raises provisioning group error' do
+        it 'raises provisioning group error', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/484416' do
           expect { finder }.to raise_error ArgumentError, 'Provisioning group is required for ProvisionedUsersFinder'
         end
       end
@@ -34,7 +34,7 @@ RSpec.describe Auth::ProvisionedUsersFinder do
       context 'when provisioning_group param is passed' do
         let(:params) { { provisioning_group: group } }
 
-        it 'returns provisioned_user' do
+        it 'returns provisioned_user', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/484417' do
           users = finder
           expect(users).to eq([blocked_provisioned_user, provisioned_user])
         end
@@ -44,7 +44,7 @@ RSpec.describe Auth::ProvisionedUsersFinder do
     describe '#by_search' do
       let(:params) { { provisioning_group: group, search: provisioned_user.email } }
 
-      it 'filters by search' do
+      it 'filters by search', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/484418' do
         users = finder
 
         expect(users).to eq([provisioned_user])

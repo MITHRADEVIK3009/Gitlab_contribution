@@ -17,7 +17,7 @@ import {
   isGroup,
   isProject,
 } from 'ee/security_orchestration/components/utils';
-import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
+import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import LoaderWithMessage from '../loader_with_message.vue';
 import ComplianceFrameworksToggleList from './compliance_frameworks_toggle_list.vue';
 import ProjectsToggleList from './projects_toggle_list.vue';
@@ -42,7 +42,7 @@ export default {
   inject: ['namespaceType', 'namespacePath'],
   apollo: {
     linkedSppItems: {
-      query: getSppLinkedProjectsNamespaces,
+      query: getSppLinkedProjectsGroups,
       variables() {
         return {
           fullPath: this.namespacePath,
@@ -51,10 +51,10 @@ export default {
       update(data) {
         const {
           securityPolicyProjectLinkedProjects: { nodes: linkedProjects = [] } = {},
-          securityPolicyProjectLinkedNamespaces: { nodes: linkedNamespaces = [] } = {},
+          securityPolicyProjectLinkedGroups: { nodes: linkedGroups = [] } = {},
         } = data?.project || {};
 
-        return [...linkedProjects, ...linkedNamespaces];
+        return [...linkedProjects, ...linkedGroups];
       },
       skip() {
         return this.isGroup;
@@ -74,26 +74,35 @@ export default {
     };
   },
   computed: {
+    showGroupScope() {
+      return this.glFeatures.policyGroupScope || this.glFeatures.policyGroupScopeProject;
+    },
     isGroup() {
       return isGroup(this.namespaceType);
     },
     isProject() {
       return isProject(this.namespaceType);
     },
+    showScopeSection() {
+      return this.isGroup || this.hasMultipleProjectsLinked;
+    },
     policyScopeHasComplianceFrameworks() {
-      return policyScopeHasComplianceFrameworks(this.policyScope);
+      return policyScopeHasComplianceFrameworks(this.policyScope) && this.showScopeSection;
     },
     policyScopeHasIncludingProjects() {
       return policyScopeHasIncludingProjects(this.policyScope);
     },
     policyScopeHasGroups() {
-      return policyScopeHasGroups(this.policyScope) && this.glFeatures.policyGroupScope;
+      return policyScopeHasGroups(this.policyScope) && this.showGroupScope && this.showScopeSection;
     },
     policyScopeHasExcludingProjects() {
       return policyScopeHasExcludingProjects(this.policyScope);
     },
     policyHasProjects() {
-      return this.policyScopeHasIncludingProjects || this.policyScopeHasExcludingProjects;
+      return (
+        (this.policyScopeHasIncludingProjects || this.policyScopeHasExcludingProjects) &&
+        this.showScopeSection
+      );
     },
     policyScopeGroups() {
       return policyScopeGroups(this.policyScope);
@@ -134,7 +143,11 @@ export default {
           />
         </template>
         <template v-else-if="policyScopeHasGroups">
-          <groups-toggle-list :groups="policyScopeGroups" :projects="policyExcludingProjects" />
+          <groups-toggle-list
+            is-link
+            :groups="policyScopeGroups"
+            :projects="policyExcludingProjects"
+          />
         </template>
         <template v-else-if="policyHasProjects">
           <projects-toggle-list

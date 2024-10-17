@@ -17,6 +17,95 @@ module Gitlab
       # It allows us to search only for projects user has access to
       attr_reader :limit_project_ids
 
+      def self.parse_search_result(result, container, options = {})
+        ref = extract_ref_from_result(result['_source'])
+        path = extract_path_from_result(result['_source'])
+        basename = File.join(File.dirname(path), File.basename(path, '.*'))
+        content = extract_content_from_result(result['_source'])
+        group_id = result['_source']['group_id']&.to_i
+        num_context_lines = options[:num_context_lines]&.clamp(0, MAX_NUM_CONTEXT_LINES) || DEFAULT_NUM_CONTEXT_LINES
+
+        if group_level_result?(result['_source'])
+          group = container
+          group_level_blob = true
+        else
+          project = container
+          group = container.group
+          project_id = result['_source']['project_id'].to_i
+        end
+
+        total_lines = content.lines.size
+
+        highlight_content = get_highlight_content(result)
+
+        found_line_number = 0
+        highlight_found = false
+        matched_lines_count = highlight_content
+          .scan(/#{::Elastic::Latest::GitClassProxy::HIGHLIGHT_START_TAG}(.*)\R/o).size
+
+        highlight_content.each_line.each_with_index do |line, index|
+          next unless line.include?(::Elastic::Latest::GitClassProxy::HIGHLIGHT_START_TAG)
+
+          found_line_number = index
+          highlight_found = true
+          break
+        end
+
+        from = if found_line_number >= num_context_lines
+                 found_line_number - num_context_lines
+               else
+                 found_line_number
+               end
+
+        to = if (total_lines - found_line_number) > (num_context_lines + 1)
+               found_line_number + num_context_lines
+             else
+               found_line_number
+             end
+
+        data = content.lines[from..to]
+        # only send highlighted line number if a highlight was returned by Elasticsearch
+        highlight_line = highlight_found ? found_line_number + 1 : nil
+
+        ::Gitlab::Search::FoundBlob.new(
+          {
+            path: path,
+            basename: basename,
+            ref: ref,
+            matched_lines_count: matched_lines_count,
+            startline: from + 1,
+            highlight_line: highlight_line,
+            data: data.join,
+            project: project,
+            project_id: project_id,
+            group: group,
+            group_id: group_id,
+            group_level_blob: group_level_blob
+          }.compact
+        )
+      end
+
+      def self.extract_ref_from_result(source)
+        source['type'].eql?('wiki_blob') ? source['commit_sha'] : source['blob']['commit_sha']
+      end
+
+      def self.extract_path_from_result(source)
+        source['type'].eql?('wiki_blob') ? source['path'] : source['blob']['path'] || ''
+      end
+
+      def self.extract_content_from_result(source)
+        source['type'].eql?('wiki_blob') ? source['content'] : source['blob']['content']
+      end
+
+      def self.group_level_result?(source)
+        source['project_id'].blank?
+      end
+
+      def self.get_highlight_content(result)
+        content_key = result['_source']['type'].eql?('wiki_blob') ? 'content' : 'blob.content'
+        result.dig('highlight', content_key)&.first || ''
+      end
+
       def initialize(
         current_user, query, limit_project_ids = nil, root_ancestor_ids: nil,
         public_and_internal_projects: true, order_by: nil, sort: nil, filters: {})
@@ -57,7 +146,7 @@ module Gitlab
         when 'notes'
           eager_load(notes, page, per_page, preload_method, project: [:invited_groups, :route, :namespace])
         when 'epics'
-          eager_load(epics, page, per_page, preload_method, nil)
+          epics(page: page, per_page: per_page, preload_method: preload_method)
         when 'blobs'
           blobs(page: page, per_page: per_page, preload_method: preload_method)
         when 'wiki_blobs'
@@ -206,73 +295,6 @@ module Gitlab
       alias_method :limited_merge_requests_count, :merge_requests_count
       alias_method :limited_milestones_count, :milestones_count
 
-      def self.parse_search_result(result, container, options = {})
-        ref = extract_ref_from_result(result['_source'])
-        path = extract_path_from_result(result['_source'])
-        basename = File.join(File.dirname(path), File.basename(path, '.*'))
-        content = extract_content_from_result(result['_source'])
-        group_id = result['_source']['group_id']&.to_i
-        num_context_lines = options[:num_context_lines]&.clamp(0, MAX_NUM_CONTEXT_LINES) || DEFAULT_NUM_CONTEXT_LINES
-
-        if group_level_result?(result['_source'])
-          group = container
-          group_level_blob = true
-        else
-          project = container
-          group = container.group
-          project_id = result['_source']['project_id'].to_i
-        end
-
-        total_lines = content.lines.size
-
-        highlight_content = get_highlight_content(result)
-
-        found_line_number = 0
-        highlight_found = false
-        matched_lines_count = highlight_content.scan(/#{::Elastic::Latest::GitClassProxy::HIGHLIGHT_START_TAG}(.*)\R/o).size
-
-        highlight_content.each_line.each_with_index do |line, index|
-          next unless line.include?(::Elastic::Latest::GitClassProxy::HIGHLIGHT_START_TAG)
-
-          found_line_number = index
-          highlight_found = true
-          break
-        end
-
-        from = if found_line_number >= num_context_lines
-                 found_line_number - num_context_lines
-               else
-                 found_line_number
-               end
-
-        to = if (total_lines - found_line_number) > (num_context_lines + 1)
-               found_line_number + num_context_lines
-             else
-               found_line_number
-             end
-
-        data = content.lines[from..to]
-        # only send highlighted line number if a highlight was returned by Elasticsearch
-        highlight_line = highlight_found ? found_line_number + 1 : nil
-
-        ::Gitlab::Search::FoundBlob.new(
-          {
-            path: path,
-            basename: basename,
-            ref: ref,
-            matched_lines_count: matched_lines_count,
-            startline: from + 1,
-            highlight_line: highlight_line,
-            data: data.join,
-            project: project,
-            project_id: project_id,
-            group: group,
-            group_id: group_id,
-            group_level_blob: group_level_blob
-          }.compact
-        )
-      end
-
       def aggregations(scope)
         case scope
         when 'blobs'
@@ -319,18 +341,29 @@ module Gitlab
         case scope
         when :projects, :notes, :commits
           base_options.merge(filters.slice(:include_archived))
+        when :work_items
+          work_item_scope_options
         when :merge_requests
           base_options.merge(merge_request_scope_options)
         when :issues
           base_options.merge(
-            filters.slice(:order_by, :sort, :confidential, :state, :labels, :label_name, :include_archived),
-            klass: Issue)
+            filters.slice(:order_by, :sort, :confidential, :state, :label_name, :include_archived), klass: Issue)
         when :milestones
           # Must pass 'issues' and 'merge_requests' to check
           # if any of the features is available for projects in ApplicationClassProxy#project_ids_query
           # Otherwise it will ignore project_ids and return milestones
           # from projects with milestones disabled.
           base_options.merge({ features: [:issues, :merge_requests] }, filters.slice(:include_archived))
+        when :epics
+          if work_item_index_available_for_searching_epics?
+            work_item_scope_options.merge(
+              not_work_item_type_ids: nil,
+              klass: WorkItem,
+              work_item_type_ids: [::WorkItems::Type.find_by_name(::WorkItems::Type::TYPE_NAMES[:epic]).id]
+            )
+          else
+            base_options
+          end
         when :users
           base_options.merge(admin: current_user&.admin?, routing_disabled: true) # rubocop:disable Cop/UserAdmin
         when :blobs
@@ -340,6 +373,17 @@ module Gitlab
         else
           base_options
         end
+      end
+
+      def work_item_scope_options
+        base_options.merge(
+          {
+            klass: Issue, # For rendering the UI
+            index_name: ::Search::Elastic::References::WorkItem.index,
+            not_work_item_type_ids: [::WorkItems::Type.find_by_name(::WorkItems::Type::TYPE_NAMES[:epic]).id]
+          },
+          filters.slice(:order_by, :sort, :confidential, :state, :label_name, :include_archived)
+        )
       end
 
       def scope_results(scope, klass, count_only:)
@@ -360,14 +404,29 @@ module Gitlab
 
       def issues(page: 1, per_page: DEFAULT_PER_PAGE, count_only: false, preload_method: nil)
         strong_memoize(memoize_key('issues', count_only: count_only)) do
-          options = scope_options(:issues)
-            .merge(count_only: count_only, per_page: per_page, page: page, preload_method: preload_method)
+          if work_item_index_available_for_searching_issues?
+            options = scope_options(:work_items)
+              .merge(count_only: count_only, per_page: per_page, page: page, preload_method: preload_method)
+            search_query = ::Search::Elastic::WorkItemQueryBuilder.build(query: query, options: options)
+          else
+            options = scope_options(:issues)
+              .merge(count_only: count_only, per_page: per_page, page: page, preload_method: preload_method)
+            search_query = ::Search::Elastic::IssueQueryBuilder.build(query: query, options: options)
+          end
 
-          issue_query = ::Search::Elastic::IssueQueryBuilder.build(query: query, options: options)
-          ::Gitlab::Search::Client.execute_search(query: issue_query, options: options) do |response|
+          ::Gitlab::Search::Client.execute_search(query: search_query, options: options) do |response|
             ::Search::Elastic::ResponseMapper.new(response, options)
           end
         end
+      end
+
+      def work_item_index_available_for_searching_epics?
+        ::Feature.enabled?(:search_epics_uses_work_items_index, current_user) &&
+          ::Elastic::DataMigrationService.migration_has_finished?(:backfill_work_items)
+      end
+
+      def work_item_index_available_for_searching_issues?
+        ::Elastic::DataMigrationService.migration_has_finished?(:backfill_work_items)
       end
 
       def milestones(count_only: false)
@@ -382,8 +441,20 @@ module Gitlab
         scope_results :notes, Note, count_only: count_only
       end
 
-      def epics(count_only: false)
-        scope_results :epics, Epic, count_only: count_only
+      def epics(page: 1, per_page: DEFAULT_PER_PAGE, count_only: false, preload_method: nil)
+        unless work_item_index_available_for_searching_epics?
+          epics = scope_results :epics, Epic, count_only: count_only
+          return eager_load(epics, page, per_page, preload_method, nil)
+        end
+
+        strong_memoize(memoize_key('epics', count_only: count_only)) do
+          options = scope_options(:epics)
+            .merge(count_only: count_only, per_page: per_page, page: page, preload_method: preload_method)
+          search_query = ::Search::Elastic::WorkItemGroupQueryBuilder.build(query: query, options: options)
+          ::Gitlab::Search::Client.execute_search(query: search_query, options: options) do |response|
+            ::Search::Elastic::ResponseMapper.new(response, options).paginated_array
+          end
+        end
       end
 
       def users(page: 1, per_page: DEFAULT_PER_PAGE, count_only: false, preload_method: nil)
@@ -450,7 +521,7 @@ module Gitlab
         if count.nil?
           number_with_delimiter(0)
         elsif count >= ELASTIC_COUNT_LIMIT
-          number_with_delimiter(ELASTIC_COUNT_LIMIT) + '+'
+          "#{number_with_delimiter(ELASTIC_COUNT_LIMIT)}+"
         else
           number_with_delimiter(count)
         end
@@ -462,10 +533,15 @@ module Gitlab
       strong_memoize_attr :blob_aggregations
 
       def issue_aggregations
-        options = base_options.merge(aggregation: true, klass: Issue)
+        if work_item_index_available_for_searching_issues?
+          options = scope_options(:work_items).merge(aggregation: true)
+          search_query = ::Search::Elastic::WorkItemQueryBuilder.build(query: query, options: options)
+        else
+          options = base_options.merge(aggregation: true, klass: Issue)
+          search_query = ::Search::Elastic::IssueQueryBuilder.build(query: query, options: options)
+        end
 
-        issue_query = ::Search::Elastic::IssueQueryBuilder.build(query: query, options: options)
-        results = ::Gitlab::Search::Client.execute_search(query: issue_query, options: options) do |response|
+        results = ::Gitlab::Search::Client.execute_search(query: search_query, options: options) do |response|
           ::Search::Elastic::ResponseMapper.new(response, options)
         end
         ::Gitlab::Search::AggregationParser.call(results.aggregations)
@@ -500,33 +576,13 @@ module Gitlab
           :not_target_branch,
           :author_username,
           :not_author_username,
-          :label_name
+          :label_name,
+          :fields
         )
       end
 
       def allowed_to_read_users?
         Ability.allowed?(current_user, :read_users_list)
-      end
-
-      def self.extract_ref_from_result(source)
-        source['type'].eql?('wiki_blob') ? source['commit_sha'] : source['blob']['commit_sha']
-      end
-
-      def self.extract_path_from_result(source)
-        source['type'].eql?('wiki_blob') ? source['path'] : source['blob']['path'] || ''
-      end
-
-      def self.extract_content_from_result(source)
-        source['type'].eql?('wiki_blob') ? source['content'] : source['blob']['content']
-      end
-
-      def self.group_level_result?(source)
-        source['project_id'].blank?
-      end
-
-      def self.get_highlight_content(result)
-        content_key = result['_source']['type'].eql?('wiki_blob') ? 'content' : 'blob.content'
-        result.dig('highlight', content_key)&.first || ''
       end
 
       def create_map(results)

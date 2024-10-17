@@ -12,6 +12,7 @@ DETAILS:
 **Offering:** Self-managed
 
 After you subscribe to GitLab, you can manage the details of your self-managed subscription.
+If you experience any issues, see the [troubleshooting page](../gitlab_com/gitlab_subscription_troubleshooting.md).
 
 ## Obtain a self-managed subscription
 
@@ -276,6 +277,12 @@ Customers Portal:
 - Hostname
 - Instance ID
 
+Additionally, we also send add-on metrics such as:
+
+- Add-on type
+- Purchased seats
+- Assigned seats
+
 Example of a license sync request:
 
 ```json
@@ -323,7 +330,14 @@ Example of a license sync request:
   "max_historical_user_count": 75,
   "billable_users_count": 75,
   "hostname": "gitlab.example.com",
-  "instance_id": "9367590b-82ad-48cb-9da7-938134c29088"
+  "instance_id": "9367590b-82ad-48cb-9da7-938134c29088",
+  "add_on_metrics": [
+    {
+      "add_on_type": "duo_enterprise",
+      "purchased_seats": 100,
+      "assigned_seats": 50
+    }
+  ]
 }
 ```
 
@@ -505,7 +519,7 @@ about the renewal.
   renew for any other reason, the email tells you to contact our Sales team or
   [manually renew in the Customers Portal](#renew-subscription-manually).
 - If there are no issues, the email specifies the:
-  - Names and quantity of the products being renewed
+  - Names and quantity of the products being renewed.
   - Total amount you owe. If your usage increases before renewal, this amount will change.
 
 #### Enable or disable automatic subscription renewal
@@ -574,69 +588,29 @@ To add another contact for your subscription, see [Add a secondary contact](../c
 
 ## Subscription expiry
 
-When your license expires, GitLab locks down features, like Git pushes
-and issue creation. Then, your instance becomes read-only and
-an expiration message is displayed to all administrators.
-
 Licenses expire at the start of the expiration date, 00:00 server time.
 
-For GitLab self-managed instances, you have a 14-day grace period
-before this occurs.
+When your license expires, after a 14 day grace period:
 
-For example, if a license has a start date of January 1, 2024 and an end date of January 1, 2025:
+- Your instance becomes read-only.
+- GitLab locks features, such as Git pushes and issue creation.
+- An expiration message is displayed to all administrators.
+
+For example, if a license has an expiry date of January 1, 2025:
 
 - It expires at 11:59:59 PM server time December 31, 2024.
 - It is considered expired from 12:00:00 AM server time January 1, 2025.
-- The grace period of 14 days starts at 12:00:00 AM server time January 1, 2025 and ends at 11:59:59 PM server time January 14, 2025.
+- The grace period of 14 days starts at 12:00:00 AM server time January 1, 2025
+  and ends at 11:59:59 PM server time January 14, 2025.
 - Your instance becomes read-only at 12:00:00 AM server time January 15, 2025.
 
-- To resume functionality, activate a new license.
-- To fall back to Free features, delete the expired license.
+After your license has expired:
 
-## Activate a license file or key
-
-If you have a license file or key, you can activate it [in the **Admin** area](../../administration/license_file.md#activate-gitlab-ee-with-a-license-file-or-key).
+- To resume functionality,
+  [activate a new license](../../administration/license_file.md#activate-gitlab-ee-with-a-license-file-or-key).
+- To keep using Free tier features only,
+  [delete the expired license](../../administration/license_file.md#remove-a-license).
 
 ## Storage
 
 The amount of storage and transfer for self-managed instances has no application limits. Administrators are responsible for the underlying infrastructure costs and can set [repository size limits](../../administration/settings/account_and_limit_settings.md#repository-size-limit).
-
-## Troubleshooting
-
-### Subscription data fails to synchronize
-
-Your subscription data might fail to synchronize.
-
-This issue can occur when network traffic between your GitLab instance and certain
-IP addresses is not allowed.
-
-To resolve this issue, allow network traffic from your GitLab instance to IP
-addresses `172.64.146.11:443` and `104.18.41.245:443` (`customers.gitlab.com`).
-
-### Credit card declined
-
-If your credit card is declined when purchasing a GitLab subscription, possible reasons include:
-
-- The credit card details provided are incorrect.
-- The credit card account has insufficient funds.
-- You are using a virtual credit card and it has insufficient funds, or has expired.
-- The transaction exceeds the credit limit.
-- The transaction exceeds the credit card's maximum transaction amount.
-
-Check with your financial institution to confirm if any of these reasons apply. If they do not
-apply, contact [GitLab Support](https://support.gitlab.com/hc/en-us/requests/new?ticket_form_id=360000071293).
-
-### Error: `Attempt_Exceed_Limitation`
-
-You might get the following error when purchasing a GitLab subscription:
-
-```plaintext
-Attempt_Exceed_Limitation - Attempt exceed the limitation, refresh page to try again.
-```
-
-This issue occurs when the credit card form is re-submitted either:
-
-- Three times or more in one minute.
-- Six times or more in one hour.
-
-To resolve this issue, wait a few minutes and try the purchase process again.

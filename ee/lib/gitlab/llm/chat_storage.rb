@@ -75,7 +75,7 @@ module Gitlab
         idx ? all.first(idx + 1) : []
       end
 
-      def clean!
+      def clear!
         with_redis do |redis|
           redis.xtrim(key, 0)
           redis.del(feedback_key)
@@ -121,8 +121,14 @@ module Gitlab
         # Message is stored only partially. Some data might be missing after reloading from storage.
         result = message.to_h.slice(*%w[id request_id role content referer_url])
 
+        extras = message.extras
+        if message.additional_context.present?
+          extras ||= {}
+          extras['additional_context'] = message.additional_context.to_a
+        end
+
         result['errors'] = message.errors&.to_json
-        result['extras'] = message.extras&.to_json
+        result['extras'] = extras&.to_json
         result['timestamp'] = message.timestamp&.to_s
         result['content'] = result['content'][0, MAX_TEXT_LIMIT] if result['content']
 

@@ -27,32 +27,27 @@
     > code {
       font-weight: inherit;
     }
-
-    a:not(.no-attachment-icon) img {
-      // Remove bottom padding because
-      // <p> already has $gl-padding bottom
-      margin-bottom: 0;
-    }
   }
 
   .media-container {
     display: inline-flex;
     flex-direction: column;
     margin-bottom: $gl-spacing-scale-2;
+
+    video {
+      max-width: 100%;
+    }
   }
 
   img {
     max-width: 100%;
+    vertical-align: baseline;
   }
 
   img[width][height] {
     object-fit: contain;
     object-position: top;
     height: auto;
-  }
-
-  img:not(.emoji) {
-    margin: 0 0 8px;
   }
 
   img.lazy {
@@ -98,7 +93,6 @@
   // Single code lines should wrap
   code {
     font-family: $monospace-font;
-    vertical-align: bottom;
     white-space: pre-wrap;
     // Safari
     word-wrap: break-word;
@@ -107,12 +101,7 @@
   }
 
   mark {
-    background-color: var(--orange-100);
-    box-shadow: 0 0 0 $gl-spacing-scale-1 var(--orange-100);
-    color: var(--gl-text-color-default);
-    padding: 0;
-    position: relative;
-    z-index: -1;
+    @include str-highlighted;
   }
 
   h1 {
@@ -163,12 +152,16 @@
     color: $gray-700;
     padding-top: $gl-spacing-scale-3;
     padding-bottom: $gl-spacing-scale-3;
-    padding-left: $gl-spacing-scale-6;
+    padding-left: $gl-spacing-scale-5;
     margin-top: $gl-spacing-scale-3;
     margin-bottom: $gl-spacing-scale-3;
     margin-left: 0;
     margin-right: 0;
-    @apply gl-shadow-inner-l-4-gray-100;
+    border-left: 4px solid var(--gl-color-neutral-100);
+
+    .gl-dark & {
+      border-left-color: var(--gl-color-neutral-600);
+    }
 
     &:dir(rtl) {
       border-left: 0;
@@ -263,7 +256,6 @@
         }
       }
     }
-
 
     &.grid-rows {
       > thead > tr > th,
@@ -452,7 +444,8 @@
     padding-left: 3px;
 
     /* Normalize the bullet position on webkit. */
-    @include on-webkit-only {
+    /* stylelint-disable-next-line media-feature-name-no-vendor-prefix */
+    @media screen and (-webkit-min-device-pixel-ratio: 0) {
       margin-left: 28px;
       padding-left: 0;
     }
@@ -764,15 +757,8 @@ pre {
   }
 }
 
-code {
-  &.key-fingerprint {
-    background: $body-bg;
-    color: $text-color;
-  }
-}
-
 .monospace {
-  @include gl-font-monospace;
+  @apply gl-font-monospace;
 }
 
 .weight-normal {
@@ -829,34 +815,15 @@ h4 {
   background: $line-added-dark;
 }
 
-
 /**
  * form text input i.e. search bar, comments, forms, etc.
  */
-/* stylelint-disable selector-no-vendor-prefix  */
 input,
 textarea {
-  &::-webkit-input-placeholder {
-    color: $gl-text-color-tertiary;
-  }
-
-  // support firefox 19+ vendor prefix
-  &::-moz-placeholder {
-    color: $gl-text-color-tertiary;
-    opacity: 1; // FF defaults to 0.54
-  }
-
-  // support Edge vendor prefix
-  &::-ms-input-placeholder {
-    color: $gl-text-color-tertiary;
-  }
-
-  // support IE vendor prefix
-  &:-ms-input-placeholder {
-    color: $gl-text-color-tertiary;
+  &::placeholder {
+    color: var(--gl-control-placeholder-color);
   }
 }
-/* stylelint-enable */
 
 wbr {
   display: inline-block;
@@ -865,4 +832,39 @@ wbr {
 // The font used in Monaco editor - Web IDE, Snippets, single file editor
 :root {
   --code-editor-font: #{$monospace-font};
+}
+
+/**
+ * FOOTNOTES
+ */
+ section.footnotes {
+  position: relative;
+  padding-top: $gl-spacing-scale-5;
+  margin-top: $gl-spacing-scale-7;
+  font-size: $gl-font-size-12;
+
+  &::before {
+    content: '';
+    width: 16rem;
+    max-width: 100%;
+    border-top: 1px solid $border-color;
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  ol > li {
+    margin-inline-start: $gl-spacing-scale-6;
+
+     p {
+      margin-block-end: 0;
+     }
+  }
+
+  // prevent backref character from rendering as emoji
+  .footnote-backref gl-emoji {
+    font-family: inherit;
+    font-size: 0.875em;
+    pointer-events: none;
+  }
 }

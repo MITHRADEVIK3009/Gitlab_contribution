@@ -37,6 +37,10 @@ FactoryBot.define do
     end
     require_approval
 
+    trait :deleted do
+      policy_index { -1 }
+    end
+
     trait :require_approval do
       content { { actions: [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[owner] }] } }
     end
@@ -52,6 +56,15 @@ FactoryBot.define do
         {
           content: { include: [{ project: 'compliance-project', file: "compliance-pipeline.yml" }] },
           pipeline_config_strategy: 'inject_ci'
+        }
+      end
+    end
+
+    trait :vulnerability_management_policy do
+      type { Security::Policy.types[:vulnerability_management_policy] }
+      content do
+        {
+          actions: [{ type: 'auto_resolve' }]
         }
       end
     end
@@ -166,7 +179,8 @@ FactoryBot.define do
   end
 
   factory :pipeline_execution_policy,
-    class: Struct.new(:name, :description, :enabled, :pipeline_config_strategy, :content, :policy_scope, :metadata) do
+    class: Struct.new(:name, :description, :enabled, :pipeline_config_strategy, :content, :policy_scope, :metadata,
+      :suffix) do
     skip_create
 
     initialize_with do
@@ -177,8 +191,9 @@ FactoryBot.define do
       content = attributes[:content]
       policy_scope = attributes[:policy_scope]
       metadata = attributes[:metadata]
+      suffix = attributes[:suffix]
 
-      new(name, description, enabled, pipeline_config_strategy, content, policy_scope, metadata).to_h
+      new(name, description, enabled, pipeline_config_strategy, content, policy_scope, metadata, suffix).to_h
     end
 
     sequence(:name) { |n| "test-pipeline-execution-policy-#{n}" }
@@ -188,9 +203,18 @@ FactoryBot.define do
     pipeline_config_strategy { 'inject_ci' }
     policy_scope { {} }
     metadata { {} }
+    suffix { nil }
 
     trait :override_project_ci do
       pipeline_config_strategy { 'override_project_ci' }
+    end
+
+    trait :suffix_on_conflict do
+      suffix { 'on_conflict' }
+    end
+
+    trait :suffix_never do
+      suffix { 'never' }
     end
 
     trait :with_policy_scope do

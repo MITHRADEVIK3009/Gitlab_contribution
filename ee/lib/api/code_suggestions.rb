@@ -10,15 +10,14 @@ module API
     MAX_BODY_SIZE = 600_000
     MAX_CONTENT_SIZE = 400_000
 
-    MAX_CONTEXT_NAME_SIZE = 255
-
     allow_access_with_scope :ai_features
 
     before do
       authenticate!
 
-      not_found! unless Feature.enabled?(:ai_duo_code_suggestions_switch, type: :ops)
-      unauthorized! unless current_user.can?(:access_code_suggestions)
+      not_found_with_origin_header! unless Feature.enabled?(:ai_duo_code_suggestions_switch, type: :ops)
+
+      unauthorized_with_origin_header! unless current_user.can?(:access_code_suggestions)
     end
 
     helpers do
@@ -32,7 +31,9 @@ module API
       end
 
       def connector_public_headers
-        Gitlab::CloudConnector.headers(current_user).merge(saas_headers).merge('X-Gitlab-Authentication-Type' => 'oidc')
+        Gitlab::CloudConnector.ai_headers(current_user)
+          .merge(saas_headers)
+          .merge('X-Gitlab-Authentication-Type' => 'oidc')
       end
 
       def saas_headers
@@ -44,6 +45,21 @@ module API
                                                      .duo_pro_add_on_available_namespace_ids
                                                      .join(',')
         }
+      end
+
+      def not_found_with_origin_header!
+        header('X-GitLab-Error-Origin', 'monolith')
+        not_found!
+      end
+
+      def unauthorized_with_origin_header!
+        header('X-GitLab-Error-Origin', 'monolith')
+        unauthorized!
+      end
+
+      def file_too_large_with_origin_header!
+        header('X-GitLab-Error-Origin', 'monolith')
+        file_too_large!
       end
     end
 
@@ -70,11 +86,11 @@ module API
             desc: 'Additional instructions provided by a user'
           optional :context, type: Array, allow_blank: false, desc: 'List of related context parts' do
             requires :type, type: String,
-              values: ::CodeSuggestions::Prompts::CodeGeneration::AnthropicMessages::CONTENT_TYPES.values,
+              values: ::Ai::AdditionalContext::CODE_SUGGESTIONS_CONTEXT_TYPES.values,
               desc: 'The type of a related part of context'
-            requires :name, type: String, limit: MAX_CONTEXT_NAME_SIZE, allow_blank: false,
+            requires :name, type: String, limit: ::Ai::AdditionalContext::MAX_CONTEXT_TYPE_SIZE, allow_blank: false,
               desc: 'The name of a related part of context'
-            requires :content, type: String, limit: MAX_BODY_SIZE, allow_blank: false,
+            requires :content, type: String, limit: ::Ai::AdditionalContext::MAX_BODY_SIZE, allow_blank: false,
               desc: 'The content of a part of context'
           end
         end
@@ -85,6 +101,7 @@ module API
               user: current_user
             )
 
+            header('X-GitLab-Error-Origin', 'monolith')
             render_api_error!({ error: _('This endpoint has been requested too many times. Try again later.') }, 429)
           end
 
@@ -95,13 +112,16 @@ module API
           ).task
 
           service = CloudConnector::AvailableServices.find_by_name(task.feature_name)
-          unauthorized! unless service.free_access? || service.allowed_for?(current_user)
+
+          unless current_user.allowed_to_use?(:code_suggestions, service_name: task.feature_name)
+            unauthorized_with_origin_header!
+          end
 
           token = service.access_token(current_user)
-          unauthorized! if token.nil?
+          unauthorized_with_origin_header! if token.nil?
 
           body = task.body
-          file_too_large! if body.size > MAX_BODY_SIZE
+          file_too_large_with_origin_header! if body.size > MAX_BODY_SIZE
 
           workhorse_headers =
             Gitlab::Workhorse.send_url(

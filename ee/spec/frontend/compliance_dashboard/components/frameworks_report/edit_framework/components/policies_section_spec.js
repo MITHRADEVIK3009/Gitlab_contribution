@@ -1,11 +1,12 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlTable } from '@gitlab/ui';
+import { GlTable, GlBadge, GlButton } from '@gitlab/ui';
 
 import PoliciesSection from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/policies_section.vue';
 import DrawerWrapper from 'ee/security_orchestration/components/policy_drawer/drawer_wrapper.vue';
 
 import complianceFrameworkPoliciesQuery from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/graphql/compliance_frameworks_policies.query.graphql';
+import namespacePoliciesQuery from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/graphql/namespace_policies.query.graphql';
 
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
@@ -44,7 +45,41 @@ const makePolicy = ({ name, enabled, description, __typename, ...rest }) => ({
   ...rest,
 });
 
-const makeFakeResponse = () => ({
+const makeCompliancePoliciesResponse = () => ({
+  data: {
+    namespace: {
+      id: 'gid://gitlab/Group/29',
+      complianceFrameworks: {
+        nodes: [
+          {
+            id: 'gid://gitlab/ComplianceManagement::Framework/7',
+            name: 'ddd',
+            scanResultPolicies: {
+              nodes: [{ name: 'test', __typename: 'ScanResultPolicy' }],
+              pageInfo: pageInfo('A2'),
+              __typename: 'ScanResultPolicyConnection',
+            },
+            scanExecutionPolicies: {
+              nodes: [{ name: 'testE2', __typename: 'ScanExecutionPolicy' }],
+              pageInfo: pageInfo('SE2'),
+              __typename: 'ScanExecutionPolicyConnection',
+            },
+            pipelineExecutionPolicies: {
+              nodes: [{ name: 'testPE', __typename: 'PipelineExecutionPolicy' }],
+              pageInfo: pageInfo('PE2'),
+              __typename: 'PipelineExecutionPolicyConnection',
+            },
+            __typename: 'ComplianceFramework',
+          },
+        ],
+        __typename: 'ComplianceFrameworkConnection',
+      },
+      __typename: 'Namespace',
+    },
+  },
+});
+
+const makeNamespacePoliciesResponse = () => ({
   data: {
     namespace: {
       id: 'gid://gitlab/Group/29',
@@ -84,39 +119,40 @@ const makeFakeResponse = () => ({
         pageInfo: pageInfo('SE1'),
         __typename: 'ScanExecutionPolicyConnection',
       },
-      complianceFrameworks: {
+      pipelineExecutionPolicies: {
         nodes: [
-          {
-            id: 'gid://gitlab/ComplianceManagement::Framework/7',
-            name: 'ddd',
-            scanResultPolicies: {
-              nodes: [{ name: 'test', __typename: 'ScanResultPolicy' }],
-              pageInfo: pageInfo('A2'),
-              __typename: 'ScanResultPolicyConnection',
-            },
-            scanExecutionPolicies: {
-              nodes: [{ name: 'testE2', __typename: 'ScanExecutionPolicy' }],
-              pageInfo: pageInfo('SE2'),
-              __typename: 'ScanExecutionPolicyConnection',
-            },
-            __typename: 'ComplianceFramework',
-          },
+          makePolicy({
+            name: 'testPE',
+            enabled: true,
+            description: 'PE1',
+            __typename: 'PipelineExecutionPolicy',
+          }),
+          makePolicy({
+            name: 'testPE2',
+            enabled: false,
+            description: 'PE2',
+            __typename: 'PipelineExecutionPolicy',
+          }),
         ],
-        __typename: 'ComplianceFrameworkConnection',
+        pageInfo: pageInfo('PE1'),
+        __typename: 'PipelineExecutionPolicyConnection',
       },
       __typename: 'Namespace',
     },
   },
 });
 
-describe('Basic information section', () => {
+describe('PoliciesSection component', () => {
   let wrapper;
+  const findPoliciesTable = () => wrapper.findComponent(GlTable);
+  const findDrawer = () => wrapper.findComponent(DrawerWrapper);
 
   function createComponent({ requestHandlers = [], provide } = {}) {
     return mountExtended(PoliciesSection, {
       apolloProvider: createMockApollo(requestHandlers),
       provide: {
         disableScanPolicyUpdate: false,
+        groupSecurityPoliciesPath: '/group-security-policies',
         ...provide,
       },
       stubs: {
@@ -130,39 +166,67 @@ describe('Basic information section', () => {
   }
 
   describe('when multiple pages are present', () => {
-    let loadHandler;
+    let namespaceLoadHandler;
+    let complianceLoadHandler;
 
     beforeEach(() => {
-      const responseWithNextPages = makeFakeResponse();
+      const responseWithNextPages = makeNamespacePoliciesResponse();
       responseWithNextPages.data.namespace.approvalPolicies.pageInfo.hasNextPage = true;
 
-      loadHandler = jest
+      namespaceLoadHandler = jest
         .fn()
         .mockResolvedValueOnce(responseWithNextPages)
-        .mockResolvedValueOnce(makeFakeResponse());
+        .mockResolvedValueOnce(makeNamespacePoliciesResponse());
+
+      complianceLoadHandler = jest
+        .fn()
+        .mockResolvedValueOnce(makeCompliancePoliciesResponse())
+        .mockResolvedValueOnce(makeCompliancePoliciesResponse());
 
       wrapper = createComponent({
-        requestHandlers: [[complianceFrameworkPoliciesQuery, loadHandler]],
+        requestHandlers: [
+          [namespacePoliciesQuery, namespaceLoadHandler],
+          [complianceFrameworkPoliciesQuery, complianceLoadHandler],
+        ],
       });
     });
 
-    it('loads next pages with appropriate cursors if has next pages', async () => {
+    it('loads next pages for namespace policies with appropriate cursors if has next pages', async () => {
       await waitForPromises();
-      expect(loadHandler).toHaveBeenCalledWith({
-        approvalPoliciesGlobalAfter: 'A1',
-        approvalPoliciesAfter: 'A2',
 
-        scanExecutionPoliciesGlobalAfter: 'SE1',
-        scanExecutionPoliciesAfter: 'SE2',
-        complianceFramework: 'gid://gitlab/ComplianceManagement::Framework/1',
+      expect(namespaceLoadHandler).toHaveBeenCalledWith({
+        approvalPoliciesAfter: 'A1',
+        scanExecutionPoliciesAfter: 'SE1',
+        pipelineExecutionPoliciesAfter: 'PE1',
         fullPath: 'Commit451',
       });
+
+      expect(complianceLoadHandler).toHaveBeenCalledWith({
+        complianceFramework: 'gid://gitlab/ComplianceManagement::Framework/1',
+        fullPath: 'Commit451',
+        approvalPoliciesAfter: null,
+        pipelineExecutionPoliciesAfter: null,
+        scanExecutionPoliciesAfter: null,
+      });
     });
 
-    it('correctly stops loading next pages', async () => {
+    it('correctly stops loading next pages for namespace policies after two calls', async () => {
       await waitForPromises();
       await waitForPromises();
-      expect(loadHandler).toHaveBeenCalledTimes(2);
+      expect(namespaceLoadHandler).toHaveBeenCalledTimes(2);
+    });
+
+    it('correctly loads compliance policies', async () => {
+      await waitForPromises();
+
+      expect(complianceLoadHandler).toHaveBeenCalledTimes(1);
+      expect(complianceLoadHandler).toHaveBeenCalledWith({
+        complianceFramework: 'gid://gitlab/ComplianceManagement::Framework/1',
+        fullPath: 'Commit451',
+        approvalPoliciesAfter: null,
+        pipelineExecutionPoliciesAfter: null,
+        scanExecutionPoliciesAfter: null,
+      });
     });
   });
 
@@ -170,64 +234,81 @@ describe('Basic information section', () => {
     beforeEach(() => {
       wrapper = createComponent({
         requestHandlers: [
-          [complianceFrameworkPoliciesQuery, jest.fn().mockResolvedValue(makeFakeResponse())],
+          [namespacePoliciesQuery, jest.fn().mockResolvedValue(makeNamespacePoliciesResponse())],
+          [
+            complianceFrameworkPoliciesQuery,
+            jest.fn().mockResolvedValue(makeCompliancePoliciesResponse()),
+          ],
         ],
       });
 
       return waitForPromises();
     });
 
-    it('correctly displays title', () => {
-      expect(wrapper.text()).toContain('2 linked policies. Total policies in the group: 4');
+    it('renders title', () => {
+      const title = wrapper.findByText('Policies');
+      expect(title.exists()).toBe(true);
+    });
+
+    it('correctly displays description', () => {
+      const description = wrapper.findByText(
+        'Select policies to enforce on all projects scoped to this framework.',
+      );
+      expect(description.exists()).toBe(true);
+    });
+
+    it('renders info text with link', () => {
+      expect(wrapper.findByTestId('info-text').text()).toContain(
+        'Go to the policy management page to scope policies for this framework.',
+      );
+      expect(wrapper.findByTestId('info-text').find('a').attributes('href')).toBe(
+        '/group-security-policies',
+      );
     });
 
     it('correctly calculates policies', () => {
-      const { items: policies } = wrapper.findComponent(GlTable).vm.$attrs;
-      expect(policies).toHaveLength(4);
-      expect(policies.find((p) => p.name === 'test').isLinked).toBe(true);
-      expect(policies.find((p) => p.name === 'test2').isLinked).toBe(false);
-      expect(policies.find((p) => p.name === 'testE').isLinked).toBe(false);
-      expect(policies.find((p) => p.name === 'testE2').isLinked).toBe(true);
+      const { items: policies } = findPoliciesTable().vm.$attrs;
+      expect(policies).toHaveLength(3);
+      expect(policies.find((p) => p.name === 'test')).toBeDefined();
+      expect(policies.find((p) => p.name === 'testE2')).toBeDefined();
+      expect(policies.find((p) => p.name === 'testPE')).toBeDefined();
     });
 
     it('displays disabled badge for disabled policy', () => {
-      const disabledBadge = wrapper.findByText('Disabled');
-      expect(disabledBadge.element.closest('tr').textContent).toContain('Test1');
+      const disabledBadge = wrapper
+        .findAllComponents(GlBadge)
+        .filter((badge) => badge.text() === 'Disabled');
+      expect(disabledBadge).toHaveLength(1);
+      const disabledPolicyNames = disabledBadge.wrappers.map((badgeWrapper) =>
+        badgeWrapper.element.closest('tr').querySelector('td span').textContent.trim(),
+      );
+      expect(disabledPolicyNames).toEqual(['test']);
     });
 
-    it('correctly renders linked checkboxes', () => {
-      const checkboxes = wrapper.findAll('input[type="checkbox"]');
-      expect(checkboxes.wrappers.map((c) => c.element.checked)).toStrictEqual([
-        true,
-        false,
-        false,
-        true,
-      ]);
-    });
-
-    it('renders link to edit policy', () => {
-      const { items: policies } = wrapper.findComponent(GlTable).vm.$attrs;
-      const policyLink = wrapper.find('table tbody a');
-      expect(policyLink.attributes('href')).toBe(editPath(policies[0].name));
+    it('renders buttons to view policy details', async () => {
+      const { items: policies } = findPoliciesTable().vm.$attrs;
+      const policyButtons = findPoliciesTable().findAllComponents(GlButton);
+      expect(policyButtons).toHaveLength(policies.length);
+      policyButtons.at(0).vm.$emit('click');
+      await nextTick();
+      expect(findDrawer().props('policy')).toEqual(policies[0]);
     });
 
     describe('Drawer', () => {
       it('renders with selected policy', async () => {
-        const drawer = wrapper.findComponent(DrawerWrapper);
         await wrapper.find('table tbody tr').trigger('click');
         await nextTick();
-        expect(drawer.props('policyType')).toBe('approval');
-        expect(drawer.props('policy').name).toBe('test');
+        expect(findDrawer().props('policyType')).toBe('approval');
+        expect(findDrawer().props('policy').name).toBe('test');
       });
 
-      it('deselects policy when drawer generates close event', async () => {
-        const drawer = wrapper.findComponent(DrawerWrapper);
+      it('deselects policy when drawer emits close event', async () => {
         await wrapper.find('table tbody tr').trigger('click');
         await nextTick();
-        expect(drawer.props('policy').name).toBe('test');
-        drawer.vm.$emit('close');
+        expect(findDrawer().props('policy').name).toBe('test');
+        findDrawer().vm.$emit('close');
         await nextTick();
-        expect(drawer.props('policy')).toBe(null);
+        expect(findDrawer().props('policy')).toBeNull();
       });
     });
   });

@@ -8,7 +8,7 @@ module EE
           extend ::Gitlab::Utils::Override
           include ::GitlabSubscriptions::SubscriptionHelper
           include ::Groups::AnalyticsDashboardHelper
-          include ::Nav::GitlabDuoUsageSettingsPage
+          include ::Nav::GitlabDuoSettingsPage
 
           override :configure_menu_items
           def configure_menu_items
@@ -18,7 +18,7 @@ module EE
               insert_item_after(:general, roles_and_permissions_menu_item)
               insert_item_after(:integrations, webhooks_menu_item)
               insert_item_after(:ci_cd, analytics_menu_item)
-              insert_item_after(:usage_quotas, gitlab_duo_usage_menu_item)
+              insert_item_after(:usage_quotas, gitlab_duo_settings_menu_item)
               add_item(ldap_sync_menu_item)
               add_item(saml_sso_menu_item)
               add_item(saml_group_links_menu_item)
@@ -48,7 +48,7 @@ module EE
             return ::Sidebars::NilMenuItem.new(item_id: :roles_and_permissions) unless custom_roles_enabled?
 
             ::Sidebars::MenuItem.new(
-              title: _('Roles and Permissions'),
+              title: _('Roles and permissions'),
               link: group_settings_roles_and_permissions_path(context.group),
               active_routes: { controller: :roles_and_permissions },
               item_id: :roles_and_permissions
@@ -56,7 +56,9 @@ module EE
           end
 
           def custom_roles_enabled?
-            context.group.root? && context.group.licensed_feature_available?(:custom_roles) && gitlab_com_subscription?
+            context.group.root? &&
+              can?(context.current_user, :view_member_roles, context.group) &&
+              gitlab_com_subscription?
           end
 
           def ldap_sync_menu_item
@@ -172,9 +174,6 @@ module EE
           end
 
           def workspaces_enabled?
-            return false unless ::Feature.enabled?(:remote_development_namespace_agent_authorization,
-              context.group.root_ancestor)
-
             can?(context.current_user, :access_workspaces_feature)
           end
 
@@ -193,16 +192,16 @@ module EE
             group_analytics_settings_available?(context.current_user, context.group)
           end
 
-          def gitlab_duo_usage_menu_item
-            unless show_gitlab_duo_usage_menu_item?(context.group)
-              return ::Sidebars::NilMenuItem.new(item_id: :gitlab_duo_usage)
+          def gitlab_duo_settings_menu_item
+            unless show_gitlab_duo_settings_menu_item?(context.group)
+              return ::Sidebars::NilMenuItem.new(item_id: :gitlab_duo_settings)
             end
 
             ::Sidebars::MenuItem.new(
-              title: s_('UsageQuota|GitLab Duo'),
-              link: group_settings_gitlab_duo_usage_index_path(context.group),
-              active_routes: { path: 'gitlab_duo_usage#index' },
-              item_id: :gitlab_duo_usage
+              title: _('GitLab Duo'),
+              link: group_settings_gitlab_duo_seat_utilization_index_path(context.group),
+              active_routes: { path: ['seat_utilization#index', 'gitlab_duo#show'] },
+              item_id: :gitlab_duo_settings
             )
           end
         end

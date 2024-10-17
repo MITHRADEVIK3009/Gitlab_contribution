@@ -5,22 +5,23 @@ module Types
     class AdditionalContextInputType < BaseInputObject
       graphql_name 'AiAdditionalContextInput'
 
-      MAX_BODY_SIZE = ::API::CodeSuggestions::MAX_BODY_SIZE
-      MAX_CONTEXT_NAME_SIZE = ::API::CodeSuggestions::MAX_CONTEXT_NAME_SIZE
-
-      argument :type, Types::Ai::AdditionalContextTypeEnum,
+      argument :id, GraphQL::Types::String,
         required: true,
-        description: 'Type of the additional context.'
+        description: 'ID of the additional context.',
+        validates: { length: { maximum: ::Ai::AdditionalContext::MAX_CONTEXT_TYPE_SIZE } }
 
-      argument :name, GraphQL::Types::String,
+      argument :category, Types::Ai::AdditionalContextCategoryEnum,
         required: true,
-        description: 'Name of the additional context.',
-        validates: { length: { maximum: MAX_CONTEXT_NAME_SIZE } }
+        description: 'Category of the additional context.'
 
       argument :content, GraphQL::Types::String,
         required: true,
         description: 'Content of the additional context.',
-        validates: { length: { maximum: MAX_BODY_SIZE } }
+        validates: { length: { maximum: ::Ai::AdditionalContext::MAX_BODY_SIZE } }
+
+      argument :metadata, GraphQL::Types::JSON, # rubocop:disable Graphql/JSONType -- As per discussion on https://gitlab.com/gitlab-org/gitlab/-/issues/481548, we want metadata to be a flexible unstructured field
+        required: false,
+        description: 'Metadata of the additional context.'
     end
   end
 end

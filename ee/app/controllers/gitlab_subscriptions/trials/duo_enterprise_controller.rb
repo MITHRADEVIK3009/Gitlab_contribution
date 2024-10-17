@@ -28,9 +28,11 @@ module GitlabSubscriptions
 
         if @result.success?
           # lead and trial created
-          flash[:success] = success_flash_message
+          flash[:success] = success_flash_message(
+            GitlabSubscriptions::Trials::DuoEnterprise.add_on_purchase_for_namespace(@result.payload[:namespace])
+          )
 
-          redirect_to group_settings_gitlab_duo_usage_index_path(@result.payload[:namespace])
+          redirect_to group_settings_gitlab_duo_seat_utilization_index_path(@result.payload[:namespace])
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoEnterpriseService::NO_SINGLE_NAMESPACE
           # lead created, but we now need to select namespace and then apply a trial
           redirect_to new_trials_duo_enterprise_path(@result.payload[:trial_selection_params])
@@ -76,19 +78,18 @@ module GitlabSubscriptions
       end
 
       def trial_params
-        params.permit(:namespace_id, :glm_source, :glm_content).to_h
+        params.permit(*::Onboarding::Status::GLM_PARAMS, :namespace_id).to_h
       end
 
-      def success_flash_message
+      def success_flash_message(add_on_purchase)
         safe_format(
           s_(
-            'DuoEnterpriseTrial|Congratulations, your free GitLab Duo Enterprise trial is activated and will ' \
-              'expire on %{exp_date}. The new license might take a minute to show on the page. ' \
-              'To give members access to new GitLab Duo Enterprise features, ' \
+            'DuoEnterpriseTrial|You have successfully started a Duo Enterprise trial that will ' \
+              'expire on %{exp_date}. To give members access to new GitLab Duo Enterprise features, ' \
               '%{assign_link_start}assign them%{assign_link_end} to GitLab Duo Enterprise seats.'
           ),
           success_doc_link,
-          exp_date: GitlabSubscriptions::Trials::AddOns::DURATION.from_now.to_date.iso8601
+          exp_date: l(add_on_purchase.expires_on.to_date, format: :long)
         )
       end
     end

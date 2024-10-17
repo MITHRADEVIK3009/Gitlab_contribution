@@ -5,11 +5,14 @@ module ProductAnalytics
     include ApplicationWorker
 
     data_consistency :sticky
-    feature_category :product_analytics_data_management
+    feature_category :product_analytics
     idempotent!
 
     def perform(project_id, newrev, user_id)
       @project = Project.find_by_id(project_id)
+
+      return unless ::Feature.enabled?(:product_analytics_features, @project)
+
       @commit = @project.repository.commit(newrev)
       @user_id = user_id
       @payload = configurator_url_project_map
@@ -23,7 +26,7 @@ module ProductAnalytics
             project_ids: project_ids.map { |id| "gitlab_project_#{id}" },
             funnels: funnels
           }.to_json,
-          allow_local_requests: true
+          allow_local_requests: false
         )
       end
     end
@@ -39,8 +42,10 @@ module ProductAnalytics
     end
 
     def new_funnels
-      funnel_files.select(&:new_file).map do |file|
+      funnel_files.select(&:new_file).filter_map do |file|
         funnel = ProductAnalytics::Funnel.from_diff(file, project: @project)
+        next unless funnel.valid?
+
         {
           state: 'created',
           name: funnel.name,
@@ -51,8 +56,10 @@ module ProductAnalytics
 
     def updated_funnels
       # if a file is not new or deleted, but is in a diff, we assume it is changed.
-      funnel_files.select { |f| !f.new_file && !f.deleted_file }.map do |file|
+      funnel_files.select { |f| !f.new_file && !f.deleted_file }.filter_map do |file|
         funnel = ProductAnalytics::Funnel.from_diff(file, project: @project, commit: @commit)
+        next unless funnel.valid?
+
         o = {
           state: 'updated',
           name: funnel.name,

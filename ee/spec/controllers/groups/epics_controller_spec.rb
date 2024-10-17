@@ -118,11 +118,28 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
     end
 
     describe 'GET #new' do
-      it 'renders template' do
-        group.add_developer(user)
-        get :new, params: { group_id: group }
+      context 'with authenticated user' do
+        before do
+          group.add_developer(user)
+        end
 
-        expect(response).to render_template 'groups/epics/new'
+        it 'renders template' do
+          get :new, params: { group_id: group }
+
+          expect(response).to render_template 'groups/work_items/show'
+        end
+
+        context 'when work_item_epics is disabled' do
+          before do
+            stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
+          end
+
+          it 'renders template' do
+            get :new, params: { group_id: group }
+
+            expect(response).to render_template 'groups/epics/new'
+          end
+        end
       end
 
       context 'with unauthorized user' do
@@ -158,7 +175,7 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
             end
           end
 
-          context 'when work_item_epics_rollout is true' do
+          context 'work_item_epics_list' do
             where(:work_item_epics_list_ff, :expected_template) do
               false | 'groups/work_items/show'
               true  | 'groups/epics/work_items_index'
@@ -168,7 +185,6 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
               before do
                 stub_feature_flags(
                   work_item_epics_list: work_item_epics_list_ff,
-                  work_item_epics_rollout: user,
                   namespace_level_work_items: false
                 )
               end
@@ -188,9 +204,9 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
             end
           end
 
-          context 'when work_item_epics_rollout is false' do
+          context 'when work_item_epics is false' do
             before do
-              stub_feature_flags(work_item_epics_rollout: false, namespace_level_work_items: false)
+              stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
             end
 
             it 'renders work item template' do

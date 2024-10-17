@@ -6,7 +6,6 @@ module Gitlab
       module Completions
         class CategorizeQuestion < Gitlab::Llm::Completions::Base
           SCHEMA_URL = 'iglu:com.gitlab/ai_question_category/jsonschema/1-2-0'
-          OUTPUT_TOKEN_LIMIT = 200
 
           private_class_method def self.load_xml(filename)
             File.read(File.join(File.dirname(__FILE__), '..', '..', 'fixtures', filename)).tr("\n", '')
@@ -28,7 +27,6 @@ module Gitlab
               unit_primitive: 'categorize_duo_chat_question', tracking_context: tracking_context)
             @storage = ::Gitlab::Llm::ChatStorage.new(user)
             @messages = @storage.messages_up_to(options[:message_id])
-            @logger = Gitlab::Llm::Logger.build
 
             if track(user, attributes)
               ResponseModifiers::CategorizeQuestion.new(nil)
@@ -42,10 +40,19 @@ module Gitlab
           attr_reader :messages
 
           def request(template)
-            @ai_client.complete(
-              max_tokens_to_sample: OUTPUT_TOKEN_LIMIT,
-              prompt: template.to_prompt
-            )&.dig("completion").to_s.strip
+            response = @ai_client.messages_complete(**template.to_prompt)
+
+            if response&.dig('type') == 'message'
+              response.dig('content', 0, 'text').to_s.strip
+            else
+              log_error(
+                message: 'Error response received while categorizing question',
+                event_name: 'error',
+                ai_component: 'duo_chat',
+                error_type: response.dig('error', 'type')
+              )
+              {}
+            end
           end
 
           def attributes
@@ -64,8 +71,9 @@ module Gitlab
 
             data.slice(*PERMITTED_KEYS)
           rescue JSON::ParserError
-            error_message = "JSON has an invalid format."
-            @logger.error(message: "Error", class: self.class.to_s, error: error_message)
+            log_error(message: "Json parsing error during Question Categorization",
+              event_name: 'error',
+              ai_component: 'duo_chat')
             {}
           end
 
@@ -74,7 +82,9 @@ module Gitlab
 
             unless contains_categories?(attributes)
               error_message = 'Response did not contain defined categories'
-              @logger.error(message: "Error", class: self.class.to_s, error: error_message)
+              log_error(message: error_message,
+                event_name: 'error',
+                ai_component: 'duo_chat')
               return false
             end
 
@@ -84,7 +94,7 @@ module Gitlab
               self.class.to_s,
               "ai_question_category",
               context: [context],
-              property: tracking_context[:request_id],
+              requestId: tracking_context[:request_id],
               user: user
             )
           end

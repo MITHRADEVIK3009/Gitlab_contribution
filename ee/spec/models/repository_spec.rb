@@ -47,13 +47,25 @@ RSpec.describe Repository, feature_category: :source_code_management do
     end
   end
 
+  describe '#after_create' do
+    context 'when repository is attached to a personal snippet' do
+      let(:repository) { create(:personal_snippet).repository }
+
+      it 'does not raise an error for onboarding considerations' do
+        expect { repository.after_create }.not_to raise_error
+      end
+    end
+  end
+
   describe '#fetch_upstream' do
     let(:url) { "http://example.com" }
 
     it 'fetches the URL without creating a remote' do
+      stub_feature_flags(lfs_sync_before_branch_updates: false)
+
       expect(repository)
         .to receive(:fetch_remote)
-        .with(url, refmap: ['+refs/heads/*:refs/remotes/upstream/*'], ssh_auth: nil, forced: true, check_tags_changed: true)
+        .with(url, refmap: ['+refs/heads/*:refs/remotes/upstream/*'], ssh_auth: nil, forced: true, check_tags_changed: true, check_repo_changed: false, lfs_sync_before_branch_updates: false)
         .and_return(nil)
 
       repository.fetch_upstream(url, forced: true, check_tags_changed: true)

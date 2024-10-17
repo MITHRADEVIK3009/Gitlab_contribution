@@ -44,8 +44,11 @@ export default {
     },
   },
   watch: {
-    count(newVal) {
-      this.open = newVal > 0;
+    count: {
+      handler(newVal) {
+        this.open = newVal > 0;
+      },
+      immediate: true,
     },
   },
   methods: {
@@ -75,7 +78,7 @@ export default {
             @click="toggleOpen"
           />
           {{ title }}
-          <gl-badge v-if="!loading" class="gl-ml-1" variant="neutral" size="sm">{{
+          <gl-badge v-if="!loading || count" class="gl-ml-1" variant="neutral" size="sm">{{
             count
           }}</gl-badge>
         </h5>

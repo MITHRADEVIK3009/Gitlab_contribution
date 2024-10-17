@@ -13,8 +13,11 @@ module Llm
     end
 
     def perform
-      if Feature.enabled?(:require_resource_id, @group) && invalid_slash_command_request?
-        logger.info(message: "Returning from Service due to missing resource id. Associated group: #{@group}")
+      if Feature.enabled?(:require_resource_id, user) && invalid_slash_command_request?
+        log_info(message: 'aborting: missing resource',
+          event_name: 'missing_resource',
+          ai_component: 'duo_chat')
+
         return error(MISSING_RESOURCE_ID_MESSAGE)
       end
 
@@ -40,7 +43,7 @@ module Llm
       prompt_message.save!
       GraphqlTriggers.ai_completion_response(prompt_message)
 
-      schedule_completion_worker unless prompt_message.conversation_reset? || prompt_message.clean_history?
+      schedule_completion_worker unless prompt_message.conversation_reset? || prompt_message.clear_history?
     end
 
     def content(_action_name)

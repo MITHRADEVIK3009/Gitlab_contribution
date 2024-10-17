@@ -11,72 +11,54 @@ import typeOfWorkModule from 'ee/analytics/cycle_analytics/store/modules/type_of
 import {
   TASKS_BY_TYPE_SUBJECT_MERGE_REQUEST,
   TASKS_BY_TYPE_FILTERS,
+  TASKS_BY_TYPE_SUBJECT_ISSUE,
 } from 'ee/analytics/cycle_analytics/constants';
-import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
-import { tasksByTypeData, taskByTypeFilters, groupLabelNames } from '../mock_data';
+import { tasksByTypeData, groupLabelNames } from '../mock_data';
 
 Vue.use(Vuex);
-jest.mock('~/alert');
 
 describe('TypeOfWorkCharts', () => {
   let wrapper;
 
-  const fetchTopRankedGroupLabels = jest.fn();
-  const setTasksByTypeFilters = jest.fn();
-
-  const createStore = (state, getters) =>
+  const createStore = (state, rootGetters) =>
     new Vuex.Store({
       state: {
         namespace: {
-          fullPath: 'fake/group/path',
           name: 'Gitlab Org',
-          type: 'Group',
         },
         createdAfter: new Date('2019-12-11'),
         createdBefore: new Date('2020-01-10'),
       },
       getters: {
-        namespacePath: () => 'fake/group/path',
         selectedProjectIds: () => [],
-        cycleAnalyticsRequestParams: () => ({
-          project_ids: null,
-          created_after: '2019-12-11',
-          created_before: '2020-01-10',
-          author_username: null,
-          milestone_title: null,
-          assignee_username: null,
-        }),
+        ...rootGetters,
       },
       modules: {
         typeOfWork: {
           ...typeOfWorkModule,
           state: {
+            subject: TASKS_BY_TYPE_SUBJECT_ISSUE,
             ...typeOfWorkModule.state,
             ...state,
           },
           getters: {
             ...typeOfWorkModule.getters,
-            tasksByTypeChartData: () => tasksByTypeData,
-            selectedTasksByTypeFilters: () => taskByTypeFilters,
             selectedLabelNames: () => groupLabelNames,
-            ...getters,
-          },
-          actions: {
-            ...typeOfWorkModule.actions,
-            fetchTopRankedGroupLabels,
-            setTasksByTypeFilters,
           },
         },
       },
     });
 
-  const createWrapper = ({ state = {}, getters = {}, stubs = {} } = {}) => {
+  const createWrapper = ({ state = {}, rootGetters = {}, props = {} } = {}) => {
     wrapper = shallowMount(TypeOfWorkCharts, {
-      store: createStore(state, getters),
+      store: createStore(state, rootGetters),
       stubs: {
         TasksByTypeChart: true,
         TasksByTypeFilters: true,
-        ...stubs,
+      },
+      propsData: {
+        chartData: tasksByTypeData,
+        ...props,
       },
     });
 
@@ -85,30 +67,18 @@ describe('TypeOfWorkCharts', () => {
 
   const findSubjectFilters = () => wrapper.findComponent(TasksByTypeFilters);
   const findTasksByTypeChart = () => wrapper.findComponent(TasksByTypeChart);
-  const findLoader = () => wrapper.findComponent(ChartSkeletonLoader);
   const findNoDataAvailableState = () => wrapper.findComponent(NoDataAvailableState);
-
-  describe('when loading', () => {
-    beforeEach(() => {
-      createWrapper({ state: { isLoading: true } });
-    });
-
-    it('renders skeleton loader', () => {
-      expect(findLoader().exists()).toBe(true);
-    });
-  });
 
   describe('with data', () => {
     beforeEach(() => {
-      return createWrapper();
-    });
-
-    it('calls the `fetchTopRankedGroupLabels` action', () => {
-      expect(fetchTopRankedGroupLabels).toHaveBeenCalled();
+      createWrapper();
     });
 
     it('renders the task by type chart', () => {
-      expect(findTasksByTypeChart().exists()).toBe(true);
+      expect(findTasksByTypeChart().props()).toEqual({
+        data: tasksByTypeData.data,
+        groupBy: tasksByTypeData.groupBy,
+      });
     });
 
     it('renders a description of the current filters', () => {
@@ -117,46 +87,39 @@ describe('TypeOfWorkCharts', () => {
       );
     });
 
-    it('does not render the loading icon', () => {
-      expect(findLoader(wrapper).exists()).toBe(false);
+    it('renders the subject filters', () => {
+      expect(findSubjectFilters().props()).toEqual(
+        expect.objectContaining({
+          selectedLabelNames: groupLabelNames,
+          subjectFilter: TASKS_BY_TYPE_SUBJECT_ISSUE,
+        }),
+      );
     });
 
-    describe('when a filter is selected', () => {
+    it('emits the update-filter when a filter is selected', () => {
       const payload = {
         filter: TASKS_BY_TYPE_FILTERS.SUBJECT,
         value: TASKS_BY_TYPE_SUBJECT_MERGE_REQUEST,
       };
 
-      beforeEach(() => {
-        findSubjectFilters(wrapper).vm.$emit('update-filter', payload);
-      });
+      findSubjectFilters().vm.$emit('update-filter', payload);
 
-      it('calls the setTasksByTypeFilters method', () => {
-        expect(setTasksByTypeFilters).toHaveBeenCalledWith(expect.any(Object), payload);
-      });
+      expect(wrapper.emitted('update-filter')[0][0]).toEqual(payload);
     });
   });
 
   describe('with selected projects', () => {
-    const createWithProjects = (projectIds) =>
-      createWrapper({
-        getters: {
-          selectedTasksByTypeFilters: () => ({
-            ...taskByTypeFilters,
-            selectedProjectIds: projectIds,
-          }),
-        },
-      });
+    it('renders multiple selected project counts', () => {
+      createWrapper({ rootGetters: { selectedProjectIds: () => [1, 2] } });
 
-    it('renders multiple selected project counts', async () => {
-      await createWithProjects([1, 2]);
       expect(wrapper.text()).toContain(
         "Shows issues and 3 labels for group 'Gitlab Org' and 2 projects from Dec 11, 2019 to Jan 10, 2020",
       );
     });
 
-    it('renders one selected project count', async () => {
-      await createWithProjects([1]);
+    it('renders one selected project count', () => {
+      createWrapper({ rootGetters: { selectedProjectIds: () => [1] } });
+
       expect(wrapper.text()).toContain(
         "Shows issues and 3 labels for group 'Gitlab Org' and 1 project from Dec 11, 2019 to Jan 10, 2020",
       );
@@ -165,19 +128,15 @@ describe('TypeOfWorkCharts', () => {
 
   describe('with no data', () => {
     beforeEach(() => {
-      return createWrapper({
-        getters: {
-          tasksByTypeChartData: () => ({ groupBy: [], data: [] }),
-        },
-      });
+      createWrapper({ props: { chartData: { data: [] } } });
     });
 
     it('does not renders the task by type chart', () => {
-      expect(findTasksByTypeChart(wrapper).exists()).toBe(false);
+      expect(findTasksByTypeChart().exists()).toBe(false);
     });
 
     it('renders the no data available message', () => {
-      expect(findNoDataAvailableState(wrapper).exists()).toBe(true);
+      expect(findNoDataAvailableState().exists()).toBe(true);
     });
   });
 });

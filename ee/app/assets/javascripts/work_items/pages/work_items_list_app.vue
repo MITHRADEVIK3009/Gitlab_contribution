@@ -6,11 +6,12 @@ import { s__ } from '~/locale';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_LABEL } from '~/graphql_shared/constants';
 import EmptyStateWithAnyIssues from '~/issues/list/components/empty_state_with_any_issues.vue';
-import { WORK_ITEM_TYPE_ENUM_EPIC } from '~/work_items/constants';
+import { WORK_ITEM_TYPE_ENUM_EPIC, WORK_ITEM_TYPE_ENUM_ISSUE } from '~/work_items/constants';
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 import EpicsListBulkEditSidebar from 'ee/epics_list/components/epics_list_bulk_edit_sidebar.vue';
 import { isLabelsWidget } from '~/work_items/utils';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import workItemBulkUpdateMutation from '~/work_items/graphql/work_item_bulk_update.mutation.graphql';
 import workItemParent from '../graphql/list/work_item_parent.query.graphql';
 
@@ -25,6 +26,7 @@ export default {
     WorkItemsListApp,
     EpicsListBulkEditSidebar,
   },
+  mixins: [glFeatureFlagsMixin()],
   inject: [
     'hasEpicsFeature',
     'showNewIssueLink',
@@ -32,6 +34,7 @@ export default {
     'groupIssuesPath',
     'workItemType',
     'fullPath',
+    'isGroup',
   ],
   data() {
     return {
@@ -41,6 +44,7 @@ export default {
     };
   },
   apollo: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     parentId: {
       query: workItemParent,
       variables() {
@@ -58,8 +62,14 @@ export default {
       return (
         this.hasEpicsFeature &&
         this.canBulkEditEpics &&
-        this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC
+        this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC &&
+        this.glFeatures.bulkUpdateWorkItemsMutation
       );
+    },
+    workItemTypeName() {
+      return this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC
+        ? WORK_ITEM_TYPE_ENUM_EPIC
+        : WORK_ITEM_TYPE_ENUM_ISSUE;
     },
   },
   methods: {
@@ -130,8 +140,9 @@ export default {
           >{{ __('Bulk edit') }}</gl-button
         >
         <create-work-item-modal
+          :is-group="isGroup"
           class="gl-grow"
-          :work-item-type-name="$options.WORK_ITEM_TYPE_ENUM_EPIC"
+          :work-item-type-name="workItemTypeName"
           @workItemCreated="incrementUpdateCount"
         />
       </div>
@@ -141,6 +152,7 @@ export default {
         <template v-if="showNewIssueLink" #new-issue-button>
           <create-work-item-modal
             class="gl-grow"
+            :is-group="isGroup"
             :work-item-type-name="$options.WORK_ITEM_TYPE_ENUM_EPIC"
             @workItemCreated="incrementUpdateCount"
           />
@@ -162,6 +174,7 @@ export default {
         <template v-if="showNewIssueLink" #actions>
           <create-work-item-modal
             class="gl-grow"
+            :is-group="isGroup"
             :work-item-type-name="$options.WORK_ITEM_TYPE_ENUM_EPIC"
             @workItemCreated="incrementUpdateCount"
           />

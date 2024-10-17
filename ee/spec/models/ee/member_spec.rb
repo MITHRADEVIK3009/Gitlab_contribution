@@ -194,50 +194,6 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#queue_for_approval' do
-    let(:member) { create(:group_member, source: group, user: user) }
-    let(:new_access_level) { ::Gitlab::Access::DEVELOPER }
-    let(:requested_by) { create(:user) }
-    let(:member_namespace) { member.member_namespace }
-
-    context 'when record does not exist' do
-      it 'creates a member approval with the correct attributes' do
-        expect do
-          result = member.queue_for_approval(new_access_level, requested_by)
-          approval = member.member_approvals.last
-
-          expect(result).to eq(approval)
-          expect(approval.member_namespace).to eq(member_namespace)
-          expect(approval.new_access_level).to eq(new_access_level)
-          expect(approval.old_access_level).to eq(member.access_level)
-          expect(approval.requested_by).to eq(requested_by)
-          expect(approval.user_id).to eq(member.user_id)
-          expect(result.member_role_id).to be_nil
-        end.to change(member.member_approvals, :count).by(1)
-      end
-    end
-
-    context 'when record exists' do
-      it 'does not create a new approval' do
-        approval = member.queue_for_approval(new_access_level, requested_by)
-        expect do
-          result = member.queue_for_approval(new_access_level, requested_by)
-          expect(result).to eq(approval)
-        end.not_to change(member.member_approvals, :count)
-      end
-    end
-
-    context 'when ActiveRecord::RecordNotUnique is thrown' do
-      it 'does not create a new approval' do
-        allow(member.member_approvals).to receive(:find_or_create_by).and_raise(ActiveRecord::RecordNotUnique)
-
-        expect do
-          member.queue_for_approval(new_access_level, requested_by)
-        end.not_to change(member.member_approvals, :count)
-      end
-    end
-  end
-
   describe '#is_using_seat', :aggregate_failures do
     context 'when hosted on GL.com', :saas do
       it 'calls users check for using the gitlab_com seat method' do
@@ -857,18 +813,45 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
       let(:group) { shared_group }
     end
 
-    where(:invited_group, :member, :expected_access_level, :expected_member_role) do
-      ref(:sre_group) | ref(:kate)  | Gitlab::Access::DEVELOPER | ref(:platform_engineer)
-      ref(:sre_group) | ref(:joe)   | Gitlab::Access::DEVELOPER | ref(:platform_engineer)
-      ref(:sre_group) | ref(:mark)  | Gitlab::Access::DEVELOPER | ref(:platform_engineer)
-      ref(:sre_group) | ref(:jake)  | Gitlab::Access::DEVELOPER | nil
-      ref(:sre_group) | ref(:mary)  | Gitlab::Access::GUEST | nil
-      ref(:developers_group) | ref(:sarah) | Gitlab::Access::DEVELOPER | nil
-      ref(:developers_group) | ref(:bob)   | Gitlab::Access::DEVELOPER | nil
-      ref(:developers_group) | ref(:owen)  | Gitlab::Access::GUEST | nil
+    where(:invited_group_access, :invited_group_member_role, :member, :expected_access_level, :expected_member_role) do
+      Gitlab::Access::GUEST | nil | ref(:user_a) | Gitlab::Access::GUEST | nil
+      Gitlab::Access::GUEST | nil | ref(:user_b) | Gitlab::Access::GUEST | nil
+      Gitlab::Access::GUEST | nil | ref(:user_c) | Gitlab::Access::GUEST | nil
+      Gitlab::Access::GUEST | nil | ref(:user_d) | Gitlab::Access::GUEST | nil
+      Gitlab::Access::GUEST | nil | ref(:user_e) | Gitlab::Access::GUEST | nil
+      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_a) | Gitlab::Access::GUEST | ref(:guest_read_runners)
+      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_b) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
+      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_c) | Gitlab::Access::GUEST | nil
+      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_d) | Gitlab::Access::GUEST | ref(:guest_read_runners)
+      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_e) | Gitlab::Access::GUEST | ref(:guest_read_runners)
+      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_a) | Gitlab::Access::GUEST | ref(:guest_read_runners)
+      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_b) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
+      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_c) | Gitlab::Access::GUEST | nil
+      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_d) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
+      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_e) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
+      Gitlab::Access::DEVELOPER | nil | ref(:user_a) | Gitlab::Access::GUEST | ref(:guest_read_runners)
+      Gitlab::Access::DEVELOPER | nil | ref(:user_b) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
+      Gitlab::Access::DEVELOPER | nil | ref(:user_c) | Gitlab::Access::GUEST | nil
+      Gitlab::Access::DEVELOPER | nil | ref(:user_d) | Gitlab::Access::DEVELOPER | nil
+      Gitlab::Access::DEVELOPER | nil | ref(:user_e) | Gitlab::Access::DEVELOPER | nil
+      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_a) | Gitlab::Access::GUEST | ref(:guest_read_runners)
+      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_b) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
+      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_c) | Gitlab::Access::GUEST | nil
+      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_d) | Gitlab::Access::DEVELOPER | nil
+      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_e) | Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability)
     end
 
     with_them do
+      before do
+        create(
+          :group_group_link,
+          group_access: invited_group_access,
+          member_role: invited_group_member_role,
+          shared_group: shared_group,
+          shared_with_group: invited_group
+        )
+      end
+
       context 'when `custom_role_for_group_link_enabled` is true' do
         it 'returns minimum access level and expected member role' do
           members = invited_group

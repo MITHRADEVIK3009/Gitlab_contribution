@@ -119,10 +119,10 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
     # Stub value for current partition to return one value for the first call (project pipeline)
     # and a different value for subsequent calls (policy pipelines)
     allow(::Ci::Pipeline).to receive(:current_partition_value)
-                               .and_return(ci_testing_partition_id_for_check_constraints)
+                               .and_return(ci_testing_partition_id)
 
     builds = execute.payload.builds
-    expect(builds.map(&:partition_id)).to all(eq(ci_testing_partition_id_for_check_constraints))
+    expect(builds.map(&:partition_id)).to all(eq(ci_testing_partition_id))
   end
 
   context 'when policy pipeline stage is not defined in the main pipeline' do
@@ -187,22 +187,128 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
   end
 
   context 'when policy and project job names are not unique' do
+    let(:namespace_policy_content) { { policy_job: { stage: 'build', script: 'namespace script' } } }
     let(:project_ci_yaml) do
       <<~YAML
-        namespace_policy_job:
+        policy_job:
           stage: test
           script:
             - echo 'duplicate'
       YAML
     end
 
-    it 'responds with error', :aggregate_failures do
-      expect(execute).to be_error
-      expect(execute.payload).to be_persisted
-      expect(execute.payload.errors.full_messages)
-        .to contain_exactly(
-          'Pipeline execution policy error: job names must be unique (namespace_policy_job)'
-        )
+    shared_examples_for 'suffixed job added into pipeline' do
+      it 'keeps both project job and the policy job, adding suffix for the conflicting job name', :aggregate_failures do
+        expect(execute).to be_success
+        expect(execute.payload).to be_persisted
+
+        stages = execute.payload.stages
+        expect(stages.find_by(name: 'build').builds.map(&:name))
+          .to contain_exactly("policy_job:policy-#{namespace_policies_project.id}-0")
+        expect(stages.find_by(name: 'test').builds.map(&:name))
+          .to contain_exactly('policy_job', 'project_policy_job')
+      end
+    end
+
+    context 'when policy uses "suffix: on_conflict"' do
+      it_behaves_like 'suffixed job added into pipeline'
+
+      context 'when policy has suffix option set explicitly to `on_conflict`' do
+        let(:namespace_policy) do
+          build(:pipeline_execution_policy, :suffix_on_conflict,
+            content: { include: [{
+              project: compliance_project.full_path,
+              file: namespace_policy_file,
+              ref: compliance_project.default_branch_or_main
+            }] })
+        end
+
+        it_behaves_like 'suffixed job added into pipeline'
+      end
+
+      context 'when multiple policies in one policy project use the same job name' do
+        let(:other_namespace_policy) do
+          build(:pipeline_execution_policy,
+            content: { include: [{
+              project: compliance_project.full_path,
+              file: namespace_policy_file,
+              ref: compliance_project.default_branch_or_main
+            }] })
+        end
+
+        let(:namespace_policy_yaml) do
+          build(:orchestration_policy_yaml, pipeline_execution_policy: [namespace_policy, other_namespace_policy])
+        end
+
+        it 'keeps all jobs, adding suffix for the conflicting job name', :aggregate_failures do
+          expect(execute).to be_success
+          expect(execute.payload).to be_persisted
+
+          stages = execute.payload.stages
+          expect(stages.find_by(name: 'build').builds.map(&:name))
+            .to contain_exactly(
+              "policy_job:policy-#{namespace_policies_project.id}-0",
+              "policy_job:policy-#{namespace_policies_project.id}-1"
+            )
+          expect(stages.find_by(name: 'test').builds.map(&:name))
+            .to contain_exactly('policy_job', 'project_policy_job')
+        end
+      end
+
+      context 'when policy job uses "needs"' do
+        let(:namespace_policy_content) do
+          {
+            policy_job: { stage: 'build', script: 'namespace script' },
+            namespace_policy_job_with_needs: {
+              stage: 'test', script: 'namespace script', needs: ['policy_job']
+            }
+          }
+        end
+
+        let(:project_policy_content) do
+          {
+            policy_job: { stage: 'build', script: 'project script' },
+            project_policy_job_with_needs: { script: 'project script', needs: ['policy_job'] }
+          }
+        end
+
+        it 'updates needs with suffixes per pipeline for the conflicting jobs', :aggregate_failures do
+          expect(execute).to be_success
+          expect(execute.payload).to be_persisted
+
+          stages = execute.payload.stages
+          test_stage = stages.find_by(name: 'test')
+          namespace_policy_job_with_needs = test_stage.builds.find_by(name: 'namespace_policy_job_with_needs')
+          expect(namespace_policy_job_with_needs.needs.map(&:name))
+            .to contain_exactly("policy_job:policy-#{namespace_policies_project.id}-0")
+
+          project_policy_job_with_needs = test_stage.builds.find_by(name: 'project_policy_job_with_needs')
+          expect(project_policy_job_with_needs.needs.map(&:name))
+            .to contain_exactly("policy_job:policy-#{project_policies_project.id}-0")
+
+          project_job = test_stage.builds.find_by(name: 'policy_job')
+          expect(project_job.needs).to be_empty
+        end
+      end
+    end
+
+    context 'when policy uses "suffix: never"' do
+      let(:namespace_policy) do
+        build(:pipeline_execution_policy, :suffix_never,
+          content: { include: [{
+            project: compliance_project.full_path,
+            file: namespace_policy_file,
+            ref: compliance_project.default_branch_or_main
+          }] })
+      end
+
+      it 'responds with error', :aggregate_failures do
+        expect(execute).to be_error
+        expect(execute.payload.errors.full_messages)
+          .to contain_exactly(
+            "Pipeline execution policy error: job names must be unique (policy_job)"
+          )
+      end
     end
   end
 
@@ -399,6 +505,31 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       project_test_job = test_stage.builds.find_by(name: 'project-test')
       expect(get_job_variable(project_test_job, 'POLICY_TOKEN')).to be_nil
     end
+
+    context 'when project variables could disable scanners from the included security templates' do
+      let(:project_policy_content) do
+        {
+          include: {
+            template: 'Jobs/Secret-Detection.gitlab-ci.yml'
+          },
+          variables: {
+            'SECRET_DETECTION_DISABLED' => 'false'
+          }
+        }
+      end
+
+      before do
+        create(:ci_variable, project: project, key: 'SECRET_DETECTION_DISABLED', value: 'true')
+      end
+
+      it 'enforces policy variables to prevent scanners from being disabled' do
+        stages = execute.payload.stages
+
+        test_stage = stages.find_by(name: 'test')
+
+        expect(test_stage.builds.map(&:name)).to include('secret_detection')
+      end
+    end
   end
 
   context 'when both Scan Execution Policy and Pipeline Execution Policy are applied on the project' do
@@ -466,6 +597,79 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       stages = execute.payload.stages
       expect(stages.find_by(name: 'build').builds.map(&:name)).to contain_exactly('build', 'namespace_policy_job')
       expect(stages.find_by(name: 'test').builds.map(&:name)).to contain_exactly('rspec', 'project_policy_job')
+    end
+  end
+
+  describe 'access to policy configs inside security policy project repository' do
+    let(:namespace_policy) do
+      build(:pipeline_execution_policy,
+        content: { include: [{
+          project: namespace_policies_project.full_path,
+          file: namespace_policy_file,
+          ref: namespace_policies_project.default_branch_or_main
+        }] })
+    end
+
+    let(:project_policy) do
+      build(:pipeline_execution_policy,
+        content: { include: [{
+          project: project_policies_project.full_path,
+          file: project_policy_file,
+          ref: project_policies_project.default_branch_or_main
+        }] })
+    end
+
+    around do |example|
+      create_and_delete_files(
+        project_policies_project, project_policy_file => project_policy_content.to_yaml
+      ) do
+        create_and_delete_files(
+          namespace_policies_project, namespace_policy_file => namespace_policy_content.to_yaml
+        ) do
+          example.run
+        end
+      end
+    end
+
+    context 'when user does not have access to the policy repository' do
+      it 'responds with error' do
+        expect(execute).to be_error
+        expect(execute.payload.errors.full_messages)
+          .to contain_exactly(
+            "Pipeline execution policy error: Project `#{project_policies_project.full_path}` not found " \
+              "or access denied! Make sure any includes in the pipeline configuration are correctly defined.")
+      end
+
+      context 'when security policy projects have the project setting `spp_repository_pipeline_access` enabled' do
+        before do
+          project_policies_project.project_setting.update!(spp_repository_pipeline_access: true)
+          namespace_policies_project.project_setting.update!(spp_repository_pipeline_access: true)
+        end
+
+        it 'responds with success' do
+          expect(execute).to be_success
+        end
+      end
+
+      context 'when group has setting `spp_repository_pipeline_access` enabled' do
+        before do
+          group.namespace_settings.update!(spp_repository_pipeline_access: true)
+        end
+
+        it 'responds with success' do
+          expect(execute).to be_success
+        end
+      end
+
+      context 'when application setting `spp_repository_pipeline_access` is enabled' do
+        before do
+          stub_application_setting(spp_repository_pipeline_access: true)
+        end
+
+        it 'responds with success' do
+          expect(execute).to be_success
+        end
+      end
     end
   end
 

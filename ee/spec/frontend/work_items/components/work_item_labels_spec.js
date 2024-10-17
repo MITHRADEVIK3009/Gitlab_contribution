@@ -17,7 +17,6 @@ describe('WorkItemLabels component', () => {
 
   const createComponent = ({
     canUpdate = true,
-    isGroup = false,
     workItemQueryHandler = jest.fn().mockResolvedValue(workItemByIidResponseFactory()),
     workItemIid = '1',
     fullPath = 'test-project-path',
@@ -27,7 +26,6 @@ describe('WorkItemLabels component', () => {
       apolloProvider: createMockApollo([[workItemByIidQuery, workItemQueryHandler]]),
       provide: {
         canAdminLabel: true,
-        isGroup,
         issuesListPath,
         labelsManagePath: 'test-project-path/labels',
       },
@@ -37,11 +35,12 @@ describe('WorkItemLabels component', () => {
         workItemIid,
         canUpdate,
         workItemType: 'epic',
+        isGroup: false,
       },
     });
   };
 
-  const findScopedLabel = () =>
+  const findScopedLabels = () =>
     wrapper.findAllComponents(GlLabel).filter((label) => label.props('scoped'));
 
   describe('allows scoped labels', () => {
@@ -52,7 +51,7 @@ describe('WorkItemLabels component', () => {
       createComponent({ workItemQueryHandler });
       await waitForPromises();
 
-      expect(findScopedLabel().exists()).toBe(allowsScopedLabels);
+      expect(findScopedLabels()).toHaveLength(allowsScopedLabels ? 1 : 0);
     });
   });
 });

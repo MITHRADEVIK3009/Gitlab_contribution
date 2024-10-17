@@ -21,33 +21,27 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProStatusWidgetPresenter, :saas, 
   describe '#attributes' do
     subject { described_class.new(group, user: user).attributes }
 
+    let(:trial_duration) { 60 }
+
     specify do
       freeze_time do
         # set here to ensure no date barrier flakiness
-        add_on_purchase.expires_on = 60.days.from_now
+        add_on_purchase.started_at = Time.current
+        add_on_purchase.expires_on = trial_duration.days.from_now
 
-        duo_pro_trial_status_widget_data_attrs = {
-          trial_days_used: 1,
-          trial_duration: 60,
-          percentage_complete: 1.67,
-          group_id: group.id,
-          feature_id: described_class::EXPIRED_DUO_PRO_TRIAL_WIDGET,
-          dismiss_endpoint: group_callouts_path
-        }
-        duo_pro_trial_status_popover_data_attrs = {
-          days_remaining: 60,
-          trial_end_date: 60.days.from_now.to_date,
-          purchase_now_url:
-            ::Gitlab::Routing.url_helpers.group_settings_gitlab_duo_usage_index_path(group),
-          learn_about_button_url:
-            ::Gitlab::Routing.url_helpers.group_add_ons_discover_duo_pro_path(group)
-        }
-        result = {
-          duo_pro_trial_status_widget_data_attrs: duo_pro_trial_status_widget_data_attrs,
-          duo_pro_trial_status_popover_data_attrs: duo_pro_trial_status_popover_data_attrs
-        }
-
-        is_expected.to eq(result)
+        is_expected.to eq(
+          trial_widget_data_attrs: {
+            trial_type: 'duo_pro',
+            trial_days_used: 1,
+            days_remaining: trial_duration,
+            percentage_complete: 1.67,
+            group_id: group.id,
+            trial_discover_page_path: group_add_ons_discover_duo_pro_path(group),
+            purchase_now_url: group_settings_gitlab_duo_seat_utilization_index_path(group),
+            feature_id: described_class::EXPIRED_TRIAL_WIDGET,
+            dismiss_endpoint: group_callouts_path
+          }
+        )
       end
     end
   end
@@ -80,22 +74,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProStatusWidgetPresenter, :saas, 
       end
 
       it { is_expected.to be(true) }
-    end
-
-    context 'when duo_pro_trial_expired_widget feature flag is disabled' do
-      before do
-        stub_feature_flags(duo_pro_trial_expired_widget: false)
-      end
-
-      it { is_expected.to be(true) }
-
-      context 'when the widget is expired' do
-        before do
-          add_on_purchase.expires_on = 5.days.ago
-        end
-
-        it { is_expected.to be(false) }
-      end
     end
   end
 end

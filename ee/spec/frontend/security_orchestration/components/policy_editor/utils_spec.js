@@ -1,6 +1,6 @@
 import {
   addIdsToPolicy,
-  assignSecurityPolicyProject,
+  assignSecurityPolicyProjectAsync,
   doesFileExist,
   getPolicyLimitDetails,
   goToPolicyMR,
@@ -24,9 +24,10 @@ import {
   parseError,
   removeIdsFromPolicy,
   validateBranchProjectFormat,
+  getMergeRequestConfig,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import { DEFAULT_ASSIGNED_POLICY_PROJECT } from 'ee/security_orchestration/constants';
-import createPolicyProject from 'ee/security_orchestration/graphql/mutations/create_policy_project.mutation.graphql';
+import createPolicyProjectAsync from 'ee/security_orchestration/graphql/mutations/create_policy_project_async.mutation.graphql';
 import createPolicy from 'ee/security_orchestration/graphql/mutations/create_policy.mutation.graphql';
 import { gqClient } from 'ee/security_orchestration/utils';
 import createMergeRequestMutation from '~/graphql_shared/mutations/create_merge_request.mutation.graphql';
@@ -40,11 +41,6 @@ jest.mock('~/lib/utils/url_utility', () => ({
 }));
 
 const defaultAssignedPolicyProject = { fullPath: 'path/to/policy-project', branch: 'main' };
-const newAssignedPolicyProject = {
-  id: '02',
-  fullPath: 'path/to/new-project',
-  branch: { rootRef: 'main' },
-};
 const projectPath = 'path/to/current-project';
 const policyName = 'policy-01';
 const yamlEditorValue = `\nname: ${policyName}\ndescription: some yaml`;
@@ -60,11 +56,10 @@ const error = 'There was an error';
 
 const mockApolloResponses = (shouldReject) => {
   return ({ mutation }) => {
-    if (mutation === createPolicyProject) {
+    if (mutation === createPolicyProjectAsync) {
       return Promise.resolve({
         data: {
-          securityPolicyProjectCreate: {
-            project: newAssignedPolicyProject,
+          securityPolicyProjectCreateAsync: {
             errors: shouldReject ? [error] : [],
           },
         },
@@ -136,25 +131,20 @@ describe('removeIdsFromPolicy', () => {
   });
 });
 
-describe('assignSecurityPolicyProject', () => {
-  it('returns the newly created policy project', async () => {
+describe('assignSecurityPolicyProjectAsync', () => {
+  it('returns undefined if successful', async () => {
     gqClient.mutate.mockImplementation(mockApolloResponses());
 
-    const newlyCreatedPolicyProject = await assignSecurityPolicyProject(projectPath);
+    const newlyCreatedPolicyProject = await assignSecurityPolicyProjectAsync(projectPath);
 
-    expect(newlyCreatedPolicyProject).toStrictEqual({
-      branch: 'main',
-      id: '02',
-      errors: [],
-      fullPath: 'path/to/new-project',
-    });
+    expect(newlyCreatedPolicyProject).toBe(undefined);
   });
 
   it('throws when an error is detected', async () => {
     gqClient.mutate.mockImplementation(mockApolloResponses(true));
 
     await expect(async () => {
-      await assignSecurityPolicyProject(projectPath);
+      await assignSecurityPolicyProjectAsync(projectPath);
     }).rejects.toThrow(error);
   });
 });
@@ -564,6 +554,29 @@ describe('mapBranchesToExceptions', () => {
       gqClient.query.mockRejectedValue({});
       const exists = await doesFileExist({ fullPath: 'fullPath', ref: 'main' });
       expect(exists).toBe(false);
+    });
+  });
+
+  describe('getMergeRequestConfig', () => {
+    const fullConfig = {
+      compliance_framework_name: 'test',
+      compliance_framework_id: '1',
+      path: 'foo@bar',
+    };
+
+    it('returns correct title and description if all required data is supplied', () => {
+      const output = getMergeRequestConfig(fullConfig, { namespacePath: 'foo' });
+      expect(output).toMatchObject({
+        title: 'Compliance pipeline migration to pipeline execution policy',
+        description: expect.stringContaining('This merge request migrates compliance pipeline'),
+      });
+    });
+
+    it.each(Object.keys(fullConfig).map((k) => [k]))('returns null if %s key is missing', (key) => {
+      const params = { ...fullConfig };
+      delete params[key];
+
+      expect(getMergeRequestConfig(params, { namespacePath: 'foo ' })).toBe(null);
     });
   });
 });

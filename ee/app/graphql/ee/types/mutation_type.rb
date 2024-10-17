@@ -13,19 +13,28 @@ module EE
         mount_mutation ::Mutations::Ci::Catalog::VerifiedNamespace::Create
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Create
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Delete
+        mount_mutation ::Mutations::Clusters::AgentUrlConfigurations::Create
+        mount_mutation ::Mutations::Clusters::AgentUrlConfigurations::Delete
         mount_mutation ::Mutations::ComplianceManagement::Frameworks::Destroy
         mount_mutation ::Mutations::ComplianceManagement::Frameworks::Update
         mount_mutation ::Mutations::ComplianceManagement::Frameworks::Create
         mount_mutation ::Mutations::Issues::SetIteration
         mount_mutation ::Mutations::Issues::SetWeight
-        mount_mutation ::Mutations::Issues::SetEpic
+        mount_mutation ::Mutations::Issues::SetEpic,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
         mount_mutation ::Mutations::Issues::SetEscalationPolicy
-        mount_mutation ::Mutations::Issues::PromoteToEpic
-        mount_mutation ::Mutations::EpicTree::Reorder
-        mount_mutation ::Mutations::Epics::Update
-        mount_mutation ::Mutations::Epics::Create
-        mount_mutation ::Mutations::Epics::SetSubscription
-        mount_mutation ::Mutations::Epics::AddIssue
+        mount_mutation ::Mutations::Issues::PromoteToEpic,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::EpicTree::Reorder,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Epics::Update,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Epics::Create,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Epics::SetSubscription,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Epics::AddIssue,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
         mount_mutation ::Mutations::Geo::Registries::Update, alpha: { milestone: '16.1' }
         mount_mutation ::Mutations::Geo::Registries::BulkUpdate, alpha: { milestone: '16.4' }
         mount_mutation ::Mutations::GitlabSubscriptions::Activate
@@ -51,6 +60,7 @@ module EE
         mount_mutation ::Mutations::SecretsManagement::ProjectSecretsManagerInitialize
         mount_mutation ::Mutations::Security::Finding::CreateIssue
         mount_mutation ::Mutations::Security::Finding::CreateMergeRequest
+        mount_mutation ::Mutations::Security::Finding::CreateVulnerability, alpha: { milestone: '17.5' }
         mount_mutation ::Mutations::Security::Finding::Dismiss
         mount_mutation ::Mutations::Security::Finding::RevertToDetected
         mount_mutation ::Mutations::Vulnerabilities::Create
@@ -63,15 +73,24 @@ module EE
         mount_mutation ::Mutations::Vulnerabilities::CreateIssueLink
         mount_mutation ::Mutations::Vulnerabilities::CreateExternalIssueLink
         mount_mutation ::Mutations::Vulnerabilities::DestroyExternalIssueLink
-        mount_mutation ::Mutations::Boards::UpdateEpicUserPreferences
-        mount_mutation ::Mutations::Boards::EpicBoards::Create
-        mount_mutation ::Mutations::Boards::EpicBoards::Destroy
-        mount_mutation ::Mutations::Boards::EpicBoards::EpicMoveList
-        mount_mutation ::Mutations::Boards::EpicBoards::Update
-        mount_mutation ::Mutations::Boards::EpicLists::Create
-        mount_mutation ::Mutations::Boards::EpicLists::Destroy
-        mount_mutation ::Mutations::Boards::EpicLists::Update
-        mount_mutation ::Mutations::Boards::Epics::Create
+        mount_mutation ::Mutations::Boards::UpdateEpicUserPreferences,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Boards::EpicBoards::Create,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Boards::EpicBoards::Destroy,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Boards::EpicBoards::EpicMoveList,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Boards::EpicBoards::Update,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Boards::EpicLists::Create,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Boards::EpicLists::Destroy,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Boards::EpicLists::Update,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+        mount_mutation ::Mutations::Boards::Epics::Create,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
         mount_mutation ::Mutations::Boards::Lists::UpdateLimitMetrics
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Create, alpha: { milestone: '16.11' }
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Update, alpha: { milestone: '17.0' }
@@ -120,6 +139,9 @@ module EE
         mount_mutation ::Mutations::Security::CiConfiguration::ConfigureDependencyScanning
         mount_mutation ::Mutations::Security::CiConfiguration::ConfigureContainerScanning
         mount_mutation ::Mutations::Security::TrainingProviderUpdate
+        mount_mutation ::Mutations::Security::ProjectSecurityExclusionCreate
+        mount_mutation ::Mutations::Security::ProjectSecurityExclusionUpdate
+        mount_mutation ::Mutations::Security::ProjectSecurityExclusionDelete
         mount_mutation ::Mutations::Users::Abuse::NamespaceBans::Destroy
         mount_mutation ::Mutations::AuditEvents::ExternalAuditEventDestinations::Create
         mount_mutation ::Mutations::AuditEvents::ExternalAuditEventDestinations::Destroy
@@ -180,6 +202,7 @@ module EE
         mount_mutation ::Mutations::Groups::SavedReplies::Create, alpha: { milestone: '16.10' }
         mount_mutation ::Mutations::Groups::SavedReplies::Update, alpha: { milestone: '16.10' }
         mount_mutation ::Mutations::Groups::SavedReplies::Destroy, alpha: { milestone: '16.10' }
+        mount_mutation ::Mutations::Members::Groups::Export, alpha: { milestone: '17.4' }
         mount_mutation ::Mutations::Projects::SavedReplies::Create, alpha: { milestone: '16.11' }
         mount_mutation ::Mutations::Projects::SavedReplies::Update, alpha: { milestone: '16.11' }
         mount_mutation ::Mutations::Projects::SavedReplies::Destroy, alpha: { milestone: '16.11' }
@@ -222,6 +245,7 @@ module EE
           alpha: { milestone: '17.2' }
         mount_mutation ::Mutations::MergeTrains::Cars::Delete, alpha: { milestone: '17.2' }
         mount_mutation ::Mutations::Projects::UpdateComplianceFrameworks
+        mount_mutation ::Mutations::Ai::FeatureSettings::Update, alpha: { milestone: '17.4' }
 
         prepend(Types::DeprecatedMutations)
       end

@@ -1,14 +1,12 @@
 <script>
-import { GlBadge, GlTab, GlTabs } from '@gitlab/ui';
+import { GlBadge, GlButton, GlTab, GlTabs } from '@gitlab/ui';
 import VueRouter from 'vue-router';
 import { n__, s__, sprintf } from '~/locale';
 import MetadataItem from '~/vue_shared/components/registry/metadata_item.vue';
 import TitleArea from '~/vue_shared/components/registry/title_area.vue';
 import { MODEL_ENTITIES } from '~/ml/model_registry/constants';
 import ModelVersionList from '~/ml/model_registry/components/model_version_list.vue';
-import CandidateList from '~/ml/model_registry/components/candidate_list.vue';
 import ModelDetail from '~/ml/model_registry/components/model_detail.vue';
-import ModelVersionCreate from '~/ml/model_registry/components/model_version_create.vue';
 import ActionsDropdown from '~/ml/model_registry/components/actions_dropdown.vue';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { visitUrlWithAlerts } from '~/lib/utils/url_utility';
@@ -21,7 +19,6 @@ import ModelEdit from '../components/model_edit.vue';
 
 const ROUTE_DETAILS = 'details';
 const ROUTE_VERSIONS = 'versions';
-const ROUTE_CANDIDATES = 'candidates';
 
 const deletionSuccessfulAlert = {
   id: 'ml-model-deleted-successfully',
@@ -40,11 +37,6 @@ const routes = [
     name: ROUTE_VERSIONS,
     component: ModelVersionList,
   },
-  {
-    path: '/candidates',
-    name: ROUTE_CANDIDATES,
-    component: CandidateList,
-  },
   { path: '*', redirect: { name: ROUTE_DETAILS } },
 ];
 
@@ -54,13 +46,13 @@ export default {
     ActionsDropdown,
     DeleteDisclosureDropdownItem,
     TitleArea,
+    GlButton,
     GlTabs,
     GlTab,
     GlBadge,
     MetadataItem,
     LoadOrErrorOrShow,
     DeleteModel,
-    ModelVersionCreate,
     ModelEdit,
   },
   router: new VueRouter({
@@ -74,6 +66,8 @@ export default {
       maxAllowedFileSize: this.maxAllowedFileSize,
       latestVersion: this.latestVersion,
       markdownPreviewPath: this.markdownPreviewPath,
+      createModelVersionPath: this.createModelVersionPath,
+      modelGid: this.modelGid,
     };
   },
   props: {
@@ -90,6 +84,10 @@ export default {
       required: true,
     },
     indexModelsPath: {
+      type: String,
+      required: true,
+    },
+    createModelVersionPath: {
       type: String,
       required: true,
     },
@@ -142,9 +140,6 @@ export default {
     versionCount() {
       return this.model?.versionCount || 0;
     },
-    candidateCount() {
-      return this.model?.candidateCount || 0;
-    },
     tabIndex() {
       return routes.findIndex(({ name }) => name === this.$route.name);
     },
@@ -182,10 +177,12 @@ export default {
       });
     },
   },
+  i18n: {
+    createModelVersionLinkTitle: s__('MlModelRegistry|Create model version'),
+  },
   modelVersionEntity: MODEL_ENTITIES.modelVersion,
   ROUTE_DETAILS,
   ROUTE_VERSIONS,
-  ROUTE_CANDIDATES,
 };
 </script>
 
@@ -200,7 +197,14 @@ export default {
 
           <template #right-actions>
             <model-edit v-if="canWriteModelRegistry" :model="model" />
-            <model-version-create v-if="canWriteModelRegistry" :model-gid="modelGid" />
+            <gl-button
+              v-if="canWriteModelRegistry"
+              data-testid="model-version-create-button"
+              variant="confirm"
+              :href="createModelVersionPath"
+              >{{ $options.i18n.createModelVersionLinkTitle }}</gl-button
+            >
+
             <actions-dropdown>
               <delete-disclosure-dropdown-item
                 v-if="canWriteModelRegistry"
@@ -227,12 +231,6 @@ export default {
               <template #title>
                 {{ s__('MlModelRegistry|Versions') }}
                 <gl-badge class="gl-tab-counter-badge">{{ versionCount }}</gl-badge>
-              </template>
-            </gl-tab>
-            <gl-tab @click="goTo($options.ROUTE_CANDIDATES)">
-              <template #title>
-                {{ s__('MlModelRegistry|Version candidates') }}
-                <gl-badge class="gl-tab-counter-badge">{{ candidateCount }}</gl-badge>
               </template>
             </gl-tab>
 

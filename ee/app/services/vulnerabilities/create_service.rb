@@ -32,19 +32,15 @@ module Vulnerabilities
 
       vulnerability = Vulnerability.new
 
-      Gitlab::Database.allow_cross_joins_across_databases(
-        url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/479586'
-      ) do
-        Vulnerabilities::Finding.transaction do
-          save_vulnerability(vulnerability, finding)
-        rescue ActiveRecord::RecordNotFound
-          vulnerability.errors.add(:base, _('finding is not found or is already attached to a vulnerability'))
-          raise ActiveRecord::Rollback
-        end
+      Vulnerabilities::Finding.transaction do
+        save_vulnerability(vulnerability, finding)
+      rescue ActiveRecord::RecordNotFound
+        vulnerability.errors.add(:base, _('finding is not found or is already attached to a vulnerability'))
+        raise ActiveRecord::Rollback
+      end
 
-        if vulnerability.persisted?
-          Statistics::UpdateService.update_for(vulnerability)
-        end
+      if vulnerability.persisted?
+        Statistics::UpdateService.update_for(vulnerability)
       end
 
       vulnerability
@@ -62,7 +58,6 @@ module Vulnerabilities
         state: @state || finding.state,
         severity: finding.severity,
         severity_overridden: false,
-        confidence: finding.confidence,
         confidence_overridden: false,
         report_type: finding.report_type,
         dismissed_at: determine_dismissed_at,

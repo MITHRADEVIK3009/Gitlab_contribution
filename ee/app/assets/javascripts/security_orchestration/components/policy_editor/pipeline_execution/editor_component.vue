@@ -1,28 +1,22 @@
 <script>
 import { GlEmptyState } from '@gitlab/ui';
 import { debounce } from 'lodash';
-import { setUrlFragment } from '~/lib/utils/url_utility';
+import { setUrlFragment, queryToObject } from '~/lib/utils/url_utility';
 import { s__, __ } from '~/locale';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import {
   ACTIONS_LABEL,
   EDITOR_MODE_RULE,
   EDITOR_MODE_YAML,
-  GRAPHQL_ERROR_MESSAGE,
   PARSING_ERROR_MESSAGE,
   SECURITY_POLICY_ACTIONS,
 } from '../constants';
-import {
-  assignSecurityPolicyProject,
-  doesFileExist,
-  modifyPolicy,
-  redirectToMergeRequest,
-} from '../utils';
+import { doesFileExist, getMergeRequestConfig } from '../utils';
 import EditorLayout from '../editor_layout.vue';
 import DimDisableContainer from '../dim_disable_container.vue';
 import ActionSection from './action/action_section.vue';
 import RuleSection from './rule/rule_section.vue';
-import { createPolicyObject, fromYaml, policyToYaml } from './utils';
+import { createPolicyObject, policyToYaml, getInitialPolicy } from './utils';
 import { CONDITIONS_LABEL, DEFAULT_PIPELINE_EXECUTION_POLICY } from './constants';
 
 export default {
@@ -46,8 +40,8 @@ export default {
   },
   inject: [
     'disableScanPolicyUpdate',
-    'policyEditorEmptyStateSvgPath',
     'namespacePath',
+    'policyEditorEmptyStateSvgPath',
     'scanPolicyDocumentationPath',
   ],
   props: {
@@ -60,10 +54,17 @@ export default {
       required: false,
       default: null,
     },
+    isCreating: {
+      type: Boolean,
+      required: true,
+    },
+    isDeleting: {
+      type: Boolean,
+      required: true,
+    },
     isEditing: {
       type: Boolean,
-      required: false,
-      default: false,
+      required: true,
     },
   },
   data() {
@@ -72,7 +73,10 @@ export default {
     if (this.existingPolicy) {
       yamlEditorValue = policyToYaml(this.existingPolicy);
     } else {
-      yamlEditorValue = DEFAULT_PIPELINE_EXECUTION_POLICY;
+      yamlEditorValue = getInitialPolicy(
+        DEFAULT_PIPELINE_EXECUTION_POLICY,
+        queryToObject(window.location.search),
+      );
     }
 
     const { policy, hasParsingError } = createPolicyObject(yamlEditorValue);
@@ -85,8 +89,6 @@ export default {
       ),
       hasParsingError,
       disableSubmit: false,
-      isCreatingMR: false,
-      isRemovingPolicy: false,
       mode: EDITOR_MODE_RULE,
       parsingError,
       policy,
@@ -124,48 +126,12 @@ export default {
     changeEditorMode(mode) {
       this.mode = mode;
     },
-    async getSecurityPolicyProject() {
-      if (!this.newlyCreatedPolicyProject && !this.assignedPolicyProject.fullPath) {
-        this.newlyCreatedPolicyProject = await assignSecurityPolicyProject(this.namespacePath);
-      }
+    async handleModifyPolicy(action) {
+      const extraMergeRequestInput = getMergeRequestConfig(queryToObject(window.location.search), {
+        namespacePath: this.namespacePath,
+      });
 
-      return this.newlyCreatedPolicyProject || this.assignedPolicyProject;
-    },
-    handleError(error) {
-      if (error.message.toLowerCase().includes('graphql')) {
-        this.$emit('error', GRAPHQL_ERROR_MESSAGE);
-      } else {
-        this.$emit('error', error.message);
-      }
-    },
-    async handleModifyPolicy(act) {
-      const action =
-        act ||
-        (this.isEditing
-          ? this.$options.SECURITY_POLICY_ACTIONS.REPLACE
-          : this.$options.SECURITY_POLICY_ACTIONS.APPEND);
-
-      this.$emit('error', '');
-      this.setLoadingFlag(action, true);
-
-      try {
-        const assignedPolicyProject = await this.getSecurityPolicyProject();
-        const mergeRequest = await modifyPolicy({
-          action,
-          assignedPolicyProject,
-          name: this.originalName || fromYaml({ manifest: this.yamlEditorValue })?.name,
-          namespacePath: this.namespacePath,
-          yamlEditorValue: this.yamlEditorValue,
-        });
-
-        redirectToMergeRequest({
-          mergeRequestId: mergeRequest.id,
-          assignedPolicyProjectFullPath: assignedPolicyProject.fullPath,
-        });
-      } catch (e) {
-        this.handleError(e);
-        this.setLoadingFlag(action, false);
-      }
+      this.$emit('save', { action, extraMergeRequestInput, policy: this.yamlEditorValue });
     },
     async doesFileExist(value) {
       const { project, ref = null, file } = value?.include?.[0] || {};
@@ -194,13 +160,6 @@ export default {
       this.parsingError = hasParsingError ? this.$options.i18n.PARSING_ERROR_MESSAGE : '';
       this.policy = policy;
     },
-    setLoadingFlag(action, val) {
-      if (action === SECURITY_POLICY_ACTIONS.REMOVE) {
-        this.isRemovingPolicy = val;
-      } else {
-        this.isCreatingMR = val;
-      }
-    },
     updateYamlEditorValue(policy) {
       this.yamlEditorValue = policyToYaml(policy);
     },
@@ -214,8 +173,8 @@ export default {
     :custom-save-button-text="$options.i18n.createMergeRequest"
     :has-parsing-error="hasParsingError"
     :is-editing="isEditing"
-    :is-removing-policy="isRemovingPolicy"
-    :is-updating-policy="isCreatingMR"
+    :is-removing-policy="isDeleting"
+    :is-updating-policy="isCreating"
     :parsing-error="parsingError"
     :policy="policy"
     :yaml-editor-value="yamlEditorValue"
@@ -254,6 +213,7 @@ export default {
           :action="policy.content"
           :does-file-exist="!disableSubmit"
           :strategy="strategy"
+          :suffix="policy.suffix"
           @changed="handleUpdateProperty"
         />
       </dim-disable-container>

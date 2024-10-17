@@ -1,16 +1,34 @@
 import { concatPagination } from '@apollo/client/utilities';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import VueRouter from 'vue-router';
 import createDefaultClient from '~/lib/graphql';
 import App from './components/app.vue';
 
 export function initMergeRequestDashboard(el) {
   Vue.use(VueApollo);
+  Vue.use(VueRouter);
 
-  const { lists, switch_dashboard_path: switchDashboardPath } = JSON.parse(el.dataset.initialData);
+  const { tabs } = JSON.parse(el.dataset.initialData);
+  const router = new VueRouter({
+    mode: 'history',
+    base: el.dataset.basePath,
+    routes: [{ path: '/:filter' }],
+  });
+
+  const keyArgs = [
+    'state',
+    'reviewState',
+    'reviewStates',
+    'reviewerWildcardId',
+    'mergedAfter',
+    'assignedReviewStates',
+    'reviewerReviewStates',
+  ];
 
   return new Vue({
     el,
+    router,
     apolloProvider: new VueApollo({
       defaultClient: createDefaultClient(
         {},
@@ -18,19 +36,18 @@ export function initMergeRequestDashboard(el) {
           cacheConfig: {
             typePolicies: {
               CurrentUser: {
-                merge: true,
                 fields: {
-                  reviewRequestedMergeRequests: {
-                    keyArgs: ['state', 'reviewState', 'reviewStates', 'mergedAfter'],
-                  },
                   assignedMergeRequests: {
-                    keyArgs: [
-                      'state',
-                      'reviewState',
-                      'reviewStates',
-                      'reviewerWildcardId',
-                      'mergedAfter',
-                    ],
+                    keyArgs,
+                    merge: true,
+                  },
+                  reviewRequestedMergeRequests: {
+                    keyArgs,
+                    merge: true,
+                  },
+                  assigneeOrReviewerMergeRequests: {
+                    keyArgs,
+                    merge: true,
                   },
                 },
               },
@@ -39,21 +56,19 @@ export function initMergeRequestDashboard(el) {
                   nodes: concatPagination(),
                 },
               },
-              UserMergeRequestInteraction: {
-                merge(a) {
-                  return a;
-                },
+              MergeRequestReviewer: {
+                keyFields: false,
               },
             },
           },
         },
       ),
     }),
-    provide: { switchDashboardPath },
+    provide: { mergeRequestsSearchDashboardPath: el.dataset.mergeRequestsSearchDashboardPath },
     render(createElement) {
       return createElement(App, {
         props: {
-          lists,
+          tabs,
         },
       });
     },

@@ -61,6 +61,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         namespace :security do
           resources :dashboard, only: [:index], controller: :dashboard
           resources :vulnerability_report, only: [:index], controller: :vulnerability_report
+          resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]
           resources :policies, only: [:index, :new, :edit], constraints: { id: %r{[^/]+} } do
             collection do
               get :schema
@@ -75,6 +76,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
               resources :dast_scanner_profiles, only: [:new, :edit]
             end
             resource :dast, only: :show, controller: :dast_configuration
+            resource :secret_detection, only: :show, controller: :secret_detection_configuration
           end
 
           resource :discover, only: [:show], controller: :discover

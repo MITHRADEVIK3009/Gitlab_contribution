@@ -17,6 +17,7 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
   let_it_be(:project) { create(:project, :repository,  group: group) }
   let_it_be(:issue) { create(:issue, project: project) }
   let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+  let_it_be(:commit) { project.commit }
 
   let(:current_user) { nil }
   let(:headers) { {} }
@@ -34,14 +35,16 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
     }
   end
 
+  let(:chat_response) { instance_double(Gitlab::Llm::Chain::ResponseModifier) }
+
   before do
     group.add_member(authorized_user, :developer)
     stub_licensed_features(epics: true)
     allow(SecureRandom).to receive(:uuid).and_return('uuid')
 
     # Bypass actual requests of AI Gateway client
-    allow_next_instance_of(Gitlab::CloudConnector::SelfIssuedToken) do |access_token|
-      allow(access_token).to receive(:encoded).and_return(nil)
+    allow_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+      allow(react_agent).to receive(:step).and_return([])
     end
   end
 
@@ -123,6 +126,12 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
 
     context 'when user is not logged in' do
       let(:current_user) { nil }
+      # we are trying to authenticate with a token of `authorized_user`
+      # we need to define variable `user` so included context
+      # 'with ai features enabled for group' will
+      # enroll `authorized_user` to Duo Pro addon
+      # and that is a requirement for successful authorization
+      let(:user) { authorized_user }
 
       include_examples 'an unauthorized response'
 
@@ -159,7 +168,10 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
             ai_action: 'chat',
             user: current_user,
             context: an_object_having_attributes(resource: resource),
-            client_subscription_id: nil
+            client_subscription_id: nil,
+            additional_context: an_object_having_attributes(
+              to_a: Array.wrap(params[:additional_context]).map(&:stringify_keys)
+            )
           }
         end
 
@@ -256,6 +268,39 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
           end
         end
 
+        context 'with a commit' do
+          let!(:resource) { commit }
+          let(:params) do
+            { content: content, resource_type: "commit", resource_id: resource.id, project_id: resource.project.id }
+          end
+
+          it 'sends resource to the chat' do
+            expect(chat_message).to receive(:save!)
+            expect(Gitlab::Llm::ChatMessage).to receive(:new).with(chat_message_params).and_return(chat_message)
+            expect(Llm::Internal::CompletionService).to receive(:new).with(chat_message, options).and_return(chat)
+            expect(chat).to receive(:execute)
+
+            post_api
+          end
+        end
+
+        context 'with a build' do
+          let_it_be(:ci_build) { create(:ci_build, :failed, :trace_live, project: project) }
+          let!(:resource) { ci_build }
+          let(:params) do
+            { content: content, resource_type: "build", resource_id: resource.id, project_id: resource.project.id }
+          end
+
+          it 'sends resource to the chat' do
+            expect(chat_message).to receive(:save!)
+            expect(Gitlab::Llm::ChatMessage).to receive(:new).with(chat_message_params).and_return(chat_message)
+            expect(Llm::Internal::CompletionService).to receive(:new).with(chat_message, options).and_return(chat)
+            expect(chat).to receive(:execute)
+
+            post_api
+          end
+        end
+
         context 'without resource' do
           let(:params) { { content: content } }
           let(:resource) { current_user }
@@ -291,7 +336,10 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
         end
 
         context 'with additional context' do
-          let(:additional_context) { [{ type: "file", name: "test.py", content: "print('hello world')" }] }
+          let(:additional_context) do
+            [{ category: "file", id: "test.py", content: "print('hello world')", metadata: {} }]
+          end
+
           let(:options) { { additional_context: additional_context } }
 
           it 'sends additional context to the chat' do

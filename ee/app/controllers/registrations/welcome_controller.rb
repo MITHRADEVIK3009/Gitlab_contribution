@@ -8,7 +8,6 @@ module Registrations
     include ::Gitlab::Utils::StrongMemoize
     include ::Onboarding::Redirectable
     include ::Onboarding::SetRedirect
-    include RegistrationsTracking
 
     layout 'minimal'
 
@@ -35,7 +34,7 @@ module Registrations
 
         redirect_to update_success_path
       else
-        track_event('failed_submitting_form')
+        track_event("track_#{onboarding_status.tracking_label}_error", label: 'failed_submitting_form')
 
         render :show
       end
@@ -58,25 +57,22 @@ module Registrations
       # There likely isn't any perf impact, but should we look to memoize in a
       # future step in https://gitlab.com/gitlab-org/gitlab/-/issues/465532?
       params.require(:user)
-            .permit(:role, :setup_for_company, :registration_objective, :onboarding_status_email_opt_in)
-            .merge(onboarding_status_params)
+            .permit(:role, :setup_for_company, :registration_objective)
+            .merge(user_onboarding_status_params)
     end
 
-    def onboarding_status_params
-      status_params = { onboarding_status_email_opt_in: parsed_opt_in }
-
-      return status_params unless onboarding_status.convert_to_automatic_trial?
+    def user_onboarding_status_params
+      return {} unless onboarding_status.convert_to_automatic_trial?
 
       # Now we are in automatic trial and we'll update our status as such, initial_registration_type
       # will be how we know if they weren't a trial originally from here on out.
-      status_params
-        .merge(onboarding_status_registration_type: ::Onboarding::REGISTRATION_TYPE[:trial])
+      { onboarding_status_registration_type: ::Onboarding::REGISTRATION_TYPE[:trial] }
     end
 
     def passed_through_params
       update_params.slice(:role, :registration_objective)
                    .merge(params.permit(:jobs_to_be_done_other))
-                   .merge(glm_tracking_params)
+                   .merge(::Onboarding::Status.glm_tracking_params(params))
     end
 
     def iterable_params
@@ -90,7 +86,7 @@ module Registrations
         opt_in: current_user.onboarding_status_email_opt_in,
         preferred_language: ::Gitlab::I18n.trimmed_language_name(current_user.preferred_language),
         setup_for_company: current_user.setup_for_company
-      }.merge(update_params.slice(:role).to_h.symbolize_keys)
+      }.merge(update_params.slice(:role).to_h)
     end
 
     def update_success_path
@@ -111,7 +107,7 @@ module Registrations
 
       return unless onboarding_status.eligible_for_iterable_trigger?
 
-      ::Onboarding::CreateIterableTriggerWorker.perform_async(iterable_params) # rubocop:disable CodeReuse/Worker
+      ::Onboarding::CreateIterableTriggerWorker.perform_async(iterable_params.stringify_keys) # rubocop:todo CodeReuse/Worker -- this should be moved into a service layer https://gitlab.com/gitlab-org/gitlab/-/issues/465532
     end
 
     def signup_onboarding_path
@@ -124,16 +120,6 @@ module Registrations
       else
         Onboarding::StatusStepUpdateService.new(current_user, new_users_sign_up_group_path).execute[:step_url]
       end
-    end
-
-    def parsed_opt_in
-      # order matters here registration types are treated differently
-      return false if onboarding_status.pre_parsed_email_opt_in?
-      # The below would override DOM setting, but DOM is interwoven with JS to hide the opt in checkbox if
-      # setup for company is toggled, so this is where this is a bit complex to think about
-      return true if onboarding_status.setup_for_company?
-
-      ::Gitlab::Utils.to_boolean(params.dig(:user, :onboarding_status_email_opt_in), default: false)
     end
 
     def track_joining_a_project_event

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ProductAnalytics::MoveFunnelsWorker, feature_category: :product_analytics_data_management do
+RSpec.describe ProductAnalytics::MoveFunnelsWorker, feature_category: :product_analytics do
   let_it_be(:project) { create(:project) }
   let_it_be(:previous_custom_dashboard_project) { create(:project, :repository) }
   let_it_be(:new_custom_dashboard_project) { create(:project, :repository) }
@@ -21,6 +21,20 @@ RSpec.describe ProductAnalytics::MoveFunnelsWorker, feature_category: :product_a
       message: 'Add funnel',
       branch_name: 'master'
     )
+    previous_custom_dashboard_project.repository.create_file(
+      project.creator,
+      '.gitlab/analytics/funnels/funnel_example_invalid_seconds.yml',
+      File.open(Rails.root.join('ee/spec/fixtures/product_analytics/funnel_example_invalid_seconds.yaml')),
+      message: 'Add invalid seconds funnel definition',
+      branch_name: 'master'
+    )
+    previous_custom_dashboard_project.repository.create_file(
+      project.creator,
+      '.gitlab/analytics/funnels/funnel_example_invalid_step.yml',
+      File.open(Rails.root.join('ee/spec/fixtures/product_analytics/funnel_example_invalid_step_name.yaml')),
+      message: 'Add invalid step name funnel definition',
+      branch_name: 'master'
+    )
     new_custom_dashboard_project.repository.create_file(
       project.creator,
       '.gitlab/analytics/funnels/example1.yml',
@@ -28,9 +42,35 @@ RSpec.describe ProductAnalytics::MoveFunnelsWorker, feature_category: :product_a
       message: 'Add funnel',
       branch_name: 'master'
     )
+    new_custom_dashboard_project.repository.create_file(
+      project.creator,
+      '.gitlab/analytics/funnels/funnel_example_invalid_seconds.yml',
+      File.open(Rails.root.join('ee/spec/fixtures/product_analytics/funnel_example_invalid_seconds.yaml')),
+      message: 'Add invalid seconds funnel definition',
+      branch_name: 'master'
+    )
+    new_custom_dashboard_project.repository.create_file(
+      project.creator,
+      '.gitlab/analytics/funnels/funnel_example_invalid_step.yml',
+      File.open(Rails.root.join('ee/spec/fixtures/product_analytics/funnel_example_invalid_step_name.yaml')),
+      message: 'Add invalid step name funnel definition',
+      branch_name: 'master'
+    )
   end
 
   describe "perform" do
+    context "when feature flag is disabled" do
+      before do
+        stub_feature_flags(product_analytics_features: false)
+      end
+
+      it "does not call the configurator" do
+        expect(Gitlab::HTTP).not_to receive(:post)
+
+        described_class.new.perform(project.id, nil, new_custom_dashboard_project.id)
+      end
+    end
+
     context "when previous custom project doesn't exist" do
       it "calls configurator with 'created' funnel" do
         expect(Gitlab::HTTP)
@@ -66,9 +106,11 @@ RSpec.describe ProductAnalytics::MoveFunnelsWorker, feature_category: :product_a
           expect(payload).to match(
             a_hash_including(
               project_ids: ["gitlab_project_#{project.id}"],
-              funnels: [a_hash_including(
-                state: "deleted"
-              )]
+              funnels: [
+                { name: "example1", state: "deleted" },
+                { name: "funnel_example_invalid_seconds", state: "deleted" },
+                { name: "funnel_example_invalid_step", state: "deleted" }
+              ]
             )
           )
         end
@@ -90,11 +132,15 @@ RSpec.describe ProductAnalytics::MoveFunnelsWorker, feature_category: :product_a
           expect(payload).to match(
             a_hash_including(
               project_ids: ["gitlab_project_#{project.id}"],
-              funnels: [a_hash_including(
-                state: "deleted"
-              ), a_hash_including(
-                state: "created"
-              )]
+              funnels: [
+                { name: "example1", state: "deleted" },
+                { name: "funnel_example_invalid_seconds", state: "deleted" },
+                { name: "funnel_example_invalid_step", state: "deleted" },
+                a_hash_including(
+                  name: "example1",
+                  state: "created"
+                )
+              ]
             )
           )
         end

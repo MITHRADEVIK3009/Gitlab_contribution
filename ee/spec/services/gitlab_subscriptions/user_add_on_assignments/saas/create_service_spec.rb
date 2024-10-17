@@ -25,7 +25,7 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignments::Saas::CreateService, f
       }
     end
 
-    shared_examples 'success response' do
+    shared_examples 'success response' do |product_interaction = 'duo_pro_add_on_seat_assigned'|
       it 'creates new records' do
         expect(Gitlab::AppLogger).to receive(:info).with(log_params.merge(message: 'User AddOn assignment created'))
 
@@ -41,17 +41,18 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignments::Saas::CreateService, f
       end
 
       it 'creates an iterable trigger' do
-        expect(::Onboarding::CreateIterableTriggerWorker).to receive(:perform_async).with(
-          hash_including(
-            first_name: user.first_name,
-            last_name: user.last_name,
-            work_email: user.email,
-            namespace_id: namespace.id,
-            product_interaction: "duo_pro_add_on_seat_assigned",
-            preferred_language: 'English',
-            opt_in: user.onboarding_status_email_opt_in
-          )
-        )
+        params = {
+          first_name: user.first_name,
+          last_name: user.last_name,
+          work_email: user.email,
+          namespace_id: namespace.id,
+          product_interaction: product_interaction,
+          existing_plan: namespace.actual_plan_name,
+          preferred_language: 'English',
+          opt_in: user.onboarding_status_email_opt_in
+        }.stringify_keys
+
+        expect(::Onboarding::CreateIterableTriggerWorker).to receive(:perform_async).with(params)
 
         subject
       end
@@ -183,7 +184,7 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignments::Saas::CreateService, f
 
         subject(:response) { service_instance.execute }
 
-        it 'handes the error correctly' do
+        it 'handles the error correctly' do
           # fill up the available seats
           create(:gitlab_subscription_user_add_on_assignment, add_on_purchase: add_on_purchase)
 
@@ -213,7 +214,7 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignments::Saas::CreateService, f
       let(:add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
       let(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, namespace: namespace, add_on: add_on) }
 
-      it_behaves_like 'success response'
+      it_behaves_like 'success response', 'duo_enterprise_add_on_seat_assigned'
     end
   end
 end

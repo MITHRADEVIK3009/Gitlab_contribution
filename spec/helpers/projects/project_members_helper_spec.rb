@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::ProjectMembersHelper do
+RSpec.describe Projects::ProjectMembersHelper, feature_category: :groups_and_projects do
   include MembersPresentation
 
   let_it_be(:current_user) { create(:user) }
@@ -32,7 +32,7 @@ RSpec.describe Projects::ProjectMembersHelper do
             access_requests: present_members(access_requests),
             include_relations: [:inherited, :direct],
             search: nil,
-            pending_members: []
+            pending_members_count: []
           )
         )
       end
@@ -142,7 +142,7 @@ RSpec.describe Projects::ProjectMembersHelper do
                 access_requests: present_members(access_requests),
                 include_relations: include_relations,
                 search: nil,
-                pending_members: []
+                pending_members_count: []
               )
             )
           end

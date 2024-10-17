@@ -2,7 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe '1_settings' do
+RSpec.describe '1_settings', feature_category: :shared do
+  it 'settings do not change after reload' do
+    original_settings = Settings.to_h
+
+    load_settings
+
+    new_settings = Settings.to_h
+
+    # Gitlab::Pages::Settings is a SimpleDelegator, so each time the settings
+    # are reloaded a new SimpleDelegator wraps the original object. Convert
+    # the settings to a Hash to ensure the comparison works.
+    [new_settings, original_settings].each do |settings|
+      settings['pages'] = settings['pages'].to_h
+    end
+    expect(new_settings).to eq(original_settings)
+  end
+
   context 'cron jobs' do
     subject(:cron_jobs) { Settings.cron_jobs }
 
@@ -63,6 +79,8 @@ RSpec.describe '1_settings' do
       Settings.duo_workflow = config
     end
 
+    let(:config) { {} }
+
     context 'when service_url is set' do
       let(:config) do
         {
@@ -103,9 +121,21 @@ RSpec.describe '1_settings' do
         expect(Settings.duo_workflow.secure).to eq(false)
       end
     end
+
+    it 'reads executor details from DUO_WORKFLOW_EXECUTOR_VERSION file' do
+      version = Rails.root.join('DUO_WORKFLOW_EXECUTOR_VERSION').read.chomp
+
+      load_settings
+
+      expect(Settings.duo_workflow.executor_binary_url).to eq("https://gitlab.com/api/v4/projects/58711783/packages/generic/duo-workflow-executor/#{version}/duo-workflow-executor.tar.gz")
+      expect(Settings.duo_workflow.executor_version).to eq(version)
+    end
   end
 
   def load_settings
+    # Avoid wrapping Gitlab::Pages::Settings again
+    Settings.pages = Settings.pages.__getobj__
+
     load Rails.root.join('config/initializers/1_settings.rb')
   end
 end

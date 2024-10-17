@@ -96,6 +96,7 @@ module GitlabSubscriptions
       commit_committer_name_check
       compliance_framework
       custom_compliance_frameworks
+      custom_fields
       custom_file_templates
       custom_project_templates
       cycle_analytics_for_groups
@@ -175,11 +176,13 @@ module GitlabSubscriptions
       group_saved_replies
       requested_changes_block_merge_request
       project_saved_replies
+      default_roles_assignees
     ].freeze
 
     ULTIMATE_FEATURES = %i[
       ai_config_chat
       ai_features
+      ai_workflows
       glab_ask_git_command
       ai_agents
       ai_review_mr
@@ -187,6 +190,7 @@ module GitlabSubscriptions
       api_fuzzing
       auto_rollback
       breach_and_attack_simulation
+      cluster_receptive_agents
       cluster_image_scanning
       external_status_checks
       combined_project_analytics_dashboards
@@ -212,6 +216,9 @@ module GitlabSubscriptions
       group_ci_cd_analytics
       group_level_compliance_adherence_report
       group_level_compliance_violations_report
+      project_level_compliance_dashboard
+      project_level_compliance_adherence_report
+      project_level_compliance_violations_report
       group_level_analytics_dashboard
       incident_management
       inline_codequality
@@ -264,6 +271,8 @@ module GitlabSubscriptions
       unique_project_download_limit
       vulnerability_finding_signatures
       container_scanning_for_registry
+      security_exclusions
+      security_scans_api
     ].freeze
 
     STARTER_FEATURES_WITH_USAGE_PING = %i[

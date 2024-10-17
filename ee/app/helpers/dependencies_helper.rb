@@ -23,6 +23,7 @@ module DependenciesHelper
       locations_endpoint: locations_group_dependencies_path(group),
       export_endpoint: expose_path(api_v4_groups_dependency_list_exports_path(id: group.id)),
       vulnerabilities_endpoint: expose_path(api_v4_occurrences_vulnerabilities_path),
+      group_full_path: group.full_path,
       below_group_limit: below_group_limit.to_s
     })
   end
@@ -44,8 +45,8 @@ module DependenciesHelper
 
   def shared_dependencies_data
     {
-      documentation_path: help_page_path('user/application_security/dependency_list/index'),
-      empty_state_svg_path: image_path('illustrations/Dependency-list-empty-state.svg')
+      documentation_path: help_page_path('user/application_security/dependency_list/index.md'),
+      empty_state_svg_path: image_path('illustrations/empty-state/empty-radar-md.svg')
     }
   end
 

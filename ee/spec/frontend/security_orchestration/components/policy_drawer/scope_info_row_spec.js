@@ -10,18 +10,20 @@ import GroupsToggleList from 'ee/security_orchestration/components/policy_drawer
 import ScopeDefaultLabel from 'ee/security_orchestration/components/scope_default_label.vue';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
+import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import { mockLinkedSppItemsResponse } from 'ee_jest/security_orchestration/mocks/mock_apollo';
 
 describe('ScopeInfoRow', () => {
   let wrapper;
   let requestHandler;
 
+  const items = [{ id: 1 }, { id: 2 }];
+
   const createMockApolloProvider = (handler) => {
     Vue.use(VueApollo);
     requestHandler = handler;
 
-    return createMockApollo([[getSppLinkedProjectsNamespaces, requestHandler]]);
+    return createMockApollo([[getSppLinkedProjectsGroups, requestHandler]]);
   };
 
   const createComponent = ({
@@ -130,8 +132,6 @@ describe('ScopeInfoRow', () => {
     });
 
     describe('group scope', () => {
-      const items = [{ id: 1 }, { id: 2 }];
-
       it('does not render group scope when ff is off', () => {
         createComponent({
           propsData: {
@@ -163,6 +163,7 @@ describe('ScopeInfoRow', () => {
         });
 
         expect(findGroupsToggleList().exists()).toBe(true);
+        expect(findGroupsToggleList().props('isLink')).toBe(true);
         expect(findGroupsToggleList().props('groups')).toEqual(items);
         expect(findGroupsToggleList().props('projects')).toEqual([]);
       });
@@ -225,7 +226,9 @@ describe('ScopeInfoRow', () => {
       });
 
       expect(findLoader().exists()).toBe(true);
-      expect(requestHandler).toHaveBeenCalledWith({ fullPath: 'gitlab-org' });
+      expect(requestHandler).toHaveBeenCalledWith({
+        fullPath: 'gitlab-org',
+      });
     });
 
     it('should not check linked items on group level', async () => {
@@ -249,6 +252,65 @@ describe('ScopeInfoRow', () => {
       expect(findPolicyScopeProjectText().text()).toBe(
         'This policy is applied to current project.',
       );
+    });
+
+    it('does not render group scope when groups and project exceptions are provided on project level', () => {
+      createComponent({
+        propsData: {
+          policyScope: {
+            includingGroups: {
+              nodes: items,
+            },
+            excludingProjects: {
+              nodes: items,
+            },
+          },
+        },
+        provide: {
+          namespaceType: NAMESPACE_TYPES.PROJECT,
+          glFeatures: {
+            policyGroupScopeProject: true,
+          },
+        },
+      });
+
+      expect(findGroupsToggleList().exists()).toBe(false);
+    });
+
+    it('renders group scope when groups and project exceptions are provided on project level', async () => {
+      createComponent({
+        handler: mockLinkedSppItemsResponse({
+          projects: [
+            { id: '1', name: 'name1', fullPath: 'fullPath1' },
+            { id: '2', name: 'name2', fullPath: 'fullPath2' },
+          ],
+          groups: [
+            { id: '1', name: 'name1', fullPath: 'fullPath1' },
+            { id: '2', name: 'name2', fullPath: 'fullPath2' },
+          ],
+        }),
+        propsData: {
+          policyScope: {
+            includingGroups: {
+              nodes: items,
+            },
+            excludingProjects: {
+              nodes: items,
+            },
+          },
+        },
+        provide: {
+          namespaceType: NAMESPACE_TYPES.PROJECT,
+          glFeatures: {
+            policyGroupScopeProject: true,
+          },
+        },
+      });
+
+      await waitForPromises();
+      expect(findGroupsToggleList().exists()).toBe(true);
+      expect(findGroupsToggleList().props('groups')).toEqual(items);
+      expect(findGroupsToggleList().props('projects')).toEqual(items);
     });
   });
 });

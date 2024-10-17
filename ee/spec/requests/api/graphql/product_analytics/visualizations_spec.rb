@@ -3,7 +3,7 @@
 require 'spec_helper'
 require 'rspec-parameterized'
 
-RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_category: :product_analytics_visualization do
+RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_category: :product_analytics do
   include GraphqlHelpers
 
   let_it_be(:user) { create(:user) }
@@ -58,13 +58,17 @@ RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_
 
       before do
         allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(true)
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?)
+                      .with(user, :read_ai_analytics, anything)
+                      .and_return(true)
       end
 
       where(:node_idx, :panel_type, :panel_title) do
-        0 | 'SingleStat' | 'Duo seats: Assigned and used'
-        1 | 'SingleStat' | 'Code Suggestions: Unique users'
-        2 | 'SingleStat' | 'Code Suggestions: Acceptance rate'
-        3 | 'AiImpactTable' | 'Metric trends for %{namespaceType}: %{namespaceName}'
+        0 | 'SingleStat' | 'Code Suggestions: Unique users'
+        1 | 'SingleStat' | 'Code Suggestions: Acceptance rate'
+        2 | 'SingleStat' | 'Duo Chat: Unique users'
+        3 | 'AiImpactTable' | 'Lifecycle metrics: %{namespaceName} (%{namespaceType})'
       end
 
       with_them do

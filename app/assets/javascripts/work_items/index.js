@@ -11,6 +11,7 @@ import { injectVueAppBreadcrumbs } from '~/lib/utils/breadcrumbs';
 import { apolloProvider } from '~/graphql_shared/issuable_client';
 import App from './components/app.vue';
 import WorkItemBreadcrumb from './components/work_item_breadcrumb.vue';
+import activeDiscussionQuery from './components/design_management/graphql/client/active_design_discussion.query.graphql';
 import { createRouter } from './router';
 
 Vue.use(VueApollo);
@@ -59,11 +60,37 @@ export const initWorkItemsRoot = ({ workItemType, workspaceType } = {}) => {
 
   const isGroup = workspaceType === WORKSPACE_GROUP;
   const router = createRouter({ fullPath, workItemType, workspaceType, defaultBranch, isGroup });
+  let listPath = issuesListPath;
 
-  if (isGroup)
-    injectVueAppBreadcrumbs(router, WorkItemBreadcrumb, apolloProvider, {
-      workItemType: listWorkItemType,
-    });
+  const breadcrumbParams = { workItemType: listWorkItemType, isGroup };
+
+  if (isGroup) {
+    listPath = epicsListPath;
+    breadcrumbParams.listPath = epicsListPath;
+  } else {
+    breadcrumbParams.listPath = issuesListPath;
+  }
+
+  injectVueAppBreadcrumbs(router, WorkItemBreadcrumb, apolloProvider, breadcrumbParams);
+
+  apolloProvider.clients.defaultClient.cache.writeQuery({
+    query: activeDiscussionQuery,
+    data: {
+      activeDesignDiscussion: {
+        __typename: 'ActiveDesignDiscussion',
+        id: null,
+        source: null,
+      },
+    },
+  });
+
+  if (workItemType === 'issue' && gon.features.workItemsViewPreference && !isGroup) {
+    import(/* webpackChunkName: 'work_items_feedback' */ '~/work_items_feedback')
+      .then(({ initWorkItemsFeedback }) => {
+        initWorkItemsFeedback();
+      })
+      .catch({});
+  }
 
   return new Vue({
     el,
@@ -78,8 +105,7 @@ export const initWorkItemsRoot = ({ workItemType, workspaceType } = {}) => {
       hasOkrsFeature: parseBoolean(hasOkrsFeature),
       hasSubepicsFeature: parseBoolean(hasSubepicsFeature),
       hasScopedLabelsFeature: parseBoolean(hasScopedLabelsFeature),
-      // TODO: remove `epicsListPath` with https://gitlab.com/gitlab-org/gitlab/-/issues/473073
-      issuesListPath: epicsListPath || issuesListPath,
+      issuesListPath: listPath,
       labelsManagePath,
       registerPath,
       signInPath,

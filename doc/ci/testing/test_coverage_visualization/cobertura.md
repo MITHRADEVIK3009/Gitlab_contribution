@@ -37,8 +37,8 @@ of times the line was checked by tests.
 
 Uploading a test coverage report does not enable:
 
-- [Test coverage results in merge requests](../code_coverage.md#view-code-coverage-results-in-the-merge-request).
-- [Code coverage history](../code_coverage.md#view-history-of-project-code-coverage).
+- [Test coverage results in merge requests](../code_coverage.md#code-coverage-results-in-merge-requests).
+- [Code coverage history](../code_coverage.md#view-code-coverage-history).
 
 You must configure these separately.
 
@@ -55,6 +55,8 @@ The visualization only displays after the pipeline is complete. If the pipeline 
 a [blocking manual job](../../jobs/job_control.md#types-of-manual-jobs), the
 pipeline waits for the manual job before continuing and is not considered complete.
 The visualization cannot be displayed if the blocking manual job did not run.
+
+If the job generates multiple reports, [use a wildcard in the artifact path](index.md#how-test-coverage-visualization-works)
 
 ### Automatic class path correction
 

@@ -28,44 +28,50 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
       subject { menu.renderable_items.find { |e| e.item_id == item_id } }
 
       describe 'Roles and permissions menu', feature_category: :user_management do
+        using RSpec::Parameterized::TableSyntax
+
         let(:item_id) { :roles_and_permissions }
 
-        context 'when custom_roles feature is licensed' do
-          before do
-            stub_licensed_features(custom_roles: true)
-            stub_saas_features(gitlab_com_subscriptions: true)
-          end
+        where(license: [:custom_roles, :default_roles_assignees])
 
-          it { is_expected.to be_present }
-
-          context 'when it is not a root group' do
-            let_it_be_with_refind(:subgroup) do
-              create(:group, :private, parent: group).tap do |g|
-                g.add_owner(owner)
-              end
-            end
-
-            let(:container) { subgroup }
-
-            it { is_expected.not_to be_present }
-          end
-
-          context 'when on self-managed' do
+        with_them do
+          context 'when feature is licensed' do
             before do
-              stub_saas_features(gitlab_com_subscriptions: false)
+              stub_licensed_features(license => true)
+              stub_saas_features(gitlab_com_subscriptions: true)
+            end
+
+            it { is_expected.to be_present }
+
+            context 'when it is not a root group' do
+              let_it_be_with_refind(:subgroup) do
+                create(:group, :private, parent: group).tap do |g|
+                  g.add_owner(owner)
+                end
+              end
+
+              let(:container) { subgroup }
+
+              it { is_expected.not_to be_present }
+            end
+
+            context 'when on self-managed' do
+              before do
+                stub_saas_features(gitlab_com_subscriptions: false)
+              end
+
+              it { is_expected.not_to be_present }
+            end
+          end
+
+          context 'when feature is not licensed' do
+            before do
+              stub_licensed_features(license => false)
+              stub_saas_features(gitlab_com_subscriptions: true)
             end
 
             it { is_expected.not_to be_present }
           end
-        end
-
-        context 'when custom_roles feature is not licensed' do
-          before do
-            stub_licensed_features(custom_roles: false)
-            stub_saas_features(gitlab_com_subscriptions: true)
-          end
-
-          it { is_expected.not_to be_present }
         end
       end
 
@@ -213,7 +219,7 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
       end
 
       describe 'GitLab Duo menu' do
-        let(:item_id) { :gitlab_duo_usage }
+        let(:item_id) { :gitlab_duo_settings }
 
         before do
           stub_saas_features(gitlab_com_subscriptions: true)
@@ -287,27 +293,17 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
       describe 'Workspaces menu item' do
         let(:item_id) { :workspaces_settings }
 
-        context 'when remote_development_namespace_agent_authorization feature flag is enabled' do
-          context 'when workspaces feature is available' do
-            before do
-              stub_licensed_features(remote_development: true)
-            end
-
-            it { is_expected.to be_present }
+        context 'when workspaces feature is available' do
+          before do
+            stub_licensed_features(remote_development: true)
           end
 
-          context 'when workspaces feature is not available' do
-            before do
-              stub_licensed_features(remote_development: false)
-            end
-
-            it { is_expected.not_to be_present }
-          end
+          it { is_expected.to be_present }
         end
 
-        context 'when remote_development_namespace_agent_authorization feature flag is disabled' do
+        context 'when workspaces feature is not available' do
           before do
-            stub_feature_flags(remote_development_namespace_agent_authorization: false)
+            stub_licensed_features(remote_development: false)
           end
 
           it { is_expected.not_to be_present }
@@ -343,33 +339,6 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
         it 'does not show any other menu items' do
           expect(menu.renderable_items.length).to equal(1)
         end
-      end
-
-      describe 'Workspaces menu item' do
-        let(:item_id) { :workspaces_settings }
-
-        before do
-          stub_licensed_features(remote_development: true)
-        end
-
-        it { is_expected.not_to be_present }
-      end
-    end
-
-    context 'for maintainer user' do
-      let(:user) { maintainer }
-
-      subject { menu.renderable_items.find { |e| e.item_id == item_id } }
-
-      describe 'Workspaces menu item' do
-        let(:item_id) { :workspaces_settings }
-
-        before do
-          stub_feature_flags(remote_development_namespace_agent_authorization: true)
-          stub_licensed_features(remote_development: true)
-        end
-
-        it { is_expected.to be_present }
       end
     end
 

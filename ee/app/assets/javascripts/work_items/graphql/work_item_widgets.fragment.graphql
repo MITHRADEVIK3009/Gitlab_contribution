@@ -53,6 +53,7 @@ fragment WorkItemWidgets on WorkItemWidget {
   ... on WorkItemWidgetWeight {
     weight
     rolledUpWeight
+    rolledUpCompletedWeight
     widgetDefinition {
       editable
       rollUp
@@ -65,6 +66,17 @@ fragment WorkItemWidgets on WorkItemWidget {
   ... on WorkItemWidgetHierarchy {
     hasChildren
     hasParent
+    rolledUpCountsByType {
+      countsByState {
+        all
+        closed
+      }
+      workItemType {
+        id
+        name
+        iconName
+      }
+    }
     parent {
       id
       iid
@@ -104,6 +116,10 @@ fragment WorkItemWidgets on WorkItemWidget {
   }
   ... on WorkItemWidgetHealthStatus {
     healthStatus
+    rolledUpHealthStatus {
+      count
+      healthStatus
+    }
   }
   ... on WorkItemWidgetNotifications {
     subscribed
@@ -124,6 +140,15 @@ fragment WorkItemWidgets on WorkItemWidget {
   ... on WorkItemWidgetDevelopment {
     type
     willAutoCloseByMergeRequest
+    featureFlags {
+      nodes {
+        id
+        active
+        name
+        path
+        reference
+      }
+    }
     closingMergeRequests {
       nodes {
         fromMrDescription
@@ -150,6 +175,15 @@ fragment WorkItemWidgets on WorkItemWidget {
             }
           }
         }
+      }
+    }
+  }
+
+  ... on WorkItemWidgetLinkedItems {
+    linkedItems {
+      nodes {
+        linkId
+        linkType
       }
     }
   }

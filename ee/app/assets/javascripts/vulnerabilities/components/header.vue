@@ -1,7 +1,6 @@
 <script>
 import { GlLoadingIcon, GlTooltipDirective as GlTooltip } from '@gitlab/ui';
 import { v4 as uuidv4 } from 'uuid';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
 import { sendDuoChatCommand } from 'ee/ai/utils';
 import vulnerabilityStateMutations from 'ee/security_dashboard/graphql/mutate_vulnerability_state';
@@ -14,18 +13,15 @@ import { convertObjectPropsToSnakeCase } from '~/lib/utils/common_utils';
 import download from '~/lib/utils/downloader';
 import { visitUrl } from '~/lib/utils/url_utility';
 import UsersCache from '~/lib/utils/users_cache';
-import { __, s__ } from '~/locale';
+import { s__ } from '~/locale';
 import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completion_response.subscription.graphql';
 import aiResolveVulnerability from '../graphql/ai_resolve_vulnerability.mutation.graphql';
-import {
-  VULNERABILITY_STATE_OBJECTS,
-  FEEDBACK_TYPES,
-  CREATE_MR_ACTION,
-  DOWNLOAD_PATCH_ACTION,
-} from '../constants';
+import { VULNERABILITY_STATE_OBJECTS, FEEDBACK_TYPES } from '../constants';
 import { normalizeGraphQLVulnerability, normalizeGraphQLLastStateTransition } from '../helpers';
 import ResolutionAlert from './resolution_alert.vue';
 import StatusDescription from './status_description.vue';
+import VulnerabilityActionsDropdown from './vulnerability_actions_dropdown.vue';
+import VulnerabilityStateDropdown from './vulnerability_state_dropdown.vue';
 
 export const CREATE_MR_AI_ACTION = {
   name: s__('ciReport|Resolve with merge request'),
@@ -45,14 +41,6 @@ export const EXPLAIN_VULNERABILITY_AI_ACTION = {
   category: 'primary',
 };
 
-export const CREATE_MR_AI_ACTION_DEPRECATED = {
-  ...CREATE_MR_AI_ACTION,
-  badge: __('Experiment'),
-  tooltip: s__(
-    'AI|This is an experiment feature that uses AI to provide recommendations for resolving this vulnerability. Use this feature with caution.',
-  ),
-};
-
 export const CLIENT_SUBSCRIPTION_ID = uuidv4();
 
 export default {
@@ -62,14 +50,13 @@ export default {
     StatusBadge,
     ResolutionAlert,
     StatusDescription,
-    VulnerabilityStateDropdown: () => import('./vulnerability_state_dropdown.vue'),
-    VulnerabilityActionsDropdown: () => import('./vulnerability_actions_dropdown.vue'),
-    SplitButton: () => import('ee/vue_shared/security_reports/components/split_button.vue'),
+    VulnerabilityStateDropdown,
+    VulnerabilityActionsDropdown,
   },
   directives: {
     GlTooltip,
   },
-  mixins: [glFeatureFlagsMixin(), glAbilitiesMixin()],
+  mixins: [glAbilitiesMixin()],
   props: {
     vulnerability: {
       type: Object,
@@ -86,27 +73,6 @@ export default {
     };
   },
   computed: {
-    actionButtons() {
-      const buttons = [];
-
-      if (this.canCreateMergeRequest) {
-        buttons.push(CREATE_MR_ACTION);
-      }
-
-      if (this.canDownloadPatch) {
-        buttons.push(DOWNLOAD_PATCH_ACTION);
-      }
-
-      if (this.glAbilities.resolveVulnerabilityWithAi) {
-        buttons.push(CREATE_MR_AI_ACTION_DEPRECATED);
-      }
-
-      if (this.glAbilities.explainVulnerabilityWithAi) {
-        buttons.push(EXPLAIN_VULNERABILITY_AI_ACTION);
-      }
-
-      return buttons;
-    },
     canDownloadPatch() {
       return (
         this.vulnerability.state !== VULNERABILITY_STATE_OBJECTS.resolved.state &&
@@ -125,6 +91,16 @@ export default {
     },
     canCreateMergeRequest() {
       return !this.mergeRequest && this.vulnerability.createMrUrl && this.hasRemediation;
+    },
+    canResolveWithAi() {
+      return (
+        this.glAbilities.resolveVulnerabilityWithAi && this.vulnerability.aiResolutionAvailable
+      );
+    },
+    canExplainWithAi() {
+      return (
+        this.glAbilities.explainVulnerabilityWithAi && this.vulnerability.aiExplanationAvailable
+      );
     },
     showResolutionAlert() {
       return (
@@ -169,15 +145,9 @@ export default {
       },
     },
   },
-  mounted() {
-    this.adjustHeaderHeight();
-    window.addEventListener('resize', this.adjustHeaderHeight);
-  },
-  beforeDestroy() {
-    window.removeEventListener('resize', this.adjustHeaderHeight);
-  },
   apollo: {
     $subscribe: {
+      // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
       aiCompletionResponse: {
         query: aiResponseSubscription,
         skip: true, // We manually start and stop the subscription.
@@ -325,19 +295,12 @@ export default {
       this.isProcessingAction = false;
       this.errorAlert = createAlert({ message: error });
     },
-    adjustHeaderHeight() {
-      const headerRef = this.$refs.vulnerabilityHeader;
-      if (headerRef) {
-        const headerHeight = headerRef.offsetHeight;
-        this.$emit('header-height-updated', headerHeight);
-      }
-    },
   },
 };
 </script>
 
 <template>
-  <div ref="vulnerabilityHeader" data-testid="vulnerability-header">
+  <div data-testid="vulnerability-header">
     <resolution-alert
       v-if="showResolutionAlert"
       :vulnerability-id="vulnerability.id"
@@ -368,23 +331,13 @@ export default {
           :disabled="disabledChangeState"
           @change="changeVulnerabilityState"
         />
-        <split-button
-          v-if="!glFeatures.vulnerabilityResolutionGa && actionButtons.length"
-          :buttons="actionButtons"
-          :loading="isProcessingAction"
-          @create-merge-request="createMergeRequest"
-          @download-patch="downloadPatch"
-          @start-subscription="startSubscription"
-          @explain-vulnerability="explainVulnerability"
-        />
         <vulnerability-actions-dropdown
-          v-if="glFeatures.vulnerabilityResolutionGa"
           :loading="isProcessingAction"
           :show-download-patch="canDownloadPatch"
           :show-create-merge-request="canCreateMergeRequest"
-          :show-resolve-with-ai="glAbilities.resolveVulnerabilityWithAi"
-          :show-explain-with-ai="glAbilities.explainVulnerabilityWithAi"
-          :ai-resolution-available="vulnerability.aiResolutionAvailable"
+          :show-resolve-with-ai="canResolveWithAi"
+          :show-explain-with-ai="canExplainWithAi"
+          :ai-resolution-enabled="vulnerability.aiResolutionEnabled"
           @create-merge-request="createMergeRequest"
           @download-patch="downloadPatch"
           @explain-vulnerability="explainVulnerability"

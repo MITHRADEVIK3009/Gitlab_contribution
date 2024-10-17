@@ -95,7 +95,7 @@ module Security
           .with_report_types(scan_type)
           .with_states(:detected)
           .resolved_on_default_branch
-          .for_projects(project_id)
+          .by_projects(::Project.non_archived.id_in(project_id).pluck_primary_key)
           .order_detected_at_desc
       end
 

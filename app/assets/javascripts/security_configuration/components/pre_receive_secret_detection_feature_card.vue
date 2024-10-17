@@ -1,8 +1,17 @@
 <script>
-import { GlCard, GlIcon, GlLink, GlPopover, GlToggle, GlAlert } from '@gitlab/ui';
+import {
+  GlCard,
+  GlIcon,
+  GlLink,
+  GlPopover,
+  GlToggle,
+  GlAlert,
+  GlButton,
+  GlTooltipDirective,
+} from '@gitlab/ui';
 import ProjectSetPreReceiveSecretDetection from '~/security_configuration/graphql/set_pre_receive_secret_detection.graphql';
-import BetaBadge from '~/vue_shared/components/badges/beta_badge.vue';
 import { __, s__ } from '~/locale';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
 export default {
   name: 'PreReceiveSecretDetectionFeatureCard',
@@ -13,13 +22,18 @@ export default {
     GlPopover,
     GlToggle,
     GlAlert,
-    BetaBadge,
+    GlButton,
   },
+  directives: {
+    GlTooltip: GlTooltipDirective,
+  },
+  mixins: [glFeatureFlagMixin()],
   inject: [
     'preReceiveSecretDetectionAvailable',
     'preReceiveSecretDetectionEnabled',
     'userIsProjectAdmin',
     'projectFullPath',
+    'secretDetectionConfigurationPath',
   ],
   props: {
     feature: {
@@ -55,10 +69,6 @@ export default {
         'gl-shrink-0': true,
         'gl-text-gray-500': !enabled,
         'gl-text-green-500': enabled,
-        'gl-w-full': true,
-        'gl-justify-between': true,
-        'gl-flex': true,
-        'gl-mb-4': true,
       };
     },
     isToggleDisabled() {
@@ -75,6 +85,9 @@ export default {
         return this.$options.i18n.accessLevelTooltipDescription;
       }
       return '';
+    },
+    showSettingsButton() {
+      return this.glFeatures.secretDetectionProjectLevelExclusions;
     },
   },
   methods: {
@@ -120,7 +133,7 @@ export default {
     notEnabled: s__('SecurityConfiguration|Not enabled'),
     availableWith: s__('SecurityConfiguration|Available with Ultimate'),
     learnMore: __('Learn more'),
-    tooltipTitle: s__('SecretDetection|Feature not available'),
+    tooltipTitle: s__('SecretDetection|Action unavailable'),
     tooltipDescription: s__(
       'SecretDetection|This feature has been disabled at the instance level. Please reach out to your instance administrator to request activation.',
     ),
@@ -129,13 +142,14 @@ export default {
     ),
     toastMessageEnabled: s__('SecretDetection|Secret push protection is enabled'),
     toastMessageDisabled: s__('SecretDetection|Secret push protection is disabled'),
+    settingsButtonTooltip: s__('SecretDetection|Configure Secret Detection'),
   },
 };
 </script>
 
 <template>
   <gl-card :class="cardClasses">
-    <div class="gl-flex gl-flex-col-reverse gl-items-baseline">
+    <div class="gl-flex gl-items-baseline">
       <h3 class="gl-m-0 gl-mr-3 gl-text-lg">
         {{ feature.name }}
         <gl-icon v-if="showLock" id="lockIcon" name="lock" class="gl-mb-1" />
@@ -152,8 +166,6 @@ export default {
         data-testid="feature-status"
         :data-qa-feature="`${feature.type}_${enabled}_status`"
       >
-        <beta-badge size="sm" />
-
         <template v-if="enabled">
           <span>
             <gl-icon name="check-circle-filled" />
@@ -184,14 +196,23 @@ export default {
         @dismiss="isAlertDismissed = true"
         >{{ errorMessage }}</gl-alert
       >
-      <gl-toggle
-        class="gl-mt-5"
-        :disabled="isToggleDisabled"
-        :value="toggleValue"
-        :label="s__('SecurityConfiguration|Toggle secret push protection')"
-        label-position="hidden"
-        @change="togglePreReceiveSecretDetection"
-      />
+      <div class="gl-mt-5 gl-flex gl-justify-between">
+        <gl-toggle
+          class="gl-mt-2"
+          :disabled="isToggleDisabled"
+          :value="toggleValue"
+          :label="s__('SecurityConfiguration|Toggle secret push protection')"
+          label-position="hidden"
+          @change="togglePreReceiveSecretDetection"
+        />
+        <gl-button
+          v-if="showSettingsButton"
+          v-gl-tooltip.left.viewport="$options.i18n.settingsButtonTooltip"
+          icon="settings"
+          category="secondary"
+          :href="secretDetectionConfigurationPath"
+        />
+      </div>
     </template>
   </gl-card>
 </template>

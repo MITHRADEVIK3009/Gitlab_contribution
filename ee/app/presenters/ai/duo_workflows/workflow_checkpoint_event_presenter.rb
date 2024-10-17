@@ -12,6 +12,14 @@ module Ai
       def parent_timestamp
         Time.parse(event.parent_ts) if event.parent_ts
       end
+
+      def workflow_status
+        event.workflow.status
+      end
+
+      def workflow_goal
+        event.workflow.goal
+      end
     end
   end
 end

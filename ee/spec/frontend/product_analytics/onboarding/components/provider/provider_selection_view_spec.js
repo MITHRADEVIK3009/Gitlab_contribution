@@ -63,7 +63,6 @@ describe('ProviderSelectionView', () => {
       provide: {
         analyticsSettingsPath: '/settings/analytics',
         canSelectGitlabManagedProvider: true,
-        chartEmptyStateIllustrationPath: '/path/to/illustration.svg',
         namespaceFullPath: 'group/project',
         projectLevelAnalyticsProviderSettings: {},
         ...provide,
@@ -97,7 +96,7 @@ describe('ProviderSelectionView', () => {
 
       it('renders the help link', () => {
         expect(findHelpLink().attributes('href')).toBe(
-          '/help/user/product_analytics/index#onboard-a-gitlab-project',
+          '/help/operations/product_analytics/index#onboard-a-gitlab-project',
         );
       });
     });

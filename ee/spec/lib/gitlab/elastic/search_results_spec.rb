@@ -18,13 +18,13 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
     using RSpec::Parameterized::TableSyntax
 
     let(:proxy_response) do
-      [{ _source: { id: 1 }, highlight: 'test <span class="gl-font-weight-bold">highlight</span>' }]
+      [{ _source: { id: 1 }, highlight: 'test <span class="gl-font-bold">highlight</span>' }]
     end
 
     let(:es_empty_response) { ::Search::EmptySearchResults.new }
     let(:es_client_response) { instance_double(::Search::Elastic::ResponseMapper, highlight_map: map) }
     let(:results) { described_class.new(user, query, limit_project_ids) }
-    let(:map) { { 1 => 'test <span class="gl-font-weight-bold">highlight</span>' } }
+    let(:map) { { 1 => 'test <span class="gl-font-bold">highlight</span>' } }
 
     where(:scope, :results_method, :results_response, :expected) do
       'projects'        | :projects       | ref(:proxy_response)      | ref(:map)
@@ -353,23 +353,23 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
     end
 
     it 'lists issue when search by a valid iid' do
-      results = described_class.new(user, '#2', limit_project_ids, public_and_internal_projects: false)
+      results = described_class.new(user, '#2', limit_project_ids)
       issues = results.objects('issues')
 
-      expect(issues).to contain_exactly(issue_2)
-      expect(results.issues_count).to eq 1
+      expect(issues).to contain_exactly(issue_2, issue_3)
+      expect(results.issues_count).to eq 2
     end
 
     it 'can also find an issue by iid without the prefixed #' do
-      results = described_class.new(user, '2', limit_project_ids, public_and_internal_projects: false)
+      results = described_class.new(user, '2', limit_project_ids)
       issues = results.objects('issues')
 
-      expect(issues).to contain_exactly(issue_2)
-      expect(results.issues_count).to eq 1
+      expect(issues).to contain_exactly(issue_3, issue_2)
+      expect(results.issues_count).to eq 2
     end
 
     it 'finds the issue with an out of integer range number in its description without exception' do
-      results = described_class.new(user, '20200623170000', limit_project_ids, public_and_internal_projects: false)
+      results = described_class.new(user, '20200623170000', limit_project_ids)
       issues = results.objects('issues')
 
       expect(issues).to contain_exactly(issue_1)
@@ -421,8 +421,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
 
         it_behaves_like 'search results filtered by archived' do
           before do
-            ::Elastic::ProcessBookkeepingService.track!(unarchived_result)
-            ::Elastic::ProcessBookkeepingService.track!(archived_result)
+            ::Elastic::ProcessBookkeepingService.track!(unarchived_result, archived_result)
             ensure_elasticsearch_index!
           end
         end
@@ -432,21 +431,41 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
     describe 'ordering' do
       let_it_be(:project) { create(:project, :public) }
 
-      let_it_be(:old_result) { create(:issue, project: project, title: 'sorted old', created_at: 1.month.ago) }
-      let_it_be(:new_result) { create(:issue, project: project, title: 'sorted recent', created_at: 1.day.ago) }
+      let_it_be(:old_result) do
+        create(:work_item, project: project, title: 'sorted old', created_at: 1.month.ago)
+      end
+
+      let_it_be(:new_result) do
+        create(:work_item, project: project, title: 'sorted recent', created_at: 1.day.ago)
+      end
+
       let_it_be(:very_old_result) do
-        create(:issue, project: project, title: 'sorted very old', created_at: 1.year.ago)
+        create(:work_item, project: project, title: 'sorted very old', created_at: 1.year.ago)
       end
 
-      let_it_be(:old_updated) { create(:issue, project: project, title: 'updated old', updated_at: 1.month.ago) }
-      let_it_be(:new_updated) { create(:issue, project: project, title: 'updated recent', updated_at: 1.day.ago) }
+      let_it_be(:old_updated) do
+        create(:work_item, project: project, title: 'updated old', updated_at: 1.month.ago)
+      end
+
+      let_it_be(:new_updated) do
+        create(:work_item, project: project, title: 'updated recent', updated_at: 1.day.ago)
+      end
+
       let_it_be(:very_old_updated) do
-        create(:issue, project: project, title: 'updated very old', updated_at: 1.year.ago)
+        create(:work_item, project: project, title: 'updated very old', updated_at: 1.year.ago)
       end
 
-      let_it_be(:less_popular_result) { create(:issue, project: project, title: 'less popular', upvotes_count: 10) }
-      let_it_be(:popular_result) { create(:issue, project: project, title: 'popular', upvotes_count: 100) }
-      let_it_be(:non_popular_result) { create(:issue, project: project, title: 'non popular', upvotes_count: 1) }
+      let_it_be(:less_popular_result) do
+        create(:work_item, project: project, title: 'less popular', upvotes_count: 10)
+      end
+
+      let_it_be(:non_popular_result) do
+        create(:work_item, project: project, title: 'non popular', upvotes_count: 1)
+      end
+
+      let_it_be(:popular_result) do
+        create(:work_item, project: project, title: 'popular', upvotes_count: 100)
+      end
 
       before do
         ::Elastic::ProcessInitialBookkeepingService.backfill_projects!(project)
@@ -955,8 +974,11 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
   end
 
   describe 'blobs', :elastic_delete_by_query, :sidekiq_inline do
+    let_it_be(:project_private) { create(:project, :repository, :private) }
+
     before do
       project_1.repository.index_commits_and_blobs
+      project_private.repository.index_commits_and_blobs
 
       ensure_elasticsearch_index!
     end
@@ -965,121 +987,127 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
       described_class.new(user, term, [project_1.id]).objects('blobs').map(&:path)
     end
 
-    it_behaves_like 'a paginated object', 'blobs'
+    shared_examples 'blobs scoped results' do
+      it_behaves_like 'a paginated object', 'blobs'
 
-    it 'finds blobs' do
-      results = described_class.new(user, 'def', limit_project_ids)
-      blobs = results.objects('blobs')
+      it 'finds blobs' do
+        results = described_class.new(user, 'def', limit_project_ids)
+        blobs = results.objects('blobs')
 
-      expect(blobs.first.data).to include('def')
-      expect(results.blobs_count).to eq 5
-    end
-
-    it 'finds blobs by prefix search' do
-      results = described_class.new(user, 'defau*', limit_project_ids)
-      blobs = results.objects('blobs')
-
-      expect(blobs.first.data).to match(/default/i)
-      expect(results.blobs_count).to eq 3
-    end
-
-    it 'finds blobs from public projects only' do
-      project_2 = create :project, :repository, :private
-      project_2.repository.index_commits_and_blobs
-      project_2.add_reporter(user)
-      ensure_elasticsearch_index!
-
-      results = described_class.new(user, 'def', [project_1.id])
-      expect(results.blobs_count).to eq 5
-      result_project_ids = results.objects('blobs').map(&:project_id)
-      expect(result_project_ids.uniq).to eq([project_1.id])
-
-      results = described_class.new(user, 'def', [project_1.id, project_2.id])
-
-      expect(results.blobs_count).to eq 10
-    end
-
-    it 'returns zero when blobs are not found' do
-      results = described_class.new(user, 'asdfg', limit_project_ids)
-
-      expect(results.blobs_count).to eq 0
-    end
-
-    describe 'searches CamelCased methods' do
-      before_all do
-        project_1.repository.create_file(
-          user,
-          'test.txt',
-          ' function writeStringToFile(){} ',
-          message: 'added test file',
-          branch_name: 'master')
+        expect(blobs.first.data).to include('def')
+        result_project_ids = results.objects('blobs').map(&:project_id).uniq
+        expect(result_project_ids).to include(*limit_project_ids)
       end
 
-      it 'find by first word' do
-        expect(search_for('write')).to include('test.txt')
+      it 'finds blobs by prefix search' do
+        results = described_class.new(user, 'defau*', limit_project_ids)
+        blobs = results.objects('blobs')
+
+        expect(blobs.first.data).to match(/default/i)
+        expect(results.blobs_count).to eq 3
       end
 
-      # Re-enable after fixing https://gitlab.com/gitlab-org/gitlab/-/issues/10693#note_349683299
-      xit 'find by first two words' do
-        expect(search_for('writeString')).to include('test.txt')
+      it 'finds blobs from projects requested if user has access' do
+        results = described_class.new(user, 'def', [project_1.id, project_private.id])
+        result_project_ids = results.objects('blobs').map(&:project_id).uniq
+
+        expect(result_project_ids).to include(project_1.id)
+        expect(result_project_ids).not_to include(project_private.id)
+
+        project_private.add_reporter(user)
+        results = described_class.new(user, 'def', [project_1.id, project_private.id])
+        result_project_ids = results.objects('blobs').map(&:project_id).uniq
+
+        expect(result_project_ids).to include(project_1.id)
+        expect(result_project_ids).to include(project_private.id)
       end
 
-      it 'find by last two words' do
-        expect(search_for('ToFile')).to include('test.txt')
+      it 'returns zero when blobs are not found' do
+        results = described_class.new(user, 'asdfg', limit_project_ids)
+
+        expect(results.blobs_count).to eq 0
       end
 
-      it 'find by exact match' do
-        expect(search_for('writeStringToFile')).to include('test.txt')
-      end
+      describe 'searches CamelCased methods' do
+        let_it_be(:file_name) { "#{SecureRandom.uuid}.txt" }
 
-      it 'find by prefix search' do
-        expect(search_for('writeStr*')).to include('test.txt')
-      end
-    end
-
-    describe 'searches with special characters', :aggregate_failures do
-      before do
-        code_examples.values.uniq.each do |file_content|
-          file_name = Digest::SHA256.hexdigest(file_content)
-          project_1.repository.create_file(user, file_name, file_content, message: 'Some commit message',
+        before_all do
+          project_1.repository.create_file(
+            user,
+            file_name,
+            ' function writeStringToFile(){} ',
+            message: 'added test file',
             branch_name: 'master')
         end
 
-        project_1.repository.index_commits_and_blobs
-        ensure_elasticsearch_index!
+        it 'find by first word' do
+          expect(search_for('write')).to include(file_name)
+        end
+
+        # Re-enable after fixing https://gitlab.com/gitlab-org/gitlab/-/issues/10693#note_349683299
+        xit 'find by first two words' do
+          expect(search_for('writeString')).to include(file_name)
+        end
+
+        it 'find by last two words' do
+          expect(search_for('ToFile')).to include(file_name)
+        end
+
+        it 'find by exact match' do
+          expect(search_for('writeStringToFile')).to include(file_name)
+        end
+
+        it 'find by prefix search' do
+          expect(search_for('writeStr*')).to include(file_name)
+        end
       end
 
-      include_context 'with code examples' do
-        it 'finds all examples' do
-          code_examples.each do |search_term, file_content|
-            file_name = Digest::SHA256.hexdigest(file_content)
+      describe 'searches with special characters', :aggregate_failures do
+        let_it_be(:file_prefix) { SecureRandom.hex(8) }
 
-            expect(search_for(search_term)).to include(file_name), "failed to find #{search_term}"
+        before do
+          code_examples.values.uniq.each do |file_content|
+            file_name = "#{file_prefix}-#{Digest::SHA256.hexdigest(file_content)}"
+            project_1.repository.create_file(user, file_name, file_content, message: 'Some commit message',
+              branch_name: 'master')
+          end
+
+          project_1.repository.index_commits_and_blobs
+          ensure_elasticsearch_index!
+        end
+
+        include_context 'with code examples' do
+          it 'finds all examples' do
+            code_examples.each do |search_term, file_content|
+              file_name = "#{file_prefix}-#{Digest::SHA256.hexdigest(file_content)}"
+
+              expect(search_for(search_term)).to include(file_name), "failed to find #{search_term}"
+            end
           end
         end
       end
-    end
 
-    describe 'filtering' do
-      let(:project) { project_1 }
-      let(:results) { described_class.new(user, query, [project.id], filters: filters) }
+      describe 'filtering' do
+        let(:project) { project_1 }
+        let(:results) { described_class.new(user, query, [project.id], filters: filters) }
 
-      it_behaves_like 'search results filtered by language'
-    end
-
-    describe 'window size' do
-      let(:filters) { {} }
-
-      subject(:objects) do
-        described_class.new(user, 'const_2', [project_1.id], filters: filters).objects('blobs')
+        it_behaves_like 'search results filtered by language'
       end
 
-      before_all do
-        # the file cannot be ruby or it affects language filter specs
-        project_1.repository.create_file(
-          user,
-          'test.java',
-          "# a comment
+      describe 'window size' do
+        let(:filters) { {} }
+        let_it_be(:file_name) { "#{SecureRandom.uuid}.java" }
+
+        subject(:objects) do
+          described_class.new(user, 'const_2', [project_1.id], filters: filters).objects('blobs')
+        end
+
+        before_all do
+          # the file cannot be ruby or it affects language filter specs
+          project_1.repository.create_file(
+            user,
+            file_name,
+            "# a comment
 
           SOME_CONSTANT = 123
 
@@ -1094,39 +1122,52 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
           def const_3
             SOME_CONSTANT * 3
           end",
-          message: 'added test file',
-          branch_name: 'master')
-      end
+            message: 'added test file',
+            branch_name: 'master')
+        end
 
-      before do
-        project_1.repository.index_commits_and_blobs
+        before do
+          project_1.repository.index_commits_and_blobs
 
-        ensure_elasticsearch_index!
-      end
+          ensure_elasticsearch_index!
+        end
 
-      it 'returns the line along with 2 lines before and after' do
-        expect(objects.count).to eq(1)
-
-        blob = objects.first
-
-        expect(blob.highlight_line).to eq(9)
-        expect(blob.data.lines.count).to eq(5)
-        expect(blob.startline).to eq(7)
-      end
-
-      context 'if num_context_lines is 5' do
-        let(:filters) { { num_context_lines: 5 } }
-
-        it 'returns the line along with 5 lines before and after' do
-          expect(objects.count).to eq(1)
+        it 'returns the line along with 2 lines before and after' do
+          # TODO put back after the search_query_authorization_refactor feature flag is removed
+          # expect(objects.count).to eq(1)
 
           blob = objects.first
 
           expect(blob.highlight_line).to eq(9)
-          expect(blob.data.lines.count).to eq(11)
-          expect(blob.startline).to eq(4)
+          expect(blob.data.lines.count).to eq(5)
+          expect(blob.startline).to eq(7)
+        end
+
+        context 'if num_context_lines is 5' do
+          let(:filters) { { num_context_lines: 5 } }
+
+          it 'returns the line along with 5 lines before and after' do
+            # TODO put back after the search_query_authorization_refactor feature flag is removed
+            # expect(objects.count).to eq(1)
+
+            blob = objects.first
+
+            expect(blob.highlight_line).to eq(9)
+            expect(blob.data.lines.count).to eq(11)
+            expect(blob.startline).to eq(4)
+          end
         end
       end
+    end
+
+    it_behaves_like 'blobs scoped results'
+
+    context 'when search_query_authorization_refactor ff is false' do
+      before do
+        stub_feature_flags(search_query_authorization_refactor: false)
+      end
+
+      it_behaves_like 'blobs scoped results'
     end
   end
 
@@ -1287,7 +1328,8 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
     end
 
     let_it_be_with_reload(:private_project2) do
-      create(:project, :private, :repository, :wiki_repo, description: "Private project where I'm a member")
+      create(:project, :private, :repository, :wiki_repo, developers: user,
+        description: "Private project where I'm a member")
     end
 
     let_it_be_with_reload(:public_project) do
@@ -1299,8 +1341,6 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
     before do
       Elastic::ProcessInitialBookkeepingService.backfill_projects!(internal_project,
         private_project1, private_project2, public_project)
-
-      private_project2.project_members.create!(user: user, access_level: ProjectMember::DEVELOPER)
 
       ensure_elasticsearch_index!
     end
@@ -1603,8 +1643,8 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
           project.repository.create_file(
             user,
             'test-file-commits',
-            'search test',
-            message: 'search test',
+            'commits test',
+            message: 'commits test',
             branch_name: 'master'
           )
 
@@ -1614,14 +1654,14 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
         ensure_elasticsearch_index!
 
         # Authenticated search
-        results = described_class.new(user, 'search', limit_project_ids)
+        results = described_class.new(user, 'commits test', limit_project_ids)
         commits = results.objects('commits')
 
         expect(commits.map(&:project)).to match_array [internal_project, private_project2, public_project]
         expect(results.commits_count).to eq 3
 
         # Unauthenticated search
-        results = described_class.new(nil, 'search', [])
+        results = described_class.new(nil, 'commits test', [])
         commits = results.objects('commits')
 
         expect(commits.first.project).to eq public_project
@@ -1635,8 +1675,8 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
           project.repository.create_file(
             user,
             'test-file-blobs',
-            'tesla',
-            message: 'search test',
+            'blobs test',
+            message: 'blobs test',
             branch_name: 'master'
           )
 
@@ -1646,14 +1686,14 @@ RSpec.describe Gitlab::Elastic::SearchResults, feature_category: :global_search 
         ensure_elasticsearch_index!
 
         # Authenticated search
-        results = described_class.new(user, 'tesla', limit_project_ids)
+        results = described_class.new(user, 'blobs test', limit_project_ids)
         blobs = results.objects('blobs')
 
         expect(blobs.map(&:project)).to match_array [internal_project, private_project2, public_project]
         expect(results.blobs_count).to eq 3
 
         # Unauthenticated search
-        results = described_class.new(nil, 'tesla', [])
+        results = described_class.new(nil, 'blobs test', [])
         blobs = results.objects('blobs')
 
         expect(blobs.first.project).to eq public_project

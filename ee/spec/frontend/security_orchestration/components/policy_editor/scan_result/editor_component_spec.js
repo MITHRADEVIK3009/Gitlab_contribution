@@ -20,7 +20,6 @@ import {
   DEFAULT_SCAN_RESULT_POLICY,
   DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE,
   getInvalidBranches,
-  fromYaml,
   REQUIRE_APPROVAL_TYPE,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib';
 import EditorComponent from 'ee/security_orchestration/components/policy_editor/scan_result/editor_component.vue';
@@ -40,7 +39,6 @@ import {
   APPROVAL_POLICY_DEFAULT_POLICY,
   APPROVAL_POLICY_DEFAULT_POLICY_WITH_SCOPE,
   ASSIGNED_POLICY_PROJECT,
-  NEW_POLICY_PROJECT,
 } from 'ee_jest/security_orchestration/mocks/mock_data';
 import {
   buildSettingsList,
@@ -52,37 +50,21 @@ import {
   REMOVE_APPROVALS_WITH_NEW_COMMIT,
   REQUIRE_PASSWORD_TO_APPROVE,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib/settings';
-
-import {
-  modifyPolicy,
-  redirectToMergeRequest,
-  removeIdsFromPolicy,
-} from 'ee/security_orchestration/components/policy_editor/utils';
+import { removeIdsFromPolicy } from 'ee/security_orchestration/components/policy_editor/utils';
 import {
   SECURITY_POLICY_ACTIONS,
-  EDITOR_MODE_RULE,
-  EDITOR_MODE_YAML,
   PARSING_ERROR_MESSAGE,
 } from 'ee/security_orchestration/components/policy_editor/constants';
 import DimDisableContainer from 'ee/security_orchestration/components/policy_editor/dim_disable_container.vue';
 import ActionSection from 'ee/security_orchestration/components/policy_editor/scan_result/action/action_section.vue';
 import RuleSection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/rule_section.vue';
+import { goToRuleMode } from '../policy_editor_helper';
 
 jest.mock('lodash/uniqueId');
 
 jest.mock('ee/security_orchestration/components/policy_editor/scan_result/lib', () => ({
   ...jest.requireActual('ee/security_orchestration/components/policy_editor/scan_result/lib'),
   getInvalidBranches: jest.fn().mockResolvedValue([]),
-}));
-
-jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
-  ...jest.requireActual('ee/security_orchestration/components/policy_editor/utils'),
-  assignSecurityPolicyProject: jest.fn().mockResolvedValue({
-    branch: 'main',
-    fullPath: 'path/to/new-project',
-  }),
-  modifyPolicy: jest.fn().mockResolvedValue({ id: '2' }),
-  redirectToMergeRequest: jest.fn(),
 }));
 
 describe('EditorComponent', () => {
@@ -96,10 +78,14 @@ describe('EditorComponent', () => {
     role: [],
   };
 
-  const factory = ({ propsData = {}, provide = {}, glFeatures = {} } = {}) => {
+  const factory = ({ propsData = {}, provide = {} } = {}) => {
     wrapper = shallowMountExtended(EditorComponent, {
       propsData: {
         assignedPolicyProject: DEFAULT_ASSIGNED_POLICY_PROJECT,
+        errorSources: [],
+        isCreating: false,
+        isDeleting: false,
+        isEditing: false,
         ...propsData,
       },
       provide: {
@@ -110,18 +96,12 @@ describe('EditorComponent', () => {
         namespaceType: NAMESPACE_TYPES.PROJECT,
         scanPolicyDocumentationPath,
         scanResultPolicyApprovers,
-        glFeatures,
         ...provide,
       },
     });
   };
 
-  const factoryWithExistingPolicy = ({
-    policy = {},
-    provide = {},
-    hasActions = true,
-    glFeatures = {},
-  } = {}) => {
+  const factoryWithExistingPolicy = ({ policy = {}, provide = {}, hasActions = true } = {}) => {
     const existingPolicy = { ...mockDefaultBranchesScanResultObject };
 
     if (!hasActions) {
@@ -135,7 +115,6 @@ describe('EditorComponent', () => {
         isEditing: true,
       },
       provide,
-      glFeatures,
     });
   };
 
@@ -150,12 +129,6 @@ describe('EditorComponent', () => {
   const findSettingsSection = () => wrapper.findComponent(SettingsSection);
   const findEmptyActionsAlert = () => wrapper.findByTestId('empty-actions-alert');
   const findScanFilterSelector = () => wrapper.findComponent(ScanFilterSelector);
-
-  const changesToRuleMode = () =>
-    findPolicyEditorLayout().vm.$emit('update-editor-mode', EDITOR_MODE_RULE);
-
-  const changesToYamlMode = () =>
-    findPolicyEditorLayout().vm.$emit('update-editor-mode', EDITOR_MODE_YAML);
 
   const verifiesParsingError = () => {
     expect(findPolicyEditorLayout().props('hasParsingError')).toBe(true);
@@ -485,105 +458,40 @@ describe('EditorComponent', () => {
     });
   });
 
-  describe('CRUD operations', () => {
+  describe('modifying a policy', () => {
     it.each`
-      status                            | action                             | event              | factoryFn                    | yamlEditorValue                          | currentlyAssignedPolicyProject
-      ${'to save a new policy'}         | ${SECURITY_POLICY_ACTIONS.APPEND}  | ${'save-policy'}   | ${factory}                   | ${DEFAULT_SCAN_RESULT_POLICY}            | ${NEW_POLICY_PROJECT}
-      ${'to update an existing policy'} | ${SECURITY_POLICY_ACTIONS.REPLACE} | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifest} | ${ASSIGNED_POLICY_PROJECT}
-      ${'to delete an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE}  | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifest} | ${ASSIGNED_POLICY_PROJECT}
-    `(
-      'navigates to the new merge request when "modifyPolicy" is emitted $status',
-      async ({ action, event, factoryFn, yamlEditorValue, currentlyAssignedPolicyProject }) => {
-        factoryFn();
-        findPolicyEditorLayout().vm.$emit(event);
-        await waitForPromises();
-        expect(modifyPolicy).toHaveBeenCalledTimes(1);
-        expect(modifyPolicy).toHaveBeenCalledWith({
-          action,
-          assignedPolicyProject: currentlyAssignedPolicyProject,
-          name:
-            action === SECURITY_POLICY_ACTIONS.APPEND
-              ? fromYaml({ manifest: yamlEditorValue }).name
-              : mockDefaultBranchesScanResultObject.name,
-          namespacePath: defaultProjectPath,
-          yamlEditorValue,
-        });
-        expect(redirectToMergeRequest).toHaveBeenCalledWith({
-          mergeRequestId: '2',
-          assignedPolicyProjectFullPath: currentlyAssignedPolicyProject.fullPath,
-        });
-      },
-    );
+      status                           | action                            | event              | factoryFn                    | yamlEditorValue
+      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${DEFAULT_SCAN_RESULT_POLICY}
+      ${'updating an existing policy'} | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifest}
+      ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifest}
+    `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
+      factoryFn();
+      findPolicyEditorLayout().vm.$emit(event);
+      await waitForPromises();
+      expect(wrapper.emitted('save')).toEqual([
+        [{ action, isActiveRuleMode: true, policy: yamlEditorValue }],
+      ]);
+    });
 
-    describe('error handling', () => {
-      const createError = (cause) => ({ message: 'There was an error', cause });
-      const approverCause = { field: 'approvers_ids' };
-      const branchesCause = { field: 'branches' };
-      const unknownCause = { field: 'unknown' };
+    it('passes down action errors', () => {
+      const errorCause = {
+        field: 'approvers_ids',
+        message: 'Required approvals exceed eligible approvers.',
+        title: 'Logic error',
+      };
+      factory({ propsData: { errorSources: [['action', '0', 'approvers_ids', [errorCause]]] } });
+      expect(findActionSection().props('errors')).toEqual([errorCause]);
+    });
 
-      describe('when in rule mode', () => {
-        it('passes errors with the cause of `approvers_ids` to the action section', async () => {
-          const error = createError([approverCause]);
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(findActionSection().props('errors')).toEqual(error.cause);
-          expect(wrapper.emitted('error')).toStrictEqual([['']]);
-        });
-
-        it('emits error with the cause of `branches`', async () => {
-          const error = createError([branchesCause]);
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(findActionSection().props('errors')).toEqual([]);
-          expect(wrapper.emitted('error')).toStrictEqual([[''], [error.message]]);
-        });
-
-        it('emits error with an unknown cause', async () => {
-          const error = createError([unknownCause]);
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(findActionSection().props('errors')).toEqual([]);
-          expect(wrapper.emitted('error')).toStrictEqual([[''], [error.message]]);
-        });
-
-        it('handles mixed errors', async () => {
-          const error = createError([approverCause, branchesCause, unknownCause]);
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(findActionSection().props('errors')).toEqual([approverCause]);
-          expect(wrapper.emitted('error')).toStrictEqual([[''], ['There was an error']]);
-        });
-      });
-
-      describe('when in yaml mode', () => {
-        it('emits errors', async () => {
-          const error = createError([approverCause, branchesCause, unknownCause]);
-          modifyPolicy.mockRejectedValue(error);
-          factory();
-          changesToYamlMode();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(findActionSection().props('errors')).toEqual([]);
-          expect(wrapper.emitted('error')).toStrictEqual([[''], [error.message]]);
-        });
-      });
+    it('does not pass down non-action errors', () => {
+      const errorSources = [['rule', '0', 'type']];
+      factory({ propsData: { errorSources } });
+      expect(findActionSection().props('errors')).toEqual([]);
+      expect(findAllRuleSections().at(0).props('errorSources')).toEqual(errorSources);
     });
   });
 
-  describe('errors', () => {
+  describe('yaml mode validation errors', () => {
     it('creates an error for invalid yaml', async () => {
       factory();
 
@@ -595,28 +503,28 @@ describe('EditorComponent', () => {
     it('creates an error when policy scanners are invalid', async () => {
       factoryWithExistingPolicy({ policy: { rules: [{ scanners: ['cluster_image_scanning'] }] } });
 
-      await changesToRuleMode();
+      await goToRuleMode(findPolicyEditorLayout);
       verifiesParsingError();
     });
 
     it('creates an error when policy severity_levels are invalid', async () => {
       factoryWithExistingPolicy({ policy: { rules: [{ severity_levels: ['non-existent'] }] } });
 
-      await changesToRuleMode();
+      await goToRuleMode(findPolicyEditorLayout);
       verifiesParsingError();
     });
 
     it('creates an error when vulnerabilities_allowed are invalid', async () => {
       factoryWithExistingPolicy({ policy: { rules: [{ vulnerabilities_allowed: 'invalid' }] } });
 
-      await changesToRuleMode();
+      await goToRuleMode(findPolicyEditorLayout);
       verifiesParsingError();
     });
 
     it('creates an error when vulnerability_states are invalid', async () => {
       factoryWithExistingPolicy({ policy: { rules: [{ vulnerability_states: ['invalid'] }] } });
 
-      await changesToRuleMode();
+      await goToRuleMode(findPolicyEditorLayout);
       verifiesParsingError();
     });
 
@@ -625,7 +533,7 @@ describe('EditorComponent', () => {
         policy: { rules: [{ vulnerability_age: { operator: 'invalid' } }] },
       });
 
-      await changesToRuleMode();
+      await goToRuleMode(findPolicyEditorLayout);
       verifiesParsingError();
     });
 
@@ -634,7 +542,7 @@ describe('EditorComponent', () => {
         policy: { rules: [{ vulnerability_attributes: [{ invalid: true }] }] },
       });
 
-      await changesToRuleMode();
+      await goToRuleMode(findPolicyEditorLayout);
       verifiesParsingError();
     });
 
@@ -669,7 +577,7 @@ describe('EditorComponent', () => {
             },
           });
 
-          await changesToRuleMode();
+          await goToRuleMode(findPolicyEditorLayout);
           expect(findPolicyEditorLayout().props('hasParsingError')).toBe(output);
         },
       );
@@ -678,29 +586,26 @@ describe('EditorComponent', () => {
 
   describe('branches being validated', () => {
     it.each`
-      status                             | value       | errorMessage
+      status                             | value       | output
       ${'invalid branches do not exist'} | ${[]}       | ${''}
       ${'invalid branches exist'}        | ${['main']} | ${'The following branches do not exist on this development project: main. Please review all protected branches to ensure the values are accurate before updating this policy.'}
-    `(
-      'triggers error event with the correct content when $status',
-      async ({ value, errorMessage }) => {
-        const rule = { ...mockDefaultBranchesScanResultObject.rules[0], branches: ['main'] };
-        getInvalidBranches.mockReturnValue(value);
+    `('triggers error event with the correct content when $status', async ({ value, output }) => {
+      const rule = { ...mockDefaultBranchesScanResultObject.rules[0], branches: ['main'] };
+      getInvalidBranches.mockReturnValue(value);
 
-        factoryWithExistingPolicy({ policy: { rules: [rule] } });
+      factoryWithExistingPolicy({ policy: { rules: [rule] } });
 
-        await changesToRuleMode();
-        await waitForPromises();
-        const errors = wrapper.emitted('error');
+      await goToRuleMode(findPolicyEditorLayout);
+      await waitForPromises();
+      const errors = wrapper.emitted('error');
 
-        expect(errors[errors.length - 1]).toEqual([errorMessage]);
-      },
-    );
+      expect(errors[errors.length - 1][0]).toEqual(output);
+    });
 
     it('does not query protected branches when namespaceType is other than project', async () => {
       factoryWithExistingPolicy({ provide: { namespaceType: NAMESPACE_TYPES.GROUP } });
 
-      await changesToRuleMode();
+      await goToRuleMode(findPolicyEditorLayout);
       await waitForPromises();
 
       expect(getInvalidBranches).not.toHaveBeenCalled();

@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_review_workflow do
   include ProjectForksHelper
   include AdminModeHelper
+  using RSpec::Parameterized::TableSyntax
 
   let_it_be(:guest) { create(:user) }
   let_it_be(:developer) { create(:user) }
@@ -259,7 +260,7 @@ RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_
       :owner      | false  | false
       :admin      | false  | false
       :guest      | true   | false
-      :reporter   | true   | false
+      :reporter   | true   | ref(:allowed_for_reporter)
       :developer  | true   | true
       :maintainer | true   | true
       :owner      | true   | true
@@ -280,12 +281,21 @@ RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_
 
   describe 'retry_failed_status_checks' do
     let(:policy) { :retry_failed_status_checks }
+    let(:allowed_for_reporter) { false }
+
+    it_behaves_like 'external_status_check_access'
+  end
+
+  describe 'read_external_status_check_response' do
+    let(:policy) { :read_external_status_check_response }
+    let(:allowed_for_reporter) { true }
 
     it_behaves_like 'external_status_check_access'
   end
 
   describe 'provide_status_check_response' do
     let(:policy) { :provide_status_check_response }
+    let(:allowed_for_reporter) { false }
 
     it_behaves_like 'external_status_check_access'
   end
@@ -399,6 +409,34 @@ RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_
       it 'disables the `approve_merge_request` ability' do
         expect(subject).to be_disallowed(:approve_merge_request)
       end
+    end
+  end
+
+  describe 'access_generate_commit_message' do
+    let(:user) { owner }
+
+    subject(:policy) { policy_for(user) }
+
+    where(:flag_enabled, :duo_features_enabled, :allowed_to_use, :enabled_for_user) do
+      false | true  | true | be_disallowed(:access_generate_commit_message)
+      true  | true  | false | be_disallowed(:access_generate_commit_message)
+      true  | false | true  | be_disallowed(:access_generate_commit_message)
+      true  | true  | true  | be_allowed(:access_generate_commit_message)
+    end
+
+    with_them do
+      before do
+        stub_feature_flags(generate_commit_message_flag: flag_enabled)
+
+        allow(project)
+          .to receive_message_chain(:project_setting, :duo_features_enabled?)
+          .and_return(duo_features_enabled)
+
+        allow(user).to receive(:allowed_to_use?)
+          .with(:generate_commit_message, licensed_feature: :generate_commit_message).and_return(allowed_to_use)
+      end
+
+      it { is_expected.to enabled_for_user }
     end
   end
 end

@@ -30,7 +30,7 @@ module QA
       let!(:another_project) { create(:project, name: 'npm-group-level-install', group: project.group) }
       let!(:runner) do
         create(:group_runner,
-          name: "qa-runner-#{Time.now.to_i}",
+          name: "qa-runner-#{SecureRandom.hex(6)}",
           tags: ["runner-for-#{project.group.name}"],
           executor: :docker,
           group: project.group)
@@ -86,8 +86,8 @@ module QA
             }
           ])
 
+          project.visit!
           Flow::Pipeline.wait_for_pipeline_creation_via_api(project: project)
-          Flow::Pipeline.wait_for_latest_pipeline_to_start(project: project)
 
           project.visit_job('deploy')
           Page::Project::Job::Show.perform do |job|
@@ -105,8 +105,8 @@ module QA
             }
           ])
 
+          another_project.visit!
           Flow::Pipeline.wait_for_pipeline_creation_via_api(project: another_project)
-          Flow::Pipeline.wait_for_latest_pipeline_to_start(project: another_project)
 
           another_project.visit_job('install')
           Page::Project::Job::Show.perform do |job|

@@ -13,33 +13,23 @@ module Security
       end
 
       def execute
-        Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-          %w[
-            vulnerabilities
-            vulnerability_flags
-            vulnerability_finding_evidences
-            vulnerability_finding_links
-            vulnerability_finding_signatures
-            vulnerability_identifiers
-            vulnerability_occurrences
-            vulnerability_occurrence_identifiers
-            vulnerability_occurrence_pipelines
-            vulnerability_scanners
-            security_findings
-          ], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474635'
-        ) do
-          ApplicationRecord.transaction do
-            self.class::TASKS.each { |task| execute_task(task) }
-          end
-
-          @finding_maps.map(&:vulnerability_id)
+        ::Gitlab::Database::SecApplicationRecord.transaction do
+          self.class::SEC_DB_TASKS.each { |task| execute_task(task) }
         end
+
+        ::ApplicationRecord.transaction do
+          self.class::MAIN_DB_TASKS.each { |task| execute_task(task) }
+        end
+
+        finding_maps.map(&:vulnerability_id)
       end
 
       private
 
+      attr_reader :pipeline, :finding_maps
+
       def execute_task(task)
-        Tasks.const_get(task, false).execute(@pipeline, @finding_maps)
+        Tasks.const_get(task, false).execute(pipeline, finding_maps)
       end
     end
   end

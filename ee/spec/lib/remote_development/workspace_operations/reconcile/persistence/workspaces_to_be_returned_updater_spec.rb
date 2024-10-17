@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::WorkspacesToBeReturnedUpdater, feature_category: :remote_development do
+RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::WorkspacesToBeReturnedUpdater, feature_category: :workspaces do
   let_it_be(:user) { create(:user) }
   let_it_be(:agent) { create(:ee_cluster_agent, :with_existing_workspaces_agent_config) }
 
@@ -33,6 +33,17 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
       :workspace,
       :without_realistic_after_create_timestamp_updates,
       name: "workspace3",
+      agent: agent,
+      user: user,
+      force_include_all_resources: true
+    )
+  end
+
+  let_it_be(:workspace4) do
+    create(
+      :workspace,
+      :without_realistic_after_create_timestamp_updates,
+      name: "workspace4",
       agent: agent,
       user: user,
       force_include_all_resources: true
@@ -90,6 +101,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
     it 'does not change force_include_all_resources for workspaces with false' do
       expect { returned_value }.not_to change { workspace1.reload.force_include_all_resources }
       expect { returned_value }.not_to change { workspace2.reload.force_include_all_resources }
+    end
+
+    it 'does not include workspaces which are not passed in workspaces_to_be_returned' do
+      expect(returned_value[:workspaces_to_be_returned]).not_to include(workspace4)
     end
   end
 end

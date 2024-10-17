@@ -55,7 +55,6 @@ module Vulnerabilities
       system_notes = system_note_attributes_for(vulnerability_attrs)
 
       ApplicationRecord.transaction do
-        Note.insert_all!(system_notes)
         Vulnerabilities::StateTransition.insert_all!(state_transitions)
         # The `insert_or_update_vulnerability_reads` database trigger does not
         # update the dismissal_reason and we are moving away from using
@@ -71,6 +70,7 @@ module Vulnerabilities
           updated_at: now
         )
       end
+      Note.insert_all!(system_notes)
     end
 
     def transition_attributes_for(attrs)

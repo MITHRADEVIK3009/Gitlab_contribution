@@ -13,10 +13,12 @@ module Gitlab
           ::Gitlab::Llm::Chain::Tools::IssueReader,
           ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
           ::Gitlab::Llm::Chain::Tools::EpicReader,
-          ::Gitlab::Llm::Chain::Tools::CiEditorAssistant
+          ::Gitlab::Llm::Chain::Tools::CiEditorAssistant,
+          ::Gitlab::Llm::Chain::Tools::MergeRequestReader
         ].freeze
 
         COMMAND_TOOLS = TOOLS + [
+          ::Gitlab::Llm::Chain::Tools::Help,
           ::Gitlab::Llm::Chain::Tools::ExplainCode,
           ::Gitlab::Llm::Chain::Tools::WriteTests,
           ::Gitlab::Llm::Chain::Tools::RefactorCode,
@@ -82,9 +84,7 @@ module Gitlab
 
           response_handler.execute(response: response_modifier)
 
-          # This is temporarily commented out due to the following production issue:
-          # https://gitlab.com/gitlab-com/gl-infra/production/-/issues/18191
-          # response_post_processing
+          response_post_processing
           response_modifier
         end
         traceable :execute, name: 'Run Duo Chat'
@@ -95,11 +95,9 @@ module Gitlab
         def tools
           tools = TOOLS.dup
 
-          if Feature.enabled?(:ai_merge_request_reader_for_chat, user)
-            tools << ::Gitlab::Llm::Chain::Tools::MergeRequestReader
-          end
-
           tools << ::Gitlab::Llm::Chain::Tools::CommitReader if Feature.enabled?(:ai_commit_reader_for_chat, user)
+
+          tools << ::Gitlab::Llm::Chain::Tools::BuildReader if Feature.enabled?(:ai_build_reader_for_chat, user)
 
           tools
         end
@@ -121,13 +119,17 @@ module Gitlab
             stream_response_handler = ::Gitlab::Llm::ResponseService.new(context, response_options)
           end
 
+          push_feature_flags
+
           return execute_with_slash_command_tool(stream_response_handler) if slash_command
 
           execute_with_tool_chosen_by_ai(response_handler, stream_response_handler)
         end
 
         def execute_with_tool_chosen_by_ai(response_handler, stream_response_handler)
-          if Feature.enabled?(:v2_chat_agent_integration, user)
+          if Feature.enabled?(:v2_chat_agent_integration, user) &&
+              Feature.disabled?(:v2_chat_agent_integration_override, user)
+
             Gitlab::Llm::Chain::Agents::SingleActionExecutor.new(
               user_input: prompt_message.content,
               tools: tools,
@@ -171,6 +173,12 @@ module Gitlab
           Gitlab::Llm::Chain::SlashCommand.for(message: prompt_message, context: context, tools: COMMAND_TOOLS)
         end
         strong_memoize_attr :slash_command
+
+        def push_feature_flags
+          Gitlab::AiGateway.push_feature_flag(:ai_commit_reader_for_chat, user)
+          Gitlab::AiGateway.push_feature_flag(:expanded_ai_logging, user)
+          Gitlab::AiGateway.push_feature_flag(:ai_build_reader_for_chat, user)
+        end
       end
     end
   end

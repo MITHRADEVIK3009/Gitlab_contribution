@@ -19,7 +19,7 @@ RSpec.describe WorkItems::ParentLinks::DestroyService, feature_category: :team_p
     let(:params) { {} }
 
     before do
-      stub_licensed_features(subepics: true)
+      stub_licensed_features(epics: true, subepics: true)
     end
 
     subject(:destroy_link) { described_class.new(parent_link, user, params).execute }
@@ -62,7 +62,7 @@ RSpec.describe WorkItems::ParentLinks::DestroyService, feature_category: :team_p
       context 'when epic work item type' do
         context 'when subepics are not available' do
           before do
-            stub_licensed_features(subepics: false)
+            stub_licensed_features(epics: true, subepics: false)
           end
 
           it_behaves_like 'does not remove relationship'
@@ -84,19 +84,15 @@ RSpec.describe WorkItems::ParentLinks::DestroyService, feature_category: :team_p
       context 'when synced_work_item param is false' do
         let(:params) { { synced_work_item: false } }
 
-        context 'when work_item_epics feature flag is disabled' do
+        context 'when lock_work_item_epics feature flag is enabled' do
           before do
-            stub_feature_flags(work_item_epics: false)
+            stub_feature_flags(lock_work_item_epics: true)
           end
 
           it_behaves_like 'does not remove relationship'
         end
 
-        context 'when work_item_epics feature flag is enabled' do
-          before do
-            stub_feature_flags(work_item_epics: true)
-          end
-
+        context 'when lock_work_item_epics feature flag is disabled' do
           it_behaves_like 'destroys parent link'
 
           context 'with existing epic issue link' do
@@ -185,19 +181,15 @@ RSpec.describe WorkItems::ParentLinks::DestroyService, feature_category: :team_p
       context 'when synced_work_item param is false' do
         let(:params) { { synced_work_item: false } }
 
-        context 'when work_item_epics feature flag is disabled' do
+        context 'when lock_work_item_epics feature flag is enabled' do
           before do
-            stub_feature_flags(work_item_epics: false)
+            stub_feature_flags(lock_work_item_epics: true)
           end
 
           it_behaves_like 'does not remove relationship'
         end
 
-        context 'when work_item_epics feature flag is enabled' do
-          before do
-            stub_feature_flags(work_item_epics: true)
-          end
-
+        context 'when lock_work_item_epics feature flag is disabled' do
           it_behaves_like 'destroys parent link'
         end
       end
@@ -217,20 +209,24 @@ RSpec.describe WorkItems::ParentLinks::DestroyService, feature_category: :team_p
       context 'when synced_work_item param is false' do
         let(:params) { { synced_work_item: false } }
 
-        context 'when work_item_epics feature flag is disabled' do
+        context 'when lock_work_item_epics feature flag is enabled' do
           before do
-            stub_feature_flags(work_item_epics: false)
+            stub_feature_flags(lock_work_item_epics: true)
           end
 
           it_behaves_like 'does not remove relationship'
         end
 
-        context 'when work_item_epics feature flag is enabled' do
-          before do
-            stub_feature_flags(work_item_epics: true)
-          end
-
+        context 'when lock_work_item_epics feature flag is disabled' do
           it_behaves_like 'destroys parent link'
+
+          context 'without group level work items license' do
+            before do
+              stub_licensed_features(epics: false, subepics: true)
+            end
+
+            it_behaves_like 'does not remove relationship'
+          end
 
           context 'with existing legacy epic parent' do
             before do

@@ -12,6 +12,7 @@ module Projects
         model[:metricType] = metric_type
         model[:metricsIndexUrl] = namespace_project_metrics_path(project.group, project)
         model[:createIssueUrl] = new_namespace_project_issue_path(project.group, project)
+        model[:tracingIndexUrl] = namespace_project_tracing_index_path(project.group, project)
       end
     end
 
@@ -64,7 +65,8 @@ module Projects
           logsSearchUrl: ::Gitlab::Observability.logs_search_url(project),
           logsSearchMetadataUrl: ::Gitlab::Observability.logs_search_metadata_url(project)
         },
-        projectFullPath: project.full_path
+        projectFullPath: project.full_path,
+        projectId: project.id
       }
     end
   end

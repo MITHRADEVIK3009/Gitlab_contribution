@@ -50,6 +50,7 @@ module EE
         :lock_memberships_to_saml,
         :max_personal_access_token_lifetime,
         :max_ssh_key_lifetime,
+        :receptive_cluster_agents_enabled,
         :repository_size_limit,
         :search_max_shard_size_gb,
         :search_max_docs_denominator,
@@ -75,11 +76,14 @@ module EE
         :duo_features_enabled,
         :lock_duo_features_enabled,
         :duo_availability,
+        :zoekt_auto_delete_lost_nodes,
         :zoekt_auto_index_root_namespace,
+        :zoekt_cpu_to_tasks_ratio,
         :zoekt_indexing_enabled,
         :zoekt_indexing_paused,
         :zoekt_search_enabled,
-        :duo_workflow_oauth_application_id
+        :duo_workflow_oauth_application_id,
+        :scan_execution_policies_action_limit
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
       end
@@ -134,12 +138,14 @@ module EE
           updating_name_disabled_for_users
           maven_package_requests_forwarding
           npm_package_requests_forwarding
+          pre_receive_secret_detection_enabled
           pypi_package_requests_forwarding
           maintenance_mode
           maintenance_mode_message
           globally_allowed_ips
           service_access_tokens_expiration_enforced
           disabled_direct_code_suggestions
+          allow_top_level_group_owners_to_create_service_accounts
         ]
     end
 
@@ -199,6 +205,10 @@ module EE
       form_data[:promotion_management_available] = promotion_management_available.to_s
       if promotion_management_available
         form_data[:enable_member_promotion_management] = @application_setting[:enable_member_promotion_management].to_s
+        form_data[:can_disable_member_promotion_management] =
+          ::GitlabSubscriptions::MemberManagement::SelfManaged::MaxAccessLevelMemberApprovalsFinder.new(current_user)
+            .execute.empty?.to_s
+        form_data[:role_promotion_requests_path] = admin_role_promotion_requests_path
       end
 
       form_data
@@ -234,7 +244,8 @@ module EE
         form.gitlab_ui_checkbox_component(
           :package_metadata_purl_types,
           name,
-          checkbox_options: { checked: checked, multiple: true, autocomplete: 'off' },
+          checkbox_options: { checked: checked, multiple: true, autocomplete: 'off',
+                              data: { testid: "#{name}-checkbox" } },
           checked_value: numeric,
           unchecked_value: nil
         )
@@ -243,6 +254,12 @@ module EE
 
     def zoekt_settings_checkboxes(form)
       [
+        form.gitlab_ui_checkbox_component(
+          :zoekt_auto_delete_lost_nodes,
+          format(_("Delete offline nodes automatically after %{label}"),
+            label: ::Search::Zoekt::Node::LOST_DURATION_THRESHOLD.inspect),
+          checkbox_options: { checked: @application_setting.zoekt_auto_delete_lost_nodes, multiple: false }
+        ),
         form.gitlab_ui_checkbox_component(
           :zoekt_auto_index_root_namespace,
           _('Index root namespaces automatically'),
@@ -264,6 +281,21 @@ module EE
           checkbox_options: { checked: @application_setting.zoekt_search_enabled, multiple: false }
         )
       ]
+    end
+
+    def zoekt_settings_inputs(form)
+      [
+        [
+          form.label(:zoekt_cpu_to_tasks_ratio, _('Indexing CPU to tasks multiplier'),
+            class: 'label-bold'),
+          form.number_field(
+            :zoekt_cpu_to_tasks_ratio,
+            step: 0.1,
+            value: @application_setting.zoekt_cpu_to_tasks_ratio,
+            class: 'form-control gl-form-input'
+          )
+        ]
+      ].flatten
     end
 
     private

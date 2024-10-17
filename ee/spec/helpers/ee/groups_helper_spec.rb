@@ -499,6 +499,29 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
+  describe '#active_subscription_data' do
+    context 'when there is a current subscription', :saas do
+      let(:subscription) { create(:gitlab_subscription, namespace: group) }
+
+      before do
+        group.gitlab_subscription = subscription
+      end
+
+      it 'returns the subscription start date and end date' do
+        expect(helper.active_subscription_data(group)).to eq({
+          subscription_start_date: subscription.start_date,
+          subscription_end_date: subscription.end_date
+        })
+      end
+    end
+
+    context 'when there is no current subscription' do
+      it 'returns empty' do
+        expect(helper.active_subscription_data(group)).to eq({})
+      end
+    end
+  end
+
   describe '#active_duo_pro_trial_data' do
     context 'when an active duo pro trial exists' do
       let(:trial_add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :trial, namespace: group) }
@@ -524,13 +547,13 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     subject(:product_analytics_usage_quota_app_data) { helper.product_analytics_usage_quota_app_data(group) }
 
     before do
-      allow(helper).to receive(:image_path).and_return('illustrations/chart-empty-state.svg')
+      allow(helper).to receive(:image_path).and_return('illustrations/empty-state/empty-dashboard-md.svg')
     end
 
     let(:data) do
       {
         namespace_path: group.full_path,
-        empty_state_illustration_path: "illustrations/chart-empty-state.svg"
+        empty_state_illustration_path: "illustrations/empty-state/empty-dashboard-md.svg"
       }
     end
 
@@ -569,14 +592,14 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
 
     context 'when on code suggestions tab' do
-      where(:show_gitlab_duo_usage_app?, :result) do
+      where(:show_gitlab_duo_settings_app?, :result) do
         true | true
         false | false
       end
 
       with_them do
         before do
-          allow(helper).to receive(:show_gitlab_duo_usage_app?).and_return(show_gitlab_duo_usage_app?)
+          allow(helper).to receive(:show_gitlab_duo_settings_app?).and_return(show_gitlab_duo_settings_app?)
         end
 
         it { expect(helper.show_usage_quotas_tab?(group, :code_suggestions)).to eq(result) }
@@ -736,22 +759,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
             expect(subject).not_to include(EE::Gitlab::Access::MINIMAL_ACCESS_HASH)
           end
         end
-      end
-    end
-  end
-
-  describe '#show_prevent_inviting_groups_outside_hierarchy_setting?', :saas do
-    let_it_be(:group) { create(:group_with_plan, plan: :premium_plan) }
-
-    context 'when block seat overages is enabled' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: true)
-        stub_feature_flags(block_seat_overages: group)
-        group.namespace_settings.update!(seat_control: :block_overages)
-      end
-
-      it 'returns false' do
-        expect(helper.show_prevent_inviting_groups_outside_hierarchy_setting?(group)).to eq(false)
       end
     end
   end

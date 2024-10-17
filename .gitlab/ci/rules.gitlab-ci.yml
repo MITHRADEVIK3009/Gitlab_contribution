@@ -117,6 +117,9 @@
 .if-merge-request-labels-run-cs-evaluation: &if-merge-request-labels-run-cs-evaluation
   if: '($CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train") && $CI_MERGE_REQUEST_LABELS =~ /pipeline:run-CS-evaluation/'
 
+.if-merge-request-labels-skip-rspec-fail-fast: &if-merge-request-labels-skip-rspec-fail-fast
+  if: '($CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train") && $CI_MERGE_REQUEST_LABELS =~ /pipeline:skip-rspec-fail-fast/'
+
 .if-merge-request-labels-skip-undercoverage: &if-merge-request-labels-skip-undercoverage
   if: '($CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train") && $CI_MERGE_REQUEST_LABELS =~ /pipeline:skip-undercoverage/'
 
@@ -195,6 +198,9 @@
 .if-dot-com-gitlab-org-default-branch: &if-dot-com-gitlab-org-default-branch
   if: '$CI_SERVER_HOST == "gitlab.com" && $CI_PROJECT_NAMESPACE == "gitlab-org" && $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "merge_request_event"'
 
+.if-not-dot-com-gitlab-org-default-branch: &if-not-dot-com-gitlab-org-default-branch
+  if: '$CI_SERVER_HOST != "gitlab.com" || $CI_PROJECT_NAMESPACE != "gitlab-org" || $CI_COMMIT_REF_NAME != $CI_DEFAULT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+
 .if-dot-com-gitlab-org-merge-request: &if-dot-com-gitlab-org-merge-request
   if: '($CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train") && $CI_SERVER_HOST == "gitlab.com" && $CI_PROJECT_NAMESPACE == "gitlab-org"'
 
@@ -236,7 +242,7 @@
   - ".gitlab/ci/frontend.gitlab-ci.yml"
   - ".gitlab/ci/build-images.gitlab-ci.yml"
   - ".gitlab/ci/qa.gitlab-ci.yml"
-  - ".gitlab/ci/package-and-test/*.yml"
+  - ".gitlab/ci/test-on-omnibus/*.yml"
   - ".gitlab/ci/review-apps/qa.gitlab-ci.yml"
   - ".gitlab/ci/review-apps/rules.gitlab-ci.yml"
   - ".gitlab/ci/test-on-gdk/*.yml"
@@ -298,6 +304,10 @@
 .python-patterns: &python-patterns
   - '{Pipfile,*/Pipfile,*/*/Pipfile}'
 
+.ruby-dependency-patterns: &ruby-dependency-patterns
+  - '{Gemfile.lock,*/Gemfile.lock,*/*/Gemfile.lock}'
+  - '{Gemfile.next.lock,*/Gemfile.next.lock,*/*/Gemfile.next.lock}'
+
 .dependency-patterns: &dependency-patterns
   - '{Gemfile.lock,*/Gemfile.lock,*/*/Gemfile.lock}'
   - '{Gemfile.next.lock,*/Gemfile.next.lock,*/*/Gemfile.next.lock}'
@@ -347,6 +357,10 @@
 
 .lib-gitlab-patterns: &lib-gitlab-patterns
   - "{,ee/,jh/}lib/{,ee/,jh/}gitlab/**/*"
+
+.db-docs-patterns: &db-docs-patterns
+  - "{,ee/,jh/}{app/models}/**/*"
+  - "db/docs/**/*"
 
 # Patterns to match pure Ruby code
 .ruby-patterns: &ruby-patterns
@@ -449,7 +463,7 @@
 .qa-patterns: &qa-patterns
   - ".dockerignore"
   - "{,jh/}qa/**/*"
-  - ".gitlab/ci/{package-and-test,qa-common,test-on-cng,test-on-gdk}/*"
+  - ".gitlab/ci/{test-on-omnibus,qa-common,test-on-cng,test-on-gdk}/*"
 
 # See https://gitlab.com/gitlab-org/quality/engineering-productivity/team/-/issues/470
 # for the reasons why we only match those patterns.
@@ -707,7 +721,7 @@
 
 .observability-code-patterns: &observability-code-patterns
   # backend
-  - "ee/app/helpers/observability/*"
+  - "ee/app/helpers/observability/**/*"
   - "ee/app/helpers/projects/observability_helper.rb"
   - "lib/gitlab/observability.rb"
   - "ee/lib/ee/gitlab/observability.rb"
@@ -717,10 +731,10 @@
   - "ee/app/controllers/projects/logs_controller.rb"
   - "ee/app/services/observability/**/*"
   # frontend
-  - "app/assets/javascripts/observability/*"
-  - "ee/app/assets/javascripts/logs/*"
-  - "ee/app/assets/javascripts/metrics/*"
-  - "ee/app/assets/javascripts/tracing/*"
+  - "app/assets/javascripts/observability/**/*"
+  - "ee/app/assets/javascripts/logs/**/*"
+  - "ee/app/assets/javascripts/metrics/**/*"
+  - "ee/app/assets/javascripts/tracing/**/*"
 
 ##################
 # Conditions set #
@@ -920,6 +934,19 @@
     - !reference [".rails:rules:predictive-default-rules", rules]
     - !reference [".rails:rules:system:predictive-default-rules", rules]
 
+######################
+# DB rules #
+######################
+.db:rules:docs-up-to-date:
+  rules:
+    - <<: *if-not-ee
+      when: never
+    - <<: *if-merge-request-labels-pipeline-expedite
+      when: never
+    - <<: *if-merge-request-labels-run-all-rspec
+    - <<: *if-merge-request
+      changes: *db-docs-patterns
+
 ################
 # Shared rules #
 ################
@@ -957,7 +984,7 @@
     - !reference [".prevent-tier-1", rules]
     - <<: *if-merge-request
       changes: *code-qa-patterns
-    # Rules to support .qa:rules:package-and-test-ee
+    # Rules to support .qa:rules:test-on-omnibus-ee
     - <<: *if-merge-request
       changes: *dependency-patterns
     - <<: *if-merge-request
@@ -1013,7 +1040,7 @@
 # It's better to fail early and avoid wasting resources running test jobs that would just fail anyway.
 .build-images:rules:build-gdk-image:
   rules:
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    - !reference [".qa:rules:e2e-test-never-run", rules]
     - <<: *if-default-branch-schedule-nightly  # already executed in the 2-hourly schedule
       when: never
     - <<: *if-default-branch-refs
@@ -1118,6 +1145,9 @@
     - if: '$CACHE_ASSETS_AS_PACKAGE != "true"'
       when: never
     - <<: *if-not-ee
+      when: never
+    # The security mirror doesn't use the package registry
+    - <<: *if-security-schedule
       when: never
     # That would run for any project that has a "maintenance" pipeline schedule
     # but in fact, the cache package is only uploaded for gitlab.com/gitlab-org/gitlab and jihulab.com/gitlab-cn/gitlab
@@ -1253,7 +1283,7 @@
     - <<: *if-default-refs
       changes: *workhorse-patterns
     - !reference [".prevent-tier-2-and-below", rules]
-    # Rules to support .qa:rules:package-and-test
+    # Rules to support .qa:rules:test-on-omnibus
     - <<: *if-merge-request
       changes: *dependency-patterns
     - <<: *if-default-refs
@@ -1302,6 +1332,13 @@
     - !reference [.frontend:rules:default-frontend-jobs, rules]
     - <<: *if-default-refs
       changes: *docs-patterns
+
+
+.frontend:rules:upload-graphql-schema-dump:
+  rules:
+    - <<: *if-not-dot-com-gitlab-org-default-branch
+      when: never
+    - !reference [.frontend:rules:default-frontend-jobs, rules]
 
 # .frontend:rules:default-frontend-jobs, with a additional rules when MR is not approved
 .frontend:rules:frontend_fixture:
@@ -1498,7 +1535,7 @@
 ##########
 # Notify #
 ##########
-.notify:rules:notify-package-and-test-failure:
+.notify:rules:notify-test-on-omnibus-failure:
   rules:
     - <<: *if-not-canonical-namespace
       when: never
@@ -1607,7 +1644,9 @@
       allow_failure: true
     - <<: *if-dot-com-gitlab-org-schedule
       allow_failure: true
-    # Rules to support .qa:rules:package-and-test-ee
+    - <<: *if-default-branch-schedule-nightly
+      allow_failure: true
+    # Rules to support .qa:rules:test-on-omnibus-ee
     - <<: *if-merge-request
       changes: *dependency-patterns
       allow_failure: true
@@ -1623,7 +1662,7 @@
     - <<: *if-force-ci
       allow_failure: true
 
-.qa:rules:package-and-test-never-run:
+.qa:rules:e2e-test-never-run:
   rules:
     - <<: *if-not-canonical-namespace
       when: never
@@ -1632,9 +1671,9 @@
     - <<: *if-merge-request-labels-pipeline-expedite
       when: never
 
-.qa:rules:package-and-test-common:
+.qa:rules:test-on-omnibus-common:
   rules:
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    - !reference [".qa:rules:e2e-test-never-run", rules]
     - <<: *if-merge-request-labels-run-all-e2e
     # Run tests automatically for MRs that touch QA files
     - <<: *if-merge-request
@@ -1663,11 +1702,10 @@
       changes: *code-patterns
     - <<: *if-ruby-branch
 
-# .qa:rules:e2e-blocking-base-* are similar to .qa:rules:package-and-test-common, but not allowed to fail.
-# It's named `e2e` instead of `package-and-test` because it's used for e2e tests on GDK/CNG
+# .qa:rules:e2e-blocking-base-* are similar to .qa:rules:test-on-omnibus-common, but not allowed to fail.
 .qa:rules:e2e-blocking-base-before:
   rules:
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    - !reference [".qa:rules:e2e-test-never-run", rules]
     - <<: *if-merge-request-labels-run-all-e2e
     # Run tests automatically for MRs that touch Ruby version files
     - <<: *if-merge-request
@@ -1697,6 +1735,7 @@
     PROCESS_TEST_RESULTS: "true"
     KNAPSACK_GENERATE_REPORT: "true"
     QA_SAVE_TEST_METRICS: "true"
+    QA_RUN_IN_PARALLEL: "false" # disable single job parallelization due to incompatibility with knapsack and coverband
 
 .qa:rules:e2e-schedule-blocking:
   rules:
@@ -1705,7 +1744,7 @@
 .qa:rules:code-suggestions-eval-base:
   rules:
     - !reference [".strict-ee-only-rules", rules]
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    - !reference [".qa:rules:e2e-test-never-run", rules]
     - <<: *if-fork-merge-request
       when: never
     - <<: *if-merge-request-targeting-stable-branch
@@ -1729,15 +1768,15 @@
       changes: *code-patterns
 
 # Note: If any changes are made to this rule, the following should also be updated - .qa:rules:post-run-e2e-message
-.qa:rules:package-and-test-ee:
+.qa:rules:test-on-omnibus-ee:
   rules:
-    - !reference [".qa:rules:package-and-test-common", rules]
+    - !reference [".qa:rules:test-on-omnibus-common", rules]
     - !reference [".qa:rules:e2e-schedule-blocking", rules]
 
-# Note: If any changes are made to this rule, the following should also be updated - .qa:rules:package-and-test-ce:follow-up
-.qa:rules:package-and-test-ce:start:
+# Note: If any changes are made to this rule, the following should also be updated - .qa:rules:test-on-omnibus-ce:follow-up
+.qa:rules:test-on-omnibus-ce:start:
   rules:
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    - !reference [".qa:rules:e2e-test-never-run", rules]
     - <<: *if-security-merge-request
       changes: *qa-patterns
       when: manual
@@ -1755,9 +1794,9 @@
         PROCESS_TEST_RESULTS: "true"
         QA_SAVE_TEST_METRICS: "true"
 
-.qa:rules:package-and-test-ce:follow-up:
+.qa:rules:test-on-omnibus-ce:follow-up:
   rules:
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    - !reference [".qa:rules:e2e-test-never-run", rules]
     - <<: *if-security-merge-request
       changes: *qa-patterns
       allow_failure: true
@@ -1795,32 +1834,37 @@
 
 .qa:rules:e2e:test-on-cng:
   rules:
-    # Until https://gitlab.com/gitlab-org/quality/quality-engineering/CNG-mirror is stable enough,
-    # test-on-cng should not be part of development flow.
-    # Once it's ready, delete the two following rules, and uncomment the commented lines below.
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    # TODO: Enable for stable branches once cng is fully enabled in mr pipelines
+    - <<: *if-merge-request-targeting-stable-branch
+      when: never
+    # TODO: Check security fork is able to build cng images before enabling
+    - <<: *if-security-merge-request
+      when: never
+    - <<: *if-security-schedule
+      when: never
+    - !reference [".qa:rules:e2e-blocking-base-before", rules]
+    - !reference [".prevent-tier-2-and-below", rules]
+    - !reference [".qa:rules:e2e-blocking-base-after", rules]
     - <<: *if-dot-com-gitlab-org-schedule
       variables:
-        KNAPSACK_GENERATE_REPORT: "true"
+        CREATE_TEST_FAILURE_ISSUES: "true"
         PROCESS_TEST_RESULTS: "true"
+        KNAPSACK_GENERATE_REPORT: "false"
         QA_SAVE_TEST_METRICS: "true"
-      allow_failure: true
-    # - <<: *if-merge-request-targeting-stable-branch
-    #   when: never
-    # - <<: *if-security-merge-request
-    #   when: never
-    # - <<: *if-security-schedule
-    #   when: never
-    # - !reference [".qa:rules:e2e-blocking-base-before", rules]
-    # - !reference [".prevent-tier-2-and-below", rules]
-    # - !reference [".qa:rules:e2e-blocking-base-after", rules]
-    # - !reference [".qa:rules:e2e-schedule-blocking", rules]
-    # - <<: *if-merge-request
-    #   changes: *cng-orchestrator-patterns
+        QA_RUN_IN_PARALLEL: "true"
+    - <<: *if-default-branch-schedule-nightly
+      variables:
+        CREATE_TEST_FAILURE_ISSUES: "true"
+        PROCESS_TEST_RESULTS: "true"
+        KNAPSACK_GENERATE_REPORT: "true"
+        QA_SAVE_TEST_METRICS: "true"
+        QA_RUN_IN_PARALLEL: "false" # disable single job parallelization due to incompatibility with knapsack
 
-.qa:rules:package-and-test-nightly:
+.qa:rules:test-on-omnibus-nightly:
   rules:
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    - !reference [".qa:rules:e2e-test-never-run", rules]
+    - <<: *if-security-schedule
+      when: never
     - <<: *if-default-branch-schedule-nightly
       allow_failure: true
       variables:
@@ -1829,7 +1873,7 @@
         CREATE_TEST_FAILURE_ISSUES: "true"
         QA_SAVE_TEST_METRICS: "true"
 
-# These provide a manual way to trigger follow-up:e2e:package-and-test-ee
+# These provide a manual way to trigger follow-up:e2e:test-on-omnibus-ee
 # It is fine if they're overlapping with the automatic ones.
 # It'll not hurt and it can simplify the rules, decoupling them.
 # If any changes are made to this rule, the following should also be updated:
@@ -1837,7 +1881,7 @@
 # 2) .qa:rules:post-run-e2e-message
 .qa:rules:manual-e2e:
   rules:
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    - !reference [".qa:rules:e2e-test-never-run", rules]
     - !reference [".qa:rules:code-merge-request-manual", rules]
 
 # These are based on `.qa:rules:manual-e2e` but with manual jobs changed to automatic.
@@ -1845,14 +1889,14 @@
 # 1) .qa:rules:manual-e2e
 .qa:rules:follow-up-e2e:
   rules:
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    - !reference [".qa:rules:e2e-test-never-run", rules]
     - !reference [".qa:rules:code-merge-request-allowed-to-fail", rules]
 
-# These are based on `qa:rules:package-and-test-ee` but with when:never in all except for code-patterns in merge requests
+# These are based on `qa:rules:test-on-omnibus-ee` but with when:never in all except for code-patterns in merge requests
 .qa:rules:post-run-e2e-message:
   rules:
-    # From .qa:rules:package-and-test-common
-    - !reference [".qa:rules:package-and-test-never-run", rules]
+    # From .qa:rules:test-on-omnibus-common
+    - !reference [".qa:rules:e2e-test-never-run", rules]
     - <<: *if-merge-request-not-labels-pipeline-run-e2e-omnibus-once
       when: never
     - <<: *if-ruby-branch
@@ -1886,7 +1930,6 @@
       when: never
     - <<: *if-merge-request-and-specific-devops-stage
       when: never
-    # From .qa:rules:package-and-test-schedule
     - <<: *if-dot-com-gitlab-org-schedule
       when: never
     # From .qa:rules:manual-e2e
@@ -1993,6 +2036,8 @@
 .rails:rules:db:migrate:multi-version-upgrade:
   rules:
     - if: '$DISABLE_DB_MULTI_VERSION_UPGRADE =~ /true|yes|1/i'
+      when: never
+    - <<: *if-merge-request-targeting-stable-branch
       when: never
     - !reference [".rails:rules:ee-and-foss-migration", rules]
 
@@ -2385,6 +2430,8 @@
   rules:
     - <<: *if-not-ee
       when: never
+    - <<: *if-merge-request-labels-skip-rspec-fail-fast
+      when: never
     - <<: *if-security-merge-request
       changes: *code-backstage-patterns
     - <<: *if-dot-com-gitlab-org-merge-request
@@ -2393,6 +2440,8 @@
 .rails:rules:fail-pipeline-early:
   rules:
     - <<: *if-not-ee
+      when: never
+    - <<: *if-merge-request-labels-skip-rspec-fail-fast
       when: never
     - <<: *if-security-merge-request
       changes: *code-backstage-patterns
@@ -2477,6 +2526,11 @@
       changes: *code-backstage-patterns
       when: always
 
+.rails:rules:rails-next-dependency-check:
+  rules:
+    - <<: *if-merge-request
+      changes: *ruby-dependency-patterns
+
 #########################
 # Static analysis rules #
 #########################
@@ -2508,6 +2562,13 @@
         RUN_ALL_RUBOCOP: "true"
     - <<: *if-default-refs
       changes: *code-backstage-qa-patterns
+
+.static-analysis:rules:ensure-application-settings-have-definition-file:
+  rules:
+    - <<: *if-default-refs
+      changes:
+        - db/structure.sql
+        - config/application_setting_columns/*.yml
 
 .static-analysis:rules:haml-lint:
   rules:
@@ -3336,6 +3397,12 @@
     - <<: *if-merge-request-labels-pipeline-expedite
       when: never
     - !reference [".releases:rules:canonical-dot-com-security-gitlab-stable-branch-only", rules]
+
+.release-environments:rules:ai-gateway-tagging:
+  rules:
+    - if: '$AIGW_PIPELINE_TRIGGER_TOKEN == null'
+      when: never
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+-ee$/'
 
 ###################
 # Benchmark rules #

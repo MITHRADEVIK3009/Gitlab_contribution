@@ -17,6 +17,7 @@ module EE
       condition(:epics_available, scope: :subject) { @subject.feature_available?(:epics) }
       condition(:iterations_available, scope: :subject) { @subject.feature_available?(:iterations) }
       condition(:subepics_available, scope: :subject) { @subject.feature_available?(:subepics) }
+      condition(:custom_fields_available, scope: :subject) { @subject.feature_available?(:custom_fields) }
       condition(:external_audit_events_available, scope: :subject) do
         @subject.feature_available?(:external_audit_events)
       end
@@ -50,6 +51,11 @@ module EE
 
       condition(:group_devops_adoption_available, scope: :subject) do
         @subject.feature_available?(:group_level_devops_adoption)
+      end
+
+      condition(:group_credentials_inventory_available, scope: :subject) do
+        ::Gitlab::Saas.feature_available?(:group_credentials_inventory) &&
+          @subject.licensed_feature_available?(:credentials_inventory)
       end
 
       condition(:group_devops_adoption_enabled, scope: :global) do
@@ -213,6 +219,14 @@ module EE
         ::Gitlab::Saas.feature_available?(:google_cloud_support)
       end
 
+      condition(:allow_top_level_group_owners_to_create_service_accounts, scope: :global) do
+        if ::Feature.enabled?(:allow_top_level_group_owners_to_create_service_accounts, @user)
+          ::Gitlab::CurrentSettings.current_application_settings.allow_top_level_group_owners_to_create_service_accounts?
+        else
+          is_gitlab_com?
+        end
+      end
+
       MemberRole.all_customizable_group_permissions.each do |ability|
         desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
         condition("custom_role_enables_#{ability}".to_sym) do
@@ -256,6 +270,17 @@ module EE
         ::Gitlab::ClickHouse.configured?
       end
 
+      condition(:default_roles_assignees_allowed, scope: :subject) do
+        @subject.root_ancestor.licensed_feature_available?(:default_roles_assignees)
+      end
+
+      condition(:resolve_vulnerability_allowed) do
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :resolve_vulnerability
+        ).allowed?
+      end
+
       rule { user_banned_from_namespace }.prevent_all
 
       rule { public_group | logged_in_viewable }.policy do
@@ -276,6 +301,7 @@ module EE
         enable :admin_issue_board_list
         enable :view_productivity_analytics
         enable :download_wiki_code
+        enable :read_product_analytics
       end
 
       rule { maintainer }.policy do
@@ -334,7 +360,13 @@ module EE
       rule { (admin | reporter | auditor) & dora4_analytics_available }
         .enable :read_dora4_analytics
 
-      rule { admin | reporter }.enable :read_ai_analytics
+      condition(:ai_analytics_available) do
+        next true unless ::Feature.enabled?(:ai_impact_only_on_duo_enterprise, @subject.root_ancestor)
+
+        @user.assigned_to_duo_enterprise?(@subject)
+      end
+
+      rule { can?(:read_product_analytics) & ai_analytics_available }.enable :read_ai_analytics
 
       rule { reporter & group_repository_analytics_available }
         .enable :read_group_repository_analytics
@@ -412,6 +444,10 @@ module EE
 
       rule { owner & epics_available }.enable :destroy_epic
 
+      rule { can?(:read_group) & custom_fields_available }.policy do
+        enable :read_custom_field
+      end
+
       rule { ~can?(:read_cross_project) }.policy do
         prevent :read_group_contribution_analytics
         prevent :read_epic
@@ -465,7 +501,7 @@ module EE
         prevent :admin_group_member
       end
 
-      rule { service_accounts_available & ~has_parent & (admin | (is_gitlab_com & owner)) }.policy do
+      rule { service_accounts_available & ~has_parent & (admin | (allow_top_level_group_owners_to_create_service_accounts & owner)) }.policy do
         enable :create_service_account
         enable :delete_service_account
       end
@@ -474,7 +510,6 @@ module EE
         enable :create_wiki
         enable :admin_merge_request
         enable :read_group_audit_events
-        enable :read_product_analytics
       end
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -551,12 +586,13 @@ module EE
         enable :read_member_role
       end
 
-      rule { custom_roles_allowed & owner }.policy do
-        enable :admin_member_role
+      rule { default_roles_assignees_allowed & owner }.policy do
+        enable :view_member_roles
       end
 
-      rule { custom_roles_allowed & can?(:admin_group_member) }.policy do
+      rule { custom_roles_allowed & owner }.policy do
         enable :admin_member_role
+        enable :view_member_roles
       end
 
       rule { custom_role_enables_admin_cicd_variables }.policy do
@@ -566,15 +602,15 @@ module EE
       rule { custom_role_enables_admin_compliance_framework & compliance_framework_available }.policy do
         enable :admin_compliance_framework
         enable :admin_compliance_pipeline_configuration
-        enable :read_group_compliance_dashboard
+        enable :read_compliance_dashboard
       end
 
       rule { custom_role_enables_admin_compliance_framework & group_level_compliance_adherence_report_enabled }.policy do
-        enable :read_group_compliance_adherence_report
+        enable :read_compliance_adherence_report
       end
 
       rule { custom_role_enables_admin_compliance_framework & group_level_compliance_violations_report_enabled }.policy do
-        enable :read_group_compliance_violations_report
+        enable :read_compliance_violations_report
       end
 
       rule { custom_role_enables_remove_group & has_parent }.policy do
@@ -610,6 +646,10 @@ module EE
         enable :read_security_resource
       end
 
+      rule { can?(:read_security_resource) & resolve_vulnerability_allowed }.policy do
+        enable :resolve_vulnerability_with_ai
+      end
+
       rule { custom_role_enables_manage_merge_request_settings }.policy do
         enable :manage_merge_request_settings
       end
@@ -636,21 +676,24 @@ module EE
       rule { admin | owner }.policy do
         enable :owner_access
         enable :read_billable_member
-        enable :read_group_credentials_inventory
-        enable :admin_group_credentials_inventory
         enable :admin_ci_minutes
       end
 
+      rule { (admin | owner) & group_credentials_inventory_available & ~has_parent }.policy do
+        enable :read_group_credentials_inventory
+        enable :admin_group_credentials_inventory
+      end
+
       rule { (admin | owner | auditor) & group_level_compliance_dashboard_enabled }.policy do
-        enable :read_group_compliance_dashboard
+        enable :read_compliance_dashboard
       end
 
       rule { (admin | owner | auditor) & group_level_compliance_adherence_report_enabled }.policy do
-        enable :read_group_compliance_adherence_report
+        enable :read_compliance_adherence_report
       end
 
       rule { (admin | owner | auditor) & group_level_compliance_violations_report_enabled }.policy do
-        enable :read_group_compliance_violations_report
+        enable :read_compliance_violations_report
       end
 
       rule { (admin | owner) & group_merge_request_approval_settings_enabled }.policy do
@@ -781,7 +824,8 @@ module EE
       rule { ~clickhouse_main_database_available }.prevent :read_runner_usage
 
       condition(:pre_receive_secret_detection_available) do
-        ::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject)
+        @subject.licensed_feature_available?(:pre_receive_secret_detection) &&
+          (::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject))
       end
 
       # At present, the security_setting feature is exclusively accessible for projects.

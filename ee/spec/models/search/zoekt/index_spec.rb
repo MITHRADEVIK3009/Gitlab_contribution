@@ -7,8 +7,9 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
   let_it_be_with_reload(:zoekt_enabled_namespace) { create(:zoekt_enabled_namespace, namespace: namespace) }
   let_it_be(:zoekt_node) { create(:zoekt_node) }
   let_it_be(:zoekt_replica) { create(:zoekt_replica, zoekt_enabled_namespace: zoekt_enabled_namespace) }
-  let_it_be(:zoekt_index) do
-    create(:zoekt_index, zoekt_enabled_namespace: zoekt_enabled_namespace, node: zoekt_node, replica: zoekt_replica)
+  let_it_be_with_refind(:zoekt_index) do
+    create(:zoekt_index, zoekt_enabled_namespace: zoekt_enabled_namespace, node: zoekt_node, replica: zoekt_replica,
+      reserved_storage_bytes: 100.megabytes)
   end
 
   subject { zoekt_index }
@@ -40,12 +41,6 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
         node: zoekt_node, namespace_id: 0)
       expect(zoekt_index).to be_invalid
     end
-
-    it 'validates presence of replica', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/468476' do
-      expect(zoekt_index).to be_valid
-      zoekt_index.replica = nil
-      expect(zoekt_index).not_to be_valid
-    end
   end
 
   describe 'callbacks' do
@@ -53,8 +48,24 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
     let_it_be(:another_enabled_namespace) { create(:zoekt_enabled_namespace, namespace: namespace_2) }
 
     describe '#create!' do
-      it 'triggers indexing for the namespace' do
-        expect(::Search::Zoekt::NamespaceIndexerWorker).to receive(:perform_async)
+      context 'when feature flag zoekt_initial_indexing_task is disabled' do
+        before do
+          stub_feature_flags(zoekt_initial_indexing_task: false)
+        end
+
+        it 'triggers indexing for the namespace' do
+          expect(::Search::Zoekt::NamespaceIndexerWorker).to receive(:perform_async)
+            .with(another_enabled_namespace.root_namespace_id, :index)
+
+          another_replica = create(:zoekt_replica, zoekt_enabled_namespace: another_enabled_namespace)
+
+          described_class.create!(zoekt_enabled_namespace: another_enabled_namespace, node: zoekt_node,
+            namespace_id: another_enabled_namespace.root_namespace_id, replica: another_replica)
+        end
+      end
+
+      it 'does not triggers indexing for the namespace' do
+        expect(::Search::Zoekt::NamespaceIndexerWorker).not_to receive(:perform_async)
           .with(another_enabled_namespace.root_namespace_id, :index)
 
         another_replica = create(:zoekt_replica, zoekt_enabled_namespace: another_enabled_namespace)
@@ -74,16 +85,6 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
 
         another_zoekt_index.destroy!
       end
-
-      it 'removes index when the enabled namespace record is destroyed' do
-        another_zoekt_index = create(:zoekt_index, zoekt_enabled_namespace: another_enabled_namespace,
-          namespace_id: another_enabled_namespace.root_namespace_id)
-
-        expect(::Search::Zoekt::NamespaceIndexerWorker).to receive(:perform_async)
-          .with(namespace_2.id, :delete, another_zoekt_index.zoekt_node_id)
-
-        another_enabled_namespace.destroy!
-      end
     end
   end
 
@@ -95,13 +96,17 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       create(:zoekt_index, node: node_2, zoekt_enabled_namespace: zoekt_enabled_namespace_2)
     end
 
-    describe '#for_node' do
+    before do
+      create_list(:zoekt_repository, 5, zoekt_index: zoekt_index, size_bytes: 100.megabytes)
+    end
+
+    describe '.for_node' do
       subject { described_class.for_node(node_2) }
 
       it { is_expected.to contain_exactly(zoekt_index_2) }
     end
 
-    describe '#for_root_namespace_id' do
+    describe '.for_root_namespace_id' do
       subject { described_class.for_root_namespace_id(namespace_2) }
 
       it { is_expected.to contain_exactly(zoekt_index_2) }
@@ -115,7 +120,7 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       end
     end
 
-    describe '#for_root_namespace_id_with_search_enabled' do
+    describe '.for_root_namespace_id_with_search_enabled' do
       it 'correctly filters on the search field' do
         expect(described_class.for_root_namespace_id_with_search_enabled(namespace_2))
           .to contain_exactly(zoekt_index_2)
@@ -127,7 +132,7 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       end
     end
 
-    describe '#with_all_repositories_ready' do
+    describe '.with_all_repositories_ready' do
       let_it_be(:idx) { create(:zoekt_index) } # It has some pending zoekt_repositories
       let_it_be(:idx2) { create(:zoekt_index) } # It has all ready zoekt_repositories
       let_it_be(:idx3) { create(:zoekt_index) } # It does not have zoekt_repositories
@@ -146,7 +151,7 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       end
     end
 
-    describe '#searchable' do
+    describe '.searchable' do
       let_it_be(:zoekt_index_ready) do
         create(:zoekt_index, node: zoekt_node, zoekt_enabled_namespace: zoekt_enabled_namespace_2, state: :ready)
       end
@@ -156,7 +161,7 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       end
     end
 
-    describe '#preload_zoekt_enabled_namespace_and_namespace' do
+    describe '.preload_zoekt_enabled_namespace_and_namespace' do
       it 'preloads the project and avoids N+1 queries' do
         index = described_class.preload_zoekt_enabled_namespace_and_namespace.first
         recorder = ActiveRecord::QueryRecorder.new { index.zoekt_enabled_namespace.namespace }
@@ -164,21 +169,150 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       end
     end
 
-    describe '#preload_node' do
+    describe '.preload_node' do
       it 'preloads the node and avoids N+1 queries' do
         index = described_class.preload_node.first
         recorder = ActiveRecord::QueryRecorder.new { index.node }
         expect(recorder.count).to be_zero
       end
     end
+
+    describe '.should_be_marked_as_orphaned' do
+      let_it_be(:idx) { create(:zoekt_index) }
+      let_it_be(:idx_missing_replica) { create(:zoekt_index) }
+      let_it_be(:idx_missing_enabled_namespace) { create(:zoekt_index) }
+      let_it_be(:idx_already_marked_as_orphaned) { create(:zoekt_index) }
+      let_it_be(:zoekt_replica) { create(:zoekt_replica) }
+
+      it 'returns indices that are missing either an enabled namespace or a replica' do
+        idx_missing_replica.replica.destroy!
+        idx_missing_enabled_namespace.zoekt_enabled_namespace.destroy!
+        idx_already_marked_as_orphaned.replica.destroy!
+        idx_already_marked_as_orphaned.orphaned!
+
+        expect(described_class.should_be_marked_as_orphaned).to match_array([idx_missing_replica,
+          idx_missing_enabled_namespace])
+      end
+    end
+
+    describe '.should_be_deleted' do
+      let_it_be(:idx) { create(:zoekt_index) }
+      let_it_be(:idx_orphaned) { create(:zoekt_index, state: :orphaned) }
+      let_it_be(:idx_pending_deletion) { create(:zoekt_index, state: :pending_deletion) }
+
+      it 'returns indices that are marked as either orphaned or pending_deletion' do
+        expect(described_class.should_be_deleted).to match_array([idx_orphaned, idx_pending_deletion])
+      end
+    end
+
+    describe '.should_have_low_watermark' do
+      it 'returns indices that have over low watermark of storage' do
+        saturated_storage = zoekt_index.reserved_storage_bytes * Search::Zoekt::Index::STORAGE_LOW_WATERMARK
+
+        zoekt_index.update!(used_storage_bytes: saturated_storage)
+        expect(described_class.should_have_low_watermark).to match_array(zoekt_index)
+
+        zoekt_index.update!(reserved_storage_bytes: zoekt_index.used_storage_bytes * 2)
+        expect(described_class.should_have_low_watermark).to be_empty
+      end
+
+      it 'does not return indices that already have low watermarked state' do
+        saturated_storage = zoekt_index.reserved_storage_bytes * Search::Zoekt::Index::STORAGE_LOW_WATERMARK
+
+        zoekt_index.update!(used_storage_bytes: saturated_storage, watermark_level: :low_watermark_exceeded)
+        expect(described_class.should_have_low_watermark).to be_empty
+      end
+
+      it 'returns indices that have high watermark state but storage that reflects low watermark' do
+        saturated_storage = zoekt_index.reserved_storage_bytes * Search::Zoekt::Index::STORAGE_LOW_WATERMARK
+
+        zoekt_index.update!(used_storage_bytes: saturated_storage, watermark_level: :high_watermark_exceeded)
+        expect(described_class.should_have_low_watermark).to match_array(zoekt_index)
+      end
+    end
+
+    describe '.should_have_high_watermark' do
+      it 'returns indices that have over high watermark of storage' do
+        saturated_storage = zoekt_index.reserved_storage_bytes * Search::Zoekt::Index::STORAGE_HIGH_WATERMARK
+
+        zoekt_index.update!(used_storage_bytes: saturated_storage)
+        expect(described_class.should_have_high_watermark).to match_array(zoekt_index)
+
+        zoekt_index.update!(reserved_storage_bytes: zoekt_index.used_storage_bytes * 2)
+        expect(described_class.should_have_high_watermark).to be_empty
+      end
+
+      it 'does not return indices that already have high watermark state' do
+        saturated_storage = zoekt_index.reserved_storage_bytes * Search::Zoekt::Index::STORAGE_HIGH_WATERMARK
+
+        zoekt_index.update!(used_storage_bytes: saturated_storage, watermark_level: :high_watermark_exceeded)
+        expect(described_class.should_have_high_watermark).to be_empty
+      end
+    end
+
+    describe '.with_storage_over_percent' do
+      it 'returns indices over percent' do
+        zoekt_index.update!(used_storage_bytes: 10.megabytes)
+        expect(described_class.with_storage_over_percent(0.1).pluck_primary_key).to match_array([zoekt_index.id])
+        expect(described_class.with_storage_over_percent(0.2).pluck_primary_key).to be_empty
+      end
+
+      it 'does not return zoekt indices with nothing reserved' do
+        zoekt_index.update!(used_storage_bytes: 100.megabytes, reserved_storage_bytes: 0)
+        expect(described_class.with_storage_over_percent(0.01).pluck_primary_key).to be_empty
+
+        zoekt_index.update!(used_storage_bytes: 100.megabytes, reserved_storage_bytes: nil)
+        expect(described_class.with_storage_over_percent(0.01).pluck_primary_key).to be_empty
+      end
+    end
+
+    describe '.with_reserved_storage_bytes' do
+      it 'returns indices with reserved storage' do
+        expect(described_class.with_reserved_storage_bytes.pluck_primary_key).to match_array([zoekt_index.id])
+
+        zoekt_index.update!(reserved_storage_bytes: 0)
+        expect(described_class.with_reserved_storage_bytes.pluck_primary_key).to be_empty
+
+        zoekt_index.update!(reserved_storage_bytes: nil)
+        expect(described_class.with_reserved_storage_bytes.pluck_primary_key).to be_empty
+      end
+    end
   end
 
-  describe '#used_storage_bytes' do
-    let_it_be(:size_bytes) { 100.megabytes }
-    let_it_be(:repos) { create_list(:zoekt_repository, 5, zoekt_index: zoekt_index, size_bytes: size_bytes) }
+  describe '#update_used_storage_bytes!' do
+    let_it_be(:idx) { create(:zoekt_index, reserved_storage_bytes: 100.megabytes) }
+    let_it_be(:idx_project) { create(:project, namespace_id: idx.namespace_id) }
+    let_it_be(:idx_project_2) { create(:project, namespace_id: idx.namespace_id) }
 
-    it 'returns the sum of size_bytes for all repository associated with this index' do
-      expect(zoekt_index.used_storage_bytes).to eq(repos.length * size_bytes)
+    it 'updates indices with the sum of size_bytes for all all associated repositories' do
+      idx.zoekt_repositories.create!(zoekt_index: idx, project: idx_project, state: :ready,
+        size_bytes: 50.megabytes)
+      idx.zoekt_repositories.create!(zoekt_index: idx, project: idx_project_2, state: :ready,
+        size_bytes: 50.megabytes)
+
+      expect { idx.update_used_storage_bytes! }.to change {
+        described_class.find(idx.id).used_storage_bytes
+      }.from(0).to(100.megabytes)
+    end
+
+    context 'when an exception occurs' do
+      it 'logs the error and re-raises the exception' do
+        stubbed_logger = instance_double(::Search::Zoekt::Logger)
+        expect(::Search::Zoekt::Logger).to receive(:build).and_return stubbed_logger
+
+        expected_error_message = "Ka-Boom"
+
+        expect(stubbed_logger).to receive(:error).with({
+          class: "Search::Zoekt::Index",
+          message: 'Error attempting to update used_storage_bytes',
+          error: expected_error_message,
+          index_id: idx.id
+        }.with_indifferent_access)
+
+        expect(idx).to receive(:update!).and_raise expected_error_message
+
+        expect { idx.update_used_storage_bytes! }.to raise_error expected_error_message
+      end
     end
   end
 

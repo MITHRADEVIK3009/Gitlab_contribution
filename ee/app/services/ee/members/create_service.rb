@@ -4,17 +4,20 @@ module EE
   module Members
     module CreateService
       include ::Gitlab::Utils::StrongMemoize
+      include ::GitlabSubscriptions::MemberManagement::PromotionManagementUtils
       extend ::Gitlab::Utils::Override
 
       override :initialize
       def initialize(*args)
         super
 
+        @queued_users = {}
         @added_member_ids_with_users = []
       end
 
       private
 
+      attr_reader :queued_users
       attr_accessor :added_member_ids_with_users
 
       def create_params
@@ -23,6 +26,16 @@ module EE
         return super unless top_level_group.custom_roles_enabled?
 
         super.merge(member_role_id: params[:member_role_id])
+      end
+
+      override :cannot_assign_owner_responsibilities_to_member_in_project?
+      def cannot_assign_owner_responsibilities_to_member_in_project?
+        # The purpose of this check is
+        # to allow member modification when called through an admin authorized
+        # flow, where we might not have admin's current_user object available.
+        return false if current_user.nil? && params[:skip_authorization]
+
+        super
       end
 
       def validate_invitable!
@@ -54,7 +67,7 @@ module EE
         root_namespace = source.root_ancestor
 
         return unless root_namespace.block_seat_overages?
-        return if root_namespace.seats_available_for?(invites)
+        return if root_namespace.seats_available_for?(invites, params[:access_level], params[:member_role_id])
 
         notify_owners(invites)
 
@@ -99,10 +112,18 @@ module EE
       def after_add_hooks
         super
 
+        enqueue_onboarding_progress_action
+
         return unless execute_notification_worker?
 
         ::Namespaces::FreeUserCap::GroupOverLimitNotificationWorker
           .perform_async(source.id, added_member_ids_with_users)
+      end
+
+      def enqueue_onboarding_progress_action
+        return unless at_least_one_member_created?
+
+        ::Onboarding::ProgressService.async(member_created_namespace_id, 'user_added')
       end
 
       def execute_notification_worker?
@@ -117,6 +138,34 @@ module EE
         append_added_member_ids_with_users(member: member)
         log_audit_event(member: member)
         auto_assign_duo_pro_seat(member: member)
+        convert_invited_user_to_invite_onboarding(member: member)
+        finish_onboarding_user(member: member)
+      end
+
+      def convert_invited_user_to_invite_onboarding(member:)
+        # When a user is in onboarding, but have not finished onboarding and then are invited, we need
+        # to then convert that user to be an invite registration.
+        # By placing this logic here instead of the member creator classes, we avoid system actions like
+        # adding user as the owner in Groups::CreateService that occurs during user registration and would
+        # incorrectly change the registration_type to an invite.
+        # All application UI or API cases should travel through this code on user invites.
+        return unless member.user.present?
+
+        ::Onboarding::StatusConvertToInviteService.new(member.user).execute
+      end
+
+      def finish_onboarding_user(member:)
+        # We perform this at the invite level since it is a more targeted way to finish onboarding.
+        # This should always be coupled with convert_invited_user_to_invite_onboarding as
+        # we have to still be in onboarding in order for convert_invited_user_to_invite_onboarding
+        # to work properly.
+        return unless finished_welcome_step?(member: member)
+
+        ::Onboarding::FinishService.new(member.user).execute
+      end
+
+      def finished_welcome_step?(member:)
+        member.user&.role?
       end
 
       def append_added_member_ids_with_users(member:)
@@ -168,6 +217,55 @@ module EE
 
       def add_on_purchase
         @add_on_purchase ||= GitlabSubscriptions::DuoPro.add_on_purchase_for_namespace(source.root_ancestor)
+      end
+
+      override :process_result
+      def process_result(member)
+        if member.errors.added?(:base, :queued)
+          queued_users[member.user.username] = member.errors.delete(:base, :queued).first
+        end
+
+        super(member)
+      end
+
+      override :result
+      def result(pass_back = {})
+        pass_back[:queued_users] = queued_users if queued_users.any?
+
+        super(pass_back)
+      end
+
+      override :publish_event!
+      def publish_event!
+        super
+
+        return unless should_publish_admin_events?
+
+        members.each do |member|
+          next unless member_eligible_for_admin_event?(member)
+
+          ::Gitlab::EventStore.publish(
+            ::Members::MembershipModifiedByAdminEvent.new(data: {
+              member_user_id: member.user_id
+            })
+          )
+        end
+      end
+
+      def should_publish_admin_events?
+        promotion_management_applicable? &&
+          current_user&.can_admin_all_resources? &&
+          at_least_one_member_created?
+      end
+
+      def member_eligible_for_admin_event?(member)
+        member.persisted? &&
+          member.errors.empty? &&
+          member.user_id.present? &&
+          promotion_management_required_for_role?(
+            new_access_level: member.access_level,
+            member_role_id: member.member_role_id
+          )
       end
     end
   end

@@ -8,32 +8,45 @@ module QA
     # See https://docs.gitlab.com/ee/development/code_suggestions/#code-suggestions-development-setup
     # https://docs.gitlab.com/ee/api/code_suggestions.html
     describe 'Code Suggestions' do
-      shared_examples 'code suggestions API' do |testcase|
-        let(:expected_response_data) do
-          {
-            id: 'id',
-            model: {
-              engine: anything,
-              name: anything,
-              lang: 'ruby',
-              tokens_consumption_metadata: anything
-            },
-            object: 'text_completion',
-            created: anything
-          }
-        end
+      let(:expected_response_data) do
+        {
+          choices: [anything]
+        }
+      end
 
+      let(:token) { Resource::PersonalAccessToken.fabricate!.token }
+      let(:direct_access) { fetch_direct_connection_details(token) }
+
+      let(:context) do
+        [
+          { type: 'file', name: 'hello.rb', content: "def hello\n  puts \"hi\"\nend\n" },
+          { type: 'snippet', name: 'log', content: "Log.debug(message)" }
+        ]
+      end
+
+      shared_examples 'code suggestions API' do |testcase|
         it 'returns a suggestion', testcase: testcase do
           response = get_suggestion(prompt_data)
 
           expect_status_code(200, response)
+          verify_suggestion(response, expected_response_data)
+        end
+      end
 
-          actual_response_data = parse_body(response)
-          expect(actual_response_data).to match(a_hash_including(expected_response_data))
+      shared_examples 'direct code completion' do |testcase|
+        it 'returns a completion directly from AI gateway', testcase: testcase do
+          response = get_direct_suggestion(prompt_data)
 
-          suggestion = actual_response_data.dig(:choices, 0, :text)
-          expect(suggestion).not_to be_nil, "The suggestion should not be nil, got: #{actual_response_data}"
-          expect(suggestion.length).to be > 0, 'The suggestion should not be blank'
+          expect_status_code(200, response)
+          verify_suggestion(response, expected_response_data)
+        end
+      end
+
+      shared_examples 'direct code generation' do |testcase|
+        it 'refuses a code generation request directly from AI gateway', testcase: testcase do
+          response = get_direct_suggestion(prompt_data, 'generations')
+
+          expect_status_code(403, response)
         end
       end
 
@@ -98,13 +111,28 @@ module QA
         context 'on SaaS', :smoke, :external_ai_provider,
           only: { pipeline: %w[staging-canary staging canary production] } do
           it_behaves_like 'code suggestions API', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/436992'
+          it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/480822'
+          it_behaves_like 'direct code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/487950'
+          context 'with context' do
+            let(:prompt_data) { super().merge(context: context) }
+
+            it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/491518'
+          end
         end
 
         context 'on Self-managed', :orchestrated do
           context 'with a valid license' do
             context 'with a Duo Pro add-on' do
-              context 'when seat is assigned', :ai_gateway do
+              context 'when seat is assigned', :blocking, :ai_gateway do
                 it_behaves_like 'code suggestions API', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/436993'
+                it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/480823'
+                it_behaves_like 'direct code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/487951'
+
+                context 'with context' do
+                  let(:prompt_data) { super().merge(context: context) }
+
+                  it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/491519'
+                end
               end
             end
           end
@@ -137,21 +165,21 @@ module QA
         context 'on Self-managed', :orchestrated do
           context 'with a valid license' do
             context 'with a Duo Pro add-on' do
-              context 'when seat is assigned', :ai_gateway do
+              context 'when seat is assigned', :blocking, :ai_gateway do
                 it_behaves_like 'code suggestions API', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/462967'
               end
 
-              context 'when seat is not assigned', :ai_gateway_no_seat_assigned do
+              context 'when seat is not assigned', :blocking, :ai_gateway_no_seat_assigned do
                 it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451487'
               end
             end
 
-            context 'with no Duo Pro add-on', :ai_gateway_no_add_on do
+            context 'with no Duo Pro add-on', :blocking, :ai_gateway_no_add_on do
               it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452448'
             end
           end
 
-          context 'with no license', :ai_gateway_no_license do
+          context 'with no license', :blocking, :ai_gateway_no_license do
             it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/446249'
           end
         end
@@ -167,7 +195,7 @@ module QA
           context 'on Self-managed', :orchestrated do
             context 'with a valid license' do
               context 'with a Duo Pro add-on' do
-                context 'when seat is assigned', :ai_gateway do
+                context 'when seat is assigned', :blocking, :ai_gateway do
                   it_behaves_like 'code suggestions API using streaming', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/462968'
                 end
               end
@@ -177,15 +205,38 @@ module QA
       end
 
       def get_suggestion(prompt_data)
-        token = Resource::PersonalAccessToken.fabricate!.token
+        request_code_suggestion(url: "#{Runtime::Scenario.gitlab_address}/api/v4/code_suggestions/completions",
+          token: token, prompt_data: prompt_data)
+      end
 
+      def get_direct_suggestion(prompt_data, type = 'completions')
+        request_code_suggestion(url: "#{direct_access[:base_url]}/v2/code/#{type}", token: direct_access[:token],
+          headers: direct_access[:headers], prompt_data: prompt_data)
+      end
+
+      # https://docs.gitlab.com/ee/api/code_suggestions.html#fetch-direct-connection-information
+      def fetch_direct_connection_details(token)
+        response = Support::API.post("#{Runtime::Scenario.gitlab_address}/api/v4/code_suggestions/direct_access", nil,
+          headers: { Authorization: "Bearer #{token}", 'Content-Type': 'application/json' })
+        expect(response.code).to eq(Support::API::HTTP_STATUS_CREATED)
+
+        direct_connection_details = parse_body(response)
+
+        expect(direct_connection_details[:base_url]).not_to be_empty
+        expect(direct_connection_details[:token]).not_to be_empty
+        expect(direct_connection_details[:headers]).not_to be_empty
+
+        direct_connection_details
+      end
+
+      def request_code_suggestion(url:, token:, prompt_data:, headers: {})
         response = Support::API.post(
-          "#{Runtime::Scenario.gitlab_address}/api/v4/code_suggestions/completions",
+          url,
           JSON.dump(prompt_data),
           headers: {
             Authorization: "Bearer #{token}",
             'Content-Type': 'application/json'
-          }
+          }.merge(headers)
         )
 
         QA::Runtime::Logger.debug("Code Suggestion response: #{response}")
@@ -194,8 +245,17 @@ module QA
 
       def expect_status_code(expected_code, response)
         expect(response).not_to be_nil
-        expect(response.code).to be(expected_code),
+        expect(response.code).to eq(expected_code),
           "Expected (#{expected_code}), request returned (#{response.code}): `#{response}`"
+      end
+
+      def verify_suggestion(response, expected_response_data)
+        actual_response_data = parse_body(response)
+        expect(actual_response_data).to match(a_hash_including(expected_response_data))
+
+        suggestion = actual_response_data.dig(:choices, 0, :text)
+        expect(suggestion).not_to be_nil, "The suggestion should not be nil, got: #{actual_response_data}"
+        expect(suggestion.length).to be > 0, 'The suggestion should not be blank'
       end
     end
   end

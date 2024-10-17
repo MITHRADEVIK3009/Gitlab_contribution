@@ -24,6 +24,7 @@ export default () => {
     adherencesCsvExportPath,
     frameworksCsvExportPath,
     groupPath,
+    projectPath,
     rootAncestorPath,
     rootAncestorName,
     rootAncestorComplianceCenterPath,
@@ -33,14 +34,13 @@ export default () => {
     migratePipelineToPolicyPath,
     groupSecurityPoliciesPath,
     disableScanPolicyUpdate,
-    projectId,
-
     featurePipelineMaintenanceModeEnabled,
     featureAdherenceReportEnabled,
     featureViolationsReportEnabled,
     featureFrameworksReportEnabled,
     featureProjectsReportEnabled,
     featureSecurityPoliciesEnabled,
+    adherenceV2Enabled,
   } = el.dataset;
 
   Vue.use(VueApollo);
@@ -49,8 +49,6 @@ export default () => {
   const apolloProvider = new VueApollo({
     defaultClient: createDefaultClient(),
   });
-
-  const globalProjectId = projectId ? parseInt(projectId, 10) : null;
 
   const routes = Object.entries({
     [ROUTE_STANDARDS_ADHERENCE]: parseBoolean(featureAdherenceReportEnabled),
@@ -63,7 +61,7 @@ export default () => {
 
   const router = createRouter(basePath, {
     mergeCommitsCsvExportPath,
-    globalProjectId,
+    projectPath,
     groupPath,
     rootAncestorPath,
     rootAncestorName,
@@ -77,7 +75,7 @@ export default () => {
     name: 'ComplianceReportsApp',
     router,
     provide: {
-      namespaceType: 'group',
+      namespaceType: projectPath ? 'project' : 'group',
       groupPath,
       rootAncestorPath,
       pipelineConfigurationFullPathEnabled: parseBoolean(pipelineConfigurationFullPathEnabled),
@@ -91,9 +89,9 @@ export default () => {
       pipelineExecutionPolicyPath,
       migratePipelineToPolicyPath,
       groupSecurityPoliciesPath,
-
       featurePipelineMaintenanceModeEnabled: parseBoolean(featurePipelineMaintenanceModeEnabled),
       featureSecurityPoliciesEnabled: parseBoolean(featureSecurityPoliciesEnabled),
+      adherenceV2Enabled: parseBoolean(adherenceV2Enabled),
     },
 
     render: (createElement) => createElement('router-view'),

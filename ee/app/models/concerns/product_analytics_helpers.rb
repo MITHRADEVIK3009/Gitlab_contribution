@@ -10,6 +10,7 @@ module ProductAnalyticsHelpers
     return false unless ::Gitlab::CurrentSettings.product_analytics_enabled?
 
     return false unless is_a?(Project)
+    return false unless ::Feature.enabled?(:product_analytics_features, self)
     return false unless licensed_feature_available?(:product_analytics)
 
     root_group = group&.root_ancestor
@@ -30,12 +31,6 @@ module ProductAnalyticsHelpers
     analytics_addon_quantity * EVENTS_PER_ADD_ON_PURCHASE
   end
 
-  def project_value_streams_dashboards_enabled?
-    return true unless is_a?(Project)
-
-    Feature.enabled?(:project_analytics_dashboard_dynamic_vsd, self)
-  end
-
   def value_streams_dashboard_available?
     licensed_feature =
       if is_a?(Project)
@@ -44,11 +39,13 @@ module ProductAnalyticsHelpers
         :group_level_analytics_dashboard
       end
 
-    licensed_feature_available?(licensed_feature) && project_value_streams_dashboards_enabled?
+    licensed_feature_available?(licensed_feature)
   end
 
-  def ai_impact_dashboard_available?
-    Gitlab::ClickHouse.globally_enabled_for_analytics?
+  def ai_impact_dashboard_available_for?(user)
+    return false unless Gitlab::ClickHouse.globally_enabled_for_analytics?
+
+    Ability.allowed?(user, :read_ai_analytics, self)
   end
 
   def product_analytics_dashboards(user)

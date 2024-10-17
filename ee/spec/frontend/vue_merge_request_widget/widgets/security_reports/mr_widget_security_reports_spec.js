@@ -45,7 +45,7 @@ describe('MR Widget Security Reports', () => {
     containerScanningComparisonPathV2: '/my/container-scanning/endpoint',
   };
 
-  const createComponent = ({ propsData, mountFn = shallowMountExtended } = {}) => {
+  const createComponent = ({ propsData, mountFn = shallowMountExtended, ...options } = {}) => {
     wrapper = mountFn(MRSecurityWidget, {
       propsData: {
         ...propsData,
@@ -80,16 +80,28 @@ describe('MR Widget Security Reports', () => {
         MrWidgetRow,
         VulnerabilityFindingModal: stubComponent(VulnerabilityFindingModal),
       },
+      provide: {
+        glFeatures: {
+          resolveVulnerabilityInMr: true,
+        },
+      },
+      ...options,
     });
   };
 
-  const createComponentAndExpandWidget = async ({ mockDataFn, mockDataProps, mrProps = {} }) => {
+  const createComponentAndExpandWidget = async ({
+    mockDataFn,
+    mockDataProps,
+    mrProps = {},
+    ...options
+  }) => {
     mockDataFn(mockDataProps);
     createComponent({
       mountFn: mountExtended,
       propsData: {
         mr: mrProps,
       },
+      ...options,
     });
 
     await waitForPromises();
@@ -262,6 +274,84 @@ describe('MR Widget Security Reports', () => {
       await createComponentAndExpandWidget({ mockDataFn: mockWithData });
       expect(findDismissedBadge().text()).toBe('Dismissed');
     });
+
+    it.each`
+      resolveVulnerabilityWithAi | aiResolutionEnabled | shouldShowAiBadge
+      ${true}                    | ${true}             | ${true}
+      ${false}                   | ${true}             | ${false}
+      ${true}                    | ${false}            | ${false}
+    `(
+      'with the resolveVulnerabilityWithAi ability set to "$resolveVulnerabilityWithAi" and the vulnerability has ai_resolution_enabled set to "$aiResolutionEnabled" it should show the AI-Badge: "$shouldShowAiBadge"',
+      async ({ resolveVulnerabilityWithAi, aiResolutionEnabled, shouldShowAiBadge }) => {
+        await createComponentAndExpandWidget({
+          mockDataFn: () =>
+            mockWithData({
+              findings: {
+                sast: {
+                  added: [
+                    {
+                      uuid: '1',
+                      severity: 'critical',
+                      name: 'Password leak',
+                      state: 'dismissed',
+                      ai_resolution_enabled: aiResolutionEnabled,
+                    },
+                  ],
+                },
+              },
+            }),
+          provide: {
+            glAbilities: {
+              resolveVulnerabilityWithAi,
+            },
+            glFeatures: {
+              resolveVulnerabilityInMr: true,
+            },
+          },
+        });
+
+        expect(wrapper.findByTestId('ai-resolvable-badge').exists()).toBe(shouldShowAiBadge);
+      },
+    );
+
+    it.each`
+      resolveVulnerabilityWithAi | aiResolutionEnabled
+      ${true}                    | ${true}
+      ${false}                   | ${true}
+      ${true}                    | ${false}
+    `(
+      'with the "resolveVulnerabilityInMr" feature flag set to "false" it should never show the AI-Badge',
+      async ({ resolveVulnerabilityWithAi, aiResolutionEnabled }) => {
+        await createComponentAndExpandWidget({
+          mockDataFn: () =>
+            mockWithData({
+              findings: {
+                sast: {
+                  added: [
+                    {
+                      uuid: '1',
+                      severity: 'critical',
+                      name: 'Password leak',
+                      state: 'dismissed',
+                      ai_resolution_enabled: aiResolutionEnabled,
+                    },
+                  ],
+                },
+              },
+            }),
+          provide: {
+            glAbilities: {
+              resolveVulnerabilityWithAi,
+            },
+            glFeatures: {
+              resolveVulnerabilityInMr: false,
+            },
+          },
+        });
+
+        expect(wrapper.findByTestId('ai-resolvable-badge').exists()).toBe(false);
+      },
+    );
 
     it('should mount the widget component', async () => {
       await createComponentWithData();
@@ -541,11 +631,13 @@ describe('MR Widget Security Reports', () => {
       mockDataFn = mockWithData,
       mockDataProps,
       mrProps,
+      ...options
     } = {}) => {
       await createComponentAndExpandWidget({
         mockDataFn,
         mockDataProps,
         mrProps,
+        ...options,
       });
 
       // Click on the vulnerability name
@@ -619,6 +711,23 @@ describe('MR Widget Security Reports', () => {
         findingUuid: '0',
         pipelineIid: 1,
         projectFullPath: targetProjectFullPath,
+        showAiResolution: true,
+      });
+    });
+
+    describe('with the "resolveVulnerabilityInMr" feature flag disabled', () => {
+      it('sets the modals "showAiResolution" prop to "false"', async () => {
+        await createComponentExpandWidgetAndOpenModal({
+          provide: {
+            glFeatures: {
+              resolveVulnerabilityInMr: false,
+            },
+          },
+        });
+
+        expect(findStandaloneModal().props()).toMatchObject({
+          showAiResolution: false,
+        });
       });
     });
 

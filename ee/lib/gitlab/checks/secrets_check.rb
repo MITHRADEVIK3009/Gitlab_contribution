@@ -18,7 +18,7 @@ module Gitlab
       LOG_MESSAGES = {
         secrets_check: 'Detecting secrets...',
         secrets_not_found: 'Secret detection scan completed with no findings.',
-        skip_secret_detection: "\n\nTo skip secret push protection, add the following Git push option" \
+        skip_secret_detection: "\n\nTo skip secret push protection, add the following Git push option " \
                                "to your push command: `-o secret_push_protection.skip_all`",
         found_secrets: "\nPUSH BLOCKED: Secrets detected in code changes",
         found_secrets_post_message: "\n\nTo push your changes you must remove the identified secrets.",
@@ -34,10 +34,13 @@ module Gitlab
         found_secrets_footer: "\n--------------------------------------------------\n\n"
       }.freeze
 
-      BLOB_BYTES_LIMIT = 1.megabyte # Limit is 1MiB to start with.
+      PAYLOAD_BYTES_LIMIT = 1.megabyte # https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/secret_detection/#target-types
       SPECIAL_COMMIT_FLAG = /\[skip secret push protection\]/i
       DOCUMENTATION_PATH = 'user/application_security/secret_detection/secret_push_protection/index.html'
       DOCUMENTATION_PATH_ANCHOR = 'resolve-a-blocked-push'
+
+      # Maximum depth any path exclusion can have.
+      MAX_PATH_EXCLUSIONS_DEPTH = 20
 
       def validate!
         # Return early and do not perform the check:
@@ -68,29 +71,49 @@ module Gitlab
         end
 
         logger.log_timed(LOG_MESSAGES[:secrets_check]) do
-          blobs = ::Gitlab::Checks::ChangedBlobs.new(
-            project, revisions, bytes_limit: BLOB_BYTES_LIMIT + 1
-          ).execute(timeout: logger.time_left)
+          # Only load exclusions if the feature flag is enabled.
+          exclusions = if Feature.enabled?(:secret_detection_project_level_exclusions, project)
+                         active_exclusions
+                       else
+                         {}
+                       end
 
-          # Filter out larger than BLOB_BYTES_LIMIT blobs and binary blobs.
-          blobs.reject! { |blob| blob.size > BLOB_BYTES_LIMIT || blob.binary }
+          if use_diff_scan?
+            payloads = get_diffs
+            # Pass payloads to gem for scanning.
+            response = ::Gitlab::SecretDetection::ScanDiffs
+              .new(logger: secret_detection_logger)
+              .secrets_scan(payloads, timeout: logger.time_left, exclusions: exclusions)
+          else
+            payloads = ::Gitlab::Checks::ChangedBlobs.new(
+              project, revisions, bytes_limit: PAYLOAD_BYTES_LIMIT + 1
+            ).execute(timeout: logger.time_left)
 
-          # Pass blobs to gem for scanning.
-          response = ::Gitlab::SecretDetection::Scan
-            .new(logger: secret_detection_logger)
-            .secrets_scan(blobs, timeout: logger.time_left)
+            # Filter out larger than PAYLOAD_BYTES_LIMIT blobs and binary blobs.
+            payloads.reject! { |payload| payload.size > PAYLOAD_BYTES_LIMIT || payload.binary }
+
+            # Pass payloads to gem for scanning.
+            response = ::Gitlab::SecretDetection::Scan
+              .new(logger: secret_detection_logger)
+              .secrets_scan(payloads, timeout: logger.time_left, exclusions: exclusions)
+          end
 
           # Handle the response depending on the status returned.
           format_response(response)
 
         # TODO: Perhaps have a separate message for each and better logging?
         rescue ::Gitlab::SecretDetection::Scan::RulesetParseError,
-          ::Gitlab::SecretDetection::Scan::RulesetCompilationError => _
+          ::Gitlab::SecretDetection::Scan::RulesetCompilationError,
+          ::Gitlab::SecretDetection::ScanDiffs::RulesetParseError,
+          ::Gitlab::SecretDetection::ScanDiffs::RulesetCompilationError => _
           secret_detection_logger.error(message: ERROR_MESSAGES[:scan_initialization_error])
         end
       end
 
       private
+
+      ##############################
+      # Project Eligibility Checks
 
       def run_pre_receive_secret_detection?
         Gitlab::CurrentSettings.current_application_settings.pre_receive_secret_detection_enabled &&
@@ -107,6 +130,17 @@ module Gitlab
           project.security_setting&.pre_receive_secret_detection_enabled
       end
 
+      ###############
+      # Scan Checks
+
+      def http_or_ssh_protocol?
+        %w[http ssh].include?(changes_access.protocol)
+      end
+
+      def use_diff_scan?
+        Feature.enabled?(:spp_scan_diffs, project) && http_or_ssh_protocol?
+      end
+
       def includes_full_revision_history?
         Gitlab::Git.blank_ref?(changes_access.changes.first[:newrev])
       end
@@ -119,12 +153,16 @@ module Gitlab
         changes_access.push_options&.get(:secret_push_protection, :skip_all)
       end
 
+      ############################
+      # Audits and Event Logging
+
       def secret_detection_logger
         @secret_detection_logger ||= ::Gitlab::SecretDetectionLogger.build
       end
 
       def log_audit_event(skip_method)
-        message = "#{_('Secret push protection skipped via')} #{skip_method}"
+        branch_name = changes_access.single_change_accesses.first.branch_name
+        message = "#{_('Secret push protection skipped via')} #{skip_method} on branch #{branch_name}"
 
         audit_context = {
           name: "skip_secret_push_protection",
@@ -149,14 +187,80 @@ module Gitlab
         )
       end
 
+      def track_secret_found(secret_type)
+        track_internal_event(
+          'detect_secret_type_on_push',
+          user: changes_access.user_access.user,
+          project: changes_access.project,
+          namespace: changes_access.project.namespace,
+          additional_properties: {
+            label: secret_type
+          }
+        )
+      end
+
+      #######################
+      # Load Payloads
+
+      def get_diffs
+        diffs = []
+        # Get new commits
+        commits = project.repository.new_commits(revisions)
+
+        # Get changed paths
+        paths = project.repository.find_changed_paths(commits, merge_commit_diff_mode: :all_parents)
+
+        # Reject diff blob objects from paths that are excluded
+        # -- TODO: pass changed paths with diff blob objects and move this exclusion process into the gem.
+        paths.reject! { |changed_path| matches_excluded_path?(changed_path.path) }
+
+        # Make multiple DiffBlobsRequests with smaller batch sizes to prevent timeout when generating diffs
+        paths.each_slice(50) do |paths_slice|
+          blob_pair_ids = paths_slice.map do |path|
+            Gitaly::DiffBlobsRequest::BlobPair.new(
+              left_blob: path.old_blob_id,
+              right_blob: path.new_blob_id
+            )
+          end
+
+          diff_slice = project.repository.diff_blobs(blob_pair_ids, patch_bytes_limit: PAYLOAD_BYTES_LIMIT).to_a
+
+          # Filter out diffs above 1 Megabyte and binary diffs
+          filtered_diffs = diff_slice.reject { |diff| diff.over_patch_bytes_limit || diff.binary }
+
+          diffs.concat(filtered_diffs)
+        rescue GRPC::InvalidArgument => e
+          secret_detection_logger.error(message: e.message)
+        end
+        diffs
+      end
+
+      #######################
+      # Format Scan Results
+
+      def commits
+        @commit ||= changes_access.commits.map(&:valid_full_sha)
+      end
+
+      def revisions
+        @revisions ||= changes_access
+                        .changes
+                        .pluck(:newrev) # rubocop:disable CodeReuse/ActiveRecord -- Array#pluck
+                        .reject { |revision| ::Gitlab::Git.blank_ref?(revision) }
+                        .compact
+      end
+
       def format_response(response)
-        # Try to retrieve file path and commit sha for the blobs found.
+        # Try to retrieve file path and commit sha for the diffs found.
         if [
           ::Gitlab::SecretDetection::Status::FOUND,
           ::Gitlab::SecretDetection::Status::FOUND_WITH_ERRORS
         ].include?(response.status)
-          # TODO: filter out revisions not related to found secrets
           results = transform_findings(response)
+
+          # If there is no findings in `response.results`, that means all findings
+          # were excluded in `transform_findings`, so we set status to no secrets found.
+          response.status = ::Gitlab::SecretDetection::Status::NOT_FOUND if response.results.empty?
         end
 
         case response.status
@@ -182,22 +286,14 @@ module Gitlab
           # Entire scan timed out, we log and skip the check for now.
           secret_detection_logger.error(message: ERROR_MESSAGES[:scan_timeout_error])
         when ::Gitlab::SecretDetection::Status::INPUT_ERROR
-          # Scan failed to invalid input. We skip the check because an input error
-          # could be due to not having `blobs` being empty (i.e. no new blobs to scan).
+          # Scan failed due to invalid input. We skip the check because an input error
+          # could be due to not having `diffs` being empty (i.e. no new diffs to scan).
           secret_detection_logger.error(message: ERROR_MESSAGES[:invalid_input_error])
         else
           # Invalid status returned by the scanning service/gem, we don't
           # know how to handle that, so nothing happens and we skip the check.
           secret_detection_logger.error(message: ERROR_MESSAGES[:invalid_scan_status_code_error])
         end
-      end
-
-      def revisions
-        @revisions ||= changes_access
-                        .changes
-                        .pluck(:newrev) # rubocop:disable CodeReuse/ActiveRecord -- Array#pluck
-                        .reject { |revision| ::Gitlab::Git.blank_ref?(revision) }
-                        .compact
       end
 
       def build_secrets_found_message(results, with_errors: false)
@@ -231,11 +327,8 @@ module Gitlab
           }
         )
 
-        # Commenting these out as the WebIDE is failing on displaying this message due to length.
-        # message += LOG_MESSAGES[:skip_secret_detection]
-        # message += LOG_MESSAGES[:found_secrets_footer]
-        # Also shortened up the found_secrets: message
-
+        message += LOG_MESSAGES[:skip_secret_detection]
+        message += LOG_MESSAGES[:found_secrets_footer]
         message
       end
 
@@ -252,7 +345,7 @@ module Gitlab
           end
         when ::Gitlab::SecretDetection::Status::SCAN_ERROR
           format(ERROR_MESSAGES[:failed_to_scan_regex_error], finding.to_h)
-        when ::Gitlab::SecretDetection::Status::BLOB_TIMEOUT
+        when ::Gitlab::SecretDetection::Status::PAYLOAD_TIMEOUT
           format(ERROR_MESSAGES[:blob_timed_out_error], finding.to_h)
         end
       end
@@ -271,18 +364,7 @@ module Gitlab
         format(LOG_MESSAGES[:finding_message], finding.to_h)
       end
 
-      def track_secret_found(secret_type)
-        track_internal_event(
-          'detect_secret_type_on_push',
-          user: changes_access.user_access.user,
-          project: changes_access.project,
-          namespace: changes_access.project.namespace,
-          additional_properties: {
-            label: secret_type
-          }
-        )
-      end
-
+      # rubocop:disable Metrics/CyclomaticComplexity -- Not easy to move complexity away into other methods, entire method will be refactored shortly.
       def transform_findings(response)
         # Let's group the findings by the blob id.
         findings_by_blobs = response.results.group_by(&:blob_id)
@@ -292,8 +374,6 @@ module Gitlab
 
         # Let's create a set to store ids of blobs found in tree entries.
         blobs_found_with_tree_entries = Set.new
-
-        commits = changes_access.commits.map { |commit| commit.id.match(/[a-f0-9]{40}([a-f0-9]{24})?/).to_s }
 
         # Scanning had found secrets, let's try to look up their file path and commit id. This can be done
         # by using `GetTreeEntries()` RPC, and cross examining blobs with ones where secrets where found.
@@ -324,6 +404,19 @@ module Gitlab
             # Skip if the blob doesn't have any findings.
             next unless findings_by_blobs[entry.id].present?
 
+            # Skip a tree entry if it's excluded from scanning by the user based on its file
+            # path. We unfortunately have to do this after scanning is done because we only get
+            # file paths when calling `GetTreeEntries()` RPC and not earlier. When diff scanning
+            # is available, we will likely be able move this check to the gem/secret detection service
+            # since paths will be available pre-scanning.
+            if matches_excluded_path?(entry.path)
+              response.results.delete_if { |finding| finding.blob_id == entry.id }
+
+              findings_by_blobs.delete(entry.id)
+
+              next
+            end
+
             new_entry = findings_by_blobs[entry.id].each_with_object({}) do |finding, hash|
               hash[entry.commit_id] ||= {}
               hash[entry.commit_id][entry.path] ||= []
@@ -348,6 +441,34 @@ module Gitlab
           commits: findings_by_commits,
           blobs: findings_by_blobs
         }
+      end
+      # rubocop:enable Metrics/CyclomaticComplexity
+
+      ##############
+      # Exclusions
+
+      def active_exclusions
+        @active_exclusions ||= project
+          .security_exclusions
+          .by_scanner(:secret_push_protection)
+          .active
+          .select(:type, :value)
+          .group_by { |exclusion| exclusion.type.to_sym }
+      end
+
+      def matches_excluded_path?(path)
+        # Skip checking if the changed path matches an excluded path when feature flag is disabled.
+        return false unless ::Feature.enabled?(:secret_detection_project_level_exclusions, project)
+
+        # Skip paths that are too deep.
+        return false if path.count('/') > MAX_PATH_EXCLUSIONS_DEPTH
+
+        # Check only the maximum amount of path exclusions allowed (i.e. 10 path exclusions).
+        active_exclusions[:path]
+          &.first(::Security::ProjectSecurityExclusion::MAX_PATH_EXCLUSIONS_PER_PROJECT)
+          &.any? do |exclusion|
+          File.fnmatch?(exclusion.value, path, File::FNM_DOTMATCH | File::FNM_EXTGLOB | File::FNM_PATHNAME)
+        end
       end
     end
   end

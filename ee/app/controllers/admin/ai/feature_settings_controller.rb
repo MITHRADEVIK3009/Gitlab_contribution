@@ -5,17 +5,13 @@ module Admin
     class FeatureSettingsController < Admin::ApplicationController
       include ::GitlabSubscriptions::CodeSuggestionsHelper
 
-      feature_category :custom_models
+      feature_category :"self-hosted_models"
       urgency :low
 
       before_action :ensure_feature_enabled!
 
       def index
-        feature_settings_by_name = ::Ai::FeatureSetting.all.index_by(&:feature)
-
-        @feature_settings = ::Ai::FeatureSetting.features.keys.map do |feature|
-          feature_settings_by_name[feature] || ::Ai::FeatureSetting.new(feature: feature)
-        end
+        @feature_settings = ::Ai::FeatureSettings::FeatureSettingFinder.new.execute
       end
 
       # rubocop:disable CodeReuse/ActiveRecord -- Using find_or_initialize_by is reasonable
@@ -37,14 +33,16 @@ module Admin
       def update
         @feature_setting = ::Ai::FeatureSetting.find(params[:id])
 
-        if @feature_setting.update(feature_settings_params)
+        result = ::Ai::FeatureSettings::UpdateService.new(
+          @feature_setting, current_user, feature_settings_params
+        ).execute
+
+        if result.success?
           redirect_to admin_ai_feature_settings_url, notice: _("Feature settings updated successfully")
         else
           render :edit
         end
       end
-
-      private
 
       def feature_settings_params
         params.require(:feature_setting).permit(

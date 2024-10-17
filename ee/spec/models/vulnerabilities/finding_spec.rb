@@ -3,7 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_management do
-  it { is_expected.to define_enum_for(:confidence) }
   it { is_expected.to define_enum_for(:report_type) }
   it { is_expected.to define_enum_for(:severity) }
   it { is_expected.to define_enum_for(:detection_method) }
@@ -604,29 +603,6 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       end
     end
 
-    describe '.by_confidences' do
-      let!(:vulnerability_high) { create(:vulnerabilities_finding, confidence: :high) }
-      let!(:vulnerability_low) { create(:vulnerabilities_finding, confidence: :low) }
-
-      subject { described_class.by_confidences(param) }
-
-      context 'with matching param' do
-        let(:param) { described_class.confidences[:low] }
-
-        it 'returns found record' do
-          is_expected.to contain_exactly(vulnerability_low)
-        end
-      end
-
-      context 'with non-matching param' do
-        let(:param) { described_class.confidences[:unknown] }
-
-        it 'returns empty collection' do
-          is_expected.to be_empty
-        end
-      end
-    end
-
     describe '.counted_by_severity' do
       let!(:high_vulnerabilities) { create_list(:vulnerabilities_finding, 3, severity: :high) }
       let!(:medium_vulnerabilities) { create_list(:vulnerabilities_finding, 2, severity: :medium) }
@@ -895,13 +871,9 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       subject { finding.identifier_names }
 
       before do
-        Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-          %w[vulnerability_occurrence_identifiers], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480534'
-        ) do
-          finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_1)
-          finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_2)
-          finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_3)
-        end
+        finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_1)
+        finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_2)
+        finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_3)
       end
 
       it { is_expected.to eql(finding.identifiers.pluck(:name)) }
@@ -1222,43 +1194,43 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
           is_expected.to match a_hash_including(
             supporting_messages: [
               {
-                name: example_evidence.dig('supporting_messages')[0].dig('name'),
+                name: example_evidence['supporting_messages'][0]['name'],
                 request: {
                   headers: [
                     {
-                      name: example_evidence.dig('supporting_messages')[0].dig('request', 'headers')[0].dig('name'),
-                      value: example_evidence.dig('supporting_messages')[0].dig('request', 'headers')[0].dig('value')
+                      name: example_evidence['supporting_messages'][0].dig('request', 'headers')[0]['name'],
+                      value: example_evidence['supporting_messages'][0].dig('request', 'headers')[0]['value']
                     }
                   ],
-                  url: example_evidence.dig('supporting_messages')[0].dig('request', 'url'),
-                  method: example_evidence.dig('supporting_messages')[0].dig('request', 'method'),
-                  body: example_evidence.dig('supporting_messages')[0].dig('request', 'body')
+                  url: example_evidence['supporting_messages'][0].dig('request', 'url'),
+                  method: example_evidence['supporting_messages'][0].dig('request', 'method'),
+                  body: example_evidence['supporting_messages'][0].dig('request', 'body')
                 },
-                response: example_evidence.dig('supporting_messages')[0].dig('response')
+                response: example_evidence['supporting_messages'][0]['response']
               },
               {
-                name: example_evidence.dig('supporting_messages')[1].dig('name'),
+                name: example_evidence['supporting_messages'][1]['name'],
                 request: {
                   headers: [
                     {
-                      name: example_evidence.dig('supporting_messages')[1].dig('request', 'headers')[0].dig('name'),
-                      value: example_evidence.dig('supporting_messages')[1].dig('request', 'headers')[0].dig('value')
+                      name: example_evidence['supporting_messages'][1].dig('request', 'headers')[0]['name'],
+                      value: example_evidence['supporting_messages'][1].dig('request', 'headers')[0]['value']
                     }
                   ],
-                  url: example_evidence.dig('supporting_messages')[1].dig('request', 'url'),
-                  method: example_evidence.dig('supporting_messages')[1].dig('request', 'method'),
-                  body: example_evidence.dig('supporting_messages')[1].dig('request', 'body')
+                  url: example_evidence['supporting_messages'][1].dig('request', 'url'),
+                  method: example_evidence['supporting_messages'][1].dig('request', 'method'),
+                  body: example_evidence['supporting_messages'][1].dig('request', 'body')
                 },
                 response: {
                   headers: [
                     {
-                      name: example_evidence.dig('supporting_messages')[1].dig('response', 'headers')[0].dig('name'),
-                      value: example_evidence.dig('supporting_messages')[1].dig('response', 'headers')[0].dig('value')
+                      name: example_evidence['supporting_messages'][1].dig('response', 'headers')[0]['name'],
+                      value: example_evidence['supporting_messages'][1].dig('response', 'headers')[0]['value']
                     }
                   ],
-                  reason_phrase: example_evidence.dig('supporting_messages')[1].dig('response', 'reason_phrase'),
-                  status_code: example_evidence.dig('supporting_messages')[1].dig('response', 'status_code'),
-                  body: example_evidence.dig('supporting_messages')[1].dig('response', 'body')
+                  reason_phrase: example_evidence['supporting_messages'][1].dig('response', 'reason_phrase'),
+                  status_code: example_evidence['supporting_messages'][1].dig('response', 'status_code'),
+                  body: example_evidence['supporting_messages'][1].dig('response', 'body')
                 }
               }
             ]
@@ -1538,35 +1510,19 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
           :vulnerabilities_finding,
           pipeline: pipelines.first,
           latest_pipeline_id: pipelines.last.id
-        ).tap { |finding| create(:vulnerabilities_finding_pipeline, finding: finding, pipeline: pipelines.last) }
+        )
       end
 
       describe '#first_finding_pipeline' do
         subject { finding.first_finding_pipeline }
 
         it { is_expected.to eq pipelines.first }
-
-        context 'with deprecate_vulnerability_occurrence_pipelines FF disabled' do
-          before do
-            stub_feature_flags(deprecate_vulnerability_occurrence_pipelines: false)
-          end
-
-          it { is_expected.to eq pipelines.first }
-        end
       end
 
       describe '#last_finding_pipeline' do
         subject { finding.last_finding_pipeline }
 
         it { is_expected.to eq pipelines.last }
-
-        context 'with deprecate_vulnerability_occurrence_pipelines FF disabled' do
-          before do
-            stub_feature_flags(deprecate_vulnerability_occurrence_pipelines: false)
-          end
-
-          it { is_expected.to eq pipelines.last }
-        end
       end
     end
   end
@@ -1725,17 +1681,56 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
     end
   end
 
+  describe '#ai_explanation_available?' do
+    let(:finding) { build(:vulnerabilities_finding) }
+
+    it 'returns true if the finding is a SAST finding' do
+      expect(finding.ai_explanation_available?).to be true
+    end
+
+    it 'returns false if the finding is not a SAST finding' do
+      finding.report_type = 'dast'
+      expect(finding.ai_explanation_available?).to be false
+    end
+  end
+
   describe '#ai_resolution_available?' do
     let(:finding) { build(:vulnerabilities_finding) }
 
-    it 'returns true when the finding is a supported CWE' do
-      finding.identifiers << build(:vulnerabilities_identifier, external_type: 'cwe', name: 'CWE-23')
+    it 'returns true if the finding is a SAST finding' do
       expect(finding.ai_resolution_available?).to be true
     end
 
-    it 'returns false when the finding is an unsupported CWE' do
-      finding.identifiers << build(:vulnerabilities_identifier, external_type: 'cwe', name: 'CWE-1')
+    it 'returns false if the finding is not a SAST finding' do
+      finding.report_type = 'dast'
       expect(finding.ai_resolution_available?).to be false
+    end
+  end
+
+  describe '#ai_resolution_enabled?' do
+    using RSpec::Parameterized::TableSyntax
+    let(:finding) { build(:vulnerabilities_finding) }
+
+    where(:finding_report_type, :cwe, :enabled_value) do
+      'sast' | 'CWE-1'  | false
+      'sast' | 'CWE-23' | true
+      'dast' | 'CWE-1'  | false
+      'dast' | 'CWE-23' | false
+    end
+
+    with_them do
+      it 'returns the expected value for enabled' do
+        finding.report_type = finding_report_type
+        finding.identifiers << build(:vulnerabilities_identifier, external_type: 'cwe', name: cwe)
+        expect(finding.ai_resolution_enabled?).to be enabled_value
+      end
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_occurrences.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:project) }
+      let_it_be(:model) { create(:vulnerabilities_finding, vulnerability_project: parent) }
     end
   end
 end

@@ -19,7 +19,16 @@ To enable debug logs in JetBrains:
 1. On the top bar, go to **Help > Diagnostic Tools > Debug Log Settings**, or
    search for the action by going to **Help > Find Action > Debug log settings**.
 1. Add this line: `com.gitlab.plugin`
-1. Select **OK**.
+1. Select **OK** or **Save**.
+
+To enable GitLab Language Server debug logs:
+
+1. In your IDE, on the top bar, select your IDE name, then select **Settings**.
+1. On the left sidebar, select **Tools > GitLab Duo**.
+1. Select **GitLab Language Server** to expand the section.
+1. In **Logging > Log Level**, enter `debug`.
+1. Select **Apply**.
+1. Below **Enable GitLab Language Server**, select **Restart Language Server**.
 
 The debug logs are available in the `idea.log` log file.
 
@@ -42,8 +51,8 @@ To do this:
 1. Select **GitLab Language Server** to expand the section.
 1. Select **HTTP Agent Options** to expand it.
 1. Either:
-    1. Select an option **Pass CA certificate from Duo to the Language Server**.
-    1. In **Certificate authority (CA)**, specify the path to your `.pem` file with CA certificates.
+   - Select an option **Pass CA certificate from Duo to the Language Server**.
+   - In **Certificate authority (CA)**, specify the path to your `.pem` file with CA certificates.
 1. Restart your IDE.
 
 ### Ignore certificate errors
@@ -66,8 +75,7 @@ To do this:
 1. Confirm your default browser trusts the **URL to GitLab instance** you're using.
 1. Enable the **Ignore certificate errors** option.
 1. Select **Verify setup**.
-1. Select **Apply**.
-1. Select **OK**.
+1. Select **OK** or **Save**.
 
 ## Error: `Failed to check token`
 
@@ -79,4 +87,4 @@ GitLab Language Server process are invalid. To re-enable Code Suggestions:
 1. Under **Connection**, select **Verify setup**.
 1. Update your **Connection** details as needed.
 1. Select **Verify setup**, and confirm that authentication succeeds.
-1. Select **OK**.
+1. Select **OK** or **Save**.

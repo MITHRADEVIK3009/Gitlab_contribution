@@ -18,7 +18,7 @@ RSpec.describe Analytics::AiAnalytics::AiMetricsService, feature_category: :valu
   let(:fields) do
     Analytics::AiAnalytics::DuoChatUsageService::FIELDS +
       Analytics::AiAnalytics::CodeSuggestionUsageService::FIELDS +
-      [:duo_pro_assigned_users_count]
+      [:duo_assigned_users_count]
   end
 
   let(:expected_filters) { { from: from, to: to } }
@@ -52,7 +52,12 @@ RSpec.describe Analytics::AiAnalytics::AiMetricsService, feature_category: :valu
 
       allow_next_instance_of(GitlabSubscriptions::AddOnAssignedUsersFinder,
         current_user, container, add_on_name: :code_suggestions) do |instance|
-        allow(instance).to receive(:execute).and_return([:foo, :bar, :baz])
+        allow(instance).to receive(:execute).and_return([:foo, :bar])
+      end
+
+      allow_next_instance_of(GitlabSubscriptions::AddOnAssignedUsersFinder,
+        current_user, container, add_on_name: :duo_enterprise) do |instance|
+        allow(instance).to receive(:execute).and_return([:baz])
       end
     end
 
@@ -64,7 +69,7 @@ RSpec.describe Analytics::AiAnalytics::AiMetricsService, feature_category: :valu
         code_suggestions_contributors_count: 3,
         code_suggestions_shown_count: 5,
         code_suggestions_accepted_count: 2,
-        duo_pro_assigned_users_count: 3
+        duo_assigned_users_count: 3
       })
     end
   end

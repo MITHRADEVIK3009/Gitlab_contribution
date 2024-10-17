@@ -1,7 +1,8 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import { mount } from '@vue/test-utils';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import {
   projectScanExecutionPolicies,
   groupScanExecutionPolicies,
@@ -23,7 +24,7 @@ import projectScanResultPoliciesQuery from 'ee/security_orchestration/graphql/qu
 import groupScanResultPoliciesQuery from 'ee/security_orchestration/graphql/queries/group_scan_result_policies.query.graphql';
 import projectPipelineExecutionPoliciesQuery from 'ee/security_orchestration/graphql/queries/project_pipeline_execution_policies.query.graphql';
 import groupPipelineExecutionPoliciesQuery from 'ee/security_orchestration/graphql/queries/group_pipeline_execution_policies.query.graphql';
-import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
+import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import { DEFAULT_PROVIDE } from './mocks';
 
@@ -66,7 +67,7 @@ describe('Policies List', () => {
       ...handlers,
     };
 
-    wrapper = mount(App, {
+    wrapper = mountExtended(App, {
       provide: {
         ...DEFAULT_PROVIDE,
         ...provide,
@@ -78,10 +79,12 @@ describe('Policies List', () => {
         [groupScanResultPoliciesQuery, requestHandlers.groupScanResultPolicies],
         [projectPipelineExecutionPoliciesQuery, requestHandlers.projectPipelineExecutionPolicies],
         [groupPipelineExecutionPoliciesQuery, requestHandlers.groupPipelineExecutionPolicies],
-        [getSppLinkedProjectsNamespaces, requestHandlers.linkedSppItemsResponse],
+        [getSppLinkedProjectsGroups, requestHandlers.linkedSppItemsResponse],
       ]),
     });
   };
+
+  const findEmptyListState = () => wrapper.findByTestId('empty-list-state');
 
   describe('project level', () => {
     beforeEach(() => {
@@ -121,6 +124,18 @@ describe('Policies List', () => {
       expect(requestHandlers.projectScanResultPolicies).not.toHaveBeenCalled();
       expect(requestHandlers.projectScanExecutionPolicies).not.toHaveBeenCalled();
       expect(requestHandlers.projectPipelineExecutionPolicies).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('network errors', () => {
+    it('shows the empty list state', async () => {
+      const errorHandlers = Object.keys(defaultRequestHandlers).reduce((acc, curr) => {
+        acc[curr] = jest.fn().mockRejectedValue();
+        return acc;
+      }, {});
+      createWrapper({ handlers: errorHandlers });
+      await waitForPromises();
+      expect(findEmptyListState().exists()).toBe(true);
     });
   });
 });

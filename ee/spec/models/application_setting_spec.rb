@@ -21,15 +21,21 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
   describe 'default values' do
     subject(:setting) { described_class.new }
 
+    it { expect(setting.receptive_cluster_agents_enabled).to eq(false) }
     it { expect(setting.security_approval_policies_limit).to eq(5) }
     it { expect(setting.use_clickhouse_for_analytics).to eq(false) }
+    it { expect(setting.zoekt_auto_delete_lost_nodes).to eq(true) }
     it { expect(setting.zoekt_auto_index_root_namespace).to eq(false) }
+    it { expect(setting.zoekt_cpu_to_tasks_ratio).to eq(1.0) }
     it { expect(setting.zoekt_indexing_enabled).to eq(false) }
     it { expect(setting.zoekt_indexing_paused).to eq(false) }
     it { expect(setting.zoekt_search_enabled).to eq(false) }
+    it { expect(setting.scan_execution_policies_action_limit).to be(10) }
   end
 
   describe 'validations' do
+    it { expect(described_class).to validate_jsonb_schema(['application_setting_cluster_agents']) }
+
     describe 'mirror', feature_category: :source_code_management do
       it { is_expected.to validate_numericality_of(:mirror_max_delay).only_integer }
       it { is_expected.not_to allow_value(nil).for(:mirror_max_delay) }
@@ -102,12 +108,21 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
                          .only_integer
                          .is_greater_than_or_equal_to(0)
       end
+
+      it { expect(described_class).to validate_jsonb_schema(['application_setting_security_policies']) }
     end
 
     describe 'future_subscriptions', feature_category: :subscription_management do
       it { is_expected.to allow_value([{}]).for(:future_subscriptions) }
       it { is_expected.not_to allow_value({}).for(:future_subscriptions) }
       it { is_expected.not_to allow_value(nil).for(:future_subscriptions) }
+    end
+
+    describe 'required_instance', feature_category: :pipeline_composition do
+      it { is_expected.to allow_value(nil).for(:required_instance_ci_template) }
+      it { is_expected.not_to allow_value("").for(:required_instance_ci_template) }
+      it { is_expected.not_to allow_value("  ").for(:required_instance_ci_template) }
+      it { is_expected.to allow_value("template_name").for(:required_instance_ci_template) }
     end
 
     describe 'max_personal_access_token', feature_category: :user_management do
@@ -135,7 +150,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe 'dashboard', feature_category: :metrics do
+    describe 'dashboard', feature_category: :observability do
       it { is_expected.to validate_numericality_of(:dashboard_limit).only_integer.is_greater_than_or_equal_to(0) }
     end
 
@@ -196,6 +211,14 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         it 'returns the expected response' do
           expect(setting.duo_features_enabled).to be duo_features_enabled_expectation
           expect(setting.lock_duo_features_enabled).to be lock_duo_features_enabled_expectation
+        end
+      end
+
+      context 'when value is "never_on"' do
+        it 'disables instance level AI and beta features' do
+          setting.duo_availability = "never_on"
+
+          expect(setting.instance_level_ai_beta_features_enabled).to be false
         end
       end
     end
@@ -269,7 +292,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    context 'Sentry validations', feature_category: :error_tracking do
+    context 'Sentry validations', feature_category: :observability do
       context 'when Sentry is enabled' do
         before do
           setting.sentry_enabled = true
@@ -423,7 +446,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe 'when validating product analytics settings', feature_category: :product_analytics_data_management do
+    describe 'when validating product analytics settings', feature_category: :product_analytics do
       context 'when product analytics is enabled' do
         before do
           setting.product_analytics_enabled = true

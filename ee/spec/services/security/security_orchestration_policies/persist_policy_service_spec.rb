@@ -65,6 +65,16 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
         expect { persist }.to change { policy_configuration.security_policies.reload.type_approval_policy.count }.by(3)
       end
 
+      it 'calls EventPublisher with created policies' do
+        expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+          created_policies: policy_configuration.security_policies.reload.type_approval_policy,
+          policies_changes: [],
+          deleted_policies: []
+        })
+
+        persist
+      end
+
       it 'creates policy rules' do
         expect do
           persist
@@ -230,21 +240,37 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
 
         include_examples 'succeeds'
 
-        it 'deletes policies' do
-          expect do
-            persist
-          end.to change { Security::Policy.count }.by(-1)
-                   .and change { Security::ApprovalPolicyRule.pluck(:type) }
-                          .from(contain_exactly("scan_finding", "license_finding"))
-                          .to(contain_exactly("license_finding"))
+        it 'calls EventPublisher with deleted policies' do
+          expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+            created_policies: [],
+            policies_changes: [],
+            deleted_policies: [Security::Policy.first]
+          })
+
+          persist
         end
 
-        it 'deletes policy rules' do
+        it 'sets negative index for deleted policies' do
           expect do
             persist
-          end.to change { Security::ApprovalPolicyRule.type_scan_finding.count }.by(-1)
-                   .and not_change { Security::ApprovalPolicyRule.type_license_finding.pluck(:id) }
-                          .and not_change { Security::ApprovalPolicyRule.type_any_merge_request.pluck(:id) }.from([])
+          end.to change { Security::Policy.pluck(:policy_index) }.from(contain_exactly(0, 1)).to(contain_exactly(0, -2))
+                   .and not_change { Security::ApprovalPolicyRule.count }
+        end
+      end
+
+      context 'with updated policy name' do
+        let(:policy_before) { build(:scan_result_policy) }
+        let(:policy_after) { build(:scan_result_policy, name: "#{policy_before[:name]} updated") }
+
+        let(:pre_existing_policies) { [policy_before] }
+        let(:policies) { [policy_after] }
+
+        include_examples 'succeeds'
+
+        it 'creates new policy and sets negative index for old policy' do
+          expect do
+            persist
+          end.to change { Security::Policy.pluck(:policy_index) }.from(contain_exactly(0)).to(contain_exactly(0, -1))
         end
       end
 
@@ -288,25 +314,28 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
         let(:protected_rule) { { type: 'any_merge_request', branch_type: 'protected', commits: 'any' } }
 
         let(:policy_before) { build(:scan_result_policy, rules: [default_rule, protected_rule]) }
-        let(:policy_after) { build(:scan_result_policy, rules: [protected_rule]) }
+        let(:policy_after) { build(:scan_result_policy, name: policy_before[:name], rules: [protected_rule]) }
 
         let(:pre_existing_policies) { [policy_before] }
         let(:policies) { [policy_after] }
 
         include_examples 'succeeds'
 
-        it 'deletes dangling policy rules' do
-          expect do
-            persist
-          end.to change {
+        it 'sets negative index for dangling policy rules' do
+          expect { persist }.to change {
             policy_configuration
-              .security_policies
-              .order(policy_index: :asc)
-              .flat_map(&:approval_policy_rules)
-              .flat_map { |rule| rule.content["branch_type"] }
-          }
-                   .from(%w[default protected])
-                   .to(%w[protected])
+              .security_policies.order(policy_index: :asc).flat_map(&:approval_policy_rules).flat_map(&:rule_index)
+          }.from(contain_exactly(0, 1)).to(contain_exactly(0, -2))
+        end
+
+        it 'calls EventPublisher with deleted policies' do
+          expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+            created_policies: [],
+            policies_changes: [an_instance_of(Security::SecurityOrchestrationPolicies::PolicyComparer)],
+            deleted_policies: []
+          })
+
+          persist
         end
       end
     end
@@ -479,10 +508,66 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
                   checksum: Security::Policy.checksum(pipeline_execution_policy),
                   enabled: true,
                   scope: pipeline_execution_policy[:policy_scope].deep_stringify_keys,
-                  content: pipeline_execution_policy.slice(:content, :pipeline_config_strategy).deep_stringify_keys
+                  content: pipeline_execution_policy.slice(:content, :pipeline_config_strategy,
+                    :suffix).deep_stringify_keys
                 }
               ]
             end
+          end
+        end
+      end
+    end
+  end
+
+  describe "vulnerability management policies" do
+    let(:policy_type) { :vulnerability_management_policy }
+
+    let(:vulnerability_management_policy) do
+      build(:vulnerability_management_policy, :with_policy_scope)
+    end
+
+    let(:policies) do
+      [vulnerability_management_policy]
+    end
+
+    context 'without pre-existing policies' do
+      include_examples 'succeeds'
+
+      it 'creates policies' do
+        expect { persist }.to change {
+          policy_configuration.security_policies.reload.type_vulnerability_management_policy.count
+        }.by(1)
+      end
+
+      context 'on exception' do
+        let(:msg) { "foobar" }
+
+        before do
+          allow(ApplicationRecord).to receive(:transaction).and_raise(StandardError, msg)
+        end
+
+        it 'errors' do
+          expect(persist).to include(status: :error, message: msg)
+        end
+      end
+
+      describe 'persisted attributes' do
+        include_examples 'persists attributes' do
+          let(:relation) { Security::Policy.type_vulnerability_management_policy.order(policy_index: :asc) }
+          let(:expected_attributes) do
+            [
+              {
+                security_orchestration_policy_configuration_id: policy_configuration.id,
+                policy_index: 0,
+                name: vulnerability_management_policy[:name],
+                type: 'vulnerability_management_policy',
+                description: vulnerability_management_policy[:description],
+                checksum: Security::Policy.checksum(vulnerability_management_policy),
+                enabled: true,
+                scope: vulnerability_management_policy[:policy_scope].deep_stringify_keys,
+                content: vulnerability_management_policy.slice(:actions).deep_stringify_keys
+              }
+            ]
           end
         end
       end

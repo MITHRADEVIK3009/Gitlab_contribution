@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe CodeSuggestions::Prompts::CodeCompletion::AiGatewayCodeCompletionMessage, feature_category: :custom_models do
+RSpec.describe CodeSuggestions::Prompts::CodeCompletion::AiGatewayCodeCompletionMessage, feature_category: :"self-hosted_models" do
   let_it_be(:ai_self_hosted_model) { create(:ai_self_hosted_model, model: :codestral, name: 'whatever', endpoint: 'http://example.com/endpoint') }
   let_it_be(:ai_feature_setting) do
     create(
@@ -46,7 +46,8 @@ RSpec.describe CodeSuggestions::Prompts::CodeCompletion::AiGatewayCodeCompletion
         prompt: 'dummy prompt',
         model_endpoint: 'http://example.com/endpoint',
         model_name: 'codestral',
-        model_api_key: "token"
+        model_api_key: "token",
+        model_identifier: "provider/some-model"
       }
 
       expect(dummy_message.request_params).to eq(expected_params)

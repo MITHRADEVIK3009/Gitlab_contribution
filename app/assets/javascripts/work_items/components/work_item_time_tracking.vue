@@ -118,6 +118,7 @@ export default {
         category="tertiary"
         icon="plus"
         size="small"
+        data-testid="add-time-entry-button"
         :title="__('Add time entry')"
         :aria-label="__('Add time entry')"
       />
@@ -125,13 +126,13 @@ export default {
 
     <div class="gl-flex gl-items-center gl-gap-2 gl-text-sm" data-testid="time-tracking-body">
       <template v-if="totalTimeSpent || timeEstimate">
-        <span class="gl-text-secondary">{{ s__('TimeTracking|Spent') }}</span>
+        <span class="gl-text-subtle">{{ s__('TimeTracking|Spent') }}</span>
         <gl-button
           v-if="canUpdate"
           v-gl-modal="'time-tracking-report'"
           v-gl-tooltip="s__('TimeTracking|View time tracking report')"
-          class="!gl-text-sm"
           variant="link"
+          data-testid="view-time-spent-button"
         >
           {{ humanTotalTimeSpent }}
         </gl-button>
@@ -145,13 +146,13 @@ export default {
             :value="timeRemainingPercent"
             :variant="progressBarVariant"
           />
-          <span class="gl-text-secondary">{{ s__('TimeTracking|Estimate') }}</span>
+          <span class="gl-text-subtle">{{ s__('TimeTracking|Estimate') }}</span>
           <gl-button
             v-if="canUpdate"
             v-gl-modal="$options.setTimeEstimateModalId"
             v-gl-tooltip="s__('TimeTracking|Set estimate')"
-            class="!gl-text-sm"
             variant="link"
+            data-testid="set-estimate-button"
           >
             {{ humanTimeEstimate }}
           </gl-button>
@@ -162,19 +163,21 @@ export default {
         <gl-button
           v-else-if="canUpdate"
           v-gl-modal="$options.setTimeEstimateModalId"
-          class="gl-ml-auto !gl-text-sm"
+          class="gl-ml-auto"
           variant="link"
+          data-testid="add-estimate-button"
         >
           {{ s__('TimeTracking|Add estimate') }}
         </gl-button>
       </template>
-      <span v-else-if="canUpdate" class="gl-text-secondary">
+      <span v-else-if="canUpdate" class="gl-text-subtle">
         <gl-sprintf :message="$options.i18n.addTimeTrackingMessage">
           <template #estimate="{ content }">
             <gl-button
               v-gl-modal="$options.setTimeEstimateModalId"
               class="gl-align-baseline !gl-text-sm"
               variant="link"
+              data-testid="add-estimate-button"
             >
               {{ content }}
             </gl-button>
@@ -184,13 +187,14 @@ export default {
               v-gl-modal="$options.createTimelogModalId"
               class="gl-align-baseline !gl-text-sm"
               variant="link"
+              data-testid="add-time-spent-button"
             >
               {{ content }}
             </gl-button>
           </template>
         </gl-sprintf>
       </span>
-      <span v-else class="gl-text-secondary">
+      <span v-else class="gl-text-subtle">
         {{ __('No estimate or time spent') }}
       </span>
     </div>

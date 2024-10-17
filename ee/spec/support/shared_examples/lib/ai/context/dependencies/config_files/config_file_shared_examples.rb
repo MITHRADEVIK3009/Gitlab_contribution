@@ -10,7 +10,7 @@
 #  - config_file_class: The config file class to use instead of `described_class`
 #
 RSpec.shared_examples 'parsing a valid dependency config file' do
-  let(:blob) { instance_double('Gitlab::Git::Blob', path: 'path/to/configfile', data: config_file_content) }
+  let(:blob) { double(path: 'path/to/file', data: config_file_content, project: instance_double('Project', id: 123)) } # rubocop: disable RSpec/VerifiedDoubles -- Inherits from both Gitlab::Git::Blob and Blob
   let(:expected_checksum) { Digest::SHA256.hexdigest(config_file_content) }
   let(:config_file) { (try(:config_file_class) || described_class).new(blob) }
 
@@ -18,8 +18,8 @@ RSpec.shared_examples 'parsing a valid dependency config file' do
     config_file.parse!
 
     expect(config_file).to be_valid
-    expect(config_file.payload).to eq({
-      libs: expected_formatted_lib_names.map { |lib_name| { name: lib_name } },
+    expect(config_file.payload).to match({
+      libs: match_array(expected_formatted_lib_names.map { |lib_name| { name: lib_name } }),
       checksum: expected_checksum,
       fileName: blob.path,
       scannerVersion: described_class::SCANNER_VERSION
@@ -34,7 +34,7 @@ end
 #
 RSpec.shared_examples 'parsing an invalid dependency config file' do
   let(:config_file_content) { try(:invalid_config_file_content) || 'invalid' }
-  let(:blob) { instance_double('Gitlab::Git::Blob', path: 'path/to/configfile', data: config_file_content) }
+  let(:blob) { double(path: 'path/to/file', data: config_file_content, project: instance_double('Project', id: 123)) } # rubocop: disable RSpec/VerifiedDoubles -- Inherits from both Gitlab::Git::Blob and Blob
   let(:config_file) { (try(:config_file_class) || described_class).new(blob) }
 
   let(:expected_error_message) do

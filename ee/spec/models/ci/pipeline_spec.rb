@@ -17,8 +17,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     it { is_expected.to have_many(:security_scans).class_name('Security::Scan') }
     it { is_expected.to have_many(:security_findings).through(:security_scans).class_name('Security::Finding').source(:findings) }
     it { is_expected.to have_many(:downstream_bridges) }
-    it { is_expected.to have_many(:vulnerability_findings).through(:vulnerabilities_finding_pipelines).class_name('Vulnerabilities::Finding') }
-    it { is_expected.to have_many(:vulnerabilities_finding_pipelines).class_name('Vulnerabilities::FindingPipeline') }
     it { is_expected.to have_one(:dast_profiles_pipeline).class_name('Dast::ProfilesPipeline').with_foreign_key(:ci_pipeline_id) }
     it { is_expected.to have_one(:dast_profile).class_name('Dast::Profile').through(:dast_profiles_pipeline) }
   end
@@ -228,24 +226,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     context 'when pipeline is blocked' do
       it_behaves_like 'storing the security scans', :block
     end
-
-    context 'when include_manual_to_pipeline_completion is false' do
-      before do
-        stub_feature_flags(include_manual_to_pipeline_completion: false)
-      end
-
-      it_behaves_like 'completed statuses scans are stored'
-
-      context 'when pipeline is blocked' do
-        it 'does not schedule store security scans job' do
-          allow(::Security::StoreScansWorker).to receive(:perform_async)
-
-          pipeline.update!(status_event: :block)
-
-          expect(::Security::StoreScansWorker).not_to have_received(:perform_async)
-        end
-      end
-    end
   end
 
   describe '::Ai::StoreRepositoryXrayWorker' do
@@ -259,10 +239,22 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
       context 'when the xray reports can be stored for the pipeline' do
         let(:has_repository_xray_reports) { true }
 
-        it 'schedules store security scans job' do
-          expect(::Ai::StoreRepositoryXrayWorker).to receive(:perform_async).with(pipeline.id)
+        it 'does not schedule store security scans job' do
+          expect(::Ai::StoreRepositoryXrayWorker).not_to receive(:perform_async)
 
           transition_pipeline
+        end
+
+        context 'when FF `ai_enable_internal_repository_xray_service` is disabled' do
+          before do
+            stub_feature_flags(ai_enable_internal_repository_xray_service: false)
+          end
+
+          it 'schedules store security scans job' do
+            expect(::Ai::StoreRepositoryXrayWorker).to receive(:perform_async).with(pipeline.id)
+
+            transition_pipeline
+          end
         end
       end
 
@@ -368,36 +360,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
       with_them do
         it_behaves_like 'ingesting sbom reports'
       end
-
-      context 'with include_manual_to_pipeline_completion FF disabled' do
-        before do
-          stub_feature_flags(include_manual_to_pipeline_completion: false)
-        end
-
-        context 'for completed status' do
-          where(:transition) { %i[succeed drop skip cancel] }
-
-          with_them do
-            it_behaves_like 'ingesting sbom reports'
-          end
-        end
-
-        context 'for manual status' do
-          where(:transition) do
-            %i[
-              block
-            ]
-          end
-
-          with_them do
-            it 'does not try to ingest sbom reports' do
-              transition_pipeline
-
-              expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
-            end
-          end
-        end
-      end
     end
 
     context 'when transitioning to a non-completed status except block' do
@@ -416,31 +378,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
           transition_pipeline
 
           expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
-        end
-      end
-
-      context 'with include_manual_to_pipeline_completion FF disabled' do
-        before do
-          stub_feature_flags(include_manual_to_pipeline_completion: false)
-        end
-
-        where(:transition) do
-          %i[
-            enqueue
-            request_resource
-            prepare
-            block
-            run
-            delay
-          ]
-        end
-
-        with_them do
-          it 'does not try to ingest sbom reports' do
-            transition_pipeline
-
-            expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
-          end
         end
       end
     end
@@ -549,34 +486,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
         subject(:transition_pipeline) { pipeline.block }
 
         it_behaves_like 'schedules worker'
-      end
-
-      context 'when include_manual_to_pipeline_completion is disabled' do
-        before do
-          stub_feature_flags(include_manual_to_pipeline_completion: false)
-        end
-
-        context 'on pipeline complete' do
-          subject(:transition_pipeline) { pipeline.succeed }
-
-          it_behaves_like 'schedules worker'
-        end
-
-        context 'on pipeline manual' do
-          subject(:transition_pipeline) { pipeline.block }
-
-          Ci::HasStatus::ACTIVE_STATUSES.each do |status|
-            context "from #{status}" do
-              let(:from_status) { status }
-
-              it 'does not schedule worker' do
-                expect(Ci::SyncReportsToReportApprovalRulesWorker).not_to receive(:perform_async)
-
-                transition_pipeline
-              end
-            end
-          end
-        end
       end
     end
 
@@ -848,6 +757,24 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     end
   end
 
+  describe '#has_depdency_scanning_reports?', feature_category: :security_policy_management do
+    let_it_be(:pipeline) do
+      create(:ee_ci_pipeline, :success, :with_dependency_scanning_report)
+    end
+
+    subject(:has_dependency_scanning_reports?) { pipeline.has_dependency_scanning_reports? }
+
+    it { is_expected.to be_truthy }
+
+    context 'when the pipeline does not have dependency scanning reports' do
+      let_it_be(:pipeline) do
+        create(:ee_ci_pipeline, :success)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
   describe '#has_repository_xray_reports?', feature_category: :code_suggestions do
     subject { pipeline.has_repository_xray_reports? }
 
@@ -1072,43 +999,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
       end
 
       it { is_expected.to eq(true) }
-    end
-  end
-
-  describe '#vulnerability_findings' do
-    subject(:vulnerability_findings) { pipeline.vulnerability_findings }
-
-    let_it_be(:other_pipeline) { create(:ci_pipeline) }
-    let_it_be(:initial_pipeline_finding) do
-      create(
-        :vulnerabilities_finding,
-        pipeline: pipeline,
-        latest_pipeline_id: other_pipeline.id
-      ).tap { |finding| create(:vulnerabilities_finding_pipeline, finding: finding, pipeline: other_pipeline) }
-    end
-
-    let_it_be(:latest_pipeline_finding) do
-      create(
-        :vulnerabilities_finding,
-        pipeline: other_pipeline,
-        latest_pipeline_id: pipeline.id
-      ).tap { |finding| create(:vulnerabilities_finding_pipeline, finding: finding, pipeline: pipeline) }
-    end
-
-    # When the FF is on, we simulate having dropped the table by
-    # raising an exception
-    it 'raises an exception when the FF is on' do
-      expect { vulnerability_findings }.to raise_error NotImplementedError
-    end
-
-    context 'with deprecate_vulnerability_occurrence_pipelines FF disabled' do
-      let(:expected_findings) { [initial_pipeline_finding, latest_pipeline_finding] }
-
-      before do
-        stub_feature_flags(deprecate_vulnerability_occurrence_pipelines: false)
-      end
-
-      it { is_expected.to match_array expected_findings }
     end
   end
 

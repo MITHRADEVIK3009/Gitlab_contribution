@@ -117,6 +117,7 @@ class ApplicationController < BaseActionController
   end
 
   rescue_from Gitlab::Git::ResourceExhaustedError do |e|
+    response.headers.merge!(e.headers)
     render_503(e.message)
   end
 

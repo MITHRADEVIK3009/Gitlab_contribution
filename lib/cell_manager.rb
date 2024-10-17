@@ -176,11 +176,14 @@ class CellManager
       # We cannot have multiple `gitlab_topology_service` services.
       'gitlab_topology_service.enabled' => false,
       # Enable client and use main cell's defaults
-      'gitlab.topology_service.enabled' => main_gdk_config.gitlab_topology_service.enabled,
-      'gitlab.topology_service.address' => "#{main_gdk_config.hostname}:#{main_gdk_config.gitlab_topology_service.grpc_port}",
-      'gitlab.topology_service.ca_file' => main_gdk_config.gitlab_topology_service.ca_file,
-      'gitlab.topology_service.certificate_file' => main_gdk_config.gitlab_topology_service.certificate_file,
-      'gitlab.topology_service.private_key_file' => main_gdk_config.gitlab_topology_service.private_key_file
+      'gitlab.topology_service.enabled' => value_for('gitlab.topology_service.enabled', config, main_gdk_config),
+      'gitlab.topology_service.address' => value_for('gitlab.topology_service.address', config,
+        "#{main_gdk_config.hostname}:#{main_gdk_config.gitlab_topology_service.grpc_port}"),
+      'gitlab.topology_service.ca_file' => value_for('gitlab.topology_service.ca_file', config, main_gdk_config),
+
+      'gitlab.topology_service.certificate_file' => value_for('gitlab.topology_service.certificate_file', config, main_gdk_config),
+
+      'gitlab.topology_service.private_key_file' => value_for('gitlab.topology_service.private_key_file', config, main_gdk_config)
     )
     config.validate!
 
@@ -191,6 +194,20 @@ class CellManager
     yaml = GDK.config.yaml.except('cells')
     # deep dup to avoid side-effects
     JSON.parse(JSON.dump(yaml))
+  end
+
+  # Returns a config value:
+  # - Cell-specific value if it's defined in cell's gdk.yml
+  # - Main's value otherwise if +fallback_value+ is a GDK::Config
+  # - Passed +fallback_value+ otherwise
+  def value_for(slug, config, fallback_value)
+    if config.user_defined?(slug)
+      config.dig(slug) # rubocop:disable Style/SingleArgumentDig -- That's a different dig
+    elsif fallback_value.is_a?(GDK::Config)
+      fallback_value.dig(slug) # rubocop:disable Style/SingleArgumentDig -- That's a different dig
+    else
+      fallback_value
+    end
   end
 
   def cell_instance_config(cell)

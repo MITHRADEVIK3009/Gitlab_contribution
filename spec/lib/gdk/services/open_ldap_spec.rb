@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe GDK::Services::OpenLDAP do # rubocop:disable RSpec/FilePath
+RSpec.describe GDK::Services::OpenLDAP do
   describe '#name' do
     it 'return openldap' do
       expect(subject.name).to eq('openldap')

@@ -29,7 +29,7 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
   context 'with defaults' do
     let(:vite_settings) { {} }
 
-    it do
+    it 'equals default settings' do
       expect(output).to eq({
         'enabled' => false,
         'host' => '127.0.0.1',
@@ -59,7 +59,7 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
   context 'when vite is enabled' do
     let(:vite_settings) { { 'enabled' => true, 'port' => 3011 } }
 
-    it do
+    it 'equals default settings' do
       expect(output).to eq({
         'enabled' => true,
         'host' => '127.0.0.1',

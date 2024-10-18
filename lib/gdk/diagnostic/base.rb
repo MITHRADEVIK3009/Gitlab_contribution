@@ -55,10 +55,9 @@ module GDK
       rescue ArgumentError => e
         raise e unless e.to_s.include?('too long unix socket path')
 
-        result = false
+        false
       ensure
         remove_socket_file(path)
-        result
       end
     end
   end

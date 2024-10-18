@@ -55,7 +55,7 @@ RSpec.describe GDK::Announcement do
 
         expect(subject).not_to receive(:read_cache_file_contents!)
 
-        expect { subject.render }.to output('').to_stdout
+        expect { subject.render }.not_to output.to_stdout
       end
     end
   end

@@ -132,7 +132,7 @@ RSpec.describe CellManager do
         expect_gdk_cells_shellout('cell-1', 'start')
         expect_gdk_cells_shellout('cell-2', 'start')
 
-        expect { subject.start }.to output("").to_stderr
+        expect { subject.start }.not_to output.to_stderr
       end
     end
   end
@@ -149,7 +149,7 @@ RSpec.describe CellManager do
         expect_gdk_cells_shellout('cell-1', 'stop')
         expect_gdk_cells_shellout('cell-2', 'stop')
 
-        expect { subject.stop }.to output("").to_stderr
+        expect { subject.stop }.not_to output.to_stderr
       end
     end
   end
@@ -166,7 +166,7 @@ RSpec.describe CellManager do
         expect_gdk_cells_shellout('cell-1', 'restart')
         expect_gdk_cells_shellout('cell-2', 'restart')
 
-        expect { subject.restart }.to output("").to_stderr
+        expect { subject.restart }.not_to output.to_stderr
       end
     end
   end

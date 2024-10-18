@@ -99,6 +99,10 @@ gitaly: exec /usr/bin/env <% config.gitaly.env.each do |k, v| %><%= k %>=<%= v %
 #
 <%= service(:GitlabHttpRouter).procfile_entry %>
 
+# Gitlab Observability Backend
+#
+<%= service(:GitlabObservabilityBackend).procfile_entry %>
+
 # Gitlab Topology Service
 #
 <%= service(:GitlabTopologyService).procfile_entry %>

@@ -8,6 +8,7 @@ RSpec.describe GDK::Services do
       Clickhouse
       GitlabAiGateway
       GitlabHttpRouter
+      GitlabObservabilityBackend
       GitlabTopologyService
       GitlabWorkhorse
       Minio

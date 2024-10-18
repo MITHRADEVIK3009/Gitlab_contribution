@@ -27,6 +27,7 @@ AllCops:
     - 'gitlab-docs/**/*'
     - 'gitlab-elasticsearch-indexer/**/*'
     - 'gitlab-k8s-agent/**/*'
+    - 'gitlab-observability-backend/**/*'
     - 'gitlab-operator/**/*'
     - 'gitlab-pages/**/*'
     - 'gitlab-runner/**/*'

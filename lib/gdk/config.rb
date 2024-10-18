@@ -62,6 +62,11 @@ module GDK
       port(:port, 'gitlab_http_router')
     end
 
+    settings :gitlab_observability_backend do
+      bool(:enabled) { false }
+      bool(:auto_update) { true }
+    end
+
     settings :gitlab_topology_service do
       bool(:enabled) { false }
       bool(:auto_update) { true }
@@ -99,6 +104,7 @@ module GDK
       string(:openbao) { 'https://github.com/openbao/openbao.git' }
       string(:registry) { 'https://gitlab.com/gitlab-org/container-registry.git' }
       string(:zoekt) { 'https://github.com/sourcegraph/zoekt.git' }
+      string(:gitlab_observability_backend) { 'git@gitlab.com:gitlab-org/opstrace/opstrace.git' }
       string(:duo_workflow_service) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git' }
       string(:duo_workflow_executor) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor.git' }
     end

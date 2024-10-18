@@ -159,6 +159,7 @@ geo-config \
 gitlab-topology-service-setup \
 gitlab-http-router-setup \
 gitlab-docs-setup \
+gitlab-observability-backend-setup \
 gitlab-elasticsearch-indexer-setup \
 gitlab-k8s-agent-setup \
 gitlab-pages-setup \

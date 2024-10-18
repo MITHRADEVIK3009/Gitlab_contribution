@@ -262,13 +262,13 @@ RSpec.describe Runit do
 
   describe 'SERVICE_SHORTCUTS' do
     describe 'db' do
-      it do
+      it 'contains all service shortcuts' do
         expect(described_class::SERVICE_SHORTCUTS['db']).to eq('{redis,redis-cluster,postgresql,postgresql-geo,clickhouse}')
       end
     end
 
     describe 'workhorse' do
-      it do
+      it 'contains all service shortcuts' do
         expect(described_class::SERVICE_SHORTCUTS['workhorse']).to eq('gitlab-workhorse')
       end
     end

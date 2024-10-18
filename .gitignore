@@ -72,6 +72,7 @@
 /gitlab-ui
 /gitlab-workhorse
 /gitlab-zoekt-indexer
+/gitlab-observability-backend
 /gitlab/
 /gitlab_pages_port
 /google_oauth_client_id

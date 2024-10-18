@@ -39,6 +39,7 @@ to learn how to contribute to GitLab.
 - [Git LFS](lfs.md)
 - [Git push options](git_push_options.md)
 - [GitLab AI Gateway](gitlab_ai_gateway.md)
+- [GitLab Observability Backend (formerly opstrace)](gitlab_observability_backend.md)
 - [GitLab Geo](geo.md)
 - [GitLab.com OAuth2](gitlab-oauth2.md)
 - [Gitaly and Praefect](gitaly.md)

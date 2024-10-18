@@ -639,7 +639,6 @@ module GDK
       bool(:auto_update) { true }
       string(:service_version) { 'main' }
       port(:port, 'duo-workflow-service')
-      string(:anthropic_api_key) { '' }
       bool(:llm_cache) { false }
 
       # We build the executor for linux amd64 by default as we run

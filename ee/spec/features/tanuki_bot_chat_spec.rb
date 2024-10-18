@@ -46,6 +46,8 @@ RSpec.describe 'GitLab Duo Chat', :js, feature_category: :global_search do
   end
 
   context 'for self-managed', :with_cloud_connector do
+    let_it_be_with_reload(:group) { create(:group) }
+
     before do
       sign_in(user)
     end

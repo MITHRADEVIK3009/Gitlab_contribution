@@ -742,6 +742,10 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
                                                                             .and_return(self_hosted_service_data)
           allow(self_hosted_service_data).to receive(:allowed_for?).with(current_user).and_return(allowed_to_use)
           allow(self_hosted_service_data).to receive(:free_access?).and_return(free)
+          duo_chat_service_data = instance_double(CloudConnector::SelfSigned::AvailableServiceData)
+          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:duo_chat)
+                                                                            .and_return(duo_chat_service_data)
+          allow(duo_chat_service_data).to receive(:allowed_for?).with(current_user).and_return(false)
         end
 
         it { is_expected.to duo_chat_enabled_for_user }

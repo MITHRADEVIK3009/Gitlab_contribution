@@ -77,7 +77,7 @@ module API
 
             render_api_error!('400 Integration not available', 400) if integration.nil?
 
-            manual_or_special = integration&.manual_activation? || integration.is_a?(::Integrations::Prometheus)
+            manual_or_special = integration.manual_activation? || integration.is_a?(::Integrations::Prometheus)
 
             unless manual_or_special
               if integration.new_record?
@@ -161,7 +161,6 @@ module API
           requires :slug, type: String, values: INTEGRATIONS.keys,
             desc: 'The name of the integration'
         end
-
         get("#{configuration[:path]}/:slug") do
           integration = find_or_initialize_integration(params[:slug])
 

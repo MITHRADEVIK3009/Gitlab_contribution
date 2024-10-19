@@ -81,7 +81,10 @@ RSpec.shared_examples 'set up an integration' do |endpoint:, integration:|
 
         expect(current_integration).to have_attributes(integration_attrs)
         expect(json_response['properties'].keys).to match_array(current_integration.api_field_names)
-        expect(json_response['properties'].keys).not_to include(*current_integration.secret_fields)
+
+        if current_integration.secret_fields.present?
+          expect(json_response['properties'].keys).not_to include(*current_integration.secret_fields)
+        end
       else
         expect(response).to have_gitlab_http_status(:unprocessable_entity)
       end
@@ -247,7 +250,10 @@ RSpec.shared_examples 'set up a group integration' do |endpoint:, integration:|
     current_integration = group.integrations.by_name(integration).first
     expect(current_integration).to have_attributes(integration_attrs)
     expect(json_response['properties'].keys).to match_array(current_integration.api_field_names)
-    expect(json_response['properties'].keys).not_to include(*current_integration.secret_fields)
+
+    if current_integration.secret_fields.present?
+      expect(json_response['properties'].keys).not_to include(*current_integration.secret_fields)
+    end
   end
 
   context 'when all booleans are flipped' do
@@ -284,11 +290,7 @@ RSpec.shared_examples 'set up a group integration' do |endpoint:, integration:|
   end
 
   context 'when the integration does not exist' do
-    let_it_be(:fresh_group) do
-      create(:group).tap do |g|
-        g.add_owner(user)
-      end
-    end
+    let_it_be(:fresh_group) { create(:group, owners: user) }
 
     let(:target_group) { fresh_group }
 
@@ -310,7 +312,10 @@ RSpec.shared_examples 'set up a group integration' do |endpoint:, integration:|
         expect(json_response['slug']).to eq(dashed_integration)
         expect(current_integration).to have_attributes(integration_attrs)
         expect(json_response['properties'].keys).to match_array(current_integration.api_field_names)
-        expect(json_response['properties'].keys).not_to include(*current_integration.secret_fields)
+
+        if current_integration.secret_fields.present?
+          expect(json_response['properties'].keys).not_to include(*current_integration.secret_fields)
+        end
       else
         expect(response).to have_gitlab_http_status(:unprocessable_entity)
       end
@@ -401,7 +406,10 @@ RSpec.shared_examples 'get a group integration settings' do |endpoint:, integrat
       expect(initialized_integration).to be_active
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response['properties'].keys).to match_array(initialized_integration.api_field_names)
-      expect(json_response['properties'].keys).not_to include(*initialized_integration.secret_fields)
+
+      if initialized_integration.secret_fields.present?
+        expect(json_response['properties'].keys).not_to include(*initialized_integration.secret_fields)
+      end
     end
   end
 
@@ -417,7 +425,10 @@ RSpec.shared_examples 'get a group integration settings' do |endpoint:, integrat
       expect(initialized_integration).not_to be_active
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response['properties'].keys).to match_array(initialized_integration.api_field_names)
-      expect(json_response['properties'].keys).not_to include(*initialized_integration.secret_fields)
+
+      if initialized_integration.secret_fields.present?
+        expect(json_response['properties'].keys).not_to include(*initialized_integration.secret_fields)
+      end
     end
   end
 

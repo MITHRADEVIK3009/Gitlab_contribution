@@ -26,9 +26,7 @@ RSpec.describe API::Integrations, feature_category: :integrations do
   let_it_be(:project2) { create(:project, creator_id: user.id, namespace: user.namespace) }
 
   let_it_be(:group, reload: true) do
-    create(:group).tap do |g|
-      g.add_owner(user)
-    end
+    create(:group, owners: user)
   end
 
   let_it_be(:group_integrations_map) do
@@ -52,17 +50,15 @@ RSpec.describe API::Integrations, feature_category: :integrations do
         expect(response).to have_gitlab_http_status(:forbidden)
       end
 
-      context 'with integrations' do
-        it "returns a list of all active integrations" do
-          get api("/projects/#{project.id}/#{endpoint}", user)
+      it "returns a list of all active integrations" do
+        get api("/projects/#{project.id}/#{endpoint}", user)
 
-          aggregate_failures 'expect successful response with all active integrations' do
-            expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response).to be_an Array
-            expect(json_response.count).to eq(1)
-            expect(json_response.first['slug']).to eq('prometheus')
-            expect(response).to match_response_schema('public_api/v4/integrations')
-          end
+        aggregate_failures 'expect successful response with all active integrations' do
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).to be_an Array
+          expect(json_response.count).to eq(1)
+          expect(json_response.first['slug']).to eq('prometheus')
+          expect(response).to match_response_schema('public_api/v4/integrations')
         end
       end
     end
@@ -467,18 +463,15 @@ RSpec.describe API::Integrations, feature_category: :integrations do
         expect(response).to have_gitlab_http_status(:forbidden)
       end
 
-      context 'with integrations' do
-        it "returns a list of all active integrations" do
-          group.add_owner(user3)
-          get api("/groups/#{group.id}/#{endpoint}", user3)
+      it "returns a list of all active integrations" do
+        get api("/groups/#{group.id}/#{endpoint}", user)
 
-          aggregate_failures 'expect successful response with all active integrations' do
-            expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response).to be_an Array
-            expect(json_response.count).to eq(1)
-            expect(json_response.first['slug']).to eq('prometheus')
-            expect(response).to match_response_schema('public_api/v4/integrations')
-          end
+        aggregate_failures 'expect successful response with all active integrations' do
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).to be_an Array
+          expect(json_response.count).to eq(1)
+          expect(json_response.first['slug']).to eq('prometheus')
+          expect(response).to match_response_schema('public_api/v4/integrations')
         end
       end
     end

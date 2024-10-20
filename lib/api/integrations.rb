@@ -54,7 +54,7 @@ module API
       end
       resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
         before { authenticate! }
-        before { authorize_admin_integrations }
+        before { authorize_admin_project_integrations }
 
         helpers do
           def fetch_parent_resource
@@ -120,7 +120,7 @@ module API
 
       resource :groups, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
         before { authenticate! }
-        before { authorize_admin_group }
+        before { authorize_admin_group_integrations }
 
         helpers do
           def fetch_parent_resource

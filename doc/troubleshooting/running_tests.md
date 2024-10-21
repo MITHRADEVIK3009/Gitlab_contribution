@@ -120,3 +120,25 @@ As a workaround:
 1. Run `gdk reconfigure`.
 
 For more information, see [issue 1875](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1875).
+
+## Gitaly doesn't start
+
+If tests don't run because `gitaly` doesn't start, run the binary manually
+from the `gitlab` directory and look for errors:
+
+```shell
+% ./tmp/tests/gitaly/_build/bin/gitaly help
+zsh: killed     ./tmp/tests/gitaly/_build/bin/gitaly help
+```
+
+In this example, if you look in the macOS crash log, look for this error:
+
+```plaintext
+Exception Type:  EXC_BAD_ACCESS (SIGKILL (Code Signature Invalid))
+```
+
+This code signing issue is a [bug present in Go 1.22.5 and earlier](https://github.com/golang/go/issues/68088).
+Upgrade your default Go interpreter to 1.22.6 or later, especially
+if you have Go installed with Homebrew.
+
+See [this issue](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2223) for more details.

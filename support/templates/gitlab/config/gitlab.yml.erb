@@ -848,8 +848,8 @@ production: &base
     enabled: true
     address: <%= config.gitlab.topology_service.address %>
     ca_file: <%= config.gitlab.topology_service.ca_file %>
-    certificate_file: <%= config.gitlab.topology_service.certificate_file %>
     private_key_file: <%= config.gitlab.topology_service.private_key_file %>
+    certificate_file: <%= config.gitlab.topology_service.certificate_file %>
 
   cell:
     name: <%= config.gitlab.cell.name %>

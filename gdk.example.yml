@@ -234,11 +234,11 @@ gitlab_spamcheck:
   port: 8001
 gitlab_topology_service:
   auto_update: true
-  ca_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/ca-cert.pem"
-  certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-cert.pem"
+  certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/server-cert.pem"
+  client_certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-cert.pem"
   enabled: false
   grpc_port: 9095
-  private_key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-key.pem"
+  key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/server-key.pem"
   rest_port: 9096
 gitlab_ui:
   auto_update: true

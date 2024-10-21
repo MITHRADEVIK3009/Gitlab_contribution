@@ -72,9 +72,9 @@ module GDK
       bool(:auto_update) { true }
       port(:grpc_port, 'gitlab_topology_service_grpc')
       port(:rest_port, 'gitlab_topology_service_rest')
-      path(:ca_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/ca-cert.pem") }
-      path(:certificate_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-cert.pem") }
-      path(:private_key_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-key.pem") }
+      path(:certificate_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/server-cert.pem") }
+      path(:key_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/server-key.pem") }
+      path(:client_certificate_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-cert.pem") }
     end
 
     settings :telemetry do
@@ -1148,9 +1148,9 @@ module GDK
       settings :topology_service do
         bool(:enabled) { config.gitlab_topology_service.enabled }
         string(:address) { "#{config.hostname}:#{config.gitlab_topology_service.grpc_port}" }
-        path(:ca_file) { config.gitlab_topology_service.ca_file }
-        path(:certificate_file) { config.gitlab_topology_service.certificate_file }
-        path(:private_key_file) { config.gitlab_topology_service.private_key_file }
+        path(:ca_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/ca-cert.pem") }
+        path(:private_key_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-key.pem") }
+        path(:certificate_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-cert.pem") }
       end
 
       settings :cell do

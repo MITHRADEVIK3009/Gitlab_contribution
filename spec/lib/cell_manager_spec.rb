@@ -78,7 +78,79 @@ RSpec.describe CellManager do
   describe '#up' do
     it_behaves_like 'does nothing when cells disabled', 'up'
 
-    # TODO
+    it 'writes cell specific configuration', :aggregate_failures, :hide_output do
+      stub_gdk_yaml <<~YAML
+        gitlab_http_router:
+          enabled: true
+        gitlab_topology_service:
+          enabled: true
+        cells:
+          enabled: true
+          instance_count: 2
+          instances:
+          - config:
+              gitlab:
+                topology_service:
+                  address: other address
+          - config:
+              gitlab:
+                topology_service:
+                  ca_file: other ca_file
+      YAML
+
+      allow_any_instance_of(GDK::PostgresqlUpgrader).to receive('bin_path_or_fallback').and_return(nil)
+      allow(Dir).to receive(:exist?).and_call_original
+
+      stub_cell_exists('cell-1')
+      expect_gdk_cells_shellout('cell-1', 'reconfigure')
+      expect_gdk_config('cell-1', <<~YAML)
+        cells:
+          enabled: false
+          port_offset: 12000
+        gitlab_topology_service:
+          enabled: false
+        gitlab_http_router:
+          enabled: false
+        gitlab:
+          topology_service:
+            address: other address
+            enabled: true
+            ca_file: #{GDK.config.gitlab.topology_service.ca_file}
+            private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
+            certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
+      YAML
+
+      stub_cell_exists('cell-2')
+      expect_gdk_cells_shellout('cell-2', 'reconfigure')
+      expect_gdk_config('cell-2', <<~YAML)
+        cells:
+          enabled: false
+          port_offset: 12150
+        gitlab_topology_service:
+          enabled: false
+        gitlab_http_router:
+          enabled: false
+        gitlab:
+          topology_service:
+            address: #{GDK.config.gitlab.topology_service.address}
+            enabled: true
+            ca_file: other ca_file
+            private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
+            certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
+      YAML
+
+      subject.up
+    end
+
+    def expect_gdk_config(cell_name, expected_yaml)
+      expected_yaml = YAML.safe_load(expected_yaml)
+      expect(File).to receive(:write)
+        .with("#{CellManager::CELL_ROOT}/#{cell_name}/gdk.yml", be_a_kind_of(String)).twice do |_file, content|
+          actual_yaml = YAML.safe_load(content)
+          expect(actual_yaml).to match(expected_yaml) if actual_yaml
+        end
+      expect(File).to receive(:read).with("#{CellManager::CELL_ROOT}/#{cell_name}/gdk.yml").and_return('')
+    end
   end
 
   describe '#update' do

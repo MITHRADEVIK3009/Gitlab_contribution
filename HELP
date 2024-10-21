@@ -51,6 +51,7 @@ Manage GDK:
                                                     #  reinstalls dependencies. Does not delete data
 
   gdk doctor                                        # Run diagnostics on GDK
+  gdk console                                       # Run IRB with GDK context
   gdk version                                       # Print current GDK version
   gdk help                                          # Print this help text
 

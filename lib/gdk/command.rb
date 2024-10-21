@@ -10,6 +10,7 @@ module GDK
       'cleanup' => -> { GDK::Command::Cleanup },
       'clickhouse' => -> { GDK::Command::Clickhouse },
       'config' => -> { GDK::Command::Config },
+      'console' => -> { GDK::Command::Console },
       'bao' => -> { GDK::Command::Bao },
       'debug-info' => -> { GDK::Command::DebugInfo },
       'diff-config' => -> { GDK::Command::DiffConfig },

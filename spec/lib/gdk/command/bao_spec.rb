@@ -3,13 +3,10 @@
 RSpec.describe GDK::Command::Bao do
   context 'with openbao enabled' do
     before do
-      stub_gdk_yaml(
-        {
-          'openbao' => {
-            'enabled' => true
-          }
-        }
-      )
+      stub_gdk_yaml <<~YAML
+        openbao:
+          enabled: true
+      YAML
     end
 
     context 'with configure argument' do

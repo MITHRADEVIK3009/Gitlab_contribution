@@ -411,3 +411,40 @@ To work around this issue, run this command:
 ```shell
 gem install debase -v 0.2.5.beta2 -- --with-cflags=-Wno-incompatible-function-pointer-types
 ```
+
+## Cannot compile C++ native extensions
+
+If you have upgraded to Xcode 16 or above and run into errors compiling
+native extensions, you might be running into a [known issue with Xcode Command Line Tools](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2222).
+Look for a compiler error loading a C++ standard library:
+
+```plaintext
+fatal error: 'cstdbool' file not found
+```
+
+```plaintext
+fatal error: 'vector' file not found
+```
+
+If you are see such errors, check whether `/Library/Developer/CommandLineTools/usr/include/c++`
+exists:
+
+```shell
+ls /Library/Developer/CommandLineTools/usr/include/c++
+```
+
+If it exists, you can remove it:
+
+```shell
+sudo rm -rf /Library/Developer/CommandLineTools/usr/include/c++
+```
+
+Alternatively, you can, wipe the `CommandLineTools` directory and reinstall Xcode Command Line Tools:
+
+```shell
+sudo rm -rf /Library/Developer/CommandLineTools
+xcode-select --install
+```
+
+You can also download the Xcode Command Line Tools from the [Apple Developer site](https://developer.apple.com).
+Note that this path issue does not exist for a full Xcode installation.

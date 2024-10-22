@@ -11,7 +11,7 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
   let_it_be(:pages_domains) do
     [
       # primary domain
-      create(:pages_domains, project: project),
+      create(:pages_domain, project: project)
     ]
   end
 

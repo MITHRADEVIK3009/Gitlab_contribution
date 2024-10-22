@@ -22,4 +22,3 @@ Style/EmptyElse:
     - 'lib/gitlab/database/sha256_attribute.rb'
     - 'lib/gitlab/git.rb'
     - 'lib/gitlab/sidekiq_daemon/monitor.rb'
-    - 'lib/peek/views/external_http.rb'

@@ -3,7 +3,7 @@
 module Types
   class PagesDomainType < BaseObject
     graphql_name 'PagesDomain'
-    description 'Represents a pages domain'
+    description 'Represents a pages domain.'
 
     connection_type_class Types::CountableConnectionType
     authorize :read_project

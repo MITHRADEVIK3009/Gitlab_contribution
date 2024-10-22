@@ -78,7 +78,7 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
 
     describe 'response' do
       it 'returns a deployment with all of the expected fields' do
-        match_deployment_node_for(expected_domain)
+        match_domain_node_for(expected_domain)
       end
     end
   end

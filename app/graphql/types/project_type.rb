@@ -754,6 +754,11 @@ module Types
       connection: true,
       description: "List of the project's Pages Deployments."
 
+    field :pages_domains, Types::PagesDomainType.connection_type, null: true,
+      resolver: Resolvers::PagesDomainsResolver,
+      connection: true,
+      description: "List of the project's Pages Domains."
+
     def protectable_branches
       ProtectableDropdown.new(project, :branches).protectable_ref_names
     end

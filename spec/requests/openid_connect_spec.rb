@@ -278,12 +278,27 @@ RSpec.describe 'OpenID Connect requests', feature_category: :system_access do
       ]
     end
 
+    let(:expected_claims) do
+      %w[
+        iss sub aud exp iat sub_legacy name nickname preferred_username namespace_id namespace_path
+        project_id project_path user_id user_login user_email user_access_level user_identities
+        pipeline_id pipeline_source job_id ref ref_type ref_path ref_protected
+        deployment_tier environment environment_protected environment_action
+        runner_id runner_environment sha ci_config_ref_uri ci_config_sha project_visibility
+        email email_verified website profile picture groups groups_direct
+        https://gitlab.org/claims/groups/owner
+        https://gitlab.org/claims/groups/maintainer
+        https://gitlab.org/claims/groups/developer
+      ]
+    end
+
     it 'correctly returns the configuration' do
       get '/.well-known/openid-configuration'
 
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response['issuer']).to eq('http://localhost')
       expect(json_response['jwks_uri']).to eq('http://www.example.com/oauth/discovery/keys')
+      expect(json_response['claims_supported']).to match_array expected_claims
       expect(json_response['scopes_supported']).to match_array expected_scopes
     end
 

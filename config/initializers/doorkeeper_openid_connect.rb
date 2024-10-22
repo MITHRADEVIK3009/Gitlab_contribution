@@ -35,6 +35,36 @@ Doorkeeper::OpenidConnect.configure do
       o.claim(:nickname, response: [:id_token, :user_info]) { |user| user.username }
       o.claim(:preferred_username, response: [:id_token, :user_info]) { |user| user.username }
 
+      # These claims are only used in the CI JWT token and not in the user ID or access token.
+      # We only advertise them in the .well-known/openid-configuration endpoint but do not
+      # return or initialize them here for the user.
+      o.claim(:namespace_id, response: []) { nil }
+      o.claim(:namespace_path, response: []) { nil }
+      o.claim(:project_id, response: []) { nil }
+      o.claim(:project_path, response: []) { nil }
+      o.claim(:user_id, response: []) { nil }
+      o.claim(:user_login, response: []) { nil }
+      o.claim(:user_email, response: []) { nil }
+      o.claim(:user_access_level, response: []) { nil }
+      o.claim(:user_identities, response: []) { nil }
+      o.claim(:pipeline_id, response: []) { nil }
+      o.claim(:pipeline_source, response: []) { nil }
+      o.claim(:job_id, response: []) { nil }
+      o.claim(:ref, response: []) { nil }
+      o.claim(:ref_type, response: []) { nil }
+      o.claim(:ref_path, response: []) { nil }
+      o.claim(:ref_protected, response: []) { nil }
+      o.claim(:environment, response: []) { nil }
+      o.claim(:environment_protected, response: []) { nil }
+      o.claim(:deployment_tier, response: []) { nil }
+      o.claim(:environment_action, response: []) { nil }
+      o.claim(:runner_id, response: []) { nil }
+      o.claim(:runner_environment, response: []) { nil }
+      o.claim(:sha, response: []) { nil }
+      o.claim(:ci_config_ref_uri, response: []) { nil }
+      o.claim(:ci_config_sha, response: []) { nil }
+      o.claim(:project_visibility, response: []) { nil }
+
       # Check whether the application has access to the email scope, and grant
       # access to the user's primary email address if so, otherwise their
       # public email address (if present)

@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+# Make sure that all relevant custom claims are also advertised in the
+# discovery endpoint via config/initializers/doorkeeper_openid_connect.rb
+
 module Gitlab
   module Ci
     class JwtV2 < Jwt

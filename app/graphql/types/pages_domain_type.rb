@@ -11,13 +11,13 @@ module Types
     field :auto_ssl_enabled, GraphQL::Types::Boolean, null: true,
       description: 'Whether ssl is enabled for the domain.'
     field :auto_ssl_failed, GraphQL::Types::Boolean, null: true,
-      description: 'Whether auto ssl failed'
+      description: 'Whether auto ssl failed.'
     field :certificate, GraphQL::Types::String, null: true,
       description: 'Certificate for the domain.'
-    field :certificate_valid_not_after, GraphQL::Types::ISO8601DateTime, null: true,
-      description: 'Expiration time of the certificate for the domain.'
     field :certificate_source, Types::CertificateSourceEnum, null: true,
       description: 'Source of the certificate.'
+    field :certificate_valid_not_after, GraphQL::Types::ISO8601DateTime, null: true,
+      description: 'Expiration time of the certificate for the domain.'
     field :certificate_valid_not_before, GraphQL::Types::ISO8601DateTime, null: true,
       description: 'Starting time the certificate is valid for the domain.'
     field :domain, GraphQL::Types::String, null: true,

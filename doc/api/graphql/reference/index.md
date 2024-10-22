@@ -15438,6 +15438,30 @@ The edge type for [`PagesDeploymentRegistry`](#pagesdeploymentregistry).
 | <a id="pagesdeploymentregistryedgecursor"></a>`cursor` | [`String!`](#string) | A cursor for use in pagination. |
 | <a id="pagesdeploymentregistryedgenode"></a>`node` | [`PagesDeploymentRegistry`](#pagesdeploymentregistry) | The item at the end of the edge. |
 
+#### `PagesDomainConnection`
+
+The connection type for [`PagesDomain`](#pagesdomain).
+
+##### Fields
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| <a id="pagesdomainconnectioncount"></a>`count` | [`Int!`](#int) | Total count of collection. |
+| <a id="pagesdomainconnectionedges"></a>`edges` | [`[PagesDomainEdge]`](#pagesdomainedge) | A list of edges. |
+| <a id="pagesdomainconnectionnodes"></a>`nodes` | [`[PagesDomain]`](#pagesdomain) | A list of nodes. |
+| <a id="pagesdomainconnectionpageinfo"></a>`pageInfo` | [`PageInfo!`](#pageinfo) | Information to aid in pagination. |
+
+#### `PagesDomainEdge`
+
+The edge type for [`PagesDomain`](#pagesdomain).
+
+##### Fields
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| <a id="pagesdomainedgecursor"></a>`cursor` | [`String!`](#string) | A cursor for use in pagination. |
+| <a id="pagesdomainedgenode"></a>`node` | [`PagesDomain`](#pagesdomain) | The item at the end of the edge. |
+
 #### `PathLockConnection`
 
 The connection type for [`PathLock`](#pathlock).
@@ -29563,6 +29587,27 @@ Represents the Geo replication and verification state of a pages_deployment.
 | <a id="pagesdeploymentregistryverificationstate"></a>`verificationState` | [`VerificationStateEnum`](#verificationstateenum) | Verification state of the PagesDeploymentRegistry. |
 | <a id="pagesdeploymentregistryverifiedat"></a>`verifiedAt` | [`Time`](#time) | Timestamp of the most recent successful verification of the PagesDeploymentRegistry. |
 
+### `PagesDomain`
+
+Represents a pages domain.
+
+#### Fields
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| <a id="pagesdomainautosslenabled"></a>`autoSslEnabled` | [`Boolean`](#boolean) | Whether ssl is enabled for the domain. |
+| <a id="pagesdomainautosslfailed"></a>`autoSslFailed` | [`Boolean`](#boolean) | Whether auto ssl failed. |
+| <a id="pagesdomaincertificate"></a>`certificate` | [`String`](#string) | Certificate for the domain. |
+| <a id="pagesdomaincertificatesource"></a>`certificateSource` | [`CertificateSource`](#certificatesource) | Source of the certificate. |
+| <a id="pagesdomaincertificatevalidnotafter"></a>`certificateValidNotAfter` | [`ISO8601DateTime`](#iso8601datetime) | Expiration time of the certificate for the domain. |
+| <a id="pagesdomaincertificatevalidnotbefore"></a>`certificateValidNotBefore` | [`ISO8601DateTime`](#iso8601datetime) | Starting time the certificate is valid for the domain. |
+| <a id="pagesdomaindomain"></a>`domain` | [`String`](#string) | Domain name. |
+| <a id="pagesdomainenableduntil"></a>`enabledUntil` | [`ISO8601DateTime`](#iso8601datetime) | Time until the domain is enabled. |
+| <a id="pagesdomainid"></a>`id` | [`ID!`](#id) | ID of the Pages Domain. |
+| <a id="pagesdomainremoveat"></a>`removeAt` | [`ISO8601DateTime`](#iso8601datetime) | Time the domain will be removed. |
+| <a id="pagesdomainverifiedat"></a>`verifiedAt` | [`ISO8601DateTime`](#iso8601datetime) | Time the domain was verified. |
+| <a id="pagesdomainwildcard"></a>`wildcard` | [`Boolean`](#boolean) | Whether the domain is a wildcard. |
+
 ### `PathLock`
 
 Represents a file or directory in the project repository that has been locked.
@@ -30278,6 +30323,7 @@ Project-level settings for product analytics provider.
 | <a id="projectorganizationeditpath"></a>`organizationEditPath` **{warning-solid}** | [`String`](#string) | **Introduced** in GitLab 16.11. **Status**: Experiment. Path for editing project at the organization level. |
 | <a id="projectpackagescleanuppolicy"></a>`packagesCleanupPolicy` | [`PackagesCleanupPolicy`](#packagescleanuppolicy) | Packages cleanup policy for the project. |
 | <a id="projectpackagesprotectionrules"></a>`packagesProtectionRules` **{warning-solid}** | [`PackagesProtectionRuleConnection`](#packagesprotectionruleconnection) | **Introduced** in GitLab 16.6. **Status**: Experiment. Packages protection rules for the project. |
+| <a id="projectpagesdomains"></a>`pagesDomains` | [`PagesDomainConnection`](#pagesdomainconnection) | List of the project's Pages Domains. (see [Connections](#connections)) |
 | <a id="projectpath"></a>`path` | [`String!`](#string) | Path of the project. |
 | <a id="projectpathlocks"></a>`pathLocks` | [`PathLockConnection`](#pathlockconnection) | The project's path locks. (see [Connections](#connections)) |
 | <a id="projectpendingmemberapprovals"></a>`pendingMemberApprovals` **{warning-solid}** | [`MemberApprovalConnection`](#memberapprovalconnection) | **Introduced** in GitLab 17.3. **Status**: Experiment. Pending member promotions of the project. |
@@ -36891,6 +36937,15 @@ Status of a merge train's car.
 | <a id="carstatusmerging"></a>`MERGING` | Car's status: merging. |
 | <a id="carstatusskip_merged"></a>`SKIP_MERGED` | Car's status: skip_merged. |
 | <a id="carstatusstale"></a>`STALE` | Car's status: stale. |
+
+### `CertificateSource`
+
+Source from which a certificate originates.
+
+| Value | Description |
+| ----- | ----------- |
+| <a id="certificatesourcegitlab_provided"></a>`GITLAB_PROVIDED` | The certificate is provided by GitLab. |
+| <a id="certificatesourceuser_provided"></a>`USER_PROVIDED` | The certificate is provided by the user. |
 
 ### `CiCatalogResourceComponentInputType`
 

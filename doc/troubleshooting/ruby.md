@@ -439,7 +439,7 @@ If it exists, you can remove it:
 sudo rm -rf /Library/Developer/CommandLineTools/usr/include/c++
 ```
 
-Alternatively, you can, wipe the `CommandLineTools` directory and reinstall Xcode Command Line Tools:
+Alternatively, you can wipe the `CommandLineTools` directory and reinstall Xcode Command Line Tools:
 
 ```shell
 sudo rm -rf /Library/Developer/CommandLineTools

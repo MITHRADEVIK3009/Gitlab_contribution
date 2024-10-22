@@ -755,7 +755,6 @@ module Types
       description: "List of the project's Pages Deployments."
 
     field :pages_domains, Types::PagesDomainType.connection_type, null: true,
-      resolver: Resolvers::PagesDomainsResolver,
       connection: true,
       description: "List of the project's Pages Domains."
 

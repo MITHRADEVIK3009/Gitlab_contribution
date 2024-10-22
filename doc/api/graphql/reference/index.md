@@ -36944,8 +36944,8 @@ Source from which a certificate originates.
 
 | Value | Description |
 | ----- | ----------- |
-| <a id="certificatesourcegitlab_provided"></a>`GITLAB_PROVIDED` | The certificate is provided by GitLab. |
-| <a id="certificatesourceuser_provided"></a>`USER_PROVIDED` | The certificate is provided by the user. |
+| <a id="certificatesourcegitlab_provided"></a>`GITLAB_PROVIDED` | Certificate is provided by GitLab. |
+| <a id="certificatesourceuser_provided"></a>`USER_PROVIDED` | Certificate is provided by the user. |
 
 ### `CiCatalogResourceComponentInputType`
 

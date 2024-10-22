@@ -19,7 +19,7 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
     <<~GRAPHQL
       query GetProjectWithPagesDomains {
         project(fullPath: "#{project.full_path}") {
-          pagesDomains(#{pages_domains_arguments}) {
+          pagesDomains() {
             count
             pageInfo {
               endCursor
@@ -39,7 +39,6 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
     GRAPHQL
   end
 
-  let(:pages_domains_arguments) { 'sort: CREATED_ASC, first: 10' }
   let(:domains_response) do
     graphql_data_at(:project, :pages_domains, :edges)
   end

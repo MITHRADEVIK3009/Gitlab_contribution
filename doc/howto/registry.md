@@ -397,6 +397,56 @@ To verify that the build stage has successfully pushed an image to your local Gi
 - The variable `DOCKER_TLS_CERTDIR: ""` is required in the `build` stage because of a breaking change introduced by Docker 19.03, described [here](https://about.gitlab.com/2019/07/31/docker-in-docker-with-docker-19-dot-03/).
 - It's only necessary to set `--insecure-registry=gdk.test:5000` for the `docker:stable-dind` if you have not set up a [trusted self-signed registry](#set-up-pushing-and-pulling-of-images-over-https).
 
+## Pushing multi-arch images to local GitLab container registry
+
+1. Install [buildx](https://github.com/docker/buildx?tab=readme-ov-file#installing) for Docker.
+1. Optional. If you are using Colima, [link the Colima socket](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md#cannot-connect-to-the-docker-daemon-at-unixvarrundockersock-is-the-docker-daemon-running) to the default socket path:
+
+   ```shell
+   sudo ln -sf $HOME/.colima/default/docker.sock /var/run/docker.sock
+   ```
+
+    NOTE: Run `colima start` and create this symlink whenever you restart your computer.
+1. If your local registry does not use HTTPS, add the following to `~/.docker/buildx/buildkitd.default.toml`. Create the file if it doesn't exist:
+
+   ```toml
+   [registry."registry.test:5000"]
+     http = true
+     insecure = true
+   ```
+
+1. Create a new [builder](https://docs.docker.com/build/builders/manage/#create-a-new-builder) for Docker that uses the `~/.docker/buildx/buildkitd.default.toml` configuration file from step `3` above:
+
+   ```shell
+   docker buildx create --name multi-arch-builder --config ~/.docker/buildx/buildkitd.default.toml
+   ```
+
+1. Run the following commands:
+
+   1. Pull the multi-arch image:
+
+      ```shell
+      docker pull alpine:latest
+      ```
+
+   1. Tag the multi-arch image so you can push it to your local registry:
+
+      ```shell
+      docker tag alpine:latest registry.test:5000/path/to/project:platform-specific
+      ```
+
+   1. Push a single-architecture image from the multi-arch image that matches your host machine architecture:
+
+      ```shell
+      docker push registry.test:5000/path/to/project:platform-specific
+      ```
+
+   1. Push a multi-arch image to the local registry:
+
+      ```shell
+      docker buildx imagetools create --builder=multi-arch-builder --tag registry.test:5000/path/to/project:multi-arch alpine:latest
+      ```
+
 ### Running container scanning on a local Docker image created by a build step in your pipeline
 
 It's possible to use a `build` step to create a custom Docker image and then execute a

@@ -8,6 +8,10 @@ module GDK
       @announcements = parse_announcement_files
     end
 
+    def cache_all
+      announcements(&:cache_announcement_rendered)
+    end
+
     def render_all
       announcements.each do |announcement|
         next unless announcement.render?

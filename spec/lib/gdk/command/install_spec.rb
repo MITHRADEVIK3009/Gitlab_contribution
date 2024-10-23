@@ -31,7 +31,7 @@ RSpec.describe GDK::Command::Install do
     end
 
     it 'renders announcements' do
-      expect_any_instance_of(GDK::Announcements).to receive(:render_all)
+      expect_any_instance_of(GDK::Announcements).to receive(:cache_all)
 
       subject.run(args)
     end

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 module Types
+  # rubocop:disable Gitlab/BoundedContexts -- This type is used by multiple contexts
   class PagesDomainType < BaseObject
     graphql_name 'PagesDomain'
     description 'Represents a pages domain.'
@@ -10,7 +11,7 @@ module Types
 
     field :auto_ssl_enabled, GraphQL::Types::Boolean, null: true,
       description: 'Whether ssl is enabled for the domain.'
-    field :auto_ssl_failed, GraphQL::Types::Boolean, null: true,
+    field :auto_ssl_failed, GraphQL::Types::Boolean, null: true, # rubocop:disable GraphQL/ExtractType -- This is a boolean field
       description: 'Whether auto ssl failed.'
     field :certificate, GraphQL::Types::String, null: true,
       description: 'Certificate for the domain.'
@@ -18,7 +19,7 @@ module Types
       description: 'Source of the certificate.'
     field :certificate_valid_not_after, GraphQL::Types::ISO8601DateTime, null: true,
       description: 'Expiration time of the certificate for the domain.'
-    field :certificate_valid_not_before, GraphQL::Types::ISO8601DateTime, null: true,
+    field :certificate_valid_not_before, GraphQL::Types::ISO8601DateTime, null: true, # rubocop:disable GraphQL/ExtractType -- This is a boolean field
       description: 'Starting time the certificate is valid for the domain.'
     field :domain, GraphQL::Types::String, null: true,
       description: 'Domain name.'
@@ -37,4 +38,5 @@ module Types
       ::Project.find(object.project_id)
     end
   end
+  # rubocop:enable Gitlab/BoundedContexts
 end

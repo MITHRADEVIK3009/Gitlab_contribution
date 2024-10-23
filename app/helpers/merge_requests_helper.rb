@@ -138,9 +138,7 @@ module MergeRequestsHelper
   end
 
   def merge_request_source_project_for_project(project = @project)
-    unless can?(current_user, :create_merge_request_in, project)
-      return
-    end
+    return unless can?(current_user, :create_merge_request_in, project)
 
     if can?(current_user, :create_merge_request_from, project)
       project

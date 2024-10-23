@@ -66,17 +66,11 @@ module NavHelper
       links += [:issues, :merge_requests, :todos] if current_user.present?
     end
 
-    if @project&.persisted? || can?(current_user, :read_cross_project)
-      links << :search
-    end
+    links << :search if @project&.persisted? || can?(current_user, :read_cross_project)
 
-    if session[:impersonator_id]
-      links << :admin_impersonation
-    end
+    links << :admin_impersonation if session[:impersonator_id]
 
-    if Gitlab::CurrentSettings.admin_mode && current_user_mode.admin_mode?
-      links << :admin_mode
-    end
+    links << :admin_mode if Gitlab::CurrentSettings.admin_mode && current_user_mode.admin_mode?
 
     links
   end

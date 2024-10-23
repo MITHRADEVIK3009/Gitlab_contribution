@@ -806,7 +806,7 @@ RSpec.describe WebHookService, :request_store, :clean_gitlab_redis_shared_state,
     end
 
     context 'when signing_token is set' do
-      let(:signing_token) { OpenSSL::Digest::MD5.hexdigest(SecureRandom.uuid) } # rubocop:disable Fips/MD5 -- signing_token is a random md5
+      let(:signing_token) { SecureRandom.hex }
       let(:timestamp) { Time.now.to_i.to_s }
 
       before do

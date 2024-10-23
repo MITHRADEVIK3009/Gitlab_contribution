@@ -589,13 +589,11 @@ module GDK
 
     settings :cells do
       bool(:enabled) { false }
-      integer(:__port_offset_base) { 12000 }
-      integer(:__port_offset_per_cell) { 150 }
       integer(:port_offset) { 0 }
       integer(:instance_count) { 0 }
 
       settings_array :instances, size: -> { config.cells.instance_count } do |i|
-        integer(:__port_offset) { root.cells.__port_offset_base + (i * root.cells.__port_offset_per_cell) }
+        integer(:__index) { i }
         string(:name) { "cell-#{i + 1}" }
         string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }
         hash_setting(:config)

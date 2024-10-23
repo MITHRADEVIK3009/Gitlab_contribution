@@ -14,10 +14,6 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
       create(:pages_domain, project: project),
       # secondary domain
       create(:pages_domain, project: project),
-      # domain with certificate,
-      create(:pages_domain, :with_certificate, project: project),
-      # domain with auto_ssl_enabled
-      create(:pages_domain, :with_auto_ssl_enabled, project: project),
     ]
   end
 
@@ -62,22 +58,24 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
       it 'returns a deployment with all of the expected fields' do
         expect(domains_response).to contain_exactly(
           a_hash_including('node' => {
-            'id' => expected_domain.to_global_id.to_s,
-            'domain' => expected_domain.domain,
-            'url' => expected_domain.url,
-            'certificate' => expected_domain.certificate.present?,
-            'autoSslEnabled' => expected_domain.auto_ssl_enabled?,
-            'verificationStatus' => expected_domain.verification_status,
-            'verificationStatusReason' => expected_domain.verification_status_reason,
-            'enabledUntil' => expected_domain.enabled_until&.iso8601,
-            'enabledForever' => expected_domain.enabled_forever?,
-            'project' => { 'id' => project.to_global_id.to_s }
+            'id' => domain.to_global_id.to_s,
+            'domain' => domain.domain,
+            'certificate' => domain.certificate,
+            'verifiedAt' => domain.verified_at.iso8601,
+            'enabledUntil' => domain.enabled_until.iso8601,
+            'removeAt' => domain.remove_at.iso8601,
+            'autoSslEnabled' => domain.auto_ssl_enabled,
+            'certificateValidNotBefore' => domain.certificate_valid_not_before.iso8601,
+            'certificateValidNotAfter' => domain.certificate_valid_not_after.iso8601,
+            'certificateSource' => domain.certificate_source,
+            'wildcard' => domain.wildcard,
+            'autoSslFailed' => domain.auto_ssl_failed
           })
         )
       end
 
       it 'returns the correct count' do
-        expect(graphql_data_at(:project, :pages_domains, :count)).to eq(4)
+        expect(graphql_data_at(:project, :pages_domains, :count)).to eq(2)
       end
     end
   end

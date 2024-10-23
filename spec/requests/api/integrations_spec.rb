@@ -7,7 +7,7 @@ RSpec.describe API::Integrations, feature_category: :integrations do
 
   let_it_be(:user) { create(:user) }
   let_it_be(:user2) { create(:user) }
-  let_it_be(:project, reload: true) { create(:project, creator_id: user.id, namespace: user.namespace) }
+  let_it_be(:project, reload: true) { create(:project, creator_id: user.id, namespace: user.namespace, owners: [user]) }
   let_it_be(:user3) { create(:user) }
   let_it_be(:user4) { create(:user) }
 
@@ -80,15 +80,24 @@ RSpec.describe API::Integrations, feature_category: :integrations do
       integration = params[:integration]
 
       describe "PUT /projects/:id/#{endpoint}/#{integration.dasherize}" do
-        it_behaves_like 'set up an integration', endpoint: endpoint, integration: integration
+        it_behaves_like 'set up an integration', endpoint: endpoint, integration: integration, parent_resource_name: 'project' do
+          let(:parent_resource) { project }
+          let(:integrations_map) { project_integrations_map }
+        end
       end
 
       describe "DELETE /projects/:id/#{endpoint}/#{integration.dasherize}" do
-        it_behaves_like 'disable an integration', endpoint: endpoint, integration: integration
+        it_behaves_like 'disable an integration', endpoint: endpoint, integration: integration, parent_resource_name: 'project' do
+          let(:parent_resource) { project }
+          let(:integrations_map) { project_integrations_map }
+        end
       end
 
       describe "GET /projects/:id/#{endpoint}/#{integration.dasherize}" do
-        it_behaves_like 'get an integration settings', endpoint: endpoint, integration: integration
+        it_behaves_like 'get an integration settings', endpoint: endpoint, integration: integration, parent_resource_name: 'project' do
+          let(:parent_resource) { project }
+          let(:integrations_map) { project_integrations_map }
+        end
       end
     end
 
@@ -492,15 +501,24 @@ RSpec.describe API::Integrations, feature_category: :integrations do
       integration = params[:integration]
 
       describe "PUT /groups/:id/#{endpoint}/#{integration.dasherize}" do
-        it_behaves_like 'set up a group integration', endpoint: endpoint, integration: integration
+        it_behaves_like 'set up an integration', endpoint: endpoint, integration: integration, parent_resource_name: 'group' do
+          let(:parent_resource) { group }
+          let(:integrations_map) { group_integrations_map }
+        end
       end
 
       describe "DELETE /groups/:id/#{endpoint}/#{integration.dasherize}" do
-        it_behaves_like 'disable a group integration', endpoint: endpoint, integration: integration
+        it_behaves_like 'disable an integration', endpoint: endpoint, integration: integration, parent_resource_name: 'group' do
+          let(:parent_resource) { group }
+          let(:integrations_map) { group_integrations_map }
+        end
       end
 
       describe "GET /groups/:id/#{endpoint}/#{integration.dasherize}" do
-        it_behaves_like 'get a group integration settings', endpoint: endpoint, integration: integration
+        it_behaves_like 'get an integration settings', endpoint: endpoint, integration: integration, parent_resource_name: 'group' do
+          let(:parent_resource) { group }
+          let(:integrations_map) { group_integrations_map }
+        end
       end
     end
   end

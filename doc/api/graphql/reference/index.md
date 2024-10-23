@@ -15438,30 +15438,6 @@ The edge type for [`PagesDeploymentRegistry`](#pagesdeploymentregistry).
 | <a id="pagesdeploymentregistryedgecursor"></a>`cursor` | [`String!`](#string) | A cursor for use in pagination. |
 | <a id="pagesdeploymentregistryedgenode"></a>`node` | [`PagesDeploymentRegistry`](#pagesdeploymentregistry) | The item at the end of the edge. |
 
-#### `PagesDomainConnection`
-
-The connection type for [`PagesDomain`](#pagesdomain).
-
-##### Fields
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| <a id="pagesdomainconnectioncount"></a>`count` | [`Int!`](#int) | Total count of collection. |
-| <a id="pagesdomainconnectionedges"></a>`edges` | [`[PagesDomainEdge]`](#pagesdomainedge) | A list of edges. |
-| <a id="pagesdomainconnectionnodes"></a>`nodes` | [`[PagesDomain]`](#pagesdomain) | A list of nodes. |
-| <a id="pagesdomainconnectionpageinfo"></a>`pageInfo` | [`PageInfo!`](#pageinfo) | Information to aid in pagination. |
-
-#### `PagesDomainEdge`
-
-The edge type for [`PagesDomain`](#pagesdomain).
-
-##### Fields
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| <a id="pagesdomainedgecursor"></a>`cursor` | [`String!`](#string) | A cursor for use in pagination. |
-| <a id="pagesdomainedgenode"></a>`node` | [`PagesDomain`](#pagesdomain) | The item at the end of the edge. |
-
 #### `PathLockConnection`
 
 The connection type for [`PathLock`](#pathlock).
@@ -30323,6 +30299,7 @@ Project-level settings for product analytics provider.
 | <a id="projectorganizationeditpath"></a>`organizationEditPath` **{warning-solid}** | [`String`](#string) | **Introduced** in GitLab 16.11. **Status**: Experiment. Path for editing project at the organization level. |
 | <a id="projectpackagescleanuppolicy"></a>`packagesCleanupPolicy` | [`PackagesCleanupPolicy`](#packagescleanuppolicy) | Packages cleanup policy for the project. |
 | <a id="projectpackagesprotectionrules"></a>`packagesProtectionRules` **{warning-solid}** | [`PackagesProtectionRuleConnection`](#packagesprotectionruleconnection) | **Introduced** in GitLab 16.6. **Status**: Experiment. Packages protection rules for the project. |
+| <a id="projectpagesdomains"></a>`pagesDomains` | [`[PagesDomain!]`](#pagesdomain) | List of the project's Pages Domains. |
 | <a id="projectpath"></a>`path` | [`String!`](#string) | Path of the project. |
 | <a id="projectpathlocks"></a>`pathLocks` | [`PathLockConnection`](#pathlockconnection) | The project's path locks. (see [Connections](#connections)) |
 | <a id="projectpendingmemberapprovals"></a>`pendingMemberApprovals` **{warning-solid}** | [`MemberApprovalConnection`](#memberapprovalconnection) | **Introduced** in GitLab 17.3. **Status**: Experiment. Pending member promotions of the project. |
@@ -31643,22 +31620,6 @@ four standard [pagination arguments](#pagination-arguments):
 | <a id="projectpagesdeploymentsactive"></a>`active` | [`Boolean`](#boolean) | Filter by active or inactive state. |
 | <a id="projectpagesdeploymentssort"></a>`sort` | [`Sort`](#sort) | Sort results. |
 | <a id="projectpagesdeploymentsversioned"></a>`versioned` | [`Boolean`](#boolean) | Filter deployments that are versioned or unversioned. |
-
-##### `Project.pagesDomains`
-
-List of the project's Pages Domains.
-
-Returns [`PagesDomainConnection`](#pagesdomainconnection).
-
-This field returns a [connection](#connections). It accepts the
-four standard [pagination arguments](#pagination-arguments):
-`before: String`, `after: String`, `first: Int`, and `last: Int`.
-
-###### Arguments
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| <a id="projectpagesdomainssort"></a>`sort` | [`Sort`](#sort) | Sort results. |
 
 ##### `Project.pipeline`
 

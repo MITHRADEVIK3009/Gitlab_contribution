@@ -9,12 +9,8 @@ RSpec.describe Gitlab::WebHooks::RequestSigner, feature_category: :webhooks do
 
   subject(:request_signer) { described_class.new(data, token) }
 
-  before do
-    allow(Time).to receive(:now).and_return(Time.zone.at(timestamp.to_i))
-  end
-
   describe '#initialize' do
-    it 'sets the body, timestamp, and signing token' do
+    it 'sets the body, timestamp, and signing token', :freeze_time do
       expect(request_signer.send(:body)).to eq(data)
       expect(request_signer.send(:timestamp)).to eq(timestamp)
       expect(request_signer.send(:signing_token)).to eq(token)
@@ -23,7 +19,7 @@ RSpec.describe Gitlab::WebHooks::RequestSigner, feature_category: :webhooks do
 
   describe '#headers' do
     context 'when signing token is present' do
-      it 'returns a hash with signature and timestamp headers' do
+      it 'returns a hash with signature and timestamp headers', :freeze_time do
         headers = request_signer.headers
 
         expect(headers).to include(Gitlab::WebHooks::GITLAB_SIGNATURE)

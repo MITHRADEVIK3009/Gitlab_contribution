@@ -6,7 +6,6 @@ module Types
     graphql_name 'PagesDomain'
     description 'Represents a pages domain.'
 
-    connection_type_class Types::CountableConnectionType
     authorize :read_project
 
     field :auto_ssl_enabled, GraphQL::Types::Boolean, null: true,
@@ -33,10 +32,6 @@ module Types
       description: 'Time the domain was verified.'
     field :wildcard, GraphQL::Types::Boolean, null: true,
       description: 'Whether the domain is a wildcard.'
-
-    def project
-      ::Project.find(object.project_id)
-    end
   end
   # rubocop:enable Gitlab/BoundedContexts
 end

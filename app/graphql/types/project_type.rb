@@ -754,9 +754,8 @@ module Types
       connection: true,
       description: "List of the project's Pages Deployments."
 
-    field :pages_domains, Types::PagesDomainType.connection_type, null: true,
-      resolver: Resolvers::PagesDomainsResolver,
-      connection: true,
+    field :pages_domains, [Types::PagesDomainType],
+      null: true,
       description: "List of the project's Pages Domains."
 
     def protectable_branches

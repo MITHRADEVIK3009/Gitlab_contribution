@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 module Types
-  # rubocop:disable Gitlab/BoundedContexts -- This type is used by multiple contexts
   class PagesDomainType < BaseObject
     graphql_name 'PagesDomain'
     description 'Represents a pages domain.'
@@ -33,5 +32,4 @@ module Types
     field :wildcard, GraphQL::Types::Boolean, null: true,
       description: 'Whether the domain is a wildcard.'
   end
-  # rubocop:enable Gitlab/BoundedContexts
 end

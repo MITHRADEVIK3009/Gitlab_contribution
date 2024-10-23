@@ -323,7 +323,6 @@ Gitlab/BoundedContexts:
     - 'app/graphql/resolvers/package_details_resolver.rb'
     - 'app/graphql/resolvers/package_pipelines_resolver.rb'
     - 'app/graphql/resolvers/packages_base_resolver.rb'
-    - 'app/graphql/resolvers/pages_deployments_resolver.rb'
     - 'app/graphql/resolvers/paginated_tree_resolver.rb'
     - 'app/graphql/resolvers/project_container_registry_protection_rules_resolver.rb'
     - 'app/graphql/resolvers/project_issues_resolver.rb'

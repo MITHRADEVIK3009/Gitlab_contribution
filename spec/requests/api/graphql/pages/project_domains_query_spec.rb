@@ -16,7 +16,7 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
     <<~GRAPHQL
       query GetProjectWithPagesDomains {
         project(fullPath: "#{project.full_path}") {
-          pagesDomains(#{pages_domains_arguments}) {
+          pagesDomains {
               #{all_graphql_fields_for('PagesDomain', max_depth: 1)}
             }
           }
@@ -24,8 +24,6 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
       }
     GRAPHQL
   end
-
-  let(:pages_domains_arguments) { 'first: 10' }
 
   before do
     post_graphql(query, current_user: current_user)

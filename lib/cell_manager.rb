@@ -178,7 +178,9 @@ class CellManager
 
       'gitlab.topology_service.certificate_file' => value_for('gitlab.topology_service.certificate_file', config, main_gdk_config),
 
-      'gitlab.topology_service.private_key_file' => value_for('gitlab.topology_service.private_key_file', config, main_gdk_config)
+      'gitlab.topology_service.private_key_file' => value_for('gitlab.topology_service.private_key_file', config, main_gdk_config),
+      'gitlab.cell.id' => cell.id,
+      'gitlab.cell.name' => cell.name
     )
     config.validate!
 

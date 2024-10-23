@@ -112,6 +112,7 @@ gitlab:
   auto_update: true
   cache_classes: false
   cell:
+    id: 0
     name: cell-0
   default_branch: master
   dir: "/home/git/gdk/gitlab"

@@ -112,6 +112,9 @@ RSpec.describe CellManager do
         gitlab_http_router:
           enabled: false
         gitlab:
+          cell:
+            id: 1
+            name: cell-1
           topology_service:
             address: other address
             enabled: true
@@ -131,6 +134,9 @@ RSpec.describe CellManager do
         gitlab_http_router:
           enabled: false
         gitlab:
+          cell:
+            id: 2
+            name: cell-2
           topology_service:
             address: #{GDK.config.gitlab.topology_service.address}
             enabled: true

@@ -24,7 +24,7 @@ module GDK
       def config_diff
         @config_diff ||= begin
           output = GDK::OutputBuffered.new
-          GDK::Command::DiffConfig.new(stdout: output, stderr: output).run
+          GDK::Command::DiffConfig.new.run
           output.dump.chomp
         end
       end

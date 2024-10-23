@@ -13,35 +13,35 @@ module GDK
       ].freeze
 
       def run(_ = [])
-        stdout.puts separator
-        stdout.info review_prompt
-        stdout.puts separator
+        GDK::Output.puts separator
+        GDK::Output.info review_prompt
+        GDK::Output.puts separator
 
-        stdout.puts "Operating system: #{os_name}"
-        stdout.puts "Architecture: #{arch}"
-        stdout.puts "Ruby version: #{ruby_version}"
-        stdout.puts "GDK version: #{gdk_version}"
+        GDK::Output.puts "Operating system: #{os_name}"
+        GDK::Output.puts "Architecture: #{arch}"
+        GDK::Output.puts "Ruby version: #{ruby_version}"
+        GDK::Output.puts "GDK version: #{gdk_version}"
 
-        stdout.puts
-        stdout.puts 'Environment:'
+        GDK::Output.puts
+        GDK::Output.puts 'Environment:'
 
         ENV_VARS.each do |var|
-          stdout.puts "#{var}=#{ENV.fetch(var, nil)}"
+          GDK::Output.puts "#{var}=#{ENV.fetch(var, nil)}"
         end
 
         ENV.each do |var, content|
           next unless matches_regex?(var)
 
-          stdout.puts "#{var}=#{content}"
+          GDK::Output.puts "#{var}=#{content}"
         end
 
         if gdk_yml_exists?
-          stdout.puts
-          stdout.puts 'GDK configuration:'
-          stdout.puts gdk_yml
+          GDK::Output.puts
+          GDK::Output.puts 'GDK configuration:'
+          GDK::Output.puts gdk_yml
         end
 
-        stdout.puts separator
+        GDK::Output.puts separator
 
         true
       end

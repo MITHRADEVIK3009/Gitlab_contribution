@@ -19,10 +19,10 @@ module GDK
           output = diff.output.to_s.chomp
           next if output.empty?
 
-          stdout.puts(diff.file)
-          stdout.puts('-' * 80)
-          stdout.puts(output)
-          stdout.puts("\n")
+          GDK::Output.puts(diff.file)
+          GDK::Output.puts('-' * 80)
+          GDK::Output.puts(output)
+          GDK::Output.puts("\n")
         end
 
         true

@@ -754,7 +754,7 @@ module Types
       connection: true,
       description: "List of the project's Pages Deployments."
 
-    field :pages_domains, [Types::PagesDomainType],
+    field :pages_domains, [Types::Pages::PagesDomainType],
       null: true,
       description: "List of the project's Pages Domains."
 

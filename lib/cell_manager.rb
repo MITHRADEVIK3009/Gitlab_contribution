@@ -29,7 +29,7 @@ class CellManager
     cells.all? do |cell|
       break unless gdk_build(cell)
 
-      sh = run_in_cell(cell[:name], %w[reconfigure])
+      sh = run_in_cell(cell[:name], %w[reconfigure], skip_directory_check: true)
       if sh.success?
         GDK::Output.success("Cell #{cell[:name]} is ready.")
       else
@@ -82,17 +82,17 @@ class CellManager
     end
   end
 
-  def run_in_cell(name, args, quiet: false)
+  def run_in_cell(name, args, quiet: false, skip_directory_check: false)
     return Result.new(false) unless enabled?
 
-    cell = cells.find { |cell| cell[:name] == name }
+    cell, _index = find_cell(name)
     unless cell
       GDK::Output.error("Cell #{name} not found. #{help_cell_list}")
       return Result.new(false)
     end
 
     dir = directory_for_cell(cell)
-    unless Dir.exist?(dir)
+    unless skip_directory_check || Dir.exist?(dir)
       GDK::Output.error("Cell #{cell[:name]} doesn’t exist yet, run `gdk cells up` first.")
       return Result.new(false)
     end
@@ -133,17 +133,20 @@ class CellManager
 
   def gdk_build(cell)
     cell_gdk_root = directory_for_cell(cell)
-    unless Dir.exist?(cell_gdk_root)
+
+    if Dir.exist?(cell_gdk_root)
+      write_cell_config(cell_gdk_root, cell)
+    else
       GDK::Output.info("Cloning into GDK for #{cell[:name]}")
       # TODO use YAML value, or default
       sh = GDK::Shellout.new(*%W[git clone #{GDK.root} #{cell_gdk_root}])
       sh.execute
       return false unless sh.success?
 
+      write_cell_config(cell_gdk_root, cell)
+
       return false unless gdk_install(cell)
     end
-
-    write_cell_config(cell_gdk_root, cell)
 
     true
   end
@@ -224,7 +227,7 @@ class CellManager
     # TODO use YAML value, or default
     cmd = "gdk install gitlab_repo=#{gitlab_repo};"
     sh = GDK::Shellout.new(cmd, chdir: pathname)
-    sh.execute
+    sh.execute(display_output: true)
 
     raise "Failed to gdk install" unless sh.success?
 

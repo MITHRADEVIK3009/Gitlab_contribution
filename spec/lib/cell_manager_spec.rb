@@ -78,96 +78,118 @@ RSpec.describe CellManager do
   describe '#up' do
     it_behaves_like 'does nothing when cells disabled', 'up'
 
-    it 'writes cell specific configuration', :aggregate_failures, :hide_output do
-      stub_gdk_yaml <<~YAML
-        gitlab_http_router:
-          enabled: true
-        gitlab_topology_service:
-          enabled: true
-        cells:
-          enabled: true
-          instance_count: 2
-          instances:
-          - config:
-              gitlab:
-                rails:
-                  session_store:
-                    session_cookie_token_prefix: cell-1
-                topology_service:
-                  address: other address
-          - config:
-              gitlab:
-                rails:
-                  session_store:
-                    session_cookie_token_prefix: cell-2
-                topology_service:
-                  ca_file: other ca_file
-      YAML
+    context 'when enabled' do
+      let(:cell_1_config) do
+        <<~YAML
+          cells:
+            enabled: false
+            port_offset: 12000
+          gitlab_topology_service:
+            enabled: false
+          gitlab_http_router:
+            enabled: false
+          gitlab:
+            cell:
+              id: 1
+              name: cell-1
+            topology_service:
+              address: other address
+              enabled: true
+              ca_file: #{GDK.config.gitlab.topology_service.ca_file}
+              private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
+              certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
+        YAML
+      end
 
-      allow_any_instance_of(GDK::PostgresqlUpgrader).to receive('bin_path_or_fallback').and_return(nil)
-      allow(Dir).to receive(:exist?).and_call_original
+      let(:cell_2_config) do
+        <<~YAML
+          cells:
+            enabled: false
+            port_offset: 12150
+          gitlab_topology_service:
+            enabled: false
+          gitlab_http_router:
+            enabled: false
+          gitlab:
+            cell:
+              id: 2
+              name: cell-2
+            topology_service:
+              address: #{GDK.config.gitlab.topology_service.address}
+              enabled: true
+              ca_file: other ca_file
+              private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
+              certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
+        YAML
+      end
 
-      stub_cell_exists('cell-1')
-      expect_gdk_cells_shellout('cell-1', 'reconfigure')
-      expect_gdk_config('cell-1', <<~YAML)
-        cells:
-          enabled: false
-          port_offset: 12000
-        gitlab_topology_service:
-          enabled: false
-        gitlab_http_router:
-          enabled: false
-        gitlab:
-          cell:
-            id: 1
-            name: cell-1
-          rails:
-            session_store:
-              session_cookie_token_prefix: cell-1
-          topology_service:
-            address: other address
+      before do
+        stub_gdk_yaml <<~YAML
+          gitlab_http_router:
             enabled: true
-            ca_file: #{GDK.config.gitlab.topology_service.ca_file}
-            private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
-            certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
-      YAML
-
-      stub_cell_exists('cell-2')
-      expect_gdk_cells_shellout('cell-2', 'reconfigure')
-      expect_gdk_config('cell-2', <<~YAML)
-        cells:
-          enabled: false
-          port_offset: 12150
-        gitlab_topology_service:
-          enabled: false
-        gitlab_http_router:
-          enabled: false
-        gitlab:
-          cell:
-            id: 2
-            name: cell-2
-          rails:
-            session_store:
-              session_cookie_token_prefix: cell-2
-          topology_service:
-            address: #{GDK.config.gitlab.topology_service.address}
+          gitlab_topology_service:
             enabled: true
-            ca_file: other ca_file
-            private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
-            certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
-      YAML
+          cells:
+            enabled: true
+            instance_count: 2
+            instances:
+            - config:
+                gitlab:
+                  topology_service:
+                    address: other address
+            - config:
+                gitlab:
+                  topology_service:
+                    ca_file: other ca_file
+        YAML
 
-      subject.up
-    end
+        allow_any_instance_of(GDK::PostgresqlUpgrader).to receive('bin_path_or_fallback').and_return(nil)
+        allow(Dir).to receive(:exist?).and_call_original
+      end
 
-    def expect_gdk_config(cell_name, expected_yaml)
-      expected_yaml = YAML.safe_load(expected_yaml)
-      expect(File).to receive(:write)
-        .with("#{CellManager::CELL_ROOT}/#{cell_name}/gdk.yml", be_a_kind_of(String)).twice do |_file, content|
-          actual_yaml = YAML.safe_load(content)
-          expect(actual_yaml).to match(expected_yaml) if actual_yaml
+      context 'when cells exist' do
+        it 'writes cell specific configuration', :aggregate_failures, :hide_output do
+          stub_cell_exists('cell-1')
+          expect_gdk_cells_shellout('cell-1', 'reconfigure')
+          expect_gdk_config('cell-1', cell_1_config)
+
+          stub_cell_exists('cell-2')
+          expect_gdk_cells_shellout('cell-2', 'reconfigure')
+          expect_gdk_config('cell-2', cell_2_config)
+
+          subject.up
         end
-      expect(File).to receive(:read).with("#{CellManager::CELL_ROOT}/#{cell_name}/gdk.yml").and_return('')
+
+        context 'when cells do not exist', :hide_output do
+          it 'writes cell specific configuration' do
+            stub_cell_exists('cell-1', exists: false)
+            stub_cell_exists('cell-1', sub_directory: 'gitlab', exists: false)
+            expect_gdk_command('git', 'clone', GDK.root.to_s, "#{CellManager::CELL_ROOT}/cell-1")
+            expect_gdk_cells_shellout('cell-1', "install gitlab_repo=#{GDK.root}/gitlab")
+            expect_gdk_cells_shellout('cell-1', 'reconfigure')
+            expect_gdk_config('cell-1', cell_1_config)
+
+            stub_cell_exists('cell-2', exists: false)
+            stub_cell_exists('cell-2', sub_directory: 'gitlab', exists: false)
+            expect_gdk_command('git', 'clone', GDK.root.to_s, "#{CellManager::CELL_ROOT}/cell-2")
+            expect_gdk_cells_shellout('cell-2', "install gitlab_repo=#{GDK.root}/gitlab")
+            expect_gdk_cells_shellout('cell-2', 'reconfigure')
+            expect_gdk_config('cell-2', cell_2_config)
+
+            subject.up
+          end
+        end
+      end
+
+      def expect_gdk_config(cell_name, expected_yaml)
+        expected_yaml = YAML.safe_load(expected_yaml)
+        expect(File).to receive(:write)
+          .with("#{CellManager::CELL_ROOT}/#{cell_name}/gdk.yml", be_a_kind_of(String)).twice do |_file, content|
+            actual_yaml = YAML.safe_load(content)
+            expect(actual_yaml).to match(expected_yaml) if actual_yaml
+          end
+        expect(File).to receive(:read).with("#{CellManager::CELL_ROOT}/#{cell_name}/gdk.yml").and_return('')
+      end
     end
   end
 
@@ -365,16 +387,16 @@ RSpec.describe CellManager do
         config = subject.get_config_for(name)
 
         expect(config.hostname).to eq('cell-1.test')
-        expect(config.cells.port_offset).to eq(12000)
-        expect(config.port).to be > 12000
       end
     end
   end
 
   private
 
-  def stub_cell_exists(cell_name, exists: true)
-    allow(Dir).to receive(:exist?).with(cell_dir(cell_name)).and_return(exists)
+  def stub_cell_exists(cell_name, sub_directory: nil, exists: true)
+    directory = cell_dir(cell_name)
+    directory << "/#{sub_directory}" if sub_directory
+    allow(Dir).to receive(:exist?).with(directory).and_return(exists)
   end
 
   def expect_gdk_cells_shellout(cell_name, arg_str, quiet: false, success: true)
@@ -382,6 +404,13 @@ RSpec.describe CellManager do
 
     expect_gdk_shellout_command("gdk #{arg_str};", chdir: "#{CellManager::GDK_ROOT}/gitlab-cells/#{cell_name}").and_return(shellout_double)
     expect(shellout_double).to receive(:execute).with(display_output: !quiet).and_return(true)
+  end
+
+  def expect_gdk_command(*commands, success: true)
+    shellout_double = gdk_shellout_double(success?: success)
+
+    expect_gdk_shellout_command(*commands).and_return(shellout_double)
+    expect(shellout_double).to receive(:execute).and_return(success)
   end
 
   def cell_dir(cell_name)

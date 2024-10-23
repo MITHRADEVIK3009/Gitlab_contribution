@@ -1,5 +1,5 @@
 <%- cell_manager = CellManager.new -%>
-<%- config.cells.instances.elems.each_with_index do |instance, index| -%>
+<%- config.cells.instances.elems.each do |instance| -%>
 <%- cell_config = cell_manager.get_config_for(instance.fetch('name')) -%>
 
 [[cells]]

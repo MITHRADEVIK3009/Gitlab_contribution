@@ -26,8 +26,8 @@ class CellManager
   def up
     return true unless enabled?
 
-    cells.each_with_index.all? do |cell, index|
-      break unless gdk_build(cell, port_offset_for(index))
+    cells.all? do |cell|
+      break unless gdk_build(cell)
 
       sh = run_in_cell(cell[:name], %w[reconfigure])
       if sh.success?
@@ -112,30 +112,26 @@ class CellManager
   end
 
   def get_config_for(name)
-    cell, cell_index = find_cell(name)
+    cell = find_cell(name)
     raise "No config for cell `#{name}` found" unless cell
 
     cell_gdk_root = Pathname.new(directory_for_cell(name))
     cell_gdk_config_path = cell_gdk_root.join('gdk.yml')
-    port_offset = port_offset_for(cell_index)
 
-    merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell, port_offset)
+    merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell)
   end
 
   private
 
   def find_cell(name)
-    index = cells.index { |cell| cell[:name] == name }
-    return unless index
-
-    [cells[index], index]
+    cells.find { |cell| cell[:name] == name }
   end
 
   def port_offset_for(index)
     PORT_BASE_OFFSET + (index * PORT_OFFSET)
   end
 
-  def gdk_build(cell, port_offset)
+  def gdk_build(cell)
     cell_gdk_root = directory_for_cell(cell)
     unless Dir.exist?(cell_gdk_root)
       GDK::Output.info("Cloning into GDK for #{cell[:name]}")
@@ -147,30 +143,30 @@ class CellManager
       return false unless gdk_install(cell)
     end
 
-    write_cell_config(cell_gdk_root, cell, port_offset)
+    write_cell_config(cell_gdk_root, cell)
 
     true
   end
 
-  def write_cell_config(cell_gdk_root, cell, port_offset)
+  def write_cell_config(cell_gdk_root, cell)
     cell_gdk_config_path = "#{cell_gdk_root}/gdk.yml"
     # Always start with an empty file
     FileUtils.rm_f(cell_gdk_config_path)
 
-    config = merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell, port_offset)
+    config = merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell)
     config.save_yaml!
 
     header = format(AUTO_GENERATED_HEADER, date: Time.now, main_gdk: GDK::Config::FILE)
     File.write(cell_gdk_config_path, header + File.read(cell_gdk_config_path))
   end
 
-  def merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell, port_offset)
+  def merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell)
     main_gdk_config = GDK.config
     yaml = main_gdk_config_yaml.merge(cell_instance_config(cell))
 
     config = cell_config_for(cell_gdk_root, cell_gdk_config_path, yaml)
     config.bury_multiple!(
-      'cells.port_offset' => port_offset,
+      'cells.port_offset' => port_offset_for(cell.__index),
       'cells.enabled' => false,
       'gitlab_http_router.enabled' => false,
       # We cannot have multiple `gitlab_topology_service` services.

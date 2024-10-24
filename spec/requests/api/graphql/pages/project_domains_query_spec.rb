@@ -37,7 +37,7 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
         post_graphql(query, current_user: current_user)
         Rails.logger.info "GraphQl Data"
         Rails.logger.info graphql_data
-        expect(graphql_data.dig('project', 'pagesDomains')).to contain_exactly(
+        expect(graphql_data_at(:project, :pages_domains)).to contain_exactly(
           {
             'id' => global_id_of(expected_domain),
             'domain' => expected_domain.domain,

@@ -843,7 +843,8 @@ production: &base
     # File that contains the secret key for verifying access for gitlab-workhorse.
     # Default is '.gitlab_workhorse_secret' relative to Rails.root (i.e. root of the GitLab app).
     # secret_file: /home/git/gitlab/.gitlab_workhorse_secret
-  <% if config.gitlab.topology_service.enabled %>
+
+  <%- if config.gitlab.topology_service.enabled -%>
   topology_service:
     enabled: true
     address: <%= config.gitlab.topology_service.address %>
@@ -852,8 +853,10 @@ production: &base
     certificate_file: <%= config.gitlab.topology_service.certificate_file %>
 
   cell:
+    id: <%= config.gitlab.cell.id %>
     name: <%= config.gitlab.cell.name %>
-  <% end %>
+  <%- end -%>
+
   gitlab_kas:
     enabled: <%= config.gitlab_k8s_agent.enabled? %>
     internal_url: <%= config.gitlab_k8s_agent.__internal_api_url %>

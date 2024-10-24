@@ -594,7 +594,8 @@ module GDK
 
       settings_array :instances, size: -> { config.cells.instance_count } do |i|
         integer(:__index) { i }
-        string(:name) { "cell-#{i + 1}" }
+        integer(:id) { i + 1 }
+        string(:name) { "cell-#{id}" }
         string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }
         hash_setting(:config)
       end
@@ -1155,7 +1156,8 @@ module GDK
       end
 
       settings :cell do
-        string(:name) { "cell-0" }
+        integer(:id) { 0 }
+        string(:name) { "cell-#{id}" }
       end
     end
 

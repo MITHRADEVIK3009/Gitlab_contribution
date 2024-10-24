@@ -203,6 +203,39 @@ RSpec.describe GDK::ConfigSettings do
       expect(config.arrrr.map(&:buz)).to eq(['sub 0', 'sub 1', 'sub 2'])
     end
 
+    context 'indexed access' do
+      let(:config) { test_class.new }
+
+      let(:test_class) do
+        new_test_klass do |s|
+          s.settings :wrapped do
+            settings_array(:fruits, size: 3) do |i|
+              string(:name) { "apple #{i}" }
+            end
+          end
+        end
+      end
+
+      it 'retrieves values via dig' do
+        expect(config.dig('wrapped', 'fruits', 0, 'name')).to eq('apple 0')
+      end
+
+      it 'sets values via bury!' do
+        config.bury!('wrapped.fruits.0.name', 'banana')
+
+        expect(config.dig('wrapped', 'fruits', 0, 'name')).to eq('banana')
+      end
+
+      it 'checks user defined values' do
+        expect(config.user_defined?('wrapped', 'fruits', 0)).to be false
+
+        config.bury!('wrapped.fruits.0.name', 'banana')
+
+        expect(config.user_defined?('wrapped', 'fruits', 0)).to be true
+        expect(config.user_defined?('wrapped', 'fruits', 0, 'name')).to be true
+      end
+    end
+
     context 'with dynamic size' do
       let(:yaml) { {} }
       let(:config) do

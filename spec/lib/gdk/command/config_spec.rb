@@ -150,6 +150,26 @@ RSpec.describe GDK::Command::Config do
         end
       end
 
+      context 'when the setting is an array' do
+        it 'sets the value' do
+          stub_persisted_gdk_yaml('cells' => { 'enabled' => true, 'instance_count' => 1 })
+
+          expect_set(<<~YAML)
+            ---
+            cells:
+              enabled: true
+              instance_count: 1
+              instances:
+              - name: foo
+          YAML
+
+          expect(GDK::Output).to receive(:success)
+            .with("'cells.instances.0.name' is now set to 'foo' (previously using default 'cell-1').")
+
+          subject.run(%w[set cells.instances.0.name foo])
+        end
+      end
+
       def expect_set(yaml)
         expect(GDK::Output).to receive(:info).with("Don't forget to run 'gdk reconfigure'.")
         expect_gdk_write(yaml)

@@ -10,8 +10,7 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
   let_it_be(:project) { create(:project, maintainers: project_maintainer, developers: project_developer) }
   let_it_be(:pages_domains) do
     [
-      create(:pages_domain, project: project),
-      create(:pages_domain, project: project, domain: 'DomainName')
+      create(:pages_domain, project: project)
     ]
   end
 

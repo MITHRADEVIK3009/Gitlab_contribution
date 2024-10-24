@@ -90,10 +90,16 @@ RSpec.describe CellManager do
           instances:
           - config:
               gitlab:
+                rails:
+                  session_store:
+                    session_cookie_token_prefix: cell-1
                 topology_service:
                   address: other address
           - config:
               gitlab:
+                rails:
+                  session_store:
+                    session_cookie_token_prefix: cell-2
                 topology_service:
                   ca_file: other ca_file
       YAML
@@ -115,6 +121,9 @@ RSpec.describe CellManager do
           cell:
             id: 1
             name: cell-1
+          rails:
+            session_store:
+              session_cookie_token_prefix: cell-1
           topology_service:
             address: other address
             enabled: true
@@ -137,6 +146,9 @@ RSpec.describe CellManager do
           cell:
             id: 2
             name: cell-2
+          rails:
+            session_store:
+              session_cookie_token_prefix: cell-2
           topology_service:
             address: #{GDK.config.gitlab.topology_service.address}
             enabled: true

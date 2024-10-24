@@ -1128,9 +1128,11 @@ module GDK
         end
 
         settings :session_store do
-          bool(:unique_cookie_key_postfix) { true } # a unique key postfix based on the root directory of GDK
+          bool(:unique_cookie_key_postfix) { !config.gitlab.topology_service.enabled? } # a unique key postfix based on the root directory of GDK
           string(:cookie_key) { "_gitlab_session" }
-          string(:session_cookie_token_prefix) { "" }
+          string(:session_cookie_token_prefix) do
+            config.gitlab.topology_service.enabled? ? config.gitlab.cell.name : ""
+          end
         end
 
         array(:allowed_hosts) { [] }

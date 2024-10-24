@@ -110,7 +110,7 @@ gdk config set gitlab_http_router.gitlab_rules_config session_prefix
 **note**: When using `session_prefix`, manual configuration of individual cells is required, including defining `session_cookie_token_prefix` and disabling the `unique_cookie_key_postfix` variable. For example:
 
 ```shell
-gdk cells cell-1 config set gitlab.rails.session_store.session_cookie_token_prefix cell-1-
+gdk cells cell-1 config set gitlab.rails.session_store.session_cookie_token_prefix cell-1
 gdk cells cell-1 config set unique_cookie_key_postfix false
 gdk cells cell-1 reconfigure
 gdk cells cell-1 restart
@@ -119,7 +119,7 @@ gdk cells cell-1 restart
 If you have more than one cell, run the above command for each individual cell, using its respective ID. For example, for `cell-2`, the command would be:
 
 ```shell
-gdk cells cell-2 config set gitlab.rails.session_store.session_cookie_token_prefix cell-2-
+gdk cells cell-2 config set gitlab.rails.session_store.session_cookie_token_prefix cell-2
 gdk cells cell-2 config set unique_cookie_key_postfix false
 gdk cells cell-2 reconfigure
 gdk cells cell-2 restart

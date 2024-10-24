@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::ConfigType::String do
-  let(:value) { nil }
   let(:key) { 'test_key' }
   let(:yaml) { { key => value } }
   let(:builder) { GDK::ConfigType::Builder.new(key: key, klass: described_class, **{}, &proc { value }) }

@@ -310,6 +310,13 @@ class WebHookService
   strong_memoize_attr :request_payload
 
   def render_custom_template(template, params)
-    template.gsub(CUSTOM_TEMPLATE_INTERPOLATION_REGEX) { params.dig(*Regexp.last_match(1).split('.')) }
+    template.gsub(CUSTOM_TEMPLATE_INTERPOLATION_REGEX) do
+      val = params.dig(*Regexp.last_match(1).split('.'))
+      if val.is_a?(Array) || val.is_a?(Hash)
+        Oj.dump(val)
+      else
+        val
+      end
+    end
   end
 end

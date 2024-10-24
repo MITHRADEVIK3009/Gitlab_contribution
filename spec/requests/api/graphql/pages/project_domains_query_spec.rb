@@ -35,8 +35,7 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
     describe 'response' do
       it 'returns a domain with all of the expected fields' do
         post_graphql(query, current_user: current_user)
-        Rails.logger.info "GraphQl Data"
-        Rails.logger.info graphql_data
+        expect(graphql_data).to be("See what's inisde")
         expect(graphql_data_at(:project, :pages_domains)).to contain_exactly(
           {
             'id' => global_id_of(expected_domain),

@@ -461,12 +461,7 @@ module EE
     end
 
     def using_license_seat?
-      active? &&
-        !internal? &&
-        !project_bot? &&
-        !service_account? &&
-        has_current_license? &&
-        paid_in_current_license?
+      has_current_license? && self.class.billable.include?(self)
     end
 
     def using_gitlab_com_seat?(namespace)

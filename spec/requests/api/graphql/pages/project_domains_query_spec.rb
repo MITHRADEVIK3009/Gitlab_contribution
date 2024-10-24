@@ -24,6 +24,10 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
     )
   end
 
+  before do
+    post_graphql(query, current_user: current_user)
+  end
+
   describe 'user is authorized' do
     let(:current_user) { project_maintainer }
     let(:expected_domain) { pages_domains[0] }

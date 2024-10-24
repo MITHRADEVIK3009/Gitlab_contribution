@@ -107,25 +107,11 @@ You can configure the router to use a different rule with the following commands
 gdk config set gitlab_http_router.gitlab_rules_config session_prefix
 ```
 
-**note**: When using `session_prefix`, manual configuration of individual cells is required, including defining `session_cookie_token_prefix` and disabling the `unique_cookie_key_postfix` variable. For example:
+**note**: When using `session_prefix`, the `unique_cookie_key_postfix` variable must be set to `false`, if it is enabled.
 
 ```shell
-gdk cells cell-1 config set gitlab.rails.session_store.session_cookie_token_prefix cell-1
-gdk cells cell-1 config set unique_cookie_key_postfix false
-gdk cells cell-1 reconfigure
-gdk cells cell-1 restart
+gdk config set gitlab.rails.session_store.unique_cookie_key_postfix false
 ```
-
-If you have more than one cell, run the above command for each individual cell, using its respective ID. For example, for `cell-2`, the command would be:
-
-```shell
-gdk cells cell-2 config set gitlab.rails.session_store.session_cookie_token_prefix cell-2
-gdk cells cell-2 config set unique_cookie_key_postfix false
-gdk cells cell-2 reconfigure
-gdk cells cell-2 restart
-```
-
-Note that each time you run `gdk reconfigure`, the setup will break and will need to be manually reconfigured.
 
 Refer to <https://gitlab.com/gitlab-org/cells/http-router/-/blob/main/docs/config.md#routing-rules> for details.
 

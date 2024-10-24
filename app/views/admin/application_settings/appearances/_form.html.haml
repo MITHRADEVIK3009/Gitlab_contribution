@@ -130,9 +130,10 @@
     .settings-section
       - if @appearance.persisted?
         = s_('AppearanceSettings|Preview last save:')
-        = link_to _('Sign-in page'), preview_sign_in_admin_application_settings_appearances_path, class: 'btn quarantined-deprecated-btn', target: '_blank', rel: 'noopener noreferrer'
-        = link_to _('New project page'), new_project_path, class: 'btn quarantined-deprecated-btn', target: '_blank', rel: 'noopener noreferrer'
-
+        = render Pajamas::ButtonComponent.new(href: preview_sign_in_admin_application_settings_appearances_path, button_options: { target: '_blank', rel: 'noopener noreferrer' }) do
+          = s_("Sign-in page")
+        = render Pajamas::ButtonComponent.new(href: new_project_path, button_options: { target: '_blank', rel: 'noopener noreferrer' }) do
+          = s_("New project page")
       - if @appearance.updated_at
         %span.gl-float-right.gl-text-secondary
           = s_('AppearanceSettings|Last edit')

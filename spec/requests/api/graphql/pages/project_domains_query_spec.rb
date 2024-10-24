@@ -9,7 +9,8 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
   let_it_be(:project_developer) { create(:user) }
   let_it_be(:project) { create(:project, maintainers: project_maintainer, developers: project_developer) }
   let_it_be(:pages_domains) do
-    create_list(:pages_domain, 1)
+    create(:pages_domain, project: project),
+    create(:pages_domain, project: project, domain: 'Domain Name')
   end
 
   let(:query) do
@@ -35,7 +36,6 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
     describe 'response' do
       it 'returns a domain with all of the expected fields' do
         post_graphql(query, current_user: current_user)
-        expect(graphql_data).to be("See what's inisde")
         expect(graphql_data_at(:project, :pages_domains)).to contain_exactly(
           {
             'id' => global_id_of(expected_domain),

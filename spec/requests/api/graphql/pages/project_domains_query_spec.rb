@@ -36,14 +36,14 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
             'id' => global_id_of(expected_domain),
             'domain' => expected_domain.domain,
             'certificate' => expected_domain.certificate,
-            'certificateSource' => expected_domain.certificate_source.upcase,
-            'certificateValidNotAfter' => expected_domain.certificate_valid_not_after.iso8601,
-            'certificateValidNotBefore' => expected_domain.certificate_valid_not_before.iso8601,
-            'enabledUntil' => expected_domain.enabled_until.iso8601,
-            'verifiedAt' => expected_domain.verified_at.iso8601,
+            'certificateSource' => expected_domain.certificate_source&.upcase,
+            'certificateValidNotAfter' => expected_domain.certificate_valid_not_after&.iso8601,
+            'certificateValidNotBefore' => expected_domain.certificate_valid_not_before&.iso8601,
+            'enabledUntil' => expected_domain.enabled_until&.iso8601,
+            'verifiedAt' => expected_domain.verified_at&.iso8601,
             'autoSslEnabled' => expected_domain.auto_ssl_enabled,
             'autoSslFailed' => expected_domain.auto_ssl_failed,
-            'removeAt' => expected_domain.remove_at.iso8601,
+            'removeAt' => expected_domain.remove_at&.iso8601,
             'wildcard' => expected_domain.wildcard
           }
         )

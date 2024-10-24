@@ -21,8 +21,7 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
             }
           }
         }
-      }
-  )
+    )
   end
 
   describe 'user is authorized' do

@@ -13,15 +13,15 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
   end
 
   let(:query) do
-    %(
-      query {
+    <<~GRAPHQL
+      query GetProjectWithPagesDomains {
         project(fullPath: "#{project.full_path}") {
           pagesDomains {
               #{all_graphql_fields_for('PagesDomain', max_depth: 1)}
             }
           }
         }
-    )
+    GRAPHQL
   end
 
   before do
@@ -35,6 +35,8 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
     describe 'response' do
       it 'returns a domain with all of the expected fields' do
         post_graphql(query, current_user: current_user)
+        Rails.logger.info "GraphQl Data"
+        Rails.logger.info graphql_data
         expect(graphql_data.dig('project', 'pagesDomains')).to contain_exactly(
           {
             'id' => global_id_of(expected_domain),

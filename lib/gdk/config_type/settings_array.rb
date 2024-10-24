@@ -32,15 +32,28 @@ module GDK
       end
 
       def dig(*slugs)
-        slugs = slugs.first.to_s.split('.') if slugs.one?
-        index = Integer(slugs.shift, exception: false)
-
-        raise ArrayAccessError, "length on #{key} must be a positive number" if index.nil? || index.negative?
-        raise ArrayAccessError, "#{key} only has #{length} entries" if index >= length
-
+        slugs, index = extract_slugs_and_index(*slugs)
         return value[index] if slugs.empty?
 
         value[index].dig(*slugs)
+      end
+
+      def user_defined?(*slugs)
+        # Without any slugs we want to behave like `Base#user_defined?`
+        return super() if slugs.empty?
+        # Do we have user defined values?
+        return false unless super()
+
+        slugs, index = extract_slugs_and_index(*slugs)
+        return !!@user_value[index] if slugs.empty?
+
+        @user_value[index].user_defined?
+      end
+
+      def bury!(*slugs, new_value)
+        slugs, index = extract_slugs_and_index(*slugs)
+
+        value[index].bury!(*slugs, new_value)
       end
 
       def to_s
@@ -87,6 +100,18 @@ module GDK
 
       def inspect
         "#<#{self.class.name} slug:#{slug}, length:#{length}>"
+      end
+
+      private
+
+      def extract_slugs_and_index(*slugs)
+        slugs = slugs.first.to_s.split('.') if slugs.one?
+        index = Integer(slugs.shift, exception: false)
+
+        raise ArrayAccessError, "length on #{key} must be a positive number" if index.nil? || index.negative?
+        raise ArrayAccessError, "#{key} only has #{length} entries" if index >= length
+
+        [slugs, index]
       end
     end
   end

@@ -54,6 +54,51 @@ To update all cell instances, use `gdk cells update`.
 Your main GDK instance stays untouched by this. Run `gdk update` to
 update it separately.
 
+### Overriding cell-specific configuration
+
+The main GDK `gdk.yml` serves as the single source of truth. The command `gdk cells up` uses 
+this configuration to infer values and generate cell-specific configurations in the
+`gitlab-cells/*/gdk.yml` files.
+
+You should not manually modify generated cell configuration.
+
+All configuration settings are inherited from main GDK configuration except for these settings:
+
+- `cells.port_offset`: calculated dynamically.
+- `cells.enabled`: disabled inside follower cells.
+- `gitlab_http_router.enabled`: disabled inside follower cells.
+- `gitlab_topology_service.enabled`: disabled inside follower cells.
+
+To override a cell-specific configuration:
+
+1. Apply the desired value in the main GDK `gdk.yml` file.
+1. Run `gdk cells up`.
+
+For example, to set a session cookie token prefix in your first follower cell:
+
+1. Edit your main GDK `gdk.yml`:
+
+   ```yaml
+   cells:
+     enabled: true
+     instance_count: 1
+     instances:
+     - name: cell-1
+       config: # Only for cell_1
+         gitlab:
+           rails:
+             session_store:
+               session_cookie_token_prefix: abcd
+   ```
+
+1. Run `gdk cells up`.
+1. Verify the cell configuration:
+
+   ```shell
+   gdk cells cell-1 config get gitlab.rails.session_store.session_cookie_token_prefix
+   abcd
+   ```
+
 ### Disabling cells
 
 To temporarily disable cells without removing the cell instances from

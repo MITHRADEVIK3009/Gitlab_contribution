@@ -365,6 +365,8 @@ RSpec.describe CellManager do
         config = subject.get_config_for(name)
 
         expect(config.hostname).to eq('cell-1.test')
+        expect(config.cells.port_offset).to eq(12000)
+        expect(config.port).to be > 12000
       end
     end
   end

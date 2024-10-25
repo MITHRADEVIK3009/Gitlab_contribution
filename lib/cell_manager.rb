@@ -165,8 +165,10 @@ class CellManager
     yaml = main_gdk_config_yaml.merge(cell_instance_config(cell))
 
     config = cell_config_for(cell_gdk_root, cell_gdk_config_path, yaml)
+    # Set port_offset first so CellsPortManager is used when resolving ports below.
+    config.bury!('cells.port_offset', port_offset_for(cell.__index))
+
     config.bury_multiple!(
-      'cells.port_offset' => port_offset_for(cell.__index),
       'cells.enabled' => false,
       'gitlab_http_router.enabled' => false,
       # We cannot have multiple `gitlab_topology_service` services.

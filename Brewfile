@@ -15,7 +15,7 @@ brew "icu4c"
 brew "libiconv"
 brew "libssh2"
 brew "lychee"
-brew "openssl@1.1", link: :force
+brew "openssl"
 brew "pkg-config"
 brew "runit"
 brew "sqlite"

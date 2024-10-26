@@ -40,7 +40,8 @@ module Resolvers
       #   totalTimeToMerge
       # }
       allowed_selected_fields = [:count, :total_time_to_merge]
-      selected_fields = lookahead.selections.map(&:field).map(&:original_name) - [:__typename] # ignore __typename meta field
+      # ignore __typename meta field
+      selected_fields = lookahead.selections.map(&:field).map(&:original_name) - [:__typename]
 
       # only the allowed_selected_fields are present
       (selected_fields - allowed_selected_fields).empty?

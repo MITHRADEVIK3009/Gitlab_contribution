@@ -39,11 +39,13 @@ module Types
       field :edit_admin_url, GraphQL::Types::String, null: true,
         description: 'Admin form URL of the runner. Only available for administrators.'
       field :ephemeral_authentication_token, GraphQL::Types::String, null: true,
-        description: 'Ephemeral authentication token used for runner manager registration. Only available for the creator of the runner for a limited time during registration.',
+        description: 'Ephemeral authentication token used for runner manager registration. ' \
+          'Only available for the creator of the runner for a limited time during registration.',
         authorize: :read_ephemeral_token,
         alpha: { milestone: '15.9' }
       field :ephemeral_register_url, GraphQL::Types::String, null: true,
-        description: 'URL of the registration page of the runner manager. Only available for the creator of the runner for a limited time during registration.',
+        description: 'URL of the registration page of the runner manager. Only available for the creator ' \
+          'of the runner for a limited time during registration.',
         alpha: { milestone: '15.11' }
       field :groups, null: true,
         resolver: ::Resolvers::Ci::RunnerGroupsResolver,
@@ -60,7 +62,8 @@ module Types
         description: 'Job execution status of the runner.',
         alpha: { milestone: '15.7' }
       field :jobs, ::Types::Ci::JobType.connection_type, null: true,
-        description: 'Jobs assigned to the runner. This field can only be resolved for one runner in any single request.',
+        description: 'Jobs assigned to the runner. This field can only be resolved for one runner in' \
+          'any single request.',
         authorize: :read_builds,
         resolver: ::Resolvers::Ci::RunnerJobsResolver
       field :locked, GraphQL::Types::Boolean, null: true,
@@ -85,13 +88,17 @@ module Types
         resolver: ::Resolvers::Ci::RunnerProjectsResolver,
         description: 'Find projects the runner is associated with. For project runners only.'
       field :register_admin_url, GraphQL::Types::String, null: true,
-        description: 'URL of the temporary registration page of the runner. Only available before the runner is registered. Only available for administrators.'
+        description: 'URL of the temporary registration page of the runner. Only available before the runner is ' \
+          'registered. Only available for administrators.'
       field :run_untagged, GraphQL::Types::Boolean, null: false,
         description: 'Indicates the runner is able to run untagged jobs.'
       field :runner_type, ::Types::Ci::RunnerTypeEnum, null: false,
         description: 'Type of the runner.'
       field :short_sha, GraphQL::Types::String, null: true,
-        description: %q(First eight characters of the runner's token used to authenticate new job requests. Used as the runner's unique ID.)
+        description: <<-HEREDOC.squish
+                     First eight characters of the runner's token used to authenticate
+                     new job requests. Used as the runner's unique ID.
+        HEREDOC
       field :status,
         Types::Ci::RunnerStatusEnum,
         null: false,

@@ -27,7 +27,8 @@ module Types
       end
 
       def url
-        prometheus_integration.project && notify_project_prometheus_alerts_url(prometheus_integration.project, format: :json)
+        prometheus_integration.project && notify_project_prometheus_alerts_url(prometheus_integration.project,
+          format: :json)
       end
 
       def active

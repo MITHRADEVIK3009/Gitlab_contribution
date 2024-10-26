@@ -106,7 +106,8 @@ module Types
       field :scheduled, GraphQL::Types::Boolean, null: false, method: :scheduled?,
         description: 'Indicates the job is scheduled.'
       field :scheduling_type, GraphQL::Types::String, null: true,
-        description: 'Type of job scheduling. Value is `dag` if the job uses the `needs` keyword, and `stage` otherwise.'
+        description: 'Type of job scheduling. Value is `dag` if the job uses the ' \
+          '`needs` keyword, and `stage` otherwise.'
       field :short_sha, type: GraphQL::Types::String, null: false,
         description: 'Short SHA1 ID of the commit.',
         if_unauthorized: 'Unauthorized'
@@ -185,7 +186,8 @@ module Types
       end
 
       def previous_stage_jobs
-        BatchLoader::GraphQL.for([object.pipeline_id, object.stage_idx - 1]).batch(default_value: []) do |tuples, loader|
+        BatchLoader::GraphQL.for([object.pipeline_id,
+          object.stage_idx - 1]).batch(default_value: []) do |tuples, loader|
           pipeline_ids = tuples.map(&:first).uniq
           stage_idxs = tuples.map(&:second).uniq
 

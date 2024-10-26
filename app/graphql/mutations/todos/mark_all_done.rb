@@ -12,8 +12,11 @@ module Mutations
       argument :target_id,
                TodoableID,
                required: false,
-               description: "Global ID of the to-do item's parent. Issues, merge requests, designs, and epics are supported. " \
-                 "If argument is omitted, all pending to-do items of the current user are marked as done."
+               description: <<~HEREDOC.squish
+                            Global ID of the to-do item's parent. Issues, merge requests, designs, and epics are
+                            supported. If argument is omitted, all pending to-do items of the current user
+                            are marked as done.
+               HEREDOC
 
       field :todos, [::Types::TodoType],
             null: false,

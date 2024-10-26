@@ -6,7 +6,8 @@ module Types
       graphql_name 'CiRunnerStatus'
 
       value 'ONLINE',
-        description: "Runner that contacted this instance within the last #{::Ci::Runner::ONLINE_CONTACT_TIMEOUT.inspect}.",
+        description: "Runner that contacted this instance within " \
+          "the last #{::Ci::Runner::ONLINE_CONTACT_TIMEOUT.inspect}.",
         value: :online
 
       value 'OFFLINE',
@@ -16,7 +17,8 @@ module Types
         value: :offline
 
       value 'STALE',
-        description: "Runner that has not contacted this instance within the last #{::Ci::Runner::STALE_TIMEOUT.inspect}.",
+        description: "Runner that has not contacted this instance within " \
+          "the last #{::Ci::Runner::STALE_TIMEOUT.inspect}.",
         value: :stale
 
       value 'NEVER_CONTACTED',

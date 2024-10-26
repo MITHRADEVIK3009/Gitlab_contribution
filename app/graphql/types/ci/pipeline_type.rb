@@ -46,7 +46,8 @@ module Types
         description: 'Detailed status of the pipeline.'
 
       field :config_source, PipelineConfigSourceEnum, null: true,
-        description: "Configuration source of the pipeline (#{::Enums::Ci::Pipeline.config_sources.keys.join(', ').upcase})"
+        description: "Configuration source of the pipeline " \
+          "(#{::Enums::Ci::Pipeline.config_sources.keys.join(', ').upcase})"
 
       field :duration, GraphQL::Types::Int, null: true,
         description: 'Duration of the pipeline in seconds.'
@@ -181,7 +182,8 @@ module Types
       field :merge_request_event_type, Types::Ci::PipelineMergeRequestEventTypeEnum, null: true,
         description: "Event type of the pipeline associated with a merge request."
 
-      field :total_jobs, GraphQL::Types::Int, null: false, method: :total_size, description: "Total number of jobs in the pipeline."
+      field :total_jobs, GraphQL::Types::Int, null: false, method: :total_size,
+        description: "Total number of jobs in the pipeline."
 
       field :failure_reason, GraphQL::Types::String, null: true, description: "Reason why the pipeline failed."
 
@@ -189,23 +191,30 @@ module Types
 
       field :source, GraphQL::Types::String, null: true, description: "Source of the pipeline."
 
-      field :child, GraphQL::Types::Boolean, null: false, method: :child?, description: "If the pipeline is a child or not."
+      field :child, GraphQL::Types::Boolean, null: false, method: :child?,
+        description: "If the pipeline is a child or not."
 
-      field :latest, GraphQL::Types::Boolean, null: false, method: :latest?, calls_gitaly: true, description: "If the pipeline is the latest one or not."
+      field :latest, GraphQL::Types::Boolean, null: false, method: :latest?, calls_gitaly: true,
+        description: "If the pipeline is the latest one or not."
 
-      field :ref_text, GraphQL::Types::String, null: false, description: "Reference text from the presenter.", calls_gitaly: true
+      field :ref_text, GraphQL::Types::String, null: false, description: "Reference text from the presenter.",
+        calls_gitaly: true
 
       field :merge_request, Types::MergeRequestType, null: true, description: "MR which the Pipeline is attached to."
 
       field :stuck, GraphQL::Types::Boolean, method: :stuck?, null: false, description: "If the pipeline is stuck."
 
-      field :yaml_errors, GraphQL::Types::Boolean, method: :yaml_errors?, null: false, description: "If the pipeline has YAML errors."
+      field :yaml_errors, GraphQL::Types::Boolean, method: :yaml_errors?, null: false,
+        description: "If the pipeline has YAML errors."
 
-      field :yaml_error_messages, GraphQL::Types::String, method: :yaml_errors, null: true, description: "Pipeline YAML errors."
+      field :yaml_error_messages, GraphQL::Types::String, method: :yaml_errors, null: true,
+        description: "Pipeline YAML errors."
 
-      field :trigger, GraphQL::Types::Boolean, method: :trigger?, null: false, description: "If the pipeline was created by a Trigger request."
+      field :trigger, GraphQL::Types::Boolean, method: :trigger?, null: false,
+        description: "If the pipeline was created by a Trigger request."
 
-      field :manual_variables, PipelineManualVariableType.connection_type, null: true, method: :variables, description: 'CI/CD variables added to a manual pipeline.'
+      field :manual_variables, PipelineManualVariableType.connection_type, null: true, method: :variables,
+        description: 'CI/CD variables added to a manual pipeline.'
 
       def commit
         BatchLoader::GraphQL.wrap(object.commit)

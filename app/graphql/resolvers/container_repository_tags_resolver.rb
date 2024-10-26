@@ -20,7 +20,8 @@ module Resolvers
       default_value: nil
 
     argument :referrer_type, GraphQL::Types::String,
-      description: 'Comma-separated list of artifact types used to filter referrers. Applies only when `referrers` is set to `true`.',
+      description: 'Comma-separated list of artifact types used to filter referrers. ' \
+        'Applies only when `referrers` is set to `true`.',
       required: false,
       default_value: nil
 
@@ -95,7 +96,9 @@ module Resolvers
     def tags
       container_repository.tags
     rescue Faraday::Error
-      raise ::Gitlab::Graphql::Errors::ResourceNotAvailable, "Can't connect to the Container Registry. If this error persists, please review the troubleshooting documentation."
+      raise ::Gitlab::Graphql::Errors::ResourceNotAvailable,
+        "Can't connect to the Container Registry. If this error persists, " \
+          "please review the troubleshooting documentation."
     end
   end
 end

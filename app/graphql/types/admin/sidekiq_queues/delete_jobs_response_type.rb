@@ -12,7 +12,8 @@ module Types
         field :completed,
           GraphQL::Types::Boolean,
           null: true,
-          description: 'Whether or not the entire queue was processed in time; if not, retrying the same request is safe.'
+          description: 'Whether or not the entire queue was processed in time; ' \
+            'if not, retrying the same request is safe.'
 
         field :deleted_jobs,
           GraphQL::Types::Int,

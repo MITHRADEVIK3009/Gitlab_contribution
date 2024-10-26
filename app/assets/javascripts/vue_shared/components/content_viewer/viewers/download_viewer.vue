@@ -1,10 +1,10 @@
 <script>
-import { GlIcon } from '@gitlab/ui';
+import { GlButton } from '@gitlab/ui';
 import { numberToHumanSize } from '~/lib/utils/number_utils';
 
 export default {
   components: {
-    GlIcon,
+    GlButton,
   },
   props: {
     path: {
@@ -41,10 +41,9 @@ export default {
         {{ fileName }}
         <template v-if="fileSize > 0"> ({{ fileSizeReadable }}) </template>
       </p>
-      <a :href="path" class="btn btn-default" rel="nofollow" :download="fileName" target="_blank">
-        <gl-icon :size="16" name="download" class="float-left gl-mr-3" />
+      <gl-button :href="path" icon="download" rel="nofollow" :download="fileName" target="_blank">
         {{ __('Download') }}
-      </a>
+      </gl-button>
     </div>
   </div>
 </template>

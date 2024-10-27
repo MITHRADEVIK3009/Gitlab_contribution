@@ -66,7 +66,12 @@ module ButtonHelper
       variant: variant,
       category: category,
       size: size,
-      button_options: { class: css_class, title: title, aria: { keyshortcuts: aria_keyshortcuts, label: aria_label, live: 'polite' }, data: data, itemprop: item_prop }) do
+      button_options: { class: css_class,
+                        title: title,
+                        aria: { keyshortcuts: aria_keyshortcuts, label: aria_label, live: 'polite' },
+                        data: data,
+                        itemprop: item_prop }
+    ) do
       button_text
     end
   end
@@ -90,7 +95,8 @@ module ButtonHelper
   def ssh_clone_button(container, append_link: true)
     if Gitlab::CurrentSettings.user_show_add_ssh_key_message? &&
         current_user.try(:require_ssh_key?)
-      dropdown_description = s_("MissingSSHKeyWarningLink|You won't be able to pull or push repositories via SSH until you add an SSH key to your profile")
+      dropdown_description = s_("MissingSSHKeyWarningLink|You won't be able to pull or push repositories via SSH " \
+        "until you add an SSH key to your profile")
     end
 
     append_url = container.ssh_url_to_repo if append_link

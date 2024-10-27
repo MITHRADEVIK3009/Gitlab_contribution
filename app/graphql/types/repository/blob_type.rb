@@ -54,7 +54,8 @@ module Types
         description: 'Raw content of the blob.'
 
       field :base64_encoded_blob, GraphQL::Types::String, null: true,
-        alpha: { milestone: '17.1' }, description: 'Content of blob is encoded base64. Returns `null` if the `unicode_escaped_data` feature flag is disabled.'
+        alpha: { milestone: '17.1' }, description: 'Content of blob is encoded base64. Returns `null` if the ' \
+                                        '`unicode_escaped_data` feature flag is disabled.'
 
       field :raw_text_blob, GraphQL::Types::String, null: true, method: :text_only_data,
         description: 'Raw content of the blob, if the blob is text data.'
@@ -130,7 +131,8 @@ module Types
       field :can_modify_blob_with_web_ide, GraphQL::Types::Boolean, null: false, method: :can_modify_blob_with_web_ide?,
         description: 'Whether the current user can modify the blob with Web IDE.'
 
-      field :can_current_user_push_to_branch, GraphQL::Types::Boolean, null: true, method: :can_current_user_push_to_branch?,
+      field :can_current_user_push_to_branch, GraphQL::Types::Boolean, null: true,
+        method: :can_current_user_push_to_branch?,
         description: 'Whether the current user can push to the branch.'
 
       field :archived, GraphQL::Types::Boolean, null: true, method: :archived?,

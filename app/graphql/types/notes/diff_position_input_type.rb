@@ -6,9 +6,16 @@ module Types
       graphql_name 'DiffPositionInput'
 
       argument :new_line, GraphQL::Types::Int, required: false,
-        description: "#{copy_field_description(Types::Notes::DiffPositionType, :new_line)} Please see the [REST API Documentation](https://docs.gitlab.com/ee/api/discussions.html#create-a-new-thread-in-the-merge-request-diff) for more information on how to use this field."
+        description: <<~HEREDOC.squish
+                     #{copy_field_description(Types::Notes::DiffPositionType, :new_line)}
+                     Please see the [REST API Documentation](https://docs.gitlab.com/ee/api/discussions.html#create-a-new-thread-in-the-merge-request-diff)
+                     for more information on how to use this field.
+        HEREDOC
       argument :old_line, GraphQL::Types::Int, required: false,
-        description: "#{copy_field_description(Types::Notes::DiffPositionType, :old_line)} Please see the [REST API Documentation](https://docs.gitlab.com/ee/api/discussions.html#create-a-new-thread-in-the-merge-request-diff) for more information on how to use this field."
+        description: <<~HEREDOC.squish
+                     #{copy_field_description(Types::Notes::DiffPositionType, :old_line)} Please see the [REST API Documentation](https://docs.gitlab.com/ee/api/discussions.html#create-a-new-thread-in-the-merge-request-diff)
+                     for more information on how to use this field.
+        HEREDOC
     end
   end
 end

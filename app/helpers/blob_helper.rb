@@ -173,7 +173,8 @@ module BlobHelper
     return unless blob.rendered_as_text?(ignore_errors: false)
 
     content_tag(:span, class: 'btn-group has-tooltip js-copy-blob-source-btn-tooltip') do
-      clipboard_button(target: ".blob-content[data-blob-id='#{blob.id}'] > pre", class: "js-copy-blob-source-btn", size: :medium)
+      clipboard_button(target: ".blob-content[data-blob-id='#{blob.id}'] > pre", class: "js-copy-blob-source-btn",
+        size: :medium)
     end
   end
 
@@ -182,14 +183,26 @@ module BlobHelper
     return if blob.binary? || blob.stored_externally?
 
     title = _('Open raw')
-    render Pajamas::ButtonComponent.new(href: external_storage_url_or_path(blob_raw_path), target: '_blank', icon: 'doc-code', button_options: { title: title, class: 'has-tooltip', rel: 'noopener noreferrer', data: { container: 'body' } })
+    render Pajamas::ButtonComponent.new(
+      href: external_storage_url_or_path(blob_raw_path),
+      target: '_blank',
+      icon: 'doc-code',
+      button_options: { title: title, class: 'has-tooltip', rel: 'noopener noreferrer', data: { container: 'body' } }
+    )
   end
 
   def download_blob_button(blob)
     return if blob.empty?
 
     title = _('Download')
-    render Pajamas::ButtonComponent.new(href: external_storage_url_or_path(blob_raw_path(inline: false)), target: '_blank', icon: 'download', button_options: { download: @path, title: title, class: 'has-tooltip', rel: 'noopener noreferrer', data: { container: 'body' } })
+    render Pajamas::ButtonComponent.new(
+      href: external_storage_url_or_path(blob_raw_path(inline: false)),
+      target: '_blank',
+      icon: 'download',
+      button_options: {
+        download: @path, title: title, class: 'has-tooltip', rel: 'noopener noreferrer', data: { container: 'body' }
+      }
+    )
   end
 
   def blob_render_error_reason(viewer)
@@ -265,23 +278,28 @@ module BlobHelper
   def edit_fork_button_tag(common_classes, project, label, params, action = 'edit')
     fork_path = project_forks_path(project, namespace_key: current_user.namespace.id, continue: params)
 
-    render Pajamas::ButtonComponent.new(variant: :confirm, button_options: { class: "#{common_classes} js-edit-blob-link-fork-toggler", data: { action: action, fork_path: fork_path } }) do
+    render Pajamas::ButtonComponent.new(variant: :confirm,
+      button_options: { class: "#{common_classes} js-edit-blob-link-fork-toggler",
+                        data: { action: action, fork_path: fork_path } }) do
       label
     end
   end
 
   def edit_disabled_button_tag(button_text, common_classes)
-    button = render Pajamas::ButtonComponent.new(disabled: true, variant: :confirm, button_options: { class: common_classes }) do
+    button = render Pajamas::ButtonComponent.new(disabled: true, variant: :confirm,
+      button_options: { class: common_classes }) do
       button_text
     end
 
     # Disabled buttons with tooltips should have the tooltip attached
     # to a wrapper element https://bootstrap-vue.org/docs/components/tooltip#disabled-elements
-    content_tag(:span, button, class: 'has-tooltip', title: _('You can only edit files when you are on a branch'), data: { container: 'body' })
+    content_tag(:span, button, class: 'has-tooltip', title: _('You can only edit files when you are on a branch'),
+      data: { container: 'body' })
   end
 
   def edit_link_tag(link_text, edit_path, common_classes)
-    render Pajamas::ButtonComponent.new(variant: :confirm, href: edit_path, button_options: { class: common_classes }) do
+    render Pajamas::ButtonComponent.new(variant: :confirm, href: edit_path,
+      button_options: { class: common_classes }) do
       link_text
     end
   end

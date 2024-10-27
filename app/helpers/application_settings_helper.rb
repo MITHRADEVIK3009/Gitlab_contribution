@@ -175,9 +175,12 @@ module ApplicationSettingsHelper
   end
 
   def external_authorization_url_help_text
-    s_("ExternalAuthorization|URL to which the projects make authorization requests. If the URL is blank, cross-project "\
-      "features are available and can still specify classification "\
-      "labels for projects.")
+    s_(<<~HEREDOC.squish
+       ExternalAuthorization|URL to which the projects make authorization requests. If the URL is blank, cross-project
+       features are available and can still specify classification
+       labels for projects.
+    HEREDOC
+      )
   end
 
   def external_authorization_client_certificate_help_text

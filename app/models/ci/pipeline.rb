@@ -80,33 +80,89 @@ module Ci
     # Ci::Job models. With that epic, we aim to replace `statuses` with `jobs`.
     #
     # DEPRECATED:
-    has_many :statuses, ->(pipeline) { in_partition(pipeline) }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :processables, ->(pipeline) { in_partition(pipeline) }, class_name: 'Ci::Processable', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :latest_statuses_ordered_by_stage, ->(pipeline) { latest.in_partition(pipeline).order(:stage_idx, :stage) }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :latest_statuses, ->(pipeline) { latest.in_partition(pipeline) }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :statuses_order_id_desc, ->(pipeline) { in_partition(pipeline).order_id_desc }, class_name: 'CommitStatus', foreign_key: :commit_id,
-      inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :bridges, ->(pipeline) { in_partition(pipeline) }, class_name: 'Ci::Bridge', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :builds, ->(pipeline) { in_partition(pipeline) }, foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :build_execution_configs, ->(pipeline) { in_partition(pipeline) }, class_name: 'Ci::BuildExecutionConfig', inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :generic_commit_statuses, ->(pipeline) { in_partition(pipeline) }, foreign_key: :commit_id, inverse_of: :pipeline, class_name: 'GenericCommitStatus', partition_foreign_key: :partition_id
+    has_many :statuses, ->(pipeline) {
+      in_partition(pipeline)
+    }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
+    has_many :processables,
+      ->(pipeline) { in_partition(pipeline) },
+      class_name: 'Ci::Processable',
+      foreign_key: :commit_id,
+      inverse_of: :pipeline,
+      partition_foreign_key: :partition_id
+    has_many :latest_statuses_ordered_by_stage, ->(pipeline) {
+      latest.in_partition(pipeline).order(:stage_idx, :stage)
+    }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
+    has_many :latest_statuses, ->(pipeline) {
+      latest.in_partition(pipeline)
+    }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
+    has_many :statuses_order_id_desc,
+      ->(pipeline) { in_partition(pipeline).order_id_desc },
+      class_name: 'CommitStatus',
+      foreign_key: :commit_id,
+      inverse_of: :pipeline,
+      partition_foreign_key: :partition_id
+    has_many :bridges,
+      ->(pipeline) { in_partition(pipeline) },
+      class_name: 'Ci::Bridge',
+      foreign_key: :commit_id,
+      inverse_of: :pipeline,
+      partition_foreign_key: :partition_id
+    has_many :builds,
+      ->(pipeline) { in_partition(pipeline) },
+      foreign_key: :commit_id,
+      inverse_of: :pipeline,
+      partition_foreign_key: :partition_id
+    has_many :build_execution_configs, ->(pipeline) {
+      in_partition(pipeline)
+    }, class_name: 'Ci::BuildExecutionConfig', inverse_of: :pipeline, partition_foreign_key: :partition_id
+    has_many :generic_commit_statuses,
+      ->(pipeline) { in_partition(pipeline) },
+      foreign_key: :commit_id,
+      inverse_of: :pipeline,
+      class_name: 'GenericCommitStatus',
+      partition_foreign_key: :partition_id
     #
     # NEW:
-    has_many :all_jobs, ->(pipeline) { in_partition(pipeline) }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :current_jobs, ->(pipeline) { latest.in_partition(pipeline) }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :all_processable_jobs, ->(pipeline) { in_partition(pipeline) }, class_name: 'Ci::Processable', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :current_processable_jobs, ->(pipeline) { latest.in_partition(pipeline) }, class_name: 'Ci::Processable', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
+    has_many :all_jobs, ->(pipeline) {
+      in_partition(pipeline)
+    }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
+    has_many :current_jobs, ->(pipeline) {
+      latest.in_partition(pipeline)
+    }, class_name: 'CommitStatus', foreign_key: :commit_id, inverse_of: :pipeline, partition_foreign_key: :partition_id
+    has_many :all_processable_jobs,
+      ->(pipeline) { in_partition(pipeline) },
+      class_name: 'Ci::Processable',
+      foreign_key: :commit_id,
+      inverse_of: :pipeline,
+      partition_foreign_key: :partition_id
+    has_many :current_processable_jobs,
+      ->(pipeline) { latest.in_partition(pipeline) },
+      class_name: 'Ci::Processable',
+      foreign_key: :commit_id,
+      inverse_of: :pipeline,
+      partition_foreign_key: :partition_id
 
     has_many :job_artifacts, through: :builds
     has_many :build_trace_chunks, class_name: 'Ci::BuildTraceChunk', through: :builds, source: :trace_chunks
     has_many :trigger_requests, dependent: :destroy, foreign_key: :commit_id, inverse_of: :pipeline # rubocop:disable Cop/ActiveRecordDependent
-    has_many :variables, ->(pipeline) { in_partition(pipeline) }, class_name: 'Ci::PipelineVariable', inverse_of: :pipeline, partition_foreign_key: :partition_id
-    has_many :latest_builds, ->(pipeline) { in_partition(pipeline).latest.with_project_and_metadata }, foreign_key: :commit_id, inverse_of: :pipeline, class_name: 'Ci::Build'
+    has_many :variables, ->(pipeline) {
+      in_partition(pipeline)
+    }, class_name: 'Ci::PipelineVariable', inverse_of: :pipeline, partition_foreign_key: :partition_id
+    has_many :latest_builds, ->(pipeline) {
+      in_partition(pipeline).latest.with_project_and_metadata
+    }, foreign_key: :commit_id, inverse_of: :pipeline, class_name: 'Ci::Build'
     has_many :downloadable_artifacts, -> do
-      not_expired.or(where_exists(Ci::Pipeline.artifacts_locked.where("#{Ci::Pipeline.quoted_table_name}.id = #{Ci::Build.quoted_table_name}.commit_id"))).downloadable.with_job
+      not_expired.or(
+        where_exists(
+          Ci::Pipeline.artifacts_locked.where("#{Ci::Pipeline.quoted_table_name}.id = " \
+            "#{Ci::Build.quoted_table_name}.commit_id"))).downloadable.with_job
     end, through: :latest_builds, source: :job_artifacts
-    has_many :latest_successful_jobs, ->(pipeline) { in_partition(pipeline).latest.success.with_project_and_metadata }, foreign_key: :commit_id, inverse_of: :pipeline, class_name: 'Ci::Processable'
-    has_many :latest_finished_jobs, ->(pipeline) { in_partition(pipeline).latest.finished.with_project_and_metadata }, foreign_key: :commit_id, inverse_of: :pipeline, class_name: 'Ci::Processable'
+    has_many :latest_successful_jobs, ->(pipeline) {
+      in_partition(pipeline).latest.success.with_project_and_metadata
+    }, foreign_key: :commit_id, inverse_of: :pipeline, class_name: 'Ci::Processable'
+    has_many :latest_finished_jobs, ->(pipeline) {
+      in_partition(pipeline).latest.finished.with_project_and_metadata
+    }, foreign_key: :commit_id, inverse_of: :pipeline, class_name: 'Ci::Processable'
 
     has_many :messages, class_name: 'Ci::PipelineMessage', inverse_of: :pipeline
 
@@ -115,14 +171,28 @@ module Ci
     has_many :merge_requests_as_head_pipeline, foreign_key: :head_pipeline_id, class_name: 'MergeRequest',
       inverse_of: :head_pipeline
 
-    has_many :pending_builds, ->(pipeline) { in_partition(pipeline).pending }, foreign_key: :commit_id, class_name: 'Ci::Build', inverse_of: :pipeline
-    has_many :failed_builds, ->(pipeline) { in_partition(pipeline).latest.failed }, foreign_key: :commit_id, class_name: 'Ci::Build',
+    has_many :pending_builds, ->(pipeline) {
+      in_partition(pipeline).pending
+    }, foreign_key: :commit_id, class_name: 'Ci::Build', inverse_of: :pipeline
+    has_many :failed_builds,
+      ->(pipeline) { in_partition(pipeline).latest.failed },
+      foreign_key: :commit_id,
+      class_name: 'Ci::Build',
       inverse_of: :pipeline
-    has_many :retryable_builds, ->(pipeline) { in_partition(pipeline).latest.failed_or_canceled.includes(:project) }, foreign_key: :commit_id, class_name: 'Ci::Build', inverse_of: :pipeline
-    has_many :cancelable_statuses, ->(pipeline) { in_partition(pipeline).cancelable }, foreign_key: :commit_id, class_name: 'CommitStatus',
+    has_many :retryable_builds, ->(pipeline) {
+      in_partition(pipeline).latest.failed_or_canceled.includes(:project)
+    }, foreign_key: :commit_id, class_name: 'Ci::Build', inverse_of: :pipeline
+    has_many :cancelable_statuses,
+      ->(pipeline) { in_partition(pipeline).cancelable },
+      foreign_key: :commit_id,
+      class_name: 'CommitStatus',
       inverse_of: :pipeline
-    has_many :manual_actions, ->(pipeline) { in_partition(pipeline).latest.manual_actions.includes(:project) }, foreign_key: :commit_id, class_name: 'Ci::Processable', inverse_of: :pipeline
-    has_many :scheduled_actions, ->(pipeline) { in_partition(pipeline).latest.scheduled_actions.includes(:project) }, foreign_key: :commit_id, class_name: 'Ci::Build', inverse_of: :pipeline
+    has_many :manual_actions, ->(pipeline) {
+      in_partition(pipeline).latest.manual_actions.includes(:project)
+    }, foreign_key: :commit_id, class_name: 'Ci::Processable', inverse_of: :pipeline
+    has_many :scheduled_actions, ->(pipeline) {
+      in_partition(pipeline).latest.scheduled_actions.includes(:project)
+    }, foreign_key: :commit_id, class_name: 'Ci::Build', inverse_of: :pipeline
 
     has_many :auto_canceled_pipelines, class_name: 'Ci::Pipeline', foreign_key: :auto_canceled_by_id,
       inverse_of: :auto_canceled_by
@@ -137,9 +207,13 @@ module Ci
 
     has_many :triggered_pipelines, through: :sourced_pipelines, source: :pipeline
     # Only includes direct and not nested children
-    has_many :child_pipelines, -> { merge(Ci::Sources::Pipeline.same_project) }, through: :sourced_pipelines, source: :pipeline
+    has_many :child_pipelines, -> {
+      merge(Ci::Sources::Pipeline.same_project)
+    }, through: :sourced_pipelines, source: :pipeline
     has_one :triggered_by_pipeline, through: :source_pipeline, source: :source_pipeline
-    has_one :parent_pipeline, -> { merge(Ci::Sources::Pipeline.same_project) }, through: :source_pipeline, source: :source_pipeline
+    has_one :parent_pipeline, -> {
+      merge(Ci::Sources::Pipeline.same_project)
+    }, through: :source_pipeline, source: :source_pipeline
     has_one :source_job, through: :source_pipeline, source: :source_job
     has_one :source_bridge, through: :source_pipeline, source: :source_bridge
 
@@ -575,7 +649,8 @@ module Ci
     end
 
     def self.auto_devops_pipelines_completed_total
-      @auto_devops_pipelines_completed_total ||= Gitlab::Metrics.counter(:auto_devops_pipelines_completed_total, 'Number of completed auto devops pipelines')
+      @auto_devops_pipelines_completed_total ||= Gitlab::Metrics.counter(:auto_devops_pipelines_completed_total,
+        'Number of completed auto devops pipelines')
     end
 
     def self.current_partition_value(project = nil)
@@ -762,7 +837,9 @@ module Ci
 
     def batch_lookup_report_artifact_for_file_types(file_types)
       file_types_to_search = []
-      file_types.each { |file_type| file_types_to_search.append(*::Ci::JobArtifact.associated_file_types_for(file_type.to_s)) }
+      file_types.each do |file_type|
+        file_types_to_search.append(*::Ci::JobArtifact.associated_file_types_for(file_type.to_s))
+      end
 
       latest_report_artifacts
         .values_at(*file_types_to_search.uniq)
@@ -1016,7 +1093,8 @@ module Ci
                                       .limit(100)
                                       .pluck(:expanded_environment_name)
 
-      Environment.where(project: project, name: expanded_environment_names).with_deployment(sha, status: deployment_status)
+      Environment.where(project: project, name: expanded_environment_names).with_deployment(sha,
+        status: deployment_status)
     end
 
     # With multi-project and parent-child pipelines
@@ -1206,7 +1284,8 @@ module Ci
     end
 
     def has_archive_artifacts?
-      complete? && builds.latest.with_existing_job_artifacts(Ci::JobArtifact.archive.or(Ci::JobArtifact.metadata)).exists?
+      complete? &&
+        builds.latest.with_existing_job_artifacts(Ci::JobArtifact.archive.or(Ci::JobArtifact.metadata)).exists?
     end
 
     def has_exposed_artifacts?

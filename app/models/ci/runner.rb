@@ -63,7 +63,8 @@ module Ci
     # The `UPDATE_CONTACT_COLUMN_EVERY` defines how often the Runner DB entry can be updated
     UPDATE_CONTACT_COLUMN_EVERY = ((40.minutes)..(55.minutes))
 
-    # The `STALE_TIMEOUT` constant defines the how far past the last contact or creation date a runner will be considered stale
+    # The `STALE_TIMEOUT` constant defines the how far past the last contact
+    # or creation date a runner will be considered stale
     STALE_TIMEOUT = 7.days
 
     # Only allow authentication token to be visible for a short while
@@ -76,7 +77,8 @@ module Ci
     AVAILABLE_STATUSES_INCL_DEPRECATED = (DEPRECATED_STATUSES + AVAILABLE_STATUSES).freeze
     AVAILABLE_SCOPES = (AVAILABLE_TYPES_LEGACY + AVAILABLE_TYPES + AVAILABLE_STATUSES_INCL_DEPRECATED).freeze
 
-    FORM_EDITABLE = %i[description tag_list active run_untagged locked access_level maximum_timeout_human_readable].freeze
+    FORM_EDITABLE = %i[description tag_list active run_untagged locked access_level
+      maximum_timeout_human_readable].freeze
     MINUTES_COST_FACTOR_FIELDS = %i[public_projects_minutes_cost_factor private_projects_minutes_cost_factor].freeze
 
     TAG_LIST_MAX_LENGTH = 50
@@ -125,7 +127,8 @@ module Ci
       )
     end
 
-    # BACKWARD COMPATIBILITY: There are needed to maintain compatibility with `AVAILABLE_SCOPES` used by `lib/api/runners.rb`
+    # BACKWARD COMPATIBILITY: There are needed to maintain compatibility
+    # with `AVAILABLE_SCOPES` used by `lib/api/runners.rb`
     scope :deprecated_shared, -> { instance_type }
     scope :deprecated_specific, -> { project_type.or(group_type) }
 
@@ -545,11 +548,15 @@ module Ci
     end
 
     def compute_token_expiration_group
-      ::Group.where(id: runner_namespaces.map(&:namespace_id)).map(&:effective_runner_token_expiration_interval).compact.min&.from_now
+      ::Group.where(id: runner_namespaces.map(&:namespace_id))
+             .map(&:effective_runner_token_expiration_interval)
+             .compact.min&.from_now
     end
 
     def compute_token_expiration_project
-      Project.where(id: runner_projects.map(&:project_id)).map(&:effective_runner_token_expiration_interval).compact.min&.from_now
+      Project.where(id: runner_projects.map(&:project_id))
+             .map(&:effective_runner_token_expiration_interval)
+             .compact.min&.from_now
     end
 
     def cleanup_runner_queue

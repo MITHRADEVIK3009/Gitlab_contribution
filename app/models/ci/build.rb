@@ -123,12 +123,15 @@ module Ci
       inverse_of: :build,
       partition_foreign_key: :partition_id,
       autosave: true
-    has_one :runner_manager, foreign_key: :runner_machine_id, through: :runner_manager_build, class_name: 'Ci::RunnerManager'
+    has_one :runner_manager, foreign_key: :runner_machine_id, through: :runner_manager_build,
+      class_name: 'Ci::RunnerManager'
 
-    has_one :runner_session, class_name: 'Ci::BuildRunnerSession', validate: true, foreign_key: :build_id, inverse_of: :build
+    has_one :runner_session, class_name: 'Ci::BuildRunnerSession', validate: true, foreign_key: :build_id,
+      inverse_of: :build
     has_one :trace_metadata, class_name: 'Ci::BuildTraceMetadata', foreign_key: :build_id, inverse_of: :build
 
-    has_many :terraform_state_versions, class_name: 'Terraform::StateVersion', foreign_key: :ci_build_id, inverse_of: :build
+    has_many :terraform_state_versions, class_name: 'Terraform::StateVersion', foreign_key: :ci_build_id,
+      inverse_of: :build
 
     accepts_nested_attributes_for :runner_session, update_only: true
     accepts_nested_attributes_for :job_variables
@@ -190,15 +193,21 @@ module Ci
         .includes(:metadata, :job_artifacts_metadata)
     end
 
-    scope :with_artifacts_not_expired, -> { with_downloadable_artifacts.where('artifacts_expire_at IS NULL OR artifacts_expire_at > ?', Time.current) }
-    scope :with_pipeline_locked_artifacts, -> { joins(:pipeline).where('pipeline.locked': Ci::Pipeline.lockeds[:artifacts_locked]) }
+    scope :with_artifacts_not_expired, -> {
+      with_downloadable_artifacts.where('artifacts_expire_at IS NULL OR artifacts_expire_at > ?', Time.current)
+    }
+    scope :with_pipeline_locked_artifacts, -> {
+      joins(:pipeline).where('pipeline.locked': Ci::Pipeline.lockeds[:artifacts_locked])
+    }
     scope :last_month, -> { where('created_at > ?', Date.today - 1.month) }
     scope :scheduled_actions, -> { where(when: :delayed, status: COMPLETED_STATUSES + %i[scheduled]) }
     scope :ref_protected, -> { where(protected: true) }
     scope :with_live_trace, -> { where_exists(Ci::BuildTraceChunk.scoped_build) }
     scope :with_stale_live_trace, -> { with_live_trace.finished_before(12.hours.ago) }
     scope :finished_before, ->(date) { finished.where('finished_at < ?', date) }
-    scope :license_management_jobs, -> { where(name: %i[license_management license_scanning]) } # handle license rename https://gitlab.com/gitlab-org/gitlab/issues/8911
+    scope :license_management_jobs, -> {
+      where(name: %i[license_management license_scanning])
+    } # handle license rename https://gitlab.com/gitlab-org/gitlab/issues/8911
     # WARNING: This scope could lead to performance implications for large size of tables `ci_builds` and ci_runners`.
     # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/123131
     scope :with_runner_type, ->(runner_type) { joins(:runner).where(runner: { runner_type: runner_type }) }
@@ -208,7 +217,8 @@ module Ci
     end
 
     scope :with_secure_reports_from_config_options, ->(job_types) do
-      joins(:metadata).where("#{Ci::BuildMetadata.quoted_table_name}.config_options -> 'artifacts' -> 'reports' ?| array[:job_types]", job_types: job_types)
+      joins(:metadata).where("#{Ci::BuildMetadata.quoted_table_name}.config_options -> 'artifacts' -> 'reports' ?| " \
+        "array[:job_types]", job_types: job_types)
     end
 
     scope :with_coverage, -> { where.not(coverage: nil) }
@@ -232,7 +242,9 @@ module Ci
       .or(with_job_artifacts.where(project_id: project_id, job_artifacts: { file_type: 'dotenv' })).distinct
     end
 
-    scope :with_pipeline_source_type, ->(pipeline_source_type) { joins(:pipeline).where(pipeline: { source: pipeline_source_type }) }
+    scope :with_pipeline_source_type, ->(pipeline_source_type) {
+      joins(:pipeline).where(pipeline: { source: pipeline_source_type })
+    }
     scope :created_after, ->(time) { where(arel_table[:created_at].gt(time)) }
     scope :updated_after, ->(time) { where(arel_table[:updated_at].gt(time)) }
     scope :for_project_ids, ->(project_ids) { where(project_id: project_ids) }
@@ -645,13 +657,17 @@ module Ci
     def apple_app_store_variables
       return [] unless apple_app_store_integration.try(:activated?)
 
-      Gitlab::Ci::Variables::Collection.new(apple_app_store_integration.ci_variables(protected_ref: pipeline.protected_ref?))
+      Gitlab::Ci::Variables::Collection.new(
+        apple_app_store_integration.ci_variables(protected_ref: pipeline.protected_ref?)
+      )
     end
 
     def google_play_variables
       return [] unless google_play_integration.try(:activated?)
 
-      Gitlab::Ci::Variables::Collection.new(google_play_integration.ci_variables(protected_ref: pipeline.protected_ref?))
+      Gitlab::Ci::Variables::Collection.new(
+        google_play_integration.ci_variables(protected_ref: pipeline.protected_ref?)
+      )
     end
 
     def diffblue_cover_variables
@@ -828,7 +844,10 @@ module Ci
       artifacts_public = options.dig(:artifacts, :public)
       artifacts_access = options.dig(:artifacts, :access)
 
-      raise ArgumentError, 'artifacts:public and artifacts:access are mutually exclusive' if !artifacts_public.nil? && !artifacts_access.nil?
+      if !artifacts_public.nil? && !artifacts_access.nil?
+        raise ArgumentError,
+          'artifacts:public and artifacts:access are mutually exclusive'
+      end
 
       return :public if artifacts_public == true || artifacts_access == 'all'
       return :private if artifacts_public == false || artifacts_access == 'developer'
@@ -925,7 +944,11 @@ module Ci
       if project.jobs_cache_index
         cache = cache.map do |single_cache|
           cache = single_cache.merge(key: "#{single_cache[:key]}-#{project.jobs_cache_index}")
-          fallback = cache.slice(:fallback_keys).transform_values { |keys| keys.map { |key| "#{key}-#{project.jobs_cache_index}" } }
+          fallback = cache.slice(:fallback_keys).transform_values do |keys|
+            keys.map do |key|
+              "#{key}-#{project.jobs_cache_index}"
+            end
+          end
           cache.merge(fallback.compact)
         end
       end
@@ -1029,7 +1052,8 @@ module Ci
 
     def collect_codequality_reports!(codequality_report)
       each_report(Ci::JobArtifact.file_types_for_report(:codequality)) do |file_type, blob|
-        Gitlab::Ci::Parsers.fabricate!(file_type).parse!(blob, codequality_report, { project: project, commit_sha: pipeline.sha })
+        Gitlab::Ci::Parsers.fabricate!(file_type).parse!(blob, codequality_report,
+          { project: project, commit_sha: pipeline.sha })
       end
 
       codequality_report
@@ -1308,7 +1332,8 @@ module Ci
     end
 
     def track_ci_secrets_management_id_tokens_usage
-      ::Gitlab::UsageDataCounters::HLLRedisCounter.track_event('i_ci_secrets_management_id_tokens_build_created', values: user_id)
+      ::Gitlab::UsageDataCounters::HLLRedisCounter.track_event('i_ci_secrets_management_id_tokens_build_created',
+        values: user_id)
 
       Gitlab::Tracking.event(
         self.class.to_s,

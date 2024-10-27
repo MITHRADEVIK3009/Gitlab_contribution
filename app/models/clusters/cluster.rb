@@ -330,7 +330,8 @@ module Clusters
     end
 
     def unique_environment_scope
-      if clusterable.present? && clusterable.clusters.where(environment_scope: environment_scope).where.not(id: id).exists?
+      if clusterable.present? &&
+          clusterable.clusters.where(environment_scope: environment_scope).where.not(id: id).exists?
         errors.add(:environment_scope, 'cannot add duplicated environment scope')
       end
     end

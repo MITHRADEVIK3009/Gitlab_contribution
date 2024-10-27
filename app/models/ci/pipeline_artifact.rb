@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# This class is being used to persist additional artifacts after a pipeline completes, which is a great place to cache a computed result in object storage
+# This class is being used to persist additional artifacts after a pipeline completes,
+# which is a great place to cache a computed result in object storage
 
 module Ci
   class PipelineArtifact < Ci::ApplicationRecord

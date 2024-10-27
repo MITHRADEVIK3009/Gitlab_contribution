@@ -43,7 +43,8 @@ module ApplicationSettingImplementation
         allow_local_requests_from_web_hooks_and_services: false,
         allow_possible_spam: false,
         asset_proxy_enabled: false,
-        authorized_keys_enabled: true, # TODO default to false if the instance is configured to use AuthorizedKeysCommand
+        # TODO default authorized_keys_enabled to false if the instance is configured to use AuthorizedKeysCommand
+        authorized_keys_enabled: true,
         ci_max_total_yaml_size_bytes: 314572800, # max_yaml_size_bytes * ci_max_includes = 2.megabyte * 150
         commit_email_hostname: default_commit_email_hostname,
         container_expiration_policies_enable_historic_entries: false,
@@ -175,7 +176,8 @@ module ApplicationSettingImplementation
         shared_runners_enabled: Settings.gitlab_ci['shared_runners_enabled'],
         shared_runners_text: nil,
         sidekiq_job_limiter_mode: Gitlab::SidekiqMiddleware::SizeLimiter::Validator::COMPRESS_MODE,
-        sidekiq_job_limiter_compression_threshold_bytes: Gitlab::SidekiqMiddleware::SizeLimiter::Validator::DEFAULT_COMPRESSION_THRESHOLD_BYTES,
+        sidekiq_job_limiter_compression_threshold_bytes:
+          Gitlab::SidekiqMiddleware::SizeLimiter::Validator::DEFAULT_COMPRESSION_THRESHOLD_BYTES,
         sidekiq_job_limiter_limit_bytes: Gitlab::SidekiqMiddleware::SizeLimiter::Validator::DEFAULT_SIZE_LIMIT,
         signup_enabled: Settings.gitlab['signup_enabled'],
         snippet_size_limit: 50.megabytes,
@@ -537,7 +539,8 @@ module ApplicationSettingImplementation
   def usage_ping_features_enabled
     return false unless usage_ping_enabled? && super
 
-    return include_optional_metrics_in_service_ping if Gitlab.ee? && respond_to?(:include_optional_metrics_in_service_ping)
+    return include_optional_metrics_in_service_ping if Gitlab.ee? &&
+      respond_to?(:include_optional_metrics_in_service_ping)
 
     true
   end
@@ -693,20 +696,33 @@ module ApplicationSettingImplementation
 
   def check_repository_storages_weighted
     invalid = repository_storages_weighted.keys - Gitlab.config.repositories.storages.keys
-    errors.add(:repository_storages_weighted, _("can't include: %{invalid_storages}") % { invalid_storages: invalid.join(", ") }) unless
-      invalid.empty?
+    unless invalid.empty?
+      errors.add(:repository_storages_weighted,
+        _("can't include: %{invalid_storages}") % { invalid_storages: invalid.join(", ") })
+    end
 
     repository_storages_weighted.each do |key, val|
       next unless val.present?
 
-      errors.add(:repository_storages_weighted, _("value for '%{storage}' must be an integer") % { storage: key }) unless val.is_a?(Integer)
-      errors.add(:repository_storages_weighted, _("value for '%{storage}' must be between 0 and 100") % { storage: key }) unless val.between?(0, 100)
+      unless val.is_a?(Integer)
+        errors.add(:repository_storages_weighted,
+          _("value for '%{storage}' must be an integer") % { storage: key })
+      end
+
+      next if val.between?(
+        0, 100)
+
+      errors.add(:repository_storages_weighted,
+        _("value for '%{storage}' must be between 0 and 100") % { storage: key })
     end
   end
 
   def check_valid_runner_registrars
     valid = valid_runner_registrar_combinations.include?(valid_runner_registrars)
-    errors.add(:valid_runner_registrars, _("%{value} is not included in the list") % { value: valid_runner_registrars }) unless valid
+    return if valid
+
+    errors.add(:valid_runner_registrars,
+      _("%{value} is not included in the list") % { value: valid_runner_registrars })
   end
 
   def valid_runner_registrar_combinations

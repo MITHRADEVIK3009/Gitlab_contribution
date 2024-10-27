@@ -270,7 +270,8 @@ class BulkImports::Entity < ApplicationRecord
     if source.self_and_descendants.any? { |namespace| namespace.full_path == destination_namespace }
       errors.add(
         :base,
-        s_('BulkImport|Import failed: Destination cannot be a subgroup of the source group. Change the destination and try again.')
+        s_('BulkImport|Import failed: Destination cannot be a subgroup of the source group. ' \
+             'Change the destination and try again.')
       )
     end
   end

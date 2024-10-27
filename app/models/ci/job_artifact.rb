@@ -49,7 +49,9 @@ module Ci
     validate :validate_file_format!, unless: :trace?, on: :create
 
     scope :not_expired, -> { where('expire_at IS NULL OR expire_at > ?', Time.current) }
-    scope :for_sha, ->(sha, project_id) { joins(job: :pipeline).where(ci_pipelines: { sha: sha, project_id: project_id }) }
+    scope :for_sha, ->(sha, project_id) {
+      joins(job: :pipeline).where(ci_pipelines: { sha: sha, project_id: project_id })
+    }
     scope :for_job_ids, ->(job_ids) { where(job_id: job_ids) }
     scope :for_job_name, ->(name) { joins(:job).merge(Ci::Build.by_name(name)) }
     scope :created_at_before, ->(time) { where(arel_table[:created_at].lteq(time)) }
@@ -114,7 +116,9 @@ module Ci
     end
 
     def self.file_types_for_report(report_type)
-      Enums::Ci::JobArtifact.report_file_types.fetch(report_type) { raise ArgumentError, "Unrecognized report type: #{report_type}" }
+      Enums::Ci::JobArtifact.report_file_types.fetch(report_type) do
+        raise ArgumentError, "Unrecognized report type: #{report_type}"
+      end
     end
 
     def self.associated_file_types_for(file_type)

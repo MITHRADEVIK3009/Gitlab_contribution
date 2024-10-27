@@ -19831,7 +19831,7 @@ Returns [`Int`](#int).
 
 ##### `CiRunner.jobs`
 
-Jobs assigned to the runner. This field can only be resolved for one runner in any single request.
+Jobs assigned to the runner. This field can only be resolved for one runner inany single request.
 
 Returns [`CiJobConnection`](#cijobconnection).
 

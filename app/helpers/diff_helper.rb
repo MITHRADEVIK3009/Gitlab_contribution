@@ -68,8 +68,10 @@ module DiffHelper
     end
 
     if rapid_diffs?
-      expand_button = content_tag(:button, '...', class: 'gl-bg-transparent gl-border-0 gl-p-0', data: { visible_when_loading: false, **expand_data })
-      spinner = render(Pajamas::SpinnerComponent.new(size: :sm, class: 'gl-hidden gl-text-align-right', data: { visible_when_loading: true }))
+      expand_button = content_tag(:button, '...', class: 'gl-bg-transparent gl-border-0 gl-p-0',
+        data: { visible_when_loading: false, **expand_data })
+      spinner = render(Pajamas::SpinnerComponent.new(size: :sm, class: 'gl-hidden gl-text-align-right',
+        data: { visible_when_loading: true }))
       expand_html = content_tag(:div, [expand_button, spinner].join.html_safe, data: { expand_wrapper: true })
     else
       expand_html = '...'
@@ -95,7 +97,8 @@ module DiffHelper
 
     html = [content_tag(:td, '', class: [*first_line_num_class, css_class])]
     html << content_tag(:td, '', class: [*second_line_num_class, css_class]) if second_line_num_class
-    html << content_tag(:td, diff_line_content(line.rich_text), class: [*content_line_class, 'nomappinginraw', css_class])
+    html << content_tag(:td, diff_line_content(line.rich_text),
+      class: [*content_line_class, 'nomappinginraw', css_class])
 
     html.join.html_safe
   end
@@ -222,7 +225,10 @@ module DiffHelper
   end
 
   def apply_diff_view_cookie!
-    set_secure_cookie(:diff_view, params.delete(:view), type: CookiesHelper::COOKIE_TYPE_PERMANENT) if params[:view].present?
+    return unless params[:view].present?
+
+    set_secure_cookie(:diff_view, params.delete(:view),
+      type: CookiesHelper::COOKIE_TYPE_PERMANENT)
   end
 
   def collapsed_diff_url(diff_file)
@@ -246,9 +252,16 @@ module DiffHelper
   end
 
   def conflicts(allow_tree_conflicts: false)
-    return unless merge_request.cannot_be_merged? && merge_request.source_branch_exists? && merge_request.target_branch_exists?
+    return unless merge_request.cannot_be_merged? &&
+      merge_request.source_branch_exists? &&
+      merge_request.target_branch_exists?
 
-    conflicts_service = MergeRequests::Conflicts::ListService.new(merge_request, allow_tree_conflicts: allow_tree_conflicts) # rubocop:disable CodeReuse/ServiceClass
+    # rubocop:disable CodeReuse/ServiceClass
+    conflicts_service = MergeRequests::Conflicts::ListService.new(
+      merge_request,
+      allow_tree_conflicts: allow_tree_conflicts
+    )
+    # rubocop:enable CodeReuse/ServiceClass
 
     return unless allow_tree_conflicts || conflicts_service.can_be_resolved_in_ui?
 
@@ -263,7 +276,9 @@ module DiffHelper
   end
 
   def conflicts_with_types
-    return unless merge_request.cannot_be_merged? && merge_request.source_branch_exists? && merge_request.target_branch_exists?
+    return unless merge_request.cannot_be_merged? &&
+      merge_request.source_branch_exists? &&
+      merge_request.target_branch_exists?
 
     cached_conflicts_with_types do
       # We set skip_content to true since we don't really need the content to list the conflicts and their types
@@ -325,7 +340,8 @@ module DiffHelper
     # Always use HTML to handle case where JSON diff rendered this button
     params_copy.delete(:format)
 
-    link_button_to url_for(params_copy), id: "#{name}-diff-btn", class: (selected ? 'selected' : ''), data: { view_type: name } do
+    link_button_to url_for(params_copy), id: "#{name}-diff-btn", class: (selected ? 'selected' : ''),
+      data: { view_type: name } do
       title
     end
   end

@@ -69,6 +69,7 @@ module GDK
           yaml = array[i] ||= {}
 
           value = Class.new(parent.settings_klass).tap do |k|
+            k.integer(:__index) { i }
             k.class_exec(i, &blk)
             # # Trickery to get a block argument at instance level (don't ask me how)
             # k.class_exec do

@@ -234,6 +234,10 @@ RSpec.describe GDK::ConfigSettings do
         expect(config.user_defined?('wrapped', 'fruits', 0)).to be true
         expect(config.user_defined?('wrapped', 'fruits', 0, 'name')).to be true
       end
+
+      it 'defines __index setting automatically' do
+        expect(config.wrapped.fruits.map(&:__index)).to eq([0, 1, 2])
+      end
     end
 
     context 'with dynamic size' do

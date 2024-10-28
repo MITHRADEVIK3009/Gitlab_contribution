@@ -42,9 +42,7 @@ module ContainerRegistry
     def track!
       tracking_action = "#{action}_#{tracked_target}"
 
-      if target_repository? && action_push? && !container_repository_exists?
-        tracking_action = "create_repository"
-      end
+      tracking_action = "create_repository" if target_repository? && action_push? && !container_repository_exists?
 
       ::Gitlab::Tracking.event(EVENT_TRACKING_CATEGORY, tracking_action)
 

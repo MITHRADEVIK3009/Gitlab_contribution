@@ -39,9 +39,7 @@ class GrafanaIntegration < ApplicationRecord
   private
 
   def reset_token
-    if grafana_url_changed? && !encrypted_token_changed?
-      self.token = nil
-    end
+    self.token = nil if grafana_url_changed? && !encrypted_token_changed?
   end
 
   def token

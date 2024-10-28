@@ -84,9 +84,7 @@ module DiffViewer
     # render the diff_file at all. The human-readable error message can be
     # retrieved by #render_error_message.
     def render_error
-      if too_large?
-        :too_large
-      end
+      :too_large if too_large?
     end
 
     def render_error_message
@@ -118,9 +116,7 @@ module DiffViewer
     end
 
     def render_error_reason
-      if render_error == :too_large
-        _("it is too large")
-      end
+      _("it is too large") if render_error == :too_large
     end
   end
 end

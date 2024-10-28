@@ -79,9 +79,7 @@ module TokenAuthenticatableStrategies
     end
 
     def self.fabricate(model, field, options)
-      if options[:digest] && options[:encrypted]
-        raise ArgumentError, _('Incompatible options set!')
-      end
+      raise ArgumentError, _('Incompatible options set!') if options[:digest] && options[:encrypted]
 
       if options[:digest]
         TokenAuthenticatableStrategies::Digest.new(model, field, options)
@@ -118,9 +116,7 @@ module TokenAuthenticatableStrategies
       formatted_token = format_token(instance, new_token)
       set_token(instance, formatted_token)
 
-      if expirable?
-        instance[@expires_at_field] = @options[:expires_at].to_proc.call(instance)
-      end
+      instance[@expires_at_field] = @options[:expires_at].to_proc.call(instance) if expirable?
     end
 
     def unique
@@ -179,7 +175,9 @@ module TokenAuthenticatableStrategies
     end
 
     def not_expired
-      Arel.sql("#{@expires_at_field} IS NULL OR #{@expires_at_field} >= NOW()") if expirable? && token_expiration_enforced?
+      if expirable? && token_expiration_enforced?
+        Arel.sql("#{@expires_at_field} IS NULL OR #{@expires_at_field} >= NOW()")
+      end
     end
   end
 end

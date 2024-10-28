@@ -11,9 +11,7 @@ module TokenAuthenticatableStrategies
 
       token_authenticatable = relation(unscoped).find_by(token_field_name => Gitlab::CryptoHelper.sha256(token))
 
-      if @options[:fallback]
-        token_authenticatable ||= fallback_strategy.find_token_authenticatable(token)
-      end
+      token_authenticatable ||= fallback_strategy.find_token_authenticatable(token) if @options[:fallback]
 
       token_authenticatable
     end

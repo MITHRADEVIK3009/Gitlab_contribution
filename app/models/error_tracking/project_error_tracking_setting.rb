@@ -186,13 +186,13 @@ module ErrorTracking
     private
 
     def reset_token
-      if api_url_changed? && !encrypted_token_changed?
-        self.token = nil
-      end
+      self.token = nil if api_url_changed? && !encrypted_token_changed?
     end
 
     def ensure_issue_belongs_to_project!(project_id_from_api)
-      raise 'The Sentry issue appers to be outside of the configured Sentry project' if Integer(project_id_from_api) != ensure_sentry_project_id!
+      if Integer(project_id_from_api) != ensure_sentry_project_id!
+        raise 'The Sentry issue appers to be outside of the configured Sentry project'
+      end
     end
 
     def ensure_sentry_project_id!
@@ -276,13 +276,9 @@ module ErrorTracking
     def validate_api_url_path
       return if api_url.blank?
 
-      unless api_url_slug(:prefix)
-        return errors.add(:api_url, 'is invalid')
-      end
+      return errors.add(:api_url, 'is invalid') unless api_url_slug(:prefix)
 
-      unless api_url_slug(:organization)
-        errors.add(:project, 'is a required field')
-      end
+      errors.add(:project, 'is a required field') unless api_url_slug(:organization)
     end
 
     def client_key
@@ -294,9 +290,7 @@ module ErrorTracking
     end
 
     def create_client_key!
-      if enabled? && integrated_client? && !client_key
-        project.error_tracking_client_keys.create!
-      end
+      project.error_tracking_client_keys.create! if enabled? && integrated_client? && !client_key
     end
   end
 end

@@ -157,19 +157,13 @@ module Timebox
   private
 
   def start_date_should_be_less_than_due_date
-    if due_date <= start_date
-      errors.add(:due_date, _("must be greater than start date"))
-    end
+    errors.add(:due_date, _("must be greater than start date")) if due_date <= start_date
   end
 
   def dates_within_4_digits
-    if start_date && start_date > Date.new(9999, 12, 31)
-      errors.add(:start_date, _("date must not be after 9999-12-31"))
-    end
+    errors.add(:start_date, _("date must not be after 9999-12-31")) if start_date && start_date > Date.new(9999, 12, 31)
 
-    if due_date && due_date > Date.new(9999, 12, 31)
-      errors.add(:due_date, _("date must not be after 9999-12-31"))
-    end
+    errors.add(:due_date, _("date must not be after 9999-12-31")) if due_date && due_date > Date.new(9999, 12, 31)
   end
 
   def sanitize_title(value)

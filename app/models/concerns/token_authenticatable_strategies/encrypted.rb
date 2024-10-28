@@ -112,9 +112,7 @@ module TokenAuthenticatableStrategies
     def token_set?(instance)
       token = get_encrypted_token(instance)
 
-      unless required?
-        token ||= insecure_strategy.get_token(instance)
-      end
+      token ||= insecure_strategy.get_token(instance) unless required?
 
       token.present? && matches_prefix?(instance, token)
     end

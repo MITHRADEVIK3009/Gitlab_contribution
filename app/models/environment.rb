@@ -513,9 +513,7 @@ class Environment < ApplicationRecord
   end
 
   def knative_services_finder
-    if last_deployment&.cluster
-      Clusters::KnativeServicesFinder.new(last_deployment.cluster, self)
-    end
+    Clusters::KnativeServicesFinder.new(last_deployment.cluster, self) if last_deployment&.cluster
   end
 
   def auto_stop_in
@@ -619,9 +617,7 @@ class Environment < ApplicationRecord
   end
 
   def merge_request_not_changed
-    if merge_request_id_changed? && persisted?
-      errors.add(:merge_request, 'merge_request cannot be changed')
-    end
+    errors.add(:merge_request, 'merge_request cannot be changed') if merge_request_id_changed? && persisted?
   end
 
   # Guessing the tier of the environment if it's not explicitly specified by users.

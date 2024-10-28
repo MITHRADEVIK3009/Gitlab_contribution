@@ -152,8 +152,9 @@ class CustomerRelations::Contact < ApplicationRecord
 
   def validate_email_format
     return unless email
+    return if ValidateEmail.valid?(self.email)
 
-    self.errors.add(:email, I18n.t(:invalid, scope: 'valid_email.validations.email')) unless ValidateEmail.valid?(self.email)
+    self.errors.add(:email, I18n.t(:invalid, scope: 'valid_email.validations.email'))
   end
 
   def validate_crm_group

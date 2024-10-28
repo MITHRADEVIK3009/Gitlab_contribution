@@ -8,22 +8,12 @@ This tutorial creates a commit with a self signed X.509 certificate which is ver
 To set up self-signed X.509 certificates for signed commits in GDK follow the steps below.
 The commands can be run from any empty directory in the MacOS home folder unless otherwise specified.
 
-1. [Prerequisites](#prerequisites)
 1. [Create a CA certificate](#create-a-ca-certificate)
 1. [Create an end-entity certificate](#create-an-end-entity-certificate)
 1. [Import keys into `gpgsm` and add to trustlist](#import-keys-into-gpgsm-and-add-to-trustlist)
 1. [Set up GDK to use the CA certificate you generated](#set-up-gdk-to-use-the-ca-certificate-you-generated)
 1. [Set up a project](#set-up-a-project)
 1. [Cleaning up](#cleaning-up)
-
-## Prerequisites
-
-This tutorial requires `openssl` version 1.1. If your version is 3, it can be set to 1.1 by Homebrew:
-
-```shell
-brew unlink openssl@3
-brew link openssl@1.1 --force
-```
 
 ## Create a CA certificate
 

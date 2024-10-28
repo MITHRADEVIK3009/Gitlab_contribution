@@ -88,7 +88,6 @@ gitlab-shell-setup \
 gitlab-setup \
 gitaly-setup \
 ensure-databases-setup \
-gdk-reconfigure-task \
 Procfile \
 jaeger-setup \
 postgresql \
@@ -121,7 +120,8 @@ duo-workflow-service-setup \
 duo-workflow-executor-setup \
 postgresql-sensible-defaults \
 postgresql-replica-setup \
-postgresql-replica-2-setup
+postgresql-replica-2-setup \
+gdk-reconfigure-task
 
 # This is used by `gdk install`
 #
@@ -145,7 +145,6 @@ reconfigure: start-task reconfigure-tasks post-reconfigure-task
 
 .PHONY: reconfigure-tasks
 reconfigure-tasks: \
-gdk-reconfigure-task \
 Procfile \
 jaeger-setup \
 postgresql \
@@ -178,7 +177,8 @@ duo-workflow-service-setup \
 duo-workflow-executor-setup \
 postgresql-replica-setup \
 postgresql-replica-2-setup \
-openbao-setup
+openbao-setup \
+gdk-reconfigure-task
 
 .PHONY: start-task
 start-task:

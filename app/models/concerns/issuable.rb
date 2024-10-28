@@ -570,9 +570,7 @@ module Issuable
     changes = {}
     old_reviewers = old_associations.fetch(:reviewers, reviewers)
 
-    if old_reviewers != reviewers
-      changes[:reviewers] = [old_reviewers.map(&:hook_attrs), reviewers.map(&:hook_attrs)]
-    end
+    changes[:reviewers] = [old_reviewers.map(&:hook_attrs), reviewers.map(&:hook_attrs)] if old_reviewers != reviewers
 
     changes
   end

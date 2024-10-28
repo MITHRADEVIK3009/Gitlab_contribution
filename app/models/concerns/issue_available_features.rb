@@ -23,9 +23,7 @@ module IssueAvailableFeatures
   end
 
   def issue_type_supports?(feature)
-    unless self.class.available_features_for_issue_types.has_key?(feature)
-      raise ArgumentError, 'invalid feature'
-    end
+    raise ArgumentError, 'invalid feature' unless self.class.available_features_for_issue_types.has_key?(feature)
 
     self.class.available_features_for_issue_types[feature].include?(issue_type)
   end

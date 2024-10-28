@@ -34,9 +34,7 @@ module Routable
       Route.where(source_type_condition).find_by(path_condition) ||
       Route.where(source_type_condition).iwhere(path_condition).take
 
-    if follow_redirects
-      route ||= RedirectRoute.where(source_type_condition).iwhere(path_condition).take
-    end
+    route ||= RedirectRoute.where(source_type_condition).iwhere(path_condition).take if follow_redirects
 
     return unless route
     return route.source unless route_scope

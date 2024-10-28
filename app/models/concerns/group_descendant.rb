@@ -21,9 +21,7 @@ module GroupDescendant
     descendants = Array.wrap(descendants).uniq
     return [] if descendants.empty?
 
-    unless descendants.all?(GroupDescendant)
-      raise ArgumentError, _('element is not a hierarchy')
-    end
+    raise ArgumentError, _('element is not a hierarchy') unless descendants.all?(GroupDescendant)
 
     all_hierarchies = descendants.map do |descendant|
       descendant.hierarchy(hierarchy_top, descendants)
@@ -55,9 +53,7 @@ module GroupDescendant
       Gitlab::ErrorTracking.track_and_raise_for_dev_exception(exception, extras)
     end
 
-    if parent.nil? && hierarchy_top.present?
-      raise ArgumentError, _('specified top is not part of the tree')
-    end
+    raise ArgumentError, _('specified top is not part of the tree') if parent.nil? && hierarchy_top.present?
 
     if parent && parent != hierarchy_top
       expand_hierarchy_for_child(parent, { parent => hierarchy }, hierarchy_top, preloaded)

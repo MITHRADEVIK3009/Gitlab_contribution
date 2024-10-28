@@ -34,18 +34,14 @@ module DeprecatedAssignee
   end
 
   def assignee_ids
-    if Gitlab::Database.read_only? && pending_assignees_population?
-      return Array(deprecated_assignee_id)
-    end
+    return Array(deprecated_assignee_id) if Gitlab::Database.read_only? && pending_assignees_population?
 
     update_assignees_relation
     super
   end
 
   def assignees
-    if Gitlab::Database.read_only? && pending_assignees_population?
-      return User.where(id: deprecated_assignee_id)
-    end
+    return User.where(id: deprecated_assignee_id) if Gitlab::Database.read_only? && pending_assignees_population?
 
     update_assignees_relation
     super

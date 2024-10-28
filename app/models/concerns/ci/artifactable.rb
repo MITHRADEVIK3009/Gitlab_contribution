@@ -38,9 +38,7 @@ module Ci
     end
 
     def each_blob(&blk)
-      unless file_format_adapter_class
-        raise NotSupportedAdapterError, 'This file format requires a dedicated adapter'
-      end
+      raise NotSupportedAdapterError, 'This file format requires a dedicated adapter' unless file_format_adapter_class
 
       ::Gitlab::Ci::Artifacts::DecompressedArtifactSizeValidator
         .new(file: file, file_format: file_format.to_sym).validate!

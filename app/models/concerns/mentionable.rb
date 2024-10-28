@@ -24,9 +24,7 @@ module Mentionable
       []
     end
 
-    if self < Participable
-      participant ->(user, ext) { all_references(user, extractor: ext) }
-    end
+    participant ->(user, ext) { all_references(user, extractor: ext) } if self < Participable
   end
 
   # Returns the text used as the body of a Note when this object is referenced

@@ -49,9 +49,7 @@ module IssuableLink
     def check_self_relation
       return unless source && target
 
-      if source == target
-        errors.add(:source, 'cannot be related to itself')
-      end
+      errors.add(:source, 'cannot be related to itself') if source == target
     end
 
     def check_opposite_relation

@@ -112,9 +112,7 @@ module Noteable
     ).with_notes_filter(notes_filter)
      .group(:discussion_id)
 
-    if notes_filter != UserPreference::NOTES_FILTERS[:only_comments]
-      relations += synthetic_note_ids_relations
-    end
+    relations += synthetic_note_ids_relations if notes_filter != UserPreference::NOTES_FILTERS[:only_comments]
 
     Note.from_union(relations, remove_duplicates: false)
       .select(:table_name, :id, :created_at, :ids)

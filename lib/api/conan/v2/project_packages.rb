@@ -4,28 +4,38 @@ module API
   module Conan
     module V2
       class ProjectPackages < ::API::Base
-        urgency :low
-        after_validation do
+        before do
           if Feature.disabled?(:conan_package_revisions_support, project)
             render_api_error!("'conan_package_revisions_support' feature flag is disabled", :not_found)
           end
         end
-        helpers do
-          def search_project
-            project
-          end
+
+        params do
+          requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
         end
 
         resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
           namespace ':id/packages/conan/v2' do
             include ::API::Concerns::Packages::Conan::SharedEndpoints
+            params do
+              with(type: String) do
+                requires :package_name, regexp: PACKAGE_COMPONENT_REGEX,
+                  desc: 'Package name', documentation: { example: 'my-package' }
+                requires :package_version, regexp: PACKAGE_COMPONENT_REGEX,
+                  desc: 'Package version', documentation: { example: '1.0' }
+                requires :package_username, regexp: CONAN_REVISION_USER_CHANNEL_REGEX,
+                  desc: 'Package username', documentation: { example: 'my-group+my-project' }
+                requires :package_channel, regexp: CONAN_REVISION_USER_CHANNEL_REGEX,
+                  desc: 'Package channel', documentation: { example: 'stable' }
+              end
+            end
             namespace 'conans/:package_name/:package_version/:package_username/:package_channel',
-              requirements: ::API::Concerns::Packages::Conan::SharedEndpoints::FILE_NAME_REQUIREMENTS do
+              requirements: PACKAGE_REQUIREMENTS do
               after_validation do
                 check_username_channel
               end
 
-              desc 'Download package files' do
+              desc 'Download recipe files' do
                 detail 'This feature was introduced in GitLab 17.6'
                 success code: 200
                 failure [
@@ -42,23 +52,15 @@ module API
                 with(type: String) do
                   requires :recipe_revision, regexp: CONAN_REVISION_REGEX,
                     desc: 'Recipe revision', documentation: { example: 'df28fd816be3a119de5ce4d374436b25' }
-                  requires :file_name, regexp: FILE_NAME_REQUIREMENTS, values: CONAN_FILES,
-                    desc: 'Package file name', documentation: { example: 'conanfile.py' }
-                  requires :package_name, regexp: PACKAGE_COMPONENT_REGEX,
-                    desc: 'Package name', documentation: { example: 'my-package' }
-                  requires :package_version, regexp: PACKAGE_COMPONENT_REGEX,
-                    desc: 'Package version', documentation: { example: '1.0' }
-                  requires :package_username, regexp: CONAN_REVISION_USER_CHANNEL_REGEX,
-                    desc: 'Package username', documentation: { example: 'my-group+my-project' }
-                  requires :package_channel, regexp: CONAN_REVISION_USER_CHANNEL_REGEX,
-                    desc: 'Package channel', documentation: { example: 'stable' }
+                  requires :file_name, type: String, desc: 'Package file name', values: CONAN_FILES,
+                    documentation: { example: 'conanfile.py' }
                 end
               end
 
               route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
 
-              get 'revisions/:recipe_revision/files/:filename' do
-                :not_found!
+              get 'revisions/:recipe_revision/files/:file_name', requirements: FILE_NAME_REQUIREMENTS do
+                render_api_error!("Not supported", :not_found)
               end
             end
           end

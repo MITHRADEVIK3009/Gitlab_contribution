@@ -4,54 +4,39 @@ require 'spec_helper'
 
 RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_registry do
   include_context 'conan api setup'
-  let(:project_id) { project.id }
 
-  describe 'GET /projects/:id/packages/conan/v2/conans/:package_name' \
-    '/package_version/:package_username/:package_channel/revisions' \
-    '/:recipe_revision/files/filename' do
+  describe "GET /api/v4/projects/:id/packages/conan/v2/conans/:package_name/:package_version/:package_username/" \
+    ":package_channel/revisions/:recipe_revision/files/:file_name" do
+    include_context 'conan file download endpoints'
+    let(:project_id) { project.id }
+    let(:package_recipe_path) { package.recipe_path }
+    let(:recipe_revision) { metadata.recipe_revision_value }
+    let(:file_name) { recipe_file.file_name }
+
     let(:url) do
-      "/projects/#{project.id}/packages/conan/v2/conans/#{package.name}/#{package.version}/user/channel/revisions/" \
-        "revision/files/filename.txt"
+      "/projects/#{project_id}/packages/conan/v2/conans/#{recipe_path}/revisions/#{recipe_revision}/files/#{file_name}"
     end
-
-    let(:invalid_package_name) { 'invalid/package' }
-    let(:invalid_package_version) { '1/0/0' }
-    let(:invalid_package_username) { 'user/name' }
-    let(:invalid_package_channel) { 'channel/name' }
 
     subject(:get_request) { get api(url), headers: headers }
 
-    before do
-      stub_feature_flags(conan_package_revisions_support: true)
-    end
-
-    context 'with invalid parameters' do
-      it 'rejects invalid package name' do
-        expect(invalid_package_name)
-          .not_to match(::API::Concerns::Packages::Conan::SharedEndpoints::PACKAGE_COMPONENT_REGEX)
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(conan_package_revisions_support: false)
       end
 
-      it 'rejects invalid package version' do
-        expect(invalid_package_version)
-          .not_to match(::API::Concerns::Packages::Conan::SharedEndpoints::PACKAGE_COMPONENT_REGEX)
-      end
-
-      it 'rejects invalid package username' do
-        expect(invalid_package_username)
-          .not_to match(::API::Concerns::Packages::Conan::SharedEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX)
-      end
-
-      it 'rejects invalid package channel' do
-        expect(invalid_package_channel)
-          .not_to match(::API::Concerns::Packages::Conan::SharedEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX)
+      it 'returns 404 Not Found' do
+        get_request
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq("'conan_package_revisions_support' feature flag is disabled")
       end
     end
 
     it_behaves_like 'project not found by project id'
 
-    it "returns not found with FF enabled" do
+    it "returns not found for now" do
       get_request
       expect(response).to have_gitlab_http_status(:not_found)
+      expect(json_response['message']).to eq("Not supported")
     end
   end
 end

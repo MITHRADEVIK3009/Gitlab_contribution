@@ -49,7 +49,7 @@ RSpec.describe GDK::Command::Config do
 
         context 'with a non-numeric key' do
           it 'abort execution and returns an error' do
-            expect { subject.run(%w[get praefect.__nodes.first]) }.to raise_error(SystemExit).and output(/length on __nodes must be a positive number/).to_stderr
+            expect { subject.run(%w[get praefect.__nodes.first]) }.to raise_error(SystemExit).and output(/ERROR: length on praefect\.__nodes must be a positive number/).to_stderr
 
             expect_no_error_report
           end
@@ -57,7 +57,7 @@ RSpec.describe GDK::Command::Config do
 
         context 'with an index out of bounds' do
           it 'abort execution and returns an error' do
-            expect { subject.run(%w[get praefect.__nodes.100]) }.to raise_error(SystemExit).and output(/__nodes only has \d+ entries/).to_stderr
+            expect { subject.run(%w[get praefect.__nodes.100]) }.to raise_error(SystemExit).and output(/ERROR: praefect\.__nodes only has \d+ entries/).to_stderr
           end
         end
       end

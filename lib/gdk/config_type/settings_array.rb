@@ -27,7 +27,7 @@ module GDK
                       yaml_array = parent.yaml[key] ||= []
                       yaml_array.length
                     else
-                      raise ::ArgumentError, "size for #{key} must be a number, a proc, or nil (dynamic size)"
+                      raise ::ArgumentError, "size for #{slug} must be a number, a proc, or nil (dynamic size)"
                     end
       end
 
@@ -108,8 +108,8 @@ module GDK
         slugs = slugs.first.to_s.split('.') if slugs.one?
         index = Integer(slugs.shift, exception: false)
 
-        raise ArrayAccessError, "length on #{key} must be a positive number" if index.nil? || index.negative?
-        raise ArrayAccessError, "#{key} only has #{length} entries" if index >= length
+        raise ArrayAccessError, "length on #{slug} must be a positive number" if index.nil? || index.negative?
+        raise ArrayAccessError, "#{slug} only has #{length} entries" if index >= length
 
         [slugs, index]
       end

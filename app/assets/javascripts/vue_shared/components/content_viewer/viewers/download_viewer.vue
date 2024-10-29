@@ -41,7 +41,7 @@ export default {
         {{ fileName }}
         <template v-if="fileSize > 0"> ({{ fileSizeReadable }}) </template>
       </p>
-      <gl-button :href="path" icon="download" rel="nofollow" :download="fileName" target="_blank">
+      <gl-button is-unsafe-link href="path" icon="download" rel="nofollow" download="fileName" target="_blank">
         {{ __('Download') }}
       </gl-button>
     </div>

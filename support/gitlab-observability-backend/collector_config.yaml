@@ -36,7 +36,7 @@ processors:
 
 exporters:
   gitlabobservability:
-    clickhouse_dsn: "tcp://localhost:7891/tracing"
+    clickhouse_dsn: "tcp://localhost:9001/tracing"
 
 service:
   extensions: [zpages, memory_ballast, gitlaboidc]
@@ -46,6 +46,10 @@ service:
       processors: [attributes/pid, memory_limiter, batch]
       exporters: [gitlabobservability]
     metrics:
+      receivers: [otlp]
+      processors: [attributes/pid, memory_limiter, batch]
+      exporters: [gitlabobservability]
+    logs:
       receivers: [otlp]
       processors: [attributes/pid, memory_limiter, batch]
       exporters: [gitlabobservability]

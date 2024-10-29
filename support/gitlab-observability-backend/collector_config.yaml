@@ -36,7 +36,7 @@ processors:
 
 exporters:
   gitlabobservability:
-    clickhouse_dsn: "tcp://localhost:7891/tracing"
+    clickhouse_dsn: "tcp://localhost:9001/tracing"
 
 service:
   extensions: [zpages, memory_ballast, gitlaboidc]

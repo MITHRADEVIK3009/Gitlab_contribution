@@ -595,6 +595,13 @@ module GDK
       settings_array :instances, size: -> { config.cells.instance_count } do |i|
         integer(:id) { i + 1 }
         string(:name) { "cell-#{id}" }
+        integer(:__sequences_per_cell) { 2**41 }
+        array(:sequence_range) do
+          [
+            1 + (__index * __sequences_per_cell),
+            (__index + 1) * __sequences_per_cell
+          ]
+        end
         string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }
         hash_setting(:config)
       end

@@ -42,6 +42,7 @@ module Support
           make_task('gitlab-http-router-update', enabled: config.gitlab_http_router.enabled?),
           make_task('gitlab-topology-service-update', enabled: config.gitlab_topology_service.enabled?),
           make_task('gitlab-docs-update', enabled: config.gitlab_docs.enabled?),
+          make_task('gitlab-docs-hugo-update', enabled: config.gitlab_docs_hugo.enabled?),
           make_task('gitlab-elasticsearch-indexer-update', enabled: config.elasticsearch.enabled?),
           make_task('gitlab-k8s-agent-update', enabled: config.gitlab_k8s_agent.enabled?),
           make_task('gitlab-pages-update', enabled: config.gitlab_pages.enabled?),

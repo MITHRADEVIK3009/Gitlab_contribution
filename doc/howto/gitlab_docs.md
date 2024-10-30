@@ -214,3 +214,26 @@ $ make markdownlint-install
 INFO: Installing markdownlint..
 $ asdf reshim nodejs
 ```
+
+## Maintain a checkout of `gitlab-docs-hugo` project
+
+GDK can clone [`gitlab-docs-hugo` project](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo) and
+keep it up-to-date.
+
+To enable clones and updates of `gitlab-docs-hugo` by using GDK, run:
+
+```shell
+gdk config set gitlab_docs_hugo.enabled true
+```
+
+To undo this setting, run:
+
+```shell
+gdk config set gitlab_docs_hugo.enabled false
+```
+
+To avoid automatically updating the `gitlab-docs-hugo` checkout, run:
+
+```shell
+gdk config set gitlab_docs_hugo.auto_update false
+```

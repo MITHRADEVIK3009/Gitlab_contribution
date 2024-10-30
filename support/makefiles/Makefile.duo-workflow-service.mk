@@ -2,7 +2,7 @@ duo_workflow_service_dir = ${gitlab_development_root}/duo-workflow-service
 
 .PHONY: duo-workflow-service-setup
 ifeq ($(duo_workflow_enabled),true)
-duo-workflow-service-setup: duo-workflow-service/poetry-install duo-workflow-service/.env duo-workflow-service-llm-cache
+duo-workflow-service-setup: duo-workflow-service/poetry-install duo-workflow-service/.env duo-workflow-service-llm-cache duo-workflow-service-cc-service-name
 else
 duo-workflow-service-setup:
 	@true
@@ -58,6 +58,11 @@ duo-workflow-service-llm-cache:
 	grep -v LLM_CACHE duo-workflow-service/.env > duo-workflow-service/.env.temp && mv duo-workflow-service/.env.temp duo-workflow-service/.env
 endif
 
+.PHONY: duo-workflow-service-cc-service-name
+duo-workflow-service-cc-service-name:
+	# Add CLOUD_CONNECTOR_SERVICE_NAME="gitlab-duo-workflow-service". Also add
+	# newline just in case it does not end in a newline already
+	grep -q 'CLOUD_CONNECTOR_SERVICE_NAME' duo-workflow-service/.env || echo -e '\nCLOUD_CONNECTOR_SERVICE_NAME="gitlab-duo-workflow-service"' >> duo-workflow-service/.env
 
 .PHONY: duo-workflow-service/poetry-install
 duo-workflow-service/poetry-install: duo-workflow-service/.git duo-workflow-service-asdf-install

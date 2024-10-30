@@ -131,6 +131,7 @@ RSpec.describe GDK::PackageHelper do
         expect(Net::HTTP).to receive(:get_response).with(uri)
         expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
         expect(package_helper).to receive(:extract_package)
+        expect(FileUtils).to receive(:mkdir_p).with(GDK.config.gdk_root.join('.cache').to_s)
         expect(File).to receive(:write).with(GDK.config.gdk_root.join('.cache', ".#{expected_package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha"), current_sha)
 
         package_helper.download_package

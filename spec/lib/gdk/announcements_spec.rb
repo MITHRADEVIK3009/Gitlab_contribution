@@ -6,12 +6,21 @@ RSpec.describe GDK::Announcements do
   let(:first_announcement) { instance_double(GDK::Announcement, render?: true) }
   let(:first_announcement_file) { 'announcement.yml' }
 
-  describe '#render_all' do
-    before do
-      allow(Dir).to receive(:glob).and_return([first_announcement_file])
-      stub_announcement(first_announcement_file, first_announcement)
-    end
+  before do
+    allow(Dir).to receive(:glob).and_return([first_announcement_file])
+    stub_announcement(first_announcement_file, first_announcement)
+  end
 
+  describe '#cache_all' do
+    it 'marks an announcement as read without rendering it' do
+      expect(first_announcement).to receive(:cache_announcement_rendered).once
+      expect(first_announcement).not_to receive(:render)
+
+      subject.cache_all
+    end
+  end
+
+  describe '#render_all' do
     it 'renders an announcement to the terminal' do
       expect(GDK::Output).to receive(:puts).once
       expect(first_announcement).to receive(:render).once.and_return(true)

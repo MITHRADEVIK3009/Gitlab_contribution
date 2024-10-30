@@ -9,7 +9,7 @@ module GDK
     end
 
     def cache_all
-      announcements(&:cache_announcement_rendered)
+      announcements.each(&:cache_announcement_rendered)
     end
 
     def render_all

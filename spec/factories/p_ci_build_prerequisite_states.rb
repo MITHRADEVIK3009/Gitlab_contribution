@@ -5,6 +5,6 @@ FactoryBot.define do
     build { association :build }
     state
     message
-    project_id
+    project_id { build.project_id }
   end
 end

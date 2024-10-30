@@ -3291,6 +3291,23 @@ RSpec.describe GDK::Config do
     end
   end
 
+  describe 'gitlab_docs_hugo' do
+    describe 'enabled' do
+      it 'is disabled by default' do
+        expect(config.gitlab_docs_hugo.enabled).to be(false)
+        expect(config.gitlab_docs_hugo.enabled?).to be(false)
+        expect(config.gitlab_docs_hugo?).to be(false)
+      end
+    end
+
+    describe 'auto_update' do
+      it 'is enabled by default' do
+        expect(config.gitlab_docs_hugo.auto_update).to be(true)
+        expect(config.gitlab_docs_hugo.auto_update?).to be(true)
+      end
+    end
+  end
+
   describe 'packages' do
     describe '__dpkg_deb_path' do
       before do

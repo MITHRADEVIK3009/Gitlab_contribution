@@ -62,7 +62,7 @@ insert_final_newline = unset
 # ----------------------------------------------------------------------
 
 # Don't apply these rules to any nested projects, except gitlab, which defines its own root level config
-[{go-gitlab-shell,gitaly,gitlab-docs,gitlab-workhorse,gitlab-pages}/**]
+[{go-gitlab-shell,gitaly,gitlab-docs,gitlab-docs-hugo,gitlab-workhorse,gitlab-pages}/**]
 indent_style = unset
 indent_size = unset
 tab_width = unset

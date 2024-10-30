@@ -90,6 +90,7 @@ module GDK
       string(:gitlab_ai_gateway) { 'https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist.git' }
       string(:gitlab_http_router) { 'https://gitlab.com/gitlab-org/cells/http-router.git' }
       string(:gitlab_docs) { 'https://gitlab.com/gitlab-org/gitlab-docs.git' }
+      string(:gitlab_docs_hugo) { 'https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo.git' }
       string(:gitlab_elasticsearch_indexer) { 'https://gitlab.com/gitlab-org/gitlab-elasticsearch-indexer.git' }
       string(:gitlab_k8s_agent) { 'https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent.git' }
       string(:gitlab_operator) { 'https://gitlab.com/gitlab-org/cloud-native/gitlab-operator.git' }
@@ -337,6 +338,11 @@ module GDK
 
       string(:__nanoc_cmd_common) { "--host #{config.hostname} --port #{config.gitlab_docs.port}" }
       string(:__nanoc_view_cmd) { "make compile && ../support/bundle-exec nanoc view #{config.gitlab_docs.__nanoc_cmd_common}" }
+    end
+
+    settings :gitlab_docs_hugo do
+      bool(:enabled) { false }
+      bool(:auto_update) { true }
     end
 
     settings :snowplow_micro do

@@ -55,6 +55,7 @@
 /gitlab-ai-gateway/
 /gitlab-development-kit/**
 /gitlab-docs
+/gitlab-docs-hugo
 /gitlab-elasticsearch-indexer
 /gitlab-http-router/
 /gitlab-topology-service/

@@ -284,8 +284,7 @@ module GDK
       string(:__active_host) { config.hostname }
 
       integer :__active_port do
-        # TODO use configured port if we are in a cell
-        if config.gitlab_http_router? || config.nginx?
+        if config.gitlab_http_router? || config.nginx? || config.cells.__inside_cell?
           config.workhorse.configured_port
         else
           # Workhorse is the user-facing entry point whenever neither nginx nor
@@ -718,7 +717,7 @@ module GDK
       end
 
       string(:__listen_address) do
-        port = if config.gitlab_http_router?
+        port = if config.gitlab_http_router? || config.cells.__inside_cell?
                  config.nginx.http.port
                else
                  config.port

@@ -39,7 +39,8 @@ module EE::SecurityOrchestrationHelper
       policy_type: policy_type,
       role_approver_types: Security::ScanResultPolicy::ALLOWED_ROLES,
       scan_policy_documentation_path: help_page_path('user/application_security/policies/index.md'),
-      scan_result_approvers: approvers&.to_json,
+      action_approvers: approvers.nil? ? nil : approvers[:action_approvers].to_json,
+      scan_result_approvers: approvers.nil? ? nil : approvers[:single_approvers].to_json,
       software_licenses: SoftwareLicense.all_license_names,
       global_group_approvers_enabled: Gitlab::CurrentSettings.security_policy_global_group_approvers_enabled.to_json,
       root_namespace_path: container.root_ancestor&.full_path,
@@ -133,5 +134,17 @@ module EE::SecurityOrchestrationHelper
 
   def max_scan_execution_policy_actions
     Gitlab::CurrentSettings.scan_execution_policies_action_limit
+  end
+
+  def breadcrumb_by_type(policy_type)
+    policy_types_map = {
+      "approval_policy" => s_("SecurityOrchestration|New merge request approval policy"),
+      "scan_result_policy" => s_("SecurityOrchestration|New merge request approval policy"),
+      "scan_execution_policy" => s_("SecurityOrchestration|New scan execution policy"),
+      "pipeline_execution_policy" => s_("SecurityOrchestration|New pipeline execution policy"),
+      "vulnerability_management_policy" => s_("SecurityOrchestration|New vulnerability management policy")
+    }
+
+    policy_types_map.fetch(policy_type.to_s, s_("SecurityOrchestration|New policy"))
   end
 end

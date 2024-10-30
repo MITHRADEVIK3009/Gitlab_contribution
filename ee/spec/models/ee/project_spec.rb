@@ -719,6 +719,25 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         expect(described_class.not_indexed_in_elasticsearch).to match_array([non_indexed_project])
       end
     end
+
+    describe '.preload_for_indexing' do
+      let_it_be(:primary_project) { create(:project, :empty_repo, :mirror) }
+      let_it_be(:forked_project) { create(:project, :fork_repository, forked_from_project: primary_project) }
+
+      it 'preloads association data', :aggregate_failures do
+        record = described_class.preload_for_indexing.first
+
+        expect(record.association(:mirror_user)).to be_loaded
+        expect(record.association(:project_feature)).to be_loaded
+        expect(record.association(:route)).to be_loaded
+        expect(record.association(:catalog_resource)).to be_loaded
+        expect(record.association(:fork_network)).to be_loaded
+        expect(record.association(:repository_languages)).to be_loaded
+        expect(record.association(:group)).to be_loaded
+        expect(record.association(:namespace)).to be_loaded
+        expect(record.namespace.association(:owner)).to be_loaded
+      end
+    end
   end
 
   describe 'validations' do
@@ -954,6 +973,32 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         it 'returns empty' do
           expect(described_class.mirrors_to_sync(timestamp)).to be_empty
         end
+      end
+    end
+  end
+
+  describe '.stuck_mirrors', :freeze_time do
+    let(:time_threshold) { 10.minutes.ago }
+    let_it_be_with_reload(:stuck_mirror_1) { create(:import_state, :mirror, :scheduled) }
+    let_it_be_with_reload(:stuck_mirror_2) { create(:import_state, :mirror, :scheduled) }
+    let_it_be_with_reload(:stuck_mirror_3) { create(:import_state, :mirror, :scheduled) }
+
+    before do
+      stuck_mirror_1.update!(last_update_scheduled_at: time_threshold)
+      stuck_mirror_2.update!(last_update_scheduled_at: time_threshold)
+    end
+
+    context 'when mirrors are stuck on scheduled' do
+      it 'returns all stuck mirrors' do
+        expect(described_class.stuck_mirrors(time_threshold)).to contain_exactly(stuck_mirror_1.project, stuck_mirror_2.project)
+      end
+    end
+
+    context 'when limit is applied' do
+      let(:limit) { 1 }
+
+      it 'returns records matching applied limit' do
+        expect(described_class.stuck_mirrors(time_threshold, limit).count).to eq(1)
       end
     end
   end

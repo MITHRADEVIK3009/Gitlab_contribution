@@ -18,6 +18,8 @@ module EE
         mount_mutation ::Mutations::ComplianceManagement::Frameworks::Destroy
         mount_mutation ::Mutations::ComplianceManagement::Frameworks::Update
         mount_mutation ::Mutations::ComplianceManagement::Frameworks::Create
+        mount_mutation ::Mutations::Issuables::CustomFields::Create, alpha: { milestone: '17.6' }
+        mount_mutation ::Mutations::Issuables::CustomFields::Update, alpha: { milestone: '17.6' }
         mount_mutation ::Mutations::Issues::SetIteration
         mount_mutation ::Mutations::Issues::SetWeight
         mount_mutation ::Mutations::Issues::SetEpic,
@@ -248,6 +250,8 @@ module EE
         mount_mutation ::Mutations::Ai::FeatureSettings::Update, alpha: { milestone: '17.4' }
         mount_mutation ::Mutations::Projects::TargetBranchRules::Create
         mount_mutation ::Mutations::Projects::TargetBranchRules::Destroy
+        mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirements::Create,
+          alpha: { milestone: '17.6' }
 
         prepend(Types::DeprecatedMutations)
       end

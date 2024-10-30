@@ -28,7 +28,7 @@ RSpec.describe GitlabSubscriptions::Trials::StatusWidgetPresenter, :saas, featur
 
     context 'when trial has just ended and group is unpaid' do
       before do
-        build(:gitlab_subscription, :ultimate_trial, :expired_trial, :free, namespace: group,
+        build(:gitlab_subscription, :free, :expired_trial, namespace: group,
           trial_starts_on: (trial_duration + 5).days.ago,
           trial_ends_on: 5.days.ago)
       end
@@ -48,7 +48,7 @@ RSpec.describe GitlabSubscriptions::Trials::StatusWidgetPresenter, :saas, featur
 
     context 'when trial ended more than 10 days ago' do
       before do
-        build(:gitlab_subscription, :ultimate_trial, :free, :expired_trial, namespace: group,
+        build(:gitlab_subscription, :free, :expired_trial, namespace: group,
           trial_starts_on: (trial_duration + 11).days.ago,
           trial_ends_on: 11.days.ago)
       end
@@ -91,9 +91,8 @@ RSpec.describe GitlabSubscriptions::Trials::StatusWidgetPresenter, :saas, featur
 
     context 'when duo enterprise is available' do
       before do
-        allow(GitlabSubscriptions::Trials::DuoEnterprise).to receive(:add_on_purchase_for_namespace)
         allow(GitlabSubscriptions::Trials::DuoEnterprise)
-          .to receive(:add_on_purchase_for_namespace).with(group).and_return(add_on_purchase)
+          .to receive(:any_add_on_purchase_for_namespace).with(group).and_return(add_on_purchase)
       end
 
       it 'returns ultimate type and correct discover page path for bundled trials' do
@@ -104,7 +103,7 @@ RSpec.describe GitlabSubscriptions::Trials::StatusWidgetPresenter, :saas, featur
             days_remaining: trial_duration,
             percentage_complete: 1.67,
             group_id: group.id,
-            trial_discover_page_path: help_page_url('user/gitlab_duo/index.md'),
+            trial_discover_page_path: group_discover_path(group),
             purchase_now_url: group_billings_path(group),
             feature_id: described_class::EXPIRED_TRIAL_WIDGET,
             dismiss_endpoint: group_callouts_path

@@ -229,16 +229,26 @@ module MergeRequestsHelper
     }
   end
 
+  def default_merge_request_sort
+    return params[:sort] if params[:sort]
+
+    case params[:state]
+    when 'merged', 'closed' then sort_value_recently_updated
+    end
+  end
+
   def project_merge_requests_list_data(project, current_user)
+    merge_project = merge_request_source_project_for_project(project)
+
     {
       autocomplete_award_emojis_path: autocomplete_award_emojis_path,
       full_path: project.full_path,
       has_any_merge_requests: project_merge_requests(project).exists?.to_s,
-      initial_sort: current_user&.user_preference&.issues_sort,
+      initial_sort: default_merge_request_sort || current_user&.user_preference&.merge_requests_sort,
       is_public_visibility_restricted:
         Gitlab::CurrentSettings.restricted_visibility_levels&.include?(Gitlab::VisibilityLevel::PUBLIC).to_s,
       is_signed_in: current_user.present?.to_s,
-      new_merge_request_path: can?(current_user, :create_merge_request_in, project) && project_new_merge_request_path(project),
+      new_merge_request_path: merge_project && project_new_merge_request_path(merge_project),
       show_export_button: "true",
       issuable_type: :merge_request,
       issuable_count: issuables_count_for_state(:merge_request, params[:state]),
@@ -292,6 +302,10 @@ module MergeRequestsHelper
     end
 
     data
+  end
+
+  def show_mr_dashboard_banner?
+    request.query_string.present? && merge_request_dashboard_enabled?(current_user) && current_page?(merge_requests_search_dashboard_path) && show_new_mr_dashboard_banner?
   end
 
   private
@@ -370,6 +384,7 @@ module MergeRequestsHelper
           lists: [
             {
               title: _('Returned to you'),
+              helpContent: _('Reviewers left feedback, or requested changes from you, on these merge requests.'),
               query: 'assignedMergeRequests',
               variables: {
                 reviewStates: %w[REVIEWED REQUESTED_CHANGES]
@@ -377,6 +392,7 @@ module MergeRequestsHelper
             },
             {
               title: _('Reviews requested'),
+              helpContent: _('These merge requests need a review from you.'),
               query: 'reviewRequestedMergeRequests',
               variables: {
                 reviewStates: %w[UNAPPROVED UNREVIEWED REVIEW_STARTED]
@@ -384,6 +400,7 @@ module MergeRequestsHelper
             },
             {
               title: _('Assigned to you'),
+              helpContent: _("You're assigned to these merge requests, but they don't have reviewers yet."),
               query: 'assignedMergeRequests',
               variables: {
                 reviewerWildcardId: 'NONE'
@@ -397,6 +414,7 @@ module MergeRequestsHelper
           lists: [
             {
               title: _('Waiting for others'),
+              helpContent: _('Your assigned merge requests that are waiting for approvals, and reviews you have requested changes for.'),
               query: 'assigneeOrReviewerMergeRequests',
               variables: {
                 reviewerReviewStates: %w[REVIEWED REQUESTED_CHANGES],
@@ -405,6 +423,7 @@ module MergeRequestsHelper
             },
             {
               title: _('Approved by you'),
+              helpContent: _("You've reviewed and approved these merge requests."),
               query: 'reviewRequestedMergeRequests',
               variables: {
                 reviewState: 'APPROVED'
@@ -412,6 +431,7 @@ module MergeRequestsHelper
             },
             {
               title: _('Approved by others'),
+              helpContent: _('Includes all merge requests you are assigned to and a reviewer has approved.'),
               query: 'assignedMergeRequests',
               variables: {
                 reviewState: 'APPROVED'
@@ -419,6 +439,7 @@ module MergeRequestsHelper
             },
             {
               title: _('Merged recently'),
+              helpContent: _('These merge requests merged after %{date}. You were an assignee or a reviewer.') % { date: 2.weeks.ago.to_date.to_formatted_s(:long) },
               query: 'assigneeOrReviewerMergeRequests',
               variables: {
                 state: 'merged',
@@ -430,18 +451,6 @@ module MergeRequestsHelper
         }
       ]
     }
-  end
-
-  def diffs_stream_url(merge_request, offset, diff_view)
-    return if offset > merge_request.diffs_for_streaming.diff_files.count
-
-    diffs_stream_namespace_project_merge_request_path(
-      id: merge_request.iid,
-      project_id: merge_request.project.to_param,
-      namespace_id: merge_request.project.namespace.to_param,
-      offset: offset,
-      view: diff_view
-    )
   end
 end
 

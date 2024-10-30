@@ -1126,6 +1126,17 @@ You can also use **GitLab Workflow for VS Code** or **GitLab Workflow**.
 
 For terms in VS Code, see [VS Code user interface](#vs-code-user-interface)
 
+## GraphiQL
+
+Use **GraphiQL** or **GraphQL explorer** to refer to this tool.
+
+In most cases, you should use **GraphiQL** on its own with no descriptor.
+
+Do not use:
+
+- GraphiQL explorer tool
+- GraphiQL explorer
+
 ## group access token
 
 Use sentence case for **group access token**.
@@ -1327,6 +1338,12 @@ Instead of:
 - This setting is turned on at the group level.
 - This is a project-level setting.
 
+## lifecycle, life cycle, life-cycle
+
+Use one word for **lifecycle**. Do not use **life cycle** or **life-cycle**.
+
+([Vale](../testing/vale.md) rule: [`SubstitutionWarning.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_base/SubstitutionWarning.yml))
+
 ## list
 
 Do not use **list** when referring to a [**dropdown list**](#dropdown-list).
@@ -1505,6 +1522,15 @@ When writing about the Minimal Access role:
 Do not use bold.
 
 Do not use **Minimal Access permissions**. A user who is assigned the Minimal Access role has a set of associated permissions.
+
+## model registry
+
+When documenting the GitLab model registry features and functionality, use lowercase.
+
+Use:
+
+- The GitLab model registry supports A, B, and C.
+- You can publish a model to your project's model registry.
 
 ## n/a, N/A, not applicable
 

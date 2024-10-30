@@ -1299,6 +1299,24 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: compliance_management_standards_gitlab_sast
+  :worker_name: ComplianceManagement::Standards::Gitlab::SastWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: compliance_management_standards_gitlab_sast_group
+  :worker_name: ComplianceManagement::Standards::Gitlab::SastGroupWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: compliance_management_standards_group_base
   :worker_name: ComplianceManagement::Standards::GroupBaseWorker
   :feature_category: :compliance_management
@@ -1526,6 +1544,24 @@
   :tags: []
 - :name: gitlab_subscriptions_member_management_apply_pending_member_approvals
   :worker_name: GitlabSubscriptions::MemberManagement::ApplyPendingMemberApprovalsWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: gitlab_subscriptions_members_added
+  :worker_name: GitlabSubscriptions::Members::AddedWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: gitlab_subscriptions_members_destroyed
+  :worker_name: GitlabSubscriptions::Members::DestroyedWorker
   :feature_category: :seat_cost_management
   :has_external_dependencies: false
   :urgency: :low

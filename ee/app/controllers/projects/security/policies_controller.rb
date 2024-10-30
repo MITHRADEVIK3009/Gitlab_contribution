@@ -12,7 +12,6 @@ module Projects
 
       before_action do
         push_frontend_feature_flag(:vulnerability_management_policy_type, project)
-        push_frontend_feature_flag(:policy_group_scope_project, project)
         push_frontend_feature_flag(:scan_execution_policy_action_limit, project)
       end
 
@@ -23,6 +22,10 @@ module Projects
 
       def index
         render :index, locals: { project: project }
+      end
+
+      def new
+        @policy_type = params[:type]
       end
 
       def edit
@@ -88,9 +91,12 @@ module Projects
 
         return unless result[:status] == :success
 
-        API::Entities::UserBasic.represent(result[:users]) +
-          API::Entities::PublicGroupDetails.represent(result[:groups]) +
-          result[:roles]
+        {
+          single_approvers: API::Entities::UserBasic.represent(result[:users]) +
+            API::Entities::PublicGroupDetails.represent(result[:groups]) +
+            result[:roles],
+          action_approvers: API::Entities::PolicyApprovers.represent(result[:approvers])
+        }
       end
     end
   end

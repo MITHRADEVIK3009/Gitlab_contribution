@@ -116,6 +116,10 @@ module Sbom
       left_outer_joins(:source).where(sbom_sources: { source_type: source_types })
     end
 
+    scope :filter_by_source_id, ->(source_id) do
+      where(source_id: source_id)
+    end
+
     scope :filter_by_component_names, ->(component_names) do
       where(component_name: component_names)
     end
@@ -126,7 +130,6 @@ module Sbom
 
     scope :filter_by_search_with_component_and_group, ->(search, component_id, group) do
       relation = for_namespace_and_descendants(group)
-        .preload(project: :namespace)
         .where(component_version_id: component_id)
 
       if search.present?

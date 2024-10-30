@@ -93,8 +93,6 @@ module Vulnerabilities
     has_many :finding_remediations, class_name: 'Vulnerabilities::FindingRemediation', inverse_of: :finding, foreign_key: 'vulnerability_occurrence_id'
     has_many :remediations, through: :finding_remediations
 
-    has_many :finding_pipelines, class_name: 'Vulnerabilities::FindingPipeline', inverse_of: :finding, foreign_key: 'occurrence_id'
-
     # rubocop: disable Rails/InverseOf -- these relations are not present on Ci::Pipeline
     belongs_to :initial_finding_pipeline, class_name: '::Ci::Pipeline', foreign_key: 'initial_pipeline_id'
     belongs_to :latest_finding_pipeline, class_name: '::Ci::Pipeline', foreign_key: 'latest_pipeline_id'
@@ -226,12 +224,10 @@ module Vulnerabilities
       # which is defined in the `secrets` analyzer:
       # https://gitlab.com/gitlab-org/security-products/analyzers/secrets/-/blob/7e1e03209495a209308f3e9e96c5a4a0d32e1d55/secret.go#L13-13
       commit_sha = location.dig("commit", "sha")
-      # rubocop:disable Style/IfUnlessModifier
       if !commit_sha || commit_sha == SECRET_DETECTION_DEFAULT_COMMIT_SHA
         # Two layers of fallbacks.
         commit_sha = @sha || pipeline_branch
       end
-      # rubocop:enable Style/IfUnlessModifier
 
       commit_sha
     end

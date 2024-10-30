@@ -176,10 +176,6 @@ module EE
           attrs << :make_profile_private
         end
 
-        if promotion_management_available?
-          attrs << :enable_member_promotion_management
-        end
-
         attrs << :new_user_signups_cap
         attrs << :namespace_storage_forks_cost_factor
 
@@ -234,7 +230,7 @@ module EE
       end
 
       def new_license
-        @new_license ||= License.new(data: params[:trial_key]) # rubocop:disable Gitlab/ModuleWithInstanceVariables
+        @new_license ||= License.new(data: params[:trial_key])
       end
 
       def sync_cloud_connector_access_data

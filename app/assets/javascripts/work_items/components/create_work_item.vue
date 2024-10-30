@@ -173,6 +173,7 @@ export default {
             workItemType?.widgetDefinitions,
             workItemType.name,
             workItemType.id,
+            workItemType.iconName,
           );
           this.selectedWorkItemTypeId = workItemType?.id;
         } else {
@@ -182,6 +183,7 @@ export default {
               workItemType?.widgetDefinitions,
               workItemType.name,
               workItemType.id,
+              workItemType.iconName,
             );
           });
           this.showWorkItemTypeSelect = true;
@@ -233,6 +235,9 @@ export default {
     },
     selectedWorkItemTypeName() {
       return this.selectedWorkItemType?.name;
+    },
+    selectedWorkItemTypeIconName() {
+      return this.selectedWorkItemType?.iconName;
     },
     formOptions() {
       return [{ value: null, text: s__('WorkItem|Select type') }, ...this.workItemTypesForSelect];
@@ -478,11 +483,15 @@ export default {
       const workItemTypeName = this.selectedWorkItemTypeName || this.workItemTypeName;
       const autosaveKey = getNewWorkItemAutoSaveKey(this.fullPath, workItemTypeName);
       clearDraft(autosaveKey);
+
+      const selectedWorkItemWidgets = this.selectedWorkItemType.widgetDefinitions || [];
+
       setNewWorkItemCache(
         this.fullPath,
-        this.workItemTypes[0]?.widgetDefinitions,
+        selectedWorkItemWidgets,
         this.selectedWorkItemTypeName,
-        this.workItemTypes[0]?.id,
+        this.selectedWorkItemTypeId,
+        this.selectedWorkItemTypeIconName,
       );
     },
   },

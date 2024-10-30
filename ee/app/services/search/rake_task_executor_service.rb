@@ -6,6 +6,7 @@ module Search
 
     TASKS = %i[
       clear_index_status
+      clear_reindex_status
       create_empty_index
       delete_index
       disable_search_with_elasticsearch
@@ -56,6 +57,14 @@ module Search
       IndexStatus.delete_all
       ::Elastic::GroupIndexStatus.delete_all
       logger.info(Rainbow('Index status has been reset').green)
+    end
+
+    def clear_reindex_status
+      ::Elastic::ReindexingTask.each_batch do |batch|
+        batch.delete_all
+      end
+
+      logger.info(Rainbow('Reindexing status has been reset').green)
     end
 
     def create_empty_index
@@ -160,16 +169,10 @@ module Search
       end
     end
 
-    def work_item_index_available?
-      ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
-    end
-
     def estimate_shard_sizes
       estimates = {}
 
       klasses = CLASSES_TO_COUNT
-
-      klasses -= [WorkItem] unless work_item_index_available?
 
       counts = ::Gitlab::Database::Count.approximate_counts(klasses)
 
@@ -314,7 +317,6 @@ module Search
     def index_namespaces
       Namespace.by_parent(nil).each_batch do |batch|
         batch = batch.include_route
-        batch = batch.select(&:use_elasticsearch?)
 
         ElasticNamespaceIndexerWorker.bulk_perform_async_with_contexts(
           batch,
@@ -368,8 +370,6 @@ module Search
     end
 
     def index_work_items
-      return unless work_item_index_available?
-
       logger.info('Indexing work_items...')
 
       work_items = if ::Gitlab::CurrentSettings.elasticsearch_limit_indexing?

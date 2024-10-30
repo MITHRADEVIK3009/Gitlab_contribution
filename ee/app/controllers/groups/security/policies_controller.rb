@@ -12,7 +12,6 @@ module Groups
       before_action do
         push_frontend_feature_flag(:vulnerability_management_policy_type_group, group)
         push_frontend_feature_flag(:scan_result_policy_block_group_branch_modification, group)
-        push_frontend_feature_flag(:policy_group_scope, group)
         push_frontend_feature_flag(:scan_execution_policy_action_limit_group, group)
       end
 
@@ -20,6 +19,10 @@ module Groups
       urgency :default, [:edit]
       urgency :low, [:index, :new]
       track_govern_activity 'security_policies', :index, :edit, :new
+
+      def new
+        @policy_type = params[:type]
+      end
 
       def edit
         @policy_name = URI.decode_www_form_component(params[:id])
@@ -105,9 +108,12 @@ module Groups
 
         return unless result[:status] == :success
 
-        API::Entities::UserBasic.represent(result[:users]) +
-          API::Entities::PublicGroupDetails.represent(result[:groups]) +
-          result[:roles]
+        {
+          single_approvers: API::Entities::UserBasic.represent(result[:users]) +
+            API::Entities::PublicGroupDetails.represent(result[:groups]) +
+            result[:roles],
+          action_approvers: API::Entities::PolicyApprovers.represent(result[:approvers])
+        }
       end
     end
   end

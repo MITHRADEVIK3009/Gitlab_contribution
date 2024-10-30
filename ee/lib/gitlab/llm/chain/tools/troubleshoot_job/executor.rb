@@ -7,8 +7,8 @@ module Gitlab
         module TroubleshootJob
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            include ::Gitlab::Utils::StrongMemoize
             prepend Concerns::UseAiGatewayAgentPrompt
+            include Concerns::JobLoggable
 
             # We use 1 Charater per 1 Token because we can't copy the tokenizer logic easily
             # So we go lower the characters per token to compensate for that.
@@ -134,16 +134,6 @@ module Gitlab
               }
             end
 
-            def job_log
-              # Line limit should be reworked based on
-              # the results of the prompt library and prompt engineering.
-              # 1000*100/4
-              # 1000 lines, ~100 char per line (can be more), ~4 tokens per character
-              # ~25000 tokens
-              job.trace.raw(last_lines: 1000)
-            end
-            strong_memoize_attr :job_log
-
             def truncated_job_log
               log_size_allowed = APPROX_MAX_INPUT_CHARS - prompt_size_without_log
               job_log.last(log_size_allowed)
@@ -157,6 +147,8 @@ module Gitlab
               user_prompt.size
             end
 
+            # For now, we'll just accept one job for our context since we have no batch
+            # troubleshooting for jobs yet.
             def job
               context.resource
             end
@@ -177,10 +169,10 @@ module Gitlab
               return '' if language_names.empty?
 
               last_language = language_names.pop
-              languages_comma_seperated = language_names.join(', ')
+              languages_comma_separated = language_names.join(', ')
 
               if language_names.size >= 1
-                "The repository code is written in #{languages_comma_seperated} and #{last_language}."
+                "The repository code is written in #{languages_comma_separated} and #{last_language}."
               else
                 "The repository code is written in #{last_language}."
               end

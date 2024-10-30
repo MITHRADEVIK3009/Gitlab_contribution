@@ -3,15 +3,20 @@ import { GlLoadingIcon, GlKeysetPagination, GlLink, GlBadge, GlTab, GlTabs } fro
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
+import Tracking from '~/tracking';
+import {
+  INSTRUMENT_TAB_LABELS,
+  INSTRUMENT_TODO_FILTER_CHANGE,
+  STATUS_BY_TAB,
+} from '~/todos/constants';
 import getTodosQuery from './queries/get_todos.query.graphql';
-import getTodosCountQuery from './queries/get_todos_count.query.graphql';
+import getPendingTodosCount from './queries/get_pending_todos_count.query.graphql';
 import TodoItem from './todo_item.vue';
 import TodosEmptyState from './todos_empty_state.vue';
 import TodosFilterBar, { SORT_OPTIONS } from './todos_filter_bar.vue';
 import TodosMarkAllDoneButton from './todos_mark_all_done_button.vue';
 
 const ENTRIES_PER_PAGE = 20;
-const STATUS_BY_TAB = [['pending'], ['done'], ['pending', 'done']];
 
 export default {
   components: {
@@ -26,7 +31,7 @@ export default {
     TodoItem,
     TodosMarkAllDoneButton,
   },
-
+  mixins: [Tracking.mixin()],
   data() {
     return {
       cursor: {
@@ -39,11 +44,7 @@ export default {
       pageInfo: {},
       todos: [],
       currentTab: 0,
-      todosCount: {
-        pending: '-',
-        done: '-',
-        all: '-',
-      },
+      pendingTodosCount: '-',
       queryFilterValues: {
         groupId: [],
         projectId: [],
@@ -75,23 +76,13 @@ export default {
         Sentry.captureException(error);
       },
     },
-    todosCount: {
-      query: getTodosCountQuery,
+    pendingTodosCount: {
+      query: getPendingTodosCount,
       variables() {
         return this.queryFilterValues;
       },
-      update({
-        currentUser: {
-          pending: { count: pending },
-          done: { count: done },
-          all: { count: all },
-        } = {},
-      }) {
-        return {
-          pending,
-          done,
-          all,
-        };
+      update({ currentUser: { todos: { count } } = {} }) {
+        return count;
       },
     },
   },
@@ -138,6 +129,9 @@ export default {
       };
     },
     tabChanged(tabIndex) {
+      this.track(INSTRUMENT_TODO_FILTER_CHANGE, {
+        label: INSTRUMENT_TAB_LABELS[tabIndex],
+      });
       this.currentTab = tabIndex;
       this.cursor = {
         first: ENTRIES_PER_PAGE,
@@ -164,27 +158,25 @@ export default {
         <gl-tab>
           <template #title>
             <span>{{ s__('Todos|To Do') }}</span>
-            <gl-badge pill size="sm" class="gl-tab-counter-badge">
-              {{ todosCount.pending }}
+            <gl-badge pill size="sm" class="gl-tab-counter-badge" data-testid="pending-todos-count">
+              {{ pendingTodosCount }}
             </gl-badge>
           </template>
         </gl-tab>
         <gl-tab>
           <template #title>
             <span>{{ s__('Todos|Done') }}</span>
-            <gl-badge pill size="sm" class="gl-tab-counter-badge"> {{ todosCount.done }} </gl-badge>
           </template>
         </gl-tab>
         <gl-tab>
           <template #title>
             <span>{{ s__('Todos|All') }}</span>
-            <gl-badge pill size="sm" class="gl-tab-counter-badge"> {{ todosCount.all }} </gl-badge>
           </template>
         </gl-tab>
       </gl-tabs>
 
       <div v-if="showMarkAllAsDone" class="gl-my-3 gl-mr-5 gl-flex gl-items-center gl-justify-end">
-        <todos-mark-all-done-button @change="updateCounts" />
+        <todos-mark-all-done-button :filters="queryFilterValues" @change="updateCounts" />
       </div>
     </div>
 

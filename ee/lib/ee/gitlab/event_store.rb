@@ -17,7 +17,7 @@ module EE
         #
         # Only EE subscriptions should be declared in this module.
         override :configure!
-        def configure!(store) # rubocop:disable Metrics/AbcSize -- This is basically a configuration file
+        def configure!(store)
           super(store)
 
           ###
@@ -38,6 +38,7 @@ module EE
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker,
             to: ::MergeRequests::OverrideRequestedChangesStateEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::ApprovedEvent
+          store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::ViolationsUpdatedEvent
           store.subscribe ::Search::ElasticDefaultBranchChangedWorker,
             to: ::Repositories::DefaultBranchChangedEvent,
             if: ->(_) { ::Gitlab::CurrentSettings.elasticsearch_indexing? }
@@ -51,7 +52,6 @@ module EE
           store.subscribe ::PackageMetadata::GlobalAdvisoryScanWorker, to: ::PackageMetadata::IngestedAdvisoryEvent
           store.subscribe ::Sbom::ProcessVulnerabilitiesWorker, to: ::Sbom::SbomIngestedEvent
           store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::NamespaceSettings::AiRelatedSettingsChangedEvent
-          store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::Members::MembersAddedEvent
           store.subscribe ::Security::RefreshProjectPoliciesWorker,
             to: ::ProjectAuthorizations::AuthorizationsChangedEvent,
             delay: 1.minute
@@ -81,8 +81,18 @@ module EE
           subscribe_to_work_item_events(store)
           subscribe_to_milestone_events(store)
           subscribe_to_zoekt_events(store)
+          subscribe_to_members_added_event(store)
           subscribe_to_users_activity_events(store)
+          subscribe_to_member_destroyed_events(store)
           subscribe_to_merge_events(store)
+        end
+
+        def subscribe_to_member_destroyed_events(store)
+          store.subscribe ::GitlabSubscriptions::Members::DestroyedWorker, to: ::Members::DestroyedEvent,
+            if: ->(event) {
+              actor = event.data[:source_type].constantize.actor_from_id(event.data[:source_id])
+              ::Feature.enabled?(:track_member_activity, actor)
+            }
         end
 
         def register_security_policy_subscribers(store)
@@ -195,6 +205,16 @@ module EE
             to: ::Search::Zoekt::LostNodeEvent
         end
 
+        def subscribe_to_members_added_event(store)
+          store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::Members::MembersAddedEvent
+
+          store.subscribe ::GitlabSubscriptions::Members::AddedWorker, to: ::Members::MembersAddedEvent,
+            if: ->(event) {
+              actor = event.data[:source_type].constantize.actor_from_id(event.data[:source_id])
+              ::Feature.enabled?(:track_member_activity, actor)
+            }
+        end
+
         def subscribe_to_users_activity_events(store)
           store.subscribe ::GitlabSubscriptions::Members::RecordLastActivityWorker,
             to: ::Users::ActivityEvent,
@@ -209,13 +229,7 @@ module EE
         end
 
         def subscribe_to_merge_events(store)
-          store.subscribe ::MergeRequests::ProcessMergeAuditEventWorker,
-            to: ::MergeRequests::MergedEvent,
-            if: ->(event) {
-              mr = ::MergeRequest.find_by_id(event.data[:merge_request_id])
-              actor = ::Project.actor_from_id(mr&.project)
-              ::Feature.enabled? :ff_compliance_audit_mr_merge, actor
-            }
+          store.subscribe ::MergeRequests::ProcessMergeAuditEventWorker, to: ::MergeRequests::MergedEvent
         end
       end
     end

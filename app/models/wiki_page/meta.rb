@@ -65,6 +65,8 @@ class WikiPage
       end
 
       def find_by_canonical_slug(canonical_slug, container)
+        return unless canonical_slug.present? && container.present?
+
         meta, conflict = with_canonical_slug(canonical_slug)
           .where(container_attrs(container))
           .limit(2)
@@ -75,6 +77,10 @@ class WikiPage
         end
 
         meta
+      end
+
+      def declarative_policy_class
+        'WikiPagePolicy'
       end
 
       private
@@ -92,7 +98,7 @@ class WikiPage
       def container_attrs(container)
         return { project_id: container.id } if container.is_a?(Project)
 
-        { namespace_id: container.id } if container.is_a?(Group)
+        { namespace_id: container.id } if container.is_a?(Namespace)
       end
     end
 
@@ -118,7 +124,6 @@ class WikiPage
     end
     strong_memoize_attr :canonical_slug
 
-    # rubocop:disable Gitlab/ModuleWithInstanceVariables -- Technical debt
     def canonical_slug=(slug)
       return if @canonical_slug == slug
 
@@ -134,7 +139,6 @@ class WikiPage
 
       @canonical_slug = slug
     end
-    # rubocop:enable Gitlab/ModuleWithInstanceVariables
 
     def update_state(created, known_slugs, wiki_page, updates)
       update_wiki_page_attributes(updates)
@@ -167,7 +171,7 @@ class WikiPage
       end
       slugs.insert_all(slug_attrs) unless !is_new && slug_attrs.size == 1
 
-      @canonical_slug = canonical_slug if is_new || strings.size == 1 # rubocop:disable Gitlab/ModuleWithInstanceVariables -- Technical debt
+      @canonical_slug = canonical_slug if is_new || strings.size == 1
     end
 
     def slug_attributes(slug, canonical_slug, is_new, creation)

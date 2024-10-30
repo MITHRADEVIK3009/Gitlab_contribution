@@ -28,6 +28,7 @@ module EE
         :elasticsearch_namespace_ids,
         :elasticsearch_pause_indexing,
         :elasticsearch_project_ids,
+        :elasticsearch_retry_on_failure,
         :elasticsearch_replicas,
         :elasticsearch_search,
         :elasticsearch_shards,
@@ -86,6 +87,7 @@ module EE
         :scan_execution_policies_action_limit
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
+        settings.concat(enable_promotion_management_attributes)
       end
     end
 
@@ -312,6 +314,12 @@ module EE
         telesign_api_key
         telesign_customer_xid
       ]
+    end
+
+    def enable_promotion_management_attributes
+      return [] if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      %i[enable_member_promotion_management]
     end
   end
 end

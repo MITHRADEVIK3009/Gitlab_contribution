@@ -24,6 +24,14 @@ module GDK
       read_cache_file_contents!
     end
 
+    def cache_announcement_rendered
+      read_cache_file_contents!
+
+      cache_file_contents[announcement_unique_identifier] = true
+
+      update_cached_file
+    end
+
     def render?
       cache_file_contents[announcement_unique_identifier] != true
     end
@@ -52,14 +60,6 @@ module GDK
       GDK::Output.info(header)
       GDK::Output.divider
       GDK::Output.puts(body)
-    end
-
-    def cache_announcement_rendered
-      read_cache_file_contents!
-
-      cache_file_contents[announcement_unique_identifier] = true
-
-      update_cached_file
     end
 
     def update_cached_file

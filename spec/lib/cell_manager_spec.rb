@@ -81,6 +81,8 @@ RSpec.describe CellManager do
     context 'when enabled' do
       let(:cell_2_config) do
         <<~YAML
+          hostname: #{GDK.config.hostname}
+          port: #{GDK.config.port}
           cells:
             enabled: false
             port_offset: 12000
@@ -103,6 +105,8 @@ RSpec.describe CellManager do
 
       let(:cell_3_config) do
         <<~YAML
+          hostname: #{GDK.config.hostname}
+          port: #{GDK.config.port}
           cells:
             enabled: false
             port_offset: 12150

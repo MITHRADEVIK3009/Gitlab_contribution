@@ -284,6 +284,7 @@ module GDK
       string(:__active_host) { config.hostname }
 
       integer :__active_port do
+        # TODO use configured port if we are in a cell
         if config.gitlab_http_router? || config.nginx?
           config.workhorse.configured_port
         else

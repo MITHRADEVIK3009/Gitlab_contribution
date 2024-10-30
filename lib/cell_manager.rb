@@ -176,6 +176,8 @@ class CellManager
     overridable_value_for = proc { |slug| value_for(slug, config, main_gdk_config) }
 
     config.bury_multiple!(
+      'hostname' => overridable_value_for.call('hostname'),
+      'port' => overridable_value_for.call('port'),
       'cells.enabled' => false,
       'gitlab_http_router.enabled' => false,
       # We cannot have multiple `gitlab_topology_service` services.

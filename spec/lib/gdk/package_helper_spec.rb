@@ -17,8 +17,12 @@ RSpec.describe GDK::PackageHelper do
 
   let(:package_helper) { described_class.new(package: package, project_id: '123', token: 'test_token') }
 
+  let(:platform) { 'linux' }
+  let(:architecture) { 'amd64' }
+
   before do
     stub_const('GDK::PackageConfig::PROJECTS', { test_package: package_config })
+    allow(GDK::Machine).to receive_messages(platform: platform, architecture: architecture)
   end
 
   describe '#initialize' do
@@ -108,7 +112,7 @@ RSpec.describe GDK::PackageHelper do
   end
 
   describe '#download_package' do
-    let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/123/packages/generic/test_package/1.0.0/test_package.tar.gz') }
+    let(:uri) { URI.parse("https://gitlab.com/api/v4/projects/123/packages/generic/#{expected_package_name}/1.0.0/test_package.tar.gz") }
     let(:response) { instance_double(Net::HTTPSuccess) }
     let(:current_sha) { 'abc123' }
     let(:stored_sha) { 'def456' }
@@ -127,7 +131,7 @@ RSpec.describe GDK::PackageHelper do
         expect(Net::HTTP).to receive(:get_response).with(uri)
         expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
         expect(package_helper).to receive(:extract_package)
-        expect(File).to receive(:write).with(GDK.config.gdk_root.join('.cache', '.test_package_commit_sha'), current_sha)
+        expect(File).to receive(:write).with(GDK.config.gdk_root.join('.cache', ".#{expected_package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha"), current_sha)
 
         package_helper.download_package
       end
@@ -137,17 +141,12 @@ RSpec.describe GDK::PackageHelper do
       let(:platform_specific) { true }
 
       context 'and OS and architecture are supported' do
-        before do
-          allow(GDK::Machine).to receive_messages(platform: 'darwin', architecture: 'arm64')
-        end
-
         include_examples 'downloads the package successfully'
       end
 
       context 'and OS and architecture are not supported' do
-        before do
-          allow(GDK::Machine).to receive_messages(platform: 'unsupported_os', architecture: 'unsupported_arch')
-        end
+        let(:platform) { 'unsupported_os' }
+        let(:architecture) { 'unsupported_arch' }
 
         it 'does not download the package' do
           expect(GDK::Output).to receive(:info).with(include('Unsupported OS or architecture detected'))
@@ -160,10 +159,8 @@ RSpec.describe GDK::PackageHelper do
 
     context 'when platform_specific is false' do
       let(:platform_specific) { false }
-
-      before do
-        allow(GDK::Machine).to receive_messages(platform: 'unsupported_os', architecture: 'unsupported_arch')
-      end
+      let(:platform) { 'unsupported_os' }
+      let(:architecture) { 'unsupported_arch' }
 
       include_examples 'downloads the package successfully'
     end
@@ -211,24 +208,13 @@ RSpec.describe GDK::PackageHelper do
     end
   end
 
-  describe '#extract_package' do
-    let(:platform_specific) { true }
-
-    it 'raises an error when no matching files are found' do
-      allow(package_helper).to receive(:os_arch_name).and_return('unsupported-os-arch')
-
-      allow(package_helper.download_path).to receive(:mkpath)
-      allow(File).to receive(:open).with('test_package.tar.gz', 'rb').and_yield(instance_double(File))
-      allow(Zlib::GzipReader).to receive(:wrap).and_yield(instance_double(Zlib::GzipReader))
-      stub_tar_reader
-
-      expect { package_helper.extract_package }.to raise_error(RuntimeError, /Extraction failed: No matching entries found in #{package_helper.package_path}/)
-    end
-  end
-
   def stub_tar_reader
     tar_reader = instance_double(Gem::Package::TarReader)
     allow(Gem::Package::TarReader).to receive(:new).and_yield(tar_reader)
     allow(tar_reader).to receive(:each).and_yield(instance_double(Gem::Package::TarReader::Entry, full_name: 'fake/path/to/file'))
+  end
+
+  def expected_package_name
+    platform_specific ? 'test_package-linux-amd64' : 'test_package'
   end
 end

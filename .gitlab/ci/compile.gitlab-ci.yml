@@ -1,93 +1,121 @@
-.compile-job:
+variables:
+  REPOSITORY_FILES_API_URL: "${CI_API_V4_URL}/projects/278964/repository/files"
+  GITLAB_SHELL_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITLAB_SHELL_VERSION/raw?ref=master"
+  GITALY_SERVER_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITALY_SERVER_VERSION/raw?ref=master"
+  
+.compile-job-base:
   stage: build
   extends:
     - .rules:compile-binary
+  before_script:
+    - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
+  artifacts:
+    when: on_success
+    paths:
+      - '**/checksums.txt'
+    expire_in: 14d
+    
+.compile-on-linux:
+  extends:
+    - .compile-job-base
   image: golang:1.22.4
   tags:
     - gitlab-org
   variables:
-    REPOSITORY_FILES_API_URL: "${CI_API_V4_URL}/projects/278964/repository/files" # Refers to https://gitlab.com/gitlab-org/gitlab
+    BUILD_OS: "linux"
+    BUILD_ARCH: "amd64"
   before_script:
     - apt-get update && apt-get install -y ruby3.1
-    - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
-
-compile:gitlab-shell:
+    - !reference ['.compile-job-base', before_script]
+          
+.compile-on-macos:
   extends:
-    - .compile-job
-  variables:
-    GITLAB_SHELL_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITLAB_SHELL_VERSION/raw?ref=master"
-  script:
-    - GITLAB_SHELL_VERSION=$(curl --url "$GITLAB_SHELL_VERSION_FILE_URL")
-    - git clone --branch "v$GITLAB_SHELL_VERSION" --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab-shell.git
-    - cd gitlab-shell
-    - mkdir -p build/{darwin-arm64,linux-amd64}
-    - CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 make build
-    - mv bin/* build/darwin-arm64
-    - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 make build
-    - mv bin/* build/linux-amd64
-    - find build -type f | xargs sha256sum > checksums.txt
-    - cat checksums.txt
-    - cd $CI_PROJECT_DIR
-    - support/package-helper gitlab_shell upload
-  artifacts:
-    when: on_success
-    paths:
-      - gitlab-shell/checksums.txt
-    expire_in: 14d
-
-compile:gitlab-workhorse:
-  extends:
-    - .compile-job
-  script:
-    - git clone --branch master --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab.git
-    - cd gitlab/workhorse
-    - mkdir -p build/{darwin-arm64,linux-amd64}
-    - GOOS=darwin GOARCH=arm64 make
-    - mv gitlab-* build/darwin-arm64
-    - GOOS=linux GOARCH=amd64 make
-    - mv gitlab-* build/linux-amd64
-    - find build -type f | xargs sha256sum > checksums.txt
-    - cat checksums.txt
-    - cd $CI_PROJECT_DIR
-    - support/package-helper workhorse upload
-  artifacts:
-    when: on_success
-    paths:
-      - gitlab/workhorse/checksums.txt
-    expire_in: 14d
-
-compile:gitaly:
-  extends:
-    - .compile-job
+    - .compile-job-base
   image: macos-14-xcode-15
   tags:
     - saas-macos-medium-m1
   variables:
-    GITALY_SERVER_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITALY_SERVER_VERSION/raw?ref=master"
+    BUILD_OS: "darwin"
+    BUILD_ARCH: "arm64"
   before_script:
     - brew install libyaml
-    - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
+    - !reference ['.compile-job-base', before_script]
+
+.gitaly-script: &gitaly_script
+  - GITALY_SERVER_VERSION=$(curl --url "$GITALY_SERVER_VERSION_FILE_URL")
+  - git clone --branch master --single-branch https://gitlab.com/gitlab-org/gitaly.git
+  - cd gitaly
+  - git checkout $GITALY_SERVER_VERSION
+  - mkdir -p build
+  - if [[ "$BUILD_OS" == "darwin" ]]; then asdf plugin add markdownlint-cli2 https://github.com/paulo-ferraz-oliveira/asdf-markdownlint-cli2.git && asdf install; fi
+  - GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
+  - mv _build/bin/* build
+  - find build -type f | xargs sha256sum > checksums.txt
+  - cd $CI_PROJECT_DIR
+  - support/package-helper gitaly upload
+
+.gitlab-shell-script: &gitlab_shell_script
+  - GITLAB_SHELL_VERSION=$(curl --url "$GITLAB_SHELL_VERSION_FILE_URL")
+  - git clone --branch "v$GITLAB_SHELL_VERSION" --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab-shell.git
+  - cd gitlab-shell
+  - mkdir -p build
+  - if [[ "$BUILD_OS" == "darwin" ]]; then asdf install; fi
+  - CGO_ENABLED=0 GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make build
+  - mv bin/* build
+  - find build -type f | xargs sha256sum > checksums.txt
+  - cd $CI_PROJECT_DIR
+  - support/package-helper gitlab_shell upload
+  
+.gitlab-workhorse-script: &gitlab_workhorse_script
+  - git clone --branch master --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab.git
+  - cd gitlab/workhorse
+  - mkdir -p build
+  - if [[ "$BUILD_OS" == "darwin" ]]; then asdf install; fi
+  - GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make
+  - mv gitlab-* build
+  - find build -type f | xargs sha256sum > checksums.txt
+  - cd $CI_PROJECT_DIR
+  - support/package-helper workhorse upload
+
+compile:linux:gitlab-shell:
+  extends:
+    - .compile-on-linux
   script:
-    - GITALY_SERVER_VERSION=$(curl --url "$GITALY_SERVER_VERSION_FILE_URL")
-    - git clone --branch master --single-branch https://gitlab.com/gitlab-org/gitaly.git
-    - cd gitaly
-    - git checkout $GITALY_SERVER_VERSION
-    - mkdir -p build/{darwin-arm64,linux-amd64}
-    - asdf plugin add markdownlint-cli2 https://github.com/paulo-ferraz-oliveira/asdf-markdownlint-cli2.git
-    - asdf install
-    - GOOS=darwin GOARCH=arm64 make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
-    - mv _build/bin/* build/darwin-arm64
-    - GOOS=linux GOARCH=amd64 make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
-    - mv _build/bin/* build/linux-amd64
-    - find build -type f | xargs sha256sum > checksums.txt
-    - cat checksums.txt
-    - cd $CI_PROJECT_DIR
-    - support/package-helper gitaly upload
-  artifacts:
-    when: on_success
-    paths:
-      - gitaly/checksums.txt
-    expire_in: 14d
+    - *gitlab_shell_script
+    
+compile:macos:gitlab-shell:
+  extends:
+    - .compile-on-macos
+  script:
+    - *gitlab_shell_script
+    
+compile:linux:gitlab-workhorse:
+  extends:
+    - .compile-on-linux
+  script:
+    - *gitlab_workhorse_script
+  
+compile:macos:gitlab-workhorse:
+  extends:
+    - .compile-on-macos
+  image: macos-14-xcode-15
+  script:
+    - *gitlab_workhorse_script
+  
+compile:linux:gitaly:
+  extends:
+    - .compile-on-linux
+  before_script:
+    - !reference ['.compile-on-linux', before_script]
+    - apt-get install -y libcurl4-openssl-dev libpcre2-dev libssl-dev libz-dev
+  script:
+    - *gitaly_script
+
+compile:macos:gitaly:
+  extends:
+    - .compile-on-macos
+  script:
+    - *gitaly_script
 
 packages-cleanup:
   extends:

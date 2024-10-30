@@ -18,13 +18,6 @@ class CellManager
 
   Result = Struct.new("Result", :success?)
 
-  def self.are_we_in_a_cell?(config:)
-    cells = config[:cells]
-    return false unless cells
-
-    cells[:port_offset].positive?
-  end
-
   def up
     return true unless enabled?
 

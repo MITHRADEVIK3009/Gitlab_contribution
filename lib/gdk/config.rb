@@ -612,6 +612,7 @@ module GDK
     settings :cells do
       bool(:enabled) { false }
       integer(:port_offset) { 0 }
+      bool(:__inside_cell) { port_offset.positive? }
       integer(:instance_count) { 0 }
       integer(:global_sequence_range) { CellManager::DEFAULT_SEQUENCE_RANGE }
 

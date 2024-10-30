@@ -13,7 +13,7 @@ module Ci
       inverse_of: :validating_state
 
     self.table_name = 'p_ci_build_prerequisite_states'
-    self.primary_key = 'id'
+    self.primary_key = 'build_id'
     query_constraints :id, :partition_id
     partitionable scope: :build, partitioned: true
     # TODO: add association to AdmissionController and  table

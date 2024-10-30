@@ -18,13 +18,13 @@ module GDK
     def initialize(package:, project_id: ENV.fetch('CI_PROJECT_ID', '74823'), token: ENV.fetch('CI_JOB_TOKEN', ''))
       config = GDK::PackageConfig.project(package) { raise "Unknown package: #{package}" }
 
-      @package_name = config[:package_name]
+      @platform_specific = config[:platform_specific]
+      @package_name = @platform_specific ? "#{config[:package_name]}-#{os_arch_name}" : config[:package_name]
       @package_path = config[:package_path]
       @package_version = config[:package_version]
       @project_path = config[:project_path]
       @upload_path = config[:upload_path]
       @download_path = config[:download_path]
-      @platform_specific = config[:platform_specific]
       @project_id = project_id
       @token = token
     end
@@ -99,19 +99,15 @@ module GDK
       Dir.mktmpdir do |tmp_dir|
         tmp_download_path = Pathname.new(tmp_dir)
 
-        matching_entries = []
-
         File.open(package_path, 'rb') do |file|
           Zlib::GzipReader.wrap(file) do |gzip|
             Gem::Package::TarReader.new(gzip) do |tar|
               tar.each do |entry|
-                matching_entries << extract_entry(entry, tmp_download_path) if should_extract_entry?(entry.full_name)
+                extract_entry(entry, tmp_download_path)
               end
             end
           end
         end
-
-        raise "Extraction failed: No matching entries found in #{package_path}" unless matching_entries.any?
 
         copy_entries(tmp_download_path, download_path)
 
@@ -174,13 +170,9 @@ module GDK
       GDK.config.gdk_root.join('.cache', ".#{package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha")
     end
 
-    def should_extract_entry?(entry_name)
-      return true unless platform_specific
-
-      entry_name.include?(os_arch_name)
-    end
-
     def store_commit_sha(commit_sha)
+      FileUtils.mkdir_p(File.dirname(sha_file_path))
+
       File.write(sha_file_path, commit_sha)
     end
 

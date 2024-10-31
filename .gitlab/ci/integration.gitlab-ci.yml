@@ -1,0 +1,59 @@
+# Jobs that are generally only executable by CI and not locally.
+#
+.integration-base-job:
+  stage: integration
+  extends:
+    - .rules:code-changes-verify
+  image: ${INTEGRATION_IMAGE}
+  before_script:
+    - !reference [.default-before_script, before_script]
+  tags:
+    - gitlab-org-docker
+
+.integration-job:
+  extends:
+    - .integration-base-job
+    - .verify-job-cached_variables
+  variables:
+    GIT_STRATEGY: none
+  needs:
+    - build-integration-image
+  before_script:
+    - cd /home/gdk/gdk
+    - !reference [.integration-base-job, before_script]
+  after_script:
+    - !reference [.verify-job, after_script]
+  artifacts:
+    paths:
+      - gitlab_log/
+      - gdk_log/
+    expire_in: 2 days
+    when: always
+  timeout: 2h
+
+integration:start:
+  extends: .integration-job
+  script:
+    - run_timed_command "support/ci/verify-start"
+
+integration:vite:
+  extends: .integration-job
+  script:
+    - source support/ci/functions.sh
+    - init
+    - cd_into_checkout_path
+    - gdk config set webpack.enabled false
+    - gdk config set vite.enabled true
+    - run_timed_command "gdk reconfigure"
+    - run_timed_command "gdk start"
+    - run_timed_command "test_url"
+
+integration:update-from-gitlab:
+  extends: .integration-job
+  script:
+    - source support/ci/functions.sh
+    - init
+    - cd_into_checkout_path "gitlab"
+    - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
+    - run_timed_command "gdk start"
+    - run_timed_command "test_url"

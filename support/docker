@@ -82,6 +82,22 @@ case "$1" in
 
         ;;
 
+    ci-build-integration-image)
+        docker buildx build \
+          --provenance=false \
+          --cache-to=type=inline \
+          --cache-from="${VERIFY_IMAGE_MAIN}" \
+          --build-arg SHA="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-${CI_COMMIT_SHA}}" \
+          --build-arg GITLAB_CI_CACHE_DIR="${GITLAB_CI_CACHE_DIR}" \
+          --build-arg GITLAB_CI_CACHE_GO_DIR="${GITLAB_CI_CACHE_GO_DIR}" \
+          --build-arg REPO_URL="${CI_REPOSITORY_URL}" \
+          --file="support/ci/Dockerfile.integration" \
+          --tag "${INTEGRATION_IMAGE}" \
+          --push \
+          .
+
+        ;;
+
     build)
         docker buildx build \
           --provenance=false \

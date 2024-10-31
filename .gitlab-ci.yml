@@ -5,6 +5,7 @@ stages:
   - test
   - analyze
   - pre-verify
+  - integration
   - verify
   - deploy
 
@@ -15,6 +16,7 @@ stages:
   DEFAULT_MAIN_IMAGE: "${DEFAULT_IMAGE_WITHOUT_TAG}:main"
   VERIFY_IMAGE_MAIN: $CI_REGISTRY_IMAGE/asdf-bootstrapped-gdk-installed:main
   VERIFY_IMAGE: $CI_REGISTRY_IMAGE/asdf-bootstrapped-gdk-installed:$CI_COMMIT_REF_SLUG
+  INTEGRATION_IMAGE: $CI_REGISTRY_IMAGE/ci-integration:$CI_COMMIT_REF_SLUG
   GITLAB_CI_CACHE_DIR: .gitlab-ci-cache
   GITLAB_CI_CACHE_FULL_DIR: $CI_PROJECT_DIR/$GITLAB_CI_CACHE_DIR
   GITLAB_CI_CACHE_FULL_GO_DIR: $GITLAB_CI_CACHE_FULL_DIR/go
@@ -95,4 +97,5 @@ include:
   - local: .gitlab/ci/analyze.gitlab-ci.yml
   - local: .gitlab/ci/pre-verify.gitlab-ci.yml
   - local: .gitlab/ci/verify.gitlab-ci.yml
+  - local: .gitlab/ci/integration.gitlab-ci.yml
   - local: .gitlab/ci/deploy.gitlab-ci.yml

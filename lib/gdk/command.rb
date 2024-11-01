@@ -41,7 +41,6 @@ module GDK
       'status' => -> { GDK::Command::Status },
       'stop' => -> { GDK::Command::Stop },
       'tail' => -> { GDK::Command::Tail },
-      'thin' => -> { GDK::Command::Thin },
       'trust' => -> { GDK::Command::Trust },
       'truncate-legacy-tables' => -> { GDK::Command::TruncateLegacyTables },
       'update' => -> { GDK::Command::Update },

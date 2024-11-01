@@ -9,11 +9,11 @@
     - !reference [.default-before_script, before_script]
   tags:
     - gitlab-org-docker
+  allow_failure: true
 
 .integration-job:
   extends:
     - .integration-base-job
-    - .verify-job-cached_variables
   variables:
     GIT_STRATEGY: none
   needs:

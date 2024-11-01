@@ -84,6 +84,9 @@ For example, to set a session cookie token prefix in your first follower cell:
      instance_count: 1
      instances:
      - name: cell-1
+       sequence_range:
+         - 1
+         - 100000
        config: # Only for cell_1
          gitlab:
            rails:

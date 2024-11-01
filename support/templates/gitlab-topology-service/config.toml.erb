@@ -6,9 +6,9 @@ id = <%= instance.id %>
 name = "<%= instance.name %>"
 address = "<%= cell_config.nginx? ? cell_config.nginx.__listen_address : cell_config.workhorse.__listen_address %>"
 session_prefix = "<%= cell_config.gitlab.rails.session_store.session_cookie_token_prefix %>"
-sequence_range = [0, 4398046511104]
-<%- end -%>
+sequence_range = [<%= instance.sequence_range[0] %>, <%= instance.sequence_range[1] %>]
 
+<%- end -%>
 [[serve]]
 address = ":<%= config.gitlab_topology_service.grpc_port %>"
 features = ["*_grpc"]
